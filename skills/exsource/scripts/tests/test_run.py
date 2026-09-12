@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -2296,6 +2297,156 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         self.assertEqual(doc["grade"], "A")
         self.assertEqual(doc["origin-class"], "video-youtube")
         self.assertNotIn("pointer-only", doc)
+
+    def _seed_two_chase_partners(self, rd: Path) -> None:
+        self._skip_to_wave1(rd, ["community-reddit", "community-x"])
+        reddit_ptr = "https://www.reddit.com/r/x/comments/ptr/t/"
+        reddit_self = "https://www.reddit.com/r/x/comments/self/t/"
+        x_ptr = "https://x.com/dry/status/111"
+        x_self = "https://x.com/dry/status/222"
+        _write_env(
+            self.envdir,
+            "community-reddit",
+            [
+                _payload_doc(
+                    url=reddit_ptr,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": True,
+                        "terminal-url": "https://github.com/ex/reddit-dest",
+                        "title": "reddit pointer",
+                        "grade": "C",
+                    },
+                ),
+                _payload_doc(
+                    url=reddit_self,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": True,
+                        "terminal-url": reddit_self,
+                        "title": "reddit self pointer",
+                        "grade": "B",
+                    },
+                ),
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "community-x",
+            [
+                _payload_doc(
+                    url=x_ptr,
+                    **{
+                        "class": "community-x",
+                        "needs-chase": True,
+                        "terminal-url": "https://github.com/ex/x-dest",
+                        "title": "x pointer",
+                    },
+                ),
+                _payload_doc(
+                    url=x_self,
+                    **{
+                        "class": "community-x",
+                        "needs-chase": True,
+                        "terminal-url": x_self,
+                        "title": "x self pointer",
+                        "grade": "B",
+                    },
+                ),
+            ],
+        )
+        _write_env(self.envdir, "community-reddit-chase", [])
+        _write_env(
+            self.envdir,
+            "community-x-chase",
+            [
+                _payload_doc(
+                    url="https://github.com/ex/x-dest",
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "chased x dest",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+
+    def _wave_two_chase_partners(
+        self, slug: str, parallel: int
+    ) -> tuple[list[Any], list[Any]]:
+        run_id, rd = self._new_run(slug)
+        self._seed_two_chase_partners(rd)
+        env = dict(self.env)
+        env["EXSOURCE_PARALLEL"] = str(parallel)
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            env,
+        )
+        self.assertEqual(code, 0, err)
+        skips = json.loads((rd / "skips.json").read_text(encoding="utf-8"))
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        keys = [d["key"] for d in new.get("docs") or []]
+        return skips, keys
+
+    def test_chase_dispatches_run_concurrently(self) -> None:
+        run_id, rd = self._new_run("chasepar")
+        self._seed_two_chase_partners(rd)
+        barrier = threading.Barrier(2)
+        barrier_ok = threading.Event()
+        real = run.run_dispatch
+
+        def fake(
+            source_id: str,
+            brief: Path,
+            out: Path,
+            cwd: Path,
+            shelf: Path,
+            classes_csv: str,
+            genre_csv: str,
+            question: str,
+            inspect_out: Path | None,
+            substitute: str | None = None,
+        ) -> dict[str, Any]:
+            if source_id.endswith("-chase") or source_id == "web-chase":
+                try:
+                    barrier.wait(timeout=8)
+                    barrier_ok.set()
+                except threading.BrokenBarrierError:
+                    pass
+            return real(
+                source_id,
+                brief,
+                out,
+                cwd,
+                shelf,
+                classes_csv,
+                genre_csv,
+                question,
+                inspect_out,
+                substitute,
+            )
+
+        env = dict(self.env)
+        env["EXSOURCE_PARALLEL"] = "2"
+        try:
+            run.run_dispatch = fake
+            code, _out, err = _run(
+                ["wave", "--shelf", str(self.shelf), "--run", run_id],
+                env,
+            )
+        finally:
+            run.run_dispatch = real
+        self.assertEqual(code, 0, err)
+        self.assertTrue(barrier_ok.is_set(), "chase barrier was not reached")
+        self.assertFalse(barrier.broken)
+
+    def test_chase_parallel_preserves_skips_and_new_order(self) -> None:
+        serial_skips, serial_keys = self._wave_two_chase_partners("chaseord1", 1)
+        parallel_skips, parallel_keys = self._wave_two_chase_partners("chaseord2", 2)
+        self.assertEqual(serial_skips, parallel_skips)
+        self.assertEqual(serial_keys, parallel_keys)
 
 
 class StudyGuideTests(unittest.TestCase):
