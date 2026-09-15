@@ -85,6 +85,13 @@ def credential_names() -> list[str]:
     return names
 
 
+def effective_bind(row: dict[str, Any]) -> str | None:
+    send = row.get("send-shape") or {}
+    if isinstance(send, dict) and send.get("bind") is not None:
+        return send.get("bind")
+    return row.get("bind")
+
+
 def format_credentials() -> str:
     names = credential_names()
     if not names:
@@ -293,7 +300,11 @@ def render(
         "raise": "" if row.get("raise") is None else str(row.get("raise")),
         "wayback": "" if row.get("wayback") is None else str(row.get("wayback")),
         "do_not_invent": str(row.get("do-not-invent") or ""),
-        "credentials": format_credentials(),
+        "credentials": (
+            "none. This prompt leaves the machine: no credential names, no shell."
+            if effective_bind(row) == "chatgpt"
+            else format_credentials()
+        ),
         "question": question,
         "focus": focus or "",
         "date_window": format_date_window(row, since),

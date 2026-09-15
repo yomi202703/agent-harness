@@ -2217,21 +2217,21 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
             reasons,
         )
 
-    def test_pointer_only_video_without_terminal_stays_c(self) -> None:
+    def test_pointer_only_without_terminal_stays_c(self) -> None:
         run_id, rd = self._new_run("ytptr")
-        self._skip_to_wave1(rd, ["video-youtube"])
-        url = "https://www.youtube.com/watch?v=abc123"
+        self._skip_to_wave1(rd, ["web-chatgpt"])
+        url = "https://example.com/chatgpt/pointer-1"
         _write_env(
             self.envdir,
-            "video-youtube",
+            "web-chatgpt",
             [
                 _payload_doc(
                     url=url,
                     **{
-                        "class": "video-youtube",
+                        "class": "web-chatgpt",
                         "needs-chase": False,
                         "terminal-url": None,
-                        "title": "a video",
+                        "title": "a chatgpt answer",
                         "grade": "B",
                     },
                 )
@@ -2243,7 +2243,7 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         )
         self.assertEqual(code, 0, err)
         disp = rd / "waves" / "01" / "dispatch"
-        self.assertFalse((disp / "web-chase.video-youtube.json").is_file())
+        self.assertFalse((disp / "web-chase.web-chatgpt.json").is_file())
         new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
         self.assertEqual(len(new["docs"]), 1, new)
         doc = new["docs"][0]
@@ -2257,22 +2257,22 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
             reasons,
         )
 
-    def test_pointer_only_video_replaced_by_chased_artefact(self) -> None:
+    def test_pointer_only_replaced_by_chased_artefact(self) -> None:
         run_id, rd = self._new_run("ytchase")
-        self._skip_to_wave1(rd, ["video-youtube"])
-        dest = "https://github.com/ex/from-video"
-        pointer = "https://www.youtube.com/watch?v=xyz789"
+        self._skip_to_wave1(rd, ["web-chatgpt"])
+        dest = "https://github.com/ex/from-chatgpt"
+        pointer = "https://example.com/chatgpt/pointer-2"
         _write_env(
             self.envdir,
-            "video-youtube",
+            "web-chatgpt",
             [
                 _payload_doc(
                     url=pointer,
                     **{
-                        "class": "video-youtube",
+                        "class": "web-chatgpt",
                         "needs-chase": False,
                         "terminal-url": dest,
-                        "title": "a video pointer",
+                        "title": "a chatgpt pointer",
                         "grade": "B",
                     },
                 )
@@ -2280,7 +2280,7 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         )
         _write_env(
             self.envdir,
-            "web-chase.video-youtube",
+            "web-chase.web-chatgpt",
             [
                 _payload_doc(
                     url=dest,
@@ -2288,7 +2288,7 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
                         "class": "code-github",
                         "needs-chase": False,
                         "terminal-url": None,
-                        "title": "repo from video",
+                        "title": "repo from chatgpt",
                         "grade": "A",
                     },
                 )
@@ -2299,15 +2299,15 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
             self.env,
         )
         self.assertEqual(code, 0, err)
-        chase_out = rd / "waves" / "01" / "dispatch" / "web-chase.video-youtube.json"
+        chase_out = rd / "waves" / "01" / "dispatch" / "web-chase.web-chatgpt.json"
         self.assertTrue(chase_out.is_file())
         new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
-        docs = [d for d in new["docs"] if d.get("source") == "video-youtube"]
+        docs = [d for d in new["docs"] if d.get("source") == "web-chatgpt"]
         self.assertEqual(len(docs), 1, new)
         doc = docs[0]
         self.assertEqual(doc["class"], "code-github")
         self.assertEqual(doc["grade"], "A")
-        self.assertEqual(doc["origin-class"], "video-youtube")
+        self.assertEqual(doc["origin-class"], "web-chatgpt")
         self.assertNotIn("pointer-only", doc)
 
     def _seed_two_chase_partners(self, rd: Path) -> None:

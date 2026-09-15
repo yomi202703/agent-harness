@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import json
 import os
 import shlex
@@ -38,6 +39,8 @@ AUTH_SKIP_NEEDLES = (
     "gh search code",
 )
 SCRATCH_ROOT = Path.home() / ".local" / "state" / "exsource" / "scratch"
+CHATGPT_ASK = Path.home() / ".claude" / "skills" / "chatgpt-app" / "scripts" / "ask.py"
+CHATGPT_LOCK = Path.home() / ".local" / "state" / "exsource" / "chatgpt.lock"
 REQUIRED_KEYS = (
     "source",
     "question",
@@ -489,6 +492,22 @@ def codex_argv(bin_path: str, prompt: str, cwd: str) -> list[str]:
     ]
 
 
+def chatgpt_argv(prompt: str, cwd: str, timeout: int) -> list[str]:
+    """chatgpt-app ask.py: a new temporary chat, the brief as the prompt, the
+    picker's model recorded beside the dispatch. No tools, no deny list."""
+    return [
+        sys.executable,
+        str(CHATGPT_ASK),
+        "--new",
+        "--temporary",
+        "--timeout",
+        str(timeout),
+        "--meta",
+        str(Path(cwd) / "chatgpt-meta.json"),
+        prompt,
+    ]
+
+
 def shelf_argv(
     shelf: str,
     question: str,
@@ -637,7 +656,7 @@ def dispatch(args: argparse.Namespace) -> int:
 
     bind = effective_bind(row)
     substitute = args.substitute_runtime == "codex"
-    if substitute and bind in ("web", "x", "mixed"):
+    if substitute and bind in ("web", "x", "mixed", "chatgpt"):
         print("NO-SUBSTITUTE-ROUTE", file=sys.stderr)
         out = result_obj(
             source_id, "codex", [], started, None, 4, False,
@@ -659,7 +678,14 @@ def dispatch(args: argparse.Namespace) -> int:
     cwd = resolve_cwd(row, args, source_id)
     brief_text = Path(args.brief).read_text(encoding="utf-8") if args.brief else ""
     deny = list(row.get("deny") or [])
-    runtime = "local" if bind == "local" else ("codex" if substitute and bind == "shell" else "grok")
+    if bind == "local":
+        runtime = "local"
+    elif bind == "chatgpt":
+        runtime = "chatgpt"
+    elif substitute and bind == "shell":
+        runtime = "codex"
+    else:
+        runtime = "grok"
     if bind == "local":
         argv = shelf_argv(
             args.shelf, args.question, args.classes, args.genre,
@@ -667,6 +693,8 @@ def dispatch(args: argparse.Namespace) -> int:
         )
     elif runtime == "codex":
         argv = codex_argv(codex_bin() or "codex", brief_text, cwd)
+    elif runtime == "chatgpt":
+        argv = chatgpt_argv(brief_text, cwd, args.timeout)
     else:
         argv = grok_argv(grok_bin() or "grok", brief_text, bind or "web", deny, cwd)
 
@@ -784,6 +812,60 @@ def dispatch(args: argparse.Namespace) -> int:
             out = result_obj(
                 source_id, runtime, argv, started, seconds, exit_code, ok,
                 hole, None, None, payload, None,
+            )
+            write_json(Path(args.out), out)
+            return 0 if ok else 1
+
+        if runtime == "chatgpt":
+            if not CHATGPT_ASK.is_file():
+                hole = "binary missing chatgpt-app ask.py"
+                out = result_obj(
+                    source_id, runtime, argv, started, time.monotonic() - t0,
+                    None, False, hole, None, None, None, None,
+                )
+                write_json(Path(args.out), out)
+                return 1
+            # The app holds one conversation at a time; two live runs must
+            # not interleave prompts. The caller's env is kept: ask.py drives
+            # the app through CDP and System Events, not through grok.
+            CHATGPT_LOCK.parent.mkdir(parents=True, exist_ok=True)
+            with open(CHATGPT_LOCK, "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                exit_code, stdout, stderr, err = run_subprocess(
+                    argv, args.timeout + 60, env=os.environ.copy(),
+                )
+            seconds = time.monotonic() - t0
+            meta_path = Path(cwd) / "chatgpt-meta.json"
+            envelope = None
+            if meta_path.is_file():
+                try:
+                    envelope = load_json(meta_path)
+                except json.JSONDecodeError:
+                    envelope = None
+            if err:
+                hole = err
+                if hole.startswith("timeout "):
+                    seconds = args.timeout
+            elif exit_code != 0:
+                hole = f"chatgpt exit {exit_code}: " + hole_from_exit(exit_code, stderr)
+            else:
+                payload = last_balanced_object(stdout)
+                if not isinstance(payload, dict):
+                    hole = "no balanced JSON object in reply"
+                    payload = None
+                else:
+                    payload.setdefault("tools_count", 0)
+                    payload.setdefault("tools_list", [])
+                    missing = missing_required(payload)
+                    if missing:
+                        hole = f"missing required keys: {', '.join(missing)}"
+                    else:
+                        hole = auth_hole_from_payload(payload)
+            ok = hole is None
+            out = result_obj(
+                source_id, runtime, argv, started, seconds, exit_code, ok,
+                hole, None, None, payload,
+                {"runtime": "chatgpt", "meta": envelope} if isinstance(envelope, dict) else None,
             )
             write_json(Path(args.out), out)
             return 0 if ok else 1

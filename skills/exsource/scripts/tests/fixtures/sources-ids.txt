@@ -15,9 +15,10 @@ hf active shell true
 itch-io active web true
 literature active web true
 shelf active local true
-video-bilibili active shell true
-video-bilibili-chase partner web false
-video-youtube active shell true
+video-bilibili stub null false
+video-bilibili-chase stub null false
+video-youtube stub null false
 web-chase partner web false
+web-chatgpt active chatgpt true
 web-general active web true
 wikis stub null false

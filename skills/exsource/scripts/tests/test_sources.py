@@ -23,7 +23,7 @@ DATE_KEYS = {"operator", "result-field", "note"}
 class SourcesDateTests(unittest.TestCase):
     def test_date_shape_and_placeholders(self) -> None:
         rows = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 23)
+        self.assertEqual(len(rows), 24)
         for row in rows:
             sid = row["id"]
             status = row.get("status")
@@ -53,7 +53,7 @@ class SourcesDateTests(unittest.TestCase):
 
     def test_active_chase_and_pointer_only(self) -> None:
         rows = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 23)
+        self.assertEqual(len(rows), 24)
         pointer_only = []
         for row in rows:
             sid = row["id"]
@@ -62,7 +62,7 @@ class SourcesDateTests(unittest.TestCase):
                 pointer_only.append(sid)
             if row.get("status") == "active":
                 self.assertTrue(row.get("chase"), sid)
-        self.assertEqual(pointer_only, ["video-youtube", "video-bilibili"])
+        self.assertEqual(pointer_only, ["web-chatgpt"])
 
 
 if __name__ == "__main__":

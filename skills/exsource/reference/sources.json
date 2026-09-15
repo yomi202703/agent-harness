@@ -185,41 +185,25 @@
   },
   {
     "id": "video-youtube",
-    "status": "active",
-    "bind": "shell",
-    "canary": 6,
+    "status": "stub",
+    "bind": null,
+    "canary": null,
     "canary-note": null,
     "route": "YouTube Data API v3 when $YOUTUBE_API_KEY is in the environment: GET https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=25&q=<q>&key=$YOUTUBE_API_KEY (search.list costs 100 quota units, 10000 units/day), then videos.list part=snippet for full descriptions. Fallback without the key: yt-dlp for search and metadata (ytsearchN:; exsource addition, fleet method is yt-dlp/ffmpeg for frames and has no search) and description fetch",
-    "ceiling": "B",
+    "ceiling": null,
     "raise": null,
-    "wayback": "global",
-    "chase-partner": true,
-    "chase": "web-chase",
-    "pointer-only": true,
+    "wayback": null,
+    "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not invent a YouTube API beyond Data API v3 search.list / videos.list; never print the key",
     "failure-modes": [
       "inventing a YouTube API",
       "claiming grade A from this class",
       "worker may search *about* Data API v3 instead of calling search.list; yt-dlp ytsearchN: is the no-key fallback, not a second invented API"
     ],
-    "send-shape": {
-      "variant": "revised",
-      "bind": null,
-      "cwd": null,
-      "canary": null,
-      "decided-by": "shelf:r-20260903-search-methods-official-api-001",
-      "reason": "Pioneers search YouTube via Data API v3 search.list/videos.list (official-api-001; working search apps video-youtube-006/010). Fleet brief was yt-dlp/ffmpeg for frames and had no search. Template revised to GET googleapis.com/youtube/v3/search with $YOUTUBE_API_KEY, yt-dlp ytsearchN: as the no-key fallback.",
-      "template": "curl -s \"https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=25&q=<q>&key=$YOUTUBE_API_KEY\" -> videos.list part=snippet for the top hits; no key: yt-dlp \"ytsearch20:<q>\" --dump-json --flat-playlist -> fetch descriptions",
-      "langs": [
-        "en"
-      ]
-    },
-    "date": {
-      "operator": "&publishedAfter={since}T00:00:00Z",
-      "result-field": "snippet.publishedAt",
-      "note": "rows video-youtube-001, -002, -003, -004; appended to the search.list request; keep order as-is, do not switch to order=date. yt-dlp fallback has no publishedAfter; its --dateafter filters after extraction on upload_date (row keyed gh:ytdl-org/youtube-dl/youtube_dl/options.py)."
-    },
-    "skip-reason": null,
+    "send-shape": null,
+    "date": null,
+    "skip-reason": "owner ruling 2026-09-15 (d-ah-20260915-010): video classes retired. Across six runs 87 video rows reached the adoption top-10 four times (97 of 804 for all rows) and on r-20260915-selftracking-ingest wave 01 every project a video pointed at was already found by literature, web-general or code-github. Row kept for the shelf's records; never dispatched.",
     "deny": [
       "Bash(rm *)",
       "Bash(git push *)",
@@ -231,40 +215,24 @@
   },
   {
     "id": "video-bilibili",
-    "status": "active",
-    "bind": "shell",
-    "canary": 6,
+    "status": "stub",
+    "bind": null,
+    "canary": null,
     "canary-note": null,
     "route": "api.bilibili.com/x/web-interface/search/type (JSON, no WBI, no cookie, fleet verbatim) with ?search_type=video&keyword=<zh> and headers User-Agent + Referer: https://search.bilibili.com (g0 run: bare curl is 412); Chinese keyword",
-    "ceiling": "B",
+    "ceiling": null,
     "raise": null,
-    "wayback": "global",
-    "chase-partner": true,
-    "chase": "video-bilibili-chase",
-    "pointer-only": true,
+    "wayback": null,
+    "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not curl bare (no Referer → 412); keywords answered with code -412 (banned, either language) go to rejected, never Wayback",
     "failure-modes": [
       "bare curl without Referer returns HTTP 412 (work/g0-video-bilibili-account.json, work/c5-video-bilibili-account.json, work/f1-video-bilibili-account.json)",
       "keyword code -412 (banned, either language) sent to Wayback instead of rejected (work/g0-video-bilibili-account.json)"
     ],
-    "send-shape": {
-      "variant": "fleet-brief-kept",
-      "bind": null,
-      "cwd": null,
-      "canary": null,
-      "decided-by": "shelf:r-20260903-search-methods-unofficial-api-001",
-      "reason": "Canonical unofficial collect SocialSisterYi/bilibili-API-collect documents the public search HTTP APIs (unofficial-api-001). Fleet template already hits api.bilibili.com/x/web-interface/search/type with Referer and a Chinese keyword. No ground to change.",
-      "template": "API search/type with a Chinese keyword (headers User-Agent + Referer: https://search.bilibili.com)",
-      "langs": [
-        "zh"
-      ]
-    },
-    "date": {
-      "operator": "&order=pubdate&pubtime_begin_s={since_unix}&pubtime_end_s={now_unix}",
-      "result-field": "pubdate",
-      "note": "on api.bilibili.com/x/web-interface/search/type. rows code-github-002 (Bilibili-Search-Filter, which forwards exactly these params) and the searxng bilibili engine row of r-20260903 (key gh:searxng/searxng/searx/engines/bilibili.py). Unofficial, undocumented by Bilibili. result-field pubdate is Unix seconds."
-    },
-    "skip-reason": null,
+    "send-shape": null,
+    "date": null,
+    "skip-reason": "owner ruling 2026-09-15 (d-ah-20260915-010): video classes retired. Across six runs 87 video rows reached the adoption top-10 four times (97 of 804 for all rows) and on r-20260915-selftracking-ingest wave 01 every project a video pointed at was already found by literature, web-general or code-github. Row kept for the shelf's records; never dispatched.",
     "deny": [
       "Bash(rm *)",
       "Bash(git push *)",
@@ -593,6 +561,49 @@
     ]
   },
   {
+    "id": "web-chatgpt",
+    "status": "active",
+    "bind": "chatgpt",
+    "canary": null,
+    "canary-note": "no tool inventory: the ChatGPT app exposes no tool list and no cost figure; tools_count is written as 0 by dispatch.py",
+    "route": "Ask the signed-in ChatGPT desktop app through chatgpt-app: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py --new --temporary --timeout <t> --meta <cwd>/chatgpt-meta.json <brief>` over the CDP debug port (9334; `ask.py up` once per app launch). ChatGPT searches on its own with its product search layer; the reply's last balanced JSON object is the payload. One conversation at a time: dispatch.py holds a file lock",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": true,
+    "do-not-invent": "Do not adopt a claim ChatGPT makes without a URL; every document is a pointer that web-chase fetches, and an unchased one stays C. Do not name credential env vars in this brief: the prompt leaves the machine",
+    "failure-modes": [
+      "app running without the debug port (ask.py exit 1): quit the app and run `ask.py up`; never kill it from a dispatch",
+      "not signed in (exit 3); temporary chat needs the terminal's Accessibility permission and the chat window frontmost (exit 4)",
+      "reply timeout (exit 5) prints partial text; a partial reply without a balanced JSON object is a hole, not an empty docs list",
+      "selector drift: empty reply with exit 0 (chatgpt-app SKILL.md names the constants)",
+      "the model is whatever the app's picker shows and cannot be pinned; chatgpt-meta.json beside the dispatch records what ran"
+    ],
+    "send-shape": {
+      "variant": "owner-added",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "owner 2026-09-15 (d-ah-20260915-010)",
+      "reason": "Owner asked for /chatgpt-app as one more general-web route beside grok web_search: a second search product with its own index and ranking, at no API cost. Every URL it names goes through web-chase before it can be A or B.",
+      "template": "One English prompt: the owner question and focus, search in en/zh/ja, return up to 20 documents each with the URL you actually saw, needs-chase true on every document, terminal-url = the artefact the page describes (or null when the URL is the artefact)",
+      "langs": [
+        "en",
+        "zh",
+        "ja"
+      ]
+    },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "ChatGPT's search exposes no date field; the worker fills published from the page when it states one, and web-chase re-reads the date on fetch. The window is applied after chase."
+    },
+    "skip-reason": null,
+    "deny": []
+  },
+  {
     "id": "hf",
     "status": "active",
     "bind": "shell",
@@ -767,9 +778,9 @@
   },
   {
     "id": "video-bilibili-chase",
-    "status": "partner",
-    "bind": "web",
-    "canary": 9,
+    "status": "stub",
+    "bind": null,
+    "canary": null,
     "canary-note": null,
     "route": "Consumes only destination URLs from video-bilibili needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search bilibili",
     "ceiling": null,
@@ -783,22 +794,9 @@
       "inventing a destination that was not in the post",
       "SIGTERM at ~990s (wave 01 exit -15, empty hole); do not rewrite chase failure as empty docs on video-bilibili"
     ],
-    "send-shape": {
-      "variant": "fixed",
-      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search bilibili again",
-      "langs": [],
-      "bind": null,
-      "cwd": null,
-      "canary": null,
-      "decided-by": null,
-      "reason": null
-    },
-    "date": {
-      "operator": null,
-      "result-field": null,
-      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
-    },
-    "skip-reason": null,
+    "send-shape": null,
+    "date": null,
+    "skip-reason": "partner of video-bilibili, which is retired by the same ruling (d-ah-20260915-010); a partner is never dispatched on its own.",
     "deny": [
       "Bash(rm *)",
       "Bash(git push *)",

@@ -1,0 +1,7 @@
+{
+  "stopReason": "end_turn",
+  "num_turns": 1,
+  "total_cost_usd": 0.01,
+  "sessionId": "fake-dry",
+  "text": "{\"source\": \"web-chatgpt\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://example.com/web-chatgpt/pointer\", \"title\": \"web-chatgpt dry hit\", \"class\": \"web-chatgpt\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"web-chatgpt-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for web-chatgpt\", \"terminal-url\": \"https://example.com/web-chatgpt/artefact\", \"needs-chase\": true, \"lang\": \"en\", \"api\": null, \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 0, \"tools_list\": []}"
+}

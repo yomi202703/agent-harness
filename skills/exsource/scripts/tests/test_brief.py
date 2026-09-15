@@ -358,23 +358,17 @@ class DateWindowTests(unittest.TestCase):
         since_unix = str(
             int(dt.datetime(2026, 4, 1, tzinfo=dt.timezone.utc).timestamp())
         )
-        bili = self.dir / "bili.md"
-        with patch.object(brief, "utc_now", return_value=self.now):
-            code, _stdout, err = _run(
-                [
-                    "render",
-                    "--source",
-                    "video-bilibili",
-                    "--question",
-                    "q",
-                    "--since",
-                    "2026-04-01",
-                    "--out",
-                    str(bili),
-                ]
-            )
-        self.assertEqual(code, 0, err)
-        bili_text = bili.read_text(encoding="utf-8")
+        # video-bilibili is a stub since d-ah-20260915-010; its operator is the
+        # only one carrying {since_unix}/{now_unix}, so cover the placeholders
+        # on a synthetic row instead of rendering the retired source.
+        bili_row = {
+            "date": {
+                "operator": "&order=pubdate&pubtime_begin_s={since_unix}&pubtime_end_s={now_unix}",
+                "result-field": "pubdate",
+                "note": "synthetic",
+            }
+        }
+        bili_text = brief.format_date_window(bili_row, "2026-04-01", self.now)
         self.assertIn(f"pubtime_begin_s={since_unix}", bili_text)
         self.assertIn(f"pubtime_end_s={int(self.now.timestamp())}", bili_text)
         self.assertIn("result-field: pubdate", bili_text)

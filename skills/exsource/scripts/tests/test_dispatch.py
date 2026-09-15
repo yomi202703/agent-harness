@@ -866,3 +866,123 @@ class TimeoutAndSignalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_ASK = """\
+import json, sys
+args = sys.argv[1:]
+meta = None
+while args and args[0].startswith("--"):
+    flag = args.pop(0)
+    if flag in ("--timeout", "--meta"):
+        val = args.pop(0)
+        if flag == "--meta":
+            meta = val
+prompt = args[0]
+if meta:
+    with open(meta, "w") as fh:
+        json.dump({"model": "5.6 High", "temporary": True}, fh)
+mode = MODE
+if mode == "exit5":
+    print("partial reply")
+    sys.exit(5)
+if mode == "nojson":
+    print("I could not find anything.")
+    sys.exit(0)
+payload = {
+    "source": "web-chatgpt", "question": "q", "sent": [{"kind": "query", "text": "q"}],
+    "docs": [{"url": "https://example.com/answer", "title": "t", "class": "web-chatgpt",
+              "grade": "B", "fetched": False, "master": {"who": "x", "shipped": "y"},
+              "why": "because", "terminal-url": "https://github.com/ex/repo", "needs-chase": True,
+              "lang": "en", "api": None, "published": None, "updated": None}],
+    "rejected": [], "skip-reason": None,
+}
+if mode == "missing":
+    del payload["docs"]
+print("Here is what I found, as requested:")
+print(json.dumps(payload))
+"""
+
+
+class ChatgptRuntimeTests(unittest.TestCase):
+    def _fake_ask(self, tmp: str, mode: str) -> Path:
+        path = Path(tmp) / "fake-ask.py"
+        path.write_text(FAKE_ASK.replace("MODE", repr(mode)), encoding="utf-8")
+        return path
+
+    def _dispatch(self, tmp: str, mode: str) -> dict[str, Any]:
+        brief = Path(tmp) / "brief.md"
+        brief.write_text("# Source brief: web-chatgpt\n", encoding="utf-8")
+        out = Path(tmp) / "out.json"
+        with patch.object(dispatch, "CHATGPT_ASK", self._fake_ask(tmp, mode)), patch.object(
+            dispatch, "CHATGPT_LOCK", Path(tmp) / "chatgpt.lock"
+        ):
+            code, _stdout, err = _run(
+                [
+                    "--source", "web-chatgpt", "--brief", str(brief), "--out", str(out),
+                    "--cwd", str(Path(tmp) / "scratch"), "--timeout", "30",
+                ]
+            )
+        data = json.loads(out.read_text(encoding="utf-8"))
+        data["_code"] = code
+        data["_err"] = err
+        return data
+
+    def test_show_mode_names_ask_py(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            brief = Path(tmp) / "brief.md"
+            brief.write_text("prompt", encoding="utf-8")
+            code, out, err = _run(
+                ["--source", "web-chatgpt", "--brief", str(brief), "--out", "/dev/null"],
+                env={"EXSOURCE_SHOW_DISPATCH": "1"},
+            )
+            self.assertEqual(code, 0, err)
+            lines = [ln for ln in out.splitlines() if ln]
+            self.assertEqual(len(lines), 3)
+            self.assertIn("ask.py", lines[0])
+            self.assertIn("--temporary", lines[0])
+            self.assertNotIn("--tools", lines[0])
+
+    def test_no_substitute_route(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.json"
+            code, _stdout, err = _run(
+                [
+                    "--source", "web-chatgpt", "--brief", "/dev/null", "--out", str(out),
+                    "--substitute-runtime", "codex",
+                ]
+            )
+            self.assertEqual(code, 4)
+            self.assertIn("NO-SUBSTITUTE-ROUTE", err)
+
+    def test_reply_with_trailing_json_lands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = self._dispatch(tmp, "ok")
+            self.assertEqual(data["_code"], 0, data["_err"])
+            self.assertTrue(data["ok"], data)
+            self.assertEqual(data["runtime"], "chatgpt")
+            self.assertIsNone(data["hole"])
+            self.assertEqual(data["payload"]["tools_count"], 0)
+            self.assertEqual(data["payload"]["tools_list"], [])
+            self.assertEqual(data["envelope"]["meta"]["model"], "5.6 High")
+            self.assertIsNone(data["canary-filled"])
+            self.assertTrue((Path(tmp) / "scratch" / "chatgpt-meta.json").is_file())
+
+    def test_exit_5_is_a_hole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = self._dispatch(tmp, "exit5")
+            self.assertFalse(data["ok"])
+            self.assertTrue(str(data["hole"]).startswith("chatgpt exit 5"), data["hole"])
+            self.assertIsNone(data["payload"])
+
+    def test_prose_without_json_is_a_hole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = self._dispatch(tmp, "nojson")
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["hole"], "no balanced JSON object in reply")
+
+    def test_missing_keys_is_a_hole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = self._dispatch(tmp, "missing")
+            self.assertFalse(data["ok"])
+            self.assertTrue(str(data["hole"]).startswith("missing required keys"), data["hole"])

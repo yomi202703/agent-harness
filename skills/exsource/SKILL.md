@@ -1,7 +1,7 @@
 ---
 name: exsource
 description: >-
-  Sweep 15 external sources (arxiv/vendor docs, reddit, X, and bilibili with chase partners, an API probe on any site the owner narrows to, GitHub code, YouTube, itch.io, five Chinese sites, the general web, Hugging Face, and the owner's own shelf) for one question by driving grok CLI workers from the main session, grade every document A/B/C, and after each wave explain only the wave's new documents to the owner in ranked order before the owner narrows the next wave. Adopted documents accumulate in one cross-genre shelf repo. Fires on "exsource", "調べて", "ソースを洗って", or any ask to find who shipped what on a topic across many sources. Not a fact checker or a verification panel (that is seats), not an unattended research loop, not a router to other skills.
+  Sweep 14 external sources (arxiv/vendor docs, reddit and X with chase partners, an API probe on any site the owner narrows to, GitHub code, itch.io, five Chinese sites, the general web through grok web_search and through the ChatGPT desktop app, Hugging Face, and the owner's own shelf) for one question by driving grok CLI workers from the main session, grade every document A/B/C, and after each wave explain only the wave's new documents to the owner in ranked order before the owner narrows the next wave. Adopted documents accumulate in one cross-genre shelf repo. Fires on "exsource", "調べて", "ソースを洗って", or any ask to find who shipped what on a topic across many sources. Not a fact checker or a verification panel (that is seats), not an unattended research loop, not a router to other skills.
 ---
 
 # exsource
@@ -13,10 +13,10 @@ Drive grok CLI workers from this main session across the source table, grade eve
 - Pin every grok worker at `-m grok-4.6 --effort high --output-format json --disallowed-tools Agent`. Do not inherit the host default, do not pass `--json-schema` to a tooled worker, and do not pass `--permission-mode`.
 - Containment is the bind's `--tools` list plus each row's `deny` rules. One unknown `--tools` token voids the whole allow-list (canary 22); a missing `--tools` flag is canary 32. Depth 0 is `--disallowed-tools Agent`.
 - `reference/sources.json` is the table. Read a row before you render or dispatch it. Invent no route, API, auth path, or source that is not in the table.
-- Bind is `send-shape.bind` when that field is set, otherwise the row's `bind`. web, shell, and x go to grok; local runs `scripts/shelf.py search` and does not call grok; mixed is a send-shape override only.
-- Partner rows are not dispatched on their own. Every active source has a `chase` partner (`web-chase` is the shared one; reddit, X, and bilibili keep a dedicated partner) and sends `needs-chase` pointers to that partner; `api-probe` consumes pointer domains. Stub rows are skip-reason only: `brief.py` and `dispatch.py` exit 3 `STUB`.
-- A video or post is a pointer: the skill adopts the primary artefact it names (repository, model, paper, official docs, talk material); an unchased pointer stays C.
-- Codex substitute is `--substitute-runtime codex` on an effective bind of shell only. web, x, and mixed refuse it with exit 4 `NO-SUBSTITUTE-ROUTE`. local ignores the flag and still runs `shelf.py search`.
+- Bind is `send-shape.bind` when that field is set, otherwise the row's `bind`. web, shell, and x go to grok; chatgpt goes to the ChatGPT desktop app through `~/.claude/skills/chatgpt-app/scripts/ask.py` (no tools, no deny list, no canary, one conversation at a time behind a file lock, the caller's own env); local runs `scripts/shelf.py search` and does not call grok; mixed is a send-shape override only.
+- Partner rows are not dispatched on their own. Every active source has a `chase` partner (`web-chase` is the shared one; reddit and X keep a dedicated partner) and sends `needs-chase` pointers to that partner; `api-probe` consumes pointer domains. Stub rows are skip-reason only: `brief.py` and `dispatch.py` exit 3 `STUB`.
+- A post or a ChatGPT answer is a pointer: the skill adopts the primary artefact it names (repository, model, paper, official docs, talk material); an unchased pointer stays C. The video classes (`video-youtube`, `video-bilibili` and its partner) are stub rows since d-ah-20260915-010: across six runs their rows reached the adoption top-10 four times and every project they pointed at on the last run was already found by literature, web or code. They are never dispatched; the shelf keeps their past rows.
+- Codex substitute is `--substitute-runtime codex` on an effective bind of shell only. web, x, mixed, and chatgpt refuse it with exit 4 `NO-SUBSTITUTE-ROUTE`. local ignores the flag and still runs `shelf.py search`.
 - Strip the worker environment: copy `os.environ`, set every `GROK_{CLAUDE,CURSOR}_{SKILLS,RULES,AGENTS,MCPS,HOOKS}_ENABLED` to `false`, set `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` so a worker compacts at 175K instead of grok's 400K default (measured: web-bind workers ran 190K-500K input per call and never compacted, past the 200K billing cliff), and point `HOME` at a temp dir that only symlinks `~/.grok`. Close stdin. Credentials pass through from the caller's shell env (the owner keeps API keys in the global env); when neither `GH_TOKEN` nor `GITHUB_TOKEN` is set, `dispatch.py` fills `GH_TOKEN` from `gh auth token` because the isolated `HOME` hides the gh keyring. The brief lists credential env var names (`*_API_KEY`, `*_TOKEN`), never values.
 - A hole stays a hole. Do not retry, and do not rewrite a failed dispatch as an empty `docs` list. Empty `docs` is a real answer only when `ok` is true.
 - Grade A/B/C by the row's ceiling and raise. Adopt A/B into `~/Projects/exsource-shelf`. C stays on the ranking. Drop a document in `rejects.json` with a reason instead of deleting a shelf row.
@@ -26,9 +26,9 @@ Drive grok CLI workers from this main session across the source table, grade eve
 
 ## Read the source table
 
-Open `reference/sources.json` (array of 23 rows) and `reference/output-contract.json` (the payload schema workers return in `text`). For a row, take:
+Open `reference/sources.json` (array of 24 rows) and `reference/output-contract.json` (the payload schema workers return in `text`). For a row, take:
 
-- `id`, `status` (`active` / `stub` / `partner`), `bind` (`web` / `shell` / `x` / `local` / null)
+- `id`, `status` (`active` / `stub` / `partner`), `bind` (`web` / `shell` / `x` / `chatgpt` / `local` / null)
 - `date`: on active/partner rows `{operator, result-field, note}`; on stub rows `null`. `operator` is a query-side template rendered with `{since}` (YYYY-MM-DD), `{since_compact}` (YYYYMMDD), `{since_unix}` (seconds at 00:00:00Z), `{since_arxiv}` (`{since_compact}0000`), `{today}`, `{today_arxiv}` (YYYYMMDD2359), `{now_unix}`, `{days}` (integer days from since to today, at least 1), `{csdn_tm}` (1/7/30/0), `{juejin_search_type}` (1/2/3/0). `result-field` names the hit field that carries the publish date, or null. `note` is one line of grounding. `operator` null means no query-side filter; apply the window after fetch.
 - `route`, `ceiling`, `raise`, `wayback`, `do-not-invent`, `failure-modes`, `deny`
 - `canary` (integer on every web/shell/x active or partner row; null on local and stub). 22 means the allow-list was voided; 32 means `--tools` never reached the CLI. A smaller count than `canary` is `canary-degraded`, still `ok`. The x bind's allow-list is voided by design, so community-x's canary is grok's whole CLI inventory plus nothing and drifts upward when grok ships a new tool. A count one or two above the expected value on that row is re-derived from the dispatch's `tools_list`, not read as a containment failure.
@@ -36,7 +36,7 @@ Open `reference/sources.json` (array of 23 rows) and `reference/output-contract.
 - `chase` on a source names its partner: after that worker returns `needs-chase` pointers, dispatch the partner with `--pointers`. The merged doc keeps `origin-key` (the pointer's document key, e.g. `x:123`) and `origin-class` (the pointer's source id). `pointer-only` true (video classes) treats every document as a pointer; an unreplaced pointer-only document stays C and carries `pointer-only: true`.
 - `skip-reason` on a stub is the text to copy into the run's skip log. Invent no method for a stub.
 
-web `--tools` is `web_search,web_fetch,read_file,grep,list_dir`. shell is `read_file,grep,list_dir,run_terminal_cmd`. x is `x_search` (the worker may call `x_semantic_search` / `x_keyword_search` inside; do not name those in `--tools`). local does not take `--tools`.
+web `--tools` is `web_search,web_fetch,read_file,grep,list_dir`. shell is `read_file,grep,list_dir,run_terminal_cmd`. chatgpt takes no `--tools` and no `deny`: the brief is the whole prompt, rendered without the credentials section because it leaves the machine, and `dispatch.py` writes `tools_count` 0 when the reply omits it. x is `x_search` (the worker may call `x_semantic_search` / `x_keyword_search` inside; do not name those in `--tools`). local does not take `--tools`.
 
 Default `deny` is `Bash(rm *)`, `Bash(git push *)`, `Bash(git commit *)`, `Bash(mv *)`, `Write`, `Edit`. `code-github` also denies `Bash(gh api -X DELETE *)`.
 
@@ -64,7 +64,7 @@ Scratch cwd defaults to `~/.local/state/exsource/scratch/<source>-<UTC YYYYMMDDT
 
 Argument inspection order, before any model call: STUB (exit 3) then NO-SUBSTITUTE-ROUTE (exit 4) then SHELF-REQUIRED then CLASSES-REQUIRED then QUESTION-REQUIRED (the last three are exit 2; stop at the first missing one).
 
-`--out` is `{source, runtime, argv, started, seconds, exit, ok, hole, canary-filled, canary-degraded, payload, envelope}`. `runtime` is `grok`, `codex`, or `local`. `canary-filled` is `tools_count` only when the expected canary was null; write that integer back onto the same origin (`send-shape.canary` if `send-shape.bind` is set, else the row's `canary`) and clear `canary-note`. `canary-degraded` is a smaller-than-expected `tools_count` with `ok` true; do not skip the source.
+`--out` is `{source, runtime, argv, started, seconds, exit, ok, hole, canary-filled, canary-degraded, payload, envelope}`. `runtime` is `grok`, `codex`, `chatgpt`, or `local`. `canary-filled` is `tools_count` only when the expected canary was null; write that integer back onto the same origin (`send-shape.canary` if `send-shape.bind` is set, else the row's `canary`) and clear `canary-note`. `canary-degraded` is a smaller-than-expected `tools_count` with `ok` true; do not skip the source.
 
 Failure order (`ok` false, `hole` set, no retry): missing binary; timeout (`hole: "timeout <n>s"`, `seconds` equals the timeout); nonzero exit (stderr first 200 characters); stdout is not JSON; envelope `error`; no balanced JSON object in `text`; missing required keys; `tools_count` greater than the expected canary, or 22, or 32 (`hole: "canary <n> != expected <m>"`, payload kept). Required payload keys are `source, question, sent, docs, rejected, skip-reason, tools_count, tools_list`. Every doc includes `api` (null except api-probe), `published` (ISO date or null) and `updated` (ISO date or null).
 
@@ -85,7 +85,7 @@ hf clone, when a worker needs it, is `python3 ~/Projects/trawl/trawl.py clone hf
 
 Open the dispatch `--out` file. `ok` false plus a non-null `hole` means the worker did not land. Report the hole by source id and the hole string. Do not fill `docs` from a hole, and do not treat a hole as swept-empty. Swept-empty is `ok` true with zero A/B docs.
 
-Codex fallback is a recorded fallback: `runtime` is `codex` on that row. web / x / mixed have no substitute route; write skip-reason `grok exhausted; no substitute route for <bind>` instead of forcing codex.
+A chatgpt hole reads by ask.py's exit code in the hole string (`chatgpt exit 1`: app up without the debug port, quit it and run `ask.py up`; 3: not signed in; 4: temporary chat needs Accessibility; 5: reply timeout) and `envelope.meta` records the picker's model. Codex fallback is a recorded fallback: `runtime` is `codex` on that row. web / x / mixed / chatgpt have no substitute route; write skip-reason `grok exhausted; no substitute route for <bind>` instead of forcing codex.
 
 ## Gate
 
