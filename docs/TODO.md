@@ -1,6 +1,5 @@
 # Active
 
-- P2: seats: give `verify.py` a `url_resolves` assertion type (URL fetched, status and a `text` needle) so `outside`, `external` and `primary` can be counted rather than read; today every web-only seat lands in the refuted section by construction (d-ah-20260915-009) [the owner wants `outside` counted, or a panel shows a web seat citing a URL that does not resolve].
 - P3: chatgpt-app: measure whether a second ChatGPT window opened from the app's own menu (「新しいウィンドウ」) is a driveable page target; a CDP-created one is blank, so `chatgpt.py` serialises every call (d-ah-20260915-009) [a panel wants two chatgpt seats in one wave].
 - P3: seats: inspect the ledgers of the panels the owner read as cutoff-bound for `runtime` and for whether any `web` seat ran; d-ah-20260915-009 left this unknown [next time the owner says a panel reported from memory].
 - P2: herdr-ops: measure grok resume on herdr once `herdr integration install grok` is named; until then `reference/contract-0.9.0.md` §8 records it as not installed and unmeasured [owner names it]

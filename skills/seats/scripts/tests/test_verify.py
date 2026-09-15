@@ -3604,3 +3604,196 @@ def test_verify_one_str_root_still_holds(tmp_path):
         a(type="text_at", path="plan.py", line=2, text="MAX_INSPECT = 12"),
         str(tmp_path))
     assert v.verdict == "held"
+
+
+# ── url_resolves ─────────────────────────────────────────────────────────────
+# Every test injects a fetcher. The real one is never called from here, and
+# _no_network below makes that a failure rather than a slow, flaky pass.
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    def boom(url, timeout=None):
+        raise AssertionError(f"test reached the network: {url}")
+    monkeypatch.setattr(verify, "_http_fetch", boom)
+
+
+def _fetch(status=200, body="release rust-v0.154.0", final=None):
+    calls = []
+
+    def fetcher(url, timeout):
+        calls.append((url, timeout))
+        return status, final or url, body.encode()
+    fetcher.calls = calls
+    return fetcher
+
+
+URL = "https://github.com/openai/codex/releases/latest"
+
+
+def test_url_resolves_held_on_2xx_by_default(tmp_path):
+    f = _fetch()
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside", fetcher=f)
+    assert v.verdict == "held"
+    assert v.detail["status"] == 200 and v.detail["expected"] == "2xx"
+    assert f.calls == [(URL, verify.PER_URL_S)]
+
+
+def test_url_resolves_held_with_status_and_text(tmp_path):
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, expect_status=200,
+          text="rust-v0.154.0"),
+        str(tmp_path), seat_id="external", fetcher=_fetch())
+    assert v.verdict == "held"
+
+
+def test_url_resolves_refuted_on_404(tmp_path):
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside", fetcher=_fetch(status=404))
+    assert v.verdict == "refuted"
+    assert v.detail["reason"] == "status 404"
+
+
+def test_url_resolves_refuted_when_the_text_is_absent(tmp_path):
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="rust-v9.9.9"),
+        str(tmp_path), seat_id="outside", fetcher=_fetch())
+    assert v.verdict == "refuted"
+    assert v.detail["reason"] == "expected text not in body"
+
+
+def test_url_resolves_refuted_when_expect_status_differs(tmp_path):
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, expect_status=301),
+        str(tmp_path), seat_id="outside", fetcher=_fetch(status=200))
+    assert v.verdict == "refuted"
+
+
+def test_url_resolves_from_a_tree_reading_seat_is_malformed(tmp_path):
+    # primary carries read+web: a URL it writes could carry what it read.
+    for seat in ("primary", "refuter", "execute", None, ["outside"]):
+        v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                              seat_id=seat, fetcher=_fetch())
+        assert v.verdict == "malformed:url_not_permitted_for_seat", seat
+
+
+def test_url_resolves_on_instance_suffixed_seat_uses_base_id(tmp_path):
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside#1", fetcher=_fetch())
+    assert v.verdict == "held"
+
+
+@pytest.mark.parametrize("bad", [
+    None, "", "   ", "ftp://example.org/x", "example.org/path",
+    "file:///etc/hosts", 42,
+])
+def test_url_resolves_without_a_usable_url_is_malformed(tmp_path, bad):
+    f = _fetch()
+    v = verify.verify_one(a(type="url_resolves", url=bad), str(tmp_path),
+                          seat_id="outside", fetcher=f)
+    assert v.verdict == "malformed:missing_field_for_type"
+    assert f.calls == []
+
+
+@pytest.mark.parametrize("field, value", [
+    ("expect_status", True), ("expect_status", "200"), ("expect_status", 99),
+    ("expect_status", 600), ("text", ""), ("text", "  "), ("text", 7),
+])
+def test_url_resolves_with_a_bad_expectation_is_malformed(tmp_path, field,
+                                                          value):
+    f = _fetch()
+    v = verify.verify_one(a(type="url_resolves", url=URL, **{field: value}),
+                          str(tmp_path), seat_id="outside", fetcher=f)
+    assert v.verdict == "malformed:missing_field_for_type"
+    assert f.calls == []
+
+
+@pytest.mark.parametrize("url", [
+    "http://localhost:9334/json/list", "http://127.0.0.1/",
+    "http://[::1]/", "http://10.0.0.7/", "http://192.168.1.1/",
+    "http://172.16.0.1/", "http://169.254.169.254/latest/meta-data",
+    "http://printer.local/", "https://vault.internal/",
+])
+def test_url_resolves_never_fetches_a_private_host(tmp_path, url):
+    f = _fetch()
+    v = verify.verify_one(a(type="url_resolves", url=url), str(tmp_path),
+                          seat_id="outside", fetcher=f)
+    assert v.verdict == "unverifiable:out_of_scope"
+    assert f.calls == []
+
+
+def test_url_resolves_network_failure_is_the_environments(tmp_path):
+    def down(url, timeout):
+        raise verify._FetchError("Name or service not known")
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside", fetcher=down)
+    assert v.verdict == "unverifiable:network_error"
+    assert "url" in v.detail and "error" in v.detail
+
+
+def test_url_resolves_timeout_is_the_environments(tmp_path):
+    def slow(url, timeout):
+        raise TimeoutError("timed out")
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside", fetcher=slow)
+    assert v.verdict == "unverifiable:url_timeout"
+
+
+def test_url_resolves_oversized_body_is_refused_not_judged(tmp_path):
+    big = _fetch(body="x" * (verify.MAX_OUTPUT_BYTES + 1))
+    v = verify.verify_one(a(type="url_resolves", url=URL, text="x"),
+                          str(tmp_path), seat_id="outside", fetcher=big)
+    assert v.verdict == "unverifiable:output_too_large"
+
+
+def test_url_resolves_detail_carries_no_root(tmp_path):
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="outside", fetcher=_fetch(status=500))
+    assert str(tmp_path) not in repr(v.detail)
+
+
+def test_url_resolves_is_not_downgraded_when_the_tree_moved(tmp_path):
+    # A moved tree says nothing about the outside world, but the downgrade is
+    # one-sided on the verdict name, so a refuted URL becomes tree_moved like
+    # any other refuted. Pin the current behaviour so a change is a choice.
+    row = {"seat": "outside", "ok": True, "payload": {"findings": [
+        {"assertion": {"type": "url_resolves", "url": URL}}]}}
+    out = verify.run_verification(
+        [row], lambda s: str(tmp_path), {str(tmp_path): "not-this-rev"},
+        fetcher=_fetch(status=404))
+    assert out[("outside", 0)].verdict == "unverifiable:tree_moved"
+
+
+def test_url_resolves_budget_counts_only_fetches(tmp_path, monkeypatch):
+    monkeypatch.setattr(verify, "MAX_URLS_PER_RUN", 2)
+    findings = [
+        {"assertion": {"type": "url_resolves", "url": "not-a-url"}},
+        {"assertion": {"type": "url_resolves", "url": URL}},
+        {"assertion": {"type": "url_resolves", "url": URL + "?2"}},
+        {"assertion": {"type": "url_resolves", "url": URL + "?3"}},
+    ]
+    row = {"seat": "outside", "ok": True, "payload": {"findings": findings}}
+    rev = verify.git_rev(str(tmp_path))
+    out = verify.run_verification(
+        [row], lambda s: str(tmp_path), {str(tmp_path): rev},
+        fetcher=_fetch())
+    names = [out[("outside", i)].verdict for i in range(4)]
+    assert names == ["malformed:missing_field_for_type", "held", "held",
+                     "unverifiable:budget_exceeded"]
+    assert out[("outside", 3)].detail["over"] == "urls"
+    assert out[("outside", 3)].detail["urls_used"] == 2
+
+
+def test_url_resolves_is_in_the_live_vocabulary():
+    assert "url_resolves" in verify.TYPES
+    assert "url" in dispatch.ASSERTION_FIELDS
+    assert "expect_status" in dispatch.ASSERTION_FIELDS
+
+
+def test_host_is_public_judges_the_literal_host_only():
+    assert verify._host_is_public("github.com")
+    assert verify._host_is_public("8.8.8.8")
+    assert not verify._host_is_public("")
+    assert not verify._host_is_public("LOCALHOST")
+    assert not verify._host_is_public("fe80::1")

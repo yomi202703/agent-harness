@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Turn one assertion into one verdict. No LLM, no network, no writes.
+"""Turn one assertion into one verdict. No LLM, no writes, and no network
+except one GET per url_resolves.
 
 This is the module the whole of v2 rests on, so its limits are stated rather
-than discovered. It decides five things and nothing else: does this literal
+than discovered. It decides six things and nothing else: does this literal
 text sit on this line, does this literal symbol occur in this scope, how many
-times, and does this allow-listed command exit and print as claimed.
+times, does this allow-listed command exit and print as claimed, and does this
+public URL answer with the status and text a web-only seat claimed.
 
 Whether that fact SUPPORTS the seat's interpretation is not asked. That
 question is undecidable and asking it is what v1 got wrong: the gate inspected
@@ -31,10 +33,15 @@ the tree changed under it.
 
 import errno
 import hashlib
+import ipaddress
 import os
 import re
+import socket
 import subprocess
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -52,6 +59,11 @@ PER_COMMAND_S = 30
 PER_SEAT_S = 120
 PER_RUN_S = 600
 MAX_COMMANDS_PER_RUN = 30
+# url_resolves: one GET per assertion, followed redirects included, and the
+# same per-run ceiling as commands so a seat cannot turn the verifier into a
+# crawler.
+PER_URL_S = 10
+MAX_URLS_PER_RUN = 30
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_SCOPE_FILES = 20_000
 # Captured command stdout/stderr (combined after stream select). Same ceiling
@@ -846,6 +858,14 @@ COMMAND_FLAGS = {
 # Only execute and repro may run anything (catalogue: both carry `shell`).
 COMMAND_SEATS = frozenset({"execute", "repro"})
 
+# url_resolves is for the seats whose only tool is `web`. A seat that can read
+# the tree could write what it read into a URL and have the verifier carry it
+# out of the sandbox after the seat has finished, so `primary` (read, web) is
+# refused on purpose even though it also cites the outside world.
+URL_SEATS = frozenset({"external", "outside"})
+URL_SCHEMES = ("http", "https")
+_URL_USER_AGENT = "seats-verify/1 (+url_resolves)"
+
 STREAMS = ("stdout", "stderr", "combined")
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -1129,24 +1149,145 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
     return "held", detail
 
 
+class _FetchError(Exception):
+    """A fetch that never produced a status: DNS, refused, TLS, reset."""
+
+
+def _host_is_public(host):
+    """False for loopback, link-local, private and site-local names.
+
+    Only the literal host is judged; no DNS lookup is made here, so a public
+    name that resolves privately is not caught. The verdict a seat gets back
+    is held/refuted and nothing else, so what this closes is the verifier
+    being pointed at a local service, not an information channel.
+    """
+    if not host:
+        return False
+    name = host.lower().rstrip(".")
+    if name in ("localhost",) or name.endswith(
+            (".localhost", ".local", ".internal", ".home", ".lan")):
+        return False
+    try:
+        addr = ipaddress.ip_address(name.strip("[]"))
+    except ValueError:
+        return True
+    return addr.is_global
+
+
+def _http_fetch(url, timeout=PER_URL_S):
+    """GET url, following redirects. Return (status, final_url, text).
+
+    A 4xx/5xx is a status, not an error: it is the answer the seat's claim
+    is judged against. Only a fetch that produced no status raises.
+    """
+    req = urllib.request.Request(url, headers={"User-Agent": _URL_USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(MAX_OUTPUT_BYTES + 1)
+            return resp.status, resp.geturl(), raw
+    except urllib.error.HTTPError as exc:
+        try:
+            raw = exc.read(MAX_OUTPUT_BYTES + 1)
+        except Exception:  # noqa: BLE001 -- body of an error page is optional
+            raw = b""
+        return exc.code, exc.geturl() or url, raw
+    except (urllib.error.URLError, socket.timeout, TimeoutError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            raise TimeoutError(str(reason)) from exc
+        raise _FetchError(str(reason)[:200]) from exc
+    except OSError as exc:
+        raise _FetchError(str(exc)[:200]) from exc
+
+
+def _verify_url_resolves(assertion, root, seat_id=None, fetcher=None):
+    try:
+        catalogue_id = (
+            base_seat_id(seat_id) if isinstance(seat_id, str) else seat_id
+        )
+        seat_ok = catalogue_id in URL_SEATS
+    except TypeError:
+        seat_ok = False
+    if not seat_ok:
+        return "malformed:url_not_permitted_for_seat", {"seat": seat_id}
+
+    url = assertion.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return "malformed:missing_field_for_type", {"url": url}
+    url = url.strip()
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in URL_SCHEMES or not parts.hostname:
+        return "malformed:missing_field_for_type", {"url": url}
+
+    expect_status = assertion.get("expect_status")
+    if expect_status is not None and (
+            isinstance(expect_status, bool)
+            or not isinstance(expect_status, int)
+            or not 100 <= expect_status <= 599):
+        return "malformed:missing_field_for_type", {
+            "expect_status": expect_status}
+    needle = assertion.get("text")
+    if needle is not None and (
+            not isinstance(needle, str) or not needle.strip()):
+        return "malformed:missing_field_for_type", {"text": needle}
+
+    if not _host_is_public(parts.hostname):
+        return "unverifiable:out_of_scope", {"url": url,
+                                             "host": parts.hostname}
+
+    fetch = fetcher or _http_fetch
+    try:
+        status, final_url, raw = fetch(url, PER_URL_S)
+    except TimeoutError:
+        return "unverifiable:url_timeout", {"url": url}
+    except _FetchError as exc:
+        detail = _error_detail(str(exc), root)
+        detail["url"] = url
+        return "unverifiable:network_error", detail
+
+    if len(raw) > MAX_OUTPUT_BYTES:
+        return "unverifiable:output_too_large", {
+            "url": url, "status": status, "bytes": len(raw)}
+    text = raw.decode("utf-8", errors="replace")
+    detail = {"url": url, "status": status, "final_url": final_url,
+              "bytes": len(raw)}
+    if expect_status is None:
+        status_ok = 200 <= status < 300
+        detail["expected"] = "2xx"
+    else:
+        status_ok = status == expect_status
+        detail["expected"] = expect_status
+    if not status_ok:
+        detail["reason"] = f"status {status}"
+        return "refuted", detail
+    if needle is not None and needle not in text:
+        detail["reason"] = "expected text not in body"
+        return "refuted", detail
+    return "held", detail
+
+
 _HANDLERS = {
     "text_at": _verify_text_at,
     "symbol_present": _verify_symbol,
     "symbol_absent": _verify_symbol,
     "count_relation": _verify_count_relation,
     "command_result": _verify_command_result,
+    "url_resolves": _verify_url_resolves,
 }
 
-# Live vocabulary is _HANDLERS. Derive TYPES from it so a sixth handler cannot
+# Live vocabulary is _HANDLERS. Derive TYPES from it so a seventh handler cannot
 # leave a stale constant silently wrong for anyone reading it as the list.
 TYPES = tuple(_HANDLERS)
 
 
-def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
+def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True,
+               fetcher=None):
     """Return the Verdict for one assertion against root.
 
     seat_id is the catalogue id of the seat that produced the assertion, and
-    only command_result reads it. Passing it here rather than checking in the
+    only command_result and url_resolves read it. fetcher is url_resolves'
+    GET, injectable so a test never touches the network; None means the
+    real one. Passing it here rather than checking in the
     caller is deliberate: a permission check the caller owns is a check the
     next caller forgets, and the next caller is the ledger.
 
@@ -1187,6 +1328,9 @@ def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
     if handler is _verify_command_result:
         name, detail = handler(assertion, root, allowlist=allowlist,
                                seat_id=seat_id, sandboxed=sandboxed)
+    elif handler is _verify_url_resolves:
+        name, detail = handler(assertion, root, seat_id=seat_id,
+                               fetcher=fetcher)
     else:
         name, detail = handler(assertion, root)
     return done(name, detail)
@@ -1202,6 +1346,14 @@ _COMMAND_NOT_SPENT = frozenset({
     "malformed:missing_field_for_type",
     "malformed:bad_stream",
     "unverifiable:no_sandbox",
+    "unverifiable:out_of_scope",
+})
+
+# Same rule for url_resolves: a refusal before the GET does not spend
+# MAX_URLS_PER_RUN.
+_URL_NOT_SPENT = frozenset({
+    "malformed:url_not_permitted_for_seat",
+    "malformed:missing_field_for_type",
     "unverifiable:out_of_scope",
 })
 
@@ -1226,7 +1378,7 @@ def _downgrade_for_moved_tree(verdict):
 
 
 def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
-                     sandboxed=True):
+                     sandboxed=True, fetcher=None):
     """Verify every finding of every landed seat. Returns {(seat, i): Verdict}.
 
     root_for maps a seat id to the tree its assertions are about. Inspection
@@ -1270,6 +1422,7 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
 
     out = {}
     commands_used = 0
+    urls_used = 0
     run_started = time.monotonic()
 
     for row in seat_rows:
@@ -1326,23 +1479,32 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
             assertion = (finding or {}).get("assertion")
             is_command = (isinstance(assertion, dict)
                           and assertion.get("type") == "command_result")
+            is_url = (isinstance(assertion, dict)
+                      and assertion.get("type") == "url_resolves")
 
             over_run = time.monotonic() - run_started > PER_RUN_S
             over_seat = time.monotonic() - seat_started > PER_SEAT_S
             over_commands = is_command and commands_used >= MAX_COMMANDS_PER_RUN
-            if over_run or over_seat or over_commands:
+            over_urls = is_url and urls_used >= MAX_URLS_PER_RUN
+            if over_run or over_seat or over_commands or over_urls:
                 out[key] = Verdict(
                     verdict="unverifiable:budget_exceeded", root=root,
                     checked_at_rev=rev,
                     detail={"commands_used": commands_used,
+                            "urls_used": urls_used,
                             "over": ("run" if over_run else
-                                     "seat" if over_seat else "commands")},
+                                     "seat" if over_seat else
+                                     "commands" if over_commands else "urls")},
                 )
                 continue
 
+            # fetcher is passed only when set, so a caller that stubs
+            # verify_one with the older signature keeps working.
+            extra = {"fetcher": fetcher} if fetcher is not None else {}
             try:
                 verdict = verify_one(assertion, root, allowlist=allowlist,
-                                     seat_id=seat_id, sandboxed=sandboxed)
+                                     seat_id=seat_id, sandboxed=sandboxed,
+                                     **extra)
             except Exception as exc:  # noqa: BLE001 -- containment boundary
                 verdict = Verdict(
                     verdict="unverifiable:verifier_error",
@@ -1353,5 +1515,7 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
                 )
             if is_command and verdict.verdict not in _COMMAND_NOT_SPENT:
                 commands_used += 1
+            if is_url and verdict.verdict not in _URL_NOT_SPENT:
+                urls_used += 1
             out[key] = _downgrade_for_moved_tree(verdict) if moved else verdict
     return out

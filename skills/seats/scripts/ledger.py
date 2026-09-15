@@ -23,20 +23,22 @@ from statistics import NormalDist
 
 import verify
 
-# A seat can only assert about the tree if its catalogue tools reach the tree.
-# external and outside carry `tools: web` and nothing else, so they can
-# produce none of the five types -- by design, doing exactly the job their
-# entries describe.
-# Scoring it decidable_rate 0 would print "this seat is writing commentary"
-# about correct work, which is the metric punishing the catalogue.
+# A seat can assert about the tree if its catalogue tools reach the tree, and
+# about the outside world (url_resolves) if it carries `web`. A seat with
+# neither can produce none of the six types by design, and scoring it
+# decidable_rate 0 would print "this seat is writing commentary" about correct
+# work, which is the metric punishing the catalogue.
 TREE_REACHING_TOOLS = frozenset({"read", "grep", "shell"})
+URL_TOOLS = frozenset({"web"})
 
-TYPE_BUCKETS = ("text_at", "symbol", "count_relation", "command_result")
+TYPE_BUCKETS = ("text_at", "symbol", "count_relation", "command_result",
+                "url_resolves")
 
 
 def assertion_capable(seat):
-    """True if the seat's catalogue tools can reach the verification root."""
-    return bool(set(seat.tools) & TREE_REACHING_TOOLS)
+    """True if the seat's tools can reach the root or the outside world."""
+    tools = set(seat.tools)
+    return bool(tools & TREE_REACHING_TOOLS) or bool(tools & URL_TOOLS)
 
 
 def subject_of(assertion):
@@ -64,6 +66,9 @@ def subject_of(assertion):
         if not isinstance(argv, list) or not argv:
             return None
         return "command:" + " ".join(str(part) for part in argv[:2])
+    if kind == "url_resolves":
+        url = assertion.get("url")
+        return f"url:{url.strip()}" if isinstance(url, str) and url.strip() else None
     return None
 
 
@@ -484,6 +489,8 @@ def _refuted_reason(detail):
     if actual is None or actual == "":
         if "exit" in detail:
             actual = f"exit {detail['exit']}"
+        elif "status" in detail and "url" in detail:
+            actual = f"status {detail['status']}"
         elif "symbol" in detail and "match_count" in detail:
             # symbol_present refuted at 0; symbol_absent refuted at N>0.
             hits = detail.get("hits") or []
@@ -526,7 +533,8 @@ def _seat_table_row(seat_id, data, runtime, resolved_model=None):
         f"{_fmt(data['decidable_rate'])}  {_fmt(data['refuted_rate'])}  "
         f"{_fmt(data['unique_subject_rate'])}  "
         f"{types['text_at']}/{types['symbol']}/"
-        f"{types['count_relation']}/{types['command_result']:<8}  "
+        f"{types['count_relation']}/{types['command_result']}/"
+        f"{types['url_resolves']:<6}  "
         f"{runtime:<6} {resolved_model or '-'}"
     )
 
@@ -684,7 +692,7 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     lines.append("─ seats ───────────────────────────────────────────────")
     # Header width matches SEAT_ID_WIDTH so columns line up with the rows.
     lines.append(f"  {'seat':<{SEAT_ID_WIDTH}} {'findings':>8}  "
-                 f"decid  refut  uniq   types(t/s/c/x)  runtime model ran")
+                 f"decid  refut  uniq   types(t/s/c/x/u) runtime model ran")
     by_seat = {r.get("seat"): r for r in seat_rows}
     for seat_id in sorted(metrics):
         data = metrics[seat_id]
@@ -727,7 +735,8 @@ def _unique_by_type_block(metrics, baseline_metrics=None):
         parts = []
         for name in TYPE_BUCKETS:
             short = {"text_at": "t", "symbol": "s",
-                     "count_relation": "c", "command_result": "x"}[name]
+                     "count_relation": "c", "command_result": "x",
+                     "url_resolves": "u"}[name]
             parts.append(f"{short}={_fmt(by_type.get(name))}")
         rows.append(
             f"  {seat_id:<{SEAT_ID_WIDTH}} uniq-by-type  " + " ".join(parts))

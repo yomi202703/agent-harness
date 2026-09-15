@@ -215,7 +215,7 @@ non-empty strings, or the seat is a hole. An
 assertion that is wrong for its own type is not a hole -- it is one
 `malformed` row in the ledger. `looked_at` is optional.
 
-The five types and the fields each one requires. Put this in the common part
+The six types and the fields each one requires. Put this in the common part
 verbatim: a brief that paraphrases it is how a panel spends its findings on
 the vocabulary instead of on the question.
 
@@ -225,6 +225,7 @@ the vocabulary instead of on the question.
 | `symbol_present` / `symbol_absent` | `scope`, `symbol` (3 chars or more) | `match` |
 | `count_relation` | `scope`, `pattern`, `relation` (`==` `!=` `<` `<=` `>` `>=`), `value` | `unit` (`matching_lines` default, or `matches`, `matching_files`), `match` |
 | `command_result` | `argv`, and `expect_exit` and/or `expect_contains` | `expect_stream` |
+| `url_resolves` | `url` (http or https, public host) | `expect_status` (2xx default), `text` (a needle in the body) |
 
 Three of these are worth saying out loud, because each one used to come back
 as a verdict about the seat rather than about the assertion:
@@ -320,10 +321,9 @@ reach past `web`), no model pin (`resolved_model` records what the app's
 picker showed), no `cost_usd`, no `session_id`, no token count, and one
 conversation at a time (a process-wide lock; a second chatgpt seat queues).
 The app must already be up with its port: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up`
-once per launch, never from inside a dispatch. Ask it for URLs and check the
-URLs yourself; nothing in `verify.py` can express an external source (see
-`--cwd` below), so `outside`'s rows land in the refuted section by
-construction like `external`'s and are read, not counted.
+once per launch, never from inside a dispatch. Its findings are counted, not
+read: a web-only seat asserts `url_resolves`, and `verify.py` fetches the URL
+itself and judges the status and the needle.
 
 ## Running it
 
@@ -421,10 +421,12 @@ is verifiable at all. An assertion naming an absolute path outside that tree
 verifies as `unverifiable:out_of_scope`, and a `path` that is a URL resolves as
 a root-relative filename and comes back **`refuted` / "file not found"** -- the
 most alarming verdict the ledger prints, for a seat that did nothing but cite
-the web. No assertion type can express an external source, so `external`
-(tools: web only), `primary` (read, web) and `outside` (web, on the ChatGPT
-app) have no verifiable form available and land in the refuted section by
-construction. Before dispatching, check that
+the web. An external source is asserted as `url_resolves`, and only by the
+seats whose sole tool is `web` (`external`, `outside`; verify.py URL_SEATS):
+the verifier GETs a public URL once, follows redirects, and holds on the
+expected status and the `text` needle. `primary` (read, web) is refused on
+purpose, since a seat that can read the tree could carry what it read out in
+a URL. Before dispatching, check that
 every seat's material lies inside `--cwd`; stage copies there if it does not.
 Every assertion is judged against that tree,
 and seats with no explicit `cwd` in their briefs entry also launch there. The

@@ -17,6 +17,21 @@ def A(**fields):
     return dict(fields)
 
 
+def _seats_with_toolless(seat_id):
+    """The real catalogue with one seat swapped for a tool-less twin.
+
+    Every catalogue seat is assertion-capable now (web reaches url_resolves),
+    so the incapable case needs a seat the catalogue does not carry.
+    """
+    seats = {s.id: s for s in catalog.load()}
+    base = seats[seat_id]
+    seats[seat_id] = catalog.Seat(id=base.id, group=base.group,
+                                  runtime=base.runtime,
+                                  permission=base.permission,
+                                  tools=("list",), withhold=base.withhold)
+    return seats
+
+
 def row(seat, assertions, ok=True):
     return {"seat": seat, "ok": ok, "permission": "read",
             "payload": {"findings": [
@@ -61,23 +76,34 @@ def test_subject_of_null_is_none():
     assert ledger.subject_of(None) is None
 
 
-def test_assertion_capable_is_false_only_for_a_web_only_seat():
+def test_assertion_capable_needs_a_tree_tool_or_web():
     web_only = catalog.Seat(id="external", group="corroboration",
                             runtime="grok", permission="read",
                             tools=("web",), withhold=("x",))
     reader = catalog.Seat(id="refuter", group="independence", runtime="opus",
                           permission="read", tools=("read", "grep", "list"),
                           withhold=("x",))
-    assert ledger.assertion_capable(web_only) is False
+    toolless = catalog.Seat(id="analogy", group="breadth", runtime="grok",
+                            permission="read", tools=("list",),
+                            withhold=("x",))
+    # web alone reaches url_resolves; list alone reaches nothing.
+    assert ledger.assertion_capable(web_only) is True
     assert ledger.assertion_capable(reader) is True
+    assert ledger.assertion_capable(toolless) is False
 
 
-def test_assertion_capable_over_the_real_catalogue_excludes_only_the_web_only_seats():
-    # external (grok, web) and outside (chatgpt, web) are the two seats whose
-    # tools never reach the tree; both are by design (see TREE_REACHING_TOOLS).
+def test_assertion_capable_over_the_real_catalogue_holds_for_every_seat():
+    # external (grok, web) and outside (chatgpt, web) assert url_resolves;
+    # every other seat carries a tree-reaching tool.
     seats = catalog.load()
     incapable = sorted(s.id for s in seats if not ledger.assertion_capable(s))
-    assert incapable == ["external", "outside"]
+    assert incapable == []
+
+
+def test_subject_of_url_resolves_is_the_url():
+    assert ledger.subject_of({"type": "url_resolves", "url": " https://x.y/z "}) == "url:https://x.y/z"
+    assert ledger.subject_of({"type": "url_resolves", "url": ""}) is None
+    assert ledger.subject_of({"type": "url_resolves"}) is None
 
 
 def test_seat_metrics_counts_every_verdict_class():
@@ -114,7 +140,7 @@ def test_seat_metrics_rates_are_none_when_the_denominator_is_zero():
 
 
 def test_seat_metrics_marks_an_incapable_seat_na_across_the_board():
-    seats = {s.id: s for s in catalog.load()}
+    seats = _seats_with_toolless("external")
     rows = [row("external", [None, None])]
     verdicts = {("external", 0): V("interpretive"),
                 ("external", 1): V("interpretive")}
@@ -180,7 +206,7 @@ def test_seat_metrics_reports_the_type_mix():
     verdicts = {("refuter", i): V("held") for i in range(3)}
     m = ledger.seat_metrics(rows, verdicts, seats)["refuter"]
     assert m["types"] == {"text_at": 2, "symbol": 1, "count_relation": 0,
-                          "command_result": 0}
+                          "command_result": 0, "url_resolves": 0}
 
 
 def test_seat_metrics_ignores_holes_entirely():
@@ -199,7 +225,7 @@ def test_seat_metrics_looks_up_catalogue_under_instance_ids():
     external as if it could reach the tree. base_seat_id must strip the
     suffix before the lookup.
     """
-    seats = {s.id: s for s in catalog.load()}
+    seats = _seats_with_toolless("external")
     rows = [
         row("external#0", [None, None]),
         row("refuter#0", [
@@ -801,8 +827,9 @@ def test_accuracy_precision_drops_only_for_off_key_held_assertions():
 # --- Task 12: the one screen ---
 
 
-def _screen(rows, verdicts, mode="judgment", holes=(), **kw):
-    seats = {s.id: s for s in catalog.load()}
+def _screen(rows, verdicts, mode="judgment", holes=(), seats=None, **kw):
+    if seats is None:
+        seats = {s.id: s for s in catalog.load()}
     m = ledger.seat_metrics(rows, verdicts, seats)
     p = ledger.pair_metrics(rows, verdicts, m)
     return ledger.render("run1", mode, rows, verdicts, m, p, holes, **kw)
@@ -1008,7 +1035,8 @@ def test_screen_prints_accuracy_in_verifiable_mode():
 def test_screen_marks_an_incapable_seat_na_rather_than_zero():
     rows = [row("external#0", [None])]
     verdicts = {("external#0", 0): V("interpretive")}
-    line = [ln for ln in _screen(rows, verdicts).splitlines()
+    seats = _seats_with_toolless("external")
+    line = [ln for ln in _screen(rows, verdicts, seats=seats).splitlines()
             if "external#0" in ln][0]
     assert "n/a" in line and " 0.00" not in line
 

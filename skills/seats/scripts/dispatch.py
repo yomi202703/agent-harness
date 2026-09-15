@@ -51,6 +51,7 @@ ASSERTION_FIELDS = (
     "type", "path", "line", "line_end", "text", "scope", "symbol", "pattern",
     "match", "relation", "value", "unit", "argv",
     "expect_exit", "expect_stream", "expect_contains",
+    "url", "expect_status",
 )
 
 _ASSERTION = {
@@ -70,6 +71,8 @@ _ASSERTION = {
         "unit": {"type": ["string", "null"]},
         "argv": {"type": ["array", "null"], "items": {"type": "string"}},
         "expect_exit": {"type": ["integer", "null"]},
+        "url": {"type": ["string", "null"]},
+        "expect_status": {"type": ["integer", "null"]},
         "expect_stream": {"type": ["string", "null"]},
         "expect_contains": {"type": ["string", "null"]},
     },

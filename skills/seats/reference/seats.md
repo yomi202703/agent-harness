@@ -271,7 +271,7 @@ Corroborates against primary and near-primary sources outside the repository.
 Given the local implementation, external corroboration becomes a restatement of
 the internal explanation.
 It has done its job when it returns what it could confirm outside and what it
-could not.
+could not, each source as a `url_resolves` assertion with a needle from the page.
 
 ### primary
 
@@ -310,7 +310,8 @@ as not checkable rather than as confirmed. Provenance is stripped like
 it reads what wave 1 returned. Runs one at a time (one app window), and
 `chatgpt.py` refuses a seat whose tools reach past `web`.
 It has done its job when it returns, per finding, confirmed outside,
-contradicted outside, or not checkable, each with the URL it read.
+contradicted outside, or not checkable, each with the URL it read as a
+`url_resolves` assertion carrying a needle from that page.
 
 ### implement
 
