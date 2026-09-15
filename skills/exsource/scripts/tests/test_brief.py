@@ -475,3 +475,25 @@ class DateWindowTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         text = out.read_text(encoding="utf-8")
         self.assertIn("sort=downloads", text)
+
+
+class ChatgptOutputRuleTests(unittest.TestCase):
+    def test_chatgpt_brief_asks_for_a_fence_and_lists_no_credentials(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "cg.md"
+            code, _stdout, err = _run(
+                ["render", "--source", "web-chatgpt", "--question", "q", "--out", str(out)]
+            )
+            self.assertEqual(code, 0, err)
+            text = out.read_text(encoding="utf-8")
+            self.assertEqual(text.count("OUTPUT CONTRACT"), 1)
+            self.assertIn("fenced code block", text)
+            self.assertNotIn("no code fence", text)
+            self.assertIn("none. This prompt leaves the machine", text)
+            self.assertNotIn("_API_KEY", text)
+            out2 = Path(tmp) / "wg.md"
+            code, _stdout, err = _run(
+                ["render", "--source", "web-general", "--question", "q", "--out", str(out2)]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("no code fence", out2.read_text(encoding="utf-8"))

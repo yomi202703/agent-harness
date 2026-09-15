@@ -34,6 +34,20 @@ DATE_PLACEHOLDERS = (
 NONE_WINDOW = (
     "none. Fill `published` and `updated` on every document anyway (ISO date or null)."
 )
+OUTPUT_RULE = (
+    "OUTPUT CONTRACT: the LAST thing in your reply must be exactly one JSON "
+    "object, no code fence, no prose after it, matching this JSON Schema:"
+)
+# The ChatGPT app renders a bare URL as a link and its innerText then breaks
+# the string across lines and inserts citation chips (measured on
+# r-20260915-smoke-chatgpt: `"url": "\nhttps://…\n"`, `"why": "… \nReddit\n"`).
+# A fenced block is rendered verbatim.
+OUTPUT_RULE_CHATGPT = (
+    "OUTPUT CONTRACT: the LAST thing in your reply must be exactly one JSON "
+    "object inside a single ```json fenced code block, no prose after the "
+    "block, no citation chips or links inside it (write every URL as plain "
+    "text inside the JSON string), matching this JSON Schema:"
+)
 WINDOW_RULE = (
     'Return no document whose publish date is before {since}; reject it with '
     'reason "before since <date>". When the source gives no machine-readable '
@@ -313,6 +327,9 @@ def render(
         "langs": format_langs(send),
         "withhold": WITHHOLD,
         "output_contract": contract,
+        "output_rule": (
+            OUTPUT_RULE_CHATGPT if effective_bind(row) == "chatgpt" else OUTPUT_RULE
+        ),
     }
     text = fill(template, slots)
     if str(out) == "/dev/null":

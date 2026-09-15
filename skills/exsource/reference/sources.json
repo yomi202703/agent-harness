@@ -566,7 +566,7 @@
     "bind": "chatgpt",
     "canary": null,
     "canary-note": "no tool inventory: the ChatGPT app exposes no tool list and no cost figure; tools_count is written as 0 by dispatch.py",
-    "route": "Ask the signed-in ChatGPT desktop app through chatgpt-app: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py --new --temporary --timeout <t> --meta <cwd>/chatgpt-meta.json <brief>` over the CDP debug port (9334; `ask.py up` once per app launch). ChatGPT searches on its own with its product search layer; the reply's last balanced JSON object is the payload. One conversation at a time: dispatch.py holds a file lock",
+    "route": "Ask the signed-in ChatGPT desktop app through chatgpt-app: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py --new --timeout <t> --meta <cwd>/chatgpt-meta.json <brief>` over the CDP debug port (9334; `ask.py up` once per app launch). ChatGPT searches on its own with its product search layer; the reply's last balanced JSON object is the payload. One conversation at a time: dispatch.py holds a file lock",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
@@ -576,10 +576,10 @@
     "do-not-invent": "Do not adopt a claim ChatGPT makes without a URL; every document is a pointer that web-chase fetches, and an unchased one stays C. Do not name credential env vars in this brief: the prompt leaves the machine",
     "failure-modes": [
       "app running without the debug port (ask.py exit 1): quit the app and run `ask.py up`; never kill it from a dispatch",
-      "not signed in (exit 3); temporary chat needs the terminal's Accessibility permission and the chat window frontmost (exit 4)",
       "reply timeout (exit 5) prints partial text; a partial reply without a balanced JSON object is a hole, not an empty docs list",
       "selector drift: empty reply with exit 0 (chatgpt-app SKILL.md names the constants)",
-      "the model is whatever the app's picker shows and cannot be pinned; chatgpt-meta.json beside the dispatch records what ran"
+      "the model is whatever the app's picker shows and cannot be pinned; chatgpt-meta.json beside the dispatch records what ran",
+      "not signed in (exit 3); --temporary is not passed: it needs Accessibility and the frontmost window and exited 4 on r-20260915-smoke-chatgpt, so the chat stays in the owner's history"
     ],
     "send-shape": {
       "variant": "owner-added",

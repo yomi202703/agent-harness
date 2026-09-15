@@ -64,6 +64,6 @@ Do not pass other classes' results, ranking, any technique list to confirm, or t
 
 List every tool you can call, whether or not you used it.
 
-OUTPUT CONTRACT: the LAST thing in your reply must be exactly one JSON object, no code fence, no prose after it, matching this JSON Schema:
+{{output_rule}}
 
 {{output_contract}}

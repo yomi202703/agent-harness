@@ -7,6 +7,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -225,6 +226,47 @@ def last_balanced_object(text: str) -> dict[str, Any] | None:
             last = candidate
         index += end
     return last
+
+
+def repair_reply_text(text: str) -> str:
+    """Undo what the ChatGPT app's innerText does to a JSON reply: a bare URL
+    is rendered as a link and comes back as `"url": "\nhttps://…\n"`, and a
+    citation chip lands inside a string as `\nReddit\n`. Inside every JSON
+    string literal, runs of control characters become one space, and a string
+    that then starts with a URL is trimmed. Text outside strings is untouched.
+    """
+    out: list[str] = []
+    in_str = False
+    escaped = False
+    buf: list[str] = []
+    for ch in text or "":
+        if in_str:
+            if escaped:
+                buf.append(ch)
+                escaped = False
+            elif ch == "\\":
+                buf.append(ch)
+                escaped = True
+            elif ch == '"':
+                value = "".join(buf)
+                value = re.sub(r"[ \t]*[\x00-\x1f]+[ \t]*", " ", value)
+                stripped = value.strip()
+                if stripped.startswith(("http://", "https://")):
+                    value = stripped.split(" ")[0] if " " in stripped else stripped
+                out.append(value)
+                out.append('"')
+                in_str = False
+                buf = []
+            else:
+                buf.append(ch)
+        else:
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+                buf = []
+    if in_str:
+        out.append("".join(buf))
+    return "".join(out)
 
 
 def parse_envelope(stdout: str) -> dict[str, Any] | None:
@@ -493,13 +535,16 @@ def codex_argv(bin_path: str, prompt: str, cwd: str) -> list[str]:
 
 
 def chatgpt_argv(prompt: str, cwd: str, timeout: int) -> list[str]:
-    """chatgpt-app ask.py: a new temporary chat, the brief as the prompt, the
-    picker's model recorded beside the dispatch. No tools, no deny list."""
+    """chatgpt-app ask.py: a new chat, the brief as the prompt, the picker's
+    model recorded beside the dispatch. No tools, no deny list. Not
+    --temporary: it goes through System Events, needs the Accessibility
+    permission and the window frontmost, and exited 4 on the first live
+    dispatch (r-20260915-smoke-chatgpt); seats rejected it for the same
+    reason in d-ah-20260915-009. The chat stays in the owner's history."""
     return [
         sys.executable,
         str(CHATGPT_ASK),
         "--new",
-        "--temporary",
         "--timeout",
         str(timeout),
         "--meta",
@@ -850,6 +895,15 @@ def dispatch(args: argparse.Namespace) -> int:
                 hole = f"chatgpt exit {exit_code}: " + hole_from_exit(exit_code, stderr)
             else:
                 payload = last_balanced_object(stdout)
+                if not isinstance(payload, dict) or missing_required(payload):
+                    # innerText may have broken strings across lines; try the
+                    # repaired text before calling it a hole.
+                    repaired = last_balanced_object(repair_reply_text(stdout))
+                    if isinstance(repaired, dict) and (
+                        not isinstance(payload, dict)
+                        or len(missing_required(repaired)) < len(missing_required(payload))
+                    ):
+                        payload = repaired
                 if not isinstance(payload, dict):
                     hole = "no balanced JSON object in reply"
                     payload = None

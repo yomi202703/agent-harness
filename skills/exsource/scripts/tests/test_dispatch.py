@@ -900,7 +900,13 @@ payload = {
 if mode == "missing":
     del payload["docs"]
 print("Here is what I found, as requested:")
-print(json.dumps(payload))
+if mode == "broken":
+    text = json.dumps(payload)
+    text = text.replace('"url": "https://example.com/answer"', '"url": "\\nhttps://example.com/answer\\n"')
+    text = text.replace('"why": "because"', '"why": "because \\nReddit\\n as seen"')
+    print(text)
+else:
+    print(json.dumps(payload))
 """
 
 
@@ -940,7 +946,8 @@ class ChatgptRuntimeTests(unittest.TestCase):
             lines = [ln for ln in out.splitlines() if ln]
             self.assertEqual(len(lines), 3)
             self.assertIn("ask.py", lines[0])
-            self.assertIn("--temporary", lines[0])
+            self.assertNotIn("--temporary", lines[0])
+            self.assertIn("--new", lines[0])
             self.assertNotIn("--tools", lines[0])
 
     def test_no_substitute_route(self) -> None:
@@ -986,3 +993,29 @@ class ChatgptRuntimeTests(unittest.TestCase):
             data = self._dispatch(tmp, "missing")
             self.assertFalse(data["ok"])
             self.assertTrue(str(data["hole"]).startswith("missing required keys"), data["hole"])
+
+
+class RepairReplyTextTests(unittest.TestCase):
+    def test_url_and_chip_breaks_are_repaired(self) -> None:
+        broken = (
+            '{"url": "\nhttps://example.com/a\n", "why": "text \nReddit\n more",'
+            ' "n": 1, "esc": "a\\"b"}'
+        )
+        fixed = dispatch.repair_reply_text(broken)
+        data = json.loads(fixed)
+        self.assertEqual(data["url"], "https://example.com/a")
+        self.assertEqual(data["why"], "text Reddit more")
+        self.assertEqual(data["n"], 1)
+        self.assertEqual(data["esc"], 'a"b')
+
+    def test_clean_text_is_unchanged(self) -> None:
+        clean = json.dumps({"url": "https://example.com/a", "why": "b"})
+        self.assertEqual(dispatch.repair_reply_text(clean), clean)
+
+
+class ChatgptBrokenReplyTests(ChatgptRuntimeTests):
+    def test_broken_urls_are_repaired_and_land(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = self._dispatch(tmp, "broken")
+            self.assertTrue(data["ok"], data)
+            self.assertEqual(data["payload"]["docs"][0]["url"], "https://example.com/answer")
