@@ -487,6 +487,7 @@ def cmd_search(
             "lang": detect_lang(row.get("claim") or ""),
             "api": None,
             "published": row.get("published"),
+            "updated": row.get("updated"),
             "match": match,
             "genre": list(row.get("genre") or []),
         }

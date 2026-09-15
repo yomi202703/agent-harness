@@ -56,6 +56,7 @@ def _doc(**over: Any) -> dict[str, Any]:
         "lang": "en",
         "api": None,
         "published": None,
+        "updated": None,
     }
     data.update(over)
     return data

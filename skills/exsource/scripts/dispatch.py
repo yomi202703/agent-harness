@@ -62,12 +62,18 @@ DOC_KEYS = (
     "lang",
     "api",
     "published",
+    "updated",
 )
 STRIP_ENV = {
     f"GROK_{vendor}_{cell}_ENABLED": "false"
     for vendor in ("CLAUDE", "CURSOR")
     for cell in ("SKILLS", "RULES", "AGENTS", "MCPS", "HOOKS")
 }
+# Auto-compact at 35% of grok's 500K window (175K), under the 200K billing
+# cliff. Measured on r-20260915-selftracking-ingest wave 01: the web-bind
+# workers averaged 190K-500K input per model call with the 80% default and
+# never compacted. The knob is measured in the grok manual §5.6.
+COMPACT_ENV = {"GROK_AUTO_COMPACT_THRESHOLD_PERCENT": "35"}
 BIND_TOOLS = {
     "web": "web_search,web_fetch,read_file,grep,list_dir",
     "shell": "read_file,grep,list_dir,run_terminal_cmd",
@@ -184,6 +190,7 @@ def worker_env() -> dict[str, str]:
     from the gh keyring when the caller did not set one."""
     env = os.environ.copy()
     env.update(STRIP_ENV)
+    env.update(COMPACT_ENV)
     if not env.get("GH_TOKEN") and not env.get("GITHUB_TOKEN"):
         tok = gh_token()
         if tok:
@@ -192,7 +199,8 @@ def worker_env() -> dict[str, str]:
 
 
 def strip_env_csv() -> str:
-    return ",".join(f"{k}={STRIP_ENV[k]}" for k in sorted(STRIP_ENV))
+    shown = {**STRIP_ENV, **COMPACT_ENV}
+    return ",".join(f"{k}={shown[k]}" for k in sorted(shown))
 
 
 def last_balanced_object(text: str) -> dict[str, Any] | None:

@@ -32,7 +32,7 @@ DATE_PLACEHOLDERS = (
     "juejin_search_type",
 )
 NONE_WINDOW = (
-    "none. Fill `published` on every document anyway (ISO date or null)."
+    "none. Fill `published` and `updated` on every document anyway (ISO date or null)."
 )
 WINDOW_RULE = (
     'Return no document whose publish date is before {since}; reject it with '

@@ -129,6 +129,7 @@ def _payload() -> dict[str, Any]:
                 "lang": "en",
                 "api": None,
                 "published": None,
+                "updated": None,
             }
         ],
         "rejected": [],

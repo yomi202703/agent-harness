@@ -593,6 +593,7 @@ class CliErrorTests(unittest.TestCase):
                         "class": "literature",
                         "grade": "B",
                         "published": None,
+                        "updated": None,
                         "master": {"who": "w", "shipped": "s"},
                         "why": "because",
                         "rank": 2,
@@ -660,6 +661,7 @@ class CliErrorTests(unittest.TestCase):
                         "class": "literature",
                         "grade": "A",
                         "published": "2026-07-18T10:26:09.000Z",
+                        "updated": "2026-08-02",
                         "master": {"who": "w", "shipped": "s"},
                         "why": "because",
                         "rank": 1,
@@ -671,6 +673,7 @@ class CliErrorTests(unittest.TestCase):
                         "class": "literature",
                         "grade": "B",
                         "published": None,
+                        "updated": None,
                         "master": {"who": "w", "shipped": "s"},
                         "why": "because",
                         "rank": 2,
@@ -682,6 +685,7 @@ class CliErrorTests(unittest.TestCase):
                         "class": "literature",
                         "grade": "A",
                         "published": "not-a-date",
+                        "updated": "also-bad",
                         "master": {"who": "w", "shipped": "s"},
                         "why": "because",
                         "rank": 3,
@@ -721,6 +725,10 @@ class CliErrorTests(unittest.TestCase):
         self.assertEqual(by_key["https://example.com/iso"]["published"], "2026-07-18")
         self.assertIsNone(by_key["https://example.com/null"]["published"])
         self.assertIsNone(by_key["https://example.com/bad"]["published"])
+        self.assertEqual(by_key["https://example.com/iso"]["updated"], "2026-08-02")
+        self.assertIsNone(by_key["https://example.com/null"]["updated"])
+        self.assertIsNone(by_key["https://example.com/bad"]["updated"])
+        self.assertIn("UPDATED-UNPARSEABLE literature example.com/bad also-bad", err)
 
     def test_queries_missing(self) -> None:
         code, out, err = _run(
@@ -844,6 +852,9 @@ class DryRunTests(unittest.TestCase):
             )
             self.assertEqual(code, 0, err)
             new1 = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+            for doc in new1["docs"]:
+                self.assertIn("updated", doc)
+                self.assertIn("fresh", doc)
             drop_key = None
             for doc in new1["docs"]:
                 if doc.get("source") == "literature":
@@ -987,6 +998,7 @@ def _payload_doc(**over: Any) -> dict[str, Any]:
         "lang": "en",
         "api": None,
         "published": None,
+        "updated": None,
     }
     data.update(over)
     return data
@@ -2956,3 +2968,20 @@ class SinceWindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FreshDateTests(unittest.TestCase):
+    def test_fresh_is_later_of_updated_and_published(self) -> None:
+        self.assertEqual(
+            run.fresh_date({"published": "2026-03-01", "updated": "2026-05-09"}),
+            "2026-05-09",
+        )
+        self.assertEqual(
+            run.fresh_date({"published": "2026-06-01T10:00:00Z", "updated": "2026-05-09"}),
+            "2026-06-01",
+        )
+
+    def test_fresh_falls_back_and_nulls(self) -> None:
+        self.assertEqual(run.fresh_date({"published": "2026-03-01", "updated": None}), "2026-03-01")
+        self.assertEqual(run.fresh_date({"published": None, "updated": "not-a-date"}), None)
+        self.assertEqual(run.fresh_date({}), None)

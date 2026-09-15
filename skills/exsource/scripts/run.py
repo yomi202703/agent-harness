@@ -253,6 +253,18 @@ def parse_published(value: Any) -> tuple[dt.date | None, bool]:
     return parsed.astimezone(dt.timezone.utc).date(), False
 
 
+def fresh_date(doc: dict[str, Any]) -> str | None:
+    """Freshness key: the later of a parseable `updated` and `published`,
+    as an ISO calendar date, or None when neither parses. Used as the second
+    rank key after grade; null sorts last."""
+    dates = []
+    for field in ("updated", "published"):
+        date, _unparseable = parse_published(doc.get(field))
+        if date is not None:
+            dates.append(date)
+    return max(dates).isoformat() if dates else None
+
+
 def apply_since_window(
     docs: list[dict[str, Any]], since: str | None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
@@ -734,6 +746,7 @@ def format_doc_section(doc: dict[str, Any]) -> str:
         f"claim: {claim}",
         f"source: {doc.get('source')}",
         f"grade: {doc.get('grade')}",
+        f"fresh: {doc.get('fresh') or 'undated'}",
         f"master.who: {who} shipped {shipped}",
         f"why: {doc.get('why')}",
         f"URL: {doc.get('url')}",
@@ -1598,6 +1611,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
         api = doc.get("api") if sid == "api-probe" else None
         klass, worker_class = resolve_class(doc, sid, allowed_classes)
         pub = doc.get("published")
+        upd = doc.get("updated")
         item: dict[str, Any] = {
             "key": key,
             "url": doc.get("url"),
@@ -1605,6 +1619,8 @@ def cmd_wave(args: argparse.Namespace) -> int:
             "class": klass,
             "grade": doc.get("grade") or "C",
             "published": pub if isinstance(pub, str) or pub is None else None,
+            "updated": upd if isinstance(upd, str) or upd is None else None,
+            "fresh": fresh_date(doc),
             "master": doc.get("master"),
             "why": doc.get("why") or "",
             "terminal-url": doc.get("terminal-url"),
@@ -2267,6 +2283,18 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             published = None
         else:
             published = pub_date.isoformat()
+        upd = doc.get("updated")
+        upd_date, upd_unparseable = parse_published(upd)
+        if upd_unparseable:
+            print(
+                f"UPDATED-UNPARSEABLE {doc.get('class') or 'unknown'} {key} {upd}",
+                file=sys.stderr,
+            )
+            updated = None
+        elif upd_date is None:
+            updated = None
+        else:
+            updated = upd_date.isoformat()
         row = {
             "id": rid,
             "shelf": "knowledge",
@@ -2289,6 +2317,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             "explanation": body or claim,
             "candidate-api": candidate_api,
             "published": published,
+            "updated": updated,
         }
         if doc.get("origin-key"):
             row["origin-key"] = doc.get("origin-key")

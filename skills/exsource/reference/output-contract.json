@@ -15,19 +15,40 @@
     "tools_list"
   ],
   "properties": {
-    "source": { "type": "string", "minLength": 1 },
-    "question": { "type": "string" },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "question": {
+      "type": "string"
+    },
     "sent": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "text", "lang", "target"],
+        "required": [
+          "kind",
+          "text",
+          "lang",
+          "target"
+        ],
         "properties": {
-          "kind": { "enum": ["query", "request"] },
-          "text": { "type": "string" },
-          "lang": { "type": "string" },
-          "target": { "type": "string" }
+          "kind": {
+            "enum": [
+              "query",
+              "request"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
         }
       }
     },
@@ -48,34 +69,81 @@
           "needs-chase",
           "lang",
           "api",
-          "published"
+          "published",
+          "updated"
         ],
         "properties": {
-          "url": { "type": "string" },
-          "title": { "type": "string" },
-          "class": { "type": "string" },
-          "grade": { "enum": ["A", "B", "C"] },
-          "fetched": { "type": "boolean" },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string"
+          },
+          "grade": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "fetched": {
+            "type": "boolean"
+          },
           "master": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": false,
             "properties": {
-              "who": { "type": "string" },
-              "shipped": { "type": "string" }
+              "who": {
+                "type": "string"
+              },
+              "shipped": {
+                "type": "string"
+              }
             }
           },
-          "why": { "type": "string" },
+          "why": {
+            "type": "string"
+          },
           "terminal-url": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "URL of the primary artefact this document reports, reviews, summarises or demonstrates, or null when the document is itself the artefact; never the document's own URL."
           },
           "needs-chase": {
             "type": "boolean",
             "description": "True when this document is a pointer to someone else's artefact (always true for a video, including a video that names no artefact), false when the document is itself the artefact."
           },
-          "lang": { "type": "string" },
-          "api": { "type": ["string", "null"] },
-          "published": { "type": ["string", "null"] }
+          "lang": {
+            "type": "string"
+          },
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Date the document was posted or first published, ISO date (YYYY-MM-DD, or a full timestamp); null when the source exposes no machine-readable date, and say so in why."
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Date the artefact last changed, ISO date or null: GitHub pushed_at or latest release date, Hugging Face lastModified, the latest arXiv version date, a page's dateModified. Null when there is no such date; never copy published into it."
+          }
         }
       }
     },
@@ -84,18 +152,34 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["url", "reason"],
+        "required": [
+          "url",
+          "reason"
+        ],
         "properties": {
-          "url": { "type": "string" },
-          "reason": { "type": "string" }
+          "url": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       }
     },
-    "skip-reason": { "type": ["string", "null"] },
-    "tools_count": { "type": "integer" },
+    "skip-reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tools_count": {
+      "type": "integer"
+    },
     "tools_list": {
       "type": "array",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     }
   }
 }

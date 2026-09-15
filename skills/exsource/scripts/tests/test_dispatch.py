@@ -54,6 +54,7 @@ def _doc(**over: Any) -> dict[str, Any]:
         "lang": "en",
         "api": None,
         "published": None,
+        "updated": None,
     }
     data.update(over)
     return data
@@ -131,6 +132,21 @@ class ExtractPayloadTests(unittest.TestCase):
         missing = dispatch.missing_required(payload)
         self.assertTrue(any("published" in m for m in missing))
 
+    def test_missing_updated_key(self) -> None:
+        doc = _doc()
+        del doc["updated"]
+        payload = _payload(docs=[doc])
+        missing = dispatch.missing_required(payload)
+        self.assertTrue(any("updated" in m for m in missing))
+
+
+class WorkerEnvTests(unittest.TestCase):
+    def test_worker_env_sets_compaction_threshold(self) -> None:
+        env = dispatch.worker_env()
+        self.assertEqual(env.get("GROK_AUTO_COMPACT_THRESHOLD_PERCENT"), "35")
+        for key in dispatch.STRIP_ENV:
+            self.assertEqual(env.get(key), "false")
+
 
 class ShowDispatchTests(unittest.TestCase):
     def test_community_x_argv_shape(self) -> None:
@@ -150,6 +166,7 @@ class ShowDispatchTests(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("argv: "))
         self.assertTrue(lines[1].startswith("env: "))
+        self.assertIn("GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35", lines[1])
         self.assertTrue(lines[2].startswith("prompt-bytes: "))
         argv_line = lines[0]
         self.assertIn("--tools x_search", argv_line)
@@ -753,6 +770,7 @@ class LocalSubstituteTests(unittest.TestCase):
             self.assertTrue(docs, data)
             for doc in docs:
                 self.assertIn("published", doc)
+                self.assertIn("updated", doc)
 
 
 class AuthHoleTests(unittest.TestCase):
