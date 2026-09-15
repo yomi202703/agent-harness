@@ -1,5 +1,17 @@
 # herdr-ops skill 実装計画
 
+> **Executed and superseded ── do not implement this plan.** It was carried out on
+> 2026-09-09 and the package it built is live at `skills/herdr-ops/`, but parts of it
+> have since been removed and this document still describes them. `budget.py`, its
+> tests, its `--max-panes 6` / `--max-wall-s 900` defaults and the `budget` stage of the
+> recipe are gone (d-ah-20260915-001): the skill is five CLI scripts, not six, and the
+> recipe is `pin_check → spawn → deliver → wait_report → cleanup`. `wait_report.py`'s
+> default deadline is gone too (d-ah-20260915-003), and the settled-check exemption that
+> removal exposed was rewritten into a longer hold (d-ah-20260915-004). Read
+> `skills/herdr-ops/SKILL.md` and `reference/recipes.md` for what the skill does now;
+> this file is kept for what was planned and measured, not as a description of the tree.
+
+
 **目的**: herdr 上で CLI agent を起動・投入・完了待ち・後片付けする house の運用知識を、global md ではなく skill package `skills/herdr-ops/`(SKILL.md + reference + scripts + tests)として持ち、機械で強制できる部分は scripts が強制し、global md からは herdr の言及を無くす。
 **方式**: round 3 の計測報告 `_dev/plan/herdr-api-skill/REPORT-0.9.0.md`(herdr 0.9.0 / protocol 22)を唯一の一次資料として、REPORT.md §E / REPORT-0.8.2.md §10 / REPORT-0.9.0.md §12 で契約が固まった 7 script を fake-herdr の unit test 付きで書き、SKILL.md と reference を書き、registry 登録と install を通し、実 herdr で n=3 の smoke を通してから、global CLAUDE.md から herdr の記述を消す。
 **入力 frame**(grill slot table `~/.local/state/agent-harness/grill/agent-harness-3f162f04de-w8T-p1/state.json`、2026-09-09、18 問すべて disposition 済、逐語):

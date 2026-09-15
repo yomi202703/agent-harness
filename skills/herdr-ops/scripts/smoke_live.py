@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Live smoke: spawn, deliver, wait for the report, clean up, n times, on the real herdr.
 
-Uses only the six herdr-ops CLI scripts beside this file. Refuses to run
+Uses only the five herdr-ops CLI scripts beside this file. Refuses to run
 unless `HERDR_OPS_LIVE=1` (exit 2) and `HERDR_ENV=1` (`not_in_herdr`). Writes
 `<out>/run-<n>/{brief.txt, ledger.json, <script>.json, report.md}` and
-`<out>/summary.json`; exit 0 only when every run passed all four stages and no
-created tab is left in the workspace.
+`<out>/summary.json`; exit 0 only when every run passed all four counted stages
+-- spawn, deliver, report, cleanup -- and no created tab is left in the
+workspace. `pin_check` is a precondition, not a counted stage: it aborts the
+whole smoke with `pin_failed` rather than failing one run.
 """
 from __future__ import annotations
 
@@ -22,7 +24,6 @@ import _common as C  # noqa: E402
 
 VERB = "smoke_live"
 HERE = os.path.dirname(os.path.abspath(__file__))
-STAGES = ("pin_check", "spawn", "deliver", "wait_report", "cleanup")
 REPORT_TIMEOUT_MS = 180000
 STEP_TIMEOUT_S = 400
 

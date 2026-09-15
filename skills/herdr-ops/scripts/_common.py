@@ -23,13 +23,6 @@ def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
 
-def parse_iso(text: str) -> _dt.datetime:
-    value = _dt.datetime.fromisoformat(text)
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=_dt.timezone.utc)
-    return value
-
-
 # ---------------------------------------------------------------- output
 
 
