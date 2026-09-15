@@ -56,3 +56,5 @@
 - P2: Reconcile the machine identity the two renderers default to, `platform.node()` in render_harness against the literal `default` in harnessctl [owner decides which identity is canonical].
 - P2: Record what happens to d-ah-20260726-013's evidence: regenerated data the unit cites, or a superseding unit saying it stays numbers-only (d-ah-20260726-014, d-ah-20260730-004) [the owner rules numbers-only, or names who re-runs it].
 - P2: Re-read `semantica-agi/semantica`'s open issue count and decide whether the postponement holds (d-ah-20260806-016) [2026-08-16 arrives].
+- P2: Update the 15 tracked files outside `docs/decisions/` that cite a superseded decision unit without naming its successor (d-ah-20260915-002) [the next pass over any of those files, or the owner opens it].
+- P2: Add a check to `scripts/check_decision_records.py` for a superseded unit id cited outside the ledger without its successor (d-ah-20260915-002) [the citation count grows past 15, or the 15 are fixed and need holding].
