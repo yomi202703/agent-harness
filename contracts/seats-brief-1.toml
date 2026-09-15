@@ -1,0 +1,24 @@
+# seats writing run over the seats skill, two defects measured in run `seats-docer` (2026-09-13).
+# (1) A brief that pasted its subject inline left a read-tooled seat with no reason to open a
+# file; it replied in one turn and dispatch.py scored it a hole. The prevention belongs in
+# "Writing the briefs" and is nowhere in SKILL.md today.
+# (2) 48 of the execute seat's 50 command_result assertions verified as
+# malformed:command_not_allowed because `grep` is absent from verify.py GIT_READONLY and
+# -F/-l/-e are absent from COMMAND_FLAGS["git"], so the one command that answers a
+# "does this string exist at this revision" question cannot be asserted at all.
+lane = "seats-brief-1"
+owned_paths = ["skills/seats/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "skills/seats/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
