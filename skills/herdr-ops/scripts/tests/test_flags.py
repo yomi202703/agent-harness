@@ -5,7 +5,7 @@ import flags
 
 class FlagsTests(unittest.TestCase):
     def test_flags_grok_args_depth0(self):
-        a = flags.grok_args(False)
+        a = flags.grok_args()
         for pair in (("-m", "grok-4.6"), ("--effort", "high"), ("--disallowed-tools", "Agent")):
             i = a.index(pair[0])
             self.assertEqual(a[i + 1], pair[1])
@@ -19,11 +19,11 @@ class FlagsTests(unittest.TestCase):
         self.assertNotIn("--permission-mode", a)
         self.assertNotIn("--tools", a)
 
-    def test_flags_grok_args_allow_subagents(self):
-        a = flags.grok_args(True)
-        self.assertNotIn("--disallowed-tools", a)
-        self.assertEqual(a.count("--deny"), len(flags.MEASURED_DENIES + flags.HOUSE_DENIES))
-        self.assertEqual([x for x in flags.grok_args(False) if x != "Agent" and x != "--disallowed-tools"], a)
+    def test_flags_grok_args_takes_no_depth_switch(self):
+        # Depth 0 has no off switch: the argv builder takes nothing that could open grok's Agent tool.
+        with self.assertRaises(TypeError):
+            flags.grok_args(True)  # type: ignore[call-arg]
+        self.assertEqual(flags.args_for("grok"), flags.grok_args())
 
     def test_flags_claude_args_empty(self):
         self.assertEqual(flags.claude_args(), [])
@@ -31,5 +31,4 @@ class FlagsTests(unittest.TestCase):
     def test_flags_codex_args_pinned(self):
         a = flags.codex_args()
         self.assertEqual(a, ["-m", "gpt-5.6-sol", "-c", "model_reasoning_effort=high"])
-        self.assertEqual(flags.args_for("codex", False), a)
-        self.assertEqual(flags.args_for("codex", True), a)
+        self.assertEqual(flags.args_for("codex"), a)

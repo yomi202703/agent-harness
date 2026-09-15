@@ -93,43 +93,22 @@ class WaitReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "protocol_violation")
 
-    def _subagent_ledger(self):
-        ledger = os.path.join(self.dir, "ledger.json")
-        with open(ledger, "w", encoding="utf-8") as fh:
-            json.dump({"run_id": "r", "started_at": "2026-09-09T00:00:00+00:00", "workspace": "w8T",
-                       "created": [{"tab_id": "w8T:tR", "pane_id": "w8T:pV", "name": "w1", "kind": "grok",
-                                    "subagents": True, "started": True, "created_at": "2026-09-09T00:00:00+00:00"}]}, fh)
-        return ledger
-
-    def test_wait_report_subagents_outlast_the_short_hold(self):
-        """A fan-out worker whose pane reads `done` is not failed at --hold-ms."""
-        ledger = self._subagent_ledger()
+    def test_wait_report_protocol_violation_names_the_hold(self):
+        """There is one hold and the message names it; no ledger flag selects a longer one."""
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("done"), "count": -1}])
-        self._write_later(0.8)
-        code, out, _, _ = self._wait(fake, ["--created-file", ledger], timeout_ms="5000")
-        self.assertEqual(code, 0, out)
-        self.assertGreater(out["result"]["waited_ms"], 300)
-
-    def test_wait_report_subagent_hold_still_ends_in_protocol_violation(self):
-        """The settled check is held for a fan-out worker, not skipped: it still fires."""
-        ledger = self._subagent_ledger()
-        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("done"), "count": -1}])
-        code, out, _, _ = self._wait(fake, ["--created-file", ledger, "--subagent-hold-ms", "700"],
-                                     timeout_ms="5000")
+        code, out, _, _ = self._wait(fake, timeout_ms="5000")
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "protocol_violation")
-        self.assertIn("--subagent-hold-ms", out["error"]["message"])
+        self.assertIn("300 ms (--hold-ms)", out["error"]["message"])
 
-    def test_wait_report_subagents_no_deadline_is_not_an_unbounded_wait(self):
-        """The mode the upgrade recipe prescribes -- fan-out, no --timeout-ms -- still terminates."""
-        ledger = self._subagent_ledger()
-        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("done"), "count": -1}])
-        code, out, _, _ = F.run("wait_report.py", ["--target", "w1", "--report", self.report,
-                                                   "--created-file", ledger, "--hold-ms", "300",
-                                                   "--subagent-hold-ms", "700", "--poll-ms", "100"],
-                                fake.env(), timeout=10)
-        self.assertEqual(code, 1)
-        self.assertEqual(out["error"]["code"], "protocol_violation")
+    def test_wait_report_created_file_is_unknown(self):
+        """--created-file went with the subagent hold: argparse rejects it, usage on stderr, empty stdout."""
+        fake = self._fake([])
+        code, out, _, err = F.run("wait_report.py", ["--target", "w1", "--report", self.report,
+                                                     "--created-file", os.path.join(self.dir, "l.json")], fake.env())
+        self.assertEqual(code, 2)
+        self.assertIsNone(out)
+        self.assertIn("unrecognized arguments", err)
 
     def test_wait_report_other_get_error(self):
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": "",

@@ -59,7 +59,6 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--workspace", default=None)
     parser.add_argument("--label", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
-    parser.add_argument("--allow-subagents", action="store_true")
     args = parser.parse_args(own)
     C.require_herdr_env()
 
@@ -71,7 +70,7 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "no_workspace", "--workspace not given and HERDR_WORKSPACE_ID is unset", exit_code=2)
     label = args.label or args.name
     if agent_args is None:
-        agent_args = flags.args_for(args.kind, args.allow_subagents)
+        agent_args = flags.args_for(args.kind)
 
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 
@@ -92,7 +91,6 @@ def main(argv: list[str] | None = None) -> None:
         "pane_id": pane_id,
         "name": args.name,
         "kind": args.kind,
-        "subagents": bool(args.allow_subagents),
         "started": False,
         "created_at": C.now_iso(),
     }

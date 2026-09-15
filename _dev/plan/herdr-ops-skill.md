@@ -7,7 +7,9 @@
 > recipe are gone (d-ah-20260915-001): the skill is five CLI scripts, not six, and the
 > recipe is `pin_check → spawn → deliver → wait_report → cleanup`. `wait_report.py`'s
 > default deadline is gone too (d-ah-20260915-003), and the settled-check exemption that
-> removal exposed was rewritten into a longer hold (d-ah-20260915-004). Read
+> removal exposed was rewritten into a longer hold (d-ah-20260915-004), then that hold and
+> `--allow-subagents` went too: fan-out is now a worker briefed as the orchestra, spawning its
+> children into tabs of their own (d-ah-20260915-011), which is what line 19 below asked for. Read
 > `skills/herdr-ops/SKILL.md` and `reference/recipes.md` for what the skill does now;
 > this file is kept for what was planned and measured, not as a description of the tree.
 

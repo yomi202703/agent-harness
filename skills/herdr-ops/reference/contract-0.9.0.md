@@ -164,6 +164,7 @@ The house does not pass `--permission-mode` to a herdr worker: the cancel path d
 ### Traps that remain / are new
 
 - `agent_pane_busy` immediately after `tab create` (0/3 on 0.9.0; keep the retry).
+- `agent_name_not_found` from `agent start` on a fresh tab: `named agent c2 no longer owns the target terminal`, exit 1, 12 s after a sibling start succeeded in the same workspace (nested run of d-ah-20260915-011, 1 of 3 child starts; `live/orchestra/orch/spawn_c2.stdout.json`). `spawn.py` surfaces it as `error` and leaves the tab in the ledger. A second `spawn.py` under the same name 97 s later started on attempt 1 in 3.9 s, and `cleanup.py` closed both tabs. Cause unmeasured; not retried inside `spawn.py` until it is seen again.
 - Prompt exit 0 ≠ delivery; leftover `done`.
 - `wait` matches `get` not `explain`.
 - `--until idle` hangs on unfocused `done`.

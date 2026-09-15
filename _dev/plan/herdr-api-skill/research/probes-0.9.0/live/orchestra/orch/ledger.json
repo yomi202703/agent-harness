@@ -1,0 +1,33 @@
+{
+ "run_id": "175c5835",
+ "started_at": "2026-09-15T07:01:33+00:00",
+ "orchestrator_pane": "w9V:p2",
+ "orchestrator_tab": "w9V:t2",
+ "workspace": "w9V",
+ "created": [
+  {
+   "tab_id": "w9V:t3",
+   "pane_id": "w9V:p3",
+   "name": "c1",
+   "kind": "grok",
+   "started": true,
+   "created_at": "2026-09-15T07:01:33+00:00"
+  },
+  {
+   "tab_id": "w9V:t4",
+   "pane_id": "w9V:p4",
+   "name": "c2",
+   "kind": "grok",
+   "started": false,
+   "created_at": "2026-09-15T07:01:45+00:00"
+  },
+  {
+   "tab_id": "w9V:t5",
+   "pane_id": "w9V:p5",
+   "name": "c2",
+   "kind": "grok",
+   "started": true,
+   "created_at": "2026-09-15T07:03:22+00:00"
+  }
+ ]
+}

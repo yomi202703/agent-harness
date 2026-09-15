@@ -110,9 +110,9 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(led["workspace"], "w8T")
         self.assertEqual(led["orchestrator_pane"], "w8T:p1")
         entry = led["created"][0]
-        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "subagents", "started", "created_at"})
-        self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["subagents"], entry["started"]),
-                         ("w8T:tR", "w8T:pV", "w1", "grok", False, True))
+        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "started", "created_at"})
+        self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["started"]),
+                         ("w8T:tR", "w8T:pV", "w1", "grok", True))
         tab = [c for c in fake.calls() if c[:2] == ["tab", "create"]][0]
         self.assertIn("--no-focus", tab)
         self.assertNotIn("--focus", tab)

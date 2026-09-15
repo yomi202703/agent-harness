@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> None:
             summary["deliver_ok"] += 1
             summary["prompts"].append(result_of(dl).get("prompts"))
             summary["deliver_wait_s"].append(result_of(dl).get("wait_s"))
-            wr = step(run_dir, "wait_report", ["--target", name, "--report", report, "--created-file", ledger, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
+            wr = step(run_dir, "wait_report", ["--target", name, "--report", report, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
             if wr["exit"] == 0:
                 summary["report_ok"] += 1
                 summary["report_wait_s"].append(round(result_of(wr).get("waited_ms", 0) / 1000, 3))

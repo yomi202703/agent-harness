@@ -13,7 +13,7 @@ def ledger(tab_ids: list[str]) -> str:
         json.dump({"run_id": "r", "started_at": "2026-09-09T00:00:00+00:00", "orchestrator_pane": "w8T:p1",
                    "orchestrator_tab": "w8T:t1", "workspace": "w8T",
                    "created": [{"tab_id": t, "pane_id": t.replace(":t", ":p"), "name": f"w{i}", "kind": "grok",
-                                "subagents": False, "started": True, "created_at": "2026-09-09T00:00:00+00:00"}
+                                "started": True, "created_at": "2026-09-09T00:00:00+00:00"}
                                for i, t in enumerate(tab_ids)]}, fh)
     return path
 

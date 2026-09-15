@@ -62,10 +62,11 @@ HOUSE_DENIES = [
 FORBIDDEN_FLAGS = ("--permission-mode", "--tools")
 
 
-def grok_args(allow_subagents: bool) -> list[str]:
-    args = ["-m", MODEL, "--effort", EFFORT, "--always-approve"]
-    if not allow_subagents:
-        args += ["--disallowed-tools", "Agent"]
+def grok_args() -> list[str]:
+    # Depth 0 is unconditional. A worker that must fan out is briefed as the
+    # orchestra and spawns its children through spawn.py into tabs of their
+    # own (recipes.md (a2)); grok's in-process Agent tool is never opened.
+    args = ["-m", MODEL, "--effort", EFFORT, "--always-approve", "--disallowed-tools", "Agent"]
     for rule in MEASURED_DENIES + HOUSE_DENIES:
         args += ["--deny", rule]
     assert not any(flag in args for flag in FORBIDDEN_FLAGS)
@@ -86,9 +87,9 @@ def claude_args() -> list[str]:
     return []
 
 
-def args_for(kind: str, allow_subagents: bool) -> list[str]:
+def args_for(kind: str) -> list[str]:
     if kind == "grok":
-        return grok_args(allow_subagents)
+        return grok_args()
     if kind == "codex":
         return codex_args()
     if kind == "claude":

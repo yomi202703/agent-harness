@@ -1,0 +1,32 @@
+{
+ "herdr": "0.9.0",
+ "protocol": 22,
+ "kind": "grok",
+ "orchestrator_tab": "w9V:t1",
+ "runs": 3,
+ "spawn_ok": 3,
+ "deliver_ok": 3,
+ "report_ok": 3,
+ "cleanup_ok": 3,
+ "leftover_tabs": [],
+ "attempts": [
+  1,
+  1,
+  1
+ ],
+ "prompts": [
+  1,
+  1,
+  1
+ ],
+ "deliver_wait_s": [
+  0.532,
+  0.527,
+  0.534
+ ],
+ "report_wait_s": [
+  21.043,
+  24.801,
+  17.525
+ ]
+}

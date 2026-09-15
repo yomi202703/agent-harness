@@ -1,0 +1,7 @@
+2026-09-15T07:00:04Z start
+pin exit=0
+spawn exit=0 {"id": "herdr-ops:spawn", "result": {"tab_id": "w9V:t2", "pane_id": "w9V:p2", "name": "o1", "kind": "grok", "attempts": 1, "start_s": 3.967}}
+deliver exit=0 {"id": "herdr-ops:deliver", "result": {"prompt_exit": 0, "wait_s": 0.527, "prompts": 1}}
+wait exit=0 {"id": "herdr-ops:wait_report", "result": {"report": "/private/tmp/claude-501/-Users-ivymee/21535ea8-d078-4938-a531-0e88b0a388a5/scratchpad/orch/report.md", "bytes": 1524, "waited_ms": 344465}}
+cleanup exit=0 {"id": "herdr-ops:cleanup", "result": {"closed": ["w9V:t2"], "already_gone": [], "refused_self": [], "leftover": []}}
+2026-09-15T07:05:56Z end
