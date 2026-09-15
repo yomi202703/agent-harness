@@ -79,7 +79,7 @@ Prompt exit 0 is not delivery. n=3 on grok p090-g3:
 | file while working | true (first at 22.831 s) |
 | file_at_return | true |
 
-The working/blocked gate (5000 ms, else `agent_prompt_stalled`) makes `--wait` honest about delivery; it is still not completion.
+herdr's own `agent prompt --wait` carries a 5000 ms working/blocked gate (else `agent_prompt_stalled`), which makes `--wait` honest about delivery; it is still not completion. That 5000 is herdr's number and not the skill's: `deliver.py` does not use `--wait` at all, it follows `agent prompt` with `agent wait --until working` under its own `--timeout-ms` (`DEFAULT_TIMEOUT_MS = 15000`). Two readers have taken the two numbers for one; they bound different calls.
 
 ## 7. Waits and events
 

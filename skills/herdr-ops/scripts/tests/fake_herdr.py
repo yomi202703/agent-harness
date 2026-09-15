@@ -61,7 +61,7 @@ def err(code: str, message: str = "", cmd_id: str = "cli:fake") -> str:
     return json.dumps({"error": {"code": code, "message": message}, "id": cmd_id}) + "\n"
 
 
-# Shapes copied from research/probes-0.9.0 (herdr 0.9.0 / protocol 22).
+# Shapes copied from _dev/plan/herdr-api-skill/research/probes-0.9.0 (herdr 0.9.0 / protocol 22).
 STATUS_OK = {
     "client": {"version": "0.9.0", "channel": "stable", "protocol": 22, "endpoint_protocol_generation": 1,
                "endpoint_capabilities": ["surface_interest", "presentation_effects_fence", "health_check"],

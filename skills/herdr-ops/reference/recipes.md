@@ -24,6 +24,8 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | any | `not_in_herdr` | you are not in a herdr pane; nothing ran. Move to the pane, do not fake the variables. |
 | pin_check | `pin_mismatch` | stop the whole run; go to (c). Do not apply these recipes to another binary. |
 | pin_check | `server_down`, `socket_error` | herdr is not serving; stop. Never start or stop the server from a script. |
+| spawn | `bad_name`, `no_workspace` | exit 2 with a JSON envelope, before any tab exists and before the ledger is touched. `--name` must match `^[a-z][a-z0-9_-]{0,31}$`; `--workspace` must be given or `$HERDR_WORKSPACE_ID` set. Fix the call; nothing to clean up. |
+| spawn | `--focus`, `--from-pane`, `--split` | argparse rejects them as unknown: exit 2, usage on stderr, **empty stdout**. An orchestrator parsing stdout gets `""`, not an error object. The scripts never spawn into a split. |
 | spawn | `occupied` | the new pane already runs an agent process; the tab is in the ledger. Run `cleanup.py`, then spawn again under a new name. |
 | spawn | `timeout` | 8 `agent_pane_busy` retries (250 ms apart) or the start timeout expired; the tab is in the ledger with `started: false`. Run `cleanup.py`, then retry once with the same defaults; a second `timeout` is a hole, report it. |
 | spawn | `error` | `tab create` or `agent start` failed with another code (in the message). Clean up, report. |
@@ -39,10 +41,16 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 
 Codes that never reach you: `agent_pane_busy` (retried inside `spawn.py`).
 
+## (b2) What the worker's argv forbids that its task may need
+
+`scripts/flags.py` denies `Bash(git commit *)` and `Bash(git push *)` to every grok worker. A worker asked to run `skills/seats` as a write run cannot finish one: that procedure requires committing the lane contract by path and committing inside the lane worktree by pathspec before `harness/farm/integrate.sh`. Nothing reconciles the two, and the deny rule wins. Give such a worker a readonly seats run, or take the commits yourself in the orchestrator pane after reading what the worker left in its worktree. Do not hand the worker a way around its own deny list.
+
+The rules are `Bash(...)` patterns, so they bind the accidental path and not a determined one — measured in `skills/seats`, a worker denied `Bash(rm *)` said so and deleted the file with `unlink`. The same applies to every `herdr` rule here: they anchor on the literal token `herdr`, and a pane also carries `$HERDR_BIN_PATH`. The containment that holds is the cwd and the brief.
+
 ## (c) Upgrade procedure (after `herdr update`, which the owner runs)
 
 1. `herdr status --json`: read `client.version`, `client.protocol`, `client.endpoint_protocol_generation`; confirm `server.compatible` and `server.endpoint_compatible`.
-2. `herdr api schema --output research/herdr-schema-<ver>.json` (no model call). Diff the method set against the previous schema: methods are `schemas.request.oneOf[].properties.method.const`.
+2. `herdr api schema --output _dev/plan/herdr-api-skill/research/herdr-schema-<ver>.json` (no model call; that directory already holds `herdr-schema-0.8.2.json` and `herdr-schema-0.9.0.json`, and there is no `research/` at the repository root). Diff the method set against the previous schema: methods are `schemas.request.oneOf[].properties.method.const`.
 3. `herdr --skill | shasum -a 256` against the pin in `contract-0.9.0.md`. A changed hash means the vendor card moved; re-run the skill-vs-report comparison.
 4. Copy `~/harness/agent-harness/_dev/plan/herdr-api-skill/brief-0.9.0.md` to a new `brief-<ver>.md`, update the pin and the questions the diff raised, spawn a grok orchestrator with `spawn.py` (`--allow-subagents`: it drops `--disallowed-tools Agent` so grok's own Agent tool is available, and it marks the ledger so `wait_report.py` uses the 30-minute settled hold — it does nothing for a worker that fans out by starting subprocesses), deliver the brief, and `wait_report.py` on `REPORT-<ver>.md`.
 5. Only then change `pin_check.py`'s defaults and write `contract-<ver>.md` from the new report. The pin moves after the measurement, never before.

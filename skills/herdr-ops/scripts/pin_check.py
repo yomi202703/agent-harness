@@ -2,7 +2,10 @@
 """Fail closed unless the herdr client, server and socket all match the pin.
 
 Pin: herdr 0.9.0 / protocol 22 / endpoint_protocol_generation 1, measured
-2026-09-09 (`research/probes-0.9.0/cli/herdr-status.json`, `socket/ping.json`).
+2026-09-09. The probes are `cli/herdr-status.json` and `socket/ping.json` under
+`_dev/plan/herdr-api-skill/research/probes-0.9.0/`. That tree is under
+`_dev/plan/`, not the repository root: there is no `research/` beside this
+skill, and a bare `research/probes-0.9.0/...` resolves nowhere.
 Does not call `herdr --skill`; that prints the upstream skill, not a version.
 """
 from __future__ import annotations

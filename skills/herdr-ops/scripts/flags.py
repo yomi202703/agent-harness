@@ -1,10 +1,19 @@
 """Agent argv builders imported by spawn.py. Not a CLI.
 
 The grok list is the argv that `agent start` actually ran in the 0.9.0
-measurement (`research/probes-0.9.0/live/spawn-retry.json`, 3/3 spawns), plus
-four house denials. Containment is `--deny`; `--permission-mode` silently
-cancels work and `--tools` voids its own allow-list on one bad token, so
-neither is ever emitted from here.
+measurement (`live/spawn-retry.json` under
+`_dev/plan/herdr-api-skill/research/probes-0.9.0/`, 3/3 spawns), plus four
+house denials.
+
+Containment is `--deny`, and neither `--permission-mode` nor `--tools` is ever
+emitted from here. The grounds differ and the contract keeps them apart.
+`--tools` voids its own allow-list on one unrecognised token, failing toward
+more permission on exit 0. `--permission-mode` is a standing house rule rather
+than a live measurement: the cancel was measured on grok 1.0.0 and
+`contract-0.9.0.md` §12 lists it under traps that disappeared (false on 1.0.24
+for echo), while §11 records that the cancel path depends on the deny set and
+has not been measured per set. An unmeasured cancel is not a reason to start
+passing it.
 """
 from __future__ import annotations
 
@@ -13,6 +22,13 @@ EFFORT = "high"
 CODEX_MODEL = "gpt-5.6-sol"
 CODEX_EFFORT = "high"
 
+# Recorded as passed in the 0.9.0 measurement and kept byte-identical for that
+# reason, including one rule that binds nothing: `contract-0.9.0.md` §1 says
+# `herdr machine` is list/add/rename/remove/enable/disable with no `connect`
+# leaf, so `Bash(herdr machine connect*)` matches no real command. The inverse
+# is the open gap: `enable`, `disable` and `rename` are real mutations of the
+# machine set and no rule here covers them. Widening the containment is an
+# owner call, not a docstring fix (d-ah-20260915-006).
 MEASURED_DENIES = [
     "Bash(herdr server *)",
     "Bash(herdr update*)",
