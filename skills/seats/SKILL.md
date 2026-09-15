@@ -71,7 +71,8 @@ the owner used to be able to catch and no longer can:
 - no brief carries your hunch, which comes back wearing a seat's name and is the
   one leak nobody can find after the fact
 - `plan.py` accepts the set ── run it and read the answer instead of assuming
-  the caps are clear
+  the caps are clear; a writing set names each worktree with `--seat-cwd
+  id=<path>`, because `--cwd` is the tree under review, not the seat's
 
 A write run has no stop point either. Writing seats work in worktrees you cut
 and the merge stays yours, so the pause that belongs to changing a tree belongs
@@ -273,6 +274,19 @@ pack explicitly or expect it to have nothing to reason from. Keep a pack to voca
 Templates, procedures and checklists turn the seat into a reader of its pack,
 and a recital has the shape of an answer without being one.
 
+That permission is for a pack, not for the subject. A pack is background the
+seat reasons with; the subject is what it reasons about. A tooled seat is
+handed the coordinates of its subject -- the paths, the revisions, the names,
+the range -- and never the material itself. Paste the subject and the seat has
+nothing left to open: it answers from the brief in one turn, and the launcher
+is right to score that a hole, because a worker that did not look did not do
+the work its tools were for. Measured 2026-09-13, run `seats-docer`: `coldread`
+(catalogue: `read`) received 24,567 characters against roughly 6,300 for each
+of `execute`, `citation` and `refuter` -- the fifty subject items plus two
+lines of surrounding source on each side -- and scored `ok: false` with hole
+`single-turn reply from a tooled seat (num_turns=1): worker answered without
+looking - hole, not an empty finding (grok-manual.md 4.6)`.
+
 ## The second wave: completeness
 
 `completeness` reads the other seats' findings, so it cannot run in the same
@@ -300,6 +314,7 @@ DEST=<scratchpad>/seats-<topic>
 python3 $S/catalog.py check                      # the catalogue is well formed
 python3 $S/catalog.py list                       # the sixteen seats
 python3 $S/plan.py citation attacker             # check the set against the limits
+python3 $S/plan.py implement --seat-cwd implement=<worktree>
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
 ```
 
@@ -307,6 +322,11 @@ python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
 seat, in the order you want them numbered. Repeat a seat id only for a writing
 bake-off. A writing seat also carries `"cwd": "<its worktree>"`, and `plan.py`
 refuses a writing seat without one rather than let it run in the main tree.
+The CLI check for that rule is `--seat-cwd id=<path>`, which feeds the same
+`validate(cwds=...)` path `dispatch.py` already uses; `--cwd` on `plan.py` is
+the tree under review (default `.`), the same role dispatch gives it, not the
+seat's worktree. `plan.py implement` and `plan.py implement --cwd <the lane>`
+both still exit 1, and that is not a verdict on the worktree.
 
 `dispatch.py` writes one JSON file per seat into `--dest` and prints a row per
 seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency. It exits
@@ -407,11 +427,18 @@ get commands checked achieves the exact opposite.
 
 Even without it, `command_result` is verified only when the program is one of
 `rg`, `git`, `ls`, `cat` (verify.py DEFAULT_ALLOWLIST) with a per-program flag
-allow-list, and `dispatch.py` exposes no way to extend that set. An `execute`
-seat measuring anything with `python3`, `bash -c`, `find` or `wc` returns
-`malformed:command_not_allowed` for every finding -- measured 2026-09-12, 20/20
-and 28/28 on two runs. Treat that seat's output as evidence you must read
-yourself, and do not read the malformed count as a verdict on its work.
+allow-list, and `dispatch.py` exposes no way to extend that set. `git grep` is
+in that set: an exact string at a revision -- `git grep -F -l -e <string> <sha>
+-- <pathspec>` -- is assertable, which `rg` cannot express because `rg` reads
+the working tree. Two flags are not: `-O`/`--open-files-in-pager` runs a pager
+and `--textconv` runs a configured filter, and both stay refused. A third run
+(2026-09-13, 48/50) was this form, refused because `grep` was missing from
+`GIT_READONLY` and `-F`/`-l`/`-e` from the flag list; those are in now. An
+`execute` seat measuring anything with `python3`, `bash -c`, `find` or `wc`
+still returns `malformed:command_not_allowed` for every finding -- measured
+2026-09-12, 20/20 and 28/28 on two runs. Treat that seat's output as evidence
+you must read yourself, and do not read the malformed count as a verdict on
+its work.
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \

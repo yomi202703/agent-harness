@@ -796,7 +796,7 @@ DEFAULT_ALLOWLIST = ("rg", "git", "ls", "cat")
 # allow-listed at the subcommand. "worktree" is listed with its subcommand
 # because `git worktree list` reads and `git worktree add` does not.
 GIT_READONLY = frozenset({
-    "status", "log", "show", "diff", "rev-parse", "ls-files",
+    "status", "log", "show", "diff", "rev-parse", "ls-files", "grep",
 })
 GIT_READONLY_PAIRS = frozenset({("worktree", "list")})
 
@@ -822,6 +822,22 @@ COMMAND_FLAGS = {
         "--shortstat", "--name-only", "--name-status", "--cached", "--staged",
         "-p", "--patch", "--no-patch", "--abbrev-ref", "--verify",
         "--pretty", "--format", "--max-count", "-n",
+        # grep: exact-string-at-revision and the ordinary read-only shape.
+        # Not admitted: -O / --open-files-in-pager, which runs an external
+        # pager, and --textconv, which runs a configured filter program.
+        # Both turn a read into an execution.
+        "-F", "--fixed-strings", "-l", "--files-with-matches", "-e",
+        "-i", "--ignore-case", "-w", "--word-regexp", "-v", "--invert-match",
+        "-E", "--extended-regexp", "-G", "--basic-regexp", "-P", "--perl-regexp",
+        "-a", "--text", "-I", "-L", "--files-without-match", "-c", "--count",
+        "-h", "-H", "--full-name", "-z", "--null", "-o", "--only-matching",
+        "--heading", "--break", "--column", "-q", "--quiet", "--all-match",
+        "--color", "--no-color", "--show-function", "-W", "--function-context",
+        "-A", "--after-context", "-B", "--before-context", "-C", "--context",
+        "-m", "--untracked", "--no-index",
+        "--exclude-standard", "--no-exclude-standard", "--recurse-submodules",
+        "--max-depth", "-r", "--recursive", "--no-recursive",
+        "--and", "--or", "--not", "--no-textconv",
     }),
     "ls": frozenset({"--", "-a", "-l", "-1", "-R", "-t", "-r", "-h", "-la", "-al"}),
     "cat": frozenset({"--", "-n", "-b", "-s", "-e", "-t"}),
