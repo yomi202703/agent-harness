@@ -102,7 +102,7 @@ to the merge and to the rules the session already follows there, not to seats.
 
 ## Choosing the seats
 
-Read `reference/seats.md`. Sixteen seats in six groups: independence, breadth,
+Read `reference/seats.md`. Seventeen seats in six groups: independence, breadth,
 evidence, gap, corroboration, build. Four inspection seats is the default; the
 caps are 12 inspection and 3 writing, counted as separate budgets.
 
@@ -115,6 +115,10 @@ Starting points by what the work is:
   as a SECOND dispatch. Unlike the other three rows this one is not a single
   wave: `completeness` reads what the others returned and cannot share their
   briefs.json. See "The second wave".
+- checking a finished panel against the world ── `outside` as a SECOND
+  dispatch, on the ChatGPT desktop app. Same shape as `completeness`: it reads
+  wave 1's findings with the seat names stripped, and returns per finding
+  whether a live source confirms it, contradicts it, or cannot reach it.
 
 These are starting points, not templates. Pick for the question in front of you
 and say in one line why those seats and not others. That line is the one you
@@ -287,11 +291,14 @@ lines of surrounding source on each side -- and scored `ok: false` with hole
 `single-turn reply from a tooled seat (num_turns=1): worker answered without
 looking - hole, not an empty finding (grok-manual.md 4.6)`.
 
-## The second wave: completeness
+## The second wave: completeness and outside
 
-`completeness` reads the other seats' findings, so it cannot run in the same
-wave as the seats it reads. It is a second dispatch and it waits for nothing
-either: build its brief from what wave 1 returned and send it.
+`completeness` and `outside` read the other seats' findings, so neither can
+run in the same wave as the seats it reads. Each is a second dispatch and
+waits for nothing either: build its brief from what wave 1 returned and send
+it. They ask different questions of the same material ── `completeness` asks
+what the panel did not look at, `outside` asks what the world says about what
+it found ── and share one briefs.json.
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"          # wave 1
@@ -299,11 +306,24 @@ python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"          # wave 1
 python3 $S/dispatch.py --briefs briefs-2.json --dest "$DEST"        # wave 2
 ```
 
-Strip the provenance before you hand the findings over: `completeness` withholds
-which seat produced which finding, so it judges coverage rather than weighting
-by source. Concatenate the `findings` arrays, drop the seat names, and say how
-many seats produced them and how many were holes. A hole is a gap in the
-material it is judging, and it needs to know.
+Strip the provenance before you hand the findings over: both seats withhold
+which seat produced which finding, so they judge the material rather than
+weighting by source. Concatenate the `findings` arrays, drop the seat names, and
+say how many seats produced them and how many were holes. A hole is a gap in
+the material it is judging, and it needs to know.
+
+`outside` runs on runtime `chatgpt`: the owner's signed-in ChatGPT desktop app
+driven over its debug port by `skills/chatgpt-app` (launcher
+`scripts/chatgpt.py`), a consumer product with a search layer the agent CLIs
+do not carry. What that costs is on the row, not hidden: no tool allow list (the launcher refuses any seat whose tools
+reach past `web`), no model pin (`resolved_model` records what the app's
+picker showed), no `cost_usd`, no `session_id`, no token count, and one
+conversation at a time (a process-wide lock; a second chatgpt seat queues).
+The app must already be up with its port: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up`
+once per launch, never from inside a dispatch. Ask it for URLs and check the
+URLs yourself; nothing in `verify.py` can express an external source (see
+`--cwd` below), so `outside`'s rows land in the refuted section by
+construction like `external`'s and are read, not counted.
 
 ## Running it
 
@@ -312,7 +332,7 @@ S=~/harness/agent-harness/skills/seats/scripts
 DEST=<scratchpad>/seats-<topic>
 
 python3 $S/catalog.py check                      # the catalogue is well formed
-python3 $S/catalog.py list                       # the sixteen seats
+python3 $S/catalog.py list                       # the seventeen seats
 python3 $S/plan.py citation attacker             # check the set against the limits
 python3 $S/plan.py implement --seat-cwd implement=<worktree>
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
@@ -402,8 +422,9 @@ verifies as `unverifiable:out_of_scope`, and a `path` that is a URL resolves as
 a root-relative filename and comes back **`refuted` / "file not found"** -- the
 most alarming verdict the ledger prints, for a seat that did nothing but cite
 the web. No assertion type can express an external source, so `external`
-(tools: web only) and `primary` (read, web) have no verifiable form available
-and land in the refuted section by construction. Before dispatching, check that
+(tools: web only), `primary` (read, web) and `outside` (web, on the ChatGPT
+app) have no verifiable form available and land in the refuted section by
+construction. Before dispatching, check that
 every seat's material lies inside `--cwd`; stage copies there if it does not.
 Every assertion is judged against that tree,
 and seats with no explicit `cwd` in their briefs entry also launch there. The

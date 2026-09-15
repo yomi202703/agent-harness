@@ -1,0 +1,154 @@
+"""The chatgpt launcher (d-ah-20260915-009).
+
+It differs from the other three runtimes in ways a reader could get wrong from
+the code alone, and these tests pin each: it refuses any tool but `web`
+before running anything; the schema travels inside the prompt and the answer
+is the LAST balanced object in the reply; cost, session id and tokens are
+absent instruments (None), never zero; and every call is serialised on one
+lock because the app has one usable window.
+"""
+import json
+import threading
+import time
+
+import pytest
+
+import chatgpt
+from worker import WorkerResult
+
+SCHEMA = {
+    "type": "object",
+    "properties": {"findings": {"type": "array"}},
+    "required": ["findings"],
+}
+
+
+def runner_returning(stdout, code=0, stderr="", meta=None):
+    """Fake ask.py: writes the --meta file the way the real one does."""
+    def run(cmd, timeout, cwd=None):
+        meta_path = cmd[cmd.index("--meta") + 1]
+        with open(meta_path, "w", encoding="utf-8") as handle:
+            json.dump(meta if meta is not None else {"model": "5.6 High"},
+                      handle)
+        return code, stdout, stderr
+    return run
+
+
+def test_only_web_is_grantable():
+    chatgpt.check_tools(["web"])
+    chatgpt.check_tools(None)
+    with pytest.raises(ValueError) as exc:
+        chatgpt.check_tools(["read", "web"])
+    assert "'read'" in str(exc.value)
+    with pytest.raises(ValueError):
+        chatgpt.run_chatgpt_worker("x", SCHEMA, "seats:x", tools=["grep"],
+                                   runner=runner_returning("{}"))
+
+
+def test_write_permission_is_refused_before_anything_runs():
+    with pytest.raises(ValueError):
+        chatgpt.run_chatgpt_worker("x", SCHEMA, "l", tools=["web"],
+                                   permission="write",
+                                   runner=runner_returning("{}"))
+
+
+def test_command_starts_a_new_chat_and_carries_the_contract():
+    cmd = chatgpt.build_command("the prompt", "/tmp/m.json", timeout=42,
+                                ask="/x/ask.py")
+    assert cmd[:2] == ["python3", "/x/ask.py"]
+    assert "--new" in cmd
+    assert cmd[cmd.index("--timeout") + 1] == "42"
+    assert cmd[cmd.index("--meta") + 1] == "/tmp/m.json"
+    assert cmd[-1] == "the prompt"
+    assert "--temporary" not in cmd
+    prompt = chatgpt.build_prompt("brief text", SCHEMA)
+    assert prompt.startswith("brief text\n\nOUTPUT CONTRACT")
+    assert json.dumps(SCHEMA) in prompt
+
+
+def test_malformed_schema_is_a_caller_error_not_a_hole():
+    with pytest.raises(ValueError):
+        chatgpt.build_prompt("b", {"type": "object"})
+
+
+def test_bare_json_reply_is_the_payload():
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "seats:outside", tools=["web"],
+        runner=runner_returning('{"findings": []}'))
+    assert isinstance(res, WorkerResult)
+    assert res.ok and res.payload == {"findings": []}
+    assert res.cost_usd is None and res.session_id is None and res.tokens is None
+    assert res.invocations == 1
+    assert res.resolved_model == "chatgpt:5.6 High"
+
+
+def test_last_balanced_object_wins_over_an_earlier_example():
+    reply = ('Here is the shape: {"findings": "example"}\n'
+             'json\nコピー\n{"findings": [{"assertion": null, "significance": '
+             '"s", "confidence": 3, "kind": "k"}]}\n')
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning(reply))
+    assert res.ok
+    assert res.payload["findings"][0]["kind"] == "k"
+
+
+def test_prose_without_an_object_is_a_hole():
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning("I could not."))
+    assert not res.ok and res.payload is None
+    assert "no JSON object" in res.error
+
+
+def test_missing_required_key_is_a_hole():
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning('{"other": 1}'))
+    assert not res.ok and "findings" in res.error
+
+
+def test_nonzero_exit_is_a_hole_carrying_stderr():
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "l", tools=["web"],
+        runner=runner_returning("", code=3, stderr="NOT_SIGNED_IN: ..."))
+    assert not res.ok and "exit 3" in res.error and "NOT_SIGNED_IN" in res.error
+
+
+def test_missing_meta_leaves_the_model_unknown():
+    def run(cmd, timeout, cwd=None):
+        return 0, '{"findings": []}', ""
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"], runner=run)
+    assert res.ok and res.resolved_model is None
+
+
+def test_missing_ask_script_is_a_hole_naming_the_env(monkeypatch):
+    monkeypatch.setenv(chatgpt.ASK_ENV, "/nonexistent/ask.py")
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"])
+    assert not res.ok
+    assert "/nonexistent/ask.py" in res.error and chatgpt.ASK_ENV in res.error
+
+
+def test_calls_are_serialised_on_one_lock():
+    """Two concurrent workers never overlap: the app has one window."""
+    active = {"n": 0, "max": 0}
+    guard = threading.Lock()
+
+    def run(cmd, timeout, cwd=None):
+        with guard:
+            active["n"] += 1
+            active["max"] = max(active["max"], active["n"])
+        time.sleep(0.05)
+        with guard:
+            active["n"] -= 1
+        meta_path = cmd[cmd.index("--meta") + 1]
+        with open(meta_path, "w") as handle:
+            json.dump({"model": "m"}, handle)
+        return 0, '{"findings": []}', ""
+
+    threads = [threading.Thread(
+        target=chatgpt.run_chatgpt_worker,
+        args=("b", SCHEMA, "l"), kwargs={"tools": ["web"], "runner": run})
+        for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert active["max"] == 1

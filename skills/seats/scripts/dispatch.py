@@ -27,6 +27,7 @@ import os
 import sys
 
 import catalog
+import chatgpt
 import codex
 import grok
 import ledger
@@ -110,9 +111,11 @@ def default_runner_for(seat):
         return grok.run_grok_worker
     if seat.runtime == "codex":
         return codex.run_codex_worker
+    if seat.runtime == "chatgpt":
+        return chatgpt.run_chatgpt_worker
     raise ValueError(
         f"seat {seat.id}: unknown runtime {seat.runtime!r} "
-        f"(one of grok, opus, codex)"
+        f"(one of grok, opus, codex, chatgpt)"
     )
 
 

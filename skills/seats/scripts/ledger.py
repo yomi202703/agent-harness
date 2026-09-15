@@ -24,8 +24,9 @@ from statistics import NormalDist
 import verify
 
 # A seat can only assert about the tree if its catalogue tools reach the tree.
-# external carries `tools: web` and nothing else, so it can produce none of
-# the five types -- by design, doing exactly the job its entry describes.
+# external and outside carry `tools: web` and nothing else, so they can
+# produce none of the five types -- by design, doing exactly the job their
+# entries describe.
 # Scoring it decidable_rate 0 would print "this seat is writing commentary"
 # about correct work, which is the metric punishing the catalogue.
 TREE_REACHING_TOOLS = frozenset({"read", "grep", "shell"})

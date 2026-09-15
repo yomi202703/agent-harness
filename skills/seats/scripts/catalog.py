@@ -25,7 +25,12 @@ GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build"
 # unreachable (d-ah-20260805-014 suspended it, d-ah-20260810-001 restored it);
 # no entry names it, and the substitution is an explicit dispatch flag rather
 # than a default, so a run that used it says so in its own command line.
-RUNTIMES = ("grok", "opus", "codex")
+# `chatgpt` (2026-09-15, d-ah-20260915-009) is the signed-in ChatGPT desktop
+# app driven over its debug port by skills/chatgpt-app: a consumer product with
+# its own search layer, not an agent CLI, so it carries no tool allow list and
+# only a seat whose tools are `web` alone can name it (chatgpt.py refuses the
+# rest). One seat does: `outside`.
+RUNTIMES = ("grok", "opus", "codex", "chatgpt")
 PERMISSIONS = ("read", "write")
 # Abstract capability vocabulary. Each launcher maps these to its own CLI
 # tool names; the catalogue never names a CLI's tools directly. Deliberately

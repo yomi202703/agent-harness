@@ -289,6 +289,29 @@ Handed the summary, it retells the summary and never returns to the source.
 It has done its job when it returns the passage in the primary source and how it
 differs from the summary.
 
+### outside
+
+```seat
+id: outside
+group: corroboration
+runtime: chatgpt
+permission: read
+tools: web
+material: findings
+withhold: the repository tree, which seat each finding came from
+```
+
+Takes a finished wave's findings and checks each claim that can be checked
+outside the repository against live sources, on the signed-in ChatGPT desktop
+app rather than an agent CLI, a consumer product with its own search layer.
+It cannot see the tree, so a claim only the tree can settle comes back
+as not checkable rather than as confirmed. Provenance is stripped like
+`completeness`'s, so it judges the claim and not the seat. Second wave only:
+it reads what wave 1 returned. Runs one at a time (one app window), and
+`chatgpt.py` refuses a seat whose tools reach past `web`.
+It has done its job when it returns, per finding, confirmed outside,
+contradicted outside, or not checkable, each with the URL it read.
+
 ### implement
 
 ```seat

@@ -72,10 +72,12 @@ def test_assertion_capable_is_false_only_for_a_web_only_seat():
     assert ledger.assertion_capable(reader) is True
 
 
-def test_assertion_capable_over_the_real_catalogue_excludes_only_external():
+def test_assertion_capable_over_the_real_catalogue_excludes_only_the_web_only_seats():
+    # external (grok, web) and outside (chatgpt, web) are the two seats whose
+    # tools never reach the tree; both are by design (see TREE_REACHING_TOOLS).
     seats = catalog.load()
     incapable = sorted(s.id for s in seats if not ledger.assertion_capable(s))
-    assert incapable == ["external"]
+    assert incapable == ["external", "outside"]
 
 
 def test_seat_metrics_counts_every_verdict_class():

@@ -69,3 +69,9 @@ targets = ["claude"]
 source = "skills/herdr-ops"
 # grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
 targets = ["claude", "codex"]
+
+[skills.chatgpt-app]
+source = "skills/chatgpt-app"
+# claude only: it drives the owner's ChatGPT.app from a claude session, and is
+# the launcher behind the seats `outside` seat; seats itself is claude-only.
+targets = ["claude"]

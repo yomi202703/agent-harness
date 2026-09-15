@@ -846,6 +846,12 @@ def test_codex_routes_to_its_own_launcher():
     assert dispatch.default_runner_for(seat) is codex.run_codex_worker
 
 
+def test_chatgpt_routes_to_its_own_launcher():
+    import chatgpt
+    seat = dataclasses.replace(SEATS["enumerate"], runtime="chatgpt")
+    assert dispatch.default_runner_for(seat) is chatgpt.run_chatgpt_worker
+
+
 def test_an_unknown_runtime_still_raises_naming_the_three():
     seat = dataclasses.replace(SEATS["enumerate"], runtime="gemini")
     with pytest.raises(ValueError) as exc:

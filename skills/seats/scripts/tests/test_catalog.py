@@ -418,9 +418,9 @@ def test_material_parses_to_tuple_and_rejects_empty_after_split():
     assert "material" in msg
 
 
-def test_shipped_catalogue_has_sixteen_seats_with_valid_tools():
+def test_shipped_catalogue_has_seventeen_seats_with_valid_tools():
     seats = catalog.load(catalog.DEFAULT_PATH)
-    assert len(seats) == 16
+    assert len(seats) == 17
     for seat in seats:
         assert seat.tools, f"{seat.id} has empty tools"
         for token in seat.tools:
