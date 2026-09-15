@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -54,6 +55,21 @@ class WaitReportTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["report"], self.report)
         self.assertEqual(out["result"]["bytes"], os.path.getsize(self.report))
+
+    def test_wait_report_no_deadline_keeps_waiting(self):
+        """With no --timeout-ms the wait has no wall clock: a working worker is never failed."""
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        with self.assertRaises(subprocess.TimeoutExpired):
+            F.run("wait_report.py", ["--target", "w1", "--report", self.report,
+                                     "--hold-ms", "300", "--poll-ms", "100"], fake.env(), timeout=2)
+
+    def test_wait_report_no_deadline_still_returns_on_file(self):
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        self._write_later(0.4)
+        code, out, _, _ = F.run("wait_report.py", ["--target", "w1", "--report", self.report,
+                                                   "--hold-ms", "300", "--poll-ms", "100"], fake.env(), timeout=10)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["report"], self.report)
 
     def test_wait_report_blocked(self):
         fake = self._fake([

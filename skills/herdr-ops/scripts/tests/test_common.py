@@ -8,7 +8,6 @@ CLI = {
     "deliver.py": ["--target", "w1", "--text", "hi"],
     "wait_report.py": ["--target", "w1", "--report", "/tmp/ho-none/report.md"],
     "cleanup.py": ["--created-file", "/tmp/ho-none/ledger.json"],
-    "budget.py": ["--created-file", "/tmp/ho-none/ledger.json"],
 }
 
 

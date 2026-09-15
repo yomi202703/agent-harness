@@ -16,7 +16,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
-import budget  # noqa: E402
 import flags  # noqa: E402
 
 VERB = "spawn"
@@ -73,10 +72,6 @@ def main(argv: list[str] | None = None) -> None:
     label = args.label or args.name
     if agent_args is None:
         agent_args = flags.args_for(args.kind, args.allow_subagents)
-
-    ok, budget_result = budget.evaluate(args.created_file, budget.DEFAULT_MAX_PANES, budget.DEFAULT_MAX_WALL_S)
-    if not ok:
-        C.emit_error(VERB, "budget_exceeded", f"ledger {budget_result}")
 
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 

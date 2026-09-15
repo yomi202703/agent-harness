@@ -22,7 +22,7 @@ import _common as C  # noqa: E402
 
 VERB = "smoke_live"
 HERE = os.path.dirname(os.path.abspath(__file__))
-STAGES = ("pin_check", "budget", "spawn", "deliver", "wait_report", "cleanup")
+STAGES = ("pin_check", "spawn", "deliver", "wait_report", "cleanup")
 REPORT_TIMEOUT_MS = 180000
 STEP_TIMEOUT_S = 400
 
@@ -130,10 +130,6 @@ def main(argv: list[str] | None = None) -> None:
         summary["herdr"] = result_of(pin).get("client", {}).get("version")
         summary["protocol"] = result_of(pin).get("client", {}).get("protocol")
 
-        bud = step(run_dir, "budget", ["--created-file", ledger])
-        if bud["exit"] != 0:
-            C.emit_error(VERB, "budget_failed", f"run-{n}: {bud['stdout']}")
-
         spawn_args = ["--kind", args.kind, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}"]
         sp = step(run_dir, "spawn", spawn_args)
         if code_of(sp) == "timeout":
@@ -148,7 +144,6 @@ def main(argv: list[str] | None = None) -> None:
                     "Then stop. Run no other command.\n"
                 )
             step(run_dir, "pin_check", [])
-            step(run_dir, "budget", ["--created-file", ledger])
             sp = step(run_dir, "spawn", spawn_args)
             if code_of(sp) == "timeout":
                 write_summary(out, summary)

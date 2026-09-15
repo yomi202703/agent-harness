@@ -8,6 +8,14 @@ means the pane is gone (`died`), and an `idle`/`done` that holds for
 `--hold-ms` with no file is `protocol_violation` unless the ledger marks the
 worker `subagents: true`. Transcripts under the agents' home directories are
 never read; they are not completion either.
+
+There is no default deadline. A report wait lasts as long as the task does,
+which nothing here can know in advance, and the three checks above already
+catch every way a worker stops; a wall clock would only ever fire on a worker
+that is still working, and the documented answer to `timeout` is to clean it
+up. Pass `--timeout-ms` when the caller has a bound of its own. While waiting,
+one heartbeat line per minute goes to stderr so an unbounded wait is still
+visible; stdout stays one JSON object.
 """
 from __future__ import annotations
 
@@ -20,12 +28,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 
 VERB = "wait_report"
-DEFAULT_TIMEOUT_MS = 900000
 DEFAULT_HOLD_MS = 3000
 DEFAULT_POLL_MS = 500
 GET_TIMEOUT_S = 10
 EXPLAIN_TIMEOUT_S = 10
 SETTLED = {"idle", "done"}
+HEARTBEAT_S = 60
 
 
 def worker_has_subagents(created_file: str | None, target: str) -> bool:
@@ -44,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="wait_report.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--target", required=True)
     parser.add_argument("--report", required=True)
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--timeout-ms", type=int, default=None)
     parser.add_argument("--hold-ms", type=int, default=DEFAULT_HOLD_MS)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)
     parser.add_argument("--created-file", default=None)
@@ -55,7 +63,8 @@ def main(argv: list[str] | None = None) -> None:
 
     ignore_settled = worker_has_subagents(args.created_file, args.target)
     t0 = time.monotonic()
-    deadline = t0 + args.timeout_ms / 1000
+    deadline = None if args.timeout_ms is None else t0 + args.timeout_ms / 1000
+    last_beat = t0
     settled_since: float | None = None
 
     def report_ready() -> None:
@@ -94,9 +103,13 @@ def main(argv: list[str] | None = None) -> None:
                 )
         else:
             settled_since = None
-        if time.monotonic() >= deadline:
+        now = time.monotonic()
+        if deadline is not None and now >= deadline:
             report_ready()
             C.emit_error(VERB, "timeout", f"no report at {args.report} within {args.timeout_ms} ms (last status {status})")
+        if now - last_beat >= HEARTBEAT_S:
+            last_beat = now
+            print(f"[{VERB}] {int(now - t0)}s waiting for {args.report} (status {status})", file=sys.stderr, flush=True)
         time.sleep(args.poll_ms / 1000)
 
 

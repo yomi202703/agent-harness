@@ -5,7 +5,7 @@ description: House operating procedure and enforcing scripts for spawning, promp
 
 # herdr-ops
 
-Drive one worker agent on herdr from start to cleanup with the six scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
+Drive one worker agent on herdr from start to cleanup with the five scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
 
 ## Hot path
 
@@ -18,7 +18,7 @@ Drive one worker agent on herdr from start to cleanup with the six scripts in `s
 - Completion is the named report file, written tmp-then-rename by the worker. `agent prompt --wait`, `agent wait` and `agent read` are not completion: a report can land before `--wait` returns, and `done` on an unfocused pane persists until something focuses it.
 - If you wait for a settled state at all, pass `--until idle --until done --until blocked` together. `--until idle` alone hangs on an unfocused finished pane, which reports `done`, not `idle`.
 - Spawn only into a new tab (`tab create --no-focus`, then `agent start`). A pane split shares a tab with the orchestrator and `tab close` would take both down; `scripts/spawn.py` has no split option.
-- Recipe: `pin_check → budget → spawn → deliver → wait_report → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. Read stdout whole; never pipe herdr or these scripts through `head`.
+- Recipe: `pin_check → spawn → deliver → wait_report → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. Read stdout whole; never pipe herdr or these scripts through `head`.
 
 ## Recipe
 
@@ -28,7 +28,6 @@ One grok worker, one report file, one ledger. Delegation defaults to grok (`--ki
 S=~/.claude/skills/herdr-ops/scripts
 RUN="${TMPDIR:-/tmp}/herdr-ops-$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
 python3 $S/pin_check.py                                  || exit 1
-python3 $S/budget.py      --created-file "$RUN/ledger.json"   || exit 1
 python3 $S/spawn.py       --kind grok --name w1 --created-file "$RUN/ledger.json" --label my-task || exit 1
 printf '%s\n' "Write your report to $RUN/report.md by writing $RUN/report.md.tmp in the same directory then renaming it; that file is your only completion signal. <task>" > "$RUN/brief.txt"
 python3 $S/deliver.py     --target w1 --text-file "$RUN/brief.txt"           || exit 1
@@ -36,17 +35,16 @@ python3 $S/wait_report.py --target w1 --report "$RUN/report.md" --created-file "
 python3 $S/cleanup.py     --created-file "$RUN/ledger.json"
 ```
 
-`--report` must be an absolute path (the script refuses a relative one with exit 2). Pass the same `--created-file` to `wait_report.py` so a worker spawned with `--allow-subagents` is not failed for going `idle` while its subagents run. Timeouts, poll and retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
+`--report` must be an absolute path (the script refuses a relative one with exit 2). Pass the same `--created-file` to `wait_report.py` so a worker spawned with `--allow-subagents` is not failed for going `idle` while its subagents run. `wait_report.py` has no deadline unless you pass `--timeout-ms`: a report wait lasts as long as the task, `died`/`blocked`/`protocol_violation` already catch every way a worker stops, and a wall clock could only fire on one still working. It prints a heartbeat line per minute to stderr. The handshake bounds are different and stay: `spawn.py` and `deliver.py` bound operations measured in seconds (start ~4.4 s, prompt to `working` ~0.5 s). Those, the poll and the retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
 
 ## What the scripts refuse
 
 | script | exit 0 means | error codes |
 |---|---|---|
 | `pin_check.py` | client, server and `ping` all match 0.9.0 / 22 / generation 1; `server.compatible`, `endpoint_compatible` true; `restart_needed` false | `pin_mismatch` (every differing field listed), `server_down`, `socket_error` |
-| `budget.py` | fewer than `--max-panes` (6) workers in the ledger and under `--max-wall-s` (900) since `started_at` | `budget_exceeded` |
-| `spawn.py` | a new tab exists, `agent start` returned `result.agent` with the pane, and the ledger entry is `started: true` | `budget_exceeded` (before the tab exists), `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error`; usage exit 2 for `--focus` or any split flag |
+| `spawn.py` | a new tab exists, `agent start` returned `result.agent` with the pane, and the ledger entry is `started: true` | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error`; usage exit 2 for `--focus` or any split flag |
 | `deliver.py` | `agent prompt` accepted and `agent wait --until working` observed `working` | `blocked` (nothing was sent), `agent_not_ready`, `agent_prompt_stalled` (after one re-prompt), `error` |
-| `wait_report.py` | the report path exists as a regular file | `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held with no file), `timeout`, `error`; usage exit 2 `report_not_absolute` |
+| `wait_report.py` | the report path exists as a regular file | `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held with no file), `timeout` (only if `--timeout-ms` was passed; there is no default deadline), `error`; usage exit 2 `report_not_absolute` |
 | `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab | `close_failed` (ids and codes listed), `error` |
 
 Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.

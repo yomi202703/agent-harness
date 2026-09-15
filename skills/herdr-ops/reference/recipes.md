@@ -24,8 +24,6 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | any | `not_in_herdr` | you are not in a herdr pane; nothing ran. Move to the pane, do not fake the variables. |
 | pin_check | `pin_mismatch` | stop the whole run; go to (c). Do not apply these recipes to another binary. |
 | pin_check | `server_down`, `socket_error` | herdr is not serving; stop. Never start or stop the server from a script. |
-| budget | `budget_exceeded` | do not create another pane; finish or clean up existing workers first. |
-| spawn | `budget_exceeded` | same; no tab was created, the ledger is unchanged. |
 | spawn | `occupied` | the new pane already runs an agent process; the tab is in the ledger. Run `cleanup.py`, then spawn again under a new name. |
 | spawn | `timeout` | 8 `agent_pane_busy` retries (250 ms apart) or the start timeout expired; the tab is in the ledger with `started: false`. Run `cleanup.py`, then retry once with the same defaults; a second `timeout` is a hole, report it. |
 | spawn | `error` | `tab create` or `agent start` failed with another code (in the message). Clean up, report. |
@@ -35,7 +33,7 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | wait_report | `blocked` | as for deliver. |
 | wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no file landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
 | wait_report | `protocol_violation` | the worker went `idle`/`done` for the hold with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. |
-| wait_report | `timeout` | no file within `--timeout-ms`. Do not treat as complete; read the pane for diagnosis, clean up. |
+| wait_report | `timeout` | only reachable when the caller passed `--timeout-ms`; no file within it. Do not treat as complete, and do not treat it as a verdict on the worker either: the other three codes cover every way a worker stops, so a bound that expired means it was still working. Read the pane, then decide whether to keep waiting (rerun `wait_report.py` with no bound) or clean up. |
 | wait_report | `error` | `agent get` failed with a code other than `agent_not_found`; the message carries it. Not a timeout. |
 | cleanup | `close_failed` | a `tab close` errored or the tab is still listed. Run `cleanup.py` once more; if the id is still in `leftover`, give the owner the id. |
 
