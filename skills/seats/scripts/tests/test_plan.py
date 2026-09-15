@@ -271,13 +271,26 @@ def test_main_distinguishes_catalogue_and_plan_errors(monkeypatch, capsys):
 # --- D14: is_git_repo helper ------------------------------------------------
 
 def test_is_git_repo_true_for_repo_and_subdir_false_outside(tmp_path):
-    repo_root = plan.__file__
-    from pathlib import Path
-    root = Path(repo_root).resolve().parents[3]  # agent-harness
-    assert (root / ".git").exists() or (root / ".git").is_file()
-    assert plan.is_git_repo(str(root)) is True
-    assert plan.is_git_repo(str(root / "skills")) is True
-    assert plan.is_git_repo(str(tmp_path)) is False
+    """Build the repo under test rather than asserting on the ambient checkout.
+
+    This used to walk `plan.__file__` up three parents and assert that
+    directory carried a `.git`, which made the test a statement about where the
+    skill happens to be installed. A copy of the tree outside a repository
+    failed here while `is_git_repo` itself was correct -- measured 2026-09-12,
+    running the suite from a scratchpad copy.
+    """
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                   capture_output=True)
+    assert plan.is_git_repo(str(repo)) is True
+    assert plan.is_git_repo(str(repo / "sub")) is True
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    assert plan.is_git_repo(str(outside)) is False
 
 
 def test_is_git_repo_surrogate_path_does_not_raise():

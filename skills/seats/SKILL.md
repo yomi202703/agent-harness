@@ -110,7 +110,10 @@ Starting points by what the work is:
 - implementing something ── `attacker`, `repro`, `assumption`, `reach`
 - deciding a design ── `refuter`, `backward`, `analogy`, `external`
 - investigating a claim ── `citation`, `primary`, `execute`, `coldread`
-- taking stock of a tree ── `enumerate`, `reach`, `domain`, `completeness`
+- taking stock of a tree ── `enumerate`, `reach`, `domain`, then `completeness`
+  as a SECOND dispatch. Unlike the other three rows this one is not a single
+  wave: `completeness` reads what the others returned and cannot share their
+  briefs.json. See "The second wave".
 
 These are starting points, not templates. Pick for the question in front of you
 and say in one line why those seats and not others. That line is the one you
@@ -119,9 +122,12 @@ anyone will get.
 
 ## Readonly or write
 
-Default is readonly: every seat reads, only you change the tree. Two seats may
-run commands (`execute`, `repro`) and both are limited to commands that do not
-mutate the target tree; `repro` writes its tests to the scratchpad.
+Default is readonly: every seat reads, only you change the tree. Three seats
+carry `shell` in the catalogue -- `execute`, `repro` and `analogy` -- and all
+three are limited to commands that do not mutate the target tree; `repro`
+writes its tests to the scratchpad. Only `execute` and `repro` may assert a
+`command_result` (verify.py COMMAND_SEATS), so a command `analogy` runs is
+evidence you read, never evidence the verifier checks.
 
 A write run is opt-in and needs a git repository. In this repository a writing
 seat's cwd is a farm lane worktree and integration goes through the farm
@@ -257,10 +263,13 @@ duplicate a readonly seat, so there is no panel of domains to hide the choice
 in.
 
 Hand a pack as text in the brief when it is short, or as one exact path when it
-is long. `domain` and `analogy` carry `read` without `grep` or `list`, so a path
-they cannot open is a path they cannot go looking for: check it exists before
-you dispatch, or the seat returns nothing and nothing is indistinguishable from
-having looked. Keep a pack to vocabulary, conventions and known traps.
+is long. `domain` carries `read` without `grep` or `list`, so a path it cannot open is a
+path it cannot go looking for: check it exists before you dispatch, or the seat
+returns nothing and nothing is indistinguishable from having looked. `analogy`
+carries `shell` and can find a moved pack itself, which is the one case where
+that check is not load-bearing. Its catalogued material `scar-dict` is
+`~/.claude/scar-dict/`, which does not exist on this machine -- hand that seat a
+pack explicitly or expect it to have nothing to reason from. Keep a pack to vocabulary, conventions and known traps.
 Templates, procedures and checklists turn the seat into a reader of its pack,
 and a recital has the shape of an answer without being one.
 
@@ -290,7 +299,7 @@ DEST=<scratchpad>/seats-<topic>
 
 python3 $S/catalog.py check                      # the catalogue is well formed
 python3 $S/catalog.py list                       # the sixteen seats
-python3 $S/plan.py enumerate citation attacker   # check the set against the limits
+python3 $S/plan.py citation attacker             # check the set against the limits
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
 ```
 
@@ -340,6 +349,10 @@ Depth 0 is not a deny rule, and briefly was one here. The grammar has no
 subagent prefix at all, so the `--deny Agent` this launcher shipped on
 2026-08-13 was inert -- a worker under it spawned a subagent. Every seat now
 launches with `--disallowed-tools Agent`, which is measured to stop the call,
+but ONLY on grok: `grok.py` appends it unconditionally (build_command), while
+`opus.py` and `codex.py` emit no such argument and pass no deny rules at all.
+The refuter is the seat this leaves uncovered, and it is the one seat that runs
+off-grok by design. Its containment is the cwd and its brief, nothing else.
 and it is passed even when a seat names no tools, because the allow-list route
 cannot cover that seat.
 
@@ -363,7 +376,16 @@ refuses to invent a precision figure. That refusal is the feature. The key's
 sha256 is frozen into the ledger at dispatch time so it cannot be edited after
 the results are read.
 
-`--cwd` is the verification root: every assertion is judged against that tree,
+`--cwd` is the verification root, and it silently decides how much of the run
+is verifiable at all. An assertion naming an absolute path outside that tree
+verifies as `unverifiable:out_of_scope`, and a `path` that is a URL resolves as
+a root-relative filename and comes back **`refuted` / "file not found"** -- the
+most alarming verdict the ledger prints, for a seat that did nothing but cite
+the web. No assertion type can express an external source, so `external`
+(tools: web only) and `primary` (read, web) have no verifiable form available
+and land in the refuted section by construction. Before dispatching, check that
+every seat's material lies inside `--cwd`; stage copies there if it does not.
+Every assertion is judged against that tree,
 and seats with no explicit `cwd` in their briefs entry also launch there. The
 default is `.`, which is why a run started from the right directory can look
 fine until it is started from somewhere else.
@@ -378,9 +400,18 @@ a Wilson CI comparison of panel recall against the baseline
 is not reported, because there is no key to compare on. `n/a` means the
 baseline was a hole (dead worker), so no comparison is possible.
 
-`--no-sandbox` acknowledges that `command_result` cannot be sandboxed on this
-host. Every `command_result` then verifies as `unverifiable:no_sandbox`
-rather than running unsandboxed.
+`--no-sandbox` does NOT mean "run it without a sandbox". It acknowledges that
+`command_result` cannot be sandboxed on this host, and every `command_result`
+then verifies as `unverifiable:no_sandbox` instead of running. Passing it to
+get commands checked achieves the exact opposite.
+
+Even without it, `command_result` is verified only when the program is one of
+`rg`, `git`, `ls`, `cat` (verify.py DEFAULT_ALLOWLIST) with a per-program flag
+allow-list, and `dispatch.py` exposes no way to extend that set. An `execute`
+seat measuring anything with `python3`, `bash -c`, `find` or `wc` returns
+`malformed:command_not_allowed` for every finding -- measured 2026-09-12, 20/20
+and 28/28 on two runs. Treat that seat's output as evidence you must read
+yourself, and do not read the malformed count as a verdict on its work.
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
@@ -394,19 +425,21 @@ python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
 A reviewer loop is not a sequence of throwaway dispatches. The seats that opened it are kept, every landing is counted by a script, every finding gets a disposition before the next round, and the loop ends only when those same seats return `findings: []`. `scripts/rounds.py` is that ledger and `scripts/rounds_gate.py` is the Stop hook that refuses to let the session stop while the ledger says there is work. Both are mandatory for any loop longer than one dispatch (owner ruling 2026-09-02: eleven fresh generations were run at ~$12 each because the session read "converged when a fresh reviewer returns []" as "fresh reviewers are the test", and re-derived the same refuted claims seven times).
 
 ```bash
-R=~/.claude/skills/seats/scripts/rounds.py
-python3 $R open --plan <path> --seats refuter,coldread,reach,citation --brief-file-for refuter=<f> ...   # once; registers the cwd
+R=$S/rounds.py   # $S as above; ~/.claude/skills/seats is a symlink to it
+python3 $R open --plan <path> --seats refuter,coldread,reach,citation \
+  --brief-file <shared> --brief-file-for refuter=<f>    # once; registers the cwd
+# every named seat needs a brief: `open` exits if one has neither --brief-file (the `*` fallback) nor its own --brief-file-for
 python3 $R run                        # resume each grok and opus seat in its own session with the diff; digest brief for a runtime that cannot resume; dispatch, land, count — exit 1 while not zero
 python3 $R run --fresh                # every seat as a fresh process with base brief + digest (the pre-2026-09-02 form; for a runtime comparison, not for saving)
 python3 $R disposition --ids r1-refuter-0,r1-refuter-3 --as folded  --note "what changed"
 python3 $R disposition --ids r1-coldread-2             --as refuted --note "primary-source evidence"
 python3 $R count                      # the mandatory line: "round N: K findings (...) — NOT ZERO. DO NOT STOP" / "0 — converged"
-python3 $R status | pause --reason | resume | close --reason
+python3 $R status            # or: pause --reason / resume / close --reason
 ```
 
 - The count comes from the seat files, never from the session's reading of them. A hole (dead seat, malformed payload, missing seat) is never zero.
 - `run` refuses while any finding has no disposition, and refuses while a round is in flight. Dispositions are `folded` (the draft changed), `refuted` (evidence named), `owner` (design choice handed up). A note is required on every one.
-- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a grok or opus seat is continued in the session it opened (grok: `--resume <sid>`, grok manual §5.6; opus: `claude -p --resume <sid>`, measured 2026-09-02 to keep the session id and recall earlier turns, prompt cache warm) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). A grok dispatch pins `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` so the CLI compacts the resumed context itself under the 200K cliff; opus has no such knob and none was needed at nine rounds. A seat whose runtime cannot resume (codex, unmeasured) gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
+- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a grok or opus seat is continued in the session it opened (grok: `--resume <sid>`, grok manual §5.6; opus: `claude -p --resume <sid>`, measured 2026-09-02 to keep the session id and recall earlier turns, prompt cache warm) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). A resumed grok dispatch pins `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` (only on the resume branch, so round 1 and every `--fresh` seat run without it) so the CLI compacts the resumed context itself under the 200K cliff; opus has no such knob and none was needed at nine rounds. A seat whose runtime cannot resume (codex, unmeasured) gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
 - Measured before it became the default (2026-09-02, TDF audit, same four seats, same plan, both rounds landed in full):
 
   | seat | round 3 fresh | round 4 resumed + compact 35 | round 5 resumed again | round 9 (all four resumed) |
@@ -421,7 +454,7 @@ python3 $R status | pause --reason | resume | close --reason
 
   Findings held: in round 4 the three resumed seats converged independently on one real defect that the previous fold had introduced, and the refuter found three more; in round 5 the resumed seats returned zero on a diff that carried no new defect of their kind while the fresh refuter still found four that folded. In rounds 6 to 8 about half of what the fresh refuter raised were ripples of the previous fold (a stale clause the fold left behind, an import the fold forgot); grep the plan for every identifier a fold touches before dispatching the next round, or the refuter charges you for finding them. Each resumed session compacted exactly once per round (one checkpoint per session per round). The prompt cache is cold on resume (`cache_read` 0), so the saving is the re-reading the seat skips, not cache hits; a resumed brief that re-pastes the plan gives it back.
 - Converged = the seated reviewers return zero on a round with no holes. A fresh-seat probe after that is an owner-paid extra, not the criterion: the seats that opened the loop are expected to close it.
-- The gate (`rounds_gate.py`, wired in `~/.claude/settings.json` → `hooks.Stop`) reads the registry for the session's cwd and blocks the stop with the count line while findings lack a disposition, while the last count is not zero, or while a dispatched round died before landing. It is silent when no loop is registered, when a round is in flight, and after `pause`/`close`/convergence. Three consecutive blocks with no state change release one stop and re-arm — the loop-prevention the hook contract asks for, not an off switch. Silence the gate on purpose with `pause --reason`, never by editing the state.
+- The gate (`rounds_gate.py`, wired in `~/.claude/settings.json` → `hooks.Stop`) reads the registry for the session's cwd and blocks the stop with the count line while findings lack a disposition, while the last count is not zero, or while a dispatched round died before landing. It is silent when no loop is registered, when a round is in flight, and after `pause`/`close`/convergence. Four consecutive blocks with no state change release one stop and re-arm (`rounds_gate.py` increments before testing `blocks > RELEASE_AFTER`, RELEASE_AFTER 3, so the fourth is the one that releases; its own message says "after 3") — the loop-prevention the hook contract asks for, not an off switch. Silence the gate on purpose with `pause --reason`, never by editing the state.
 - State lives under `~/.claude/seats-rounds/<slug>/` (override `SEATS_ROUNDS_HOME`), outside every repo: findings quote the audited text and the audited text can quote real data.
 
 ## Ranking what comes back
