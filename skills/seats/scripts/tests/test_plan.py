@@ -1986,6 +1986,108 @@ def test_warn_prompt_budget_under_threshold_is_silent():
     assert buf.getvalue() == ""
 
 
+# --- --seat-cwd CLI: the pre-dispatch check for a writing set ---------------
+
+
+def test_assign_seat_cwds_none_or_empty_is_none():
+    assert plan.assign_seat_cwds(["implement"], None) is None
+    assert plan.assign_seat_cwds(["implement"], []) is None
+
+
+def test_assign_seat_cwds_fills_bake_off_in_order():
+    got = plan.assign_seat_cwds(
+        ["implement", "citation", "implement"],
+        ["implement=/a", "implement=/b"],
+    )
+    assert got == ["/a", None, "/b"]
+
+
+def test_assign_seat_cwds_extra_spec_is_refused():
+    with pytest.raises(plan.PlanError) as exc:
+        plan.assign_seat_cwds(
+            ["implement"], ["implement=/a", "implement=/b"],
+        )
+    assert "implement" in str(exc.value)
+    assert "unmatched" in str(exc.value)
+
+
+def test_assign_seat_cwds_malformed_spec_is_refused():
+    for spec in ("implement", "= /a", "implement=", "=/a"):
+        with pytest.raises(plan.PlanError) as exc:
+            plan.assign_seat_cwds(["implement"], [spec])
+        assert "id=path" in str(exc.value), spec
+
+
+def test_main_writing_seat_without_seat_cwd_still_names_main_tree(
+        monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    code = plan.main(["implement"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "writing seat has no cwd" in err
+
+
+def test_main_writing_seat_cwd_flag_is_not_the_seat_worktree(
+        tmp_path, monkeypatch, capsys):
+    """--cwd names the tree under review, not the writing seat's worktree.
+
+    Measured 2026-09-13: `plan.py implement --cwd <lane>` exited 1 with
+    'writing seat has no cwd' even when the worktree existed. That is still
+    the CLI: pass the lane with --seat-cwd.
+    """
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    wt = _git_worktree(tmp_path, "lane")
+    code = plan.main(["implement", "--cwd", wt])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "writing seat has no cwd" in err
+
+
+def test_main_writing_seat_with_seat_cwd_is_accepted(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    sibling = tmp_path / "sibling"
+    _linked_worktree(root, str(sibling), "seat-sib")
+    code = plan.main([
+        "implement",
+        "--cwd", root,
+        "--seat-cwd", f"implement={sibling}",
+    ])
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "implement" in captured.out
+
+
+def test_main_seat_cwd_equal_run_root_is_refused(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    root = _git_worktree(tmp_path, "main")
+    code = plan.main([
+        "implement",
+        "--cwd", root,
+        "--seat-cwd", f"implement={root}",
+    ])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "tree under review" in err
+
+
+def test_main_seat_cwd_on_inspection_is_refused(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    wt = _git_worktree(tmp_path, "inspect-wt")
+    code = plan.main([
+        "citation",
+        "--seat-cwd", f"citation={wt}",
+    ])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "citation" in err
+    assert "inspection" in err or "cwd is only for writing" in err
+
+
 def test_writing_seat_empty_cwd_names_empty_not_git_failed(tmp_path):
     root = _git_worktree(tmp_path, "main")
     with pytest.raises(plan.PlanError) as exc:

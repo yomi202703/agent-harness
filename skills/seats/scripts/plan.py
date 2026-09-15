@@ -589,10 +589,53 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     return chosen
 
 
+def assign_seat_cwds(picks, specs):
+    """Map repeatable ``--seat-cwd id=path`` onto picks, in order.
+
+    Returns a list the same length as picks, or None when specs is empty so
+    ``validate(cwds=None)`` keeps the inspection-only shape. Each ``id=path``
+    fills the next pick of that id. An id with no remaining pick, a spec
+    missing ``=``, or an empty id or path, raises PlanError: the mismatch
+    is named rather than silently dropped. Picks with no spec stay None;
+    validate then applies the writing-seat rules. This is the same cwds
+    list dispatch.py builds from briefs.json.
+    """
+    if not specs:
+        return None
+    cwds = [None] * len(picks)
+    next_index = {}
+    for spec in specs:
+        if not isinstance(spec, str) or "=" not in spec:
+            raise PlanError(f"--seat-cwd {spec!r} is not id=path")
+        seat_id, _, path = spec.partition("=")
+        if not seat_id or not path:
+            raise PlanError(f"--seat-cwd {spec!r} is not id=path")
+        start = next_index.get(seat_id, 0)
+        slot = None
+        for index in range(start, len(picks)):
+            if picks[index] == seat_id:
+                slot = index
+                break
+        if slot is None:
+            raise PlanError(
+                f"--seat-cwd {seat_id!r}: no unmatched pick of that id"
+            )
+        cwds[slot] = path
+        next_index[seat_id] = slot + 1
+    return cwds
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("picks", nargs="*", help="seat ids, repeat for a bake-off")
-    ap.add_argument("--cwd", default=".", help="path tested for a git worktree")
+    ap.add_argument(
+        "--cwd", default=".",
+        help="tree under review (dispatch --cwd); tested for a git worktree",
+    )
+    ap.add_argument(
+        "--seat-cwd", action="append", metavar="ID=PATH", default=None,
+        help="worktree for writing seat ID; repeat for a bake-off",
+    )
     args = ap.parse_args(argv)
     try:
         seats = catalog.load()
@@ -607,7 +650,11 @@ def main(argv=None):
         )
         return 1
     try:
-        chosen = validate(args.picks, seats, in_git)
+        cwds = assign_seat_cwds(args.picks, args.seat_cwd)
+        chosen = validate(
+            args.picks, seats, in_git,
+            cwds=cwds, run_root=os.path.abspath(args.cwd),
+        )
     except PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1

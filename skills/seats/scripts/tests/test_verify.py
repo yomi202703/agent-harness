@@ -853,9 +853,38 @@ def test_git_worktree_list_is_allowed_but_bare_worktree_is_not(tmp_path):
 
 
 def test_git_read_subcommands_are_allowed(tmp_path):
-    for sub in ("status", "log", "show", "diff", "rev-parse", "ls-files"):
+    for sub in ("status", "log", "show", "diff", "rev-parse", "ls-files",
+                "grep"):
         assert verify.command_permitted(
             ["git", sub], verify.DEFAULT_ALLOWLIST) is None, sub
+
+
+def test_git_grep_fixed_string_at_revision_is_permitted():
+    # Measured 2026-09-13, run seats-docer: 48/50 execute findings were
+    # malformed:command_not_allowed on this argv, because grep was not in
+    # GIT_READONLY and -F/-l/-e were not in COMMAND_FLAGS["git"].
+    argv = [
+        "git", "grep", "-F", "-l", "-e", "needle", "HEAD", "--", ":!docs",
+    ]
+    assert verify.command_permitted(argv, verify.DEFAULT_ALLOWLIST) is None
+
+
+def test_git_grep_pager_and_textconv_are_refused():
+    # -O / --open-files-in-pager runs a pager; --textconv runs a configured
+    # filter. Both turn a read into an execution and stay off the allow-list.
+    for argv in (
+        ["git", "grep", "-O", "-e", "x"],
+        ["git", "grep", "--open-files-in-pager", "-e", "x"],
+        ["git", "grep", "--textconv", "-e", "x"],
+        ["git", "grep", "-F", "-l", "-e", "x", "--textconv"],
+    ):
+        assert verify.command_permitted(
+            argv, verify.DEFAULT_ALLOWLIST
+        ) == "malformed:command_not_allowed", argv
+    assert verify.command_permitted(
+        ["git", "grep", "--no-textconv", "-e", "x"],
+        verify.DEFAULT_ALLOWLIST,
+    ) is None
 
 
 def test_empty_or_non_list_argv_is_malformed(tmp_path):
