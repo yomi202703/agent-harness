@@ -25,10 +25,10 @@ CODEX_EFFORT = "high"
 # Recorded as passed in the 0.9.0 measurement and kept byte-identical for that
 # reason, including one rule that binds nothing: `contract-0.9.0.md` §1 says
 # `herdr machine` is list/add/rename/remove/enable/disable with no `connect`
-# leaf, so `Bash(herdr machine connect*)` matches no real command. The inverse
-# is the open gap: `enable`, `disable` and `rename` are real mutations of the
-# machine set and no rule here covers them. Widening the containment is an
-# owner call, not a docstring fix (d-ah-20260915-006).
+# leaf, so `Bash(herdr machine connect*)` matches no real command. The real
+# mutating leaves it misses -- `enable`, `disable`, `rename` -- are covered
+# from HOUSE_DENIES below on the owner's ruling (d-ah-20260915-007); they are
+# not added here, because this list is a record of what ran.
 MEASURED_DENIES = [
     "Bash(herdr server *)",
     "Bash(herdr update*)",
@@ -46,6 +46,14 @@ MEASURED_DENIES = [
 
 HOUSE_DENIES = [
     "Bash(herdr tab create*)",
+    # The `machine` leaves that mutate the machine set and are not in the
+    # measured list. `add` and `remove` are there; these three are the rest of
+    # the same surface (contract-0.9.0.md §1: list/add/rename/remove/enable/
+    # disable, no `connect`). Like every rule here they are Bash patterns and
+    # stop the accidental path, not a determined one.
+    "Bash(herdr machine enable*)",
+    "Bash(herdr machine disable*)",
+    "Bash(herdr machine rename*)",
     "Bash(git push *)",
     "Bash(git commit *)",
     "Bash(rm -rf *)",

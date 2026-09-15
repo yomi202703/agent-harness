@@ -10,8 +10,11 @@ class FlagsTests(unittest.TestCase):
             i = a.index(pair[0])
             self.assertEqual(a[i + 1], pair[1])
         self.assertIn("--always-approve", a)
-        self.assertEqual(a.count("--deny"), 16)
-        for rule in flags.MEASURED_DENIES + flags.HOUSE_DENIES:
+        rules = flags.MEASURED_DENIES + flags.HOUSE_DENIES
+        # Derived, not hardcoded: a literal here drifts from the lists beside it.
+        self.assertEqual(a.count("--deny"), len(rules))
+        self.assertEqual(len(set(rules)), len(rules))
+        for rule in rules:
             self.assertIn(rule, a)
         self.assertNotIn("--permission-mode", a)
         self.assertNotIn("--tools", a)
@@ -19,7 +22,7 @@ class FlagsTests(unittest.TestCase):
     def test_flags_grok_args_allow_subagents(self):
         a = flags.grok_args(True)
         self.assertNotIn("--disallowed-tools", a)
-        self.assertEqual(a.count("--deny"), 16)
+        self.assertEqual(a.count("--deny"), len(flags.MEASURED_DENIES + flags.HOUSE_DENIES))
         self.assertEqual([x for x in flags.grok_args(False) if x != "Agent" and x != "--disallowed-tools"], a)
 
     def test_flags_claude_args_empty(self):

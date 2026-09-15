@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 
+import flags
 from tests import fake_herdr as F
 
 BUSY = F.err("agent_pane_busy", "pane is busy", "cli:agent:start")
@@ -42,7 +43,7 @@ class SpawnTests(unittest.TestCase):
         start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
         self.assertEqual(start[:7], ["agent", "start", "w1", "--kind", "grok", "--pane", "w8T:pV"])
         self.assertIn("--", start)
-        self.assertEqual(start.count("--deny"), 16)
+        self.assertEqual(start.count("--deny"), len(flags.MEASURED_DENIES + flags.HOUSE_DENIES))
 
     def test_spawn_busy_eight_times_timeout(self):
         fake = self._fake([

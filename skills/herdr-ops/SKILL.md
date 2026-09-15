@@ -22,7 +22,7 @@ Drive one worker agent on herdr from start to cleanup with the five scripts in `
 
 ## Recipe
 
-One grok worker, one report file, one ledger. Delegation defaults to grok (`--kind grok`); the argv after `agent start --` comes from `scripts/flags.py` and is pinned to `grok-4.6`, effort `high`, `--always-approve`, depth 0 (`--disallowed-tools Agent`) and 16 `--deny` rules. `--kind codex` pins `gpt-5.6-sol` at effort `high` with no deny flags; the codex sandbox is its containment.
+One grok worker, one report file, one ledger. Delegation defaults to grok (`--kind grok`); the argv after `agent start --` comes from `scripts/flags.py` and is pinned to `grok-4.6`, effort `high`, `--always-approve`, depth 0 (`--disallowed-tools Agent`) and the 19 `--deny` rules of `MEASURED_DENIES` + `HOUSE_DENIES` (the test derives that count from the lists rather than repeating it). `--kind codex` pins `gpt-5.6-sol` at effort `high` with no deny flags; the codex sandbox is its containment.
 
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
