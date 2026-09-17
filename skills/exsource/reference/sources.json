@@ -5,7 +5,7 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "export.arxiv.org/api/query; gamedeveloper; vendor-docs (fleet brief verbatim). web_search is auxiliary",
+    "route": "arXiv API export.arxiv.org/api/query via web_fetch; vendor docs and gamedeveloper.com via web_search",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
@@ -24,7 +24,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-literature-001",
       "reason": "Canonical arXiv query API (export.arxiv.org/api/query, search_query field prefixes ti:/au:/abs:/all:) matches the fleet template; arxiv.py wraps the same endpoint (literature-003). No ground to change template/langs/bind/cwd.",
-      "template": "arxiv API search_query=all:<terms> via web_fetch + vendor-docs via web_search",
+      "template": "search_query=all:<terms>",
       "langs": [
         "en"
       ]
@@ -50,34 +50,39 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "web_search site:reddit.com; thread body via Wayback first (max-attempts 3) then live",
+    "route": "web_search site:reddit.com for discovery. Body via Arctic Shift, one request at a time: GET https://arctic-shift.photon-reddit.com/api/posts/ids?ids=<post id>&fields=title,selftext,author,created_utc,url then GET https://arctic-shift.photon-reddit.com/api/comments/search?link_id=<post id>&limit=100&fields=author,body,parent_id; on 422 or 429 wait 5 s and retry once; then Wayback (max-attempts 2); never www.reddit.com or old.reddit.com for a body. Grade post plus comments as one document: the author of the comment that carries the fact is master.who, and a URL found only in a comment is a needs-chase pointer",
     "ceiling": "C",
-    "raise": "fetch-raises-to-B",
-    "wayback": "first",
+    "raise": "fetch-raises-to-B when the post or any comment carries first-hand numbers, an operator report or a named artefact; otherwise C",
+    "wayback": "second",
     "chase-partner": true,
     "chase": "community-reddit-chase",
     "pointer-only": false,
-    "do-not-invent": "Do not start at live www 403",
+    "do-not-invent": "No reddit OAuth or login path",
     "failure-modes": [
-      "starting at live www 403 then Wayback only after failure",
-      "empty or CSS-only Wayback capture treated as a body"
+      "starting at live www 403 or old.reddit 302-to-login then Wayback only after failure (measured 2026-09-16: www .json 403, old.reddit 302 login, www HTML a client-rendered shell with no body)",
+      "empty or CSS-only Wayback capture treated as a body",
+      "Arctic Shift 422 'Timeout. Maybe slow down a bit' or 429 read as a dead host instead of a slow-down (1 in 4 to 2 in 6 calls in the 2026-09-16 probe); parallel calls make it worse",
+      "an archived post whose title is '[ Removed by moderator ]' or '[deleted]' graded as if live; the archive keeps removed posts, mark them and do not chase them",
+      "api.pullpush.io (429) and api.pushshift.io (307, mod-only since 2023) tried as bodies",
+      "grading the post alone after comments/tree was fetched: a link post with an empty body and an operator report in the replies is B on the replies, not C on the body",
+      "fetching posts/ids or comments/tree without fields= (70 fields per comment, body 16% of bytes, the tree cut at ~66K chars so late replies are never read, compaction after 7 minutes); the worker reads title, selftext, author, created_utc, url, comment author, body and parent_id and nothing else"
     ],
     "send-shape": {
-      "variant": "fleet-brief-kept",
+      "variant": "arctic-shift-body",
       "bind": null,
       "cwd": null,
       "canary": null,
-      "decided-by": "shelf:r-20260903-search-methods-community-reddit-013",
-      "reason": "Official Reddit search is OAuth-gated GET [/r/{subreddit}]/search (community-reddit-013). This bind is web; a login/OAuth path is do-not-invent. Wayback-first recovered that contract and Pushshift threads this run. Keep web_search site:reddit.com -> Wayback first then live.",
-      "template": "web_search site:reddit.com <q> -> thread body via Wayback first (max-attempts 3) then live",
+      "decided-by": "d-ah-20260917-002; d-ah-20260917-001; d-ah-20260916-004; d-ah-20260916-003; d-ah-20260916-007; shelf:r-20260909-vlm-layout-agnostic-forms-community-reddit-002; shelf:r-20260903-search-methods-community-reddit-012",
+      "reason": "Bodies, not hits, were the hole: across 24 waves the worker returned 12-27 hits per wave but r-20260915 waves 01/02 fetched 5/25 and 4/24, r-20260909-agent-memory 0/27; unfetched stays C and is never adopted. Only r-20260910-repo-hygiene fetched 30/30, and its worker had gone to Arctic Shift on its own after Wayback misses. Probed twice from this machine 2026-09-16: www .json 403, old.reddit 302 login, www HTML an 8 KB shell, subreddit .rss 200 then 429, pullpush 429, pushshift 307; Arctic Shift posts/ids 200 with selftext and created_utc, comments/tree 200 with every body, posts/search 200 with after= (422 slow-down on 1 in 4). Public README states the limit: a couple of requests per second, 429 with X-RateLimit-Reset. Official Reddit search is OAuth-gated (community-reddit-013) and the owner declined that route on 2026-09-09. Comments are first-class since d-ah-20260916-003: on the 2026-09-16 verification dispatch 8 of 14 why lines rested on named commenters (1 of 25 under the old brief); the owner ruled that replies often matter more than the body. Narrowed to fields= under d-ah-20260916-004: a 56-comment tree was 100,109 bytes with 16% body text and web_fetch truncates at ~66K chars; comments/search with fields= on the same thread is 13,576 bytes, lossless (56 = 56 unique ids), and posts/ids with fields= is 585 bytes against 18-24K. The owner ruled that the skill judges only whether a document meets the search intent, so scores and metadata are not fetched.",
+      "template": "web_search site:reddit.com <q>; when the subreddit is known, also GET https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=<sub>&query=<q>&sort=desc&limit=100 with the date window as after=",
       "langs": [
         "en"
       ]
     },
     "date": {
-      "operator": null,
+      "operator": "&after={since} on https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=<sub>&query=<q>&sort=desc&limit=100",
       "result-field": "created_utc",
-      "note": "operator null: the route is grok web_search site:reddit.com; official search has only t=hour|day|week|month|year|all and the timestamp: operator died in 2018 (rows community-reddit-001, -009, -010). Window is applied on created_utc after fetch (thread JSON, rows community-reddit-005, -010). Owner declined the OAuth API route on 2026-09-09."
+      "note": "grok web_search site:reddit.com has no date operator (official search has only t=hour|day|week|month|year|all; timestamp: died in 2018, rows community-reddit-001, -009, -010). Arctic Shift posts/search takes after=YYYY-MM-DD (README: since/until synonyms; measured 2026-09-16) and returns created_utc on every post, so the window fires query-side per subreddit and is re-applied on created_utc after the ids fetch. Owner declined the OAuth API route on 2026-09-09."
     },
     "skip-reason": null,
     "deny": [
@@ -95,14 +100,14 @@
     "bind": "x",
     "canary": 27,
     "canary-note": "27 = voided-22 set plus the four x_* tools per grok-manual section 5.2, plus send_feedback measured 2026-09-10. This row's canary tracks grok's CLI inventory rather than a bound allow-list, so it must be re-derived from the dispatch's tools_list whenever grok ships a new tool.",
-    "route": "bind is --tools x_search (fleet brief verbatim). Inside the worker use x_semantic_search / x_keyword_search (mode Top/Latest)",
+    "route": "x_semantic_search, then x_keyword_search (mode Top or Latest)",
     "ceiling": "C",
     "raise": "fetch-does-not-raise",
     "wayback": "global",
     "chase-partner": true,
     "chase": "community-x-chase",
     "pointer-only": false,
-    "do-not-invent": "Do not name x_keyword_search in --tools; do not web_fetch or shell on this bind",
+    "do-not-invent": "Do not web_fetch or run shell commands",
     "failure-modes": [
       "naming x_keyword_search in --tools (voids the allow-list)",
       "web_fetch or shell on the x bind",
@@ -116,7 +121,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-web-general-027",
       "reason": "Official X API GET /2/tweets/search/recent requires paid App-Only auth this x bind does not have (web-general-027); cookie GraphQL CLIs are a login path (do-not-invent). This run's x_semantic_search + x_keyword_search produced pointers; chase recovered them when it completed (wave 02, 38 chase docs). Keep fleet template.",
-      "template": "x_semantic_search(query=<q en>, limit=20) then x_keyword_search(query=<2-3 terms>, mode=Top, limit=20) -- needs-chase pointers go to the phase-2 chase worker (web bind) and are re-graded at the terminal",
+      "template": "x_semantic_search(query=<q en>, limit=20) then x_keyword_search(query=<2-3 terms>, mode=Top, limit=20)",
       "langs": [
         "en"
       ]
@@ -142,14 +147,14 @@
     "bind": "shell",
     "canary": 6,
     "canary-note": null,
-    "route": "gh search code for the terms (GH_TOKEN is supplied in the environment by dispatch.py from the gh keyring), then read the named files in full from raw.githubusercontent.com",
+    "route": "gh search code for the terms, then read the named files in full from raw.githubusercontent.com",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
     "chase-partner": true,
     "chase": "web-chase",
     "pointer-only": false,
-    "do-not-invent": "Repo-list SERP is not the finding; do not glob dot-directories",
+    "do-not-invent": "A repository list is not the finding; do not glob dot-directories",
     "failure-modes": [
       "adopting gh search repos / star-ranked README as the finding",
       "globbing dot-directories",
@@ -162,7 +167,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-official-cli-003",
       "reason": "Official gh search code with GitHub search qualifiers (official-cli-003; REST Search API official-docs-001) is the CLI the fleet template already names. Keep template. GH_TOKEN fill is dispatch, not a send-shape change.",
-      "template": "gh search code <terms> -> named file full text from raw.githubusercontent.com",
+      "template": "gh search code <terms>",
       "langs": [
         "en"
       ]
@@ -248,7 +253,7 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "No route-registry method (fleet brief: No route-registry method). exsource interim route is web_search site:itch.io plus page fetch",
+    "route": "web_search site:itch.io, then fetch the page",
     "ceiling": null,
     "raise": null,
     "wayback": "global",
@@ -268,7 +273,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-official-http-api-001",
       "reason": "Official JSON API at api.itch.io has no catalog-search endpoint (official-http-api-001/002); site search is title-box, browse is RSS (site-search-behavior-001, official-rss-001). Keep web_search site:itch.io; do not invent an itch search API.",
-      "template": "web_search site:itch.io <q> -> page fetch",
+      "template": "web_search site:itch.io <q>",
       "langs": [
         "en"
       ]
@@ -294,14 +299,14 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "so.csdn.net/api/v3/search?q=<q>&t=blog (JSON, auth none)",
+    "route": "GET so.csdn.net/api/v3/search?q=<q>&t=blog (JSON, no auth), then fetch the article",
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
     "chase-partner": true,
     "chase": "web-chase",
     "pointer-only": false,
-    "do-not-invent": "Do not invent auth",
+    "do-not-invent": "",
     "failure-modes": [
       "inventing auth",
       "silent-Wayback of a live 521 CSDN URL"
@@ -313,7 +318,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-chinese-csdn-001",
       "reason": "no prior art surfaced in r-20260903-search-methods for a CSDN search endpoint other than so.csdn.net/api/v3/search; that fleet route returned docs (wave 01 13, wave 02 11, wave 03 3).",
-      "template": "so.csdn.net/api/v3/search?q=<q zh>&t=blog",
+      "template": "q=<q zh>",
       "langs": [
         "zh"
       ]
@@ -339,14 +344,14 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "api.juejin.cn/search_api/v1/search?query=<q> (JSON, auth none)",
+    "route": "GET api.juejin.cn/search_api/v1/search?query=<q> (JSON, no auth), then fetch the article",
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
     "chase-partner": true,
     "chase": "web-chase",
     "pointer-only": false,
-    "do-not-invent": "Do not invent auth",
+    "do-not-invent": "",
     "failure-modes": [
       "inventing auth",
       "JS-empty HTML body on juejin.cn article pages; search JSON endpoint still returns hits (wave 03; constraints-001)"
@@ -358,7 +363,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-chinese-juejin-001",
       "reason": "Pioneer JueJin-Search POSTs GraphQL to web-api.juejin.im/query (chinese-juejin-001, older APQ). This run's fleet api.juejin.cn/search_api/v1/search returned JSON docs (wave 01 4, wave 03 11). Keep the working JSON search endpoint rather than the older GraphQL wrapper.",
-      "template": "api.juejin.cn/search_api/v1/search?query=<q zh>",
+      "template": "query=<q zh>",
       "langs": [
         "zh"
       ]
@@ -384,14 +389,14 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "api.segmentfault.com/search?q=<q> (JSON) / /search?q= HTML __NEXT_DATA__",
+    "route": "GET api.segmentfault.com/search?q=<q> (JSON), or the /search?q= HTML page's __NEXT_DATA__, then fetch the article",
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
     "chase-partner": true,
     "chase": "web-chase",
     "pointer-only": false,
-    "do-not-invent": "Do not invent auth",
+    "do-not-invent": "",
     "failure-modes": [
       "inventing auth"
     ],
@@ -402,7 +407,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-segmentfault-html-scrape-001",
       "reason": "2019 pioneer said SegmentFault had no open API and scraped tag HTML (segmentfault-html-scrape-001). This run's fleet api.segmentfault.com/search returned JSON (wave 01 10, wave 03 9). Keep the JSON search template; do not make HTML scrape the send.",
-      "template": "api.segmentfault.com/search?q=<q zh>",
+      "template": "q=<q zh>",
       "langs": [
         "zh"
       ]
@@ -428,7 +433,7 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "weixin.sogou.com/weixin?type=2&query=<q> (HTML) / baidu site:mp.weixin.qq.com",
+    "route": "weixin.sogou.com/weixin?type=2&query=<q> (HTML), or baidu site:mp.weixin.qq.com, then fetch the article",
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
@@ -447,7 +452,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-implementation-001",
       "reason": "Pioneer WechatSogou searches 公众号 via Sogou WeChat search (implementation-001), the same weixin.sogou.com/weixin?type=2 route the fleet template already uses. Keep.",
-      "template": "weixin.sogou.com/weixin?type=2&query=<q zh>",
+      "template": "query=<q zh>",
       "langs": [
         "zh"
       ]
@@ -473,7 +478,7 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "SERP snippet + reprint mirrors (Tencent Cloud etc.) only. Direct is 403 zse-ck",
+    "route": "web_search for the SERP snippet, then fetch a reprint mirror (Tencent Cloud and the like); zhihu.com itself answers 403 (zse-ck)",
     "ceiling": "C",
     "raise": "fetch-raises-to-B",
     "wayback": "first",
@@ -494,7 +499,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-constraints-001",
       "reason": "Direct zhihu.com is a 403 login wall (constraints-001); OpenCLI logged-in Chrome is a login path we must not invent. SERP snippet + Tencent reprints recovered B this run (chinese-zhihu-001). Keep SERP + reprint mirrors.",
-      "template": "web_search SERP -> fetch reprint mirrors",
+      "template": "web_search <q zh>",
       "langs": [
         "zh"
       ]
@@ -520,7 +525,7 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "web_search the question in language variants (en/zh/ja), then web_fetch the top pages",
+    "route": "web_search each query in en, zh and ja, then web_fetch the top 5 pages",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
@@ -538,7 +543,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-web-general-004",
       "reason": "Pioneers ship ddgs/CSE/Tavily as programmatic web search (web-general-004/007). This source's bind is grok web_search in en/zh/ja then fetch; switching to CSE or ddgs would change bind to shell without a mixed-bind necessity. Keep fleet web_search.",
-      "template": "web_search in en/zh/ja variants -> fetch the top 5 pages",
+      "template": "web_search <q>",
       "langs": [
         "en",
         "zh",
@@ -566,14 +571,14 @@
     "bind": "chatgpt",
     "canary": null,
     "canary-note": "no tool inventory: the ChatGPT app exposes no tool list and no cost figure; tools_count is written as 0 by dispatch.py",
-    "route": "Ask the signed-in ChatGPT desktop app through chatgpt-app: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py --new --timeout <t> --meta <cwd>/chatgpt-meta.json <brief>` over the CDP debug port (9334; `ask.py up` once per app launch). ChatGPT searches on its own with its product search layer; the reply's last balanced JSON object is the payload. One conversation at a time: dispatch.py holds a file lock",
+    "route": "Search with your own search layer in en, zh and ja. Return up to 20 documents, each with a URL you actually saw; needs-chase is true on every document and terminal-url is the artefact the page describes, or null when the URL is the artefact itself",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
     "chase-partner": true,
     "chase": "web-chase",
     "pointer-only": true,
-    "do-not-invent": "Do not adopt a claim ChatGPT makes without a URL; every document is a pointer that web-chase fetches, and an unchased one stays C. Do not name credential env vars in this brief: the prompt leaves the machine",
+    "do-not-invent": "No document without a URL you saw",
     "failure-modes": [
       "app running without the debug port (ask.py exit 1): quit the app and run `ask.py up`; never kill it from a dispatch",
       "reply timeout (exit 5) prints partial text; a partial reply without a balanced JSON object is a hole, not an empty docs list",
@@ -588,7 +593,7 @@
       "canary": null,
       "decided-by": "owner 2026-09-15 (d-ah-20260915-010)",
       "reason": "Owner asked for /chatgpt-app as one more general-web route beside grok web_search: a second search product with its own index and ranking, at no API cost. Every URL it names goes through web-chase before it can be A or B.",
-      "template": "One English prompt: the owner question and focus, search in en/zh/ja, return up to 20 documents each with the URL you actually saw, needs-chase true on every document, terminal-url = the artefact the page describes (or null when the URL is the artefact)",
+      "template": "search in en, zh and ja; up to 20 documents",
       "langs": [
         "en",
         "zh",
@@ -609,7 +614,7 @@
     "bind": "shell",
     "canary": 6,
     "canary-note": null,
-    "route": "curl https://huggingface.co/api/models?search=<q>&sort=downloads&limit=20 (public Hub API) and model-card fetch. clone via python3 ~/Projects/trawl/trawl.py clone hf:<org>/<model> --vault <isolated cwd> (clone dest is <isolated cwd>/raw/clones/<org>__<model> per trawl; read stdout JSON localization: cloned:<dest>)",
+    "route": "Hub API models?search=<q>&sort=downloads&limit=20 (public, no auth), then the model card. To read files, clone with python3 ~/Projects/trawl/trawl.py clone hf:<org>/<model> --vault <cwd>; its stdout JSON names the clone directory",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
@@ -628,7 +633,7 @@
       "canary": null,
       "decided-by": "shelf:r-20260903-search-methods-hf-001",
       "reason": "Official HfApi.list_models search/filter/sort/limit and Hub GET /api/models?search= (hf-001/002/005) match the fleet template. Keep.",
-      "template": "Hub API models?search=<terms>&sort=downloads&limit=20 -> model card fetch",
+      "template": "models?search=<terms>&sort=downloads&limit=20",
       "langs": [
         "en"
       ]
@@ -696,13 +701,13 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "Consumes only destination URLs from community-x needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search X",
+    "route": "Consumes destination URLs from community-x needs-chase pointers; do not search X again",
     "ceiling": null,
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
     "pointer-only": false,
-    "do-not-invent": "Do not re-search X; do not invent a destination that was not in the post",
+    "do-not-invent": "Do not invent a destination that was not in the post",
     "failure-modes": [
       "re-searching X on the chase bind",
       "inventing a destination that was not in the post",
@@ -710,7 +715,7 @@
     ],
     "send-shape": {
       "variant": "fixed",
-      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search X again",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade it by its own class (code-github / itch-io / literature / hf / web-general); write each doc's url exactly as the pointer url you were given",
       "langs": [],
       "bind": null,
       "cwd": null,
@@ -739,13 +744,13 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "Consumes only destination URLs from community-reddit needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search reddit",
+    "route": "Consumes destination URLs from community-reddit needs-chase pointers; do not search reddit again",
     "ceiling": null,
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
     "pointer-only": false,
-    "do-not-invent": "Do not re-search reddit; do not invent a destination that was not in the post",
+    "do-not-invent": "Do not invent a destination that was not in the post",
     "failure-modes": [
       "re-searching reddit on the chase bind",
       "inventing a destination that was not in the post",
@@ -753,7 +758,7 @@
     ],
     "send-shape": {
       "variant": "fixed",
-      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search reddit again",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade it by its own class (code-github / itch-io / literature / hf / web-general); write each doc's url exactly as the pointer url you were given",
       "langs": [],
       "bind": null,
       "cwd": null,
@@ -812,13 +817,13 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "Consumes destination URLs from any source's needs-chase pointers when that source has no chase partner of its own. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). When a pointer destination is itself a video, post or article page, identify the artefact it presents (repository, model, paper, official docs, talk material), fetch that, and return it with the pointer url as from-post; return no doc for a pointer whose artefact cannot be found. Do not re-run the originating search",
+    "route": "Consumes destination URLs from any source's needs-chase pointers when that source has no chase partner of its own; do not re-run the originating search",
     "ceiling": null,
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
     "pointer-only": false,
-    "do-not-invent": "Do not re-run the originating search; do not invent a destination that was not in the pointer",
+    "do-not-invent": "Do not invent a destination that was not in the pointer",
     "failure-modes": [
       "re-running the originating search on the chase bind",
       "inventing a destination that was not in the pointer",
@@ -826,7 +831,7 @@
     ],
     "send-shape": {
       "variant": "fixed",
-      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; when that destination is itself a video, post or article page, identify the artefact it presents (repository, model, paper, official docs, talk material), fetch that, and return it with the pointer url as from-post; return no doc for a pointer whose artefact cannot be found; do not re-run the originating search",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade it by its own class (code-github / itch-io / literature / hf / web-general); when that destination is itself a video, post or article page, identify the artefact it presents (repository, model, paper, official docs, talk material), fetch that, and return it with the pointer url as from-post; return no doc for a pointer whose artefact cannot be found",
       "langs": [],
       "bind": null,
       "cwd": null,
@@ -855,20 +860,20 @@
     "bind": "web",
     "canary": 9,
     "canary-note": null,
-    "route": "Consumes only domains from queries.json site (first wave it appears) and probe-sites. Fetch https://<domain>/, follow developer / API / docs links, try /robots.txt, /openapi.json, /swagger.json, /wp-json/, Discourse /latest.json, /.well-known/; if a public API exists, one doc per domain with api: <base URL>. Else zero docs",
+    "route": "Consumes domains from the run's site and probe-sites",
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
     "pointer-only": false,
-    "do-not-invent": "Do not invent an API that no fetched page or endpoint shows; do not guess auth",
+    "do-not-invent": "",
     "failure-modes": [
       "inventing an API no fetched page or endpoint shows",
       "guessing an auth scheme"
     ],
     "send-shape": {
       "variant": "fixed",
-      "template": "For each pointer domain: fetch its homepage and follow any developer / API / docs link, then try /robots.txt, /openapi.json, /swagger.json, /wp-json/, /latest.json and /.well-known/; if the site exposes a public API, report exactly one doc for the domain whose url is the API documentation page (or the responding endpoint when no docs page exists) and whose api field is the API base URL; report no doc for a domain with no public API; never invent an endpoint or an auth scheme that no fetched page shows",
+      "template": "For each domain: fetch its homepage and follow any developer / API / docs link, then try /robots.txt, /openapi.json, /swagger.json, /wp-json/, /latest.json and /.well-known/; if the site exposes a public API, report exactly one doc for the domain whose url is the API documentation page (or the responding endpoint when no docs page exists) and whose api field is the API base URL; report no doc for a domain with no public API; never invent an endpoint or an auth scheme that no fetched page shows",
       "langs": [],
       "bind": null,
       "cwd": null,

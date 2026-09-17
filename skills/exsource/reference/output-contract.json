@@ -6,11 +6,7 @@
   "additionalProperties": false,
   "required": [
     "source",
-    "question",
-    "sent",
     "docs",
-    "rejected",
-    "skip-reason",
     "tools_count",
     "tools_list"
   ],
@@ -59,16 +55,11 @@
         "additionalProperties": false,
         "required": [
           "url",
-          "title",
-          "class",
           "grade",
-          "fetched",
-          "master",
           "why",
+          "master",
           "terminal-url",
           "needs-chase",
-          "lang",
-          "api",
           "published",
           "updated"
         ],
@@ -108,7 +99,8 @@
             }
           },
           "why": {
-            "type": "string"
+            "type": "string",
+            "description": "The judgement and the fact it rests on, naming the commenter when the fact came from a reply."
           },
           "terminal-url": {
             "type": [
@@ -145,7 +137,8 @@
             "description": "Date the artefact last changed, ISO date or null: GitHub pushed_at or latest release date, Hugging Face lastModified, the latest arXiv version date, a page's dateModified. Null when there is no such date; never copy published into it."
           }
         }
-      }
+      },
+      "description": "One document per artefact: when several describe the same artefact, return the newest and name the older ones in its why."
     },
     "rejected": {
       "type": "array",
@@ -153,8 +146,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "url",
-          "reason"
+          "url"
         ],
         "properties": {
           "url": {
@@ -173,13 +165,15 @@
       ]
     },
     "tools_count": {
-      "type": "integer"
+      "type": "integer",
+      "description": "Length of tools_list."
     },
     "tools_list": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Every tool you can call, used or not."
     }
   }
 }

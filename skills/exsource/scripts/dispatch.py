@@ -44,30 +44,32 @@ CHATGPT_ASK = Path.home() / ".claude" / "skills" / "chatgpt-app" / "scripts" / "
 CHATGPT_LOCK = Path.home() / ".local" / "state" / "exsource" / "chatgpt.lock"
 REQUIRED_KEYS = (
     "source",
-    "question",
-    "sent",
     "docs",
-    "rejected",
-    "skip-reason",
     "tools_count",
     "tools_list",
 )
-NULLABLE_KEYS = frozenset({"skip-reason"})
+NULLABLE_KEYS = frozenset()
+# Optional payload keys and the default written when a worker omits them
+# (d-ah-20260916-005): the owner ruled that the payload carries only what the
+# intent judgement needs, so title, class, fetched, lang, api, question, sent,
+# rejected and skip-reason are no longer demanded of every worker.
+OPTIONAL_DEFAULTS = {
+    "question": "",
+    "sent": [],
+    "rejected": [],
+    "skip-reason": None,
+}
 DOC_KEYS = (
     "url",
-    "title",
-    "class",
     "grade",
-    "fetched",
-    "master",
     "why",
+    "master",
     "terminal-url",
     "needs-chase",
-    "lang",
-    "api",
     "published",
     "updated",
 )
+DOC_OPTIONAL_DEFAULTS = {"api": None}
 STRIP_ENV = {
     f"GROK_{vendor}_{cell}_ENABLED": "false"
     for vendor in ("CLAUDE", "CURSOR")
@@ -592,6 +594,15 @@ def result_obj(
     payload: dict[str, Any] | None,
     envelope: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    if isinstance(payload, dict):
+        for key, default in OPTIONAL_DEFAULTS.items():
+            payload.setdefault(key, default)
+        docs = payload.get("docs")
+        if isinstance(docs, list):
+            for doc in docs:
+                if isinstance(doc, dict):
+                    for key, default in DOC_OPTIONAL_DEFAULTS.items():
+                        doc.setdefault(key, default)
     return {
         "source": source,
         "runtime": runtime,

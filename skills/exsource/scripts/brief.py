@@ -15,10 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES_PATH = ROOT / "reference" / "sources.json"
 CONTRACT_PATH = ROOT / "reference" / "output-contract.json"
 TEMPLATE_PATH = ROOT / "templates" / "brief.md"
-WITHHOLD = (
-    "Do not pass other classes' results, ranking, any technique list to "
-    "confirm, or the owner's hunch. Depth 0."
-)
 DATE_PLACEHOLDERS = (
     "since",
     "since_compact",
@@ -30,9 +26,6 @@ DATE_PLACEHOLDERS = (
     "days",
     "csdn_tm",
     "juejin_search_type",
-)
-NONE_WINDOW = (
-    "none. Fill `published` and `updated` on every document anyway (ISO date or null)."
 )
 OUTPUT_RULE = (
     "OUTPUT CONTRACT: the LAST thing in your reply must be exactly one JSON "
@@ -48,11 +41,8 @@ OUTPUT_RULE_CHATGPT = (
     "block, no citation chips or links inside it (write every URL as plain "
     "text inside the JSON string), matching this JSON Schema:"
 )
-WINDOW_RULE = (
-    'Return no document whose publish date is before {since}; reject it with '
-    'reason "before since <date>". When the source gives no machine-readable '
-    "date, set published to null and say so in why."
-)
+WINDOW_RULE = "Return no document published before {since}."
+SECTION_RE = re.compile(r"^## [^\n]+\n\n(?=\n*(?:## |OUTPUT CONTRACT))", re.M)
 SORT_REWRITE_RE = re.compile(r"&sort=\w+(?:&direction=-?1)?")
 
 
@@ -229,17 +219,44 @@ def window_map(since: str, now: dt.datetime | None = None) -> dict[str, object]:
     }
 
 
+def slim_contract(row: dict[str, Any]) -> dict[str, Any]:
+    """The schema a worker sees: required keys only (d-ah-20260917-001).
+
+    The file keeps the optional keys so an older payload still validates;
+    the brief shows only what this row must return. api-probe keeps api,
+    partner rows keep class (they grade by the terminal class).
+    """
+    schema = load_json(CONTRACT_PATH)
+    for meta in ("$schema", "$id", "title"):
+        schema.pop(meta, None)
+    top_keep = {"source", "docs", "tools_count", "tools_list", "skip-reason"}
+    schema["properties"] = {
+        k: v for k, v in schema["properties"].items() if k in top_keep
+    }
+    schema["properties"]["skip-reason"]["description"] = (
+        "Only when you did not search at all: why."
+    )
+    doc = schema["properties"]["docs"]["items"]
+    required = list(doc["required"])
+    if row.get("id") == "api-probe":
+        required.append("api")
+    if row.get("status") == "partner":
+        required.append("class")
+    doc["required"] = required
+    doc["properties"] = {k: v for k, v in doc["properties"].items() if k in required}
+    return schema
+
+
 def format_date_window(
     row: dict[str, Any],
     since: str | None,
     now: dt.datetime | None = None,
 ) -> str:
     if not since:
-        return NONE_WINDOW
+        return ""
     date = row.get("date") if isinstance(row.get("date"), dict) else {}
     operator = date.get("operator") if isinstance(date, dict) else None
     result_field = date.get("result-field") if isinstance(date, dict) else None
-    note = date.get("note") if isinstance(date, dict) else None
     values = window_map(since, now)
     if isinstance(operator, str) and operator:
         op_text = operator.format_map(values)
@@ -255,15 +272,28 @@ def format_date_window(
             f"apply the window on {field} after fetch"
         )
     rf = "null" if result_field is None else str(result_field)
-    note_text = "" if note is None else str(note)
     return "\n".join(
         [
             head,
             f"result-field: {rf}",
-            f"note: {note_text}",
             WINDOW_RULE.format(since=since),
         ]
     )
+
+
+def format_grade(row: dict[str, Any], route: str) -> str:
+    lines = [
+        f"{key}: {row.get(key)}" for key in ("ceiling", "raise") if row.get(key)
+    ]
+    wayback = row.get("wayback")
+    if wayback is not None and "ayback" not in route:
+        lines.append(f"wayback: {wayback}")
+    return "\n".join(lines)
+
+
+def drop_empty_sections(text: str) -> str:
+    """Remove a `## Heading` whose body is empty (Focus, Pointers, Date window)."""
+    return re.sub(r"\n{3,}", "\n\n", SECTION_RE.sub("", text))
 
 
 def render(
@@ -306,13 +336,11 @@ def render(
                     str(send.get("template") or ""), operator
                 )
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
-    contract = json.dumps(load_json(CONTRACT_PATH), ensure_ascii=False, indent=2)
+    contract = json.dumps(slim_contract(row), ensure_ascii=False, indent=2)
     slots = {
         "source_id": source_id,
         "route": route,
-        "ceiling": "" if row.get("ceiling") is None else str(row.get("ceiling")),
-        "raise": "" if row.get("raise") is None else str(row.get("raise")),
-        "wayback": "" if row.get("wayback") is None else str(row.get("wayback")),
+        "grade": format_grade(row, route),
         "do_not_invent": str(row.get("do-not-invent") or ""),
         "credentials": (
             "none. This prompt leaves the machine: no credential names, no shell."
@@ -325,13 +353,12 @@ def render(
         "queries": format_queries(send, queries_path),
         "pointers": format_pointers(pointers_path),
         "langs": format_langs(send),
-        "withhold": WITHHOLD,
         "output_contract": contract,
         "output_rule": (
             OUTPUT_RULE_CHATGPT if effective_bind(row) == "chatgpt" else OUTPUT_RULE
         ),
     }
-    text = fill(template, slots)
+    text = drop_empty_sections(fill(template, slots))
     if str(out) == "/dev/null":
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)

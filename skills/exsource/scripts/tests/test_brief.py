@@ -58,11 +58,18 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Do not invent JSTOR", text)
         self.assertIn("who shipped silhouette lighting", text)
         self.assertIn("horror creature pipeline", text)
-        self.assertIn("arxiv API", text)
+        self.assertIn("arXiv API", text)
         self.assertIn("en", text)
         self.assertIn("who is the master in this class for this topic and what did they actually ship", text)
-        self.assertIn("List every tool you can call, whether or not you used it.", text)
-        self.assertIn("Do not pass other classes' results", text)
+        self.assertIn('"tools_list"', text)
+        self.assertNotIn("## Withhold", text)
+        self.assertNotIn("## Canary", text)
+        self.assertIn("## Focus", text)
+        self.assertNotIn("## Pointers", text)
+        self.assertNotIn("## Date window", text)
+        self.assertIn("wayback: global", text)
+        self.assertNotIn("raise:", text)
+        self.assertNotIn("\n\n\n", text)
         self.assertEqual(text.count("OUTPUT CONTRACT"), 1)
         self.assertIn('"source"', text)
         self.assertIn('"tools_count"', text)
@@ -85,7 +92,7 @@ class RenderTests(unittest.TestCase):
         self.assertIn("STUB", err)
         self.assertFalse((self.dir / "x.md").exists())
 
-    def test_primary_source_section_before_withhold(self) -> None:
+    def test_pointer_rule_lives_in_contract_only(self) -> None:
         out = self.dir / "literature.md"
         code, _stdout, err = _run(
             [
@@ -100,9 +107,10 @@ class RenderTests(unittest.TestCase):
         )
         self.assertEqual(code, 0, err)
         text = out.read_text(encoding="utf-8")
-        self.assertIn("## Primary source", text)
-        self.assertLess(text.find("## Primary source"), text.find("## Withhold"))
-        self.assertIn("Never write the document's own URL into `terminal-url`.", text)
+        self.assertNotIn("## Primary source", text)
+        self.assertNotIn("## Freshness", text)
+        self.assertIn("never the document's own URL", text)
+        self.assertIn("One document per artefact", text)
 
     def test_partner_requires_pointers(self) -> None:
         code, _stdout, err = _run(
@@ -166,8 +174,8 @@ class RenderTests(unittest.TestCase):
         text = out.read_text(encoding="utf-8")
         self.assertIn("https://github.com/ex/repo", text)
         self.assertIn("do not re-run the originating search", text)
-        self.assertIn("## Primary source", text)
-        self.assertLess(text.find("## Primary source"), text.find("## Withhold"))
+        self.assertIn("## Pointers", text)
+        self.assertNotIn("## Primary source", text)
 
     def test_partner_renders_pointers_and_fixed_template(self) -> None:
         pointers = self.dir / "pointers.json"
@@ -373,11 +381,11 @@ class DateWindowTests(unittest.TestCase):
         self.assertIn(f"pubtime_end_s={int(self.now.timestamp())}", bili_text)
         self.assertIn("result-field: pubdate", bili_text)
         self.assertIn(
-            'Return no document whose publish date is before 2026-04-01; reject it with reason "before since <date>".',
+            "Return no document published before 2026-04-01.",
             bili_text,
         )
 
-    def test_render_since_null_operator_row(self) -> None:
+    def test_render_since_reddit_arctic_shift_operator(self) -> None:
         out = self.dir / "reddit.md"
         with patch.object(brief, "utc_now", return_value=self.now):
             code, _stdout, err = _run(
@@ -395,11 +403,38 @@ class DateWindowTests(unittest.TestCase):
             )
         self.assertEqual(code, 0, err)
         text = out.read_text(encoding="utf-8")
+        self.assertIn("since 2026-04-01: &after=2026-04-01 on https://arctic-shift.photon-reddit.com/api/posts/search", text)
+        self.assertIn("result-field: created_utc", text)
+        self.assertIn("Body via Arctic Shift, one request at a time", text)
+        self.assertNotIn("wayback:", text)
+        self.assertNotIn("note:", text)
+        self.assertNotIn('"title"', text)
+        self.assertNotIn('"sent"', text)
+        self.assertNotIn("no query-side operator on this source; apply the window on created_utc", text)
+
+    def test_render_since_null_operator_row(self) -> None:
+        out = self.dir / "github.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "code-github",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-04-01",
+                    "--out",
+                    str(out),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
         self.assertIn(
-            "since 2026-04-01: no query-side operator on this source; apply the window on created_utc after fetch",
+            "since 2026-04-01: no query-side operator on this source; apply the window on commit.committer.date after fetch",
             text,
         )
-        self.assertIn("result-field: created_utc", text)
+        self.assertIn("result-field: commit.committer.date", text)
         itch = self.dir / "itch.md"
         with patch.object(brief, "utc_now", return_value=self.now):
             code, _stdout, err = _run(
@@ -436,7 +471,8 @@ class DateWindowTests(unittest.TestCase):
         )
         self.assertEqual(code, 0, err)
         text = out.read_text(encoding="utf-8")
-        self.assertIn(brief.NONE_WINDOW, text)
+        self.assertNotIn("## Date window", text)
+        self.assertNotIn("none. Fill", text)
 
     def test_hf_since_rewrites_sort_downloads(self) -> None:
         out = self.dir / "hf.md"
@@ -497,3 +533,21 @@ class ChatgptOutputRuleTests(unittest.TestCase):
             )
             self.assertEqual(code, 0, err)
             self.assertIn("no code fence", out2.read_text(encoding="utf-8"))
+
+
+class SlimContractTests(unittest.TestCase):
+    def _rows(self):
+        return {r["id"]: r for r in brief.load_json(brief.SOURCES_PATH)}
+
+    def test_reddit_schema_is_required_keys_only(self) -> None:
+        s = brief.slim_contract(self._rows()["community-reddit"])
+        self.assertEqual(sorted(s["properties"]), ["docs", "skip-reason", "source", "tools_count", "tools_list"])
+        doc = s["properties"]["docs"]["items"]
+        self.assertEqual(sorted(doc["properties"]), sorted(doc["required"]))
+        self.assertNotIn("title", doc["properties"])
+        self.assertNotIn("api", doc["properties"])
+
+    def test_api_probe_keeps_api_and_partner_keeps_class(self) -> None:
+        rows = self._rows()
+        self.assertIn("api", brief.slim_contract(rows["api-probe"])["properties"]["docs"]["items"]["required"])
+        self.assertIn("class", brief.slim_contract(rows["web-chase"])["properties"]["docs"]["items"]["required"])

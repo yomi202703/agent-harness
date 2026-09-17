@@ -118,12 +118,26 @@ class ExtractPayloadTests(unittest.TestCase):
         payload = _payload()
         self.assertEqual(dispatch.extract_payload(json.dumps(payload)), payload)
 
-    def test_missing_api_key(self) -> None:
+    def test_missing_url_key(self) -> None:
         doc = _doc()
-        del doc["api"]
+        del doc["url"]
         payload = _payload(docs=[doc])
         missing = dispatch.missing_required(payload)
-        self.assertTrue(any("api" in m for m in missing))
+        self.assertTrue(any("url" in m for m in missing))
+
+    def test_optional_keys_are_not_required(self) -> None:
+        doc = _doc()
+        for key in ("title", "class", "fetched", "lang", "api"):
+            del doc[key]
+        payload = _payload(docs=[doc])
+        for key in ("question", "sent", "rejected", "skip-reason"):
+            del payload[key]
+        self.assertEqual(dispatch.missing_required(payload), [])
+        out = dispatch.result_obj("s", "grok", [], "t", 1.0, 0, True, None, None, None, payload, None)
+        self.assertEqual(out["payload"]["sent"], [])
+        self.assertEqual(out["payload"]["rejected"], [])
+        self.assertIsNone(out["payload"]["skip-reason"])
+        self.assertIsNone(out["payload"]["docs"][0]["api"])
 
     def test_missing_published_key(self) -> None:
         doc = _doc()
