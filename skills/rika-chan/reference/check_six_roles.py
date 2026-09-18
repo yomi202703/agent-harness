@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
+from difflib import SequenceMatcher
 from io import StringIO
 from pathlib import Path
 
@@ -28,6 +29,7 @@ ROLES = ("TODO", "STATUS", "decisions", "archive", "knowledge", "rulings")
 
 SKIP_DIRS = {
     ".git",
+    ".worktrees",
     "node_modules",
     "__pycache__",
     ".venv",
@@ -64,13 +66,22 @@ WILL_SCOPE_RE = re.compile(
     re.I,
 )
 WILL_LINE_RE = re.compile(
-    r"owner forbids|owner ruled|standing will|オーナー裁定|shall not|must not",
+    r"owner forbids|owner ruled|standing will|オーナー裁定",
     re.I,
 )
 FACT_LINE_RE = re.compile(
-    r"measured|coefficient|実測|\bfact\b|is a measured",
+    r"measured|coefficient|\bfact\b|is a measured",
     re.I,
 )
+HISTORY_LOG_RE = re.compile(
+    r"history continues|\bchangelog\b|what happened next",
+    re.I,
+)
+AS_CURRENT_RE = re.compile(
+    r"\bas current(?: state)?\b|\bas the current\b|現況",
+    re.I,
+)
+LIVE_DRAFT_RE = re.compile(r"^(\(draft\)|draft\b|未決\b)", re.I)
 
 UNIT_REQUIRED = (
     "id",
@@ -124,11 +135,14 @@ def read_text(path: Path) -> str | None:
 
 
 def git_run(repo: Path, args: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    run_env = os.environ.copy() if env is None else dict(env)
+    run_env.pop("GIT_DIR", None)
+    run_env.pop("GIT_WORK_TREE", None)
     return subprocess.run(
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
-        env=env,
+        env=run_env,
     )
 
 
@@ -146,19 +160,56 @@ def git_diff(repo: Path, extra: list[str]) -> str:
     return proc.stdout
 
 
+def _line_retained(old: str, plus: list[str]) -> bool:
+    if not old.strip():
+        return True
+    for new in plus:
+        if old in new or new in old:
+            return True
+        if len(old) > 80 and len(new) > 80 and old[:80] == new[:80]:
+            return True
+        if SequenceMatcher(None, old, new).ratio() >= 0.8:
+            return True
+    return False
+
+
 def patch_has_deletion(text: str) -> bool:
+    """True when a patch removes a line that is not an append or typo-level edit."""
+    minus: list[str] = []
+    plus: list[str] = []
     in_diff = False
+
+    def flush() -> bool:
+        for old in minus:
+            if not _line_retained(old, plus):
+                return True
+        return False
+
     for line in text.splitlines():
         if line.startswith("diff --git"):
+            if flush():
+                return True
+            minus, plus = [], []
             in_diff = True
             continue
         if not in_diff:
             continue
-        if line.startswith(("---", "+++", "@@", "index ", "diff ")):
+        if line.startswith("@@"):
+            if flush():
+                return True
+            minus, plus = [], []
+            continue
+        if line.startswith(("---", "+++", "index ", "diff ")):
             continue
         if line.startswith("-"):
-            return True
-    return False
+            minus.append(line[1:])
+        elif line.startswith("+"):
+            plus.append(line[1:])
+    return flush()
+
+
+def patch_is_new_file(text: str) -> bool:
+    return "new file mode" in text or "--- /dev/null" in text
 
 
 def patch_has_addition(text: str) -> bool:
@@ -229,22 +280,81 @@ class Index:
         return True
 
 
+def ignored_relpaths(repo: Path) -> tuple[set[str], tuple[str, ...]]:
+    proc = git_run(
+        repo,
+        ["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"],
+    )
+    files: set[str] = set()
+    dirs: list[str] = []
+    if proc.returncode not in (0, 1):
+        return files, tuple(dirs)
+    for raw in proc.stdout.split("\0"):
+        if not raw:
+            continue
+        rel = raw.rstrip("/")
+        if raw.endswith("/") or (repo / rel).is_dir():
+            dirs.append(rel)
+        else:
+            files.add(rel)
+    return files, tuple(dirs)
+
+
+def is_ignored_rel(rel: str, files: set[str], dirs: tuple[str, ...]) -> bool:
+    if not rel or rel == ".":
+        return False
+    if rel in files:
+        return True
+    for prefix in dirs:
+        if rel == prefix or rel.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def nested_git(child: Path, repo: Path) -> bool:
+    marker = child / ".git"
+    if marker.is_file():
+        return True
+    if marker.is_dir():
+        try:
+            return child.resolve() != repo.resolve()
+        except OSError:
+            return True
+    return False
+
+
 def discover(repo: Path) -> Index:
     idx = Index(repo)
     archive_dirs: list[Path] = []
     pending_files: list[tuple[str, Path]] = []
+    ign_files, ign_dirs = ignored_relpaths(repo)
     for dirpath, dirnames, filenames in os.walk(repo, followlinks=False):
         base = Path(dirpath)
-        dirnames[:] = [
-            name
-            for name in dirnames
-            if name not in SKIP_DIRS and not (base / name).is_symlink()
-        ]
+        try:
+            rel_dir = "" if base.resolve() == repo.resolve() else relpath(repo, base)
+        except (OSError, ValueError):
+            dirnames[:] = []
+            continue
+        keep: list[str] = []
+        for name in dirnames:
+            if name in SKIP_DIRS:
+                continue
+            child = base / name
+            if child.is_symlink() or nested_git(child, repo):
+                continue
+            child_rel = name if not rel_dir else f"{rel_dir}/{name}"
+            if is_ignored_rel(child_rel, ign_files, ign_dirs):
+                continue
+            keep.append(name)
+        dirnames[:] = keep
         for name in dirnames:
             child = base / name
             if name == "archive" and is_under(child, repo):
                 archive_dirs.append(child)
         for name in filenames:
+            rel = name if not rel_dir else f"{rel_dir}/{name}"
+            if is_ignored_rel(rel, ign_files, ign_dirs):
+                continue
             pending_files.append((name, base / name))
     archive_dirs.sort(key=lambda p: relpath(repo, p))
     idx.archive_dirs = archive_dirs
@@ -345,17 +455,21 @@ def todo_section_of(line: str) -> str | None:
     return None
 
 
+def is_live_draft(text: str) -> bool:
+    return bool(LIVE_DRAFT_RE.match(strip_bullet(text).strip()))
+
+
 def todo_rule_class(line: str, section: str) -> str | None:
     body = strip_bullet(line)
     low = body.lower()
     if (
         EXAMPLE_OTHER in body
-        or "other session" in low
-        or "another session" in low
         or "other-session" in low
-        or "other repo" in low
-        or "another repo" in low
-        or "other-repo" in low
+        or "other-repo work" in low
+        or "other repo work" in low
+        or "do not edit from this repo" in low
+        or "don't edit from this repo" in low
+        or "do not edit from this tree" in low
     ):
         return "other-session"
     if "owner ratif" in low or "owner-ratifies" in low:
@@ -547,16 +661,13 @@ def scan_status(repo: Path, idx: Index, findings: list[dict], seen: set[tuple]) 
         if text is None:
             continue
         rel = relpath(repo, path)
-        dated = 0
         for number, line in enumerate(text.splitlines(), start=1):
-            if DATE_BULLET_RE.match(line):
-                dated += 1
-                if dated >= 2:
-                    add_finding(
-                        findings,
-                        seen,
-                        finding(KIND_RULE, rel, number, line, "history"),
-                    )
+            if DATE_BULLET_RE.match(line) and HISTORY_LOG_RE.search(line):
+                add_finding(
+                    findings,
+                    seen,
+                    finding(KIND_RULE, rel, number, line, "history"),
+                )
             if CLOSURE_RE.search(line):
                 for title in todo_titles:
                     if title in line:
@@ -618,7 +729,8 @@ def scan_decisions(repo: Path, idx: Index, findings: list[dict], seen: set[tuple
         if has_units and (
             path.name == "decisions.md" or DATED_PROSE_RE.match(path.name)
         ):
-            if patch_has_addition(diff):
+            log_append = patch_has_addition(logp) and not patch_is_new_file(logp)
+            if patch_has_addition(diff) or log_append:
                 add_finding(
                     findings,
                     seen,
@@ -651,9 +763,7 @@ def scan_decisions(repo: Path, idx: Index, findings: list[dict], seen: set[tuple
                     )
             choice = fields.get("choice", ("", 1))[0]
             objects[fields.get("id", (path.stem, 1))[0]] = choice or text
-            if re.search(r"\bdraft\b|未決", choice, re.I) or re.search(
-                r"\bdraft\b|未決", text, re.I
-            ):
+            if is_live_draft(choice):
                 add_finding(
                     findings,
                     seen,
@@ -668,7 +778,7 @@ def scan_decisions(repo: Path, idx: Index, findings: list[dict], seen: set[tuple
                     supersedes.append((path, subject, obj))
         else:
             for number, line in enumerate(text.splitlines(), start=1):
-                if re.search(r"未決|\bdraft\b", line, re.I) and line.startswith("- "):
+                if line.startswith("- ") and is_live_draft(line):
                     add_finding(
                         findings,
                         seen,
@@ -681,11 +791,28 @@ def scan_decisions(repo: Path, idx: Index, findings: list[dict], seen: set[tuple
             rel = relpath(repo, path)
             later = git_log1(repo, ["--format=%cI", "--", rel])
             quote = needle
-            add_finding(
-                findings,
-                seen,
-                finding(KIND_STALE, rel, 1, quote, "superseded-still-claimed"),
+            if not later:
+                add_finding(
+                    findings,
+                    seen,
+                    finding(KIND_STALE, rel, 1, quote, "履歴なし"),
+                )
+                continue
+            obj_rel = next(
+                (
+                    relpath(repo, cand)
+                    for cand in idx.decisions
+                    if cand.stem == obj or cand.name.startswith(obj + ".")
+                ),
+                "",
             )
+            obj_when = git_log1(repo, ["--format=%cI", "--", obj_rel]) if obj_rel else ""
+            if not obj_when or later >= obj_when:
+                add_finding(
+                    findings,
+                    seen,
+                    finding(KIND_STALE, rel, 1, quote, "superseded-still-claimed"),
+                )
 
 
 def scan_archive(repo: Path, idx: Index, findings: list[dict], seen: set[tuple]) -> None:
@@ -701,7 +828,11 @@ def scan_archive(repo: Path, idx: Index, findings: list[dict], seen: set[tuple])
     role_archives = [
         path
         for path in idx.archive_dirs
-        if nonempty_dir(path) and parent_has_four_roles(path)
+        if nonempty_dir(path)
+        and parent_has_four_roles(path)
+        and not any(
+            path != other and is_under(path, other) for other in idx.archive_dirs
+        )
     ]
     for archive in idx.archive_dirs:
         rel = relpath(repo, archive)
@@ -713,19 +844,27 @@ def scan_archive(repo: Path, idx: Index, findings: list[dict], seen: set[tuple])
                 seen,
                 finding(KIND_RULE, rel, 1, rel, "rewrite"),
             )
-        for _src_rel, number, line in live_lines:
+        for src_rel, _number, line in live_lines:
+            if not AS_CURRENT_RE.search(line):
+                continue
             for ref in extract_archive_refs(line):
                 candidate = (repo / ref).resolve() if not Path(ref).is_absolute() else Path(ref)
                 if is_under(candidate, archive) and candidate.exists():
-                    add_finding(
-                        findings,
-                        seen,
-                        finding(KIND_STALE, relpath(repo, candidate), 1, line, "archive-as-current"),
-                    )
-                    git_log1(
-                        repo,
-                        ["--format=%cI", "--", relpath(repo, candidate)],
-                    )
+                    cand_rel = relpath(repo, candidate)
+                    when = git_log1(repo, ["--format=%cI", "--", cand_rel])
+                    live_when = git_log1(repo, ["--format=%cI", "--", src_rel])
+                    if not when:
+                        add_finding(
+                            findings,
+                            seen,
+                            finding(KIND_STALE, cand_rel, 1, line, "履歴なし"),
+                        )
+                    elif not live_when or live_when >= when:
+                        add_finding(
+                            findings,
+                            seen,
+                            finding(KIND_STALE, cand_rel, 1, line, "archive-as-current"),
+                        )
     if len(role_archives) > 1:
         for archive in role_archives[1:]:
             rel = relpath(repo, archive)
@@ -767,6 +906,7 @@ def scan_state_layer(
     fact_unneeded: bool,
     scope: str,
     scope_added: str,
+    decision_files: list[Path],
 ) -> None:
     combined = ""
     first_rel = ""
@@ -838,15 +978,23 @@ def scan_state_layer(
                 finding(KIND_STALE, first_rel, 1, UNIT_ID_RE.findall(scope)[0], "missing-pointer"),
             )
     if fact_unneeded:
-        for match in WILL_SCOPE_RE.finditer(scope_added or scope):
-            span = match.group(0).strip()
-            if span and span.lower() not in combined.lower():
+        for path in decision_files:
+            text = read_text(path)
+            if text is None:
+                continue
+            rel_d = relpath(repo, path)
+            for match in WILL_SCOPE_RE.finditer(text):
+                span = match.group(0).strip()
+                if not span or span.lower() in combined.lower():
+                    continue
+                when = git_log1(repo, ["--format=%cI", "--", rel_d])
+                class_ = "履歴なし" if not when else "will-only-in-decisions"
                 add_finding(
                     findings,
                     seen,
-                    finding(KIND_STALE, first_rel, 1, span, "will-only-in-decisions"),
+                    finding(KIND_STALE, first_rel, 1, span, class_),
                 )
-                break
+                return
 
 
 def decisions_scope(repo: Path, idx: Index) -> tuple[str, str]:
@@ -892,6 +1040,7 @@ def scan(repo: Path) -> dict:
                     fact_unneeded=False,
                     scope=scope,
                     scope_added=scope_added,
+                    decision_files=idx.decisions,
                 )
                 roles[role] = {"status": "ran", "findings": findings}
         elif role == "rulings":
@@ -907,6 +1056,7 @@ def scan(repo: Path) -> dict:
                     fact_unneeded=True,
                     scope=scope,
                     scope_added=scope_added,
+                    decision_files=idx.decisions,
                 )
                 roles[role] = {"status": "ran", "findings": findings}
     return {"repo": str(repo.resolve()), "roles": roles}
@@ -1076,10 +1226,36 @@ def _self_test() -> int:
             ]
             if not hits:
                 fail(f"status-older missing stale {payload['roles']['STATUS']}")
+            classes = {item["class"] for item in hits}
+            if "older-than-decisions" not in classes:
+                fail(f"status-older class {hits}")
+            if "履歴なし" in classes:
+                fail(f"status-older unexpected 履歴なし {hits}")
             git_when_s = git_log1(stale_st, ["--format=%cI", "--", "STATUS.md"])
             git_when_d = git_log1(stale_st, ["--format=%cI", "--", "decisions.md"])
             if not git_when_s or not git_when_d or git_when_s >= git_when_d:
                 fail(f"status-older fixture dates {git_when_s} {git_when_d}")
+
+        no_hist = root / "status-no-hist"
+        _init_git(no_hist)
+        _write(no_hist / "decisions.md", "# decisions\nlater\n")
+        _commit(no_hist, "decisions", "2026-06-01T00:00:00+00:00")
+        _write(no_hist / "STATUS.md", "# STATUS\nnow\n")
+        rc, out, err = _capture([str(no_hist)])
+        if rc != 0:
+            fail(f"status-no-hist rc={rc} err={err!r}")
+        else:
+            payload = json.loads(out)
+            hits = [
+                item
+                for item in payload["roles"]["STATUS"]["findings"]
+                if item["kind"] == KIND_STALE
+            ]
+            classes = {item["class"] for item in hits}
+            if "履歴なし" not in classes:
+                fail(f"status-no-hist class {hits}")
+            if "older-than-decisions" in classes:
+                fail(f"status-no-hist unexpected older-than-decisions {hits}")
 
         # (6) all 6 roles × 3 kinds, knowledge/rulings adopted
         fx = root / "fx18"
@@ -1100,6 +1276,7 @@ def _self_test() -> int:
                     "- P2: same title duplicate",
                     "- implement use the purple widget protocol",
                     "- See docs/archive/note.md as current state",
+                    "- measure ensure_temporary (the one probe coincided with another session's send)",
                     "",
                     "# Deferred",
                     "",
@@ -1115,6 +1292,7 @@ def _self_test() -> int:
         )
         _write(fx / "docs/decisions.md", "# decisions\n- keep the purple widget protocol\n")
         _write(fx / "docs/archive/note.md", "frozen note\n")
+        _write(fx / ".gitignore", "/.worktrees/\n/aaa-ignored/\n")
         _write(fx / "extra/STATUS.md", "# STATUS\nsecond\n")
         _write(fx / "other/TODO.md", "# Active\n- other queue\n")
         _write(fx / "other/STATUS.md", "# STATUS\nother now\n")
@@ -1229,7 +1407,31 @@ def _self_test() -> int:
         )
         _commit(fx, "t2", "2026-06-01T00:00:00+00:00")
         _write(fx / "docs/decisions.md", "# decisions\n- KEEP the purple widget protocol\n- extra frozen append\n")
-        _write(fx / "docs/archive/note.md", "frozen note rewritten\n")
+        _write(fx / "docs/archive/note.md", "this frozen file was replaced wholesale\n")
+        _write(
+            fx / "docs/archive/skill-retirement-2026-07/grill/TODO.md",
+            "# Active\n- frozen retirement dump\n",
+        )
+        _write(
+            fx / "docs/archive/skill-retirement-2026-07/grill/STATUS.md",
+            "# STATUS\nfrozen\n",
+        )
+        _write(
+            fx / "docs/archive/skill-retirement-2026-07/grill/decisions.md",
+            "# decisions\nfrozen\n",
+        )
+        _write(
+            fx / "docs/archive/skill-retirement-2026-07/grill/archive/note.md",
+            "nested archive inside archive\n",
+        )
+        _write(fx / ".worktrees/task-agent/.git", "gitdir: /tmp/fake-worktree\n")
+        _write(fx / ".worktrees/task-agent/docs/STATUS.md", "# STATUS\nworktree copy\n")
+        _write(fx / ".worktrees/task-agent/docs/TODO.md", "# Active\n- wt\n")
+        _write(fx / ".worktrees/task-agent/docs/decisions.md", "# d\n")
+        _write(fx / ".worktrees/task-agent/docs/archive/x.md", "x\n")
+        _write(fx / "aaa-ignored/STATUS.md", "# STATUS\nignored copy\n")
+        _write(fx / "aaa-wt/.git", "gitdir: /tmp/fake-gitfile\n")
+        _write(fx / "aaa-wt/STATUS.md", "# STATUS\nnested gitfile worktree\n")
         names_before = {p.name for p in fx.iterdir()}
         rc, out, err = _capture([str(fx)])
         names_after = {p.name for p in fx.iterdir()}
@@ -1264,6 +1466,53 @@ def _self_test() -> int:
                         fail(f"fx18 bad kind {item['kind']}")
                     if item["path"].startswith("/") or ".." in item["path"].split("/"):
                         fail(f"fx18 path escaped {item['path']}")
+            other_hits = [
+                item
+                for item in payload["roles"]["TODO"]["findings"]
+                if EXAMPLE_OTHER in item["quote"]
+            ]
+            if not any(
+                item["kind"] == KIND_RULE and item["class"] == "other-session"
+                for item in other_hits
+            ):
+                fail(f"fx18 EXAMPLE_OTHER class {other_hits}")
+            send_hits = [
+                item
+                for item in payload["roles"]["TODO"]["findings"]
+                if "another session's send" in item["quote"] and item["class"] == "other-session"
+            ]
+            if send_hits:
+                fail(f"fx18 another-session FP {send_hits}")
+            second_status = {
+                item["path"]
+                for item in payload["roles"]["STATUS"]["findings"]
+                if item["class"] == "second-status"
+            }
+            if "docs/STATUS.md" in second_status:
+                fail(f"fx18 canonical STATUS flagged latter {second_status}")
+            for banned in (
+                ".worktrees/task-agent/docs/STATUS.md",
+                "aaa-ignored/STATUS.md",
+                "aaa-wt/STATUS.md",
+            ):
+                if banned in second_status or any(
+                    item["path"] == banned
+                    for role in ROLES
+                    for item in payload["roles"][role]["findings"]
+                ):
+                    fail(f"fx18 scanned skipped STATUS {banned}")
+            if "extra/STATUS.md" not in second_status and "other/STATUS.md" not in second_status:
+                fail(f"fx18 missing latter STATUS {second_status}")
+            second_archive = {
+                item["path"]
+                for item in payload["roles"]["archive"]["findings"]
+                if item["class"] == "second-archive"
+            }
+            nested_arch = "docs/archive/skill-retirement-2026-07/grill/archive"
+            if nested_arch in second_archive:
+                fail(f"fx18 nested archive flagged latter {second_archive}")
+            if "other/archive" not in second_archive:
+                fail(f"fx18 missing sibling second-archive {second_archive}")
 
     if failures:
         print(f"{failures} failed", file=sys.stderr)
