@@ -23,12 +23,19 @@ refuses to exist and finalization requires it.
 Vocabulary rule, enforced mechanically: no catalog, report, or synthesis
 payload may carry the word "clean". That verdict belongs to finalization
 alone.
+
+Path fields arriving from a lane pass through a normalization transport layer
+before any comparison (`_align`), because a lane reports the spelling its own
+tools produced and this filesystem produces NFD for names the repository holds
+as NFC. Nothing else is transported: evidence, verdicts and counts are recorded
+as written.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 from evidence_state import EvidenceError, RunState
 
@@ -44,6 +51,43 @@ class ObservationError(EvidenceError):
 
 
 _PATH_KEYS = frozenset({"scanned", "unassigned", "path", "claimed_files"})
+
+
+def _nfc(s: str) -> str:
+    return unicodedata.normalize("NFC", s)
+
+
+def _spelling_index(inventory) -> dict[str, str]:
+    """Map each inventory path's NFC form to the inventory's own spelling.
+
+    Two inventory paths that agree after normalization are a real ambiguity, not
+    a case to guess at: the run is refused rather than silently aligned onto
+    whichever came first.
+    """
+    index: dict[str, str] = {}
+    for p in inventory:
+        key = _nfc(p)
+        if index.setdefault(key, p) != p:
+            raise ObservationError(
+                f"inventory holds {index[key]!r} and {p!r}, which differ only by "
+                "Unicode normalization form; alignment would have to guess")
+    return index
+
+
+def _align(path: str, index: dict[str, str]) -> str:
+    """Return the inventory's spelling of `path` when the two differ only by
+    normalization form, else `path` unchanged so the existing check reports it.
+
+    Why this is a transport layer and not a repair: macOS hands a lane NFD from
+    its own `ls` while the frozen inventory carries whatever the repository
+    committed, so a lane that observed the right file still fails the string
+    comparison and its report is refused as "outside the assignment". Only PATH
+    fields pass through here. Evidence text, verdicts, reasons and counts are
+    never touched, so what the lane observed is recorded exactly as the lane
+    wrote it ── this moves a filename onto the spelling the snapshot already
+    holds, and decides nothing.
+    """
+    return index.get(_nfc(path), path)
 
 
 def _authored_text(obj):
@@ -124,6 +168,15 @@ def record_catalog(run: RunState, entries: list[dict], plan: dict) -> str:
     """
     files = inventory_files(run)
     fileset = set(files)
+    index = _spelling_index(files)
+
+    entries = [{**e, "path": _align(e["path"], index)} if e.get("path") else e
+               for e in entries]
+    plan = {**plan,
+            "lanes": {k: [_align(p, index) for p in v]
+                      for k, v in (plan.get("lanes") or {}).items()},
+            "skipped": {_align(p, index): r
+                        for p, r in (plan.get("skipped") or {}).items()}}
 
     ids = [e.get("id") for e in entries]
     if len(ids) != len(set(ids)) or any(not i for i in ids):
@@ -187,6 +240,14 @@ def record_report(run: RunState, lane: str, claimed_files: list[str],
         raise ObservationError(
             f"lane {lane!r} is bound to a different catalog; refusing a report against superseded evidence")
     assigned = cat["plan"]["lanes"][lane]
+    index = _spelling_index(assigned)
+    claimed_files = [_align(p, index) for p in claimed_files]
+    findings = [{**f, "occurrences": [{**o, "path": _align(o["path"], index)}
+                                      if o.get("path") else o
+                                      for o in (f.get("occurrences") or [])]}
+                for f in findings]
+    failed_files = {_align(p, index): r for p, r in (failed_files or {}).items()}
+
     if sorted(claimed_files) != assigned:
         raise ObservationError(
             f"lane {lane!r} claims a file set that is not exactly its assignment")
@@ -219,7 +280,6 @@ def record_report(run: RunState, lane: str, claimed_files: list[str],
         if not str(a.get("reason") or "").strip():
             raise ObservationError(f"assessment of {eid!r} is not substantive (no reason)")
 
-    failed_files = failed_files or {}
     for f, reason in failed_files.items():
         if f not in set(assigned):
             raise ObservationError(f"failed file {f!r} is outside lane {lane!r}'s assignment")

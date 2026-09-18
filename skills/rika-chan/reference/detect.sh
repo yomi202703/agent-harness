@@ -8,6 +8,7 @@
 #   sh detect.sh --jaccard A B        # 2ファイルの語 Jaccard(claude-md の README 重複 sweep 用)
 #
 # existence 系(この runner が回す): bold-emphasis / em-dash / history-voice / hedging / negative-no-positive。
+# pattern の実行形は detector_rules.py が1本だけ持つ ── shape-guard hook も同じ module を回す。
 # occurrence/文脈系(weak-in-critical / show-dont-tell)は節構造の判断が要るので runner に載せず、
 # detectors.md を読んでモデルが当てる。ゲートではない(常に exit 0)。
 
@@ -49,48 +50,6 @@ printf '%s\n' "$files" > "$flist"
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "detect: python 不在 ── skip"; rm -f "$flist"; exit 0; }
 
-"$PY" - "$flist" <<'PY'
-import re, sys, os
-
-files = [l for l in open(sys.argv[1], encoding='utf-8').read().splitlines() if l.strip()]
-
-# detectors.md の existence 系ルール(表と同じ pattern を1箇所に持つのは detectors.md 側 ── ここは実行形)
-RULES = [
-    ('bold-emphasis',      re.compile(r'\*\*')),
-    ('em-dash',            re.compile('—')),                       # U+2014 のみ。── (U+2500) は非対象
-    ('history-voice',      re.compile(r'gen=[0-9]|20[0-9][0-9]-[0-9][0-9]|かつて|時代|退役')),
-    ('hedging',            re.compile(r'(?i)try to|where appropriate|as needed|ideally')),
-    ('negative-no-positive', re.compile(r"(?i)\b(don't|do not|never|avoid)\b")),
-]
-hits = []
-for f in files:
-    if not os.path.exists(f):
-        continue
-    try:
-        lines = open(f, encoding='utf-8', errors='replace').read().splitlines()
-    except Exception:
-        continue
-    for i, line in enumerate(lines, 1):
-        for rid, rx in RULES:
-            if rx.search(line):
-                hits.append((rid, f, i, line.strip()[:100]))
-
-if not hits:
-    print('detect: existence 系 detector に一致なし')
-else:
-    print(f'detect: existence 系 detector 候補 {len(hits)} 件'
-          '(use-vs-mention・自己参照 FP・自分が足した行かはモデルが判断)')
-    order = ['bold-emphasis', 'em-dash', 'history-voice', 'hedging', 'negative-no-positive']
-    for rid in order:
-        rows = [h for h in hits if h[0] == rid]
-        if not rows:
-            continue
-        note = '(対の positive があるか読む)' if rid == 'negative-no-positive' else ''
-        print(f'  [{rid}] {len(rows)}件 {note}')
-        for _, f, i, txt in rows[:15]:
-            print(f'    {f}:{i}  {txt}')
-        if len(rows) > 15:
-            print(f'    … 他 {len(rows) - 15} 件')
-PY
+"$PY" "$(dirname "$0")/detector_rules.py" "$flist"
 rm -f "$flist"
 exit 0

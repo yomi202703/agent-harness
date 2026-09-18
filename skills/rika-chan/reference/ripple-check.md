@@ -59,3 +59,10 @@ Report the pass's 未観測 count with its breakdown, zero included. What it cou
 - A delta whose dependents could not be enumerated because the reference direction could not be read (dynamic or convention-based loading, a cross-repo consumer, a string-literal call site with no resolvable target).
 - A doc-code pair from `drift_scan.sh` that could not be paired: the mechanism changed and a referencing doc did not, but which doc explains which mechanism stayed undecided.
 A divergence carried with a `{stale_a | stale_b | uncertain}` hedge is surfaced, not unobserved. `uncertain` there means both sides were read and neither oracle decided; unobserved means the pass could not read one of them at all.
+
+## 片側だけの照合は同一性を言えない
+Checking that a copy matches an original by confirming every one of the original's files is present and identical cannot see a file that was added. A vendored tree can come back as a full blob match with zero modifications while bytecode written by a lint run during the same session sits inside it, because that comparison never asked the question. What noticed it was the leak scanner, which is not an identity check.
+
+Unmodified is a property of the directory, not of the original, so count both directions: `upstream ⊆ local` and `local ⊆ upstream`. A number from one direction is not what the phrase byte-identical means.
+
+Some tools dirty their subject merely by running: python bytecode, and the caches of pytest, ruff and mypy. Against a tree promised unmodified, put the suppression on the dispatch side (`PYTHONDONTWRITEBYTECODE=1` and its equivalents) and pin in a check that the suppression is still there. The blind sweep's snapshot guard loses a verdict to this same mechanism; here what breaks is the claim about a licence.

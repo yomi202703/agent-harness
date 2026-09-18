@@ -270,6 +270,23 @@ class _Lock:
 # --------------------------------------------------------------------------
 
 
+
+def _enclosing_repo(path: Path) -> Path | None:
+    """The nearest ancestor of `path` (inclusive) that is a git worktree, if any.
+
+    The original guard asked only that state not sit inside the TARGET, which a
+    relative root satisfies for free whenever the caller happens to be standing
+    somewhere else: `.` resolves to the caller's directory, the state directory
+    appears untracked at some repository's root, and the next commit there --
+    frequently a parallel session's -- carries it off. Measured four times. The
+    property that actually matters is the one checked here, and it does not
+    depend on how the argument was spelled.
+    """
+    for candidate in (path, *path.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
 class RunState:
     """One blind-observation run's evidence package.
 
@@ -292,6 +309,15 @@ class RunState:
         if root == target or root.is_relative_to(target):
             raise EvidenceError(
                 f"run state must live outside the target: root={root} target={target}"
+            )
+        enclosing = _enclosing_repo(root)
+        if enclosing is not None:
+            raise EvidenceError(
+                f"run state must not live inside a repository: root={root} sits under "
+                f"{enclosing}. Pass an absolute path under ~/.local/state/agent-harness/"
+                "blind-sweep. A relative root such as `.` resolves to wherever the "
+                "caller is standing, and the run's untracked state is then swept into "
+                "that repository's next commit."
             )
         self = cls(root, run_id, target)
         try:

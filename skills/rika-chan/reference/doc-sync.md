@@ -58,3 +58,29 @@ Report a count with its breakdown, zero included. What it counts here:
 - Material work in the scope that could not be routed into a role, because the repo's ledger form could not be read off it or no ledger holds that role.
 - A reverse orphan whose enactment could not be settled in either direction: neither an enacting change nor its absence was established.
 A finding that was surfaced rather than fixed is not unobserved: it was seen and routed. Unobserved is what the pass tried to look at and could not.
+
+## 台帳を読む時の癖
+
+STATUS is the current truth, and the followers are TODO's completed items, references to deleted tests, and explanatory comments on removed UI.
+
+A ledger claiming something shipped gets checked at HEAD by grepping an identifier the claim introduced. A decisions entry and the commits that depend on it can both be ahead of the tree while the change itself sits uncommitted, and neither is evidence the tree caught up. Read the pre-C0 working tree for forgotten commits, not only for forgotten deletions.
+
+A deferred item's symptom reading rots alongside its release condition. Words like flaky, rarely and not in time are where a hypothesis sat down after the trail went cold, so hand them to an oracle once rather than carrying them forward.
+
+An item a previous run left on the surface gets re-measured, and its content and its reason get measured separately. Half of what is handed forward is already repaired. The other rot is subtler: the item stands while the reason for leaving it died, as when a run wrote that something was untouchable because a live contract depended on it and that contract has since been withdrawn. With the reason gone, the disposition is this run's to close.
+
+Where the repository took unit form, the validator pins ids to the `d-ah-` and `r-ah-` prefixes. A repository that chose a different prefix fails every unit on namespace, and relation subject and object resolution fails after it, so neither green nor red means anything. For such a repository, do not write validated: grep the required fields and return counts.
+
+A dated design document (spec, plan, grill) is a record of what was decided then. A later ruling changing its premises does not make it wrong, and it is preserved. What gets corrected is the procedure and the report.
+
+The language of the four-role documents is the Language policy's contract: new ledger entries are English. Because the policy is forward-only, existing Japanese is the current state and not a regression, so there is no bulk translation, and an English new entry is never reverted to Japanese as if it were one.
+
+A skill template can demand the very thing the detectors refuse. A plan format that spells its section labels in bold puts dozens of `**` into one document, and the write-time hook catches them.  <!-- detect-ok: naming the marker the rule forbids, not using it --> Drop the emphasis and keep the label: the executor's instruction is unchanged. Plan and grill documents this run generated are inside doc-sync's compliance scope, not outside it.
+
+A principle the owner already adopted somewhere reaches other places. When one function warns on stderr for an absent input by owner decision and the function beside it flattens both an absent input and an exception into `{}`, that is an unapplied instance rather than a new argument, and it can be filed as one.
+
+Where measured values may live is settled in three roles. A runtime document (SKILL.md, reference) carries forward instruction only, so a number there becomes a pointer into the ledger. A script's comment or docstring is maintenance material and is the right home for the reason. A string a program renders keeps its value, because the output is stating the price of its own bound. Three copies is not itself the defect; the defect is a value with nothing holding it true.
+
+A sibling structure hides half a repair. Where a repository keeps the same content in two shapes (an authored layer and an executable one, machine-readable and human-facing, tracked and untracked), a commit message saying something was removed can be true of one side only. The proof of coverage is a grep, not the message.
+
+Several judgements coming back false at once is usually one failure, not independent ones. Read the gate structure before positing N simultaneous faults: a chain of `if (made) {...}` turns a single upstream miss into a row of falses, and the one-gate hypothesis goes first.

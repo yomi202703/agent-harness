@@ -1,5 +1,7 @@
 # Python
 
+節: LENSES / TEST_CMD / FRAMEWORK_HOOKS / ENTRYPOINTS
+
 ## LENSES
 
 `<pkg>` = `[project].name` in `pyproject.toml` or top package under `src/`. All lenses output schema: `[{file, line, name, kind, lens, safety}]`.

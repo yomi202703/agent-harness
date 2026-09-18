@@ -2,6 +2,8 @@
 
 # repo-shape
 
+節: Scope gate / Order of the four questions / Two entrances / The universal layer / What a repo adds on top of the base / Safe-move procedure / Crystallize names by running / Unobserved
+
 Fix an existing repo's mess by safely moving what is there one reversible step at a time, not by redesigning the tree on paper. Also lay the universal base into a new repo. Remedial - reshaping a real mess - is the primary case; do not let this drift into a greenfield scaffolder.
 
 ## Scope gate (check before anything else)

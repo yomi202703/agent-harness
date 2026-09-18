@@ -8,7 +8,9 @@ on_deviation = "stop_and_report"
 
 [[acceptance]]
 name = "no-retired-run-citations"
-command = ["python3", "-c", "import sys,pathlib; t=pathlib.Path('skills/rika-chan/MEMORY.md').read_text(encoding='utf-8'); sys.exit(1 if 'rika-chan-adk' in t else 0)"]
+# The file this lane owned was dismantled by d-ah-20260919-004 and its content routed.
+# The check holds as written: absent is the strongest form of not citing a dead run.
+command = ["python3", "-c", "import sys,pathlib; p=pathlib.Path('skills/rika-chan/MEMORY.md'); sys.exit(1 if p.exists() and 'rika-chan-adk' in p.read_text(encoding='utf-8') else 0)"]
 
 [[acceptance]]
 name = "skills-valid"

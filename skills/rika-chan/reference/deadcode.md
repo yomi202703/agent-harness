@@ -130,3 +130,10 @@ Map this pass's `status` onto the run's five-state vocabulary when writing the c
 `status` reflects the run as a whole, and `deferred_needs_runtime_evidence` is independent of it: a deferred list may be non-empty under any status. Use `completed` whenever the pipeline finished and ≥1 deletion landed (even if some candidates were deferred). Use `no_runtime_evidence` only when nothing was deleted because every candidate that reached the deletion stage was a safety:3 / low_confidence one that had to be deferred. The deferred list is reported in every case so it is never silently dropped.
 
 `limitations` must always state what this pass structurally cannot see, so a clean report is not misread as proof of no dead code: cross-language reachability (e.g. a Python symbol called only from TS/JS, or via an API/RPC boundary), dead CSS / unused static assets, code behind permanently-off (or permanently-on) feature flags (addressable by Flag-retirement mode once the owner declares the flag's fixed value), and any call made through reflection. None of these are detected by the scan itself.
+
+## Zero importers is not death
+A script invoked as a CLI has zero importers by design, and a directory can be mostly such scripts while every one of them is a live entry point. The evidence that decides it is not the import count: it is absence from the README's command list, or output that is already archived. Deletion goes to the owner either way.
+
+An orphan pair that nothing reaches can still be undeletable, because a note elsewhere may point at a constant inside it as the authoritative spelling of something. Reachability and load-bearing are separate axes.
+
+`grep` on this machine is ugrep, whose `--include` behaves differently enough that a real `import clean_md` came back as zero matches. Do not settle a death judgement with one grep; take it again with a python `rglob`.

@@ -10,6 +10,7 @@ refused and that a refused run can never reach finalization.
 import importlib.util
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -325,6 +326,114 @@ class CleanPathTest(unittest.TestCase):
                             "clean": "this arm is clean now"}}
         with self.assertRaises(ObservationError):
             observation_dag.record_catalog(self.state, self._entries(), plan)
+
+
+class NormalizationTransportTest(unittest.TestCase):
+    """A lane reports the spelling its own tools produced.
+
+    On this filesystem `ls` and `grep` hand a lane NFD for a name the
+    repository holds as NFC, so a lane that read exactly the right file still
+    failed the string comparison and had its report refused as "outside the
+    assignment". Measured on three runs before the transport layer existed.
+    The fixtures below take whichever form the filesystem actually stored and
+    feed the primitive the opposite one, so they hold on either normalization
+    behaviour rather than assuming this machine's.
+    """
+
+    NAME = "\u30ac\u30a4\u30c9.md"          # ガイド.md, NFC
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.target = root / "target"
+        self.target.mkdir()
+        (self.target / self.NAME).write_text("doc\n", encoding="utf-8")
+        (self.target / "a.py").write_text("import gone\n")
+        self.state = RunState.create(root / "state", "run-nfc", self.target)
+        files = observation_dag.inventory_files(self.state)
+        self.stored = next(f for f in files if f.endswith(".md"))
+        self.other = unicodedata.normalize(
+            "NFD" if self.stored == unicodedata.normalize("NFC", self.stored)
+            else "NFC", self.stored)
+
+    def tearDown(self):
+        self.state.release()
+        self._tmp.cleanup()
+
+    def test_the_two_forms_really_differ(self):
+        # Without this the rest of the class would pass vacuously.
+        self.assertNotEqual(self.stored, self.other)
+        self.assertEqual(unicodedata.normalize("NFC", self.stored),
+                         unicodedata.normalize("NFC", self.other))
+
+    def _catalog_in_other_form(self):
+        return observation_dag.record_catalog(
+            self.state,
+            [{"id": "S1", "path": self.other, "evidence": "points at a dead anchor"}],
+            {"lanes": {"docs": [self.other], "code": ["a.py"]}, "skipped": {}})
+
+    def test_catalog_accepts_the_other_form_and_stores_the_inventory_spelling(self):
+        self._catalog_in_other_form()
+        cat = self.state.nodes("catalog")["catalog"]["payload"]
+        self.assertEqual(cat["entries"][0]["path"], self.stored)
+        self.assertEqual(cat["plan"]["lanes"]["docs"], [self.stored])
+        self.assertEqual(cat["unassigned"], [])
+
+    def test_skipped_key_in_the_other_form_is_disclosed_not_unassigned(self):
+        observation_dag.record_catalog(
+            self.state,
+            [{"id": "S1", "path": "a.py", "evidence": "import gone"}],
+            {"lanes": {"code": ["a.py"]}, "skipped": {self.other: "prose, not code"}})
+        cat = self.state.nodes("catalog")["catalog"]["payload"]
+        self.assertEqual(cat["unassigned"], [])
+        self.assertIn(self.stored, cat["plan"]["skipped"])
+
+    def test_lane_report_in_the_other_form_is_accepted(self):
+        h = self._catalog_in_other_form()
+        observation_dag.record_report(
+            self.state, "docs", [self.other], h,
+            [{"finding_id": "F1",
+              "occurrences": [{"path": self.other, "evidence": "line 1"}]}],
+            {"S1": {"verdict": "implicated", "reason": "the anchor is gone"}})
+        rep = self.state.nodes("report")["report:docs"]["payload"]
+        self.assertEqual(rep["claimed_files"], [self.stored])
+        self.assertEqual(rep["findings"][0]["occurrences"][0]["path"], self.stored)
+
+    def test_failed_file_in_the_other_form_is_recorded(self):
+        h = self._catalog_in_other_form()
+        observation_dag.record_report(
+            self.state, "docs", [self.other], h, [],
+            {"S1": {"verdict": "not_implicated", "reason": "unrelated"}},
+            {self.other: "binary, unreadable"})
+        rep = self.state.nodes("report")["report:docs"]["payload"]
+        self.assertEqual(list(rep["failed_files"]), [self.stored])
+
+    def test_evidence_text_is_not_normalized(self):
+        # The layer transports path fields only. A quoted line of evidence is
+        # what the lane observed and is recorded as written, decomposed or not.
+        quoted = "\u30ac\u30a4\u30c9 " + unicodedata.normalize("NFD", "\u30ac")
+        h = observation_dag.record_catalog(
+            self.state,
+            [{"id": "S1", "path": self.other, "evidence": quoted}],
+            {"lanes": {"docs": [self.other], "code": ["a.py"]}, "skipped": {}})
+        self.assertTrue(h)
+        cat = self.state.nodes("catalog")["catalog"]["payload"]
+        self.assertEqual(cat["entries"][0]["evidence"], quoted)
+
+    def test_a_genuinely_outside_path_is_still_refused(self):
+        # Alignment must not launder a path that is not in the inventory at all.
+        with self.assertRaises(ObservationError):
+            observation_dag.record_catalog(
+                self.state,
+                [{"id": "S1", "path": "\u30ac\u30a4\u30c92.md", "evidence": "x"}],
+                {"lanes": {"code": ["a.py"]}, "skipped": {}})
+
+    def test_ambiguous_inventory_is_refused_rather_than_guessed(self):
+        # Two inventory paths agreeing only after normalization cannot be
+        # aligned onto one spelling without choosing for the author.
+        both = [self.stored, self.other]
+        with self.assertRaises(ObservationError):
+            observation_dag._spelling_index(both)
 
 
 if __name__ == "__main__":

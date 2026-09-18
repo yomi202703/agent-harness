@@ -420,3 +420,61 @@ class AClosureWithNothingToCheck(Base):
         with self.assertRaises(DagViolation) as caught:
             run.finalize()
         self.assertIn("no resolution", str(caught.exception))
+
+
+class StateRootTest(unittest.TestCase):
+    """Run state must not be born inside a repository.
+
+    The older guard asked only that the root not sit inside the TARGET, which a
+    relative root satisfies for free whenever the caller stands elsewhere. `.`
+    then resolves to the caller's own repository, the run directory appears
+    there untracked, and the next commit -- often a parallel session's -- takes
+    it. Measured four times before the guard was widened.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.target = self.root / "target"
+        self.target.mkdir()
+        (self.target / "a.txt").write_text("a\n")
+        self.caller = self.root / "caller-repo"
+        (self.caller / ".git").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_root_inside_a_repository_is_refused(self):
+        with self.assertRaises(EvidenceError) as caught:
+            RunState.create(self.caller / "run-state", "r1", self.target)
+        self.assertIn("inside a repository", str(caught.exception))
+
+    def test_relative_dot_from_inside_a_repository_is_refused(self):
+        # The measured spelling: `blind_sweep.py init . <run> <target>` issued
+        # while standing in a repository that is not the target.
+        cwd = os.getcwd()
+        os.chdir(self.caller)
+        try:
+            with self.assertRaises(EvidenceError) as caught:
+                RunState.create(Path("."), "r1", self.target)
+            self.assertIn("inside a repository", str(caught.exception))
+        finally:
+            os.chdir(cwd)
+
+    def test_the_repository_root_itself_is_refused(self):
+        with self.assertRaises(EvidenceError) as caught:
+            RunState.create(self.caller, "r1", self.target)
+        self.assertIn("inside a repository", str(caught.exception))
+
+    def test_a_root_outside_any_repository_is_accepted(self):
+        # The false-positive floor: the ordinary state location still works.
+        run = RunState.create(self.root / "state", "r1", self.target)
+        try:
+            self.assertTrue((self.root / "state" / "r1" / "run.json").exists())
+        finally:
+            run.release()
+
+    def test_message_names_the_state_directory(self):
+        with self.assertRaises(EvidenceError) as caught:
+            RunState.create(self.caller, "r1", self.target)
+        self.assertIn(".local/state/agent-harness", str(caught.exception))
