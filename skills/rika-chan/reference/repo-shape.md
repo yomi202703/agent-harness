@@ -83,3 +83,71 @@ Report a count with its breakdown, zero included. What it counts here:
 - claude-md: owns memory-layer content (CLAUDE.md, four-role governance, orientation map) and secret discipline. repo-shape owns the tree-shape schema and calls claude-md for that content. Do not duplicate either single source.
 - the ripple-check pass (ripple-check.md): owns reference-following after each move; never reimplement it.
 - ivy: owns the view content in both genres: logic (`logic-*`, how it works now) and decision (`decision-*` briefings, frozen to `narrative/` at settle). repo-shape fixes the firewall class of those slots where they exist; it never authors the views, and ivy defers slot placement back here. Both slots are take-only-when-needed rather than base layer, so in a repo with no view surface there is nothing here to place.
+
+## Six-role detection
+
+Mechanical detection of the six governance roles lives here, not in doc-sync and not in SKILL.md. The walker is `check_six_roles.py` beside this file. Surface every finding; do not auto-delete owner-authored lines. Unadopted knowledge or rulings is success (`unadopted`), not inability. A detection error or inability fails the rika-chan run (BLOCKED); do not fold it into UNKNOWN.
+
+JSON `kind` mapping (the checker emits these Japanese strings; it must not copy the English heading suffixes into JSON):
+
+- rule-break = 規則違反
+- stale = 陳腐化
+- unneeded = 不要
+
+Adoption of knowledge / rulings is read off the entry doc: `AGENTS.md` if it is a regular file, else `CLAUDE.md`. Neither present is not inability: knowledge and rulings report `unadopted`, the four core roles still `ran`. The layer is adopted when the entry body names `knowledge.md` / `owner-rulings.md` / `rulings.md` and also says `always-read` or `必読`. A file on disk without that entry-doc claim is unadopted.
+
+Stale classes that consult history use `git -C <repo> log` on the named path. An empty log is `class` = `履歴なし` (that Japanese literal). Silence is not freshness.
+
+### TODO rule-break
+An Active or Deferred bullet is a rule-break when it is not work this repo can start. Classes (one finding per line): freeze ritual, other-session or other-repo work, done-elsewhere pointer, won't-do, Active that says do not start, Deferred whose trigger is waiting for the owner to ratify a default the pass itself should enact or BLOCK on. The class list is `harness/global/reference/doc-governance-detail.md` section "what is not TODO". Quote the line; a line containing `Until the other session's exsource lane is not live` is class `other-session`.
+
+### TODO stale
+An Active bullet that is already complete: leading `済`, markdown `[x]`, or otherwise checked-off. Title for matching is the bullet with leading `- ` and optional `P[0-2]: ` stripped, then the first 20 unicode characters. Stale when `git -C <repo> log -S '<title>' -1 --format=%cI -- <decisions-path>` is newer than `git -C <repo> log -L <line>,<line>:<TODO-path> -1 --format=%cI`, or when the line itself declares completion.
+
+### TODO unneeded
+A won't-do still sitting on TODO (won't-do belongs in decisions only; grep the ledger, do not keep an index here). Duplicate Active or Deferred bullets that share the same title after the strip used for stale matching.
+
+### STATUS rule-break
+The STATUS body is not a snapshot: it narrates how the repo got here rather than what is true now (doc-sync.md "What is true now, not how it got there"; this is not a Japanese-past-tense detector). Or STATUS asserts a state that contradicts TODO (STATUS↔TODO contradiction).
+
+### STATUS stale
+`git -C <repo> log -1 --format=%cI -- <STATUS>` is older than the same repo's latest decisions `%cI`. When that git log is empty, `class` is the Japanese literal `履歴なし`. Silence is not freshness; a gitignored STATUS with no history is this class, not current.
+
+### STATUS unneeded
+The owning repo has two STATUS-role files. Finding `path` is the latter, `line` is 1, `quote` is that path.
+
+### decisions rule-break
+A past entry was rewritten: detect with `git -C <repo> log -p -1 -- <decisions-path>` and `git -C <repo> diff -- <decisions-path>` (working tree; do not use C0). On the unit form also: an append to frozen prose, a nested relation inside a unit, or a required field left empty rather than `UNKNOWN`.
+
+### decisions stale
+A superseded unit, or a later entry that negates an earlier proposition, is still asserted by TODO or STATUS. History check: `git -C <repo> log -1 --format=%cI -- <successor>`.
+
+### decisions unneeded
+An unsettled question (draft) is sitting in decisions. Decisions record only a judgment reached; an open question stays in the design doc, not the ledger.
+
+### archive rule-break
+A rewrite under archive: `git -C <repo> diff -- <archive>` and `git -C <repo> log -p -1 -- <archive>`. Archive is frozen history; in-place edits are the defect.
+
+### archive stale
+Live TODO or STATUS cites archive prose as the current state. History check: `git -C <repo> log -1 --format=%cI` on the cited file.
+
+### archive unneeded
+A second archive inside the owning repo holds the same four roles. Finding `path` is the latter, `line` is 1, `quote` is that path. An empty archive is not a violation.
+
+### knowledge rule-break
+When adopted: a bullet with no provenance pointer into decisions, a file over its cap, or a dated entry appended instead of a merged topic line. When not adopted, role status is `unadopted` and these classes do not run.
+
+### knowledge stale
+When adopted: a durable fact that landed in decisions inside the scope has no pointer from knowledge. Scope is `git -C <repo> log -1 -p -- <decisions-paths>` and `git -C <repo> diff HEAD -- <decisions-paths>` (this call is before C0, so HEAD plus working tree).
+
+### knowledge unneeded
+When adopted: the owner's standing will is living in knowledge. Will belongs in rulings; facts belong here.
+
+### rulings rule-break
+Same structural rules as knowledge: pointerless bullet, file over its cap, dated append instead of a merged topic line. When not adopted, status is `unadopted` and these classes do not run.
+
+### rulings stale
+When adopted: the owner's standing will exists only in decisions and is missing from rulings. History check: that decisions file's `%cI`.
+
+### rulings unneeded
+When adopted: a durable fact is living in rulings. Facts belong in knowledge; will belongs here.
