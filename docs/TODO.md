@@ -34,8 +34,7 @@
 - P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].
 - P2: Decide which ledger owns leak-check's open items; `skills/leak-check/_dev/TODO.md` is empty while live items sit here (d-ah-20260730-057) [owner decides, or the next run that has to look something up in one of the two].
 - P1: Decide whether `GATE: warn` may keep meaning both a policy skip and 未走査/対象ずれ (`skills/leak-check/leak_scan.sh:1413-1423`, `skills/leak-check/hooks/pre-commit:60`) (d-ah-20260730-039) [owner decides whether the subject-miss case blocks].
-- P2: Decide whether the leak gate's A/B suites should count known-gap cells separately (`skills/leak-check/tests/ab_detectors.sh`, 36 cells) (d-ah-20260730-033) [owner decides whether the split is worth the machinery].
-- P2: Decide whether a known-gap test should be counted separately from a passing one, so a suite summary reads "N confirmed, M gaps pinned" [owner decides whether the harness has enough of these to warrant the split].
+- P2: Decide whether the leak gate's A/B suites should count known-gap cells separately (`skills/leak-check/tests/ab_detectors.sh`, 36 cells) (d-ah-20260730-033) so a suite summary reads "N confirmed, M gaps pinned"; the ruling covers every other suite that pins a known gap [owner decides whether the split is worth the machinery].
 - P2: Reconcile this file against `docs/STATUS.md` (d-ah-20260806-011) [the next stock-take, or the next STATUS rewrite].
 - P2: Restyle the two live ledger-source views onto `--edge` (`docs/views/gh-seek-logic.html`, `gh-seek-two-instruments.html`) [each is next revised for its own reasons].
 - P2: Decide whether to adopt Kun Chen's Nix/nix-darwin base at all (`_dev/plan/ade-absorption.md` backlog) [owner opens the design].
