@@ -6,6 +6,10 @@
 
 # 共通
 
+## 6役検知
+
+- Six-role detection is `check_six_roles.py`. Inability is BLOCKED for the whole run. Unadopted (未採用) is success. Do not delete smelled lines.
+
 ## runtime と canonical
 
 - `agent-harness` は Claude/Codex harness の canonical source。runtime skill directory は canonical package への symlink なので編集元にしない。skill の `_dev/` は gitignored な protected on-disk state で、掃除しても git status に出ない(bugs/ と narrative/ は tracked)。

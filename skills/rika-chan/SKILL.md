@@ -19,9 +19,10 @@ description: >-
    - 範囲: 実体 path が repo root なら従来どおり repo 全体。repo の一部なら観測の中心をその subtree に、検索半径を所有 repo 全体に置く。中心=掃除3パスと doc-sync が読む対象、検索半径=参照追従の grep と四役台帳の照合が見る範囲。C0・leak-check・step 7 のテストは所有 repo 単位のまま。
    - `rev-parse` が失敗する path(ホーム直下・`~/Library` 等)は対象にしない。git-init へ落とさず、対象が定まらない旨を返して止まる。引数が無ければ CWD の repo、CWD が repo の外なら対象を owner に訊いて止まる。path が複数なら repo ごとに順に走る(並列化しない)。
    - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git -C <所有repo> log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
+0.1. Six-role detection: after step 0 has the owning repo, run `python3 <this-skill>/reference/check_six_roles.py <owning-repo>` once. One `/rika-chan` run, one call, all six roles. Skip only when DISABLED. A named-path run still runs this. A blocked blind-sweep does not skip this: the call already ran. Exit 1 or 2: stop as BLOCKED. Headline: `6役検知 cannot run: <stderr>`. Do not continue to 0.5 / C0 / mutation. Do not name DONE. Do not fold this failure into UNKNOWN. Exit 0: keep the JSON (`repo`; `roles.<TODO|STATUS|decisions|archive|knowledge|rulings>.{status,findings}`; `findings[].{kind,path,line,quote,class}`; `kind` is 規則違反 / 陳腐化 / 不要; `status` is `ran` or `unadopted`). Do not edit the target tree because of it. Continue from 0.5. The repo-shape dirty-tree gate stays after this call.
 0.5. blind-sweep パス(reference/blind-sweep.md): 総合走行では既定。全 cycle(catalog→lanes→synthesize→finalize)を C0・全 mutation の前に verdict まで通し、その間 target を触らない(触れば snapshot が動き verdict を失う)。lane は read-only、証拠は primitive 経由のみ、拒否は迂回せず finding。finalize に届かない閉じ方は走行を blocked(owner 明示 skip のみ免除)。target 編集で直す blocker だけ bootstrap 例外 ── 直して次走行で verdict。4分類と例外の詳細は reference。
 1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無い時だけ先に git-init を呼ぶ。
-2. doc-sync パス(reference/doc-sync.md): 四役台帳と _dev/plan/ を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。採用 repo では必読最小 state 層(knowledge/rulings)も現況へ ── 採用は repo の入口 doc から読む。
+2. doc-sync パス(reference/doc-sync.md): 四役台帳と _dev/plan/ を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。準拠判定は毎走行。membership は 6役検知。採用 repo では必読最小 state 層(knowledge/rulings)も現況へ ── 採用は repo の入口 doc から読む。
 3. 掃除3パス、順序固定で単独では呼ばない: 3a 整合追従(reference/ripple-check.md)が改名/契約変更の依存を新契約へ追従させ、3b 残骸(reference/supersession.md)がもう存在しない世界を掃除し、3c 到達性(reference/deadcode.md)が 3b の生んだ二次 orphan を掃く。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。
 4. repo-shape パス(reference/repo-shape.md): 目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。
 5. claude-md パス(reference/claude-md.md): CLAUDE.md・四役 doc・orientation map を整備する。
@@ -39,13 +40,13 @@ leak-check が commit 済みの漏洩に当たった時は、走行を止めて 
 
 ## 返り
 
-総合走行の DONE は blind-sweep が verdict / owner skip / bootstrap blocked のいずれかでない限り名乗れない。非 verdict かつ非 skip は blocked ── blocker を headline に返し、C0・mutation へ進まず止まる。
+総合走行の DONE は blind-sweep が verdict / owner skip / bootstrap blocked のいずれかでない限り名乗れない。非 verdict かつ非 skip は blocked ── blocker を headline に返し、C0・mutation へ進まず止まる。Six-role detection already ran: a blocked 0.5 still returns those lines. Six-role exit 1 or 2 is BLOCKED for the whole run and does not name DONE.
 
 各パスは status を1つ名乗る。
 
 - RAN 走って処置した / CLEAN 走って処置不要 / SKIPPED 条件が成立せず飛ばした / DISABLED owner が省略を指示した / UNKNOWN 走ろうとしたが走れなかった(道具が無い・対象が解決しない・途中で落ちた)。
 - SKIPPED・DISABLED・UNKNOWN を1つに畳まない。上流の条件で飛んだのか、指示で外したのか、走れなかったのかは別の事実で、畳むと走れなかったパスが飛ばしたパスと同じ字面になる。
-- UNKNOWN は走行を止めない。残りのパスは続け、件数を DONE 行に出す。
+- UNKNOWN は走行を止めない。残りのパスは続け、件数を DONE 行に出す。Six-role detection is the exception: exit 1 or 2 is BLOCKED for the whole run.
 
 status の後ろに、そのパスが見ようとして見られなかったものを `未観測 N` で出す。N=0 でも書く ── 省略は無記録と区別がつかない。各パスの N が何を数えるかは、そのパスの reference が定義する。
 
@@ -60,12 +61,16 @@ DONE rika-chan(<総合 or パス名>) ── UNKNOWN <N>件
 - 掃除 3b 残骸: <status> ── <処置一行> ── 未観測 <N>(<内訳>)
 - 掃除 3c 到達性: <status> ── <処置一行> ── 未観測 <N>(<内訳>)
 - repo-shape: <status> ── <目標提示/移動 or tree clean> ── 未観測 <N>(<内訳>)(走ったら claude-md 内包済み)
+- 6役検知: RAN ── TODO 規則違反 <n> 陳腐化 <n> 不要 <n>; STATUS 規則違反 <n> 陳腐化 <n> 不要 <n>; decisions 規則違反 <n> 陳腐化 <n> 不要 <n>; archive 規則違反 <n> 陳腐化 <n> 不要 <n>; knowledge <ran 規則違反 n 陳腐化 n 不要 n | 未採用>; rulings <ran 規則違反 n 陳腐化 n 不要 n | 未採用>
+- 6役検知 例: <role> <kind> <path>:<line> <quote>
 - claude-md: <status> ── <処置一行 or repo-shape 内包で済> ── 未観測 <N>(<内訳>)
 - skill-shape: <status> ── <整えた SKILL.md 一行> ── 未観測 <N>(<内訳>)
 - 検証: <status> ── <command と結果>
 - MEMORY: <足した規則 or 既存規則へ再発を追記 or 追記なし>
 - 締め commit: <sha or 変更なし>
 ```
+
+Fill `6役検知:` from the kept JSON. Every role appears. Write 未採用 as 未採用. Write a zero kind as `0`. DISABLED omits the call; otherwise the line is RAN, including roles whose status is 未採用. Emit `6役検知 例:` one finding per line, at most 20; the RAN counts keep the JSON totals past the cap.
 
 `CLEAN` は「見える範囲で clean」で網羅ではない。数えられる盲点は `未観測 N` へ入れ、数えられない構造的な盲点だけ一句添える(例: leak-check は既知種の平文照合なので `CLEAN(既知種のみ)`)。
 
