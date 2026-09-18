@@ -62,25 +62,32 @@ CLOSURE_RE = re.compile(
     re.I,
 )
 WILL_SCOPE_RE = re.compile(
-    r"owner ruled.{0,80}|owner forbids.{0,80}|standing will.{0,80}|オーナー裁定.{0,80}",
+    r"owner ruled.{0,80}|owner forbids.{0,80}|standing will.{0,80}|オーナー裁定.{0,80}|owner\s*裁定.{0,80}",
     re.I,
 )
 WILL_LINE_RE = re.compile(
-    r"owner forbids|owner ruled|standing will|オーナー裁定",
+    r"owner forbids|owner ruled|standing will|オーナー裁定|owner\s*裁定",
     re.I,
 )
 FACT_LINE_RE = re.compile(
     r"measured|coefficient|\bfact\b|is a measured",
     re.I,
 )
-HISTORY_LOG_RE = re.compile(
-    r"history continues|\bchangelog\b|what happened next",
-    re.I,
-)
+JP_FACT_RE = re.compile(r"評価の正本|一致率")
 AS_CURRENT_RE = re.compile(
     r"\bas current(?: state)?\b|\bas the current\b|現況",
     re.I,
 )
+ARCHIVE_LEDGER_RE = re.compile(
+    r"突合先|\bledger is\b|\bis the (?:current )?ledger\b|台帳は",
+    re.I,
+)
+WONT_DO_RE = re.compile(
+    r"won't-do|won't do|wont-do|復元しない|却下",
+    re.I,
+)
+STATUS_ARCHIVE_FIELD = frozenset({"place", "value"})
+ARCHIVE_LIVE_MARKERS = ("_dev/archive/", "成果物/archive/")
 LIVE_DRAFT_RE = re.compile(r"^(\(draft\)|draft\b|未決\b)", re.I)
 
 UNIT_REQUIRED = (
@@ -459,6 +466,15 @@ def is_live_draft(text: str) -> bool:
     return bool(LIVE_DRAFT_RE.match(strip_bullet(text).strip()))
 
 
+def leftover_wont_do(body: str) -> bool:
+    """Japanese leftover won't-do sitting on the queue (裁定済 / 復元しない / 却下)."""
+    if "復元しない" in body or "却下" in body or "〔裁定済" in body:
+        return True
+    stripped = PRIORITY_RE.sub("", strip_bullet(body)).lstrip()
+    stripped = stripped.lstrip(">").lstrip()
+    return stripped.startswith("裁定済")
+
+
 def todo_rule_class(line: str, section: str) -> str | None:
     body = strip_bullet(line)
     low = body.lower()
@@ -476,7 +492,7 @@ def todo_rule_class(line: str, section: str) -> str | None:
         return "owner-ratifies-default"
     if "done elsewhere" in low or "done-elsewhere" in low:
         return "done-elsewhere"
-    if "won't-do" in low or "won't do" in low or "wont-do" in low:
+    if WONT_DO_RE.search(body) or leftover_wont_do(body):
         return "wont-do"
     if section == "active" and re.search(
         r"do not start|don't start|do not begin", low
@@ -504,6 +520,8 @@ def iter_todo_bullets(text: str) -> list[tuple[int, str, str]]:
             section = switched
             continue
         if line.startswith("- "):
+            rows.append((number, line, section))
+        elif line.startswith(">") and (WONT_DO_RE.search(line) or leftover_wont_do(line)):
             rows.append((number, line, section))
     return rows
 
@@ -579,6 +597,56 @@ def extract_archive_refs(line: str) -> list[str]:
     for raw in re.findall(r"(?<![`\w])([A-Za-z0-9_./\-]*archive/[A-Za-z0-9_./\-]+)", line):
         refs.append(raw.strip())
     return refs
+
+
+def archive_ref_is_live_marker(ref: str) -> bool:
+    return any(mark in ref for mark in ARCHIVE_LIVE_MARKERS) or "/archive/" in ref
+
+
+def cites_archive_as_current(line: str, *, status_role: bool) -> bool:
+    refs = extract_archive_refs(line)
+    if not refs:
+        return False
+    if AS_CURRENT_RE.search(line):
+        return True
+    if not status_role:
+        return False
+    if ARCHIVE_LEDGER_RE.search(line):
+        return True
+    match = FIELD_LINE_RE.match(line)
+    if match and match.group(1).strip().lower() in STATUS_ARCHIVE_FIELD:
+        return any(archive_ref_is_live_marker(ref) for ref in refs)
+    return False
+
+
+def resolve_archive_ref(repo: Path, src: Path, ref: str) -> Path | None:
+    raw = Path(ref)
+    options: list[Path] = []
+    if raw.is_absolute():
+        options.append(raw)
+    else:
+        options.append(repo / ref)
+        here = src.parent
+        while True:
+            options.append(here / ref)
+            if here == repo or not is_under(here, repo):
+                break
+            parent = here.parent
+            if parent == here:
+                break
+            here = parent
+    seen: set[Path] = set()
+    for cand in options:
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved.exists() and is_under(resolved, repo):
+            return resolved
+    return None
 
 
 def scan_todo(repo: Path, idx: Index, findings: list[dict], seen: set[tuple]) -> None:
@@ -662,7 +730,7 @@ def scan_status(repo: Path, idx: Index, findings: list[dict], seen: set[tuple]) 
             continue
         rel = relpath(repo, path)
         for number, line in enumerate(text.splitlines(), start=1):
-            if DATE_BULLET_RE.match(line) and HISTORY_LOG_RE.search(line):
+            if DATE_BULLET_RE.match(line):
                 add_finding(
                     findings,
                     seen,
@@ -785,46 +853,59 @@ def scan_decisions(repo: Path, idx: Index, findings: list[dict], seen: set[tuple
                         finding(KIND_UNNEEDED, rel, number, line, "draft"),
                     )
     for path, _subject, obj in supersedes:
-        claim = objects.get(obj, obj)
-        needle = claim.strip().splitlines()[0][:40] if claim.strip() else obj
-        if needle and needle in todo_status_text:
-            rel = relpath(repo, path)
-            later = git_log1(repo, ["--format=%cI", "--", rel])
-            quote = needle
-            if not later:
-                add_finding(
-                    findings,
-                    seen,
-                    finding(KIND_STALE, rel, 1, quote, "履歴なし"),
-                )
-                continue
-            obj_rel = next(
-                (
-                    relpath(repo, cand)
-                    for cand in idx.decisions
-                    if cand.stem == obj or cand.name.startswith(obj + ".")
-                ),
-                "",
+        claim = objects.get(obj, "")
+        needles: list[str] = []
+        if obj:
+            needles.append(obj)
+        first = claim.strip().splitlines()[0][:40] if claim.strip() else ""
+        if first and first not in needles:
+            needles.append(first)
+        needle = next((item for item in needles if item and item in todo_status_text), "")
+        if not needle:
+            continue
+        rel = relpath(repo, path)
+        later = git_log1(repo, ["--format=%cI", "--", rel])
+        quote = needle
+        if not later:
+            add_finding(
+                findings,
+                seen,
+                finding(KIND_STALE, rel, 1, quote, "履歴なし"),
             )
-            obj_when = git_log1(repo, ["--format=%cI", "--", obj_rel]) if obj_rel else ""
-            if not obj_when or later >= obj_when:
-                add_finding(
-                    findings,
-                    seen,
-                    finding(KIND_STALE, rel, 1, quote, "superseded-still-claimed"),
-                )
+            continue
+        obj_rel = next(
+            (
+                relpath(repo, cand)
+                for cand in idx.decisions
+                if cand.stem == obj or cand.name.startswith(obj + ".")
+            ),
+            "",
+        )
+        obj_when = git_log1(repo, ["--format=%cI", "--", obj_rel]) if obj_rel else ""
+        if not obj_when or later >= obj_when:
+            add_finding(
+                findings,
+                seen,
+                finding(KIND_STALE, rel, 1, quote, "superseded-still-claimed"),
+            )
 
 
 def scan_archive(repo: Path, idx: Index, findings: list[dict], seen: set[tuple]) -> None:
-    live_text_paths = idx.todo + idx.status
-    live_lines: list[tuple[str, int, str]] = []
-    for path in live_text_paths:
+    live_lines: list[tuple[Path, str, int, str, bool]] = []
+    for path in idx.todo:
         text = read_text(path)
         if text is None:
             continue
         rel = relpath(repo, path)
         for number, line in enumerate(text.splitlines(), start=1):
-            live_lines.append((rel, number, line))
+            live_lines.append((path, rel, number, line, False))
+    for path in idx.status:
+        text = read_text(path)
+        if text is None:
+            continue
+        rel = relpath(repo, path)
+        for number, line in enumerate(text.splitlines(), start=1):
+            live_lines.append((path, rel, number, line, True))
     role_archives = [
         path
         for path in idx.archive_dirs
@@ -844,12 +925,14 @@ def scan_archive(repo: Path, idx: Index, findings: list[dict], seen: set[tuple])
                 seen,
                 finding(KIND_RULE, rel, 1, rel, "rewrite"),
             )
-        for src_rel, _number, line in live_lines:
-            if not AS_CURRENT_RE.search(line):
+        for src_path, src_rel, _number, line, status_role in live_lines:
+            if not cites_archive_as_current(line, status_role=status_role):
                 continue
             for ref in extract_archive_refs(line):
-                candidate = (repo / ref).resolve() if not Path(ref).is_absolute() else Path(ref)
-                if is_under(candidate, archive) and candidate.exists():
+                candidate = resolve_archive_ref(repo, src_path, ref)
+                if candidate is None:
+                    continue
+                if is_under(candidate, archive):
                     cand_rel = relpath(repo, candidate)
                     when = git_log1(repo, ["--format=%cI", "--", cand_rel])
                     live_when = git_log1(repo, ["--format=%cI", "--", src_rel])
@@ -947,10 +1030,11 @@ def scan_state_layer(
                     seen,
                     finding(KIND_UNNEEDED, rel, number, line, "will-in-knowledge"),
                 )
-            if (
-                fact_unneeded
-                and not WILL_LINE_RE.search(line)
-                and FACT_LINE_RE.search(line)
+            if fact_unneeded and (
+                JP_FACT_RE.search(line)
+                or (
+                    FACT_LINE_RE.search(line) and not WILL_LINE_RE.search(line)
+                )
             ):
                 add_finding(
                     findings,
@@ -1010,6 +1094,10 @@ def decisions_scope(repo: Path, idx: Index) -> tuple[str, str]:
 def scan(repo: Path) -> dict:
     idx = discover(repo)
     know_on, rulings_on = adoption(repo)
+    if not idx.knowledge:
+        know_on = False
+    if not idx.rulings:
+        rulings_on = False
     scope, scope_added = decisions_scope(repo, idx)
     roles: dict[str, dict] = {}
     for role in ROLES:
@@ -1277,6 +1365,9 @@ def _self_test() -> int:
                     "- implement use the purple widget protocol",
                     "- See docs/archive/note.md as current state",
                     "- measure ensure_temporary (the one probe coincided with another session's send)",
+                    "- 〔裁定済 2026-01-01〕old path 復元しない",
+                    "",
+                    "> won't-do index of rejected items stays here",
                     "",
                     "# Deferred",
                     "",
@@ -1287,11 +1378,13 @@ def _self_test() -> int:
         _write(
             fx / "docs/STATUS.md",
             "# STATUS\n"
-            "- 2026-01-01 leftover item is closed\n"
-            "- 2026-02-01 history continues\n",
+            "- 2026-01-01 leftover item is closed d-ah-20260101-001\n"
+            "- 2026-02-01 history continues\n"
+            "- place: docs/archive/ledger.md\n",
         )
         _write(fx / "docs/decisions.md", "# decisions\n- keep the purple widget protocol\n")
         _write(fx / "docs/archive/note.md", "frozen note\n")
+        _write(fx / "docs/archive/ledger.md", "frozen ledger\n")
         _write(fx / ".gitignore", "/.worktrees/\n/aaa-ignored/\n")
         _write(fx / "extra/STATUS.md", "# STATUS\nsecond\n")
         _write(fx / "other/TODO.md", "# Active\n- other queue\n")
@@ -1389,7 +1482,7 @@ def _self_test() -> int:
                     "# knowledge",
                     "- pointerless fact with no provenance at all",
                     "- 2026-03-03 dated diary entry that should have been merged (decisions 2026-03-03)",
-                    "- Owner forbids using the red button. (d-ah-20260101-001)",
+                    "- Owner forbids using the red button. owner 裁定 (d-ah-20260101-001)",
                     "",
                 ]
             ),
@@ -1400,7 +1493,7 @@ def _self_test() -> int:
                 [
                     "# rulings",
                     "- pointerless will with no provenance at all",
-                    "- The widget coefficient is 7 measured on bench.",
+                    "- The widget coefficient is 7 measured on bench. 評価の正本 一致率",
                     "",
                 ]
             ),
@@ -1513,6 +1606,71 @@ def _self_test() -> int:
                 fail(f"fx18 nested archive flagged latter {second_archive}")
             if "other/archive" not in second_archive:
                 fail(f"fx18 missing sibling second-archive {second_archive}")
+            leftover = [
+                item
+                for item in payload["roles"]["TODO"]["findings"]
+                if item["class"] == "leftover-wont-do"
+            ]
+            if not any("裁定済" in item["quote"] and "復元しない" in item["quote"] for item in leftover):
+                fail(f"fx18 leftover 裁定済 {leftover}")
+            if not any(item["quote"].lstrip().startswith(">") and "won't-do" in item["quote"].lower() for item in leftover):
+                fail(f"fx18 leftover blockquote {leftover}")
+            hist = [
+                item
+                for item in payload["roles"]["STATUS"]["findings"]
+                if item["class"] == "history" and "history continues" not in item["quote"]
+            ]
+            if not hist:
+                fail(f"fx18 date bullet without changelog tokens {payload['roles']['STATUS']}")
+            superseded = [
+                item
+                for item in payload["roles"]["decisions"]["findings"]
+                if item["class"] == "superseded-still-claimed"
+            ]
+            if not any("d-ah-20260101-001" in item["quote"] or "purple widget protocol" in item["quote"] for item in superseded):
+                fail(f"fx18 superseded id {superseded}")
+            arch_cur = [
+                item
+                for item in payload["roles"]["archive"]["findings"]
+                if item["class"] == "archive-as-current"
+            ]
+            if not any("place:" in item["quote"] and "archive/ledger.md" in item["quote"] for item in arch_cur):
+                fail(f"fx18 archive place-as-current {arch_cur}")
+            know_will = [
+                item
+                for item in payload["roles"]["knowledge"]["findings"]
+                if item["class"] == "will-in-knowledge" and "owner 裁定" in item["quote"]
+            ]
+            if not know_will:
+                fail(f"fx18 owner 裁定 knowledge {payload['roles']['knowledge']}")
+            rule_fact = [
+                item
+                for item in payload["roles"]["rulings"]["findings"]
+                if item["class"] == "fact-in-rulings"
+                and "評価の正本" in item["quote"]
+                and "一致率" in item["quote"]
+            ]
+            if not rule_fact:
+                fail(f"fx18 評価の正本 rulings {payload['roles']['rulings']}")
+
+        retired = root / "retired-know"
+        _init_git(retired)
+        _write(
+            retired / "AGENTS.md",
+            "The ledger is the only always-read layer. "
+            "STATUS / knowledge.md / rulings.md were retired.\n",
+        )
+        _write(retired / "README.md", "x\n")
+        _commit(retired, "init", "2026-01-01T00:00:00+00:00")
+        rc, out, err = _capture([str(retired)])
+        if rc != 0:
+            fail(f"retired-know rc={rc} err={err!r}")
+        else:
+            payload = json.loads(out)
+            if payload["roles"]["knowledge"]["status"] != "unadopted":
+                fail(f"retired-know knowledge {payload['roles']['knowledge']}")
+            if payload["roles"]["rulings"]["status"] != "unadopted":
+                fail(f"retired-know rulings {payload['roles']['rulings']}")
 
     if failures:
         print(f"{failures} failed", file=sys.stderr)
