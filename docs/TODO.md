@@ -31,26 +31,11 @@
 # Deferred
 
 - P2: Promote `harness/design-guard/visual_guard.py` from warning to blocking, or record that it stays a warning, with the promoter not being whoever tuned it (d-ah-20260802-005) [a week of runs where the guard fired on files its author did not write].
-- P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].
-- P2: Decide which ledger owns leak-check's open items; `skills/leak-check/_dev/TODO.md` is empty while live items sit here (d-ah-20260730-057) [owner decides, or the next run that has to look something up in one of the two].
-- P1: Decide whether `GATE: warn` may keep meaning both a policy skip and 未走査/対象ずれ (`skills/leak-check/leak_scan.sh:1413-1423`, `skills/leak-check/hooks/pre-commit:60`) (d-ah-20260730-039) [owner decides whether the subject-miss case blocks].
-- P2: Decide whether the leak gate's A/B suites should count known-gap cells separately (`skills/leak-check/tests/ab_detectors.sh`, 36 cells) (d-ah-20260730-033) so a suite summary reads "N confirmed, M gaps pinned"; the ruling covers every other suite that pins a known gap [owner decides whether the split is worth the machinery].
 - P2: Reconcile this file against `docs/STATUS.md` (d-ah-20260806-011) [the next stock-take, or the next STATUS rewrite].
 - P2: Restyle the two live ledger-source views onto `--edge` (`docs/views/gh-seek-logic.html`, `gh-seek-two-instruments.html`) [each is next revised for its own reasons].
-- P2: Decide whether to adopt Kun Chen's Nix/nix-darwin base at all (`_dev/plan/ade-absorption.md` backlog) [owner opens the design].
 - P2: Make prior-dismissal recheck a DAG-visible finalize precondition instead of a main-driven procedure step [a second real target accumulates cross-run dismissals].
-- P2: Resume reference-polish for a fourth cycle: leak-accept-hash-ledger, or a new angle among secret-scanner rule databases, presidio PII, and the Lua/AI validator families [owner decides whether a further cycle earns its cost].
 - P2: Add a dark mode to `harness/design-guard/check_contrast.py --palette` (d-ah-20260806-009) [the first surface that actually needs a dark ground].
-- P2: Decide what replaces the retired build layer, and whether the replacement reaches interactive and operable views (d-ah-20260806-009, decisions/2026-07-19-tastemaker-adoption) [owner opens the replacement].
-- P2: context-prepay mechanism design: a compressed structure diagram generated once per work unit and preloaded via `--append-system-prompt` [owner opens the design].
-- P2: Run the GLM 5.2 mechanical-seat trial on the English test articles per english-unification phase 1 [owner subscribes GLM Coding Plan Lite].
-- P2: Add the first shared MCP declaration after its non-secret fields are selected [owner selects a shared MCP].
-- P2: Vendor wrapper-piercing destructive-command classification (ssh, `bash -c`, `docker exec`) into `harness/hooks/exec_guard.py` [owner decides whether the capability is wanted].
-- P1: Run the W1 Windows verification against the desktop (plan: phase 5) [owner decides to run Claude Code/Codex there].
-- P2: Reconcile the machine identity the two renderers default to, `platform.node()` in render_harness against the literal `default` in harnessctl [owner decides which identity is canonical].
-- P2: Record what happens to d-ah-20260726-013's evidence: regenerated data the unit cites, or a superseding unit saying it stays numbers-only (d-ah-20260726-014, d-ah-20260730-004) [the owner rules numbers-only, or names who re-runs it].
 - P2: Update the 15 tracked files outside `docs/decisions/` that cite a superseded decision unit without naming its successor (d-ah-20260915-002) [the next pass over any of those files, or the owner opens it].
 - P2: Add a check to `scripts/check_decision_records.py` for a superseded unit id cited outside the ledger without its successor (d-ah-20260915-002) [the citation count grows past 15, or the 15 are fixed and need holding].
 - P3: seats: inspect the ledgers of the panels the owner read as cutoff-bound for `runtime` and for whether any `web` seat ran; d-ah-20260915-009 left this unknown [next time the owner says a panel reported from memory].
-- P2: herdr-ops: measure grok resume on herdr once `herdr integration install grok` is named; until then `reference/contract-0.9.0.md` §8 records it as not installed and unmeasured [owner names it].
 - P3: herdr-ops: measure dual-client per-client Done badges against CLI/API `done` (single client only so far; REPORT-0.9.0 §3.3) [second herdr client is ever attached].
