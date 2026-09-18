@@ -193,6 +193,16 @@ def cmd_diff(args: argparse.Namespace) -> int:
         seat_toks = slots.proper_tokens(seat_value)
         if any(t not in seat_toks for t in live_toks):
             live_only_any = True
+    # Readings the session proceeded on, per slot: the decisions taken, shown
+    # to the planner here and withheld from the seat's brief (coldread).
+    readings = state.get("readings") or []
+    for name in slots.SLOT_NAMES:
+        for entry in readings:
+            if entry.get("born_from") != name:
+                continue
+            item = entry["items"][entry["marked"] - 1]
+            print(f"readings taken [{name}]: {item['reading']}"
+                  f"(said#{entry['said_index']})")
     if missing or live_only_any:
         return 1
     print("frame-doubt: no live-only names")

@@ -177,6 +177,21 @@ class DiffTests(SlotEnv):
         self.assertEqual(code, 1, out + err)
         self.assertIn("constraint: missing from seat", out)
 
+    def test_diff_lists_readings_taken(self) -> None:
+        self.fill("a surface 例: first row")
+        slots.record_readings(
+            slots.state_path(str(self.cwd)), "outcome",
+            [{"reading": "資料が背骨", "instance": "予定表の行を工程の行にする"},
+             {"reading": "逆算して再構成", "instance": "業務フローの行を起こす"}],
+            1)
+        path = self.write_result(self.all_findings())
+        code, out, err = self.run_fd("diff", path)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("readings taken [outcome]: 資料が背骨(said#1)", out)
+        self.assertNotIn("逆算して再構成", out)
+        self.assertTrue(out.splitlines()[-1].endswith(
+            "frame-doubt: no live-only names"))
+
     def test_seat_only_name_printed_but_exit_0(self) -> None:
         self.fill("a surface 例: first row")
         path = self.write_result(self.all_findings(

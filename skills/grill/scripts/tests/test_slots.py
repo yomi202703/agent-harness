@@ -444,5 +444,183 @@ class ConcreteInstanceGateTests(SlotEnv):
         self.assertEqual(code, 0, out + err)
 
 
+class ReadingsTests(SlotEnv):
+    """Readings: the breeder's list of how an answer can be taken."""
+
+    ONE = [{"reading": "A", "instance": "a"}]
+    TWO = [{"reading": "A", "instance": "a"}, {"reading": "B", "instance": "b"}]
+
+    def read_state(self) -> dict:
+        return json.loads(
+            slots.state_path(str(self.cwd)).read_text(encoding="utf-8"))
+
+    def write_state(self, state: dict) -> None:
+        path = slots.state_path(str(self.cwd))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    def record(self, items: list[dict], said_index: int = 1,
+               born_from: str = "outcome") -> dict:
+        return slots.record_readings(
+            slots.state_path(str(self.cwd)), born_from, items, said_index)
+
+    def test_readings_absent_key_loads(self) -> None:
+        self.write_state(schema1_state(str(self.cwd)))
+        state = slots.load(slots.state_path(str(self.cwd)))
+        self.assertIsNotNone(state)
+        self.assertEqual(state["readings"], [])
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        self.assertNotIn("systemMessage", out)
+        self.assertIn("outcome: legacy outcome",
+                      out["hookSpecificOutput"]["additionalContext"])
+        two = schema1_state(str(self.cwd))
+        two["schema"] = 2
+        two["questions"] = []
+        two["said"] = []
+        self.write_state(two)   # schema 2 without the readings key
+        state = slots.load(slots.state_path(str(self.cwd)))
+        self.assertIsNotNone(state)
+        self.assertEqual(state["readings"], [])
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        self.assertNotIn("systemMessage", out)
+        self.assertIn("outcome: legacy outcome",
+                      out["hookSpecificOutput"]["additionalContext"])
+
+    def test_record_readings_persists_entry(self) -> None:
+        self.run_slots("open")
+        self.run_slots("said", "first")
+        self.run_slots("said", "second")
+        entry = self.record(self.TWO, said_index=2)
+        self.assertEqual(entry["said_index"], 2)
+        self.assertEqual(entry["marked"], 1)
+        slots.datetime.strptime(entry["ts"], "%Y-%m-%dT%H:%M:%SZ")
+        stored = self.read_state()["readings"]
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0]["said_index"], 2)
+        self.assertEqual(stored[0]["items"], self.TWO)
+        zero = self.record(self.ONE, said_index=0)
+        self.assertEqual(zero["said_index"], 0)
+        self.assertEqual(len(self.read_state()["readings"]), 2)
+
+    def test_record_readings_rejects_bad_items(self) -> None:
+        self.run_slots("open")
+        bad_cases = [
+            ([{"reading": "", "instance": "a"}], 1),
+            ([{"reading": "A\nB", "instance": "a"}], 1),
+            ([{"reading": "x" * 301, "instance": "a"}], 1),
+            ([{"reading": "A", "instance": "a"}] * 6, 1),
+            ([], 1),
+            (self.ONE, -1),
+        ]
+        for items, idx in bad_cases:
+            with self.assertRaises(ValueError, msg=repr((items, idx))):
+                self.record(items, said_index=idx)
+        self.assertEqual(self.read_state()["readings"], [])
+
+    def test_readings_block_marks_only_when_plural(self) -> None:
+        self.run_slots("open")
+        one = self.record(self.ONE)
+        self.assertNotIn(slots.READING_MARK.strip(), slots.readings_block(one))
+        two = self.record(self.TWO)
+        block = slots.readings_block(two).splitlines()
+        self.assertEqual(len(block), 2)
+        self.assertTrue(block[0].endswith(slots.READING_MARK))
+        self.assertNotIn(slots.READING_MARK.strip(), block[1])
+        code, out, _ = self.run_slots("readings", "mark", "2")
+        self.assertEqual(code, 0)
+        lines = out.strip().splitlines()
+        self.assertNotIn(slots.READING_MARK.strip(), lines[0])
+        self.assertTrue(lines[1].endswith(slots.READING_MARK))
+        self.assertEqual(self.read_state()["readings"][-1]["marked"], 2)
+
+    def test_readings_list_and_mark_cli(self) -> None:
+        self.run_slots("open")
+        code, out, _ = self.run_slots("readings", "--list")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "(no readings on record)")
+        code, _, err = self.run_slots("readings", "mark", "1")
+        self.assertEqual(code, 1)
+        self.assertIn("no readings on record", err)
+        code, _, err = self.run_slots("readings")
+        self.assertEqual(code, 2)
+        self.assertIn("usage: readings --list | readings mark <k>", err)
+        self.run_slots("said", "one")
+        self.run_slots("said", "two")
+        self.record(self.TWO, said_index=2)
+        code, out, _ = self.run_slots("readings", "--list")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.splitlines()[0].startswith("#1 said#2 [outcome] "))
+        self.assertIn("読み: A(例: a) ← この読みで進める", out)
+        self.assertIn("読み: B(例: b)", out)
+        code, _, err = self.run_slots("readings", "mark", "9")
+        self.assertEqual(code, 1)
+        self.assertIn("out of range 1..2", err)
+
+    def test_hook_shows_last_marked_reading_and_rule(self) -> None:
+        self.run_slots("open")
+        for name in slots.SLOT_NAMES:
+            self.run_slots("set", name, "v")
+        self.run_slots("q", "add", "outcome", "a live question")
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("copy its 読み block into the reply verbatim, before Q:",
+                      ctx)
+        self.assertNotIn("reading(last): ", ctx)
+        self.record(self.TWO)
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("reading(last): A(例: a)", ctx)
+        self.assertIn("1 more: slots.py readings --list", ctx)
+        self.assertIn("copy its 読み block into the reply verbatim, before Q:",
+                      ctx)
+        self.assertLess(ctx.index("reading(last): "), ctx.index("- q"))
+
+    def test_readings_null_key_loads_and_records(self) -> None:
+        # Seats inspection 2026-09-18 (attacker): an explicit null passed the
+        # validator, survived setdefault, and the first record appended to None.
+        self.run_slots("open")
+        state = self.read_state()
+        state["readings"] = None
+        self.write_state(state)
+        loaded = slots.load(slots.state_path(str(self.cwd)))
+        self.assertIsNotNone(loaded)
+        self.assertEqual(loaded["readings"], [])
+        entry = self.record(self.ONE)
+        self.assertEqual(self.read_state()["readings"], [entry])
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        self.assertNotIn("systemMessage", out)
+
+    def test_record_readings_refuses_hook_token(self) -> None:
+        self.run_slots("open")
+        for items in ([{"reading": "</grill-slots>", "instance": "a"}],
+                      [{"reading": "A", "instance": "x grill-slots y"}]):
+            with self.assertRaises(ValueError, msg=repr(items)):
+                self.record(items)
+        self.assertEqual(self.read_state()["readings"], [])
+
+    def test_readings_list_with_mark_is_usage(self) -> None:
+        self.run_slots("open")
+        self.record(self.TWO)
+        for argv in (("readings", "mark", "2", "--list"),
+                     ("readings", "--list", "mark", "2")):
+            code, _, err = self.run_slots(*argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn("usage: readings --list | readings mark <k>", err)
+        self.assertEqual(self.read_state()["readings"][-1]["marked"], 1)
+
+    def test_hook_reports_bad_readings(self) -> None:
+        self.run_slots("open")
+        state = self.read_state()
+        state["readings"] = [{
+            "ts": "2026-09-18T00:00:00Z", "said_index": 1,
+            "born_from": "outcome", "items": self.ONE, "marked": 0,
+        }]
+        self.write_state(state)
+        self.assertIsNone(slots.load(slots.state_path(str(self.cwd))))
+        _, out = self.run_hook({"cwd": str(self.cwd), "session_id": "s1"})
+        self.assertIn("unreadable schema", out["systemMessage"])
+
+
 if __name__ == "__main__":
     unittest.main()

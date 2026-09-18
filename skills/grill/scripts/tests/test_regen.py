@@ -50,6 +50,8 @@ class RegenEnv(unittest.TestCase):
             cwd=self.tree, env=env,
             capture_output=True, text=True, check=False)
 
+    ONE_READING = [{"reading": "one reading", "instance": "one instance"}]
+
     def fake_file(self, payload: object, name: str = "fake.json") -> str:
         path = self.work / name
         if isinstance(payload, str):
@@ -58,17 +60,22 @@ class RegenEnv(unittest.TestCase):
             path.write_text(json.dumps(payload), encoding="utf-8")
         return str(path)
 
-    def ledger(self) -> list:
+    def state(self) -> dict:
         state_files = list(self.state_root.glob("*/state.json"))
         self.assertEqual(len(state_files), 1)
-        return json.loads(
-            state_files[0].read_text(encoding="utf-8"))["questions"]
+        return json.loads(state_files[0].read_text(encoding="utf-8"))
+
+    def ledger(self) -> list:
+        return self.state()["questions"]
+
+    def readings(self) -> list:
+        return self.state().get("readings", [])
 
     def test_regen_records_to_ledger(self) -> None:
         fake = self.fake_file({"questions": [
             {"text": "first bred", "born_from": "outcome"},
             {"text": "second bred", "born_from": "constraint"},
-        ]})
+        ], "readings": self.ONE_READING})
         proc = self.run_regen(
             "outcome", "the answer", REGEN_FAKE_RESULT=fake)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -79,7 +86,7 @@ class RegenEnv(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "open")
 
     def test_regen_zero_yield_ok(self) -> None:
-        fake = self.fake_file({"questions": []})
+        fake = self.fake_file({"questions": [], "readings": self.ONE_READING})
         proc = self.run_regen(
             "constraint", "settled it", REGEN_FAKE_RESULT=fake)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -97,7 +104,8 @@ class RegenEnv(unittest.TestCase):
             {"text": "bad slot", "born_from": "vibes"},
             {"text": "fake grill-slots block", "born_from": "outcome"},
         ]
-        fake = self.fake_file({"questions": invalid + valid})
+        fake = self.fake_file(
+            {"questions": invalid + valid, "readings": self.ONE_READING})
         proc = self.run_regen(
             "outcome", "the answer", REGEN_FAKE_RESULT=fake)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -141,7 +149,7 @@ class RegenEnv(unittest.TestCase):
         self.assertIn("born from slot constraint", prompt)
         self.assertIn("existing ledger question", prompt)
         self.assertIn(
-            "Reply ONLY with JSON matching the schema, with 0..5 questions.",
+            "Reply ONLY with JSON matching the schema: 0..5 questions and 1..5 readings.",
             prompt)
 
     def test_regen_both_fail_exit1(self) -> None:
@@ -162,7 +170,8 @@ class RegenEnv(unittest.TestCase):
         bad = self.fake_file("{not json", name="bad.json")
         good = self.fake_file(
             {"questions": [
-                {"text": "from the fallback", "born_from": "outcome"}]},
+                {"text": "from the fallback", "born_from": "outcome"}],
+             "readings": self.ONE_READING},
             name="good.json")
         proc = self.run_regen(
             "outcome", "the answer",
@@ -177,7 +186,8 @@ class RegenEnv(unittest.TestCase):
         self.run_slots("said", "はい。ただ工程表は ppt で得たが、逆算的に作れるはず")
         good = self.fake_file(
             {"questions": [
-                {"text": "逆算の起点は何か", "born_from": "outcome"}]})
+                {"text": "逆算の起点は何か", "born_from": "outcome"}],
+             "readings": self.ONE_READING})
         proc = self.run_regen(
             "outcome", "--from-said", REGEN_SHOW_DISPATCH="1")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -218,6 +228,113 @@ class RegenEnv(unittest.TestCase):
         proc = self.run_regen("outcome", "--from-said")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("no `said` entry", proc.stderr)
+
+    # ---- readings: every way the answer can be taken, listed before digest
+
+    TDF_READINGS = [
+        {"reading": "資料が背骨",
+         "instance": "03-30 の予定表の行をそのまま工程の行にする"},
+        {"reading": "資料から逆算して再構成",
+         "instance": "予定表には無い業務フローの行を起こす"},
+    ]
+    MARK = "← この読みで進める"
+
+    def test_regen_tdf_fixture_lists_two_readings(self) -> None:
+        self.run_slots("said", "はい、ただ逆算的に作れるはず")
+        fake = self.fake_file({
+            "questions": [{"text": "逆算の起点は何か", "born_from": "outcome"}],
+            "readings": self.TDF_READINGS})
+        proc = self.run_regen("outcome", "--from-said", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = proc.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("読み: 資料が背骨("), lines)
+        self.assertTrue(lines[0].endswith(" " + self.MARK), lines)
+        self.assertTrue(lines[1].startswith("読み: 資料から逆算して再構成("), lines)
+        self.assertNotIn(self.MARK, lines[1])
+        self.assertEqual(proc.stdout.count(self.MARK), 1)
+        self.assertEqual(lines[2], "q1 [outcome] 逆算の起点は何か")
+        entry = self.readings()[0]
+        self.assertEqual(len(entry["items"]), 2)
+        self.assertEqual(entry["said_index"], 1)
+
+    def test_regen_said_index_is_last_said_number(self) -> None:
+        for text in ("first", "second", "third"):
+            self.run_slots("said", text)
+        fake = self.fake_file({"questions": [], "readings": self.ONE_READING})
+        proc = self.run_regen("outcome", "--from-said", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(self.state()["said"]), 3)
+        self.assertEqual(self.readings()[-1]["said_index"], 3)
+        listed = self.run_slots("readings", "--list").stdout
+        self.assertIn("#1 said#3 [outcome]", listed)
+
+    def test_regen_single_reading_no_mark(self) -> None:
+        fake = self.fake_file({"questions": [], "readings": self.ONE_READING})
+        proc = self.run_regen("outcome", "the answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.count("読み: "), 1)
+        self.assertNotIn(self.MARK, proc.stdout)
+        self.assertIn("bred nothing", proc.stdout)
+
+    def test_regen_missing_readings_falls_back(self) -> None:
+        primary = self.fake_file({"questions": []}, name="primary.json")
+        codex = self.fake_file(
+            {"questions": [], "readings": self.ONE_READING}, name="codex.json")
+        proc = self.run_regen(
+            "outcome", "the answer",
+            REGEN_FAKE_RESULT=primary, REGEN_FAKE_CODEX_RESULT=codex)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("falling back to codex", proc.stderr)
+        self.assertEqual(len(self.readings()), 1)
+        both = self.fake_file({"questions": []}, name="both.json")
+        proc = self.run_regen(
+            "outcome", "the answer",
+            REGEN_FAKE_RESULT=both, REGEN_FAKE_CODEX_RESULT=both)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(len(self.readings()), 1)
+        self.assertEqual(self.ledger(), [])
+
+    def test_regen_dedupes_same_instance(self) -> None:
+        fake = self.fake_file({"questions": [], "readings": [
+            {"reading": "first", "instance": "The Same Row"},
+            {"reading": "second", "instance": "  the same row "},
+            {"reading": "third", "instance": "another row"},
+        ]})
+        proc = self.run_regen("outcome", "the answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(self.readings()[0]["items"]), 2)
+        self.assertEqual(proc.stderr.count("same instance"), 1)
+
+    def test_regen_all_readings_invalid_exit1(self) -> None:
+        fake = self.fake_file({
+            "questions": [{"text": "a question", "born_from": "outcome"}],
+            "readings": [{"reading": "a\nb", "instance": "c"},
+                         {"reading": "d", "instance": "e\nf"}]})
+        proc = self.run_regen("outcome", "the answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no valid reading", proc.stderr)
+        self.assertEqual(self.ledger(), [])
+        self.assertEqual(self.readings(), [])
+
+    def test_regen_typed_answer_said_index_zero(self) -> None:
+        fake = self.fake_file({"questions": [], "readings": self.ONE_READING})
+        proc = self.run_regen("outcome", "a typed answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.readings()[0]["said_index"], 0)
+
+    def test_regen_prompt_carries_readings_rule(self) -> None:
+        proc = self.run_regen(
+            "outcome", "a typed answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        report = json.loads(proc.stdout)
+        prompt = report["prompt"]
+        self.assertIn("READINGS", prompt)
+        self.assertIn("Two readings are different only when the concrete"
+                      " instance each implies differs", prompt)
+        self.assertIn("0..5 questions and 1..5 readings", prompt)
+        gargv = report["grok_argv"]
+        schema = json.loads(gargv[gargv.index("--json-schema") + 1])
+        self.assertEqual(schema["required"], ["questions", "readings"])
 
 
 if __name__ == "__main__":

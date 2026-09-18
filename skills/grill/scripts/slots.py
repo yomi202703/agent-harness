@@ -67,6 +67,17 @@ PROPER_TOKEN_PATTERNS = (
 )
 UNVERIFIED_Q = "既定に足した固有名「{token}」は owner の言葉に無い。owner はこれを指しているか"
 
+# Readings: every way the owner's last answer can be taken, listed by the
+# breeder before main digests it into a slot. One entry per regen run; the
+# marked item is the reading the session proceeds on ── the session's own
+# choice, never the owner's word, so it stays out of the breeder's prompt
+# and the owner corrects it only by replying. History stays here for
+# grill-plan and frame_doubt.py; the hook re-injects the last mark only.
+READING_MAX_BYTES = 300
+READINGS_MAX = 5
+READING_MARK = " ← この読みで進める"
+READING_PREFIX = "読み: "
+
 
 def state_root() -> Path:
     override = os.environ.get("GRILL_STATE_ROOT")
@@ -175,12 +186,20 @@ def load(path: Path) -> dict | None:
         # write schema 2 on the next save. No migration step exists.
         data["schema"] = SCHEMA
         data["questions"] = []
+        data["readings"] = []
         return data
     if not _questions_ok(data.get("questions")):
         return None
     if not _said_ok(data.get("said")):
         return None
+    if not _readings_ok(data.get("readings")):
+        return None
     data.setdefault("said", [])
+    if data.get("readings") is None:
+        # An explicit null passes _readings_ok (a table written before
+        # readings existed); setdefault would keep it and record_readings
+        # would then append to None.
+        data["readings"] = []
     return data
 
 
@@ -204,6 +223,7 @@ def fresh_state(cwd: str) -> dict:
         "slots": {name: None for name in SLOT_NAMES},
         "questions": [],
         "said": [],
+        "readings": [],
     }
 
 
@@ -214,6 +234,98 @@ def _said_ok(said: object) -> bool:
         return False
     return all(isinstance(r, dict) and isinstance(r.get("text"), str)
                and isinstance(r.get("ts"), str) for r in said)
+
+
+def _reading_item_ok(item: object) -> bool:
+    if not isinstance(item, dict):
+        return False
+    for key in ("reading", "instance"):
+        val = item.get(key)
+        if not isinstance(val, str) or not val.strip():
+            return False
+        if "\n" in val or "\r" in val:
+            return False
+        if len(val.encode("utf-8")) > READING_MAX_BYTES:
+            return False
+    return True
+
+
+def _readings_ok(readings: object) -> bool:
+    """None is fine (a table written before readings existed), like _said_ok.
+    _questions_ok treats None as corruption; do not copy that here."""
+    if readings is None:
+        return True
+    if not isinstance(readings, list):
+        return False
+    for entry in readings:
+        if not isinstance(entry, dict):
+            return False
+        if not isinstance(entry.get("ts"), str):
+            return False
+        idx = entry.get("said_index")
+        if isinstance(idx, bool) or not isinstance(idx, int) or idx < 0:
+            return False
+        if entry.get("born_from") not in SLOT_NAMES:
+            return False
+        items = entry.get("items")
+        if (not isinstance(items, list) or not 1 <= len(items) <= READINGS_MAX
+                or not all(_reading_item_ok(i) for i in items)):
+            return False
+        marked = entry.get("marked")
+        if (isinstance(marked, bool) or not isinstance(marked, int)
+                or not 1 <= marked <= len(items)):
+            return False
+    return True
+
+
+def record_readings(path: Path, born_from: str, items: list[dict],
+                    said_index: int) -> dict:
+    """Append one readings entry (marked on the first item) and save.
+
+    Raises ValueError naming the violation; writes nothing on failure."""
+    state = load(path)
+    if state is None or is_expired(state, now_utc()):
+        raise ValueError("no live slot table")
+    if born_from not in SLOT_NAMES:
+        raise ValueError(f"born_from {born_from!r} is not a slot")
+    if isinstance(said_index, bool) or not isinstance(said_index, int) \
+            or said_index < 0:
+        raise ValueError(f"said_index must be an int >= 0, got {said_index!r}")
+    if not isinstance(items, list) or not 1 <= len(items) <= READINGS_MAX:
+        raise ValueError(f"items must hold 1..{READINGS_MAX} readings")
+    for i, item in enumerate(items, 1):
+        if not _reading_item_ok(item):
+            raise ValueError(
+                f"item {i} is not a reading/instance pair of non-empty"
+                f" single lines within {READING_MAX_BYTES} bytes each")
+        if FORBIDDEN_TOKEN in item["reading"] + item["instance"]:
+            # Same guard as `set`: the hook interpolates this text inside
+            # its <grill-slots> block, so it must not be able to close it.
+            raise ValueError(f"item {i} contains {FORBIDDEN_TOKEN!r}")
+    entry = {
+        "ts": stamp(now_utc()),
+        "said_index": said_index,
+        "born_from": born_from,
+        "items": [{"reading": i["reading"], "instance": i["instance"]}
+                  for i in items],
+        "marked": 1,
+    }
+    state.setdefault("readings", []).append(entry)
+    save(path, state)
+    return entry
+
+
+def readings_block(entry: dict) -> str:
+    """The owner-facing lines. One item: one line, no mark. Two or more:
+    one line each, the mark on the marked line only."""
+    items = entry["items"]
+    lines = []
+    for k, item in enumerate(items, 1):
+        line = f"{READING_PREFIX}{item['reading']}(例: {item['instance']})"
+        if len(items) > 1 and k == entry["marked"]:
+            line += READING_MARK
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def said_corpus(state: dict) -> str:
@@ -261,6 +373,9 @@ def render(state: dict) -> str:
     said = state.get("said") or []
     if said:
         lines.append(f"said: {len(said)} owner utterances on record")
+    readings = state.get("readings") or []
+    if readings:
+        lines.append(f"readings: {len(readings)} entries on record")
     return "\n".join(lines)
 
 
@@ -359,6 +474,41 @@ def cmd_said(args: argparse.Namespace) -> int:
     save(path, state)
     print(f"said #{len(state['said'])} recorded")
     return 0
+
+
+def cmd_readings(args: argparse.Namespace) -> int:
+    path = state_path(os.getcwd())
+    state = _live_state(path)
+    if state is None:
+        print("no live slot table here. Run `open` first.", file=sys.stderr)
+        return 1
+    readings = state.get("readings") or []
+    if args.list and (args.verb is not None or args.k is not None):
+        print("usage: readings --list | readings mark <k>", file=sys.stderr)
+        return 2
+    if args.list:
+        if not readings:
+            print("(no readings on record)")
+            return 0
+        for n, entry in enumerate(readings, 1):
+            print(f"#{n} said#{entry['said_index']} [{entry['born_from']}]"
+                  f" {entry['ts']}")
+            print(readings_block(entry))
+        return 0
+    if args.verb == "mark" and args.k is not None:
+        if not readings:
+            print("no readings on record", file=sys.stderr)
+            return 1
+        entry = readings[-1]
+        if not 1 <= args.k <= len(entry["items"]):
+            print(f"k out of range 1..{len(entry['items'])}", file=sys.stderr)
+            return 1
+        entry["marked"] = args.k
+        save(path, state)
+        print(readings_block(entry))
+        return 0
+    print("usage: readings --list | readings mark <k>", file=sys.stderr)
+    return 2
 
 
 def cmd_q_add(args: argparse.Namespace) -> int:
@@ -502,6 +652,12 @@ def main(argv: list[str] | None = None) -> int:
     p_said.add_argument("text", nargs="*")
     p_said.add_argument("--list", action="store_true")
     p_said.set_defaults(func=cmd_said)
+    p_r = sub.add_parser(
+        "readings", help="readings on record (--list) or move the mark (mark <k>)")
+    p_r.add_argument("--list", action="store_true")
+    p_r.add_argument("verb", nargs="?", choices=("mark",))
+    p_r.add_argument("k", nargs="?", type=int)
+    p_r.set_defaults(func=cmd_readings)
     p_unset = sub.add_parser("unset", help="reopen a slot")
     p_unset.add_argument("slot")
     p_unset.set_defaults(func=cmd_unset)
