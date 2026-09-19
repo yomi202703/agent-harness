@@ -386,6 +386,7 @@ fi
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
+LEAK_SCAN_SELF="$here/leak_scan.sh" \
 "$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" \
   "$deny_common" "$exempt_common" "$linked_wt" "$dataok_repo" "$expect_n" <<'PY'
 import re, sys, os, subprocess, unicodedata, zipfile, io
@@ -1312,7 +1313,7 @@ if bad_dataok:
     sys.exit(2)
 
 hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': [], 'DATAFILE_TEXT': [],
-        'VENDORED': []}
+        'VENDORED': [], 'SUBMODULE': []}
 stale = []
 # 散文と判定して撃たなかった箇所。抑制は必ず数と場所で見えるようにする ── 検出器が
 # 黙って狭まったのを pass と読み違えない([SCAN-SET] と同じ役目)。
@@ -1354,7 +1355,9 @@ n_dataok = 0        # .leak-dataok で warn を抑制した csv/tsv(中身の走
 # 計器の総数が列挙数を超えたら、その時点で数え方のほうが壊れている。
 n_unscanned = 0
 unread_paths = []   # 未走査 path は名指しで出す(件数だけだとどれか分からない)
-submodule_paths = []
+submodule_paths = []      # 中身を見られなかった gitlink(checkout されていない・commit が手元に無い)
+submodule_runs = []       # (path, rc, 出力) ── 中身を走査した gitlink
+n_submodule_scanned = 0
 wt_fallback_paths = []
 obj_fallback_paths = []
 
@@ -1390,6 +1393,32 @@ def scan_lines(f, lines):
         for scope, tlen in deny_hits(line):
             hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
 
+def scan_submodule(f, oid):
+    """gitlink の中身を submodule 自身の repo で走査する。(rc, 出力) か、見られなければ None。"""
+    self_path = os.environ.get('LEAK_SCAN_SELF')
+    if not oid or not self_path or not os.path.isdir(f):
+        return None
+    def g(*args):
+        return subprocess.run(['git', '-c', 'core.quotePath=false', '-C', f] + list(args),
+                              capture_output=True)
+    if g('rev-parse', '--git-dir').returncode != 0:
+        return None
+    if g('cat-file', '-e', oid + '^{commit}').returncode != 0:
+        return None            # 記録された commit が手元に無い(fetch されていない)
+    tree = g('ls-tree', '-r', '-z', oid)
+    if tree.returncode != 0:
+        return None
+    import tempfile
+    with tempfile.NamedTemporaryFile(delete=False) as tf:
+        tf.write(tree.stdout)
+        rec = tf.name
+    try:
+        r = subprocess.run(['sh', self_path, '--records-from', rec], cwd=f,
+                           capture_output=True, text=True, errors='backslashreplace')
+    finally:
+        os.unlink(rec)
+    return r.returncode, r.stdout + (r.stderr if r.returncode == 2 else '')
+
 # zip 容器(xlsx/docx/pptx/zip は PK 署名の zip)は member を展開し、text member を上と同じ検出器に
 # 通す。2026-09-19 まで DATA_EXT は名前で名指しするだけで中身を読まず、sharedStrings.xml の email が
 # 素通りだった(GAP cell で数えていた穴)。DATAFILE の warn(実データかは人が確認)はそのまま。
@@ -1424,10 +1453,28 @@ def scan_archive(f, data):
 
 for f, fmode, oid in records:
     if fmode == '160000':
-        # gitlink。親からは中身が見えないので、走査したふりをせず名指しで未走査に計上する。
+        # gitlink。checkout 済みで記録された commit が手元にあれば、その commit の tree を submodule
+        # 自身の object store から列挙し、この scanner を --records-from で再帰的に回す(submodule の
+        # denylist・宣言はその repo のものが効く)。2026-09-19 まで gitlink は名指しだけで中身を読まず、
+        # submodule の blob の secret が素通りだった(GAP cell で数えていた穴)。見られない gitlink は
+        # 従来どおり名指しで未走査に計上する ── 走査したふりをしない。
         n_submodule += 1
-        n_unscanned += 1
-        submodule_paths.append(f)
+        run = scan_submodule(f, oid)
+        if run is None:
+            n_unscanned += 1
+            submodule_paths.append(f)
+            continue
+        n_submodule_scanned += 1
+        n_scanned += 1
+        n_from_object += 1
+        rc, out = run
+        submodule_runs.append((f, rc, out))
+        if rc == 1:
+            hits['SUBMODULE'].append(f)
+        elif rc != 0:
+            n_unread += 1
+            n_unscanned += 1
+            unread_paths.append(f'{f}  (submodule の走査が error で止まった ── 下の [SUBMODULE] を見る)')
         continue
     # binary データファイルは名前で拾う。zip 容器なら member を展開して text member を走査する
     # (DATAFILE の warn は残す ── 実データかどうかは人が確認する)。開けない形は中身を読まない。
@@ -1562,7 +1609,7 @@ for _k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'):
             _keep.append(_h)
     hits[_k] = _keep
 
-hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
+hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY', 'SUBMODULE'))
 warn = len(hits['DATAFILE']) + len(hits['DATAFILE_TEXT']) + len(hits['VENDORED'])
 
 def dump(k, title, cap=25):
@@ -1640,8 +1687,8 @@ if n_datafile - n_datafile_opened:
     reasons.append(f'binary データ {n_datafile - n_datafile_opened}(名前で判定・DATAFILE で報告)')
 if n_binary:
     reasons.append(f'binary skip {n_binary}(NUL 混じり)')
-if n_submodule:
-    reasons.append(f'submodule {n_submodule}(親からは中身が見えない)')
+if n_submodule - n_submodule_scanned:
+    reasons.append(f'submodule {n_submodule - n_submodule_scanned}(checkout されていない / commit が手元に無い)')
 if n_unread:
     reasons.append(f'内容取得不能 {n_unread}')
 if n_obj_fallback:
@@ -1653,6 +1700,15 @@ for p in submodule_paths[:10]:
     print(f'  [UNSCANNED submodule] {p}')
 if len(submodule_paths) > 10:
     print(f'  … 他 {len(submodule_paths) - 10} 件')
+# 走査した submodule は、その repo での結末をそのまま(字下げして)出す ── hit の file:line は
+# submodule 内の相対 path で、親の path を前に付けて読む。
+for p, rc, out in submodule_runs:
+    tail = next((ln for ln in reversed(out.splitlines()) if ln.startswith('GATE:')), f'exit {rc}')
+    print(f'  [SUBMODULE] {p} ── {tail}')
+    for ln in out.splitlines():
+        if ln.startswith('GATE:') or not ln.strip():
+            continue
+        print(f'    {p}/ {ln}' if ln[:1] != ' ' and ln[:1] != '[' else f'    {ln}')
 for p in unread_paths[:10]:
     print(f'  [UNSCANNED] {p}')
 if len(unread_paths) > 10:

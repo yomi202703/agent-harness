@@ -30,9 +30,9 @@ description: >-
 hit の一覧だけでは「検査して 0 件」と「そもそも検査していない」が同じ pass に見える。この gate の最大の故障は検出器が緩いことではなく、検査対象が黙って消えることなので、走査集合の大きさを毎回出す。
 
 - `[SCAN-SET] 列挙 N 件 / 本文走査 S (読んだ中身: object x, 作業ツリー y)` を fail・warn・pass のどの結末でも必ず印字する。対象 0 件でも印字する ── 無言の結末を作らない。
-- 未走査は理由別に別勘定で出す: `binary データ`(拡張子で判定・中身は読まず DATAFILE で報告)/ `binary skip`(未知拡張子で NUL 混じり)/ `submodule`(gitlink・親からは中身が見えない)/ `内容取得不能` / `対象ずれ`(公開される blob を読めず作業ツリーで代替した)。csv/tsv は走査済みなので未走査には入らない(DATAFILE_TEXT は名指しのみ)。.leak-dataok による抑制件数も SCAN-SET の下に出る。
+- 未走査は理由別に別勘定で出す: `binary データ`(拡張子で判定・中身は読まず DATAFILE で報告)/ `binary skip`(未知拡張子で NUL 混じり)/ `submodule`(gitlink のうち checkout されていない・記録された commit が手元に無いもの。checkout 済みなら記録された commit の tree を submodule 自身の repo で再帰走査し、結末を `[SUBMODULE] <path> ── GATE: …` で出す。submodule の fail は親の fail)/ `内容取得不能` / `対象ずれ`(公開される blob を読めず作業ツリーで代替した)。csv/tsv は走査済みなので未走査には入らない(DATAFILE_TEXT は名指しのみ)。.leak-dataok による抑制件数も SCAN-SET の下に出る。
 - 見出しの `未走査/対象ずれ N 件(record 実数)` は record を重複なく数えた実数で、列挙件数を超えない。続く `理由別:` の内訳は1 record が2つの理由に該当しうる(blob を読めず作業ツリーへ落ちた binary など)ので、内訳の合計が実数と一致しないことがある。判定に使うのは実数のほう。
-- 中身を1バイトも読めなかった path と submodule は `[UNSCANNED]` / `[UNSCANNED submodule]`、対象ずれは `[SUBJECT-MISMATCH]` として名指しする(件数だけではどれか分からない)。
+- 中身を1バイトも読めなかった path と見られなかった submodule は `[UNSCANNED]` / `[UNSCANNED submodule]`、対象ずれは `[SUBJECT-MISMATCH]` として名指しする(件数だけではどれか分からない)。
 - 未走査/対象ずれが1件でもあれば結末は `GATE: warn` であって `pass` ではない。走査集合が縮んだまま clean と読まれないため。別の中身を読んだ走行も「対象を見ていない」に数える。
 - 列挙があるのに本文を1件も読めず、しかも `内容取得不能` が1件以上ある時は `GATE: error`(exit 2)。全盲の走行を通さない ── 全 path が disk に存在しない形は、列挙が壊れている時にそのまま起きる。方針上のスキップ(binary データ・binary skip・submodule)だけで走査 0 件になった時は error ではなく `warn`。
 - 列挙コマンド自体が失敗した時(repo 外での実行・手元に無い object を指す push 差分など)も `GATE: error`(exit 2)。失敗した列挙は空を返すので、status を見ないと「対象が本当に 0 件」と同じ pass に潰れる。pre-push hook 側も同じで、列挙が非 0 なら空 flist を渡さず push を止める。
@@ -139,7 +139,7 @@ pass はこれらを検査した証明ではない。何が開いていて何が
 
 - 穴(実証済み・未修正)は `tests/ab_detectors.sh` と `tests/ab_prepush.sh` の GAP cell。理想の結末と今の結末を並べて走り、最終行の `GAP g` が開いている数、顔ぶれは `sh tests/run_all.sh` の GAP 行。穴が閉じると cell は CLOSED で赤くなり、その commit で通常の cell へ昇格する ── 一覧をここに写さない(写した一覧は閉じても残る)。
 - 境界(撃たない / 撃つと裁定で決めた片側の形)は同 suite の「境界」cell。HOMEPATH の path-shape 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。`<placeholder>` 直後の tail・根に直結した記号・分類の知らない記号は fail 側に倒す ── 局所の判別子が無く、静かな見逃しより騒がしい誤爆を取る。式への代入は secret ではない(d-ah-20260730-044)。`leak-ok` は行全体・全検出器を抑制する。境界を動かすのは修正ではなく裁定なので、cell を変えるなら unit を書く。
-- 機構の外(cell にならない): hook が走らない経路 ── `--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入。clone には hook が付いてこない。binary DATAFILE の中身と submodule の中身は GAP 側にあり、名指し(`[DATAFILE]`・`[UNSCANNED submodule]`)は続ける。
+- 機構の外(cell にならない): hook が走らない経路 ── `--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入。clone には hook が付いてこない。zip 容器でない binary(pdf/xls/db)の中身と、checkout されていない submodule の中身は読めず、名指し(`[DATAFILE]`・`[UNSCANNED submodule]`)で残る。
 
 ## 反肥大 gate
 

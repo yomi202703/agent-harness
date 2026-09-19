@@ -174,14 +174,6 @@ deny_pair "DENY NFD宣言/NFC本文" "$NFD_TERM" "顧客: $NFC_TERM" '顧客: �
 # ── GAP: 既知の穴。理想 fail・今 pass(誤検出側は理想 pass・今 fail) ──────────────
 echo ""
 echo "=== 既知の穴(GAP)と境界 ==="
-# submodule の中身は走査しない(gitlink は名指しのみ)。
-inner="$ROOT/gap_sub_inner"; mkdir -p "$inner"
-( cd "$inner" && git init -q . && git config core.hooksPath /dev/null \
-  && git config user.email a@example.invalid && git config user.name a \
-  && printf '%s\n' "$SK_A" > conf.py && git add conf.py && git commit -qm secret ) >/dev/null 2>&1
-newrepo gap_submodule
-git -c protocol.file.allow=always submodule add -q "$inner" sub >/dev/null 2>&1; git add -A >/dev/null 2>&1
-runscan "$ROOT/gap_submodule" --staged; gap_report "穴 submodule の中身(secret)" fail "$V" "$GATE"
 
 # ── 2026-09-19 に閉じた穴(GAP cell から昇格)────────────────────────────────────
 # UTF-16 本文: 既知拡張子は utf-8 として読まれて 1 文字おきに U+FFFD が挟まり、未知拡張子は
@@ -235,6 +227,27 @@ python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("
 pair_file "zip の text member(secret)"     "$ROOT/z_a.zip"  "$ROOT/z_b.zip"  bundle.zip
 newrepo zipnote; cp "$ROOT/z_b.zip" bundle.zip; git add -A >/dev/null 2>&1; runscan "$ROOT/zipnote" --staged
 report "zip の名指しに member の内訳" 1 "$(printf '%s\n' "$out" | grep -c 'bundle.zip  (zip 展開: text member 1 件を走査・未走査 member 1 件)')" "$GATE"
+
+# ── 2026-09-19 に閉じた穴: submodule の中身は、記録された commit を submodule 自身の repo で走査する ──
+mkinner() { # name text ── secret 入り(or なし)の inner repo を作り path を返す
+  d="$ROOT/$1"; mkdir -p "$d"
+  ( cd "$d" && git init -q . && git config core.hooksPath /dev/null \
+    && git config user.email a@example.invalid && git config user.name a \
+    && printf '%s\n' "$2" > conf.py && git add conf.py && git commit -qm inner ) >/dev/null 2>&1
+  printf '%s' "$d"
+}
+sub_repo() { # name inner ── inner を submodule として add した親 repo(staged)
+  newrepo "$1"; git -c protocol.file.allow=always submodule add -q "$2" sub >/dev/null 2>&1; git add -A >/dev/null 2>&1
+}
+sub_repo sub_a "$(mkinner sub_inner_a "$SK_A")"; runscan "$ROOT/sub_a" --staged
+report "submodule の中身(secret) (語あり)" fail "$V" "$GATE"
+report "submodule の hit を名指し" 1 "$(printf '%s\n' "$out" | grep -c '\[SUBMODULE\] sub ── GATE: fail')" "$GATE"
+sub_repo sub_b "$(mkinner sub_inner_b "$SK_B")"; runscan "$ROOT/sub_b" --staged
+report "submodule の中身(secret) (語なし)" pass "$V" "$GATE"
+# checkout されていない gitlink(dir が無い)は従来どおり名指しで未走査 → warn
+newrepo sub_c; git update-index --add --cacheinfo "160000,$(git -C "$ROOT/sub_inner_a" rev-parse HEAD),sub"; git add .gitignore >/dev/null 2>&1
+runscan "$ROOT/sub_c" --staged
+report "未 checkout の gitlink は未走査で warn" "GATE: warn" "$GATE" "$(printf '%s\n' "$out" | grep -c 'UNSCANNED submodule') unscanned"
 
 # ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
 # HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。
