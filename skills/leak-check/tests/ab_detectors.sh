@@ -197,9 +197,6 @@ inner="$ROOT/gap_sub_inner"; mkdir -p "$inner"
 newrepo gap_submodule
 git -c protocol.file.allow=always submodule add -q "$inner" sub >/dev/null 2>&1; git add -A >/dev/null 2>&1
 runscan "$ROOT/gap_submodule" --staged; gap_report "穴 submodule の中身(secret)" fail "$V" "$GATE"
-# scheme 形の SSH remote URL は EMAIL に当たる(scp 形は shape 判定で除外済み。d-ah-20260726-004)。
-SSH_SCHEME_B='clone: ssh://git@github.com/owner/repo.git'           # leak-ok: 合成 EMAIL 誤検出検体
-gap_quiet "穴 scheme 形 SSH URL は誤検出"     "$SSH_SCHEME_B" README.md
 
 # ── 2026-09-19 に閉じた穴(GAP cell から昇格)────────────────────────────────────
 # UTF-16 本文: 既知拡張子は utf-8 として読まれて 1 文字おきに U+FFFD が挟まり、未知拡張子は
@@ -226,6 +223,10 @@ pair "HOMEPATH 非ASCII /home 名" 'log: /home/山田/app.log'        'log: ~/ap
 pair "EMAIL 除外は suffix 一致"   'contact: someone@example.company.jp' 'contact: someone@sub.example.com' doc.md   # leak-ok: 合成 EMAIL 検体
 pair "EMAIL 予約 TLD は除外"       'contact: someone@corp.testing.jp'    'contact: someone@corp.test'       doc.md   # leak-ok: 合成 EMAIL 検体
 pair "EMAIL noreply は local part"  'contact: xnoreplyx@realdomain.jp'   'contact: noreply@realdomain.jp'   doc.md   # leak-ok: 合成 EMAIL 検体
+# scheme 形の SSH remote URL(`ssh://git@host/path`)は scp 形(d-ah-20260726-004)と同じ shape で除外する。
+# local part が git でない userinfo は撃つ側に残す。
+pair "EMAIL ssh:// scheme の userinfo"  'clone: ssh://someone@realdomain.jp/owner/repo.git' 'clone: ssh://git@github.com/owner/repo.git' README.md   # leak-ok: 合成 EMAIL 検体
+pair "EMAIL ssh:// port 付き"           'url: ssh://someone@realdomain.jp:22/x.git'         'url: ssh://git@github.com:22/owner/repo.git' README.md   # leak-ok: 合成 EMAIL 検体
 
 # ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
 # HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。

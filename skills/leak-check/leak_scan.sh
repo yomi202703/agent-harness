@@ -796,9 +796,18 @@ def _email_excluded(e):
 # conditions are required: the local part must be exactly 'git' AND the character right
 # after the matched domain must be ':' -- 'git@example.org' with no colon and
 # 'someone@host:' with a non-git local part must both still fire.
+# scheme 形(`ssh://git@host/path`・`ssh://git@host:22/path`)も同じ shape: local part が `git` で、
+# match の直前が `://`、直後が `/` か `:`。userinfo 一般(`https://<誰か>@host/`)は除外しない ──
+# local part が `git` でない URL の userinfo は資格情報の形であり、撃つ側に残す(2026-09-19 まで
+# scheme 形は GAP cell で数えていた誤検出)。
 def _email_is_ssh_remote(line, m):
     local = m.group(0).split('@', 1)[0]
-    return local == 'git' and m.end() < len(line) and line[m.end()] == ':'
+    if local != 'git':
+        return False
+    nxt = line[m.end()] if m.end() < len(line) else ''
+    if nxt == ':':
+        return True
+    return nxt == '/' and line[:m.start()].endswith('://')
 # HOMEPATH rootedness: match unanchored, then classify the path SHAPE (post-match,
 # pre-report). Lead: santhreal/keyhog encodes path-ness as a prefix-class /
 # post-match classifier rather than a single-character lookbehind, because a
