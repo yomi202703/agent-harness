@@ -16,13 +16,13 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 
 そのまま動く(Windows 可搬)
 - 文書系(方法論・プロンプト)中心の大多数は OS 非依存。
-- Python 実行系(ai-wiki / work-report)は
+- Python 実行系(work-report)は
   `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
 
 注意が要る
 - rika-chan の deadcode パス - `reference/deadcode-setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
   winget/choco/手動で入れれば dead-code 検出は動く。
-- ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
+- skill の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 - xlsx-router - 入口が `scripts/xlsx_artifact.sh`(bash + Node)に変わった。bash が要る
   ので Windows では Git Bash / WSL 経由になる。中身は
   `node <repo>/dist/cli.mjs artifact` を呼ぶだけなので、PowerShell から直接その1行を
