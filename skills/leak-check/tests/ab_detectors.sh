@@ -189,12 +189,6 @@ z.writestr('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst x
 z.close()
 PY
 gap_hit_file "穴 xlsx の中身(email)"            "$XLSX" sheet.xlsx
-# UTF-16 本文は NUL 混じりで binary skip に落ち、検出器に当たらない。
-UTF16="$ROOT/gap-utf16.py"
-python3 -c 'import sys; open(sys.argv[1],"wb").write((sys.argv[2]+"\n").encode("utf-16"))' "$UTF16" "$SK_A"
-gap_hit_file "穴 UTF-16 本文(secret)"           "$UTF16" conf.py
-# HOMEPATH の user 名は ASCII のみ。
-gap_hit  "穴 HOMEPATH 非ASCII user 名"        'root: /Users/田中太郎/work/x' doc.md   # leak-ok: 合成 HOMEPATH 検体
 # EMAIL の除外は部分一致 ── example.com を含む実 domain が除外側に落ちる。
 gap_hit  "穴 EMAIL 除外の部分一致"            'contact: someone@example.company.jp' doc.md   # leak-ok: 合成 EMAIL 検体
 # submodule の中身は走査しない(gitlink は名指しのみ)。
@@ -208,6 +202,28 @@ runscan "$ROOT/gap_submodule" --staged; gap_report "穴 submodule の中身(secr
 # scheme 形の SSH remote URL は EMAIL に当たる(scp 形は shape 判定で除外済み。d-ah-20260726-004)。
 SSH_SCHEME_B='clone: ssh://git@github.com/owner/repo.git'           # leak-ok: 合成 EMAIL 誤検出検体
 gap_quiet "穴 scheme 形 SSH URL は誤検出"     "$SSH_SCHEME_B" README.md
+
+# ── 2026-09-19 に閉じた穴(GAP cell から昇格)────────────────────────────────────
+# UTF-16 本文: 既知拡張子は utf-8 として読まれて 1 文字おきに U+FFFD が挟まり、未知拡張子は
+# NUL 混じりで binary skip に落ちていた。BOM 付き(LE/BE)・BOM 無し LE・未知拡張子の 3 形。
+u16() { # name text encoding(utf-16 = LE+BOM / utf-16-le = BOM 無し / utf-16-be-bom)── 検体を作り path を返す
+  python3 -c 'import sys; e=sys.argv[3]; b=(b"\xfe\xff"+(sys.argv[2]+"\n").encode("utf-16-be")) if e=="utf-16-be-bom" else (sys.argv[2]+"\n").encode(e); open(sys.argv[1],"wb").write(b)' "$ROOT/$1" "$2" "$3"; printf '%s' "$ROOT/$1"
+}
+pair_file() { # label fileA fileB destname
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "${n}_a"; cp "$2" "$4"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/${n}_a" --staged; report "$1 (語あり)" fail "$V" "$GATE"
+  newrepo "${n}_b"; cp "$3" "$4"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/${n}_b" --staged; report "$1 (語なし)" pass "$V" "$GATE"
+}
+SK_B='key = "not-set"'
+pair_file "UTF-16 BOM 付き本文(secret)"   "$(u16 u16a.py "$SK_A" utf-16)"    "$(u16 u16b.py "$SK_B" utf-16)"    conf.py
+pair_file "UTF-16 BE BOM 付き本文"         "$(u16 u16c.py "$SK_A" utf-16-be-bom)" "$(u16 u16d.py "$SK_B" utf-16-be-bom)" conf.py
+pair_file "UTF-16 LE BOM 無し本文"         "$(u16 u16e.py "$SK_A" utf-16-le)" "$(u16 u16f.py "$SK_B" utf-16-le)" conf.py
+pair_file "UTF-16 未知拡張子(sniff 経路)"  "$(u16 u16g.py "$SK_A" utf-16)"    "$(u16 u16h.py "$SK_B" utf-16)"    settings.reg
+# HOMEPATH の user 名は Unicode の語構成文字。ASCII 限定だった間、日本語名のホームは行ごと clean だった。
+pair "HOMEPATH 非ASCII user 名"  'root: /Users/田中太郎/work/x'  'root: ~/work/x'  doc.md   # leak-ok: 合成 HOMEPATH 検体
+pair "HOMEPATH 非ASCII /home 名" 'log: /home/山田/app.log'        'log: ~/app.log'  doc.md   # leak-ok: 合成 HOMEPATH 検体
 
 # ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
 # HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。

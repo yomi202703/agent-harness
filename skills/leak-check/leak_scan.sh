@@ -488,8 +488,41 @@ SNIFF_N = 2048
 CHUNK = 65536
 BINARY = object()   # 「先頭に NUL ── binary としてスキップ」を表す番兵(None = 読めなかった とは別物)
 
+def utf16_encoding(head):
+    """先頭が UTF-16 に見えれば encoding 名、でなければ None。
+    BOM があればそれ。無ければ NUL の並び方で読む: UTF-16 の本文は ASCII 1 文字ごとに NUL を
+    片側の parity(LE なら奇数位置・BE なら偶数位置)に置き、もう片側にはほぼ置かない(U+3000 の
+    全角空白のような U+xx00 だけが逆側に落ちる)。binary は NUL を両側にばら撒く。
+    2026-09-19 まで UTF-16 の本文は NUL 混じりとして binary skip に落ちるか、utf-8 として
+    読まれて 1 文字おきに U+FFFD が挟まり、どの検出器にも当たらなかった(GAP cell で数えていた穴)。"""
+    h = head[:SNIFF_N]
+    if h.startswith(b'\xff\xfe'):
+        return 'utf-16-le'
+    if h.startswith(b'\xfe\xff'):
+        return 'utf-16-be'
+    if len(h) < 4 or b'\x00' not in h:
+        return None
+    odd, even = h[1::2].count(0), h[0::2].count(0)
+    if odd >= 4 and odd >= 8 * even:
+        return 'utf-16-le'
+    if even >= 4 and even >= 8 * odd:
+        return 'utf-16-be'
+    return None
+
 def is_binary_head(head):
-    return b'\x00' in head[:SNIFF_N]
+    return b'\x00' in head[:SNIFF_N] and utf16_encoding(head) is None
+
+def decode_text(data):
+    """本文の復号。UTF-8 が既定、UTF-16 に見える本文はそちらで読む(strict ── 壊れていれば
+    UTF-8 側へ落とす。当て推量の encoding で読んだ文字列は検出器の指し先を壊す)。"""
+    enc = utf16_encoding(data[:SNIFF_N])
+    if enc:
+        body = data[2:] if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data
+        try:
+            return body.decode(enc)
+        except UnicodeDecodeError:
+            pass
+    return data.decode('utf-8', errors='replace')
 
 # --- blob 読み出し ── git cat-file --batch を1本だけ立てる ---
 # 入力は oid のみ。16進なので改行も NUL も含みえず、path で protocol が壊れない。
@@ -894,9 +927,12 @@ def _home_is_rooted(line, start, kind):
     return True  # introducer, or unknown punctuation failing closed
 
 def _home_name_ok(name):
+    # 名前の charset は Unicode の語構成文字(\w)+ `.` `-`。ASCII に限ると日本語名のホーム
+    # (`/Users/<姓名>`)が行ごと clean と読まれた(2026-09-19 まで GAP cell で数えていた穴)。`$USER` `%USERNAME%`
+    # `<名>` `…` はどれも \w に入らないので、placeholder の落ち方は変わらない。
     return bool(
         name
-        and re.match(r'^[A-Za-z0-9._-]{2,}$', name)
+        and re.match(r'^[\w.-]{2,}$', name)
         and name not in HOME_OK
         and not name.startswith('.')
     )
@@ -1361,7 +1397,7 @@ for f, fmode, oid in records:
     # 監査は本来見るべきタイトル行を見ないまま通っていた。検出の可否ではなく検出の指し先が
     # 壊れる欠陥なので、本物を撃ったときに「その行は無害だった」で棄却される (d-ah-20260805-006)。
     # 末尾 \n で空要素が 1 つ増えるが、行番号の一致の方が重要で、空行はどの検出器も撃たない。
-    lines = data.decode('utf-8', errors='replace').split('\n')
+    lines = decode_text(data).split('\n')
     n_scanned += 1
     if origin == 'object':
         n_from_object += 1
