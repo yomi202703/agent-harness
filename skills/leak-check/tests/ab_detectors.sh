@@ -189,8 +189,6 @@ z.writestr('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst x
 z.close()
 PY
 gap_hit_file "穴 xlsx の中身(email)"            "$XLSX" sheet.xlsx
-# EMAIL の除外は部分一致 ── example.com を含む実 domain が除外側に落ちる。
-gap_hit  "穴 EMAIL 除外の部分一致"            'contact: someone@example.company.jp' doc.md   # leak-ok: 合成 EMAIL 検体
 # submodule の中身は走査しない(gitlink は名指しのみ)。
 inner="$ROOT/gap_sub_inner"; mkdir -p "$inner"
 ( cd "$inner" && git init -q . && git config core.hooksPath /dev/null \
@@ -224,6 +222,10 @@ pair_file "UTF-16 未知拡張子(sniff 経路)"  "$(u16 u16g.py "$SK_A" utf-16)
 # HOMEPATH の user 名は Unicode の語構成文字。ASCII 限定だった間、日本語名のホームは行ごと clean だった。
 pair "HOMEPATH 非ASCII user 名"  'root: /Users/田中太郎/work/x'  'root: ~/work/x'  doc.md   # leak-ok: 合成 HOMEPATH 検体
 pair "HOMEPATH 非ASCII /home 名" 'log: /home/山田/app.log'        'log: ~/app.log'  doc.md   # leak-ok: 合成 HOMEPATH 検体
+# EMAIL の除外は domain の suffix 一致。部分一致だった間、example.com を「含むだけ」の実 domain が除外側に落ちた。
+pair "EMAIL 除外は suffix 一致"   'contact: someone@example.company.jp' 'contact: someone@sub.example.com' doc.md   # leak-ok: 合成 EMAIL 検体
+pair "EMAIL 予約 TLD は除外"       'contact: someone@corp.testing.jp'    'contact: someone@corp.test'       doc.md   # leak-ok: 合成 EMAIL 検体
+pair "EMAIL noreply は local part"  'contact: xnoreplyx@realdomain.jp'   'contact: noreply@realdomain.jp'   doc.md   # leak-ok: 合成 EMAIL 検体
 
 # ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
 # HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。

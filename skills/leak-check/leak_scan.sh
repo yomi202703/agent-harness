@@ -771,7 +771,24 @@ if bad_allow:
     sys.exit(2)
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
-EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
+# 除外は domain の suffix 一致と RFC 2606 の予約 TLD、それに noreply の local part / domain label。
+# 2026-09-19 まで `any(ok in e for ok in EMAIL_OK)` の部分一致で、`example.com` を「含むだけ」の
+# 実 domain(`example.<会社>.jp` の形)が除外側に落ちていた(GAP cell で数えていた穴)。
+# noreply は local part の先頭か区切り済みの token で見る ── 部分一致だと `xnoreplyx@` まで除外する。
+# 予約 TLD の集合は hooks/pre-commit の identity 判定と同じ(.invalid .test .example .localhost)。
+EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net')
+EMAIL_OK_TLD = ('invalid', 'test', 'example', 'localhost')
+
+def _email_excluded(e):
+    local, _, dom = e.rpartition('@')
+    local, dom = local.lower(), dom.lower().rstrip('.')
+    if any(dom == d or dom.endswith('.' + d) for d in EMAIL_OK):
+        return True
+    if dom.rsplit('.', 1)[-1] in EMAIL_OK_TLD:
+        return True
+    if local.startswith(('noreply', 'no-reply', 'no_reply')):
+        return True
+    return 'noreply' in re.split(r'[._+-]', local) or 'noreply' in dom.split('.')
 # SSH remote URL shape (git@host:path) is not a mail address. Classified per match, not by
 # adding the host to EMAIL_OK: a host allowlist goes silently narrow by every host nobody
 # thought of, and it would also excuse a genuine address at an excluded host (same move as
@@ -1301,8 +1318,7 @@ def matches_any(line):
     for m in EMAIL.finditer(line):
         if _email_is_ssh_remote(line, m):
             continue
-        e = m.group(0)
-        if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
+        if not _email_excluded(m.group(0)):
             return True
     for _m, _name in home_hits(line):
         return True
@@ -1423,7 +1439,7 @@ for f, fmode, oid in records:
             if _email_is_ssh_remote(line, m):
                 continue
             e = m.group(0)
-            if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
+            if not _email_excluded(e):
                 local, _, dom = e.partition('@')
                 hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
         for m, name in home_hits(line):

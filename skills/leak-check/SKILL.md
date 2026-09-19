@@ -18,7 +18,7 @@ description: >-
 ## 何を見るか(高信号・保守側に倒す)
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
-- EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
+- EMAIL(fail): 個人 email。除外は domain の suffix 一致(users.noreply.github.com・example.com/.org/.net)、RFC 2606 の予約 TLD(.invalid .test .example .localhost)、local part 先頭か token の noreply ── 部分一致ではない(`example.<会社>.jp` は撃つ)。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
 - HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。JSON で `\/Users\/<名>`・`\/home\/<名>` とエスケープされた絶対ホームも当たる。名前は Unicode の語構成文字(日本語名のホームも当たる)、placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - 本文の復号: UTF-8 が既定。BOM 付き UTF-16(LE/BE)と、NUL が片側の parity にだけ並ぶ BOM 無し UTF-16 は UTF-16 として読む(strict、壊れていれば UTF-8 側へ)。未知拡張子の NUL 判定もこれを通るので、UTF-16 の本文が binary skip に落ちない。
