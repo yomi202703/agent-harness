@@ -388,7 +388,7 @@ PY="$(command -v python3 || command -v python)"
 
 "$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" \
   "$deny_common" "$exempt_common" "$linked_wt" "$dataok_repo" "$expect_n" <<'PY'
-import re, sys, os, subprocess, unicodedata
+import re, sys, os, subprocess, unicodedata, zipfile, io
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
 # 落ちうる。gate が traceback で死ぬより escape して出しきるほうが良い。
@@ -1342,7 +1342,8 @@ n_from_object = 0   # そのうち blob(commit/push される中身)から読ん
 n_from_wt = 0       # そのうち作業ツリーから読んだ
 n_wt_absent = 0     # disk に無く object から読んだ(sparse checkout・削除済み)
 n_obj_fallback = 0  # blob が読めず作業ツリーで代替した
-n_datafile = 0      # 拡張子で binary データと判定(中身は読まず DATAFILE で報告)
+n_datafile = 0      # 拡張子で binary データと判定(DATAFILE で報告)
+n_datafile_opened = 0  # そのうち zip 容器として展開し text member を走査した
 n_binary = 0        # 未知拡張子で NUL 混じり = binary としてスキップ
 n_submodule = 0     # gitlink ── 親 repo から中身が見えない
 n_unread = 0        # 中身を1バイトも取れなかった
@@ -1357,6 +1358,70 @@ submodule_paths = []
 wt_fallback_paths = []
 obj_fallback_paths = []
 
+def scan_lines(f, lines):
+    """1 本文を全検出器に通す。f は報告に出る名前(zip の member は `<path>!<member>`)。"""
+    global n_suppressed
+    for i, line in enumerate(lines, 1):
+        if SUPPRESS in line:
+            n_suppressed += 1
+            # stale 監査: 抑制が何も抑制していない行は候補として報告(引用符/backtick 内の言及は対象外)
+            if not QUOTED_SUPPRESS.search(line) and not matches_any(line):
+                stale.append(f'{f}:{i}')
+            continue
+        # 出力は fingerprint のみ(生の値を印字しない ── 出力自体が transcript へ落ちて再漏洩するため)
+        for label, rx in SECRET:
+            m = rx.search(line)
+            if m and not PLACEHOLDER_VAL.search(m.group(0)):
+                if secret_is_prose(line, m):
+                    prose_skips.append(f'{f}:{i}')
+                    continue
+                g = m.group(0)
+                hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
+        for m in EMAIL.finditer(line):
+            if _email_is_ssh_remote(line, m):
+                continue
+            e = m.group(0)
+            if not _email_excluded(e):
+                local, _, dom = e.partition('@')
+                hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
+        for m, name in home_hits(line):
+            # fingerprint only: real username is masked
+            hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
+        for scope, tlen in deny_hits(line):
+            hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
+
+# zip 容器(xlsx/docx/pptx/zip は PK 署名の zip)は member を展開し、text member を上と同じ検出器に
+# 通す。2026-09-19 まで DATA_EXT は名前で名指しするだけで中身を読まず、sharedStrings.xml の email が
+# 素通りだった(GAP cell で数えていた穴)。DATAFILE の warn(実データかは人が確認)はそのまま。
+# 展開しないもの: 暗号化 member・読めない member・NUL 混じりの binary member・宣言サイズが
+# ARCHIVE_MEMBER_MAX を超える member(zip bomb を RAM に載せない)。件数は名指しに出す。
+ARCHIVE_MEMBER_MAX = 50 * 1024 * 1024
+
+def scan_archive(f, data):
+    """(走査した text member 数, 未走査 member 数) を返す。zip として開けなければ None。"""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except (zipfile.BadZipFile, zipfile.LargeZipFile):
+        return None
+    n_text = n_skip = 0
+    for info in z.infolist():
+        if info.is_dir():
+            continue
+        if info.file_size > ARCHIVE_MEMBER_MAX:
+            n_skip += 1
+            continue
+        try:
+            body = z.read(info)
+        except Exception:      # 暗号化・壊れた member
+            n_skip += 1
+            continue
+        if is_binary_head(body[:SNIFF_N]):
+            n_skip += 1
+            continue
+        n_text += 1
+        scan_lines(f'{f}!{info.filename}', decode_text(body).split('\n'))
+    return n_text, n_skip
+
 for f, fmode, oid in records:
     if fmode == '160000':
         # gitlink。親からは中身が見えないので、走査したふりをせず名指しで未走査に計上する。
@@ -1364,11 +1429,29 @@ for f, fmode, oid in records:
         n_unscanned += 1
         submodule_paths.append(f)
         continue
-    # binary データファイルは中身を読まず名前で拾う
+    # binary データファイルは名前で拾う。zip 容器なら member を展開して text member を走査する
+    # (DATAFILE の warn は残す ── 実データかどうかは人が確認する)。開けない形は中身を読まない。
     if DATA_EXT.search(f):
-        hits['DATAFILE'].append(f)
         n_datafile += 1
-        n_unscanned += 1
+        data, origin, note = get_content(f, oid, src_pref, sniff=False)
+        members = None
+        if data is not None and data is not BINARY and data[:4] == b'PK\x03\x04':
+            members = scan_archive(f, data)
+        if members is None:
+            hits['DATAFILE'].append(f)
+            n_unscanned += 1
+            continue
+        n_datafile_opened += 1
+        hits['DATAFILE'].append(f'{f}  (zip 展開: text member {members[0]} 件を走査・未走査 member {members[1]} 件)')
+        n_scanned += 1
+        if origin == 'object':
+            n_from_object += 1
+        else:
+            n_from_wt += 1
+        if note == 'object-fallback':
+            n_obj_fallback += 1
+            n_unscanned += 1
+            obj_fallback_paths.append(f)
         continue
     # csv/tsv は名指ししたうえで中身も読む。名前 warn だけで通すと、実質テキストの中の
     # secret/email/home path/denylist 語が検出器に一度も当たらない。
@@ -1428,34 +1511,7 @@ for f, fmode, oid in records:
         n_from_object += 1
     else:
         n_from_wt += 1
-    for i, line in enumerate(lines, 1):
-        if SUPPRESS in line:
-            n_suppressed += 1
-            # stale 監査: 抑制が何も抑制していない行は候補として報告(引用符/backtick 内の言及は対象外)
-            if not QUOTED_SUPPRESS.search(line) and not matches_any(line):
-                stale.append(f'{f}:{i}')
-            continue
-        # 出力は fingerprint のみ(生の値を印字しない ── 出力自体が transcript へ落ちて再漏洩するため)
-        for label, rx in SECRET:
-            m = rx.search(line)
-            if m and not PLACEHOLDER_VAL.search(m.group(0)):
-                if secret_is_prose(line, m):
-                    prose_skips.append(f'{f}:{i}')
-                    continue
-                g = m.group(0)
-                hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
-        for m in EMAIL.finditer(line):
-            if _email_is_ssh_remote(line, m):
-                continue
-            e = m.group(0)
-            if not _email_excluded(e):
-                local, _, dom = e.partition('@')
-                hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
-        for m, name in home_hits(line):
-            # fingerprint only: real username is masked
-            hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
-        for scope, tlen in deny_hits(line):
-            hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
+    scan_lines(f, lines)
 
 blobs.close()
 
@@ -1580,8 +1636,8 @@ if expect_n != '':
     print(f'  照合: 第二経路(-s 無し / --name-only の NUL 数)も {expect_n} 件 ── 列挙は一致')
 
 reasons = []
-if n_datafile:
-    reasons.append(f'binary データ {n_datafile}(名前で判定・DATAFILE で報告)')
+if n_datafile - n_datafile_opened:
+    reasons.append(f'binary データ {n_datafile - n_datafile_opened}(名前で判定・DATAFILE で報告)')
 if n_binary:
     reasons.append(f'binary skip {n_binary}(NUL 混じり)')
 if n_submodule:
@@ -1674,13 +1730,13 @@ if n_scanned == 0 and n_unread > 0:
 if warn or n_unscanned:
     bits = []
     if hits['DATAFILE']:
-        bits.append(f'binary データ {len(hits["DATAFILE"])} 件(中身は未走査)')
+        bits.append(f'binary データ {len(hits["DATAFILE"])} 件(zip 展開 {n_datafile_opened} 件は member を走査・他は未走査)')
     if hits['DATAFILE_TEXT']:
         bits.append(f'テキストデータ {len(hits["DATAFILE_TEXT"])} 件(走査済み・確認済みなら .leak-dataok)')
     if hits['VENDORED']:
         bits.append(f'donor tree の hit {len(hits["VENDORED"])} 件(NOTICE.md 宣言下・直せない)')
-    if n_unscanned - n_datafile > 0:
-        bits.append(f'未走査/対象ずれ {n_unscanned - n_datafile} 件')
+    if n_unscanned - (n_datafile - n_datafile_opened) > 0:
+        bits.append(f'未走査/対象ずれ {n_unscanned - (n_datafile - n_datafile_opened)} 件')
     print(f'GATE: warn ({" / ".join(bits)} ── 実/顧客データでなく、未走査が想定どおりなら通してよい)')
     sys.exit(0)
 print(f'GATE: pass (PII/secret/実データの巻き込みなし ── {n_scanned} 件を全数走査)')

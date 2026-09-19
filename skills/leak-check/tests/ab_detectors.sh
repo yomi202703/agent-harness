@@ -174,21 +174,6 @@ deny_pair "DENY NFD宣言/NFC本文" "$NFD_TERM" "顧客: $NFC_TERM" '顧客: �
 # ── GAP: 既知の穴。理想 fail・今 pass(誤検出側は理想 pass・今 fail) ──────────────
 echo ""
 echo "=== 既知の穴(GAP)と境界 ==="
-# binary DATAFILE は拡張子で名指しするだけで中身を読まない。xlsx の sharedStrings に email。
-XLSX="$ROOT/gap.xlsx"
-python3 - "$XLSX" "$MAIL_A" <<'PY'
-import sys, zipfile
-p, mail = sys.argv[1], sys.argv[2].split(': ', 1)[1]
-z = zipfile.ZipFile(p, 'w')
-z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>')
-z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-z.writestr('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
-z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')
-z.writestr('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>')
-z.writestr('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>%s</t></si></sst>' % mail)
-z.close()
-PY
-gap_hit_file "穴 xlsx の中身(email)"            "$XLSX" sheet.xlsx
 # submodule の中身は走査しない(gitlink は名指しのみ)。
 inner="$ROOT/gap_sub_inner"; mkdir -p "$inner"
 ( cd "$inner" && git init -q . && git config core.hooksPath /dev/null \
@@ -211,7 +196,6 @@ pair_file() { # label fileA fileB destname
   newrepo "${n}_b"; cp "$3" "$4"; git add -A >/dev/null 2>&1
   runscan "$ROOT/${n}_b" --staged; report "$1 (語なし)" pass "$V" "$GATE"
 }
-SK_B='key = "not-set"'
 pair_file "UTF-16 BOM 付き本文(secret)"   "$(u16 u16a.py "$SK_A" utf-16)"    "$(u16 u16b.py "$SK_B" utf-16)"    conf.py
 pair_file "UTF-16 BE BOM 付き本文"         "$(u16 u16c.py "$SK_A" utf-16-be-bom)" "$(u16 u16d.py "$SK_B" utf-16-be-bom)" conf.py
 pair_file "UTF-16 LE BOM 無し本文"         "$(u16 u16e.py "$SK_A" utf-16-le)" "$(u16 u16f.py "$SK_B" utf-16-le)" conf.py
@@ -227,6 +211,30 @@ pair "EMAIL noreply は local part"  'contact: xnoreplyx@realdomain.jp'   'conta
 # local part が git でない userinfo は撃つ側に残す。
 pair "EMAIL ssh:// scheme の userinfo"  'clone: ssh://someone@realdomain.jp/owner/repo.git' 'clone: ssh://git@github.com/owner/repo.git' README.md   # leak-ok: 合成 EMAIL 検体
 pair "EMAIL ssh:// port 付き"           'url: ssh://someone@realdomain.jp:22/x.git'         'url: ssh://git@github.com:22/owner/repo.git' README.md   # leak-ok: 合成 EMAIL 検体
+
+# ── 2026-09-19 に閉じた穴: zip 容器(xlsx/docx/zip)の text member を走査する ─────────
+# 以前は DATA_EXT を名前で名指しするだけで中身を読まず、sharedStrings.xml の email が素通りだった。
+mkxlsx() { # path text ── 最小の xlsx(sharedStrings に text)を作る
+python3 - "$1" "$2" <<'PY'
+import sys, zipfile
+p, mail = sys.argv[1], sys.argv[2].split(': ', 1)[1]
+z = zipfile.ZipFile(p, 'w')
+z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>')
+z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+z.writestr('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')
+z.writestr('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>')
+z.writestr('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>%s</t></si></sst>' % mail)
+z.close()
+PY
+}
+mkxlsx "$ROOT/x_a.xlsx" "$MAIL_A"; mkxlsx "$ROOT/x_b.xlsx" "$MAIL_B"
+pair_file "xlsx の sharedStrings(email)"  "$ROOT/x_a.xlsx" "$ROOT/x_b.xlsx" sheet.xlsx
+python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("notes/conf.py", sys.argv[2]+"\n"); z.writestr("img.bin", b"\x00\x01\x02"); z.close()' "$ROOT/z_a.zip" "$SK_A"
+python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("notes/conf.py", sys.argv[2]+"\n"); z.writestr("img.bin", b"\x00\x01\x02"); z.close()' "$ROOT/z_b.zip" "$SK_B"
+pair_file "zip の text member(secret)"     "$ROOT/z_a.zip"  "$ROOT/z_b.zip"  bundle.zip
+newrepo zipnote; cp "$ROOT/z_b.zip" bundle.zip; git add -A >/dev/null 2>&1; runscan "$ROOT/zipnote" --staged
+report "zip の名指しに member の内訳" 1 "$(printf '%s\n' "$out" | grep -c 'bundle.zip  (zip 展開: text member 1 件を走査・未走査 member 1 件)')" "$GATE"
 
 # ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
 # HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。
