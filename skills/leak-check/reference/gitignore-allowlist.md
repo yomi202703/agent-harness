@@ -44,15 +44,18 @@ only the second.
    `git config user.email '<handle>@users.noreply.github.com'`. The pre-commit
    hook refuses any other author email unless the repository sets
    `git config leak-check.allowEmail true` once.
-3. Gate: `git config core.hooksPath <leak-check>/hooks`, or copy
-   `hooks/pre-commit` and `hooks/pre-push` into `.git/hooks/` and `chmod +x`
-   them. The `git-gate` PreToolUse hook blocks an agent's commit or push in a
-   repository that has neither.
-4. Denylist: `cp <leak-check>/.leak-denylist.example ./.leak-denylist` and put
-   the words that matter only in this repository there (a client name, an id
-   shape as `re:\b[0-9]{13}\b`); words that matter everywhere go in the global
-   file beside `leak_scan.sh`. `.leak-denylist` must stay ignored: a tracked one
-   stops `leak_scan.sh` with `GATE: error`.
+3. Gate: `sh <leak-check>/leak_scan.sh install` sets `core.hooksPath` to the
+   skill's `hooks/` (`install --copy` copies both hooks into `.git/hooks/` with
+   `chmod +x` when another tool already owns `hooksPath`), initialises the
+   global denylist from `.leak-denylist.example` if it is missing, and ends
+   with `doctor`, which prints one ok / warn / FAIL line per wiring fact. The
+   `git-gate` PreToolUse hook blocks an agent's commit or push in a repository
+   whose `doctor` would show the hooks missing.
+4. Denylist: words that matter only in this repository (a client name, an id
+   shape as `re:\b[0-9]{13}\b`) go in `$(git rev-parse --git-common-dir)/leak-denylist`;
+   words that matter everywhere go in the global file `install` created beside
+   `leak_scan.sh`. A tracked `.leak-denylist` stops `leak_scan.sh` with
+   `GATE: error`, and `doctor` names it.
 5. Audit before the first commit: `sh <leak-check>/leak_scan.sh --tracked`, and
    redact or ignore whatever fails.
 6. Commit. A remote defaults to private; public only after `--tracked` passes.

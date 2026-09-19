@@ -1,11 +1,11 @@
 #!/bin/sh
 # leak-check の A/B suite を全部走らせ、suite ごとの最終行だけを並べる。hook か scanner を触ったらこれ。
-# 5 本は見ている層が違う ── prepush は経路、scan は走査集合と宣言ファイル、detectors は検出器そのもの、
-# dataok は .leak-dataok の ack、dumpgrep は object dump を grep する手順。どれか 1 本の pass を
+# 6 本は見ている層が違う ── prepush は経路、scan は走査集合と宣言ファイル、detectors は検出器そのもの、
+# dataok は .leak-dataok の ack、dumpgrep は object dump を grep する手順、doctor は配線(hook・scanner の解決・宣言ファイル)。どれか 1 本の pass を
 # 他の層の証明に読まない。GAP は既知の穴の数(赤ではない)。CLOSED か MISS があれば exit 1。
 here="$(cd "$(dirname "$0")" && pwd)"
 rc=0
-for s in ab_detectors ab_scan ab_prepush ab_dataok ab_dumpgrep; do
+for s in ab_detectors ab_scan ab_prepush ab_dataok ab_dumpgrep ab_doctor; do
   out="$(sh "$here/$s.sh" 2>&1)"; r=$?
   printf '%-13s %s\n' "$s" "$(printf '%s\n' "$out" | tail -1)"
   if [ "$r" != 0 ]; then

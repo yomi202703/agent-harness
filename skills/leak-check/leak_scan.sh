@@ -7,6 +7,8 @@
 #   sh leak_scan.sh <file>...       # 明示ファイル群
 #   sh leak_scan.sh --records-from <f>  # pre-push hook 用: mode/oid 付きレコード(push される blob を読む)
 #   sh leak_scan.sh --files-from <f>    # 旧 hook 互換: path 一覧(中身は作業ツリー)
+#   sh leak_scan.sh doctor         # この repo の gate の配線を読む(hook 解決・identity・宣言ファイル・opt-out)。変更しない
+#   sh leak_scan.sh install [--copy]  # 配線する: core.hooksPath(--copy なら .git/hooks へ cp+chmod)・global denylist の初期化・doctor
 #
 # 検出(高信号・保守側=疑わしきは warn/fail に倒す):
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
@@ -74,6 +76,158 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:---auto}"
 
+# ── doctor / install ── gate の配線を読む・配線する。走査はしない。
+# 以前は reference/gitignore-allowlist.md の手順 3-4 と operating-notes.md「hook の解決」が
+# 人に「hook を置け・denylist を初期化しろ・hook の SCAN 解決を一度確かめろ」と求めていた。
+# 毎 repo で同じ手を打つ作業は計器の側が持つ ── doctor は読むだけ、install は配線して doctor を呼ぶ。
+# 印字する path は $HOME を `~` に畳む(この出力も transcript に落ちる)。
+# shellcheck disable=SC2088  # 文字どおりの `~` を印字する(展開はしない)
+rel_home() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; "$HOME") printf '~' ;; *) printf '%s' "$1" ;; esac; }
+count_words() { grep -Ecv '^[[:space:]]*(#|$)' "$1" 2>/dev/null | tr -d ' '; }
+abs_under() { # path base ── 相対 path を base に貼る。`~/` は git と同じく $HOME へ展開
+  # shellcheck disable=SC2088
+  case "$1" in /*) printf '%s' "$1" ;; "~/"*) printf '%s/%s' "$HOME" "${1#"~"/}" ;; *) printf '%s/%s' "$2" "$1" ;; esac
+}
+d_fail=0; d_warn=0
+d_ok()   { printf '  ok    %s\n' "$1"; }
+d_warn() { d_warn=$((d_warn+1)); printf '  warn  %s\n' "$1"; }
+d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; }
+
+doctor() {
+  top="$(git rev-parse --show-toplevel 2>/dev/null)"
+  [ -z "$top" ] && { echo "DOCTOR: error (git repo の外 ── 配線を読む対象がない)"; return 2; }
+  cd "$top" || return 2
+  gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)"
+  gitcommon="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)"
+  linked=no; [ -n "$gitdir" ] && [ -n "$gitcommon" ] && [ "$gitdir" != "$gitcommon" ] && linked=yes
+  echo "leak-check doctor ── $(rel_home "$top")(linked worktree: $linked)"
+
+  # opt-out(git-gate の PreToolUse hook が見る印。owner の宣言なので FAIL ではなく warn)
+  if [ -e "$gitdir/leak-check-optout" ]; then
+    d_warn "opt-out: $(rel_home "$gitdir")/leak-check-optout が在る ── git-gate は agent の commit/push を止めない(owner の宣言)"
+  else d_ok "opt-out: なし"; fi
+
+  # hooks ── git が実際に見る場所。core.hooksPath は `rev-parse --git-path hooks` が全 level を畳んで返す
+  hp_origin="$(git config --show-origin --get core.hooksPath 2>/dev/null | cut -f1)"
+  hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
+  if [ -n "$hp_origin" ]; then echo "  hooks: $(rel_home "$hooksdir")(core.hooksPath ← $(rel_home "${hp_origin#file:}"))"
+  else echo "  hooks: $(rel_home "$hooksdir")(.git/hooks)"; fi
+  canon="$(cd "$here/hooks" 2>/dev/null && pwd -P)"
+  for h in pre-commit pre-push; do
+    f="$hooksdir/$h"
+    if [ ! -f "$f" ]; then d_bad "$h: 不在 ── sh leak_scan.sh install"
+    elif [ ! -x "$f" ]; then d_bad "$h: 実行ビットが無い(git は黙って飛ばす)── chmod +x $(rel_home "$f")"
+    elif ! grep -q 'leak' -- "$f" 2>/dev/null; then d_bad "$h: 在るが leak-check ではない(別 tool の hook が名前を取っている)── その hook から leak-check の hook を呼ぶ"
+    elif [ "$(cd "$(dirname "$f")" && pwd -P)" = "$canon" ]; then d_ok "$h: leak-check の hook(canonical)"
+    elif cmp -s "$f" "$canon/$h"; then d_ok "$h: leak-check の hook の写し(cp 済み ── 更新は届かない)"
+    elif ! cmp -s "$f" "$canon/$h" && grep -q 'leak_scan.sh' -- "$f" 2>/dev/null && ! grep -q 'leak-check/hooks' -- "$f" 2>/dev/null; then
+      d_warn "$h: leak-check の hook の古い写し(canonical と中身が違う)── sh leak_scan.sh install --copy で更新"
+    else d_ok "$h: leak-check へ委譲する hook"; fi
+  done
+
+  # scanner ── hook が SCAN を解決する候補列をそのまま辿り、どこに着地するかを言う(旧世代の hook は
+  # 抽出前の path しか見ず、不在を skip で通した。2026-07-23)
+  hookhere="$(cd "$hooksdir/.." 2>/dev/null && pwd)"
+  scan=""
+  for cand in "$hookhere/leak_scan.sh" "$top/skills/leak-check/leak_scan.sh" \
+      "$HOME/.claude/skills/leak-check/leak_scan.sh" \
+      "$top/skills/rika-chan/reference/leak_scan.sh" "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
+    [ -f "$cand" ] && { scan="$cand"; break; }
+  done
+  if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)"
+  elif grep -q -- '--records-from' "$scan" 2>/dev/null; then d_ok "scanner: $(rel_home "$scan")(--records-from 対応)"
+  else d_bad "scanner: $(rel_home "$scan") は古い(--records-from 非対応)── pre-push は push を止める"; fi
+
+  # identity ── pre-commit と同じ判定。email そのものは印字しない
+  email="$(git config user.email 2>/dev/null)"; allow="$(git config --get leak-check.allowEmail 2>/dev/null)"
+  case "$email" in
+    "") d_warn "identity: user.email 未設定(git 自身が commit を止める)" ;;
+    *@users.noreply.github.com) d_ok "identity: user.email は noreply" ;;
+    *.invalid|*.test|*.example|*.localhost|*@example.com|*@example.net|*@example.org) d_ok "identity: user.email は予約ドメイン" ;;
+    *) if [ "$allow" = "true" ] || [ "$allow" = "$email" ]; then d_ok "identity: 個人 email だが leak-check.allowEmail で許可済み"
+       else d_bad "identity: author に個人 email が焼かれる(pre-commit が止める)── git config user.email '<handle>@users.noreply.github.com'、業務 repo なら git config leak-check.allowEmail true"; fi ;;
+  esac
+
+  # 宣言ファイル ── 語は印字しない(件数だけ)
+  if [ -f "$here/.leak-denylist" ]; then d_ok "denylist(global): $(count_words "$here/.leak-denylist") 語 ── $(rel_home "$here/.leak-denylist")"
+  else d_warn "denylist(global): 未初期化 ── install が .leak-denylist.example から作る(語は owner が書く)"; fi
+  repo_deny=0
+  if [ -f "$gitcommon/leak-denylist" ]; then repo_deny=1; d_ok "denylist(repo): $(count_words "$gitcommon/leak-denylist") 語 ── \$(git rev-parse --git-common-dir)/leak-denylist"; fi
+  if [ -f "$top/.leak-denylist" ]; then
+    repo_deny=1
+    if git ls-files --error-unmatch .leak-denylist >/dev/null 2>&1; then
+      d_bad "denylist(repo 旧位置): .leak-denylist が tracked ── 語そのものが PII。git rm --cached .leak-denylist && echo .leak-denylist >> .gitignore"
+    else d_warn "denylist(repo 旧位置): $(count_words "$top/.leak-denylist") 語 ── linked worktree からは見えない。mv .leak-denylist \"\$(git rev-parse --git-common-dir)/leak-denylist\""; fi
+  fi
+  [ "$repo_deny" = 0 ] && d_ok "denylist(repo): なし(global のみ)"
+  for ex in "$gitcommon/leak-denyexempt" "$top/.leak-denyexempt"; do
+    [ -f "$ex" ] || continue
+    if [ "$ex" = "$top/.leak-denyexempt" ] && git ls-files --error-unmatch .leak-denyexempt >/dev/null 2>&1; then
+      d_bad "denyexempt: .leak-denyexempt が tracked ── 語そのものが PII。git rm --cached .leak-denyexempt && echo .leak-denyexempt >> .gitignore"
+    elif grep -q '^re:' -- "$ex" 2>/dev/null; then d_bad "denyexempt: re: 行がある(scanner は GATE: error で止まる)── 外すのは逐語の1語ずつ"
+    else d_ok "denyexempt: $(count_words "$ex") 語 ── $(basename "$ex")"; fi
+  done
+  [ -f "$top/.leak-allowhome" ] && d_ok "allowhome: $(count_words "$top/.leak-allowhome") 件"
+  [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
+
+  # .gitignore の形 ── pre-commit は root commit でだけ warn する。ここも warn 止まり
+  if [ ! -f "$top/.gitignore" ]; then d_warn ".gitignore: 無い ── reference/gitignore-allowlist.md のテンプレ"
+  elif grep -qx '/\*' "$top/.gitignore"; then d_ok ".gitignore: allow-list 形(/*)"
+  else d_warn ".gitignore: deny-list 形(足し忘れた物が漏れる)── root commit の前なら allow-list へ(reference/gitignore-allowlist.md)"; fi
+
+  if [ "$d_fail" = 0 ]; then echo "DOCTOR: ok (配線に欠けなし / warn $d_warn)"; return 0; fi
+  echo "DOCTOR: attention (FAIL $d_fail / warn $d_warn ── FAIL は hook か scanner か宣言の欠け。上の行の手順で直す)"
+  return 1
+}
+
+install_gate() { # [--copy]
+  copy=0
+  case "${1:-}" in --copy) copy=1 ;; "") : ;; *) echo "install: 未知の引数 $1(受けるのは --copy だけ)"; return 2 ;; esac
+  top="$(git rev-parse --show-toplevel 2>/dev/null)"
+  [ -z "$top" ] && { echo "INSTALL: error (git repo の外 ── 先に git init)"; return 2; }
+  cd "$top" || return 2
+  want="$(cd "$here/hooks" && pwd -P)"
+  if [ "$copy" = 1 ]; then
+    # cp + chmod +x。更新が届かないので既定ではない ── 別 tool が hooksPath を持つ repo 向け。
+    hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
+    mkdir -p "$hooksdir"
+    for h in pre-commit pre-push; do
+      f="$hooksdir/$h"
+      if [ -f "$f" ] && ! grep -q 'leak' -- "$f" 2>/dev/null; then
+        echo "install: $h は別 tool の hook が名前を取っている($(rel_home "$f"))── 上書きしない。その hook から leak-check の hooks/$h を呼ぶ"
+        return 1
+      fi
+    done
+    for h in pre-commit pre-push; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || return 1; done
+    echo "install: hooks を $(rel_home "$hooksdir") へ cp + chmod +x(更新は届かない ── 既定は core.hooksPath)"
+  else
+    cur="$(git config --local --get core.hooksPath 2>/dev/null)"
+    if [ -n "$cur" ]; then
+      curdir="$(cd "$(abs_under "$cur" "$top")" 2>/dev/null && pwd -P)"
+      if [ "$curdir" = "$want" ]; then echo "install: core.hooksPath は既に leak-check の hooks ── 変更なし"
+      elif grep -q 'leak' -- "$curdir/pre-commit" 2>/dev/null && grep -q 'leak' -- "$curdir/pre-push" 2>/dev/null; then
+        echo "install: core.hooksPath は既に $(rel_home "$curdir") で、leak-check へ委譲する hook が在る ── 触らない"
+      else
+        echo "install: core.hooksPath が既に $(rel_home "$curdir")(leak-check ではない)── 上書きしない。その hook から leak-check の hooks を呼ぶか、--copy で .git/hooks へ置く"
+        return 1
+      fi
+    else
+      git config core.hooksPath "$want" || return 1
+      echo "install: git config core.hooksPath $(rel_home "$want")"
+    fi
+  fi
+  if [ ! -f "$here/.leak-denylist" ] && [ -f "$here/.leak-denylist.example" ]; then
+    cp "$here/.leak-denylist.example" "$here/.leak-denylist" && echo "install: global denylist を .leak-denylist.example から作成 ── 語(実名・勤務先)は owner が書く"
+  fi
+  echo ""
+  doctor
+}
+
+case "$mode" in
+  doctor) doctor; exit $? ;;
+  install) shift; install_gate "$@"; exit $? ;;
+esac
+
 # 走査対象一覧は temp file 経由で python へ渡す(heredoc が stdin を占有するため pipe は使えない)。
 # 中身は NUL 区切りの git 構造レコード ── path に改行/タブが入ってもレコードが割れない。
 flist="$(mktemp)"
@@ -100,14 +254,28 @@ src=worktree
 # status を見ないと「列挙が壊れた」と「対象が本当に 0 件」が同じ空集合に潰れ、無検査の pass になる。
 enum_err=""
 
+# 列挙の第二経路。-s 無しの `ls-files -z`(--tracked)/ `--name-only -z`(--staged)で NUL を数え、
+# python 側が構造レコードから数えた `列挙 N` と突き合わせる。同じ git を別の出力形式で読むので、
+# レコードの parse が黙って落とした分(想定外の形・split の誤り)だけがここに出る。
+# 一致しなければ GATE: error ── 「列挙側の故障で hit 0 件」を clean と読ませない。
+expect_n=""
+count_nul() { tr -cd '\0' < "$1" | wc -c | tr -d ' '; }
+second_route() { # cmd... ── 失敗したら空(照合しない・enum_err は本経路が持つ)
+  f2="$(mktemp)"
+  if gitq "$@" > "$f2"; then expect_n="$(count_nul "$f2")"; else expect_n=""; fi
+  rm -f "$f2"
+}
+
 case "$mode" in
   --tracked)
-    gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--tracked)" ;;
+    gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--tracked)"
+    [ -z "$enum_err" ] && second_route ls-files -z ;;
   --staged)
     # commit されるのは作業ツリーではなく index の中身なので index blob を読む。
     # R/T も拾う ── ACM だけだと rename だけの commit が空集合になり、無検査の pass になる。
     src=object
-    gitq diff --cached --raw -z --no-abbrev --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--staged)" ;;
+    gitq diff --cached --raw -z --no-abbrev --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--staged)"
+    [ -z "$enum_err" ] && second_route diff --cached --name-only -z --diff-filter=ACMRT ;;
   --records-from)
     # pre-push hook 用: mode/oid 付きレコードを受け、push される blob を読む
     src=object
@@ -123,6 +291,9 @@ case "$mode" in
     if [ -z "$enum_err" ] && [ ! -s "$flist" ]; then
       src=worktree
       gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--auto)"
+      [ -z "$enum_err" ] && second_route ls-files -z
+    else
+      [ -z "$enum_err" ] && second_route diff --cached --name-only -z --diff-filter=ACMRT
     fi ;;
   *)
     fmt=names
@@ -136,7 +307,15 @@ if [ -n "$enum_err" ]; then
   exit 2
 fi
 
+# 試験用の継ぎ目: 第二経路の値を差し替える。合わない値は error にしかならないので緩める向きには使えない。
+[ -n "${LEAK_SCAN_EXPECT_N:-}" ] && expect_n="$LEAK_SCAN_EXPECT_N"
+
 if [ ! -s "$flist" ]; then
+  if [ -n "$expect_n" ] && [ "$expect_n" != 0 ]; then
+    echo "[SCAN-SET] 列挙 0 件 / 第二経路 $expect_n 件 ── 照合 NG"
+    echo "GATE: error (走査集合の照合が合わない ── 列挙 0 件に対し第二経路が $expect_n 件。列挙側の故障で、hit 0 件は clean の意味ではない)"
+    exit 2
+  fi
   echo "[SCAN-SET] 列挙 0 件 / 本文走査 0 ── 走査対象なし"
   echo "GATE: pass (走査対象ファイルなし)"; exit 0
 fi
@@ -208,7 +387,7 @@ PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
 "$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" \
-  "$deny_common" "$exempt_common" "$linked_wt" "$dataok_repo" <<'PY'
+  "$deny_common" "$exempt_common" "$linked_wt" "$dataok_repo" "$expect_n" <<'PY'
 import re, sys, os, subprocess, unicodedata
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -229,6 +408,8 @@ deny_common_path = sys.argv[8] if len(sys.argv) > 8 else ''
 exempt_common_path = sys.argv[9] if len(sys.argv) > 9 else ''
 linked_worktree = (sys.argv[10] if len(sys.argv) > 10 else '0') == '1'
 dataok_path = sys.argv[11] if len(sys.argv) > 11 else ''
+# 列挙の第二経路が数えた件数(--tracked/--staged/--auto のみ。無ければ '' = 照合しない)。
+expect_n = sys.argv[12] if len(sys.argv) > 12 else ''
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -283,6 +464,23 @@ for _p, _m, _o in parse_records(open(sys.argv[2], 'rb').read(), fmt):
         continue
     _seen.add(key)
     records.append((f, fmode, oid))
+
+# 走査集合の自己照合。shell 側が別の出力形式(-s 無し / --name-only)で数えた件数と、構造レコードを
+# parse して重複を除いた件数を突き合わせる。以前は SKILL.md が「`git ls-files -z | tr -cd '\\0' | wc -c`
+# と 列挙 N を自分で照合せよ」と人に求めていた ── 毎回やる照合は計器の側が持つ。
+# --staged の rename は --raw でも --name-only でも 1 record なので両経路は一致する。
+# 重複除去は object 読みでは (path, oid) の組、作業ツリー読みでは path で行い、どちらも
+# ls-files / diff --cached の出力に同じ組は現れないので、除去で件数が動くのは parse の故障だけ。
+if expect_n != '':
+    try:
+        _expect = int(expect_n)
+    except ValueError:
+        _expect = None
+    if _expect is not None and _expect != len(records):
+        print(f'[SCAN-SET] 列挙 {len(records)} 件 / 第二経路 {_expect} 件 ── 照合 NG')
+        print(f'GATE: error (走査集合の照合が合わない ── 列挙 {len(records)} 件に対し第二経路が {_expect} 件。'
+              '列挙側の故障で、hit 0 件は clean の意味ではない)')
+        sys.exit(2)
 
 # binary 判定は先頭 SNIFF_N バイトだけで足りる。全体を読んでから捨てると、追跡下の
 # 大きな binary(png/mp4/so 等)を毎回まるごと RAM に載せることになる。
@@ -1317,6 +1515,8 @@ if n_from_wt:
     origin.append(f'作業ツリー {n_from_wt}')
 origin_s = f'(読んだ中身: {", ".join(origin)})' if origin else ''
 print(f'[SCAN-SET] 列挙 {n_enumerated} 件 / 本文走査 {n_scanned} {origin_s}'.rstrip())
+if expect_n != '':
+    print(f'  照合: 第二経路(-s 無し / --name-only の NUL 数)も {expect_n} 件 ── 列挙は一致')
 
 reasons = []
 if n_datafile:

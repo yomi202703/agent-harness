@@ -12,7 +12,7 @@ description: >-
 
 - commit の直前: `sh leak_scan.sh --staged`
 - 公開面の全数監査: `sh leak_scan.sh --tracked`
-- 恒久化: `hooks/pre-commit` と `hooks/pre-push` を入れると全 commit / 全 push で自動発火する(導入手順は `reference/gitignore-allowlist.md`)。この skill を手で回すのは「hook を入れていない repo でも効かせる」ための層。
+- 恒久化: `sh leak_scan.sh install` が `core.hooksPath` をこの skill の `hooks/` に張り(別 tool が hooksPath を持つ repo は `install --copy` で `.git/hooks/` へ写す)、global denylist を `.leak-denylist.example` から初期化して `doctor` を呼ぶ。`sh leak_scan.sh doctor` は読むだけ ── hook の在処と実行ビット、hook が解決する scanner、author email、宣言ファイル、opt-out、`.gitignore` の形を一行ずつ ok / warn / FAIL で並べ、FAIL があれば exit 1。この skill を手で回すのは「hook を入れていない repo でも効かせる」ための層。
 - rika-chan の走行では checkpoint commit(C0)の直前と締め commit の直前に挟まる。
 
 ## 何を見るか(高信号・保守側に倒す)
@@ -37,7 +37,7 @@ hit の一覧だけでは「検査して 0 件」と「そもそも検査して�
 - 列挙コマンド自体が失敗した時(repo 外での実行・手元に無い object を指す push 差分など)も `GATE: error`(exit 2)。失敗した列挙は空を返すので、status を見ないと「対象が本当に 0 件」と同じ pass に潰れる。pre-push hook 側も同じで、列挙が非 0 なら空 flist を渡さず push を止める。
 - 走査ループのどの skip 経路も必ずカウンタを上げてから抜ける。無計上の `continue` を作らないことがこの計器の不変条件で、次の同型故障を可視にするのはここ。
 
-期待値は自分で照合する。`--tracked` なら `git ls-files -z | tr -cd '\0' | wc -c` と `列挙 N` が一致するはず ── ずれていたら列挙側の故障で、hit が 0 でも clean ではない。
+列挙は計器が自分で照合する。`--tracked` / `--staged` / `--auto` は同じ git を別の出力形式(`ls-files -z` / `diff --cached --name-only -z`)でもう一度数え、構造レコードを parse した `列挙 N` と突き合わせて `照合: 第二経路 … も N 件 ── 列挙は一致` を出す。合わなければ `GATE: error`(exit 2)── 列挙側の故障で、hit が 0 でも clean ではない。
 
 ## 何の中身を読むか(公開される blob であって作業ツリーではない)
 
@@ -122,11 +122,11 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 - remote がまだ持たない ref(新規 branch)の基準は、`git rev-list <tip> --not --remotes` で取る ── 「どの remote-tracking ref からも到達できない commit」が範囲になる。基準の ref を1本選ぶ形(`for-each-ref refs/remotes | head -1`、refname 順の先頭)は採らない。remote が2つある repo や削除した remote の tracking ref が残る repo では、無関係な古い branch の tip を日常的に引き当て、merge-base が実際の公開点のはるか手前へ落ち、既に公開済みの履歴で新規 branch の push が全部止まる。公開済みの履歴で止まる gate は `--no-verify` を常用させる。tracking ref が1本も無い時と、壊れた ref で `rev-list` が落ちた時は全数へ落とす ── 失敗時に広く引くことは絶対にしない。落ちた時は stderr で告げる(壊れた ref が1本あるだけで絞り込みは恒久的に効かなくなり、黙って落ちると operator には遅さと誤 block しか見えない)。tracking ref が0本の場合は成功して全数になるので、これは劣化ではなく通知もしない(d-ah-20260802-008)。
 - commit message と author/committer 行も読む。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
-導入は `git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。`.git/hooks/` へ cp + chmod +x してもよいが、更新が届かなくなるので hooksPath を既定にする。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
+導入は `sh leak_scan.sh install`(= `git config core.hooksPath <この skill>/hooks`)。`--copy` は `.git/hooks/` へ cp + chmod +x する形で、更新が届かなくなるので hooksPath を既定にする。どちらも既にある別 tool の hook は上書きしない(その hook から leak-check の hook を呼ぶ)。git hook は git の仕組みなので、どの容器に置いても自動では入らず、`doctor` が入っているかを読む。
 
 ## 対照試験(gate が生きているかを確かめる)
 
-`sh tests/run_all.sh` が 5 本(`ab_prepush.sh`・`ab_scan.sh`・`ab_detectors.sh`・`ab_dataok.sh`・`ab_dumpgrep.sh`)を走らせ、suite ごとの最終行を並べる。detectors と prepush の最終行は `OK n / MISS m / GAP g`。セル数はここに書かない ── 数が要るときは走らせて読む(d-ah-20260730-057)。hook か scanner を触ったら run_all を走らせる。root の pytest からも同じ 5 本が走る(`tests/test_leak_check_suites.py`)。5 本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの、dataok は `.leak-dataok` の ack、dumpgrep は object dump を grep する手順。どれか 1 本の pass を他の層の証明に読まない(d-ah-20260730-033)。
+`sh tests/run_all.sh` が 6 本(`ab_prepush.sh`・`ab_scan.sh`・`ab_detectors.sh`・`ab_dataok.sh`・`ab_dumpgrep.sh`・`ab_doctor.sh`)を走らせ、suite ごとの最終行を並べる。detectors と prepush の最終行は `OK n / MISS m / GAP g`。セル数はここに書かない ── 数が要るときは走らせて読む(d-ah-20260730-057)。hook か scanner を触ったら run_all を走らせる。root の pytest からも同じ 6 本が走る(`tests/test_leak_check_suites.py`)。6 本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合(第二経路の照合を含む)と宣言ファイルの不変条件、detectors は検出器そのもの、dataok は `.leak-dataok` の ack、dumpgrep は object dump を grep する手順、doctor は配線(`install` が張った hook が commit を実際に止めるか・別 tool の hook を上書きしないか)。どれか 1 本の pass を他の層の証明に読まない(d-ah-20260730-033)。
 
 対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── `[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
 

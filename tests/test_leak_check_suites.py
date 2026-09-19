@@ -1,4 +1,4 @@
-"""Run leak-check's five A/B suites under the repository's test run.
+"""Run leak-check's six A/B suites under the repository's test run.
 
 The suites are shell (`skills/leak-check/tests/ab_*.sh`) and were only run by hand when the
 hook or the scanner changed. Wiring them here makes `python3 -m pytest tests` cover the gate
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 SUITES_DIR = Path(__file__).resolve().parents[1] / "skills" / "leak-check" / "tests"
-SUITES = ["ab_detectors.sh", "ab_scan.sh", "ab_prepush.sh", "ab_dataok.sh", "ab_dumpgrep.sh"]
+SUITES = ["ab_detectors.sh", "ab_scan.sh", "ab_prepush.sh", "ab_dataok.sh", "ab_dumpgrep.sh", "ab_doctor.sh"]
 
 
 class LeakCheckSuites(unittest.TestCase):

@@ -1,6 +1,6 @@
 # leak gate, operating notes
 
-節: 既知の warn / 自分の commit で踏む形 / gate の効きの測り方 / 検出器が見ない面 / repo 単位の解除 / hook の解決
+節: 既知の warn / 自分の commit で踏む形 / gate の効きの測り方 / 検出器が見ない面 / repo 単位の解除
 
 What the scanner does that reading its source does not show. Open this when running the gate over a repository, not when changing the scanner.
 
@@ -25,7 +25,6 @@ DATAFILE classification names an extension and never opens the file. A spreadshe
 A PII scrub misses sibling renderings. The machine-readable side (tsv, json) gets untracked while a human-facing `.md` of the same content stays, and no detector reports it. What finds it is reading the scrub section of `.gitignore` and looking once, per line, for a same-named file with a different extension.
 
 ## repo 単位の解除
-A word on the global denylist can be legitimately present in a given repository, such as a customer name in the minutes and ledger that track it. Do not remove the word from global: place `<repo root>/.leak-denyexempt` and release it for that repository alone. Check for that file at the run's entrance, because C0 stops without it.
+A word on the global denylist can be legitimately present in a given repository, such as a customer name in the minutes and ledger that track it. Do not remove the word from global: place `<repo root>/.leak-denyexempt` and release it for that repository alone. `leak_scan.sh doctor` lists it at the run's entrance, because C0 stops without it.
 
-## hook の解決
-A git hook from an older generation may look only at the pre-extraction path (`skills/rika-chan/reference/leak_scan.sh`) and report absence as a skip, failing open in silence. The canonical hook carries both the old and new paths as candidates, so a skip message means re-placing from canonical. For any repository in scope, run the hook's SCAN resolution once and confirm it lands.
+Hook wiring is not a note: `sh leak_scan.sh doctor` walks the hook's own scanner-candidate list and names where it lands, and `install` places the wiring. An older-generation hook that looked only at the pre-extraction path and reported absence as a skip (2026-07-23) shows up there as a FAIL line.

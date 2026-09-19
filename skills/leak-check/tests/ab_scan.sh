@@ -51,6 +51,21 @@ runscan "$ROOT/t_a" --tracked; report "T-A tracked に語あり" fail "$V" "$GAT
 newrepo t_b; printf '顧客: 取引先\n' > doc.md; git add doc.md .gitignore; git commit -qm x
 runscan "$ROOT/t_b" --tracked; report "T-B tracked に語なし" pass "$V" "$GATE / $SS"
 
+# --- 走査集合の自己照合(第二経路)。SKILL.md が人に求めていた
+# 「git ls-files -z | tr -cd '\0' | wc -c と 列挙 N を照合せよ」を計器が毎回やる。
+# 照合 NG は試験の継ぎ目 LEAK_SCAN_EXPECT_N でしか作れない(同じ git が2形式で違う数を返す故障は再現できない)。
+newrepo c_a; printf '顧客: 取引先\n' > doc.md; printf 'x\n' > 'メモ 控え.md'; git add doc.md .gitignore 'メモ 控え.md'; git commit -qm x
+runscan "$ROOT/c_a" --tracked
+chk="$(printf '%s\n' "$out" | grep -c '照合: 第二経路.*も 3 件 ── 列挙は一致')"
+report "C-A tracked の照合行(3=3)" 1 "$chk" "$GATE / $SS"
+out="$(cd "$ROOT/c_a" && LEAK_SCAN_EXPECT_N=4 sh "$SCAN" --tracked 2>&1)"; RC=$?
+GATE="$(printf '%s\n' "$out" | grep -o 'GATE: [a-z]*' | tail -1)"
+report "C-B 第二経路が合わなければ error" "GATE: error" "$GATE" "rc=$RC"
+newrepo c_c; printf 'x\n' > a.md; git add a.md .gitignore; git commit -qm x; git mv a.md b.md
+runscan "$ROOT/c_c" --staged
+chk="$(printf '%s\n' "$out" | grep -c '照合: 第二経路.*も 1 件 ── 列挙は一致')"
+report "C-C staged の rename は両経路で 1" 1 "$chk" "$GATE / $SS"
+
 # --- denylist が tracked(それ自体が漏洩)── error で止まるか
 newrepo t_c; printf '顧客: 取引先\n' > doc.md
 printf '\n' > .gitignore                      # denylist を無視しない = 追跡してしまう
