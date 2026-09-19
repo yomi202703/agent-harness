@@ -30,8 +30,6 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
   (`xlsx_visual.py` の PNG レンダ)は LibreOffice と poppler が要る。
 
 Windows で動かない(降りてくるが起動しないこと)
-- recall - `~/Projects/recall` を絶対パス参照(別マシン固定。recall 本体を用意し
-  パスを書き換えれば動く)。
 
 ## 検証していないこと(W1)
 

@@ -12,10 +12,6 @@ claude = "~/.claude/skills"
 codex = "~/.agents/skills"
 codex_legacy = "~/.codex/skills"
 
-[skills.recall]
-source = "skills/recall"
-targets = ["claude", "codex"]
-
 [skills.rika-chan]
 source = "skills/rika-chan"
 targets = ["claude", "codex"]

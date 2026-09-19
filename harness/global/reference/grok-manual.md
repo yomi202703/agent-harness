@@ -688,7 +688,7 @@ The system prompt in §5.2a is not the whole preamble. grok scans Claude's and C
 | Loaded on a bare run | From | Cell that gates it |
 |---|---|---|
 | The owner's global instruction file, ~1,086 tokens | `~/.claude/Claude.md`, a symlink to `harness/global/CLAUDE.md` | `agents` |
-| One live MCP server, `recall` | `~/.claude.json` | `mcps` |
+| One live MCP server, `recall` ── retired 2026-09-20, so a bare run now loads none | `~/.claude.json` | `mcps` |
 | 12 of the session's 14 hooks | Claude's settings | `hooks` |
 | Claude-sourced skills, 33 of the 102 listed | `~/.claude/skills/` and plugins | `skills` |
 | 40 permission rules | `~/.claude/settings.local.json` | nothing |
