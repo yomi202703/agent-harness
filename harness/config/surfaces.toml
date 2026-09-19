@@ -8,8 +8,8 @@ mcp = true
 # shape and was not verified to carry this event, and declaring an event a
 # surface does not support is a render error rather than a silent no-op.
 # PostToolUse is claude only for the same reason: ~/.claude/settings.json
-# already carries two working PostToolUse Edit|Write hooks (xlsx-router,
-# ai-wiki), so the platform is known to support it; codex was not verified.
+# already carries a working PostToolUse Edit|Write hook (xlsx-router; ai-wiki's
+# was removed 2026-09-19), so the platform is known to support it; codex was not verified.
 events = [
   "SessionStart",
   "UserPromptSubmit",

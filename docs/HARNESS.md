@@ -18,8 +18,8 @@ top-level keys with at least three independent writers.
   toggles, at the moment the user flips them.
 - The plugin install flow writes `enabledPlugins`.
 - Hand registration adds hook groups that carry no harness marker (there is one
-  today: a `PostToolUse Edit|Write` pair pointing at `_dev/hook_check.sh` in
-  xlsx-router and ai-wiki-skill).
+  today: a `PostToolUse Edit|Write` hook pointing at `_dev/hook_check.sh` in
+  xlsx-router; the ai-wiki one was removed on 2026-09-19, d-ah-20260919-007).
 
 Two consequences, and they are the reason for everything below.
 
