@@ -1,4 +1,0 @@
-interface:
-  display_name: "PDF to Markdown"
-  short_description: "Transcribe PDFs and page images into faithful Markdown"
-  default_prompt: "Use $pdf-to-md to convert this PDF into faithful Markdown."

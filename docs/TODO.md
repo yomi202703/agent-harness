@@ -12,7 +12,6 @@
 - P1: Sweep the fleet for hand-rolled verifications that grep a file which can hold NUL, and re-run any whose verdict is still load-bearing; the shell's `find`-as-`bfs` redefinition is unexamined too (d-ah-20260729-006; A/B matrix at `skills/leak-check/tests/ab_dumpgrep.sh`).
 - P2: Close what is left of the detector-side gaps in leak-check (`skills/leak-check/SKILL.md:138-152`, 14 entries).
 - P2: Close the five HOMEPATH path-shape residuals (`skills/leak-check/SKILL.md:144-148`), measuring the closed-command-vocabulary discriminator before narrowing rather than after.
-- P1: Close pdf-to-md's self-grading loop with one external check it did not author, an independent extractor against its char-multiset gate, enumerating the axes in writing first (worked example: `xlsx-jsf/_dev/measure/2026-07-29-router-comparison.md`).
 - P1: Give `rika-chan`'s deleting passes a transition brake and an ownership brake (`skills/rika-chan/SKILL.md:26`; donor at `src/commands/doctor-config-analysis.ts:76-124` in `~/Projects/openclaw`).
 - P2: Decide whether a write-path ownership test is wanted for `scripts/seams.py`; the non-empty floor under `seams.tracked_files` is in (f79633b: an empty `git ls-files` is exit 2 unevaluated) [owner decides].
 

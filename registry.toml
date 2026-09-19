@@ -16,10 +16,6 @@ codex_legacy = "~/.codex/skills"
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
-[skills.pdf-to-md]
-source = "skills/pdf-to-md"
-targets = ["claude", "codex"]
-
 [skills.recall]
 source = "skills/recall"
 targets = ["claude", "codex"]
