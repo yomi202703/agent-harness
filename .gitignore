@@ -12,6 +12,5 @@ __pycache__/
 /skills/*/reference/.leak-denylist
 /skills/leak-check/.leak-denylist
 /skills/*/local_defaults.json
-/graphify-out/
 /runs/
 /baseline/
