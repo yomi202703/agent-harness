@@ -6,6 +6,8 @@
 # 走査対象は push される commit の blob そのもの(mode/oid 付きレコードを --records-from で渡す)。
 # 以前は path 一覧だけを渡して leak_scan が作業ツリーを読んでいたため、commit 後に手元で消した
 # secret が pass と報告された ── remote に届くのは作業ツリーではなく blob。
+# git は $1=push 先 remote の名前(URL 直指定なら URL)、$2=URL を渡す。新規 branch の基準に使う。
+remote_name="${1:-}"
 
 SCAN=""
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -41,6 +43,22 @@ trap 'rm -f "$flist"; rm -rf "$msgdir"' EXIT HUP INT TERM
 # -z 出力は連結しても NUL 区切りとして正しい。重複は leak_scan 側が畳むので sort -u は不要
 # (BSD sort に -z が無く、行区切りの sort を挟むと path 中の改行でレコードが割れる)。
 gitq() { git -c core.quotePath=false "$@" 2>/dev/null; }
+
+# remote 名 → その tracking namespace(rev-list の --glob に渡す pattern)。1行1 pattern。
+# remote.<name>.fetch の dst 側(`+refs/heads/*:refs/remotes/<ns>/*` → refs/remotes/<ns>/*)と、
+# 慣習の refs/remotes/<name>/* の両方。負の refspec(`^…`)と ':' の無い spec は読まない。
+ns_globs() {
+  for n in "$@"; do
+    [ -n "$n" ] || continue
+    git config --get-all "remote.$n.fetch" 2>/dev/null | while IFS= read -r spec; do
+      case "$spec" in ^*|*:*) ;; *) continue ;; esac
+      case "$spec" in ^*) continue ;; esac
+      dst="${spec#*:}"
+      [ -n "$dst" ] && printf '%s\n' "$dst"
+    done
+    printf 'refs/remotes/%s/*\n' "$n"
+  done
+}
 is_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }   # sha1/sha256 どちらの全 0 も
 
 # remote の tip が手元に無い時の全数列挙。差分の基準が取れないので、push される ref から
@@ -110,19 +128,32 @@ while IFS=' ' read -r _ local_sha _ remote_sha; do
     # 基準を1本選ぶのをやめ、「どの remote-tracking ref からも到達できない commit」を範囲にする。
     # --not --remotes は ref を列挙しないので rev-list の walk 1回で済み(tracking ref が何百本でも
     # git の呼び出しは増えない)、refname 順に依存せず、引ける中で最小の範囲になる。
-    # 公開の証拠を「全 tracking ref」に置いたのは、push 先 remote の ref だけでは足りないため ──
-    # 同じ実測で、push 先 no-mistakes の tracking ref だけを引いても公開済みの 829fc6d が範囲に残り、
-    # 誤 block は消えなかった(公開点は origin 側にしかなかった)。private remote へ押した履歴も
-    # 公開済みとして引かれる穴は旧実装と同じで、閉じるには push 先 remote の tracking namespace の
-    # 解決が要る(remote 名と namespace は一致しない)── ここでは閉じない。
-    # tracking ref が1本も無ければ何も引かれず、下と同じ全数に落ちる。--remotes 側の壊れた ref で
-    # rev-list が落ちた時も全数へ落とす ── 失敗時に広く引くことは絶対にしない。
+    # 「公開済み」の証拠は push 先 remote の tracking namespace に置く(2026-09-20、d-ah-20260919-017)。
+    # 2026-08-02 の実装は全 tracking ref の和を公開済みと読んだ ── push 先 no-mistakes の ref だけを
+    # 引いても origin で公開済みの 829fc6d が範囲に残って誤 block した実測から。だがその和は、
+    # private な origin にしか無い commit も公開済みと読み、public な別 remote への初回 push で
+    # 秘密を素通しにする(ab_prepush 形7 で数えていた穴)。git だけでは「その remote は公開か」を
+    # 見分けられないので、既定は push 先だけとし、公開済みと分かっている remote は repo が
+    # `git config --add leak-check.publicRemote <name>` で宣言して和に足す(8 月の形は宣言で救う)。
+    # namespace は remote.<name>.fetch の dst 側から解く(remote 名と namespace は一致しない repo が
+    # 実在する)。config の無い名前(URL 直指定・fixture)は慣習の refs/remotes/<name>/* を見る。
+    # 該当 ref が1本も無ければ何も引かれず、下と同じ全数に落ちる ── 新しい remote への初回 push は
+    # 一度だけ全数になる。namespace 側の壊れた ref で rev-list が落ちた時も全数へ落とす ──
+    # 失敗時に広く引くことは絶対にしない。
     # 落ちたことは黙って飲まない。壊れた tracking ref が1本あるだけでこの絞り込みは恒久的に効かなくなり、
     # operator には「遅い」「公開済みの履歴で止まる」としか見えず、原因に辿り着けない ──
     # 下の remote tip 不在の枝と同じく、劣化したことを stderr で言う。
     # 印字するのは rev-list が本当に落ちた時だけ。tracking ref が0本の時は --not --remotes は成功して
     # 全部を返す ── それは「基準が無いから広く見る」通常の経路であって劣化ではない。
-    if ! emit_all_reachable "$local_sha" --not --remotes; then
+    globs_file="$(mktemp)"
+    # shellcheck disable=SC2046  # 宣言は remote 名の並びで、空白分割が意図
+    ns_globs "$remote_name" $(git config --get-all leak-check.publicRemote 2>/dev/null) > "$globs_file"
+    set --
+    while IFS= read -r g; do [ -n "$g" ] && set -- "$@" "--glob=$g"; done < "$globs_file"
+    rm -f "$globs_file"
+    # この loop の stdout は $flist(走査レコード)なので、告知は stderr へ ── stdout に出すと record として走査される
+    echo "leak-check(push): 新規 branch の基準 = push 先 ${remote_name:-?} の tracking namespace$( [ -n "$(git config --get-all leak-check.publicRemote 2>/dev/null)" ] && printf ' + 宣言: %s' "$(git config --get-all leak-check.publicRemote | tr '\n' ' ')")── $*" >&2
+    if ! emit_all_reachable "$local_sha" --not "$@"; then
       echo "leak-check(push): remote-tracking ref を含む列挙に失敗 ── 範囲を絞らず全数を検査する" >&2
       echo "  (refs/remotes/ に壊れた ref がある。git remote prune か当該 ref の削除で範囲が戻る)" >&2
       emit_all_reachable "$local_sha" \

@@ -168,6 +168,8 @@ doctor() {
     else d_ok "denyexempt: $(count_words "$ex") 語 ── $(basename "$ex")"; fi
   done
   [ -f "$top/.leak-allowhome" ] && d_ok "allowhome: $(count_words "$top/.leak-allowhome") 件"
+  pubr="$(git config --get-all leak-check.publicRemote 2>/dev/null | tr '\n' ' ')"
+  [ -n "$pubr" ] && d_ok "publicRemote(新規 branch の push で公開済みとみなす remote): $pubr"
   [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
 
   # .gitignore の形 ── pre-commit は root commit でだけ warn する。ここも warn 止まり

@@ -19,8 +19,8 @@ report() { # name expected actual gate scanset
   printf '%s  %-34s 期待=%-4s 実際=%-4s | %s | %s\n' "$mark" "$1" "$2" "$3" "$4" "$5"
 }
 
-run_hook() { # repo local_sha remote_sha -> sets RC GATE SCANSET
-  out="$(cd "$1" && printf 'refs/heads/main %s refs/heads/main %s\n' "$2" "$3" | sh "$HOOK" 2>&1)"
+run_hook() { # repo local_sha remote_sha -> sets RC GATE SCANSET(push 先は origin ── git が常に渡す 2 引数)
+  out="$(cd "$1" && printf 'refs/heads/main %s refs/heads/main %s\n' "$2" "$3" | sh "$HOOK" origin "$1.git" 2>&1)"
   RC=$?
   printf '\n########## %s (local=%s remote=%s)\n%s\n' "$1" "$2" "$3" "$out" >> "$ROOT/hook.log"
   GATE="$(printf '%s\n' "$out" | grep -o 'GATE: [a-z]*' | tail -1)"
@@ -215,12 +215,13 @@ build k6c "$TERM_A" newbranch-nobase
 run_hook "$ROOT/k6c" "$TIP" "$ZERO"; report "6C 新規branch・基準なしは全数" fail "$(verdict)" "$GATE" "$SCANSET"
 count_report "6C 全数(base.md/.gitignore/published.md/work.md + message)" 5
 
-# tracking ref の1本が壊れている(削除した remote の残骸を手で書いた形)。--not --remotes は 128 で
+# push 先 namespace の tracking ref の1本が壊れている(手で書いた残骸)。--glob 側で rev-list が 128 で
 # 落ちるので、絞った範囲を捨てて全数へ落ちる ── 失敗時に広く引くことは絶対にしない、を固定する。
 # 語は公開済み側にだけ在るので、範囲が絞れていれば pass する。fail するのは全数へ落ちた時だけ。
+# (別 namespace の壊れた ref は 2026-09-20 から範囲に関係しない ── push 先だけを見るため。)
 build k6d "$TERM_A" newbranch-published
-mkdir -p "$ROOT/k6d/.git/refs/remotes/broken"
-printf '%s\n' "$BOGUS" > "$ROOT/k6d/.git/refs/remotes/broken/ref"
+mkdir -p "$ROOT/k6d/.git/refs/remotes/origin"
+printf '%s\n' "$BOGUS" > "$ROOT/k6d/.git/refs/remotes/origin/broken"
 run_hook "$ROOT/k6d" "$TIP" "$ZERO"; report "6D 壊れた tracking ref は全数へ落ちる" fail "$(verdict)" "$GATE" "$SCANSET"
 count_report "6D 全数(公開済みの blob も含む)" 5
 # 劣化を黙って飲まないことも固定する。全数へ落ちたことは件数で見えるが、原因が operator に届くかは
@@ -228,14 +229,24 @@ count_report "6D 全数(公開済みの blob も含む)" 5
 if printf '%s\n' "$LAST_OUT" | grep -q 'remote-tracking ref を含む列挙に失敗'; then NOTE=有; else NOTE=無; fi
 report "6D 劣化を stderr で告げる" 有 "$NOTE" "$GATE" "$SCANSET"
 
-# --- 形7(GAP): 「公開済み」の判定が push 先 remote を区別しない(d-ah-20260802-008)
+# --- 形7: 「公開済み」は push 先 remote の namespace で判定する(2026-09-20 に閉じた。d-ah-20260919-017)
 # 語は origin(private)へ押した履歴にだけ在り、今回の push 先は別 remote。その remote にとって語は
-# 初出なので理想は fail。今の実装は全 tracking ref の和を公開済みと読み、差し引いて pass する。
-# 閉じるには push 先の tracking namespace を解決する判別子が要り、remote 名と namespace が一致しない
-# repo が実在する(同 unit)。開いたままの穴として数える。
+# 初出なので fail。公開済みと分かっている remote は leak-check.publicRemote で宣言すると差し引かれる。
 build k7 "$TERM_A" newbranch-published
 run_hook_to "$ROOT/k7" "$TIP" "$ZERO" public "$ROOT/k7-public.git"
-gap_report "7 別 remote への初回 push は初出" fail "$(verdict)" "$GATE" "$SCANSET"
+report "7A 別 remote への初回 push は初出" fail "$(verdict)" "$GATE" "$SCANSET"
+count_report "7A 初回 push は全数" 5
+( cd "$ROOT/k7" && git config --add leak-check.publicRemote origin )
+run_hook_to "$ROOT/k7" "$TIP" "$ZERO" public "$ROOT/k7-public.git"
+report "7B 宣言した公開 remote は差し引く" pass "$(verdict)" "$GATE" "$SCANSET"
+count_report "7B 範囲は branch 自身の commit だけ" 2
+# namespace は remote.<name>.fetch の dst 側から解く ── remote 名と namespace が一致しない repo。
+build k7c "$TERM_A" newbranch-published
+( cd "$ROOT/k7c" && git update-ref refs/remotes/mirror-ns/main "$BASE" && git update-ref -d refs/remotes/origin/main \
+  && git config remote.upstream.url "$ROOT/k7c-up.git" && git config remote.upstream.fetch '+refs/heads/*:refs/remotes/mirror-ns/*' )
+run_hook_to "$ROOT/k7c" "$TIP" "$ZERO" upstream "$ROOT/k7c-up.git"
+report "7C namespace は fetch refspec の dst" pass "$(verdict)" "$GATE" "$SCANSET"
+count_report "7C 範囲は branch 自身の commit だけ" 2
 
 echo ""
 echo "OK $pass / MISS $fail / GAP $gap"
