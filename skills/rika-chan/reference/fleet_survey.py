@@ -197,7 +197,7 @@ SLOTS = {
     "_dev/plan/": lambda r: (r / "_dev" / "plan").is_dir(),
     "_dev/archive/": lambda r: (r / "_dev" / "archive").is_dir(),
     "governance dir": lambda r: _governance_dir(r) is not None,
-    "view layer (.ivy/ or .lavish/)": lambda r: _view_layer(r) is not None,
+    "view layer (.ivy/; .lavish/ = retired spelling)": lambda r: _view_layer(r) is not None,
     "narrative/": lambda r: (r / "narrative").is_dir(),
     "outputs/": lambda r: (r / "outputs").is_dir(),
     "data root (_data/ or data/)": lambda r: _data_root(r) is not None,
