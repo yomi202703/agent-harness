@@ -12,7 +12,7 @@ description: >-
 
 - commit の直前: `sh leak_scan.sh --staged`
 - 公開面の全数監査: `sh leak_scan.sh --tracked`
-- 恒久化: `hooks/pre-commit` と `hooks/pre-push` を入れると全 commit / 全 push で自動発火する(git-init 参照)。この skill を手で回すのは「hook を入れていない repo でも効かせる」ための層。
+- 恒久化: `hooks/pre-commit` と `hooks/pre-push` を入れると全 commit / 全 push で自動発火する(導入手順は `reference/gitignore-allowlist.md`)。この skill を手で回すのは「hook を入れていない repo でも効かせる」ための層。
 - rika-chan の走行では checkpoint commit(C0)の直前と締め commit の直前に挟まる。
 
 ## 何を見るか(高信号・保守側に倒す)
@@ -109,7 +109,7 @@ DENY は denylist が空だと「検査して0件」ではなく「検出器が�
 - 実/機密の入力(顧客ファイル・実案件データ・個人データ)は tracked パスに置かない。gitignore 下の `*-private/`(例 `_dev/corpus-private/`)に置く。
 - tracked な test corpus / fixtures は「合成 or 生成物だけ」。生成スクリプトで作れる物だけを追跡する。実ファイルを corpus に cp して回帰 golden を焼くと、その golden にも中身が転写されて二重に漏れる。
 - 新しい実データで skill を試す時は `*-private/` に置いて回す。golden を残すなら合成版で。
-- `.gitignore` に恒久パターン `**/*-private/` を allow-list 内で落とす。git-init のテンプレにも含める。
+- `.gitignore` に恒久パターン `**/*-private/` を allow-list 内で落とす。`reference/gitignore-allowlist.md` のテンプレに含む。
 
 DATAFILE(warn)はこの規約の網 ── tracked に binary データが出たら「これは `*-private/` に移すべきでは」を毎回問う。
 

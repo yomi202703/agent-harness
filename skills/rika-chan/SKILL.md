@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・git-init)。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check)。
 ---
 
 # rika-chan
@@ -17,11 +17,11 @@ description: >-
 0. 対象の解決 → 共有探索。CWD は対象ではない。
    - 対象の解決: 引数に path が来たら `python3 -c "import os,sys;print(os.path.realpath(os.path.expanduser(sys.argv[1])))" <path>` で `~` 展開と symlink 解決をまとめて済ませ、実体 path を得る(runtime の skill path は canonical への symlink なので、解決前に所有 repo を探すと別 repo に着く)。実体 path から `git -C <実体path> rev-parse --show-toplevel` で所有 repo を決め、以後 git は `-C <所有repo>` を付ける。
    - 範囲: 実体 path が repo root なら従来どおり repo 全体。repo の一部なら観測の中心をその subtree に、検索半径を所有 repo 全体に置く。中心=掃除3パスと doc-sync が読む対象、検索半径=参照追従の grep と四役台帳の照合が見る範囲。C0・leak-check・step 7 のテストは所有 repo 単位のまま。
-   - `rev-parse` が失敗する path(ホーム直下・`~/Library` 等)は対象にしない。git-init へ落とさず、対象が定まらない旨を返して止まる。引数が無ければ CWD の repo、CWD が repo の外なら対象を owner に訊いて止まる。path が複数なら repo ごとに順に走る(並列化しない)。
+   - `rev-parse` が失敗する path(ホーム直下・`~/Library` 等)は対象にしない。対象が定まらない旨を返して止まる。引数が無ければ CWD の repo、CWD が repo の外なら対象を owner に訊いて止まる。path が複数なら repo ごとに順に走る(並列化しない)。
    - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存。scope に入っている repo が `reference/repo-rulings.md` に節を持つならその節だけを開く(owner の裁定・承認済み例外・repo を読んでも出てこない実体。scope 外の節は読まない)。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `python3 <repo>/scripts/parallel_probe.py <所有repo>` ── exit 1 なら別の書き手が見えているので二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。exit 2 は「測れなかった」であって静かではない。静かな結果も不在の証明にはならない ── probe は必要条件で、本番は木が動いた時に安く回復できるかのほう(手順は reference/blind-sweep.md)。
 0.1. Six-role detection: after step 0 has the owning repo, run `python3 <this-skill>/reference/check_six_roles.py <owning-repo>` once. One `/rika-chan` run, one call, all six roles. Skip only when DISABLED. A named-path run still runs this. A blocked blind-sweep does not skip this: the call already ran. Exit 1 or 2: stop as BLOCKED. Headline: `6役検知 cannot run: <stderr>`. Do not continue to 0.5 / C0 / mutation. Do not name DONE. Do not fold this failure into UNKNOWN. Exit 0: keep the JSON (`repo`; `roles.<TODO|STATUS|decisions|archive|knowledge|rulings>.{status,findings}`; `findings[].{kind,path,line,quote,class}`; `kind` is 規則違反 / 陳腐化 / 不要; `status` is `ran` or `unadopted`). Do not edit the target tree because of it. Continue from 0.5. The repo-shape dirty-tree gate stays after this call.
 0.5. blind-sweep パス(reference/blind-sweep.md): 総合走行では既定。全 cycle(catalog→lanes→synthesize→finalize)を C0・全 mutation の前に verdict まで通し、その間 target を触らない(触れば snapshot が動き verdict を失う)。lane は read-only、証拠は primitive 経由のみ、拒否は迂回せず finding。finalize に届かない閉じ方は走行を blocked(owner 明示 skip のみ免除)。target 編集で直す blocker だけ bootstrap 例外 ── 直して次走行で verdict。4分類と例外の詳細は reference。
-1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無い時だけ先に git-init を呼ぶ。
+1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無ければ BLOCKED で返す(init は owner が leak-check `reference/gitignore-allowlist.md` の手順で行い、次走行で C0)。
 2. doc-sync パス(reference/doc-sync.md): 四役台帳と _dev/plan/ を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。準拠判定は毎走行。membership は 6役検知。採用 repo では必読最小 state 層(knowledge/rulings)も現況へ ── 採用は repo の入口 doc から読む。
 3. 掃除3パス、順序固定で単独では呼ばない: 3a 整合追従(reference/ripple-check.md)が改名/契約変更の依存を新契約へ追従させ、3b 残骸(reference/supersession.md)がもう存在しない世界を掃除し、3c 到達性(reference/deadcode.md)が 3b の生んだ二次 orphan を掃く。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。
 4. repo-shape パス(reference/repo-shape.md): 目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。
@@ -34,7 +34,6 @@ description: >-
 ## 呼び出す別 skill(単独でも立つ・手順の真実は各 skill 側)
 
 - leak-check: step 0 の全数監査と、step 1・9 の commit 前。
-- git-init: step 0 で解決できた対象に `.git` が無い時だけ、step 1 の前に。
 
 leak-check が commit 済みの漏洩に当たった時は、走行を止めて owner へ上げる。履歴からの除去は skill 化していない(secret なら rotate が先)。
 

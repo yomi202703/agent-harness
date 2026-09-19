@@ -274,7 +274,7 @@ def main() -> int:
         f"git-gate: blocked [hooks-absent] ── {repo} would {verb} with no leak "
         f"gate watching it: {', '.join(faults)}. Nothing would read this "
         "content for secrets, PII or real data before it lands. Install the "
-        "gate first (git-init skill, step 4):\n"
+        "gate first (leak-check reference/gitignore-allowlist.md):\n"
         "  git config core.hooksPath ~/.claude/skills/leak-check/hooks\n"
         "or copy both hooks in and chmod +x them. Then audit what is already "
         "tracked before the first commit:\n"

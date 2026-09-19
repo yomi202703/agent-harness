@@ -34,10 +34,6 @@ targets = ["claude", "codex"]
 source = "skills/xlsx-router"
 targets = ["claude", "codex"]
 
-[skills.git-init]
-source = "skills/git-init"
-targets = ["claude", "codex"]
-
 [skills.leak-check]
 source = "skills/leak-check"
 targets = ["claude", "codex"]

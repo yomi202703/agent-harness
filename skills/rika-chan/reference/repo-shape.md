@@ -7,7 +7,7 @@
 Fix an existing repo's mess by safely moving what is there one reversible step at a time, not by redesigning the tree on paper. Also lay the universal base into a new repo. Remedial - reshaping a real mess - is the primary case; do not let this drift into a greenfield scaffolder.
 
 ## Scope gate (check before anything else)
-- git repo + clean working tree required: the safety model is git-mv + branch + revert. Not a git repo: offer the git-init skill and stop. Dirty tree: have the owner commit or stash first; never reshape on top of uncommitted work.
+- git repo + clean working tree required: the safety model is git-mv + branch + revert. Not a git repo: point the owner at leak-check `reference/gitignore-allowlist.md` and stop. Dirty tree: have the owner commit or stash first; never reshape on top of uncommitted work.
 - Decide and execute the move; do not author the content of the files moved. CLAUDE.md text, the four-role governance docs, and the secret discipline (.gitignore / .env.example) belong to claude-md: compose it, never duplicate it.
 - The owner is the審級. Present every proposed tree and every migration as a diff to ratify before it lands. Never self-approve a move.
 
