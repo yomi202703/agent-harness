@@ -126,41 +126,19 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 ## 対照試験(gate が生きているかを確かめる)
 
-`tests/ab_prepush.sh`・`tests/ab_scan.sh`・`tests/ab_detectors.sh`。どれも引数なしで走り、最終行に `OK n / MISS m` を印字する。セル数はここに書かない ── 数が要るときは走らせて最終行を読む(d-ah-20260730-057)。hook か scanner を触ったら3本とも走らせる。3本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの。前2本は検出器を1セルも見ていないので、pass を「検出器が生きている」と読んではいけない(d-ah-20260730-033)。
+`sh tests/run_all.sh` が 5 本(`ab_prepush.sh`・`ab_scan.sh`・`ab_detectors.sh`・`ab_dataok.sh`・`ab_dumpgrep.sh`)を走らせ、suite ごとの最終行を並べる。detectors と prepush の最終行は `OK n / MISS m / GAP g`。セル数はここに書かない ── 数が要るときは走らせて読む(d-ah-20260730-057)。hook か scanner を触ったら run_all を走らせる。root の pytest からも同じ 5 本が走る(`tests/test_leak_check_suites.py`)。5 本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの、dataok は `.leak-dataok` の ack、dumpgrep は object dump を grep する手順。どれか 1 本の pass を他の層の証明に読まない(d-ah-20260730-033)。
 
 対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── `[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
 
 覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(d-ah-20260730-056)、削除済み file の blob、新規 branch(語が公開済み側にだけ在る形・自分の commit に在る形・tracking ref が1本も無い形・壊れた tracking ref で `rev-list` が落ちる形。基準の取り方そのものを列挙件数で固定し、最後の形は全数へ落ちることと stderr の通知も見る。d-ah-20260802-008)、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
 
-## 既知の穴(実証済み・未修正)
+## 既知の穴と境界(suite が数える)
 
-pass はこれらを検査した証明ではない。以下はいずれも実証済みで、いずれも取っていない範囲。優先順に:
+pass はこれらを検査した証明ではない。何が開いていて何が裁定済みかは、文章ではなく cell が持つ。
 
-- DATAFILE のうち binary(xlsx/pdf/docx/zip/db 等)の中身は読まない。csv/tsv は中身も検出器に通す(名指しは続ける ── 実/顧客データかは人が見る。d-ah-20260730-045)。xlsx の中身は parser が要るので未対応で、実在の追跡下 PII はそちら側にある。
-- submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
-- UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
-- `SECRET 代入(引用符なし)` の値は式の入らない charset(`[A-Za-z0-9_+-]`)に限る。`token = SOME_CONST` のように十分長い定数からの代入は撃つが(この doc の例は 12 文字の下限未満なので撃たない)、`token = uuid.uuid4().hex` のような式は撃たない。値側を空白までにはしない ── 誤検出になる(d-ah-20260730-044)。
-- `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
-- (HOMEPATH path-shape)`cd/home/<名>`・`pushd/home/<名>`・`source/home/<名>` のように、空白無しで command 名に直結した絶対 home 形は撃たない。path shape は `foo/home/bar` と同じ mid-path word であり、bare-word を撃つと fragment FP が戻る。token 規則の検証で衝突が証明済みで、knob ではない(honest residual FN。docs/decisions/2026-07-26-leak-homepath-path-shape.md)。
-- (HOMEPATH path-shape)flag が token 先頭に無い形(`word-I/home/<名>`・`foo-I/home/<名>`)は撃たない。行内の token 境界に立つ `-I/home` だけを flag glued と読む。
-- diff marker の位置に立つ `-` に直結した flag(`-I/home/<名>`・`--prefix/home/<名>` が行頭・字下げ・tab、またはそれ自身が marker 位置にある引用符・`>` 引用の直後に立つ形。行頭の `` `-I/home/<名>` `` もこれ)は撃たない。行の途中の引用符はただの token 境界なので、`gcc "-I/home/<名>"`・`CC="-I/home/<名>"`・`["-I/home/<名>"]` は flag として撃つ。同じ位置の同じ形は diff で消された相対パス(`foo/home/bar` の前に `-` が付いた形)でもあり、局所には区別できない。marker 位置の定義は1箇所(`_home_marker_position`)にまとめてあるので、`-` と `+` が同じ位置で違う判定になることは構造上起きない。空白区切りの `-I /home/<名>`・`=` 連結の `-I=/home/<名>`・行内の `gcc -I/home/<名>` は撃つ。
-- 行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる。
-- `*` は1文字でも glob として落とす。`*/home/<名>`・`**/home/<名>` はどちらも撃たない。glob pattern を絶対 home path と読む方が害が大きいので、狭めた側に倒してある。
-- pre-push の「公開済み」判定は remote を区別しない。新規 branch の範囲から差し引くのは全 remote-tracking ref から到達できる commit なので、private remote へ押した履歴は public remote への初回 push でも差し引かれる。閉じるには push 先 remote の tracking namespace を解決して、その ref だけを公開の証拠にすることになるが、remote 名と namespace は一致せず(push 先は `no-mistakes`・tracking は `gatecheck/`)、push 先の ref だけでは公開点に届かない repo が実在する(公開点は `origin` 側にしかなく、push 先だけに絞っても誤 block は消えない)。この穴は閉じていない ── 基準は全 tracking ref の和なので、複数 remote が在る repo では毎回この形になる(d-ah-20260802-008)。
-- `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
-- `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
-- hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
-
-## 既知の誤検出(実証済み・未修正)
-
-上の穴とは向きが逆 ── 撃つべきでない所で撃つと分かっている形。pass が隠すものではなく fail の側に出るので、穴の一覧には混ぜない。放置すると worker に `--no-verify` を教える側の負債なので、増えたらここで数える:
-
-- `HOMEPATH` は `<...>` の placeholder の直後に絶対パス風の tail が続く行でも撃つ。`>` は path 続き文字ではなく introducer 側なので、doc の `<world>` の直後に `/home/<名>` の tail が続く形が根付きと読まれる。
-- 上を閉じるために contiguous `<word>` を抑制してはいけない。同じ形は markup に包まれた本物の絶対パス(`<li>/home/<名>`・`Set <var>/home/<名> as root`)でもあり、抑制すると fail-on-hit の gate が黙る。局所の判別子が無く HTML tag 名の allowlist は判別子ではないので、静かな見逃しより騒がしい誤爆を取る。`>/home/<名>` は本物の redirect 先でもある。
-- 根に直結した `+` `-` は、直前の1文字が word 文字(= `foo-/home/<名>` の mid-token)でない限り撃つ。`"-/home/<名>"`・`> -/home/<名>`・`echo "-/home/<名>"`・空白で切れた `foo -/home/<名>`・`ls -/home/<名>` はいずれも撃つ ── marker が何であれ後ろの絶対パスは根付きなので、fail 側に倒している。`+` 側も同じ位置で同じに撃つので、非対称ではない。
-- 分類の知らない punctuation は fail 側に倒す(`!/home/<名>`・`?/home/<名>`・`#/home/<名>`・`@/home/<名>` は撃つ)。allow-list にすると数え落とした記号の分だけ検出器が黙って narrow になるため、意図的にこちら側。
-- (EMAIL SSH remote URL)scp 形の `git@host:path` は shape 分類器で除外したが、scheme 形の `ssh://git@host/owner/repo.git` と `git+ssh://git@host/...` は今も EMAIL に当たって gate を落とす。同じ誤検出種の未修正分であって、出荷した shape 判定(local part が厳密に `git` かつ一致した domain の直後が `:`)の欠陥でも不整合でもない ── scheme 形は domain の直後が `/` なので、閉じるには scheme prefix を後ろ向きに見る別の判別子が要り、本 pass の範囲外(docs/decisions/units/d-ah-20260726-004)。follow-up として持つ。なお port 形 `ssh://git@host:22/...` は現分類器で既に除外される ── 実際に SSH remote URL なので判定として正しく、付随的に得られた正解であって閉じるべき不整合ではない(port 形で撃つように直すのは退行)。
-- いずれも `leak-ok` で行単位に抑制する。同じ形が大量に出るなら pattern の欠陥なので、pattern 側で直して当欄を更新する。
+- 穴(実証済み・未修正)は `tests/ab_detectors.sh` と `tests/ab_prepush.sh` の GAP cell。理想の結末と今の結末を並べて走り、最終行の `GAP g` が開いている数、顔ぶれは `sh tests/run_all.sh` の GAP 行。穴が閉じると cell は CLOSED で赤くなり、その commit で通常の cell へ昇格する ── 一覧をここに写さない(写した一覧は閉じても残る)。
+- 境界(撃たない / 撃つと裁定で決めた片側の形)は同 suite の「境界」cell。HOMEPATH の path-shape 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。`<placeholder>` 直後の tail・根に直結した記号・分類の知らない記号は fail 側に倒す ── 局所の判別子が無く、静かな見逃しより騒がしい誤爆を取る。式への代入は secret ではない(d-ah-20260730-044)。`leak-ok` は行全体・全検出器を抑制する。境界を動かすのは修正ではなく裁定なので、cell を変えるなら unit を書く。
+- 機構の外(cell にならない): hook が走らない経路 ── `--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入。clone には hook が付いてこない。binary DATAFILE の中身と submodule の中身は GAP 側にあり、名指し(`[DATAFILE]`・`[UNSCANNED submodule]`)は続ける。
 
 ## 反肥大 gate
 

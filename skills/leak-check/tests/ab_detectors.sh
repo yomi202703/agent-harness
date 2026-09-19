@@ -3,8 +3,8 @@
 # HOMEPATH / SECRET / EMAIL / DATAFILE そのものが「語を入れた検体で撃ち、抜いただけの
 # 検体で黙る」かを見る。片側だけの試験は、検出できたのか何も見ていないのかを区別しない。
 #
-# ここに在るのは現時点で通る対照だけ。既知の穴に当たる形は、それを閉じる commit で
-# 同時に足す ── 赤い suite は他の作業の gate に使えないため。
+# 通る対照に加えて、既知の穴を GAP cell として持つ(下の「穴と境界」)。GAP は赤くならない ──
+# 赤くなるのは穴が閉じた時(CLOSED)で、その commit で pair へ昇格する。
 set -u
 SCAN="$(cd "$(dirname "$0")/.." && pwd)/leak_scan.sh"
 ROOT="${TMPDIR:-/tmp}/ab-$(basename "$0" .sh)"
@@ -44,6 +44,38 @@ pair() {
   runscan "$ROOT/${n}_a" --staged; report "$1 (語あり)" fail "$V" "$GATE"
   newrepo "${n}_b"; printf '%s\n' "$3" > "$4"; git add -A >/dev/null 2>&1
   runscan "$ROOT/${n}_b" --staged; report "$1 (語なし)" pass "$V" "$GATE"
+}
+
+# ── 穴と境界を cell で持つ ─────────────────────────────────────────────────────
+# 既知の穴(実証済み・未修正)は文章ではなく GAP cell として置く。理想の結末と今の結末を並べ、
+# 今の結末なら GAP(想定どおり開いている)、理想の結末なら CLOSED(穴が閉じた)。CLOSED は赤 ──
+# その commit で cell を pair へ昇格し、docs から穴を外す。閉じた穴を GAP のまま数え続けない。
+gap=0; closed=0
+gap_report() { # label ideal actual gate
+  if [ "$3" = "$2" ]; then closed=$((closed+1)); m="CLOSED"; else gap=$((gap+1)); m="GAP   "; fi
+  printf '%s %-38s 理想=%-4s 実際=%-4s | %s\n' "$m" "$1" "$2" "$3" "$4"
+}
+gap_hit() {   # label text file ── 語ありで撃つべきだが今は黙る(既知の見逃し)
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "g${n}"; printf '%s\n' "$2" > "$3"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/g${n}" --staged; gap_report "$1" fail "$V" "$GATE"
+}
+gap_hit_file() { # label srcfile destname ── 中身はファイルで渡す(binary・別 encoding)
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "g${n}"; cp "$2" "$3"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/g${n}" --staged; gap_report "$1" fail "$V" "$GATE"
+}
+gap_quiet() { # label text file ── 語なしで黙るべきだが今は撃つ(既知の誤検出)
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "g${n}"; printf '%s\n' "$2" > "$3"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/g${n}" --staged; gap_report "$1" pass "$V" "$GATE"
+}
+# 境界は裁定で「撃たない / 撃つ」と決めた片側の形。動かすのは修正ではなく裁定なので、cell を
+# 変えるなら decisions unit を書く。期待どおりなら OK、外れたら MISS(通常の cell と同じ勘定)。
+boundary() { # label text file expected(pass|fail)
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "b${n}"; printf '%s\n' "$2" > "$3"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/b${n}" --staged; report "$1 (境界)" "$4" "$V" "$GATE"
 }
 
 # 検体はここで組み立てる。撃つ側の検体は定義上その語を持つので、行末に理由つきの
@@ -139,6 +171,59 @@ deny_pair "DENY case を畳む" 'ZZTanaka' 'user zztanaka owns this' 'user someo
 deny_pair "DENY NFC宣言/NFD本文" "$NFC_TERM" "顧客: $NFD_TERM" '顧客: 別会社'
 deny_pair "DENY NFD宣言/NFC本文" "$NFD_TERM" "顧客: $NFC_TERM" '顧客: 別会社'
 
+# ── GAP: 既知の穴。理想 fail・今 pass(誤検出側は理想 pass・今 fail) ──────────────
 echo ""
-echo "OK $pass / MISS $fail"
-[ "$fail" = 0 ] || exit 1
+echo "=== 既知の穴(GAP)と境界 ==="
+# binary DATAFILE は拡張子で名指しするだけで中身を読まない。xlsx の sharedStrings に email。
+XLSX="$ROOT/gap.xlsx"
+python3 - "$XLSX" "$MAIL_A" <<'PY'
+import sys, zipfile
+p, mail = sys.argv[1], sys.argv[2].split(': ', 1)[1]
+z = zipfile.ZipFile(p, 'w')
+z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>')
+z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+z.writestr('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')
+z.writestr('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>')
+z.writestr('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>%s</t></si></sst>' % mail)
+z.close()
+PY
+gap_hit_file "穴 xlsx の中身(email)"            "$XLSX" sheet.xlsx
+# UTF-16 本文は NUL 混じりで binary skip に落ち、検出器に当たらない。
+UTF16="$ROOT/gap-utf16.py"
+python3 -c 'import sys; open(sys.argv[1],"wb").write((sys.argv[2]+"\n").encode("utf-16"))' "$UTF16" "$SK_A"
+gap_hit_file "穴 UTF-16 本文(secret)"           "$UTF16" conf.py
+# HOMEPATH の user 名は ASCII のみ。
+gap_hit  "穴 HOMEPATH 非ASCII user 名"        'root: /Users/田中太郎/work/x' doc.md   # leak-ok: 合成 HOMEPATH 検体
+# EMAIL の除外は部分一致 ── example.com を含む実 domain が除外側に落ちる。
+gap_hit  "穴 EMAIL 除外の部分一致"            'contact: someone@example.company.jp' doc.md   # leak-ok: 合成 EMAIL 検体
+# submodule の中身は走査しない(gitlink は名指しのみ)。
+inner="$ROOT/gap_sub_inner"; mkdir -p "$inner"
+( cd "$inner" && git init -q . && git config core.hooksPath /dev/null \
+  && git config user.email a@example.invalid && git config user.name a \
+  && printf '%s\n' "$SK_A" > conf.py && git add conf.py && git commit -qm secret ) >/dev/null 2>&1
+newrepo gap_submodule
+git -c protocol.file.allow=always submodule add -q "$inner" sub >/dev/null 2>&1; git add -A >/dev/null 2>&1
+runscan "$ROOT/gap_submodule" --staged; gap_report "穴 submodule の中身(secret)" fail "$V" "$GATE"
+# scheme 形の SSH remote URL は EMAIL に当たる(scp 形は shape 判定で除外済み。d-ah-20260726-004)。
+SSH_SCHEME_B='clone: ssh://git@github.com/owner/repo.git'           # leak-ok: 合成 EMAIL 誤検出検体
+gap_quiet "穴 scheme 形 SSH URL は誤検出"     "$SSH_SCHEME_B" README.md
+
+# ── 境界: 裁定で固定した片側の形 ──────────────────────────────────────────────
+# HOMEPATH path-shape の 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。
+boundary "command 直結 cd/home/<名> は撃たない"   'cd/home/realuser/x'        doc.md pass
+boundary "token 途中の -I/home/<名> は撃たない"   'word-I/home/realuser/x'    doc.md pass
+boundary "marker 位置の -I/home/<名> は撃たない"  '-I/home/realuser/x'        doc.md pass  # leak-ok: 合成 HOMEPATH 検体(行頭では撃たず、行内の引用符直後では撃つ)
+boundary "path 続き文字で始まる行は撃たない"     '.../home/realuser/x'       doc.md pass
+boundary "glob */home/<名> は撃たない"            '*/home/realuser/x'         doc.md pass
+# 撃つ側に倒した形(静かな見逃しより騒がしい誤爆。SKILL.md「既知の穴と境界」)。
+boundary "<placeholder> 直後の tail は撃つ"       '<world>/home/realuser/x'   doc.md fail  # leak-ok: 合成 HOMEPATH 検体
+boundary "根に直結した - は撃つ"                  'echo "-/home/realuser/x"'  doc.md fail  # leak-ok: 合成 HOMEPATH 検体
+boundary "未知の記号は fail 側"                   '!/home/realuser/x'         doc.md fail  # leak-ok: 合成 HOMEPATH 検体
+# leak-ok は行全体・全検出器を抑制する(同じ行の本物も黙る)。行単位の印である限りこの形。
+boundary "leak-ok は行全体を抑制する"            'key = "sk-0123456789abcdefghij"  # leak-ok' conf.py pass
+
+echo ""
+echo "OK $pass / MISS $fail / GAP $gap"
+[ "$closed" = 0 ] || echo "CLOSED $closed ── 閉じた穴の cell を pair へ昇格し、SKILL.md と TODO を更新する"
+[ "$fail" = 0 ] && [ "$closed" = 0 ] || exit 1

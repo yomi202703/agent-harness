@@ -32,6 +32,25 @@ run_hook() { # repo local_sha remote_sha -> sets RC GATE SCANSET
 
 verdict() { [ "$RC" = 0 ] && echo pass || echo fail; }
 
+# push 先 remote を名指しして hook を呼ぶ(git は $1=remote 名 $2=url で渡す)。
+run_hook_to() { # repo local_sha remote_sha remote_name remote_url
+  out="$(cd "$1" && printf 'refs/heads/main %s refs/heads/main %s\n' "$2" "$3" | sh "$HOOK" "$4" "$5" 2>&1)"
+  RC=$?
+  printf '\n########## %s (local=%s remote=%s to=%s)\n%s\n' "$1" "$2" "$3" "$4" "$out" >> "$ROOT/hook.log"
+  GATE="$(printf '%s\n' "$out" | grep -o 'GATE: [a-z]*' | tail -1)"
+  SCANSET="$(printf '%s\n' "$out" | grep -o '\[SCAN-SET\].*' | tail -1)"
+  [ -z "$GATE" ] && GATE="GATE:なし"
+  [ -z "$SCANSET" ] && SCANSET="[SCAN-SET]なし"
+  LAST_OUT="$out"
+}
+# 既知の穴は GAP cell で持つ: 理想の結末と今の結末を並べ、今のままなら GAP、理想に届けば CLOSED
+# (赤 ── その commit で通常の cell へ昇格する)。ab_detectors.sh と同じ勘定。
+gap=0; closed=0
+gap_report() { # label ideal actual gate scanset
+  if [ "$3" = "$2" ]; then closed=$((closed+1)); m="CLOSED"; else gap=$((gap+1)); m="GAP   "; fi
+  printf '%s %-32s 理想=%-4s 実際=%-4s | %s | %s\n' "$m" "$1" "$2" "$3" "$4" "$5"
+}
+
 # 走査範囲そのものを直接見るための計器。gate の pass/fail だけでは「範囲が正しく縮んだ」と
 # 「検出器が見落とした」が同じ pass に見える ── 列挙件数を期待値と突き合わせて範囲を固定する。
 count_report() { # name expected_count
@@ -209,6 +228,16 @@ count_report "6D 全数(公開済みの blob も含む)" 5
 if printf '%s\n' "$LAST_OUT" | grep -q 'remote-tracking ref を含む列挙に失敗'; then NOTE=有; else NOTE=無; fi
 report "6D 劣化を stderr で告げる" 有 "$NOTE" "$GATE" "$SCANSET"
 
+# --- 形7(GAP): 「公開済み」の判定が push 先 remote を区別しない(d-ah-20260802-008)
+# 語は origin(private)へ押した履歴にだけ在り、今回の push 先は別 remote。その remote にとって語は
+# 初出なので理想は fail。今の実装は全 tracking ref の和を公開済みと読み、差し引いて pass する。
+# 閉じるには push 先の tracking namespace を解決する判別子が要り、remote 名と namespace が一致しない
+# repo が実在する(同 unit)。開いたままの穴として数える。
+build k7 "$TERM_A" newbranch-published
+run_hook_to "$ROOT/k7" "$TIP" "$ZERO" public "$ROOT/k7-public.git"
+gap_report "7 別 remote への初回 push は初出" fail "$(verdict)" "$GATE" "$SCANSET"
+
 echo ""
-echo "OK $pass / MISS $fail"
-[ "$fail" = 0 ] || exit 1
+echo "OK $pass / MISS $fail / GAP $gap"
+[ "$closed" = 0 ] || echo "CLOSED $closed ── 閉じた穴の cell を通常の cell へ昇格し、SKILL.md と TODO を更新する"
+[ "$fail" = 0 ] && [ "$closed" = 0 ] || exit 1
