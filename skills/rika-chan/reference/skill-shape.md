@@ -23,7 +23,7 @@ The body is read only by the future instance running the skill. Write to it: imp
 - No emphasis markers, by any mechanism. `**` bold, italics, all-caps on ordinary words, and decorative 必須/重要 flags are all salience for a skimming human, and the reader does not skim. State the rule once, plainly. Keep caps that name things and structure that segments (headings, lists, code fences); drop typography that only ranks attention.
 - No manual hard-wrapping. One paragraph is one line; mid-paragraph line breaks are column-fitting for a human reading raw text in an editor, and noise to the model. Let it soft-wrap. Blank lines between blocks, and breaks between list items, are structure: keep those.
 - No history, no dates. No "previously…", "changed from…", no "(2026-… 決定)" stamps, no past versions or superseded behavior. The executor needs the current rule, not when it was decided or how it changed. That is maintenance material, never the body.
-- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it appears. The hedging and show-dont-tell detectors in reference/detectors.md catch the recurring forms (try to / where appropriate / as needed / ideally; a guideline-titled section that is all bullets with no example).
+- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it appears. The hedging and show-dont-tell rows in reference/detectors.md catch the recurring forms.
 - WHY is two kinds. Provenance WHY, why we chose it and when and from what source and with what measured numbers, is zero: it lives in decisions/architecture, never in a runtime doc. Load-bearing WHY, the one clause that fixes a rule's scope or stops the executor overriding it, stays at one clause.
 - No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a natural-language body, and the framework-by-framework mapping is maintenance.
 - One default path, not a menu. Name one tool or one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
@@ -40,22 +40,21 @@ Test each line: does the executor do something different because of it? If not, 
 ## Directory
 SKILL.md is the only guaranteed-loaded file. Everything else is optional, added by necessity: no empty scaffolding.
 - scripts/ only if code runs; reference/ for read-at-runtime knowledge; templates/ for emitted artifacts.
-- Keep reference/ one level deep from SKILL.md: deeper nesting gets partially read; give a reference file past ~100 lines a short table of contents. A deterministic procedure goes in a script, not prose: a script is executed, not loaded, so it costs no context.
+- Keep reference/ one level deep from SKILL.md: deeper nesting gets partially read. A long reference file opens with a short table of contents. A deterministic procedure goes in a script, not prose: a script is executed, not loaded, so it costs no context.
 - Keep maintenance material and generated data out of the runtime path and out of version control.
 - To change an existing layout, move files reversibly (branch, preserve history, follow every reference, verify): never delete-and-recreate.
 
 ## Ship gate (before done)
-- Forward instruction, not README; no history, no dates; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause and provenance WHY = zero. Run the canonical detector table (reference/detectors.md) over the changed doc to catch these mechanically.
+Run `python3 shape_gate.py skill <dir>` and `sh detect.sh <changed docs>` (both in this directory). Between them they settle frontmatter, the name, the description cap, body size, reference depth and table of contents, empty directories, and the AI-writing tells. What follows is what neither can check.
+- Forward instruction, not README: no defensive conflict-hedging; WHY ≤ one clause and provenance WHY = zero.
 - Shared preconditions sit in one invariants block, not restated per rule; WRONG → CORRECT pairs appear only at default-mistake traps.
-- Description is discriminative: names what the skill is not, plus triggers; a stranger instance could route from it alone. Fits the 1024-char platform cap.
-- Body under ~30 KB, aiming far lower. Measure bytes, not lines: a line is a paragraph or a list item, so the no-hard-wrapping rule above cuts line count without cutting one token the executor reads, and two bodies of identical cost sit hundreds of lines apart on wrapping style alone. Past the marker the overflow is reference material: split it out.
+- Description is discriminative: names what the skill is not, plus triggers; a stranger instance could route from it alone.
+- Aim far below the size marker. Past it the overflow is reference material: split it out.
 - A vendored body, adopted wholesale from upstream and kept on re-sync, is measured with everything else and judged apart from it. Splitting it forks the donor, and the fork is paid at every re-sync while the size is paid at every fire, so which wins is a decision recorded in decisions, never a lint verdict: record the size as a standing cost and re-open it at the next re-sync. House additions inside a vendored skill are yours and are in scope unconditionally.
-- Only necessary directories; generated data kept out of version control.
-- Frontmatter is exactly name + description; name = the kebab-case directory name.
+- Generated data kept out of version control.
 - No misplaced lines: nothing that must affect every session is buried in this skill: live state went to a hook, standing rules to CLAUDE.md.
 
 ## Unobserved (the pass's 未観測 count)
 Report a count with its breakdown, zero included. What it counts here:
 - A detector hit whose verdict was held: the use-vs-mention call could not be made from the line and its section alone.
-- A gate item that could not be checked mechanically on this skill, so the ship gate rests on reading alone.
 - A vendored body whose size was measured but whose split-versus-resync decision is not this pass's to make.

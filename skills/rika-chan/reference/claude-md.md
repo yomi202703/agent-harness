@@ -1,6 +1,6 @@
 <!-- claude-md パス ── repo メモリ層(入口ファイル AGENTS.md・四役 doc・orientation)の著述/整備。rika-chan の1パス手順。手順の真実はこの1箇所。 -->
 
-Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the entry file, (2) the working-doc governance, (3) the orientation map. The user owns every result: propose and let them edit, never overwrite without a diff. Output style: no `**` emphasis and no em-dash (—); use `#`/`-` structure and plain hyphen/colon. Apply the same forward-voice discipline skill-shape uses on SKILL.md: strip dates and history/changelog voice from the standing rules (the model needs the current rule, not when it was set).
+Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the entry file, (2) the working-doc governance, (3) the orientation map. The user owns every result: propose and let them edit, never overwrite without a diff. Output style and forward voice follow skill-shape.md, which owns them; apply that standard to every doc this pass authors, and run `sh detect.sh` over what changed.
 
 ## 1. The entry file: two layers, do not duplicate
 - Global `~/.claude/CLAUDE.md`: cross-repo constants (output style, doc governance, prompt rules, do-it-yourself bias). Loads everywhere. Assume it is already loaded.
