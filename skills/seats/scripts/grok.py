@@ -93,7 +93,7 @@ TIMEOUT = 1800
 # --disallowed-tools Agent. Canary a binding by count, never by asking the
 # worker what it has: bound is len(tokens) + 2 (search_tool and use_tool are
 # always resident), 22 is voided, 32 means no --tools reached the CLI.
-# Measured in harness/global/reference/grok-manual.md §4.3.
+# Measured in skills/grok-ops/reference/grok-manual.md §4.3.
 _GROK_TOOL_MAP = {
     "read": ("read_file",),
     "grep": ("grep",),
