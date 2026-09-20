@@ -196,3 +196,67 @@ claude_events = ["UserPromptSubmit"]
 codex_events = []
 default_timeout = 5
 
+
+# Stale-render surfacing at the write. `harness/generated/AGENTS.md` is a
+# tracked generated file that embeds `harness/global/CLAUDE.md` verbatim, so
+# editing the global file without re-rendering leaves the Codex surface
+# quoting text the Claude surface no longer says. The check already exists as
+# `render_harness.py --check`; what was missing is anyone running it, because
+# `harnessctl audit` reports the symlink as ok-link and never compares
+# content. The write is when the divergence is created and the only moment it
+# is reliably noticed. Declared here 2026-09-20: the hook was installed in
+# ~/.claude/settings.json but named in no config, so it ran on this machine
+# while `harnessctl install` would have removed it as unmanaged and no test
+# covered it. Fails OPEN and never blocks; exit 2 on PostToolUse is what puts
+# the message in front of the model, after the write has already landed.
+[[hooks]]
+id = "render-guard"
+script = "harness/hooks/render_guard.py"
+claude_events = ["PostToolUse"]
+codex_events = []
+default_timeout = 10
+
+[hooks.matchers]
+PostToolUse = "Edit|Write"
+
+# Skill-shape violations surfaced at the write. Runs rika-chan's structural
+# gate on the skill the written file belongs to and reports what is anchored
+# on that file, so a violation never survives to be explored: rika-chan's
+# skill-shape pass keeps the judgment no gate can make instead of re-deriving
+# the structural facts. Every rule it surfaces decides on a fact rather than a
+# reading, so there is no false-positive rate to measure first. Declared here
+# 2026-09-20 for the same reason as render-guard -- installed, unnamed,
+# untested. Fails OPEN and never blocks; promotion to a PreToolUse refusal is
+# a separate step and not taken.
+[[hooks]]
+id = "shape-guard"
+script = "harness/hooks/shape_guard.py"
+claude_events = ["PostToolUse"]
+codex_events = []
+default_timeout = 10
+
+[hooks.matchers]
+PostToolUse = "Edit|Write"
+
+# Unquoted-heredoc refusal. A heredoc opened with a bare delimiter leaves the
+# body to the shell, which expands it before the interpreter sees it, so a
+# backtick pair in that body is command substitution rather than prose --
+# writing a skip reason that quotes a command name therefore runs it, moving
+# the observation target, and the failure is silent because nothing appears in
+# `git status` when the generated directory is already ignored. rika-chan's
+# MEMORY carried this as prose and recorded in the same paragraph that it
+# recurred in a run that had just read the rule, which is what moved it into a
+# hook. Declared here 2026-09-20; it was installed and carried a test but was
+# named in no config. Measured 2026-09-20: it also refuses ordinary work that
+# merely writes the vocabulary it matches -- the commit that declared it was
+# blocked by it, because this comment quotes the spelling it refuses (n = 1).
+# Claude only: codex was not verified to carry PreToolUse.
+[[hooks]]
+id = "heredoc-guard"
+script = "harness/hooks/heredoc_guard.py"
+claude_events = ["PreToolUse"]
+codex_events = []
+default_timeout = 5
+
+[hooks.matchers]
+PreToolUse = "Bash"
