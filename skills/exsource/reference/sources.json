@@ -129,7 +129,7 @@
     "date": {
       "operator": "x_semantic_search(query=<q>, limit=20, from_date={since}, to_date={today})",
       "result-field": "Timestamp",
-      "note": "from_date/to_date are YYYY-MM-DD only, per grok-manual §5.2 (harness/global/reference/grok-manual.md). x_keyword_search has no date argument (the X API v2 start_time/end_time, row literature-004, is not the worker's route). Send-shape template kept; operator is additive."
+      "note": "from_date/to_date are YYYY-MM-DD only, per grok-manual §5.2 (skills/grok-ops/reference/grok-manual.md). x_keyword_search has no date argument (the X API v2 start_time/end_time, row literature-004, is not the worker's route). Send-shape template kept; operator is additive."
     },
     "skip-reason": null,
     "deny": [

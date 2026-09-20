@@ -59,3 +59,8 @@ source = "skills/chatgpt-app"
 # claude only: it drives the owner's ChatGPT.app from a claude session, and is
 # the launcher behind the seats `outside` seat; seats itself is claude-only.
 targets = ["claude"]
+
+[skills.grok-ops]
+source = "skills/grok-ops"
+# claude is the other LLM calling grok. the codex surface (~/.agents/skills) is what grok itself reads. same two faces as herdr-ops.
+targets = ["claude", "codex"]

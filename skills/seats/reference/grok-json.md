@@ -2,7 +2,7 @@
 
 Measured with grok 0.2.112 on mac-main. Re-measure before trusting any of it against a newer grok build.
 
-Two of its constants have already moved on 1.0.0, so read those from `harness/global/reference/grok-manual.md` instead of from here: `stopReason` is now `end_turn` rather than `EndTurn` (manual 4.1), and a multi-object `text` field takes its last object rather than its first (manual 4.3b). The rest of this file has not been re-measured on 1.0.0.
+Two of its constants have already moved on 1.0.0, so read those from `skills/grok-ops/reference/grok-manual.md` instead of from here: `stopReason` is now `end_turn` rather than `EndTurn` (manual 4.1), and a multi-object `text` field takes its last object rather than its first (manual 4.3b). The rest of this file has not been re-measured on 1.0.0.
 
 Command:
 
