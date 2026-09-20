@@ -144,6 +144,76 @@ def _staged_unit_names() -> set[str]:
     return names
 
 
+def _repo_root() -> Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    root = proc.stdout.strip()
+    return Path(root) if root else None
+
+
+def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
+    """Staged modifications and deletions of records that already exist.
+
+    The ledger is append-only, so a record is written once and never edited:
+    a change to an existing file is either a rewrite of settled history or the
+    tail of an id collision, where one session allocated an id another session
+    had already used and overwrote it. Neither is visible to the form checks,
+    which read whatever the file says now and find it well formed. This is the
+    one signal that survives the overwrite, so it is read off the index.
+
+    Correct a recorded decision by a new unit and a `supersedes` relation.
+    Paths are matched by resolved parent directory, so a run whose validation
+    target is somewhere other than this repo sees nothing from this repo's
+    index.
+    """
+    root = _repo_root()
+    if root is None:
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "diff", "--cached", "--name-only", "--diff-filter=MD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return []
+    if proc.returncode != 0:
+        return []
+    watched = {units_dir.resolve(): "unit", relations_dir.resolve(): "relation"}
+    issues: list[Issue] = []
+    for line in proc.stdout.splitlines():
+        rel = line.strip()
+        if not rel.endswith(".md"):
+            continue
+        path = (root / rel).resolve()
+        if path.name in SKIP_NAMES:
+            continue
+        label = watched.get(path.parent)
+        if label is None:
+            continue
+        issues.append(
+            Issue(
+                path,
+                f"staged change rewrites an existing {label} record; the ledger "
+                "is append-only, so correct a decision with a new record and a "
+                "'supersedes' relation, and never by editing one in place. An "
+                "unintended rewrite here is an id collision: allocate ids with "
+                "scripts/new_decision.py and restore this file with git checkout",
+            )
+        )
+    return issues
+
+
 @dataclass
 class ParsedRecord:
     path: Path
@@ -367,10 +437,11 @@ def validate_tree(
 ) -> list[Issue]:
     """Validate every unit and relation file under the two directories.
 
-    The numeric-claim gate runs only on unit files staged in git when
-    staged_only is true (the default). It never sweeps the whole existing
-    tree: existing units are forward-only and are not retro-fixed. Pass
-    staged_only=False to skip the numeric gate (form checks still run).
+    The two gates that read the git index - the numeric-claim gate and the
+    append-only rewrite guard - run when staged_only is true (the default).
+    Neither sweeps the whole existing tree: existing units are forward-only
+    and are not retro-fixed. Pass staged_only=False to skip both (form checks
+    still run).
     """
     issues: list[Issue] = []
     units: list[ParsedRecord] = []
@@ -475,12 +546,14 @@ def validate_tree(
                     )
                 )
 
-    # Numeric claims: only staged unit files, never a retro-sweep of the tree.
+    # Index-reading gates. Both look at what is staged rather than at the
+    # tree, and both are off under --no-staged-only.
     if staged_only:
         staged_names = _staged_unit_names()
         for path in unit_files:
             if path.name in staged_names:
                 issues.extend(_check_metric_claims(path))
+        issues.extend(_staged_rewrites(units_dir, relations_dir))
 
     return issues
 

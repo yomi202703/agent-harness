@@ -9,6 +9,8 @@ whose endpoints do not resolve. The live adoption unit must also pass.
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -412,3 +414,114 @@ class MetricClaimGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AppendOnlyGuardTest(unittest.TestCase):
+    """The index-reading guard that catches a record being overwritten.
+
+    An id collision lands as a rewrite of a file that already exists, and the
+    form checks cannot see it: the overwritten file is a well formed record.
+    The git index is the only place the loss is still visible.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.units = self.root / "units"
+        self.relations = self.root / "relations"
+        self.units.mkdir()
+        self.relations.mkdir()
+        self._previous = Path.cwd()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "test@example.invalid"],
+            cwd=self.root,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "test"], cwd=self.root, check=True
+        )
+        # The machine's global hook dispatcher has no business running inside
+        # a fixture; point the repo at an empty hooks directory.
+        hooks = self.root / ".nohooks"
+        hooks.mkdir()
+        subprocess.run(
+            ["git", "config", "core.hooksPath", str(hooks)], cwd=self.root, check=True
+        )
+        os.chdir(self.root)
+
+    def tearDown(self):
+        os.chdir(self._previous)
+        self._tmp.cleanup()
+
+    def _commit_unit(self, unit_id: str) -> Path:
+        path = self.units / f"{unit_id}.md"
+        path.write_text(_unit_body(unit_id), encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "seed"], cwd=self.root, check=True
+        )
+        return path
+
+    def _issues(self):
+        return check_decision_records.validate_tree(self.units, self.relations)
+
+    def test_staged_rewrite_of_an_existing_unit_is_reported(self):
+        path = self._commit_unit("d-ah-20260726-001")
+        path.write_text(
+            _unit_body("d-ah-20260726-001", overrides={"choice": "Something else."}),
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        texts = "\n".join(issue.format() for issue in self._issues())
+        self.assertIn("append-only", texts)
+        self.assertIn("d-ah-20260726-001", texts)
+
+    def test_staged_deletion_of_an_existing_unit_is_reported(self):
+        # Two records, so that removing one leaves a tree to validate: an
+        # empty directory is reported by its own check before this one runs.
+        path = self._commit_unit("d-ah-20260726-001")
+        self._commit_unit("d-ah-20260726-002")
+        path.unlink()
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        texts = "\n".join(issue.format() for issue in self._issues())
+        self.assertIn("append-only", texts)
+
+    def test_a_newly_added_record_is_not_a_rewrite(self):
+        self._commit_unit("d-ah-20260726-001")
+        (self.units / "d-ah-20260726-002.md").write_text(
+            _unit_body("d-ah-20260726-002"), encoding="utf-8"
+        )
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        self.assertEqual(self._issues(), [])
+
+    def test_an_unstaged_rewrite_is_not_reported_yet(self):
+        # The guard is a commit-time gate. A working-tree edit that nobody has
+        # staged is still recoverable with git checkout and is not an error.
+        path = self._commit_unit("d-ah-20260726-001")
+        path.write_text(
+            _unit_body("d-ah-20260726-001", overrides={"choice": "Something else."}),
+            encoding="utf-8",
+        )
+        self.assertEqual(self._issues(), [])
+
+    def test_the_guard_ignores_an_index_from_another_repository(self):
+        # validate_tree is often pointed at a directory that has nothing to do
+        # with the repository the process is standing in. Only records under
+        # the directories being validated may be reported.
+        self._commit_unit("d-ah-20260726-001")
+        elsewhere = Path(self._tmp.name) / "elsewhere"
+        (elsewhere / "units").mkdir(parents=True)
+        (elsewhere / "relations").mkdir(parents=True)
+        (elsewhere / "units" / "d-ah-20260726-009.md").write_text(
+            _unit_body("d-ah-20260726-009"), encoding="utf-8"
+        )
+        (self.units / "d-ah-20260726-001.md").write_text(
+            _unit_body("d-ah-20260726-001", overrides={"choice": "Rewritten."}),
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        issues = check_decision_records.validate_tree(
+            elsewhere / "units", elsewhere / "relations"
+        )
+        self.assertEqual(issues, [])

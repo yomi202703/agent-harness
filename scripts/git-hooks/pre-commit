@@ -1,11 +1,17 @@
 #!/bin/sh
-# agent-harness pre-commit: two gates at the commit boundary.
+# agent-harness pre-commit: three gates at the commit boundary.
 #   1. leak-check  ── delegate to rika-chan's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
 #      Previously the staleness check ran only at `harnessctl install`; a commit
 #      could carry stale rendered output that a second machine / the opencode
 #      surface / a parallel ~/.claude session would then read.
+#   3. decisions gate ── validate the ledger when the commit touches it, and
+#      refuse a staged rewrite of a record that already exists. Concurrent
+#      sessions in one working tree collide on hand-picked ids and the losing
+#      record is overwritten in place; an append-only ledger cannot notice
+#      that by itself, so the index is read at the boundary where the loss is
+#      still visible.
 # Adopted from folke/zaly's CI "Check generated artifacts" gate (ci.yml): run the
 # real generator's check at the commit/PR boundary, not only at apply time.
 # Wire once per machine: git config core.hooksPath scripts/git-hooks
@@ -40,5 +46,26 @@ if ! python3 "$top/scripts/render_harness.py" --check; then
   echo "  run 'python3 scripts/render_harness.py' and stage the regenerated files, then re-commit."
   echo "  emergency bypass: git commit --no-verify"
   exit 1
+fi
+
+# 3. decisions ledger gate (agent-harness specific), only when the commit
+# touches it. Same fail-closed rule as step 1: a missing validator is not a
+# clean ledger.
+if git diff --cached --name-only --diff-filter=ACMRD \
+   | grep -q '^docs/decisions/\(units\|relations\)/'; then
+  if [ ! -f "$top/scripts/check_decision_records.py" ]; then
+    echo "decisions: scripts/check_decision_records.py not found ── the commit was blocked."
+    echo "  emergency bypass: git commit --no-verify"
+    exit 1
+  fi
+  if ! python3 "$top/scripts/check_decision_records.py"; then
+    echo ""
+    echo "decisions: the ledger did not validate ── the commit was blocked."
+    echo "  a rewrite of an existing record is usually an id collision: restore it"
+    echo "  with 'git checkout -- <path>' and write yours with"
+    echo "  'python3 scripts/new_decision.py unit'."
+    echo "  emergency bypass: git commit --no-verify"
+    exit 1
+  fi
 fi
 exit 0

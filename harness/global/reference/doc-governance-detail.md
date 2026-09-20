@@ -21,9 +21,9 @@ The freeze pointer is a short README beside the frozen ledger saying, in plain l
 One markdown file per decision, named `{id}.md`. The body is a field list, not free prose with optional headings. Copy this shape:
 
 ```markdown
-# d-ah-YYYYMMDD-NNN
+# d-ah-YYYYMMDD-HHMMSS
 
-- id: d-ah-YYYYMMDD-NNN
+- id: d-ah-YYYYMMDD-HHMMSS
 - question: ...
 - choice: ...
 - rejected:
@@ -34,6 +34,14 @@ One markdown file per decision, named `{id}.md`. The body is a field list, not f
 - confirmation: ...
 - provenance: date=YYYY-MM-DD; actor=...; model=...; basis=...; kind=human|llm|code|mixed
 ```
+
+### Allocating an id
+
+The id ends in the write-time clock stamp, `HHMMSS`, and it is taken at the moment the file is created. Do not read the directory for the highest suffix and add one: that read happens when a session starts thinking and the matching write happens when it finishes, and by then the numbers that looked free are taken. Concurrent sessions in one working tree hit this routinely, and because the write is usually a redirect it lands as a silent overwrite of another session's record. An append-only ledger cannot notice that it lost an entry, and the form checks cannot either, because the surviving file is a well formed record.
+
+So allocate from the clock, create the file with `O_EXCL`, and step to the next free second when the name is taken. Reference implementation: agent-harness `scripts/new_decision.py`. Records written under the older `-NNN` sequence keep their ids; the id pattern admits both and nothing is renumbered.
+
+The second half of the guard is at commit time: a staged change that modifies or deletes an existing record is refused, because a record is written once. That is the one signal an overwrite leaves behind. Correct a decision by a new unit and a `supersedes` relation, never by editing the old one.
 
 The validator sees that a field is present. It cannot see whether the field says the right kind of thing:
 
@@ -52,9 +60,9 @@ Do not add free-form sections that re-bundle several decisions into one file. If
 Relations are independent records. Nesting a relation inside a decision unit is the defect this form rejects: it makes edges unaddressable and turns supersession into something a reader has to infer from prose.
 
 ```markdown
-# r-ah-YYYYMMDD-NNN
+# r-ah-YYYYMMDD-HHMMSS
 
-- id: r-ah-YYYYMMDD-NNN
+- id: r-ah-YYYYMMDD-HHMMSS
 - subject: d-ah-...
 - type: supersedes
 - object: d-ah-...

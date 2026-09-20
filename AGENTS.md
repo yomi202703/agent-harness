@@ -4,8 +4,11 @@ This repository keeps its governance records in `docs/`: STATUS (where things
 stand), TODO (what is next), decisions (why a choice was made), and archive
 (frozen history). The decisions ledger is in unit form under
 `docs/decisions/units/`, one file per decision, with relations as separate
-records in `docs/decisions/relations/`. Validate with
-`python3 scripts/check_decision_records.py`.
+records in `docs/decisions/relations/`. Write a new record with
+`python3 scripts/new_decision.py unit` (body on stdin, no `id` field: the id
+is allocated from the clock and the file is created with `O_EXCL`, so
+concurrent sessions never overwrite each other). Never choose an id by hand.
+Validate with `python3 scripts/check_decision_records.py`.
 
 This repository is the canonical source for the user-owned Claude and Codex harness. Runtime
 directories such as `~/.claude/skills`, `~/.agents/skills`, and

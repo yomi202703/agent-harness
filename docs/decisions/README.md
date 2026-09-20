@@ -15,6 +15,20 @@ Namespace prefixes for this repo: decision ids use `d-ah-`, relation ids use `r-
 
 The first unit record is `docs/decisions/units/d-ah-20260726-001.md` (adoption of this form).
 
+## Allocating an id
+
+Never pick the id by hand and never read the directory for the next free number. Write the record with
+
+```bash
+python3 scripts/new_decision.py unit < body.md        # or: relation
+```
+
+where the body is the field list with no title line and no `id` field; both are written from the id the script allocates. It prints the path of the new record.
+
+The id is `d-ah-YYYYMMDD-HHMMSS` taken from the clock at the moment the file is created, and the file is created with `O_EXCL`, so a name already in use fails the create and the script steps to the next free second. Reading the directory and adding one is the defect this replaces: the read happens when a session starts thinking and the write happens when it finishes, so the numbers it saw free have since been taken, and the redirect that wrote the file overwrote somebody else's record without saying so.
+
+Existing records keep their `-NNN` sequence ids. Nothing is renumbered, and both forms validate.
+
 ## Checking a record
 
-Run `python3 scripts/check_decision_records.py` after adding or editing anything under `units/` or `relations/`. It reads the format above and fails the whole set on a defect: exit 0 when clean, exit 1 with `path[:line]: message` on stderr. The frozen prose ADRs in this directory are outside its scope.
+Run `python3 scripts/check_decision_records.py` after adding or editing anything under `units/` or `relations/`. It reads the format above and fails the whole set on a defect: exit 0 when clean, exit 1 with `path[:line]: message` on stderr. It also fails a staged change that rewrites or deletes a record that already exists: the ledger is append-only, so a decision is corrected by a new record and a `supersedes` relation, and a rewrite nobody intended is the tail of an id collision. The frozen prose ADRs in this directory are outside its scope.
