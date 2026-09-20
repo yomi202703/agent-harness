@@ -6,7 +6,7 @@ finds nothing, and continues without it. This test is the only thing that sees i
 `design/` was scanned alongside the skill packages for the same reason: it held
 prose an executor was told to open (the gates, the named tells, the form
 catalogue), and a scan limited to skills/ missed eleven breaks the moment two
-files moved into it. That unit was retired with hallmark on 2026-08-06
+files moved into it. That unit was retired with the design skill on 2026-08-06
 (d-ah-20260806-009). The root is still tested for rather than assumed, so a
 comparable prose unit added later is picked up without editing this file.
 """

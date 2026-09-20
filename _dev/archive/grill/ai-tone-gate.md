@@ -1,6 +1,6 @@
 # ai-tone-gate ── 資料の日本語が AI くさくならないための仕組み
 
-要望: hallmark などで作る「人に見せる資料」の日本語が AI 的にならないようにしたい。
+要望: 視覚 skill などで作る「人に見せる資料」の日本語が AI 的にならないようにしたい。
 会話の出力は対象外。gh-seek の調査結果(textlint-ja preset / speak-human-tw の
 workflow 設計 / blader の型 20 個)を材料に、何を fork し何に依存し、どの層で効かせるか
 を決める。
@@ -48,7 +48,7 @@ workflow 設計 / blader の型 20 個)を材料に、何を fork し何に依�
 述語で終わるコロン 0。
 
 結論: この preset が符号化している「AI らしさ」は、あなたの成果物には存在しない。
-CLAUDE.md が既に `**` と em dash を禁じており、hallmark の gate が装飾絵文字と誇張を
+CLAUDE.md が既に `**` と em dash を禁じており、視覚 skill の gate が装飾絵文字と誇張を
 落としている。語彙・記号の層は既に手当て済みで、preset を足しても発火しない。
 
 したがって「preset を fork して導入する」形の計画は、今のところ根拠がない。
@@ -64,7 +64,7 @@ CLAUDE.md が既に `**` と em dash を禁じており、hallmark の gate が�
   markdown の `**` を見るルールなので `<strong>` には反応しない。HTML を検査面にするなら
   テキスト抽出の前処理が要る ── ただしこれは Q1 が片づいてからの話。
 - 家の先例は 2 通り。leak-check 型(shell script + git hook の決定論ゲート)と、
-  hallmark 型(番号付き gate を model が読んで自己採点)。どちらに寄せるかは Q2。
+  番号付き gate 型(gate を model が読んで自己採点)。どちらに寄せるかは Q2。
 
 ## 読み合わせ(答えは要らない。違っていたら直してほしい)
 
@@ -87,7 +87,7 @@ CLAUDE.md が既に `**` と em dash を禁じており、hallmark の gate が�
      語彙ではなく分布の問題なので、preset の fork ではなく統計指標を自作する枝になる。
 - B UI 文言や見出しの断片が臭い
   → 症状は粒度の揃いすぎ。既存 repo はどれも散文向けで、この層を扱う実装は無い。
-     hallmark の gate に文章軸を足す枝が近い。
+     視覚 skill の gate に文章軸を足す枝が近い。
 - C 報告書・日報の本文が臭い
   → work-report の出力が対象。定型文書なので、禁止表現の houseリストが効きやすい枝。
 - D 実物を今すぐ指せない

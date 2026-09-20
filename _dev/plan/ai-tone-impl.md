@@ -49,7 +49,6 @@
 | `skills/ai-tone/_dev/fixtures/sample_before.html` | JS 文字列と属性を含む HTML |
 | `skills/ai-tone/_dev/fixtures/sample_after.html` | 上を手直しした版 |
 | `registry.toml` | `[skills.ai-tone]` を追加 |
-| `skills/hallmark/SKILL.md` | Step 7 に受け渡しの 1 行(最後の task) |
 
 ---
 
@@ -1350,7 +1349,7 @@ description: >-
   Capture what the owner actually rewrites in a Japanese deliverable, and score the house
   dictionary against those rewrites, so a prose detector can later be built from real
   corrections instead of someone else's guesses. Runs at hand-off time on anything a person
-  will open and read (hallmark hands the prose layer over at its Step 7; markdown reports and
+  will open and read (the design skill hands the prose layer over at its Step 7; markdown reports and
   work-report output arrive directly). Phase 1 only: it captures and scores, it does not yet
   detect. Not for chat answers, and never for rewriting the artifact on its own.
 ---
@@ -1369,8 +1368,8 @@ description: >-
 
 ## いつ走るか
 
-人が開いて読む物を渡す時。hallmark が視覚成果物の Step 7 から文章の層を渡してくる。
-hallmark を経由しない成果物(markdown の報告書、work-report の本文)は直接ここに来る。
+人が開いて読む物を渡す時。視覚 skill が視覚成果物の Step 7 から文章の層を渡してくる。
+視覚 skill を経由しない成果物(markdown の報告書、work-report の本文)は直接ここに来る。
 会話の出力は対象外。
 
 ## 置き場と実行位置(手順に入る前に固定する)
@@ -1527,18 +1526,6 @@ owner の回答: 完成品が綺麗なのは出す前に手で直しているか
 効く範囲が違うことに注意。`**` は markdown の記法なので HTML では出現しない。
 em dash は文字なのでどの形式でも出る。
 
-## 2026-07-29 hallmark は編集する
-
-`docs/decisions/2026-07-21-hallmark-wholesale-adoption.md` により、hallmark は repo 内の
-`skills/hallmark` に置かれ registry.toml に登録された harness 管理下の vendored skill。
-frontmatter description は既に差し替え済みで、本文にも house style の load 記述が
-入っている(SKILL.md:363、`references/visual-design.md` は symlink)。同 ledger は
-「編集は安い」と明記し、また「別の routing skill を提案したが owner が否定し、
-直すのは 1 行だった」経緯も記録している。
-
-よって Step 7 に受け渡しの 1 行を足す。別の router skill は作らない。
-```
-
 - [ ] **Step 6: registry.toml に登録する**
 
 `registry.toml` の `[skills.ai-wiki]` の直前(アルファベット順)に追加:
@@ -1566,64 +1553,11 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 ---
 
-### Task 6: hallmark からの受け渡し(最後の 1 手)
-
-**Files:**
-- Modify: `skills/hallmark/SKILL.md`(Step 7 / slop-test の記述の直後)
-
-**Interfaces:**
-- Consumes: Task 5 で登録済みの `ai-tone` skill
-- Produces: なし(配線のみ)
-
-この task を最後に置くのは、先に入れるとまだ動かない skill を指す行が残るため。
-
-- [ ] **Step 1: 差し込む位置を特定する**
-
-Run: `cd ~/harness/agent-harness && grep -n "slop-test.md" skills/hallmark/SKILL.md | head -3`
-Expected: `384:- [\`slop-test.md\`](references/slop-test.md) — **strictly Step 7, after Build.**` を含む行が出る。
-
-- [ ] **Step 2: 1 行足す**
-
-`skills/hallmark/SKILL.md` の該当行の直後に追加:
-
-```markdown
-- **Prose layer — hand off to `ai-tone` after the gates.** The 58 gates and the six-axis critique cover the visual surface only; none of them looks at the wording. Once Step 7 passes and before the artifact goes to the person, run the `ai-tone` skill on it. It applies the house prose dictionary, records what it flagged, and later scores those flags against what the owner actually rewrote. It never rewrites the artifact itself. This line is a house addition, not upstream — carry it forward on any re-sync from `github.com/nutlope/hallmark`.
-```
-
-- [ ] **Step 3: 文字数の上限に触れていないことを確かめる**
-
-Run: `cd ~/harness/agent-harness && python3 -c "
-import re,sys
-t=open('skills/hallmark/SKILL.md',encoding='utf-8').read()
-m=re.search(r'^description:\s*(.*?)^---', t, re.S|re.M)
-print('description chars:', len(m.group(1).strip()) if m else 'not found')"`
-Expected: 1024 未満(Codex の上限。ledger が過去に donor がこれを破ったと記録している)。今回の追加は本文であって frontmatter ではないので、値は変わらないはず。
-
-- [ ] **Step 4: skill の検証を通す**
-
-Run: `cd ~/harness/agent-harness && python3 scripts/skillctl.py validate`
-Expected: `ai-tone` と `hallmark` を含む全 skill が VALID。落ちたら frontmatter を直してから再実行する(過去に `version` が許可キーでないことで hallmark が弾かれた前例がある)。
-
-- [ ] **Step 5: commit**
-
-```bash
-cd ~/harness/agent-harness
-git add skills/hallmark/SKILL.md
-git commit -m "feat(hallmark): hand the prose layer to ai-tone after Step 7
-
-House addition on vendored content; carry forward on re-sync.
-
-Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
-```
-
----
-
 ## 第1段の完了条件
 
 - `python3 -m pytest skills/ai-tone/_dev/tests/ -q` が 26 passed
 - `extract.py` を実データ(顧客提案資料(JS 描画の業務APPモック))に当てて被覆率が出る
 - `~/.claude/tone-dict/` が git 追跡下にない
-- hallmark の Step 7 から ai-tone への受け渡しが 1 行入っている
 - 成果物を 1 本通して、台帳が 1 ファイルできる(pair は全て pending)
 
 ## 第1段では作らないもの

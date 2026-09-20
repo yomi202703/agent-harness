@@ -159,8 +159,8 @@ claude_events = []
 codex_events = ["SessionStart"]
 default_timeout = 10
 
-# The house style is 459 measured lines that only load when hallmark fires. A
-# session on 2026-08-01 discussed design all day, never fired hallmark, and
+# The house style is 459 measured lines that only loaded when the design skill
+# fired. A session on 2026-08-01 discussed design all day, never fired it, and
 # shipped a revision that broke several of those lines, most of them arithmetic.
 # This runs the arithmetic whether or not anyone remembered to read the file.
 # Warning only: exit 2 on PostToolUse surfaces the message without undoing the

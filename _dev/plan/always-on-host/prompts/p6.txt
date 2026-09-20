@@ -37,7 +37,7 @@ harness/hooks/exec_guard.py which settings.json invokes. Section 04 mentions age
 a branch that is 59 ahead / 44 behind; it never says to move it. Your section must.
 
 ~/.claude/skills contains 25 entries:
-  _dev ai-wiki chatgpt-web git-init grill grill-plan hallmark history-rewrite leak-check logic
+  _dev ai-wiki chatgpt-web git-init grill grill-plan history-rewrite leak-check logic
   matlab-editor no-mistakes orchestrate pdf-to-md recall right-research rika-chan search-methods
   self-harness self-model teardown veins windows-share WINDOWS.md work-report xlsx-router
 ~/.claude/agents contains 8: fixer implementer pdf-to-md researcher reviewer teardown work-report xlsx-router

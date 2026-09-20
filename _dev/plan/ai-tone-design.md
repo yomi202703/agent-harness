@@ -1,14 +1,14 @@
 # ai-tone 設計 ── 資料の日本語から AI 臭を減らす
 
-人に見せる成果物の日本語が AI 的にならないようにする skill。hallmark と並走し、
+人に見せる成果物の日本語が AI 的にならないようにする skill。視覚 skill と並走し、
 文章の層を担当する。第1段は捕獲と採点、第2段(検出器)は辞書が育ってから。
 
 ## 全体
 
 ```structure
-┌ 引き金: 人が開いて読む物を作る時(hallmark の発火条件 + 非視覚の成果物)
+┌ 引き金: 人が開いて読む物を作る時(視覚 skill の発火条件 + 非視覚の成果物)
 │
-├ hallmark ── 見た目。58 gate と 6 軸の自己採点。触らない(upstream 由来)
+├ 視覚 skill ── 見た目。58 gate と 6 軸の自己採点。触らない(upstream 由来)
 │
 └ ai-tone ── 文章の層
    │
@@ -42,7 +42,7 @@
 文末と文長の分布も均一ではない(文末は分散、文長は平均 22.8 / 標準偏差 9.3)。
 
 結論: 既存 preset が符号化した「AI らしさ」は owner の完成品に存在しない。
-`**` 禁止と em dash 禁止が CLAUDE.md に既にあり、hallmark の gate が装飾絵文字と
+`**` 禁止と em dash 禁止が CLAUDE.md に既にあり、視覚 skill の gate が装飾絵文字と
 誇張を落としている。語彙と記号の層は手当て済み。
 
 owner の回答: 完成品が綺麗なのは出す前に自分で直しているから。
@@ -59,27 +59,26 @@ owner の回答: 完成品が綺麗なのは出す前に自分で直している
 
 ## 発火と受け渡し
 
-hallmark を入口のまま使い、SKILL.md に 1 行足して文章の層を ai-tone へ渡す。
+視覚 skill を入口のまま使い、その SKILL.md に 1 行足して文章の層を ai-tone へ渡す。
 
-差し込む位置は Step 7。hallmark 本文が 58 gate を "strictly Step 7, after Build" と
+差し込む位置は Step 7。視覚 skill の本文が 58 gate を "strictly Step 7, after Build" と
 定めており、見た目の gate を通した直後・渡す前が ai-tone の出番だから。
 load-per-build の枠(`visual-design.md` が入っている場所)は「作る間ずっと効く規則」の
 置き場で、作った後の検査である第1段とは時期が合わない。
 
-hallmark の編集は既に確立した実践であり、`docs/decisions/2026-07-21-hallmark-wholesale-adoption.md`
-に根拠がある。
+視覚 skill の編集は既に確立した実践であり、その採用時の decisions 記録に根拠がある。
 
 - SKILL.md の frontmatter description は差し替え済み。同 ledger は「donor 自身が
   5 回書き直しており、ここでも数回は要る。編集は安い」と明記している
 - 本文も編集済み。SKILL.md:363 が house style を load-per-build 枠へ差し込んでおり、
   `references/visual-design.md` は global ファイルへの symlink
-- hallmark は手置きコピーから repo の `skills/hallmark` へ移され `registry.toml` に
+- 視覚 skill は手置きコピーから repo 内へ移され `registry.toml` に
   登録済み。git 管理下で再インストールに耐える。package manager が上書きする物ではない
 - 同 ledger は「assistant がまず別の routing skill を提案し、owner が前提を否定し、
   直すのは 1 行だった」経緯も記録している。同じ誤りを繰り返さない
 
-hallmark 経由で来ない成果物(markdown の報告書、work-report の本文)のために、
-ai-tone は自前の引き金も併せ持つ。条件は hallmark の
+視覚 skill 経由で来ない成果物(markdown の報告書、work-report の本文)のために、
+ai-tone は自前の引き金も併せ持つ。条件は視覚 skill の
 "will a human open this and look at it? If yes, fire." に非視覚の成果物を足した上位集合。
 会話の出力は対象外(owner が明示)。
 

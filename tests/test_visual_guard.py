@@ -1,6 +1,6 @@
 """The house-style guard, which outlived the design/ unit it was written inside.
 
-Moved here from design/tests/ on 2026-08-06 when hallmark and design/ were
+Moved here from design/tests/ on 2026-08-06 when the design skill and design/ were
 retired (d-ah-20260806-009). Two things changed with the move and both are
 pinned below: the guard reads its rule ids from the one surviving ledger,
 harness/global/reference/visual-design.md, and the raised-surface finding is

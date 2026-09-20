@@ -16,7 +16,7 @@
   │
   │ grok は ~/.agents/skills/ を走査し、そこは agent-harness への
   │ symlink 群である。既に right-research, grill, logic, rika-chan,
-  │ hallmark, ai-wiki が grok から見えている (61 本中)
+  │ ai-wiki が grok から見えている (61 本中)
   │ 従って別の配布経路は不要
   │
   ↓

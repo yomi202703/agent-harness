@@ -11,7 +11,7 @@ Two checks, and the omission is deliberate. Equal sibling frames and
 from source produces false positives, and a guard that cries wolf gets ignored,
 which costs more than the checks are worth.
 
-This unit is what outlived hallmark. The skill and the `design/` unit it drew
+This unit is what outlived the design skill. That skill and the `design/` unit it drew
 from were retired on 2026-08-06 (d-ah-20260806-009); the guard stayed because it
 is the only part of that layer that ran without anyone remembering it. Its rule
 ids now come from `harness/design-guard/house-rules.md`, which sits beside this

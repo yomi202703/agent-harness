@@ -176,7 +176,7 @@ ln -sfn ../harness/agent-harness/harness/quota/governor.py governor.py
 ln -sfn ../harness/agent-harness/harness/quota/statusline.py statusline.py
 
 # Skills that live under agent-harness/skills/
-for name in ai-wiki chatgpt-web git-init grill grill-plan hallmark history-rewrite \
+for name in ai-wiki chatgpt-web git-init grill grill-plan history-rewrite \
             leak-check logic matlab-editor orchestrate pdf-to-md recall right-research \
             rika-chan search-methods teardown veins windows-share work-report \
             xlsx-router yolo; do
@@ -438,7 +438,7 @@ ln -sfn ../harness/agent-harness/harness/quota/governor.py governor.py
 ln -sfn ../harness/agent-harness/harness/quota/statusline.py statusline.py
 
 mkdir -p skills agents
-for name in ai-wiki chatgpt-web git-init grill grill-plan hallmark history-rewrite \
+for name in ai-wiki chatgpt-web git-init grill grill-plan history-rewrite \
             leak-check logic matlab-editor orchestrate pdf-to-md recall right-research \
             rika-chan search-methods teardown veins windows-share work-report \
             xlsx-router yolo; do
@@ -1035,7 +1035,7 @@ Run every command on the guest unless marked Mac. All must pass.
 set -euo pipefail
 echo "=== V6.1 skill library present and complete ==="
 # Expected symlink skills (24) + real no-mistakes if shipped
-for name in ai-wiki chatgpt-web git-init grill grill-plan hallmark history-rewrite \
+for name in ai-wiki chatgpt-web git-init grill grill-plan history-rewrite \
             leak-check logic matlab-editor orchestrate pdf-to-md recall right-research \
             rika-chan search-methods self-harness self-model teardown veins \
             windows-share work-report xlsx-router yolo; do

@@ -12,7 +12,6 @@ skills/chatgpt-web	~/harness/agent-harness/skills/chatgpt-web	~/harness/agent-ha
 skills/git-init	~/harness/agent-harness/skills/git-init	~/harness/agent-harness/skills/git-init
 skills/grill	~/harness/agent-harness/skills/grill	~/harness/agent-harness/skills/grill
 skills/grill-plan	~/harness/agent-harness/skills/grill-plan	~/harness/agent-harness/skills/grill-plan
-skills/hallmark	~/harness/agent-harness/skills/hallmark	~/harness/agent-harness/skills/hallmark
 skills/history-rewrite	~/harness/agent-harness/skills/history-rewrite	~/harness/agent-harness/skills/history-rewrite
 skills/leak-check	~/harness/agent-harness/skills/leak-check	~/harness/agent-harness/skills/leak-check
 skills/logic	~/harness/agent-harness/skills/logic	~/harness/agent-harness/skills/logic
