@@ -77,6 +77,13 @@ UNIT_FORBIDDEN_FIELDS = frozenset(
 UNIT_ID_RE = re.compile(r"^d-ah-\d{8}-\d{3,}$")
 RELATION_ID_RE = re.compile(r"^r-ah-\d{8}-\d{3,}$")
 
+# The date inside an id, read by pattern rather than by counting characters in
+# from the left. The namespace prefix is per-repo, so an offset that is right
+# for `d-ah-` is wrong for a repo whose prefix is a different length, and the
+# two id shapes in use (a sequence suffix and a clock suffix) differ in length
+# on the other side as well.
+ID_DATE_RE = re.compile(r"-(\d{8})-\d{3,}$")
+
 FIELD_LINE_RE = re.compile(r"^- ([^:]+):(.*)$")
 NESTED_BULLET_RE = re.compile(r"^\s+- (.+)$")
 BODY_FIELD_RE = re.compile(r"^(?:-\s+)?([A-Za-z][A-Za-z0-9_-]*)\s*:")
@@ -301,8 +308,10 @@ def _record_date(record: ParsedRecord) -> str | None:
     requirement: the id-shape check reports that defect on its own, and
     stacking a second failure on it would hide the first."""
     value = record.fields.get("id", "")
-    match = UNIT_ID_RE.match(value)
-    return value[len("d-ah-") : len("d-ah-") + 8] if match else None
+    if not UNIT_ID_RE.match(value):
+        return None
+    found = ID_DATE_RE.search(value)
+    return found.group(1) if found else None
 
 
 def _unit_fields_for(record: ParsedRecord) -> tuple[str, ...]:

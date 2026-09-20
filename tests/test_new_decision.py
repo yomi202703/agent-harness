@@ -9,6 +9,7 @@ up with one record each.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -73,7 +74,8 @@ class AllocatorTest(unittest.TestCase):
 
     def test_a_body_carrying_its_own_id_is_refused(self):
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "unit", "--root", str(self.root)],
+            [sys.executable, str(SCRIPT), "unit", "--root", str(self.root),
+             "--prefix", "d-ah-"],
             input="- id: d-ah-20260920-001\n" + UNIT_BODY,
             capture_output=True,
             text=True,
@@ -95,7 +97,8 @@ class AllocatorTest(unittest.TestCase):
 
     def test_the_cli_writes_into_the_named_root_and_prints_the_path(self):
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "unit", "--root", str(self.root)],
+            [sys.executable, str(SCRIPT), "unit", "--root", str(self.root),
+             "--prefix", "d-ah-"],
             input=UNIT_BODY,
             capture_output=True,
             text=True,
@@ -104,6 +107,77 @@ class AllocatorTest(unittest.TestCase):
         path = Path(proc.stdout.strip())
         self.assertTrue(path.is_file())
         self.assertEqual(path.parent, self.units)
+
+
+class LedgerDiscoveryTest(unittest.TestCase):
+    """Finding the ledger and its namespace, so no repo has to be named here."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self._tmp.name)
+        self._previous = Path.cwd()
+
+    def tearDown(self):
+        os.chdir(self._previous)
+        self._tmp.cleanup()
+
+    def _ledger(self, relative: str) -> Path:
+        root = self.repo / relative
+        (root / "units").mkdir(parents=True)
+        (root / "relations").mkdir(parents=True)
+        return root
+
+    def test_the_root_is_found_by_walking_up_from_the_working_directory(self):
+        root = self._ledger("docs/decisions")
+        deep = self.repo / "skills" / "something" / "scripts"
+        deep.mkdir(parents=True)
+        os.chdir(deep)
+        self.assertEqual(new_decision.find_root(Path.cwd()), root.resolve())
+
+    def test_a_ledger_kept_somewhere_other_than_docs_is_found(self):
+        # MSprimary keeps its ledger under report/, not docs/.
+        root = self._ledger("report/decisions")
+        os.chdir(self.repo)
+        self.assertEqual(new_decision.find_root(Path.cwd()), root.resolve())
+
+    def test_no_ledger_above_the_working_directory_is_reported(self):
+        os.chdir(self.repo)
+        self.assertIsNone(new_decision.find_root(Path.cwd()))
+
+    def test_the_namespace_is_read_off_the_records_already_there(self):
+        root = self._ledger("docs/decisions")
+        for name in ("d-xy-20260101-001", "d-xy-20260101-002", "d-zz-20260101-001"):
+            (root / "units" / f"{name}.md").write_text("x", encoding="utf-8")
+        self.assertEqual(new_decision.infer_prefix(root / "units", "d"), "d-xy-")
+
+    def test_a_relation_takes_its_namespace_from_the_units_beside_it(self):
+        root = self._ledger("docs/decisions")
+        (root / "units" / "d-xy-20260101-001.md").write_text("x", encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), "relation", "--root", str(root)],
+            input=(
+                "- subject: d-xy-20260101-001\n"
+                "- type: supersedes\n"
+                "- object: d-xy-20260101-001\n"
+                "- provenance: date=2026-09-20; actor=test; kind=code\n"
+            ),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(Path(proc.stdout.strip()).name.startswith("r-xy-"))
+
+    def test_an_empty_ledger_asks_for_its_namespace_rather_than_guessing(self):
+        root = self._ledger("docs/decisions")
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), "unit", "--root", str(root)],
+            input=UNIT_BODY,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("--prefix", proc.stderr)
+        self.assertEqual(list((root / "units").iterdir()), [])
 
 
 if __name__ == "__main__":
