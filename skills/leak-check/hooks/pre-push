@@ -79,13 +79,34 @@ is_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }   # sha1/sha
 # `A --not --remotes` のような除外付きでもよい ── 呼び出し側が範囲を組む。
 emit_all_reachable() {
   msgseq=$((msgseq + 1))
-  msgfile="$msgdir/pushed-commit-messages.$msgseq.txt"
   # rev-list の status は自分で捕まえる。POSIX sh に pipefail は無いので、pipeline に
   # 埋めると失敗した rev-list が 0 を返し、この関数の戻り値は末尾の git log のものになる。
   # 呼び出し側は `|| enum_err="git rev-list ..."` と rev-list の名で報告するのに、その枝は
   # log の失敗でしか点かない ── 列挙が壊れても空集合が無検査の pass になる(2026-07-30)。
   revs="$msgdir/revs.$msgseq"
   git rev-list --objects "$@" > "$revs" 2>/dev/null || return 1
+  emit_from_revs "$revs" "$@"
+}
+# remote の tip が手元にある時の列挙。`rev-list --objects A..B` は A 側の「境界 commit」
+# (interesting な commit の親)の tree しか既知と印さない。履歴書き換え後の force-push では
+# A と B が commit を1つも共有しないので境界が無く、B から到達する blob がほぼ全部「新しい」と
+# 数えられる(2026-09-20 実測: tip 同士で共有する blob が 1539 あるのに除外 0、7860 blob 中
+# 6958 が走査対象になり、既に remote 上にある古い版の中身で push が止まった)。blob の同一性は
+# oid で決まるので、到達集合同士の差 ── local から到達する object のうち remote から到達しない
+# もの ── を取る。通常の fast-forward でも集合は同じで、中間 commit にだけ在る blob(2C)は
+# local 側にしか無いので残る。message と author 行は従来どおり A..B の log。
+emit_since_remote() {
+  msgseq=$((msgseq + 1))
+  revs="$msgdir/revs.$msgseq"
+  git rev-list --objects "$2" > "$revs.local" 2>/dev/null || return 1
+  git rev-list --objects "$1" > "$revs.remote" 2>/dev/null || return 1
+  awk 'NR==FNR { seen[$1] = 1; next } !($1 in seen)' "$revs.remote" "$revs.local" > "$revs"
+  emit_from_revs "$revs" "$1..$2"
+}
+# $1 = "oid path" の一覧(rev-list --objects 形式)。残りは git log にそのまま渡す revision 指定。
+emit_from_revs() {
+  revs="$1"; shift
+  msgfile="$msgdir/pushed-commit-messages.$msgseq.txt"
   git cat-file --batch-check='%(objectname) %(objecttype) %(rest)' < "$revs" 2>/dev/null \
     | while read -r oid otype opath; do
         [ "$otype" = blob ] || continue
@@ -163,7 +184,7 @@ while IFS=' ' read -r _ local_sha _ remote_sha; do
     # tip 同士の差分ではなく、push される範囲の到達集合を読む。差分だと中間 commit で
     # 足して tip までに消した blob が列挙 0 件になり、その blob は push で上がるのに
     # GATE: pass が出る(2026-07-30 実測)。同じ経路で commit message と author 行も入る。
-    emit_all_reachable "$remote_sha..$local_sha" || enum_err="git rev-list --objects $remote_sha..$local_sha"
+    emit_since_remote "$remote_sha" "$local_sha" || enum_err="git rev-list --objects $remote_sha / $local_sha"
   else
     # remote の tip が手元に無い。差分は取れないので全数へ落とす(上の emit_all_reachable 参照)。
     echo "leak-check(push): remote の tip $remote_sha が手元に無い ── 差分でなく全数を検査する" >&2
