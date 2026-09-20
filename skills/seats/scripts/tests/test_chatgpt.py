@@ -126,8 +126,13 @@ def test_missing_ask_script_is_a_hole_naming_the_env(monkeypatch):
     assert "/nonexistent/ask.py" in res.error and chatgpt.ASK_ENV in res.error
 
 
-def test_calls_are_serialised_on_one_lock():
-    """Two concurrent workers never overlap: the app has one window."""
+def test_the_launcher_does_not_serialise_calls():
+    """Two workers run at once: ask.py locks a window, the launcher does not.
+
+    The old process-wide lock only ever covered one session, and the owner
+    runs seats from several sessions at a time, so it bought nothing across
+    them and cost a panel its wall-clock (d-ah-20260920-124227).
+    """
     active = {"n": 0, "max": 0}
     guard = threading.Lock()
 
@@ -151,4 +156,4 @@ def test_calls_are_serialised_on_one_lock():
         t.start()
     for t in threads:
         t.join()
-    assert active["max"] == 1
+    assert active["max"] > 1

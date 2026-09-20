@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Minimal dependency-free Chrome DevTools Protocol client for the ChatGPT app.
 
-The ChatGPT desktop app (26.908, bundle id com.openai.chat) is an Electron
-shell: `Contents/MacOS/ChatGPT` is a 72 KB stub and the app lives in
-`Codex Framework.framework` (Chromium 152, runtime name "owl"). Launched with
+The ChatGPT desktop app (26.911, bundle id com.openai.codex) is a Chromium
+shell: `Contents/MacOS/ChatGPT` is a small stub and the app lives in
+`Codex Framework.framework` (Chromium 153, runtime name "owl"). Launched with
 `--remote-debugging-port=<port>` it answers the ordinary CDP HTTP endpoints
 (/json/version, /json/list) and every page is reachable over its WebSocket.
 
@@ -11,12 +11,18 @@ Its AppleScript dictionary is a copy of Chromium's and is not wired: `count
 windows` returns 0 and `execute javascript` errors on window 1. Measured
 2026-09-15. This client is the only route.
 
-Three page targets exist once the app is up. The chat window is the one whose
-URL is exactly `app://-/index.html`; the two others carry a query
-(`?initialRoute=/avatar-overlay` is the floating mascot, `detached-window.html`
-is a side panel) and have no composer. A window created from outside through
-`Target.createTarget` opens blank with no preload, so a caller cannot fan out by
-opening windows: one app, one conversation at a time.
+Three page targets exist once the app is up with one window. The chat window
+is the one whose URL is exactly `app://-/index.html`; the two others carry a
+query (`?initialRoute=/avatar-overlay` is the floating mascot,
+`detached-window.html` is a side panel) and have no composer.
+
+A window created from outside through `Target.createTarget` opens blank with no
+preload. The app's own File > New Window does work, and each window is a
+separate `app://-/index.html` target holding its own conversation, so
+`chat_targets()` returns a list and a caller fans out over it (ask.py opens
+them and locks one per caller). Measured 2026-09-19: two windows generated
+replies at the same time, 70s wall against 117s for the same pair run one
+after the other.
 """
 import base64
 import json
@@ -47,12 +53,43 @@ def is_main_target(target):
     return target.get("type") == "page" and target.get("url") == MAIN_URL
 
 
+def chat_targets(port=PORT):
+    """Every chat window, ordered by target id so indices stay stable.
+
+    /json/list reorders with activation; the id does not, so a caller that
+    names a window by id (ask.py --window) keeps naming the same window.
+    """
+    return sorted((t for t in http_json("/json/list", port) if is_main_target(t)),
+                  key=lambda t: t["id"])
+
+
 def main_target(port=PORT):
-    """Return the chat window's CDP target, or None if the app has none open."""
-    for t in http_json("/json/list", port):
-        if is_main_target(t):
-            return t
-    return None
+    """Return the first chat window's CDP target, or None if there is none."""
+    windows = chat_targets(port)
+    return windows[0] if windows else None
+
+
+def close_target(target_id, port=PORT):
+    """Close one window (HTTP /json/close). True if the app accepted it."""
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/json/close/{target_id}",
+                timeout=5) as resp:
+            return b"closing" in resp.read().lower()
+    except Exception:
+        return False
+
+
+def activate_target(target_id, port=PORT):
+    """Bring one window to the front, so a System Events click lands on it."""
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/json/activate/{target_id}",
+                timeout=5) as resp:
+            resp.read()
+        return True
+    except Exception:
+        return False
 
 
 class WS:
@@ -139,4 +176,5 @@ class WS:
 
 
 if __name__ == "__main__":
-    print("port alive:", port_alive(), "| main target:", bool(main_target()))
+    print("port alive:", port_alive(),
+          "| chat windows:", len(chat_targets()) if port_alive() else 0)

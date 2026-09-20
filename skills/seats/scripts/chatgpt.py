@@ -21,9 +21,12 @@ What it costs, stated rather than hidden:
   where it changed mid-panel is visible rather than silent.
 - No cost, no session id, no token count. All three stay None ── an absent
   instrument, never zero.
-- One conversation at a time. The app has one usable window (a window opened
-  over CDP is blank, measured), so every call takes a process-wide lock and a
-  panel with two chatgpt seats runs them one after the other.
+- Parallel seats are the launcher's business no longer. `ask.py` locks the
+  window it uses with an flock and starts a headless instance of its own when
+  every window is busy (d-ah-20260920-124227), so two chatgpt seats in one panel,
+  and panels in separate sessions, spread over separate conversations instead
+  of queueing. `resolved_model` still records what each one ran on, and
+  `--meta` now names the instance that answered.
 
 The schema is enforced the same way the grok manual's OUTPUT CONTRACT idiom
 does it: written into the prompt, and the answer taken as the last balanced
@@ -37,7 +40,6 @@ import json
 import os
 import subprocess
 import tempfile
-import threading
 
 from worker import WorkerResult, _validate_schema
 
@@ -55,8 +57,6 @@ _ASK_DEFAULT = os.path.join(
         os.path.realpath(__file__)))),
     "chatgpt-app", "scripts", "ask.py",
 )
-
-_LOCK = threading.Lock()
 
 CONTRACT_HEAD = (
     "OUTPUT CONTRACT. Reply with exactly one JSON object and nothing else: no "
@@ -211,14 +211,13 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     os.close(fd)
     cmd = build_command(full_prompt, meta_path, timeout=timeout, ask=ask)
     try:
-        with _LOCK:
-            try:
-                code, stdout, stderr = _call_runner(runner, cmd, timeout + 60,
-                                                    cwd=cwd)
-            except Exception as exc:
-                return WorkerResult(
-                    False, None, f"{type(exc).__name__}: {exc}", label,
-                )
+        try:
+            code, stdout, stderr = _call_runner(runner, cmd, timeout + 60,
+                                                cwd=cwd)
+        except Exception as exc:
+            return WorkerResult(
+                False, None, f"{type(exc).__name__}: {exc}", label,
+            )
         meta = _read_meta(meta_path)
     finally:
         try:

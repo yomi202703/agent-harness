@@ -25,7 +25,7 @@ def test_only_the_bare_index_page_is_the_chat_window():
 
 def test_launch_passes_the_port_to_the_app_not_to_open():
     cmd = ask.launch_command(9999)
-    assert cmd[:3] == ["open", "-a", ask.APP]
+    assert cmd[:4] == ["open", "-g", "-a", ask.APP]   # -g: never steal the screen
     assert cmd[cmd.index("--args") + 1] == "--remote-debugging-port=9999"
 
 
@@ -51,3 +51,89 @@ def test_selectors_are_the_measured_app_hooks():
     assert "data-testid" not in ask.COMPOSER
     assert ask.ASSISTANT_TURN == '[data-markdown-text-style="assistant-message"]'
     assert ask.USER_TURN == '[data-markdown-text-tone="user-message"]'
+
+
+def test_a_second_instance_needs_its_own_profile_and_open_n():
+    cmd = ask.launch_command(9335, profile="/tmp/codex-seat2")
+    assert cmd[:5] == ["open", "-n", "-g", "-a", ask.APP]
+    assert "--user-data-dir=/tmp/codex-seat2" in cmd
+    assert "--remote-debugging-port=9335" in cmd
+
+
+def test_launch_lets_a_second_instance_past_the_running_app_guard(monkeypatch):
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: False)
+    monkeypatch.setattr(ask, "app_running", lambda: True)
+    called = []
+    monkeypatch.setattr(ask.subprocess, "run", lambda *a, **k: called.append(a))
+    ask.launch(9335, wait_s=0, profile="/tmp/codex-seat2")
+    assert called, "a profiled launch is a new instance, not the running app"
+
+
+def test_windows_are_ordered_by_id_not_by_activation():
+    listed = [{"type": "page", "url": cdp.MAIN_URL, "id": "F6"},
+              {"type": "page", "url": cdp.MAIN_URL, "id": "A1"},
+              {"type": "page", "url": cdp.MAIN_URL + "?initialRoute=x", "id": "B2"}]
+    got = sorted((t for t in listed if cdp.is_main_target(t)), key=lambda t: t["id"])
+    assert [t["id"] for t in got] == ["A1", "F6"]
+
+
+def test_a_closed_window_leaves_a_page_that_is_not_live():
+    # Composer still in the DOM, header no longer rendering: nothing generates.
+    assert ask.window_live({"composer": True, "model": "5.6 高"})
+    assert not ask.window_live({"composer": True, "model": ""})
+    assert not ask.window_live({"composer": False, "model": "5.6 高"})
+
+
+def test_flags_are_read_after_the_subcommand_too(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ask, "launch",
+                        lambda port=None, profile=None, **kw: (
+                            seen.update(port=port, profile=profile), (True, "ok"))[1])
+    assert ask.main(["up", "--port", "9335", "--profile", "/tmp/p"]) == 0
+    assert seen == {"port": 9335, "profile": "/tmp/p"}
+
+
+def test_headless_is_a_launch_flag_on_a_second_instance_only():
+    cmd = ask.launch_command(9336, profile="/tmp/codex-hl", headless=True)
+    assert "--headless=new" in cmd
+    assert "--headless=new" not in ask.launch_command(9336, profile="/tmp/codex-hl")
+    # The owner's own app is never launched headless by accident.
+    assert "--headless=new" not in ask.launch_command(9334)
+
+
+def test_managed_instances_live_under_the_cache_dir_and_are_capped():
+    assert ask.managed_profile(9336).startswith(ask.CACHE_DIR)
+    assert 9334 not in ask.MANAGED_PORTS   # never the owner's own app
+    assert ask.DEFAULT_MAX_INSTANCES <= len(ask.MANAGED_PORTS)
+
+
+def test_growth_stops_at_max_instances(monkeypatch):
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
+    launched = []
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: launched.append(a))
+    port, msg = ask.grow(max_instances=1)
+    assert port is None and "max-instances" in msg and launched == []
+
+
+def test_a_pinned_port_never_grows_an_instance(monkeypatch):
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: False)
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [])
+    grew = []
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (grew.append(a), (None, "x"))[1])
+    ws, reason, lock = ask.claim(9335, wait=0, pinned=True)
+    assert ws is None and grew == []
+
+
+def test_a_menu_click_puts_the_screen_back(monkeypatch):
+    """Raising the app is the only screen-stealing route left; it is undone."""
+    restored = []
+    monkeypatch.setattr(ask, "_focus_now", lambda: ("wezterm-gui", "1"))
+    monkeypatch.setattr(ask, "_focus_restore",
+                        lambda proc, space: restored.append((proc, space)))
+    monkeypatch.setattr(ask.subprocess, "run",
+                        lambda *a, **k: type("R", (), {"stdout": "ok", "stderr": ""})())
+    assert ask.menu_click(123, 3, ["x"]) == "ok"
+    assert restored == [("wezterm-gui", "1")]
+    restored.clear()
+    ask.menu_click(123, 3, ["x"], keep_focus=False)
+    assert restored == []

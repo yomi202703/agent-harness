@@ -318,10 +318,14 @@ driven over its debug port by `skills/chatgpt-app` (launcher
 `scripts/chatgpt.py`), a consumer product with a search layer the agent CLIs
 do not carry. What that costs is on the row, not hidden: no tool allow list (the launcher refuses any seat whose tools
 reach past `web`), no model pin (`resolved_model` records what the app's
-picker showed), no `cost_usd`, no `session_id`, no token count, and one
-conversation at a time (a process-wide lock; a second chatgpt seat queues).
-The app must already be up with its port: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up`
-once per launch, never from inside a dispatch. Its findings are counted, not
+picker showed), no `cost_usd`, no `session_id`, and no token count. Seats no
+longer queue on it: `ask.py` locks the window it uses and starts a headless
+instance of its own when every window is busy, so two chatgpt seats, and
+panels running in separate sessions, get separate conversations (`--meta`
+names the instance that answered). The owner's own app still has to be up with
+its port: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up` once per
+launch, never from inside a dispatch; the instances it grows are headless and
+are quit with `ask.py down`. Its findings are counted, not
 read: a web-only seat asserts `url_resolves`, and `verify.py` fetches the URL
 itself and judges the status and the needle.
 

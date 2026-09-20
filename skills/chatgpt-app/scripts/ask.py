@@ -4,32 +4,59 @@
 Usage:
     python3 ask.py up                        # launch the app with a debug port
     python3 ask.py status                    # JSON: port, window, sign-in, model
+    python3 ask.py windows                   # JSON: every chat window, busy or free
+    python3 ask.py new-window                # open one more window, print its id
+    python3 ask.py close-window ID           # close one window
     python3 ask.py "prompt"                  # ask in the current conversation
     python3 ask.py --new "prompt"            # start a new chat first
     python3 ask.py --temporary "prompt"      # in a temporary chat (not kept in history)
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
     python3 ask.py --meta PATH "prompt"      # also write {model, temporary, ...} to PATH
+    python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
+    python3 ask.py --port 9335 ...           # talk to a second app instance
+    python3 ask.py up --port 9335 --profile DIR   # start that second instance
 
 Drives the signed-in ChatGPT.app over the Chrome DevTools Protocol (cdp.py).
 Inference runs on the owner's ChatGPT account: no API cost, but every prompt
-is a real conversation on that account. One app, one conversation at a time:
-callers that run in parallel must serialise themselves.
+is a real conversation on that account.
+
+Parallel use has two axes, both measured 2026-09-19. Inside one app, File >
+New Window gives another chat window with its own conversation, and two of
+them generate at the same time (70s wall for a pair that takes 117s one after
+the other). Beyond that, a second app instance launched with its own
+--user-data-dir and --remote-debugging-port runs alongside the first and is
+signed in already, because the session does not live in the Chromium profile.
+Every call takes an flock on the window it uses, so callers that run in
+parallel without --window spread over the free windows instead of colliding;
+one that names a busy window waits for it.
 
 Exit codes: 0 reply printed | 1 app or window not reachable | 2 usage |
 3 not signed in | 4 temporary chat could not be entered | 5 timed out (partial
-text, if any, is still printed).
+text, if any, is still printed) | 6 every window was busy within --wait.
 """
+import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cdp import PORT, WS, main_target, port_alive  # noqa: E402
+from cdp import (PORT, WS, activate_target, chat_targets,  # noqa: E402
+                 close_target, main_target, port_alive)
 
 APP = "/Applications/ChatGPT.app"
 DEFAULT_TIMEOUT = 300
+DEFAULT_WAIT = 900          # seconds to wait for a free window
+LOCK_DIR = os.path.join(tempfile.gettempdir(), "chatgpt-app-windows")
+# Capacity this script may start for itself when every window is busy. The
+# owner's own app is never one of these: a managed instance is headless, has
+# its own profile under CACHE_DIR, and `down` will only quit one of these.
+CACHE_DIR = os.path.expanduser("~/Library/Caches/chatgpt-app")
+MANAGED_PORTS = (9336, 9337, 9338, 9339)
+DEFAULT_MAX_INSTANCES = 2
 
 # Measured on ChatGPT.app 26.908 (2026-09-15). The app's DOM is not
 # chatgpt.com's: there is no #prompt-textarea and no data-testid on the
@@ -44,8 +71,19 @@ ASSISTANT_TURN = '[data-markdown-text-style="assistant-message"]'
 STREAMING = "[data-markdown-animated]"       # set on a turn while it streams
 TEMP_ON_LABEL = r"一時チャットをオフ|Turn off temporary"
 TEMP_MENU_ITEM = r"一時チャット|[Tt]emporary chat"
+# 26.911 has a composer-bar button for it. 26.908 did not, which is why the
+# File menu route is still here as the fallback.
+TEMP_BUTTON_LABEL = r"^(一時チャット|Temporary chat)$"
 MODEL_BUTTON_LABEL = r"モデルを選択|Select model|model"
 LOGIN_TEXT = r"^(log ?in|sign ?up|ログイン|登録)$"
+# A workspace account re-acknowledges its policy when a window boots. When that
+# call fails the window shows this modal over an empty page and nothing can be
+# sent from it until the retry button is pressed; a window opened while it is
+# failing comes up blank. Measured 2026-09-19.
+POLICY_TEXT = r"workspace policy|ワークスペース(の)?ポリシー"
+RETRY_LABEL = r"^(Try again|再試行|もう一度試す)$"
+NEW_WINDOW_ITEM = "新しいウィンドウ"
+NEW_WINDOW_ITEM_EN = "New Window"
 
 
 def _js_state():
@@ -56,6 +94,8 @@ def _js_state():
       const login = [...document.querySelectorAll('a,button')].some(e =>
         e.offsetParent !== null && /%s/i.test((e.textContent || '').trim()));
       const model = byLabel(%s);
+      const retry = [...document.querySelectorAll('button')].find(b =>
+        new RegExp(%s).test((b.innerText || '').trim()));
       return JSON.stringify({
         composer: !!document.querySelector('%s'),
         login,
@@ -65,10 +105,12 @@ def _js_state():
         assistant_turns: q('%s'),
         generating: !!byLabel(%s),
         streaming: q('%s'),
+        policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
-    })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), COMPOSER,
+    })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL),
+               json.dumps(RETRY_LABEL), COMPOSER,
                json.dumps(TEMP_ON_LABEL), USER_TURN, ASSISTANT_TURN,
-               json.dumps(STOP_LABEL), STREAMING)
+               json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
 
 
 def read_state(ws):
@@ -84,19 +126,39 @@ def app_running():
     return proc.returncode == 0
 
 
-def launch_command(port=PORT):
-    return ["open", "-a", APP, "--args", f"--remote-debugging-port={port}"]
+def launch_command(port=PORT, profile=None, headless=False):
+    """`open -a` for the one app, `open -n -a` for a second instance.
+
+    Always with `-g`: launching must not pull the owner's screen to whatever
+    this script is doing. The app still comes up and still answers CDP; it
+    just does not become the frontmost application.
+
+    A second instance needs its own --user-data-dir: Chromium's SingletonLock
+    lives there, and without a fresh one `open -n` just hands the arguments to
+    the running app. The new profile starts signed in anyway, because the
+    ChatGPT session is not kept in the Chromium profile (measured 2026-09-19).
+    """
+    if profile:
+        cmd = ["open", "-n", "-g", "-a", APP, "--args",
+               f"--user-data-dir={os.path.expanduser(profile)}",
+               f"--remote-debugging-port={port}"]
+        if headless:
+            cmd.append("--headless=new")
+        return cmd
+    return ["open", "-g", "-a", APP, "--args",
+            f"--remote-debugging-port={port}"]
 
 
-def launch(port=PORT, wait_s=40):
+def launch(port=PORT, wait_s=40, profile=None, headless=False):
     """Start the app with a debug port. Refuses to kill a running app."""
     if port_alive(port):
         return True, f"already up on CDP port {port}"
-    if app_running():
+    if app_running() and not profile:
         return False, ("ChatGPT is running without a debug port. Quit it "
                        "(Cmd+Q) and run `ask.py up` again; this script never "
-                       "kills the app for you.")
-    subprocess.run(launch_command(port), check=False)
+                       "kills the app for you. To run a second instance "
+                       "instead, pass --port and --profile.")
+    subprocess.run(launch_command(port, profile, headless), check=False)
     for _ in range(wait_s):
         time.sleep(1)
         if port_alive(port) and main_target(port):
@@ -104,18 +166,354 @@ def launch(port=PORT, wait_s=40):
     return False, f"launched but no chat window appeared within {wait_s}s"
 
 
-def attach():
-    """Return (ws, target) for the chat window, or (None, reason)."""
-    if not port_alive():
-        return None, (f"ChatGPT app is not reachable on CDP port {PORT}. "
-                      "Start it explicitly: python3 scripts/ask.py up")
-    target = main_target()
-    if not target:
-        return None, ("app is up but has no chat window (only the mascot / "
-                      "side panel). Open a ChatGPT window and retry.")
+def connect(target):
     ws = WS(target["webSocketDebuggerUrl"])
     ws.cmd("Runtime.enable")
-    return ws, target
+    return ws
+
+
+def attach(port=PORT, window=None):
+    """Return (ws, target) for one chat window, or (None, reason).
+
+    Reads only: no lock is taken, so `status` and `windows` never queue behind
+    a run. Sending goes through claim().
+    """
+    if not port_alive(port):
+        return None, (f"ChatGPT app is not reachable on CDP port {port}. "
+                      "Start it explicitly: python3 scripts/ask.py up")
+    windows = chat_targets(port)
+    if not windows:
+        return None, ("app is up but has no chat window (only the mascot / "
+                      "side panel). Open a ChatGPT window and retry.")
+    if window:
+        matches = [t for t in windows if t["id"].lower().startswith(window.lower())]
+        if not matches:
+            return None, (f"no chat window whose id starts with {window!r} "
+                          f"(open ones: {', '.join(t['id'][:8] for t in windows)})")
+        return connect(matches[0]), matches[0]
+    return connect(windows[0]), windows[0]
+
+
+def window_live(state):
+    """True if this window can actually send.
+
+    Closing a window with Cmd+W leaves its page target alive and answering CDP:
+    the composer is still in the DOM, a prompt still lands in it and the send
+    still registers, but nothing ever generates and the run burns its whole
+    timeout (measured 2026-09-19). Such a page stops rendering its header, so
+    the model picker reads empty while a live window always names a model.
+    """
+    return bool(state.get("composer")) and bool(state.get("model"))
+
+
+class WindowLock:
+    """An flock on one window, held for as long as a run uses it.
+
+    The app serialises nothing for us: two callers typing into the same
+    composer interleave their prompts. The lock is per (port, target id), so a
+    second caller takes the next free window instead of waiting, and the lock
+    dies with the process that held it.
+    """
+
+    def __init__(self, port, target_id):
+        self.path = os.path.join(LOCK_DIR, f"{port}-{target_id}.lock")
+        self.handle = None
+
+    def acquire(self):
+        os.makedirs(LOCK_DIR, exist_ok=True)
+        handle = open(self.path, "a+")
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        self.handle = handle
+        return True
+
+    def release(self):
+        if self.handle:
+            fcntl.flock(self.handle, fcntl.LOCK_UN)
+            self.handle.close()
+            self.handle = None
+
+    @staticmethod
+    def busy(port, target_id):
+        """True if some other process holds this window right now."""
+        probe = WindowLock(port, target_id)
+        if probe.acquire():
+            probe.release()
+            return False
+        return True
+
+
+def managed_profile(port):
+    return os.path.join(CACHE_DIR, f"instance-{port}")
+
+
+def managed_ports(alive_only=True):
+    return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
+
+
+def is_managed(port):
+    """True if the app on `port` was started by this script.
+
+    Read from the process's own arguments, not from a file someone could have
+    left behind: `down` uses this to refuse to quit the owner's app.
+    """
+    pid = instance_pid(port)
+    if not pid:
+        return False
+    cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+                         capture_output=True, text=True).stdout
+    return f"--user-data-dir={managed_profile(port)}" in cmd
+
+
+def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
+    """Start one more headless instance for a caller with nowhere to run.
+
+    Several sessions reach this at once, so the port is taken under an flock:
+    the loser finds the port alive on its next pass and claims a window there
+    instead of starting a second app on the same profile.
+    """
+    if len(managed_ports()) >= max_instances:
+        return None, f"already at --max-instances {max_instances}"
+    for port in MANAGED_PORTS:
+        if port_alive(port):
+            continue
+        spawn = WindowLock(port, "spawn")
+        if not spawn.acquire():
+            continue
+        try:
+            if port_alive(port):
+                continue
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            ok, msg = launch(port, wait_s=wait_s,
+                             profile=managed_profile(port), headless=True)
+            if ok:
+                return port, f"started a headless instance on port {port}"
+            return None, msg
+        finally:
+            spawn.release()
+    return None, "no free managed port"
+
+
+def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
+          max_instances=DEFAULT_MAX_INSTANCES, pinned=False):
+    """Take a free chat window and return (ws, target, lock).
+
+    Without --window it walks every window it can reach - the owner's app and
+    any managed instance - and takes the first one it can lock, so callers
+    spread out even when they are separate processes in separate sessions,
+    which is the case an in-process lock never covered. When nothing is free it
+    starts a headless instance of its own (up to `max_instances`) rather than
+    queueing behind one composer. A pinned --port or --window turns both off:
+    that caller asked for one window and waits for it.
+    """
+    deadline = time.time() + max(wait, 0)
+    reason = "app is up but has no chat window"
+    grown = False
+    while True:
+        ports = [port] if (pinned or window) else [port] + managed_ports()
+        for scan in ports:
+            if not port_alive(scan):
+                continue
+            windows = chat_targets(scan)
+            if window:
+                windows = [t for t in windows
+                           if t["id"].lower().startswith(window.lower())]
+                if not windows:
+                    return None, (f"no chat window whose id starts with "
+                                  f"{window!r}"), None
+            claimed = _claim_from(scan, windows, window)
+            if claimed:
+                return claimed
+            reason = _claim_from.reason or reason
+        if not (pinned or window) and not grown:
+            new_port, msg = grow(max_instances)
+            grown = new_port is None
+            if new_port:
+                print(f"chatgpt-app: {msg}", file=sys.stderr)
+                continue
+            reason = f"{reason}; {msg}"
+        if not port_alive(port) and not managed_ports():
+            return None, (f"ChatGPT app is not reachable on CDP port {port}. "
+                          "Start it explicitly: python3 scripts/ask.py up"), None
+        if time.time() >= deadline:
+            return None, reason, None
+        time.sleep(2)
+
+
+def _claim_from(port, windows, window):
+    """Lock the first usable window of `windows`, or None. Reason on .reason."""
+    _claim_from.reason = None
+    for target in windows:
+        lock = WindowLock(port, target["id"])
+        if not lock.acquire():
+            _claim_from.reason = "every chat window is busy"
+            continue
+        try:
+            ws = connect(target)
+        except OSError as exc:
+            lock.release()
+            _claim_from.reason = f"could not attach to {target['id'][:8]}: {exc}"
+            continue
+        state = read_state(ws)
+        if state.get("policy"):
+            dismiss_policy(ws)
+            state = read_state(ws)
+        if not window_live(state) and not window:
+            lock.release()
+            _claim_from.reason = (f"window {target['id'][:8]} is a closed "
+                                  "window's leftover page")
+            continue
+        # Which instance answered travels with the target: a claim may
+        # land on a managed instance the caller never named.
+        target["port"] = port
+        return ws, target, lock
+    return None
+
+_claim_from.reason = None
+
+
+def instance_pid(port=PORT):
+    """The app process listening on `port`, or None.
+
+    With two instances running, System Events' `process "ChatGPT"` picks one of
+    them by luck; every menu click here goes to a pid instead.
+    """
+    out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                         capture_output=True, text=True).stdout.split()
+    for pid in out:
+        cmd = subprocess.run(["ps", "-p", pid, "-o", "command="],
+                             capture_output=True, text=True).stdout
+        if "ChatGPT.app/Contents/MacOS/ChatGPT" in cmd:
+            return int(pid)
+    return None
+
+
+def _focus_now():
+    """(process name, AeroSpace workspace) currently focused, either may be None."""
+    proc = subprocess.run(
+        ["osascript", "-e",
+         'tell application "System Events" to get name of first process '
+         'whose frontmost is true'],
+        capture_output=True, text=True).stdout.strip() or None
+    space = None
+    if shutil.which("aerospace"):
+        space = subprocess.run(["aerospace", "list-workspaces", "--focused"],
+                               capture_output=True, text=True).stdout.strip() or None
+    return proc, space
+
+
+def _focus_restore(proc, space):
+    """Put the screen back where it was before a menu click took it."""
+    if proc:
+        subprocess.run(
+            ["osascript", "-e",
+             'tell application "System Events" to set frontmost of (first '
+             f'process whose name is "{proc}") to true'],
+            capture_output=True, text=True)
+    if space and shutil.which("aerospace"):
+        subprocess.run(["aerospace", "workspace", space], capture_output=True)
+
+
+def menu_click(pid, menu_index, names, keep_focus=True):
+    """Click the first item of a menu whose name contains one of `names`.
+
+    Addressed by pid and by menu index, never by process name: the menu bar is
+    the frontmost app's, so the process is raised first and the item is matched
+    by substring because the app ships a localised menu. Raising it takes the
+    owner's screen, so unless the caller wants the app in front, whatever was
+    frontmost - and the AeroSpace room it was on - is put back afterwards.
+    This is the only route left that needs the screen at all; temporary chat
+    and every send go through the DOM.
+    """
+    before = _focus_now() if keep_focus else (None, None)
+    tests = " or ".join(f'n contains "{n}"' for n in names)
+    script = (
+        'tell application "System Events"\n'
+        f'  set p to first process whose unix id is {pid}\n'
+        '  set frontmost of p to true\n'
+        '  delay 0.5\n'
+        f'  set menuNames to name of every menu item of menu 1 of menu bar item {menu_index} of menu bar 1 of p\n'
+        '  repeat with i from 1 to count of menuNames\n'
+        '    set n to item i of menuNames\n'
+        '    if n is not missing value then\n'
+        f'      if {tests} then\n'
+        f'        click menu item n of menu 1 of menu bar item {menu_index} of menu bar 1 of p\n'
+        '        return n\n'
+        '      end if\n'
+        '    end if\n'
+        '  end repeat\n'
+        '  return "NONE"\n'
+        'end tell'
+    )
+    done = subprocess.run(["osascript", "-e", script],
+                          capture_output=True, text=True)
+    if keep_focus:
+        _focus_restore(*before)
+    return done.stdout.strip()
+
+
+def dismiss_policy(ws, tries=3):
+    """Press the workspace-policy modal's retry button until it clears.
+
+    A failed acknowledgment blocks the whole window, and it is what a blank new
+    window is showing. True if the window is usable afterwards.
+    """
+    for _ in range(tries):
+        state = read_state(ws)
+        if state.get("composer") and not state.get("policy"):
+            return True
+        clicked = ws.evaluate(r"""(() => {
+          const b = [...document.querySelectorAll('button')]
+            .find(b => new RegExp(%s).test((b.innerText || '').trim()));
+          if (!b) return false; b.click(); return true; })()""" % json.dumps(RETRY_LABEL))
+        if not clicked:
+            return bool(read_state(ws).get("composer"))
+        time.sleep(4)
+    state = read_state(ws)
+    return bool(state.get("composer")) and not state.get("policy")
+
+
+def open_window(port=PORT, wait_s=25):
+    """Open one more chat window through File > New Window. (target, reason).
+
+    Target.createTarget opens a window with no preload, so the app's own menu
+    item is the only route. The new window boots by acknowledging the workspace
+    policy; when that call fails it comes up blank, so this waits for a
+    composer, presses retry once, and closes the window rather than leaving a
+    dead one behind.
+    """
+    if not port_alive(port):
+        return None, f"no app on CDP port {port}"
+    pid = instance_pid(port)
+    if not pid:
+        return None, f"no ChatGPT process is listening on port {port}"
+    before = {t["id"] for t in chat_targets(port)}
+    clicked = menu_click(pid, 3, [NEW_WINDOW_ITEM, NEW_WINDOW_ITEM_EN])
+    if clicked in ("", "NONE"):
+        return None, ("File menu has no New Window item (Accessibility "
+                      "permission missing, or the app refused another window)")
+    target = None
+    for _ in range(wait_s * 2):
+        time.sleep(0.5)
+        fresh = [t for t in chat_targets(port) if t["id"] not in before]
+        if fresh:
+            target = fresh[0]
+            break
+    if not target:
+        return None, "the menu item was clicked but no new window appeared"
+    ws = connect(target)
+    for _ in range(wait_s):
+        if read_state(ws).get("composer"):
+            return target, "ok"
+        time.sleep(1)
+    if dismiss_policy(ws):
+        return target, "ok (workspace policy retried)"
+    close_target(target["id"], port)
+    return None, ("the new window stayed blank (workspace policy "
+                  "acknowledgment failed); it was closed again")
 
 
 def wait_signed_in(ws, tries=40):
@@ -143,32 +541,37 @@ def new_chat(ws):
     time.sleep(1.5)
 
 
-def ensure_temporary(ws):
-    """Turn temporary chat on for the frontmost window via the File menu.
+def ensure_temporary(ws, port=PORT, target=None):
+    """Turn temporary chat on for one window. DOM first, menu second.
 
-    The app exposes no DOM control for it; the menu item is reached through
-    System Events, which needs the Accessibility permission for the terminal
-    and acts on the frontmost ChatGPT window. Verified by the DOM indicator
-    (the "turn off temporary chat" button), never by the click succeeding.
+    26.911 puts a button labelled 一時チャット / Temporary chat in the composer
+    bar, and clicking it over CDP needs no Accessibility permission, steals no
+    focus and works in a headless instance, which has no menu bar at all.
+    26.908 had no such control, so the File menu route stays as the fallback:
+    System Events acts on the app's frontmost window, so the claimed window is
+    raised first and the click is addressed to the pid holding this port rather
+    than to the name "ChatGPT", which a second instance answers to as well.
+    Verified by the DOM indicator (the "turn off temporary chat" button),
+    never by the click.
     """
     if read_state(ws).get("temporary"):
         return True
-    script = (
-        'tell application "System Events" to tell process "ChatGPT"\n'
-        '  set items to name of every menu item of menu 1 of menu bar item 3 of menu bar 1\n'
-        '  repeat with i from 1 to count of items\n'
-        '    set n to item i of items\n'
-        '    if n is not missing value then\n'
-        '      if n contains "一時チャット" or n contains "emporary chat" then\n'
-        '        click menu item n of menu 1 of menu bar item 3 of menu bar 1\n'
-        '        return n\n'
-        '      end if\n'
-        '    end if\n'
-        '  end repeat\n'
-        '  return "NONE"\n'
-        'end tell'
-    )
-    subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    clicked = ws.evaluate(r"""(() => {
+      const b = [...document.querySelectorAll('button')]
+        .find(e => new RegExp(%s).test(e.getAttribute('aria-label') || ''));
+      if (!b) return false; b.click(); return true; })()""" % json.dumps(TEMP_BUTTON_LABEL))
+    if clicked:
+        for _ in range(10):
+            time.sleep(0.5)
+            if read_state(ws).get("temporary"):
+                return True
+    pid = instance_pid(port)
+    if not pid:
+        return False
+    if target:
+        activate_target(target["id"], port)
+        time.sleep(0.6)
+    menu_click(pid, 3, ["一時チャット", "emporary chat"])
     for _ in range(10):
         time.sleep(0.5)
         if read_state(ws).get("temporary"):
@@ -247,51 +650,173 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     new = temporary = False
     timeout = DEFAULT_TIMEOUT
+    wait = DEFAULT_WAIT
     meta_path = None
-    while args and args[0].startswith("--"):
+    window = profile = None
+    headless = False
+    max_instances = DEFAULT_MAX_INSTANCES
+    port = PORT
+    pinned = False
+    # Flags are read wherever they appear, so `up --port 9335` and
+    # `--port 9335 up` mean the same thing; what is left is the subcommand or
+    # the prompt.
+    rest = []
+    while args:
         flag = args.pop(0)
+        if not flag.startswith("--"):
+            rest.append(flag)
+            continue
         if flag == "--new":
             new = True
         elif flag == "--temporary":
             temporary = True
         elif flag == "--timeout":
             timeout = int(args.pop(0))
+        elif flag == "--wait":
+            wait = int(args.pop(0))
         elif flag == "--meta":
             meta_path = args.pop(0)
+        elif flag == "--window":
+            window = args.pop(0)
+        elif flag == "--port":
+            port = int(args.pop(0))
+            pinned = True
+        elif flag == "--profile":
+            profile = args.pop(0)
+        elif flag == "--headless":
+            headless = True
+        elif flag == "--max-instances":
+            max_instances = int(args.pop(0))
+        elif flag == "--no-grow":
+            max_instances = 0
         else:
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
+    args = rest
     if args and args[0] == "up":
-        ok, msg = launch()
+        ok, msg = launch(port, profile=profile, headless=headless)
         print(msg, file=sys.stderr if not ok else sys.stdout)
         return 0 if ok else 1
     if args and args[0] == "status":
-        ws, target = attach()
-        out = {"port": PORT, "alive": port_alive(), "window": bool(ws)}
+        ws, target = attach(port, window)
+        out = {"port": port, "alive": port_alive(port), "window": bool(ws)}
         if ws:
+            out["target_id"] = target["id"]
             out.update(read_state(ws))
         else:
             out["reason"] = target
         print(json.dumps(out, ensure_ascii=False))
         return 0
+    if args and args[0] == "windows":
+        if not port_alive(port):
+            print(json.dumps({"port": port, "alive": False, "windows": []}))
+            return 1
+        rows = []
+        for target in chat_targets(port):
+            row = {"id": target["id"], "busy": WindowLock.busy(port, target["id"])}
+            try:
+                state = read_state(connect(target))
+            except OSError as exc:
+                row["error"] = str(exc)
+            else:
+                row["live"] = window_live(state)
+                row.update(state)
+            rows.append(row)
+        print(json.dumps({"port": port, "alive": True, "windows": rows},
+                         ensure_ascii=False))
+        return 0
+    if args and args[0] == "instances":
+        rows = []
+        for scan in [PORT] + list(MANAGED_PORTS):
+            if not port_alive(scan):
+                continue
+            targets = chat_targets(scan)
+            rows.append({
+                "port": scan,
+                "managed": is_managed(scan),
+                "pid": instance_pid(scan),
+                "windows": len(targets),
+                "busy": sum(WindowLock.busy(scan, t["id"]) for t in targets),
+            })
+        print(json.dumps({"instances": rows}, ensure_ascii=False))
+        return 0
+    if args and args[0] == "down":
+        targets = ([port] if pinned else
+                   [p for p in MANAGED_PORTS if port_alive(p)])
+        stopped = []
+        for scan in targets:
+            if not port_alive(scan):
+                continue
+            if not is_managed(scan):
+                print(f"ERROR: the app on port {scan} was not started by this "
+                      "script; quit it yourself (Cmd+Q)", file=sys.stderr)
+                return 1
+            pid = instance_pid(scan)
+            if pid:
+                subprocess.run(["kill", "-TERM", str(pid)], check=False)
+                stopped.append(scan)
+        print(json.dumps({"stopped": stopped}))
+        return 0
+    if args and args[0] == "new-window":
+        target, reason = open_window(port)
+        if not target:
+            print(f"ERROR: {reason}", file=sys.stderr)
+            return 1
+        print(target["id"])
+        return 0
+    if args and args[0] == "close-window":
+        if len(args) < 2:
+            print("usage: ask.py close-window ID", file=sys.stderr)
+            return 2
+        matches = [t for t in chat_targets(port)
+                   if t["id"].lower().startswith(args[1].lower())]
+        if not matches:
+            print(f"ERROR: no chat window whose id starts with {args[1]!r}",
+                  file=sys.stderr)
+            return 1
+        if close_target(matches[0]["id"], port):
+            print(matches[0]["id"])
+            return 0
+        print(f"ERROR: the app refused to close {matches[0]['id'][:8]}",
+              file=sys.stderr)
+        return 1
     if not args:
-        print('usage: ask.py up | status | [--new] [--temporary] '
-              '[--timeout N] [--meta PATH] "prompt"', file=sys.stderr)
+        print('usage: ask.py up | status | windows | instances | '
+              'new-window | close-window ID | down | [--new] [--temporary] '
+              '[--window ID] [--port N] [--timeout N] [--wait N] '
+              '[--max-instances N] [--no-grow] [--meta PATH] "prompt"',
+              file=sys.stderr)
         return 2
     prompt = args[0]
 
-    ws, target = attach()
+    ws, target, lock = claim(port, window, wait, max_instances, pinned)
     if not ws:
         print(f"ERROR: {target}", file=sys.stderr)
-        return 1
+        return 6 if "busy" in str(target) else 1
+    try:
+        return run_prompt(ws, target, prompt, port=port, new=new,
+                          temporary=temporary, timeout=timeout,
+                          meta_path=meta_path)
+    finally:
+        lock.release()
+
+
+def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
+               timeout=DEFAULT_TIMEOUT, meta_path=None):
+    """Send one prompt in an already claimed window and print the reply."""
+    if read_state(ws).get("policy"):
+        dismiss_policy(ws)
     wait_signed_in(ws)
     if new:
         new_chat(ws)
-    if temporary and not ensure_temporary(ws):
-        print("ERROR: could not enter a temporary chat (System Events needs "
-              "the Accessibility permission, and the chat window must be "
-              "frontmost).", file=sys.stderr)
-        return 4
+    in_temporary = False
+    if temporary:
+        in_temporary = ensure_temporary(ws, target.get("port", port), target)
+        if not in_temporary:
+            print("ERROR: could not enter a temporary chat (no toggle in the "
+                  "composer bar, and the File menu route needs the "
+                  "Accessibility permission).", file=sys.stderr)
+            return 4
     before = read_state(ws)
     base_user = before.get("user_turns", 0)
     base_assistant = before.get("assistant_turns", 0)
@@ -322,9 +847,15 @@ def main(argv=None):
         with open(meta_path, "w", encoding="utf-8") as handle:
             json.dump({
                 "model": after.get("model") or before.get("model"),
-                "temporary": bool(after.get("temporary")),
+                # Verified before the send, not after: the app drops the
+                # "turn off temporary chat" control the moment a turn exists,
+                # so reading it afterwards records every temporary run as a
+                # normal one (measured 2026-09-20).
+                "temporary": bool(in_temporary or before.get("temporary")),
                 "settled": settled,
-                "port": PORT,
+                # Which instance answered, not which one was asked for:
+                # a claim may land on a managed instance nobody named.
+                "port": target.get("port", port),
                 "target_id": target.get("id"),
             }, handle, ensure_ascii=False)
     print(text)
