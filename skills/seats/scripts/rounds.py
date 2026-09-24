@@ -10,8 +10,8 @@ seven times at ~$12 a generation. The skill text already said to keep the same
 reviewer in dialogue; nothing enforced it. This script is the enforcement:
 
 - every landing is counted by a script, never by the session's reading;
-- every finding must carry a disposition (folded / refuted / owner) before the
-  next round can be dispatched;
+- every finding must carry a disposition (folded / refuted / declined / owner)
+  before the next round can be dispatched;
 - the next round goes to the SAME seats. A seat on a resumable runtime is
   continued in its own session (`--resume <sid>`, measured 2026-09-02) with a
   short brief: its own previous findings with dispositions plus the unified
@@ -40,9 +40,9 @@ Commands (all print one machine-readable status line last):
   run     [--state DIR] [--fresh --why TEXT] [--compact-percent N] [--dispatch-arg ...]
                                                    build briefs, dispatch, land, count
   land    --dest DIR [--state DIR]                 import a dispatch that ran elsewhere
-  disposition --ids id[,id] --as folded|refuted|owner --note TEXT [--state DIR]
+  disposition --ids id[,id] --as folded|refuted|declined|owner --note TEXT [--state DIR]
   add-seat --seat S --brief-file F                 join a seat; counted from the next round
-  count   [--state DIR]                             exit 0 only when converged
+  count   [--state DIR]                             exit 0 only when the loop may stop
   status / pause --reason / resume / close --reason
 """
 
@@ -67,7 +67,7 @@ import runtimes  # noqa: E402
 HOME_STATE = Path(os.environ.get("SEATS_ROUNDS_HOME") or Path.home() / ".claude" / "seats-rounds")
 REGISTRY = "registry.json"
 STATE_FILE = "rounds.json"
-DISPOSITIONS = ("folded", "refuted", "owner")
+DISPOSITIONS = ("folded", "refuted", "declined", "owner")
 DISPATCH = Path(__file__).resolve().parent / "dispatch.py"
 
 
@@ -181,11 +181,49 @@ def summarize(rnd: dict) -> dict:
     holes = [s for s, v in seats.items() if not v["ok"]]
     total = sum(v["findings"] for v in seats.values())
     open_items = [it["id"] for it in rnd["items"] if it["disposition"] is None]
-    return {"total": total, "holes": holes, "open": len(open_items), "open_ids": open_items}
+    by = {k: 0 for k in DISPOSITIONS}
+    for it in rnd["items"]:
+        d = it["disposition"]
+        if d:
+            by[d["as"]] = by.get(d["as"], 0) + 1
+    return {"total": total, "holes": holes, "open": len(open_items),
+            "open_ids": open_items, "by": by}
 
 
 def count_line(st: dict) -> tuple[str, bool]:
-    """The one line the session must read. Second value: converged."""
+    """The one line the session must read. Second value: the loop may stop.
+
+    Zero findings is not the only fixed point, and waiting for it alone is what
+    made every plan this instrument has audited grow. A seat returns zero when
+    it has nothing to say about the text in front of it, so one fold anywhere
+    writes a diff that gives every seat that had already returned zero
+    something new to read. A loop of N seats can therefore only reach a clean
+    zero on a round that produced no fold at all -- and until `declined`
+    existed there was no way to answer a true finding except by folding it.
+    Measured 2026-09-24 across all 17 loops in ~/.claude/seats-rounds: 2132
+    folded, 65 refuted, 16 owner. 96.3% of every finding ever raised was
+    answered by making the plan bigger, which made the next round's surface
+    bigger. The doc-ops loop reached zero at round 37, a fifth seat joined at
+    round 38 as the skill prescribes, and 17 rounds later it had not closed
+    again while the plan passed 5400 lines.
+
+    So the fixed point this reports is the plan standing still, not the panel
+    falling silent: a landed round with no holes, every finding dispositioned,
+    and none of them folded. The seats may still have plenty to say; what has
+    stopped is anything worth doing about it. That state is stable -- no fold
+    means no diff, which means the next round carries (`carried_seats`) and
+    asks the same seats the same question about the same bytes.
+
+    `declined` is what makes it reachable, and the owner is its guard: every
+    decline is a risk knowingly accepted, it carries the note saying which, and
+    they all surface at the owner's final review. A round of nothing but
+    declines converges here and should -- and the trail says plainly that is
+    what happened.
+
+    Items handed to the owner are a separate stop. The loop cannot fold them
+    and cannot refute them; it is waiting on a person. Reporting that as
+    "DO NOT STOP" sent the session back to grinding on a question only the
+    owner can close, so it stops here too, under its own sentence."""
     slug = st["slug"]
     if not st["rounds"]:
         return f"seats-rounds {slug}: no round landed yet — DO NOT STOP, run `rounds.py run`", False
@@ -201,7 +239,18 @@ def count_line(st: dict) -> tuple[str, bool]:
         return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings but holes {s['holes'] + missing} — a hole is not zero. DO NOT STOP", False)
     if s["total"] == 0:
         return f"seats-rounds {slug} round {rnd['n']}: 0 findings from all {len(rnd['seats'])} seats ({per}) — converged", True
-    return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), {s['open']} without disposition — NOT ZERO. DO NOT STOP", False)
+    if s["open"]:
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), "
+                f"{s['open']} without disposition — NOT ZERO. DO NOT STOP", False)
+    d = s["by"]
+    if d["folded"] == 0 and d["owner"] == 0:
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), 0 folded "
+                f"({d['declined']} declined, {d['refuted']} refuted) — converged: the plan did not move", True)
+    if d["folded"] == 0:
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), 0 folded, "
+                f"{d['owner']} waiting on the owner — STOP AND ASK THE OWNER", True)
+    return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), "
+            f"{d['folded']} folded — NOT ZERO. DO NOT STOP", False)
 
 
 # ---------------------------------------------------------------- briefs
@@ -211,10 +260,15 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
     than the last `keep_full` collapse to counts; the last one lists each
     finding with its disposition.
 
-    Two dispositions survive compaction as one line each, because both are
-    *settled* and re-raising either costs a finding, a round and the owner's
+    Three dispositions survive compaction as one line each, because all are
+    *settled* and re-raising any costs a finding, a round and the owner's
     patience: `refuted`, which the panel was already shown to be wrong about,
-    and `owner`, which is a decision the owner has made or been asked to make.
+    `owner`, which is a decision the owner has made or been asked to make, and
+    `declined`, which was granted as true and answered with a risk knowingly
+    accepted. A declined item collapsed to a count is the worst of the three to
+    lose, because the seat that raised it was right -- it will raise it again,
+    correctly, forever. What it needs is not the verdict but the terms: the
+    heading below tells it the two things that would reopen the question.
     An `owner` item collapsed to a bare count is invisible to a stateless seat,
     and it comes straight back: measured on the exsource-jev loop, round 30's
     coldread re-raised round 16's escalation verbatim, and the `outside` seat
@@ -222,7 +276,7 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
     out = []
     rounds = st["rounds"]
     old, recent = rounds[:-keep_full] if keep_full else rounds, rounds[-keep_full:] if keep_full else []
-    settled = {"refuted": [], "owner": []}
+    settled = {"refuted": [], "declined": [], "owner": []}
     for r in old:
         s = summarize(r)
         d = {k: 0 for k in DISPOSITIONS}
@@ -236,10 +290,18 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
                         note = note[:400] + " …"
                     settled[kind].append(
                         f"  - {it['id']} L{it['line']} {str(it['text'])[:80]!r}: {note}")
-        out.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, refuted {d['refuted']}, owner {d['owner']})")
+        out.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, "
+                   f"refuted {d['refuted']}, declined {d['declined']}, owner {d['owner']})")
     if settled["refuted"]:
         out.append("refuted in earlier rounds (do not re-raise without new evidence):")
         out.extend(settled["refuted"])
+    if settled["declined"]:
+        out.append("declined in earlier rounds — granted as true, and answered by accepting the "
+                   "risk rather than by growing the plan. The note on each says which risk was "
+                   "accepted. Re-raise one only if you can show the risk is bigger than the note "
+                   "says, or name a remedy that costs less than the one that was declined; "
+                   "repeating the original finding does not reopen it:")
+        out.extend(settled["declined"])
     if settled["owner"]:
         out.append("settled by the owner in earlier rounds (do not re-raise: the decision "
                    "is theirs and is already on the final-review list; raise it only if you "
@@ -555,7 +617,7 @@ def cmd_run(a) -> int:
     pending = open_ids(st)
     if pending:
         raise SystemExit("cannot dispatch: findings without disposition: " + ", ".join(pending)
-                         + "\nrecord each with `rounds.py disposition --ids ... --as folded|refuted|owner --note ...`")
+                         + "\nrecord each with `rounds.py disposition --ids ... --as folded|refuted|declined|owner --note ...`")
     n = len(st["rounds"]) + 1
     dest = state_dir / f"r{n}"
     dest.mkdir(exist_ok=True)
@@ -617,7 +679,14 @@ def cmd_disposition(a) -> int:
     if a.as_ not in DISPOSITIONS:
         raise SystemExit(f"--as must be one of {DISPOSITIONS}")
     if not a.note.strip():
-        raise SystemExit("--note is required: say what changed (folded) or what evidence kills it (refuted)")
+        raise SystemExit("--note is required: say what changed (folded), what evidence kills it "
+                         "(refuted), or which risk is being accepted (declined)")
+    if a.as_ == "declined" and len(a.note.strip()) < 40:
+        raise SystemExit(
+            "a declined finding needs a note naming the risk being accepted and why the fix "
+            "costs more than the risk -- this is the one disposition that closes a true finding "
+            "without changing anything, and it is read back by the owner at final review and by "
+            "the seat that raised it. Under 40 characters is a verdict, not a reason.")
     found = 0
     for r in st["rounds"]:
         for it in r["items"]:

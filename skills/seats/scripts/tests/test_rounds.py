@@ -103,7 +103,7 @@ def test_briefs_compact_history_and_keep_refuted(loop, tmp_path):
     assert [b["seat"] for b in briefs] == ["refuter", "coldread"]
     text = briefs[0]["brief"]
     assert text.startswith("Question: audit plan.md")
-    assert "round 1: 2 findings (folded 1, refuted 1, owner 0)" in text      # old round collapsed to counts
+    assert "round 1: 2 findings (folded 1, refuted 1, declined 0, owner 0)" in text  # old round collapsed to counts
     assert "'old-a'" not in text and "'old-b'" in text                          # refuted survives compaction
     assert "r2-refuter-0 L9 'new-c' → FOLDED: note for new-c" in text          # last round in full
     assert "findings: []" in text
@@ -369,3 +369,99 @@ def test_a_dispatched_seat_with_an_empty_diff_is_sent_back_to_the_file(loop):
     b2 = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)[0]
     assert "has not moved since your last read" not in b2["brief"]
     assert "+line1 fixed" in b2["brief"]
+
+
+def test_a_round_that_folded_nothing_is_converged_even_though_the_seats_found_things():
+    """The fixed point is the plan standing still, not the panel falling silent.
+
+    A seat returns zero when it has nothing to say about the bytes in front of
+    it, so any fold writes a diff and hands every already-silent seat something
+    new to read. Waiting for all N seats to be silent at once therefore waits
+    for a round that folded nothing anyway -- and before `declined` existed,
+    the only way to answer a true finding was to fold it, so that round could
+    not arrive. This is that round, reported directly."""
+    st = {"slug": "s", "seats": ["refuter", "coldread"], "log": [], "rounds": [{
+        "n": 1,
+        "seats": {"refuter": {"ok": True, "findings": 2}, "coldread": {"ok": True, "findings": 1}},
+        "items": [
+            {"id": "r1-refuter-0", "disposition": {"as": "declined", "note": "n" * 50}},
+            {"id": "r1-refuter-1", "disposition": {"as": "refuted", "note": "line 3 says otherwise"}},
+            {"id": "r1-coldread-0", "disposition": {"as": "declined", "note": "n" * 50}},
+        ]}]}
+    line, stop = rounds.count_line(st)
+    assert stop, line
+    assert "0 folded" in line and "2 declined" in line and "1 refuted" in line
+    assert "the plan did not move" in line
+    # and it is not dressed up as the clean zero: three findings really were raised
+    assert "3 findings" in line and "0 findings from all" not in line
+
+
+def test_one_fold_is_still_not_zero_so_the_loop_runs_again():
+    """A fold moved the plan, so every seat's previous zero is stale. Exactly
+    the case the fixed point above must not swallow."""
+    st = {"slug": "s", "seats": ["refuter"], "log": [], "rounds": [{
+        "n": 4,
+        "seats": {"refuter": {"ok": True, "findings": 2}},
+        "items": [
+            {"id": "r4-refuter-0", "disposition": {"as": "folded", "note": "rewrote phase 2"}},
+            {"id": "r4-refuter-1", "disposition": {"as": "declined", "note": "n" * 50}},
+        ]}]}
+    line, stop = rounds.count_line(st)
+    assert not stop and "1 folded" in line and "DO NOT STOP" in line
+
+
+def test_an_owner_item_stops_the_loop_instead_of_sending_it_back_to_grind():
+    """The loop can neither fold nor refute a question only the owner can
+    close, so telling the session DO NOT STOP there is telling it to grind on
+    something no round can move. It stops, under its own sentence, so the trail
+    never confuses waiting for a person with having converged."""
+    st = {"slug": "s", "seats": ["refuter"], "log": [], "rounds": [{
+        "n": 2,
+        "seats": {"refuter": {"ok": True, "findings": 2}},
+        "items": [
+            {"id": "r2-refuter-0", "disposition": {"as": "owner", "note": "two survivable layouts"}},
+            {"id": "r2-refuter-1", "disposition": {"as": "refuted", "note": "measured otherwise"}},
+        ]}]}
+    line, stop = rounds.count_line(st)
+    assert stop and "STOP AND ASK THE OWNER" in line
+    assert "converged" not in line          # stopping is not converging
+    assert "1 waiting on the owner" in line
+
+
+def test_declined_needs_a_note_that_names_the_risk(loop, tmp_path):
+    """`declined` is the one disposition that closes a true finding while
+    changing nothing, so the note is the entire record of what was traded. A
+    bare verdict would make the cheapest disposition also the least accountable
+    -- which is how the loop would converge by giving up rather than by
+    settling."""
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")]); seat_file(dest, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    with pytest.raises(SystemExit) as e:
+        rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                     "--as", "declined", "--note", "not worth it"])
+    assert "risk" in str(e.value)
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0", "--as", "declined",
+                 "--note", "accepts that a hand-edited log line passes; the check would cost 40 lines"])
+    assert rounds.open_ids(rounds.load_state(state_dir)) == []
+
+
+def test_declined_survives_compaction_carrying_the_terms_for_reopening(loop, tmp_path):
+    """A declined seat was right and will raise it again unless it is told what
+    would change the answer. Collapsing it to a count is worse than collapsing
+    a refuted one: the seat has no reason to believe it was heard."""
+    state_dir, repo = loop
+    for n, items in ((1, [finding(3, "old-a")]), (2, [finding(9, "new-c")])):
+        dest = tmp_path / f"g{n}"; dest.mkdir()
+        seat_file(dest, 0, "refuter", items); seat_file(dest, 1, "coldread", [])
+        rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+        st = rounds.load_state(state_dir)
+        for it in st["rounds"][-1]["items"]:
+            rounds.main(["disposition", "--state", str(state_dir), "--ids", it["id"], "--as", "declined",
+                         "--note", "accepts a log line a person could forge; the check costs 40 lines"])
+    text = rounds.build_briefs(rounds.load_state(state_dir), 3)[0]["brief"]
+    assert "declined in earlier rounds" in text
+    assert "'old-a'" in text                                   # the item itself, not just a count
+    assert "declined 1" in text                                # and the round's counts carry it
+    assert "cheaper" in text or "costs less" in text           # the terms for reopening it
