@@ -492,3 +492,30 @@ def test_the_cap_has_no_opinion_about_a_document_that_is_not_a_phased_plan(tmp_p
     p = tmp_path / "notes.md"
     p.write_text("# notes\n" + "z\n" * 5000, encoding="utf-8")
     assert rounds.oversized_phases(p) == []
+
+
+def test_an_owner_item_stops_the_loop_even_on_a_round_that_folded_something():
+    """The one case the first cut of this got wrong.
+
+    A round can both move the plan and raise a question only the owner can
+    close. Reporting that as "DO NOT STOP" buries the owner's item under the
+    folds: the session dispatches again, the seat re-raises it against a plan
+    that has changed underneath it, and the question never actually gets asked.
+    Real instance: doc-ops round 54, where two mechanical omissions were folded
+    in the same round that five seats independently found the gate's trigger
+    unworkable -- a design split, not a defect with one correct fix."""
+    st = {"slug": "s", "seats": ["coldread", "attacker"], "log": [], "rounds": [{
+        "n": 54,
+        "seats": {"coldread": {"ok": True, "findings": 2},
+                  "attacker": {"ok": True, "findings": 1}},
+        "items": [
+            {"id": "r54-coldread-0", "disposition": {"as": "folded", "note": "added the target"}},
+            {"id": "r54-coldread-1", "disposition": {"as": "folded", "note": "fixed the count"}},
+            {"id": "r54-attacker-0", "disposition": {"as": "owner", "note": "two survivable gates"}},
+        ]}]}
+    line, stop = rounds.count_line(st)
+    assert stop and "STOP AND ASK THE OWNER" in line, line
+    assert "2 folded" in line, line
+    assert "1 waiting on the owner" in line, line
+    assert "DO NOT STOP" not in line, line
+    assert "converged" not in line, line

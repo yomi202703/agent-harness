@@ -220,10 +220,14 @@ def count_line(st: dict) -> tuple[str, bool]:
     declines converges here and should -- and the trail says plainly that is
     what happened.
 
-    Items handed to the owner are a separate stop. The loop cannot fold them
-    and cannot refute them; it is waiting on a person. Reporting that as
-    "DO NOT STOP" sent the session back to grinding on a question only the
-    owner can close, so it stops here too, under its own sentence."""
+    Items handed to the owner are a separate stop, and they win over the folds
+    beside them. The loop cannot fold them and cannot refute them; it is
+    waiting on a person. Reporting that as "DO NOT STOP" sent the session back
+    to grinding on a question only the owner can close, so it stops here too,
+    under its own sentence -- including on a round that folded other things,
+    because a round that both moves the plan and waits on the owner will
+    otherwise re-raise the owner's question against text that has changed
+    underneath it."""
     slug = st["slug"]
     if not st["rounds"]:
         return f"seats-rounds {slug}: no round landed yet — DO NOT STOP, run `rounds.py run`", False
@@ -243,12 +247,18 @@ def count_line(st: dict) -> tuple[str, bool]:
         return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), "
                 f"{s['open']} without disposition — NOT ZERO. DO NOT STOP", False)
     d = s["by"]
-    if d["folded"] == 0 and d["owner"] == 0:
+    if d["owner"]:
+        # An owner item stops the loop whether or not this round also folded
+        # something. Escalation is stage-asymmetric: a split the loop cannot
+        # settle goes to the owner *before* either answer is written into the
+        # draft, so folding the rest and re-dispatching would only re-raise it
+        # against a plan that has meanwhile moved under it.
+        folds = f"{d['folded']} folded, " if d["folded"] else "0 folded, "
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), {folds}"
+                f"{d['owner']} waiting on the owner — STOP AND ASK THE OWNER", True)
+    if d["folded"] == 0:
         return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), 0 folded "
                 f"({d['declined']} declined, {d['refuted']} refuted) — converged: the plan did not move", True)
-    if d["folded"] == 0:
-        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), 0 folded, "
-                f"{d['owner']} waiting on the owner — STOP AND ASK THE OWNER", True)
     return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), "
             f"{d['folded']} folded — NOT ZERO. DO NOT STOP", False)
 
