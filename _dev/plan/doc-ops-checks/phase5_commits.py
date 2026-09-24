@@ -95,7 +95,7 @@ PHASE_TARGETS = {
     "4": ("skills/doc-ops/scripts/mark_ran.py",
           "skills/rika-chan/reference/doc_ops_gate.py",
           "skills/doc-ops/SKILL.md", "skills/rika-chan/SKILL.md",
-          "harness/config/hooks.toml",
+          "harness/config/hooks.toml", "tests/test_render_harness.py",
           "_dev/plan/doc-ops-skill.observed.md"),
     "5": ("docs/decisions/README.md", "docs/decisions/relations/README.md",
           "scripts/check_decision_records.py", "skills/rika-chan/reference/runtime.md",

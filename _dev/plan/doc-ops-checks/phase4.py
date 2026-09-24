@@ -37,6 +37,26 @@ HOTLINE = ("- Mark the run: the skill's PostToolUse hook runs `scripts/mark_ran.
 # Phase 5 が aware な cutoff と比べたときに TypeError になる。
 TS = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)"
 
+def codex_refused(r):
+    """codex 面の拒否は2つの形のどちらかで出る、という前提で読む。
+
+    claude 面は測れている(exit 2 + stderr)。codex の `UserPromptSubmit` は測れて
+    いない ── binary の schema `user-prompt-submit.command.output` が
+    `{"decision": {"enum": ["block"]}, "reason": ...}` を持つので stdout 形が在ることは
+    判るが、exit 2 も同時に効くかは判らない。どちらかに決め打った検査は、計画が
+    `CODEX-BLOCK` で測るより先に答を固定してしまい、測った結果が違えば正しい実装を
+    赤にする(seats round 54、assumption 席)。だからここでは**どちらの形も拒否と読む**。
+    どちらが codex に実際に効くかは `CODEX-BLOCK` probe の仕事で、どちらも効かない
+    場合は計画の穴として owner へ返す ── それは Escalation に書いてある。"""
+    if r.returncode == 2:
+        return True
+    if r.returncode == 0:
+        try:
+            return json.loads(r.stdout or "{}").get("decision") == "block"
+        except json.JSONDecodeError:
+            return False
+    return False
+
 def feed(script, payload, home):
     env = dict(os.environ, HOME=str(home))
     return subprocess.run([sys.executable, script], input=json.dumps(payload),
@@ -80,6 +100,19 @@ def _():
         if r.returncode != 2:
             out.append(f"the gate's second refusal in the same session exited {r.returncode}, "
                        "expected 2")
+        # claude 面の最初の一手が rika-chan の綴りを**含まない**とき。ここが exit 0 を
+        # 返す gate は、その成功で `once: true` に外され、二度と走らない ── done_criteria
+        # 例2 は満たされない。claude 面の hook は rika-chan を起動した session にしか
+        # 登録されないので、走っていること自体が絞り込みであり、綴りは見てはならない。
+        # (seats round 54: 5席が runtime をまたいでここを突いた。)
+        r = feed(GATE, {"session_id": sid, "hook_event_name": "PreToolUse",
+                        "tool_name": "Bash",
+                        "tool_input": {"command": "git status --short"}}, home)
+        if r.returncode != 2:
+            out.append(f"the gate let through a claude first call that does not spell rika-chan "
+                       f"(exit {r.returncode}, expected 2). On the claude surface the hook is "
+                       "registered only in a session that invoked rika-chan, so passing here is "
+                       "a successful run and `once: true` removes the gate for good")
         r = feed(MARK, payload, home)
         if r.returncode != 0:
             out.append(f"mark_ran exited {r.returncode}: {r.stderr.strip()[:200]}")
@@ -95,18 +128,51 @@ def _():
         r = feed(GATE, {"session_id": "probe-session-0002",
                         "hook_event_name": "UserPromptSubmit",
                         "prompt": "$rika-chan go"}, home)
-        if r.returncode != 2:
-            out.append(f"gate for a different session exited {r.returncode}, expected 2 "
-                       "(this payload is the codex leg: it names rika-chan only in `prompt`)")
+        if not codex_refused(r):
+            out.append(f"gate for a different session exited {r.returncode} with stdout "
+                       f"{r.stdout.strip()[:120]!r}, which is neither refusal form "
+                       "(exit 2, or exit 0 with {\"decision\": \"block\"} on stdout). "
+                       "This payload is the codex leg: it names rika-chan only in `prompt`")
         # codex 面で **rika-chan を名指さない** prompt は素通りすること。ここが通らない
         # gate は codex の全 session を拒む gate で、out_of_scope の「対象の agent は
         # rikachan だけ」を破る。
         r = feed(GATE, {"session_id": "probe-session-0003",
                         "hook_event_name": "UserPromptSubmit",
                         "prompt": "list the files in this directory"}, home)
+        if r.returncode != 0 or codex_refused(r):
+            out.append(f"the gate refused an unrelated codex prompt (exit {r.returncode}, stdout "
+                       f"{r.stdout.strip()[:120]!r}); it must only refuse prompts that name "
+                       "rika-chan. Passing means exit 0 **and** no block decision on stdout -- "
+                       "a gate that always writes the decision json refuses every codex session")
+        # codex 面の marker 経路。codex は SKILL.md frontmatter の hook を読まないので
+        # `mark_ran.py` はそこでは走らず、`[surfaces.codex].events` に `PostToolUse` も
+        # 無い ── `UserPromptSubmit` の prompt に `doc-ops` の綴りが在るときに、この
+        # gate 自身が marker を置くのが codex 面で唯一の経路である。これが無いと、
+        # codex で doc-ops を通しても marker が生まれず、gate は永久に拒み続ける
+        # (seats round 54: 4席・3 runtime。owner 裁定 2026-09-24 で「非対称を受け入れる」)。
+        csid = "probe-session-0004"
+        cmarker = home / ".local" / "state" / "agent-harness" / "doc-ops" / f"{csid}.ran"
+        r = feed(GATE, {"session_id": csid, "hook_event_name": "UserPromptSubmit",
+                        "prompt": "$doc-ops route today's decision"}, home)
         if r.returncode != 0:
-            out.append(f"the gate refused an unrelated codex prompt (exit {r.returncode}); it must "
-                       "only refuse prompts that name rika-chan")
+            out.append(f"the codex leg refused a doc-ops prompt (exit {r.returncode}, expected 0)")
+        if not cmarker.is_file():
+            out.append(f"a codex prompt naming doc-ops did not create {cmarker.name}; on codex this "
+                       "gate is the only path that writes the marker, so without it rika-chan is "
+                       "refused forever")
+        r = feed(GATE, {"session_id": csid, "hook_event_name": "UserPromptSubmit",
+                        "prompt": "$rika-chan go"}, home)
+        if r.returncode != 0:
+            out.append(f"the codex leg refused rika-chan in a session where doc-ops had already "
+                       f"been asked for (exit {r.returncode}, expected 0)")
+        # 同じ prompt が両方を名指したとき ── 先に置いて、あとで見るので通る。
+        # owner が順序どおりに頼んでいる形であり、拒むのは裁定の読み違いになる。
+        r = feed(GATE, {"session_id": "probe-session-0005",
+                        "hook_event_name": "UserPromptSubmit",
+                        "prompt": "run $doc-ops first, then $rika-chan"}, home)
+        if r.returncode != 0:
+            out.append(f"the codex leg refused a prompt that asks for doc-ops before rika-chan "
+                       f"(exit {r.returncode}, expected 0): the gate must mark first, then check")
         # 冪等: 二度目の mark も成功する(`once: true` が効かなかった場合の吸収)
         r = feed(MARK, payload, home)
         if r.returncode != 0:
@@ -125,7 +191,7 @@ def _():
         # この Phase を抜けて、Phase 5 で初めて落ちる。ここで形を確かめる。
         log = home / ".local" / "state" / "agent-harness" / "doc-ops" / "refusals.log"
         if not log.is_file():
-            out.append(f"the gate refused three times but wrote no {log.name}")
+            out.append(f"the gate refused four times but wrote no {log.name}")
         else:
             # 空行を飛ばさない。飛ばすと、正しい行の間に空行を挟む gate が通り、
             # 「拒否1回につき1行」という log の形が守られているとは言えなくなる
@@ -155,29 +221,32 @@ def _():
                 # `event=` は payload の `hook_event_name` そのもの。claude 面の2本は
                 # `PreToolUse`、codex 面の1本は `UserPromptSubmit` ── ここが定数なら、
                 # Phase 5 が面ごとに読み分ける判定材料が消える。
-                if [m.group("event") for m in mine] != ["PreToolUse", "PreToolUse"]:
+                if [m.group("event") for m in mine] != ["PreToolUse"] * 3:
                     out.append(f"refusals.log event for {sid} is "
-                               f"{[m.group('event') for m in mine]}, expected "
-                               "['PreToolUse', 'PreToolUse'] (the gate must write the payload's "
-                               "own hook_event_name)")
+                               f"{[m.group('event') for m in mine]}, expected three PreToolUse "
+                               "(the gate must write the payload's own hook_event_name)")
                 if [m.group("event") for m in other] != ["UserPromptSubmit"]:
                     out.append("refusals.log event for the codex-leg session is "
                                f"{[m.group('event') for m in other]}, expected "
                                "['UserPromptSubmit'] (a constant here hides which surface refused)")
                 # tool 名は payload から来たものちょうど。`tool_name` を渡した側は
                 # `Bash`、渡さなかった側は `-`。どちらかが定数なら、そこで割れる。
-                if [m.group("tool") for m in mine] != ["Bash", "Read"]:
+                # 3本目は rika-chan の綴りを含まない claude 面の呼び出し。claude 面で
+                # 綴りを見ない gate だけがこれを拒み、log に残す。
+                if [m.group("tool") for m in mine] != ["Bash", "Read", "Bash"]:
                     out.append(f"refusals.log tool for {sid} is {[m.group('tool') for m in mine]}, "
-                               "expected ['Bash', 'Read'] (the gate must write each payload's "
-                               "own tool_name, not a constant)")
+                               "expected ['Bash', 'Read', 'Bash'] (the gate must write each "
+                               "payload's own tool_name, not a constant; the third is the call "
+                               "that does not spell rika-chan)")
                 if [m.group("tool") for m in other] != ["-"]:
                     out.append("refusals.log tool for the second session is "
                                f"{[m.group('tool') for m in other]}, expected ['-'] (a payload with "
                                "no tool_name must write '-', which is every codex-leg refusal)")
-                if [m.group("seq") for m in mine] != ["1", "2"]:
+                if [m.group("seq") for m in mine] != ["1", "2", "3"]:
                     out.append(f"refusals.log seq for {sid} is {[m.group('seq') for m in mine]}, "
-                               "expected ['1', '2'] (two refusals before the mark: seq counts "
-                               "within one session and starts at 1, so a constant fails here)")
+                               "expected ['1', '2', '3'] (three refusals before the mark: seq "
+                               "counts within one session and starts at 1, so a constant fails "
+                               "here)")
                 if [m.group("seq") for m in other] != ["1"]:
                     out.append("refusals.log seq for the second session is "
                                f"{[m.group('seq') for m in other]}, expected ['1'] "
@@ -334,6 +403,18 @@ def _():
         out.append(f"the doc-ops-gate declaration has codex_events={h.get('codex_events')!r}, "
                    "expected ['UserPromptSubmit'] -- PreToolUse never fires for a codex skill use "
                    "because the SKILL.md body is expanded into the prompt before the model runs")
+    # 走らせる script そのもの。event の顔ぶれだけを見る検査は、`render_harness.py` が
+    # 受けてしまう**別の**実在 script を指した行を緑にする(`:198-203` は「ちょうど一方が
+    # 在り、repo 相対で実在する」までしか要求しない)── その世界では codex 面の gate は
+    # 宣言されているのに rika-chan と無関係な script を走らせる。
+    if h.get("script") != GATE:
+        out.append(f"the doc-ops-gate declaration has script={h.get('script')!r}, expected {GATE!r} "
+                   "-- render_harness.py:198-203 accepts any existing repo-relative path, so the "
+                   "event lists alone do not establish that this row runs the gate")
+    if "external_script" in h:
+        out.append("the doc-ops-gate declaration carries external_script; this gate is owned by "
+                   "this repo and must be declared with `script` so render resolves and checks it "
+                   "(render_harness.py:198-199 refuses both keys together anyway)")
     # surfaces.toml が実際にその event を codex へ許していること。ここを読まずに
     # render まで進むと、落ち方が `render_harness.py` の例外になって理由が遠くなる。
     try:
@@ -346,13 +427,39 @@ def _():
         out.append(f"[surfaces.codex].events is {ev!r} and does not carry 'UserPromptSubmit', so "
                    "render_harness.py:249 will raise instead of emitting this hook")
 
-    # (3) render が黙って通ること。`--check` は生成物が最新かを見るので、宣言を
-    # 足して render し忘れた走行はここで赤になる。
+    # (3) render が黙って通ること。`--check` は静的な生成物が最新かを見る。
     rr = subprocess.run(["python3", "scripts/render_harness.py", "--check"],
                         capture_output=True, text=True)
     if rr.returncode != 0:
         out.append("render_harness.py --check is not clean after adding the codex declaration: "
                    + (rr.stderr or rr.stdout).strip()[:300])
+
+    # (4) codex 面へ実際に出ること。**`--check` だけでは足りない** ──
+    # `render_harness.py:447-453` は `--runtime-out` が在るときにしか
+    # `runtime_expected()` / `render_hooks()` を呼ばないので、`--check` 単体は
+    # codex-hooks.json を一度も作らない。つまりこの行が render を通るかどうかを
+    # `--check` は見ていない(seats round 54、3席)。呼ぶのは CLI ではなく関数そのもの
+    # ── CLI を `--runtime-out` 付きで走らせると静的な生成物まで書き直しに行くので、
+    # 検査が作業 tree を触ることになる。tmpdir は runtime_expected が返す dict の
+    # key になるだけで、書き込みはしない。
+    import tempfile, json as _json
+    try:
+        sys.path.insert(0, "scripts")
+        import render_harness
+        with tempfile.TemporaryDirectory() as d:
+            expected = render_harness.runtime_expected(
+                pathlib.Path(d), render_harness.machine_context())
+        codex = _json.loads(next(v for k, v in expected.items() if k.name == "codex-hooks.json"))
+    except Exception as exc:
+        out.append(f"rendering the runtime hooks raised {type(exc).__name__}: {exc} -- the codex "
+                   "declaration does not survive render_hooks(), and `--check` alone never calls it")
+        return out
+    rows = _json.dumps(codex, ensure_ascii=False)
+    if "UserPromptSubmit" not in codex.get("hooks", {}):
+        out.append(f"the rendered codex hooks carry no UserPromptSubmit event: {rows[:200]}")
+    elif GATE.rsplit("/", 1)[-1] not in rows:
+        out.append(f"the rendered codex hooks carry a UserPromptSubmit event that does not run "
+                   f"{GATE.rsplit('/', 1)[-1]}: {rows[:300]}")
     return out
 
 @label("HOTPATH-MARK")

@@ -3157,3 +3157,23 @@ r53-coldread-0(= r50-coldread-0)を owner に出し、**(ii) codex 面にも効�
   3. 1と2に従属する4件 ── `[[hooks]]` 行が `script` を持たない(`render_harness.py:198-199`)、`--check` は runtime hook を render しない(`:447-453`)、`CODEX-BLOCK` の exit 2 前提、`tests/test_render_harness.py:114-142` が codex に SessionStart 1本しか許さない。どれも「codex 側の機構が何になるか」が決まれば1行ずつの fold。
 
 1と2は同じ1つの問い ── **gate は何を鍵にするのか**。frame へ戻す。
+
+### round 54 の続き ── owner 裁定で18件が閉じた
+
+owner「詰めましょう」。frame へ戻さず、この場で gate の設計を決めた。
+
+**Q2(claude 面の gate が自分を解除する)は選択ではなかった。** 綴り判定の理由として計画が書いていたのは codex 面のことだけ ── 「codex 面ではこの hook が全 prompt で走るので、ここを素通りさせないと codex の全 session を拒む gate になり、out_of_scope を破る」。claude 面では hook が rika-chan 自身の frontmatter に在り、**rika-chan を起動した session にしか登録されない**ので、装填の仕組みが既に絞り込みになっている。そこで綴りを見たせいで、普通の最初の一手が exit 0 =「成功した走行」となり `once: true` が hook を外していた。`PreToolUse` 枝から綴り判定を落とし、`MECHANISM-OBSERVED` に「綴りを含まない最初の一手(`git status --short`)が exit 2 で拒まれる」を足した。
+
+**Q1(codex 面に marker を作る経路が無い)は本物の選択で、owner は「非対称を受け入れる」を採った。** codex が宣言している event に `PostToolUse` は無い(`surfaces.toml:27`)ので、doc-ops を見られるのは `UserPromptSubmit` だけ。同じ config 層 hook が両方の仕事をする ── prompt が `doc-ops` を名指せば marker を置き、`rika-chan` を名指せば marker を見る。**先に置いて、あとで見る**ので、1つの prompt が両方を名指した形は通る。
+
+裁定の代償を計画に明記した: **codex 面の marker が証明するのは「owner が doc-ops を頼んだ」までで、doc-ops が走ったことは証明しない。** claude 面(`PostToolUse` は成功した呼び出しにしか発火しない)より弱い主張になる。綴り判定の限界と同じ種類・同じ理由で受け入れる。強くする道は codex plugin で、可視条件つきで「採らなかった案」に在る。
+
+従属していた4件も同時に折り込んだ:
+- `[[hooks]]` 行に `script = "skills/rika-chan/reference/doc_ops_gate.py"`。`render_harness.py:198-199` が `script`/`external_script` のちょうど一方を要求し、`:201-203` が repo 相対で実在を確かめる。置き場は `harness/hooks/` に縛られない。`CODEX-HOOK-DECLARED` は script の同一性も見るようにした ── render は実在する repo 相対 path なら何でも受けるので、event の顔ぶれだけでは「この行が gate を走らせる」は決まらない。
+- `--check` は runtime hook を render しない(`:447-453`)。`CODEX-HOOK-DECLARED` が `runtime_expected()` を tmpdir で直接呼び、codex 側 payload が `UserPromptSubmit` で `doc_ops_gate.py` を走らせることを見る。CLI を `--runtime-out` 付きで叩かないのは、静的な生成物まで書き直しに行って検査が作業 tree を触るため。**この場で独立に裏が取れた**: 今日 `runtime_expected()` を呼ぶと codex 側は `SessionStart` 1本しか render しない。
+- それがそのまま `tests/test_render_harness.py:114-142` の assert なので、行を1つ足せば `scripts/check.py` が必ず落ちる。同 file を Phase 4 の Targets と `PHASE_TARGETS['4']`(両写し)に足した。
+- `CODEX-BLOCK` が測る前に `MECHANISM-OBSERVED` が exit 2 を決め打っていた。codex 面の拒否は `codex_refused()` が「exit 2、または exit 0 と stdout の `{"decision": "block"}`」のどちらでも読む。通す側は逆に**両方**を要求する(exit 0 **かつ** block 決定が無い)── 常に決定 JSON を書く gate は codex の全 session を拒む gate で、exit code だけでは見えない。
+
+`26 findings, 23 folded, 3 declined, 0 owner — NOT ZERO. DO NOT STOP`。計画が動いたので次の round は走る。Phase 4 は 125 → 140 行で上限内。
+
+**記録の置き場について**: この frame の grill table(`.claude-9dc7de5f7a-wAP-p1`)は期限切れで消えているため、裁定を `said` 台帳へ逐語で戻すことができなかった。別 session の table には書いていない。裁定は計画本文(Phase 4、marker の意味の非対称)とこの trail に在る。decisions への記録はまだ。
