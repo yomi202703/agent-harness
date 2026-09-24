@@ -12,10 +12,10 @@ The executable copy of the existence rows is `detector_rules.py`, which the runn
 |----|------|---------|-------|----------|
 | bold-emphasis | existence | `grep -n '\*\*' <files>` | instruction docs + four-role docs + commit messages | auto-fix in self-authored text (strip); surface in owner-authored prose |
 | em-dash | existence | `grep -n '—' <files>` (literal U+2014; `──` U+2500 doubled is allowed and does not match) | same as above | never emit in own writing; surface in existing prose (replacement is context-dependent: `-` / `:` / a new bullet / `──`) |
-| history-voice | existence | `grep -nE 'gen=[0-9]\|20[0-9][0-9]-[0-9][0-9]\|かつて\|時代\|退役' <files>` | SKILL.md, reference/*.md, CLAUDE.md | strip if self-added this run; surface otherwise |
+| history-voice | existence | `grep -nE 'gen=[0-9]\|20[0-9][0-9]-[0-9][0-9]\|かつて\|時代\|退役' <files>` | SKILL.md and reference/*.md | strip if self-added this run; surface otherwise |
 | hedging | existence | `grep -niE 'try to\|where appropriate\|as needed\|ideally' <files>` | instruction docs | surface (context-dependent); curate to hedges that actually recur in these docs, never import a generic prose-lint corpus |
-| weak-in-critical | occurrence | a hedging word under a section whose header matches critical/important/required/mandatory/must | SKILL.md, reference/*.md, CLAUDE.md | surface; a section-scoped refinement of hedging, drop if it only echoes it |
-| negative-no-positive | existence | `grep -niE "don't\|never\|avoid\|do not" <files>` | CLAUDE.md, instruction docs | surface; the model judges whether a paired positive (instead / prefer / always / use) appears on the same, next, or prior line ── a negation activates the pattern it forbids. High-recall: a prohibition-heavy spec (skill-shape's own body) over-matches, so judge each in context |
+| weak-in-critical | occurrence | a hedging word under a section whose header matches critical/important/required/mandatory/must | SKILL.md and reference/*.md | surface; a section-scoped refinement of hedging, drop if it only echoes it |
+| negative-no-positive | existence | `grep -niE "don't\|never\|avoid\|do not" <files>` | instruction docs | surface; the model judges whether a paired positive (instead / prefer / always / use) appears on the same, next, or prior line ── a negation activates the pattern it forbids. High-recall: a prohibition-heavy spec (skill-shape's own body) over-matches, so judge each in context |
 | show-dont-tell | occurrence | a `##` section whose body is all `-` bullets with zero code fence or example | SKILL.md, reference/*.md | surface |
 | commit-tells | existence | `git log <C0>..HEAD --format='%H %s%n%b' \| grep -n '—\|\*\*'` | commit messages | fix before commit |
 

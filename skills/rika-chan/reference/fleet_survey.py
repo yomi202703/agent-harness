@@ -132,12 +132,6 @@ def fleet(handle: str) -> tuple[list[Path], list[tuple[Path, str]]]:
 
 # --- slot detection --------------------------------------------------------
 
-def _entry_pair(repo: Path) -> bool:
-    agents, claude = repo / "AGENTS.md", repo / "CLAUDE.md"
-    return (agents.is_file() and not agents.is_symlink()
-            and claude.is_symlink())
-
-
 def _governance_dir(repo: Path) -> str | None:
     """The one directory holding the four roles, whose name is the repo's own."""
     best: str | None = None
@@ -187,7 +181,6 @@ def _code_files_depth2(repo: Path) -> int:
 
 
 SLOTS = {
-    "entry pair (AGENTS.md + CLAUDE.md symlink)": _entry_pair,
     ".gitignore": lambda r: (r / ".gitignore").is_file(),
     ".env.example": lambda r: (r / ".env.example").is_file(),
     "src/": lambda r: (r / "src").is_dir(),
@@ -301,20 +294,6 @@ def _self_test() -> int:
         if root_commit(mine) == root_commit(theirs):
             failures += 1
             print("FAIL root_commit: distinct repos collided", file=sys.stderr)
-
-        # entry pair: a second regular file is not the pair
-        (mine / "AGENTS.md").write_text("body\n", encoding="utf-8")
-        (mine / "CLAUDE.md").write_text("copy\n", encoding="utf-8")
-        if _entry_pair(mine):
-            failures += 1
-            print("FAIL entry_pair: two regular files read as the pair",
-                  file=sys.stderr)
-        (mine / "CLAUDE.md").unlink()
-        os.symlink("AGENTS.md", mine / "CLAUDE.md")
-        if not _entry_pair(mine):
-            failures += 1
-            print("FAIL entry_pair: the real pair was not recognised",
-                  file=sys.stderr)
 
         # governance dir: two of the three roles in one directory
         gov = mine / "report"

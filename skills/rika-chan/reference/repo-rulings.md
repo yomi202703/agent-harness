@@ -5,7 +5,7 @@ Open only the section for a repository in this run's scope. Skip the rest.
 A repository's own documents hold its primary truth. What lives here is what reading the repository does not produce: the owner's rulings, approved exemptions, and facts about the world the repository cannot state. The placement test, applied to every line before it is added: something a run would learn by looking at the repository for thirty seconds does not belong here; something a run would wrongly correct without the note does. A line describing a repository rather than adjudicating it is in the wrong file.
 
 ## Ivy (`~/Projects/ivy`)
-Primary truth is ivy's own docs: invariants and the four roles in `CLAUDE.md`, the API contract at the head of `templates/ivy-serve.py`, the design in `_dev/architecture.md`. App internals are not copied here.
+Primary truth is ivy's own docs: its invariants and four governance roles, the API contract at the head of `templates/ivy-serve.py`, and the design in `_dev/architecture.md`. App internals are not copied here.
 
 ivy is a pure viewer (serve, plus strike injection at delivery). The methodology skill and the baking mechanism (rebake, view-rules, the bakers and their gates) are gone, so a `skills/ivy/…` spelling in an older document is a record and not a live path. The only executing asset for visual design is agent-harness's `harness/design-guard/`.
 
@@ -29,7 +29,7 @@ aegis governs itself under `aegis/成果物/`. A pipe13-side run does not raise 
 
 `.git.broken` and `_dev/migration-2026-07-23/` are the quarantine and the diagnosis from the history loss. They stay until collection is finished and every gate passes.  <!-- detect-ok: the date is inside a directory name, not a history record -->
 
-The repository's own CLAUDE.md is the kind that says not to trust it too far and to look at the tree first.
+The repository's own orientation warns readers to inspect the tree rather than trust its summary too far.
 
 The vault at `/Users/Shared/msvault` (owned by msscorer, mode 700) is recorded in the ledger as removed and is physically still present. Teardown needs sudo and is owner work, so the vault ritual scripts under `wall/` are tools until the physical removal happens, not residue. <!-- leak-ok: fixed path of a pending-removal vault in a shared area, not a personal home; the next run uses it to confirm presence -->
 

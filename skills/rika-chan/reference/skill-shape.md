@@ -7,15 +7,15 @@ A SKILL.md is a forward instruction to the model instance that will execute it: 
 ## Scope
 - Shapes one skill: its description, its body, its reference/*.md files, its directory. A reference/*.md is also read by the executor at runtime, so the same forward-voice rules below apply to it.
 - Owns shape, voice, and structure. Not the domain content of the skill being built, and not whether its logic is correct. Not whether the skill should exist: invoke `superpowers:brainstorming` alongside for that.
-- The forward-voice discipline below is the standard for every model-facing instruction doc. CLAUDE.md is one, and rika-chan's claude-md pass shapes it to the same standard, so route CLAUDE.md there rather than here.
+- The forward-voice discipline below is the standard for every model-facing instruction doc. Global ambient guidance belongs to the harness; repo-specific task procedures belong in on-demand skills.
 - Present the result as a diff; the author ratifies. Do not silently overwrite.
 - Self-authored edits are in scope and are the highest-risk case. One edited line of an instruction doc triggers the pass on those lines; do not self-skip on "no skill changed". Same-process bias peaks here, so apply the Ship gate by re-reading the changed lines rather than from memory. This is mechanical detector-application rather than the load-bearing judgment that stays in main, so run it as an independent fresh-context lint when the writer is the author.
 
 ## Skill or ambient: decide before you shape
 The audiences below place a line inside a skill. First catch the lines that do not belong in a skill at all. A skill is on-demand: its description reaches the router only on budget, its body only on a matching intent. A line needed every session does not fit: it waits for a trigger an always-true need never fires, and it spends the always-visible trigger surface, a scarce resource, on knowledge that will not auto-fire. Route such a line out before you write the skill:
 - Needed every session as live state (current TODO/STATUS, open items) → a SessionStart hook.
-- Needed every session as a standing rule (a convention, an output constant) → repo or global CLAUDE.md.
-Hand both ambient cases to rika-chan's claude-md pass; it owns their placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
+- Needed every session across repositories as a standing rule (a convention, an output constant) → global guidance. Repo-specific facts go to ordinary docs and critical constraints to mechanisms.
+Hand global ambient guidance to the harness and repository documentation to rika-chan's repo-docs pass; they own placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
 
 ## Write the body for the executor (the core)
 The body is read only by the future instance running the skill. Write to it: imperative, forward, only what it acts on. Cut everything else:
@@ -52,7 +52,7 @@ Run `python3 shape_gate.py skill <dir>` and `sh detect.sh <changed docs>` (both 
 - Aim far below the size marker. Past it the overflow is reference material: split it out.
 - A vendored body, adopted wholesale from upstream and kept on re-sync, is measured with everything else and judged apart from it. Splitting it forks the donor, and the fork is paid at every re-sync while the size is paid at every fire, so which wins is a decision recorded in decisions, never a lint verdict: record the size as a standing cost and re-open it at the next re-sync. House additions inside a vendored skill are yours and are in scope unconditionally.
 - Generated data kept out of version control.
-- No misplaced lines: nothing that must affect every session is buried in this skill: live state went to a hook, standing rules to CLAUDE.md.
+- No misplaced lines: nothing that must affect every session is buried in this skill: live state went to a hook, cross-repo standing rules to global guidance.
 
 ## Unobserved (the pass's 未観測 count)
 Report a count with its breakdown, zero included. What it counts here:

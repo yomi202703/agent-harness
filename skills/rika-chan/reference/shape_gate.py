@@ -174,8 +174,7 @@ def _empty_dirs(rule: str, root: Path) -> list[Finding]:
 
 # --- link resolution (shared) ---------------------------------------------
 
-OWNED_NAMES = frozenset({"AGENTS.md", "CLAUDE.md", "README.md", "SKILL.md",
-                         "STATUS.md", "TODO.md"})
+OWNED_NAMES = frozenset({"README.md", "SKILL.md", "STATUS.md", "TODO.md"})
 
 
 def _owned_markdown(root: Path) -> list[Path]:
@@ -183,7 +182,7 @@ def _owned_markdown(root: Path) -> list[Path]:
 
     Tracked files only: an untracked or vendored copy under the tree (a
     virtualenv, a worktree checkout, a third-party package) is evidence about
-    its own author. Within those, the entry file, the four-role ledgers, and
+    its own author. Within those, ordinary orientation docs, the four-role ledgers, and
     instruction docs. `archive/` is frozen-old by design and out of scope, and
     a document captured from elsewhere and parked under a plan directory is
     material this repo holds rather than text it wrote.
@@ -283,10 +282,9 @@ def check_repo(repo: Path, since: str | None = None) -> list[Finding]:
     """Link resolution and secret discipline.
 
     The six governance roles (TODO / STATUS / decisions / archive / knowledge /
-    rulings) belong to check_six_roles.py and the entry pair to
-    check_entry_pair.py; both are run by their own passes. Restating one of
-    their rules here would put the same rule in two places, which is the drift
-    this pass exists to catch.
+    rulings) belong to check_six_roles.py. Restating one of their rules here
+    would put the same rule in two places, which is the drift this pass exists
+    to catch.
     """
     del since
     out: list[Finding] = []

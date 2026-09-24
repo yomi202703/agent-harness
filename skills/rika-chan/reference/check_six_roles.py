@@ -399,30 +399,36 @@ def discover(repo: Path) -> Index:
     return idx
 
 
-def entry_doc(repo: Path) -> Path | None:
-    agents = repo / "AGENTS.md"
-    if agents.exists() and not agents.is_symlink() and agents.is_file():
-        return agents
-    claude = repo / "CLAUDE.md"
-    if claude.exists() or claude.is_symlink():
-        return claude
-    return None
-
-
 def adoption(repo: Path) -> tuple[bool, bool]:
-    doc = entry_doc(repo)
-    if doc is None:
-        return False, False
-    if doc.is_symlink() and not is_under(doc, repo):
-        return False, False
-    text = read_text(doc)
-    if text is None:
-        return False, False
-    marked = ("always-read" in text) or ("必読" in text)
-    if not marked:
-        return False, False
-    know = "knowledge.md" in text
-    rulings = ("owner-rulings.md" in text) or ("rulings.md" in text)
+    """Detect state files named by a tracked SessionStart configuration."""
+    proc = git_run(
+        repo,
+        ["ls-files", "-z", "--", "*.json", "*.toml", "*.yaml", "*.yml"],
+    )
+    listed = proc.stdout if proc.returncode == 0 else None
+    if listed is None:
+        candidates = [
+            path
+            for suffix in ("*.json", "*.toml", "*.yaml", "*.yml")
+            for path in repo.rglob(suffix)
+        ]
+    else:
+        candidates = [repo / name for name in listed.split("\0") if name]
+    know = False
+    rulings = False
+    for path in candidates:
+        if any(part in SKIP_DIRS for part in path.relative_to(repo).parts):
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        normalized = re.sub(r"[-_ ]", "", text.lower())
+        if "sessionstart" not in normalized:
+            continue
+        know = know or "knowledge.md" in text
+        rulings = rulings or any(
+            name in text for name in ("owner-rulings.md", "rulings.md")
+        )
     return know, rulings
 
 
@@ -1349,8 +1355,8 @@ def _self_test() -> int:
         fx = root / "fx18"
         _init_git(fx)
         _write(
-            fx / "AGENTS.md",
-            "always-read knowledge.md and owner-rulings.md 必読\n",
+            fx / "hooks.json",
+            '{"SessionStart":"load knowledge.md and owner-rulings.md"}\n',
         )
         _write(
             fx / "docs/TODO.md",
@@ -1656,9 +1662,8 @@ def _self_test() -> int:
         retired = root / "retired-know"
         _init_git(retired)
         _write(
-            retired / "AGENTS.md",
-            "The ledger is the only always-read layer. "
-            "STATUS / knowledge.md / rulings.md were retired.\n",
+            retired / "hooks.json",
+            '{"note":"knowledge.md and rulings.md were retired"}\n',
         )
         _write(retired / "README.md", "x\n")
         _commit(retired, "init", "2026-01-01T00:00:00+00:00")
