@@ -465,3 +465,30 @@ def test_declined_survives_compaction_carrying_the_terms_for_reopening(loop, tmp
     assert "'old-a'" in text                                   # the item itself, not just a count
     assert "declined 1" in text                                # and the round's counts carry it
     assert "cheaper" in text or "costs less" in text           # the terms for reopening it
+
+
+def test_run_refuses_over_a_phase_past_the_cap_so_shrinking_is_a_step_not_a_habit(loop, tmp_path):
+    """The loop's only actor folds findings in; nothing ever took anything out,
+    so the draft could only grow and each round's surface with it. The cap is
+    grill-plan's split trigger, and a trigger nothing pulls is the one that was
+    missing for 54 rounds and 420 folds."""
+    state_dir, repo = loop
+    plan = repo / "plan.md"
+    plan.write_text("### Phase 1: fine\n" + "x\n" * 10
+                    + "### Phase 2: enormous\n" + "y\n" * 400, encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        rounds.main(["run", "--state", str(state_dir)])
+    msg = str(e.value)
+    assert "Phase 2: enormous" in msg and "401 lines" in msg   # heading + 400, not 402:
+    # the file's trailing newline is not a line of the last phase
+    assert "Phase 1" not in msg                      # only what is over the cap
+    assert "split" in msg
+
+
+def test_the_cap_has_no_opinion_about_a_document_that_is_not_a_phased_plan(tmp_path):
+    """This ledger audits whatever it is pointed at. A long document with no
+    `### Phase` heading is not a grill-plan draft, and refusing it would be the
+    instrument inventing a rule about someone else's file."""
+    p = tmp_path / "notes.md"
+    p.write_text("# notes\n" + "z\n" * 5000, encoding="utf-8")
+    assert rounds.oversized_phases(p) == []

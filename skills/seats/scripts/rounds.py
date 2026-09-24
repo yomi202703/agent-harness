@@ -419,6 +419,42 @@ def carried_seats(st: dict, round_n: int, state_dir: Path | None,
     return out
 
 
+PHASE_CAP = 200
+
+
+def oversized_phases(plan: Path, cap: int = PHASE_CAP) -> list[tuple[str, int]]:
+    """Phases past the cap, which is grill-plan's split trigger.
+
+    A cap nothing enforces is the cap that was missing. The loop's only actor
+    is the one that folds findings in; nothing ever took anything out, so the
+    draft could only grow, and a bigger draft is a bigger surface for the next
+    round to find in. Refusing the dispatch is what makes shrinking a step of
+    the loop rather than something the session might remember to do: measured
+    on the doc-ops loop, 54 rounds folded 420 findings and removed nothing.
+
+    Derived 2026-09-24 from every plan in `_dev/plan/`: the twelve that
+    converged without pathology top out at a 172-line phase, and the three
+    that did not start at 325. 200 sits in that gap.
+
+    Inert on anything that is not a grill-plan draft -- no `### Phase` heading
+    means no opinion, because this ledger audits whatever it is pointed at.
+    """
+    try:
+        lines = plan.read_text(encoding="utf-8", errors="replace").split("\n")
+    except OSError:
+        return []
+    if lines and lines[-1] == "":
+        lines.pop()            # the trailing newline is not a line of the last phase,
+                               # and counting it would measure the last one differently
+    heads = [(i, l) for i, l in enumerate(lines) if l.startswith("### Phase ")]
+    if not heads:
+        return []
+    bounds = [i for i, _ in heads] + [len(lines)]
+    return [(heads[k][1].strip(), bounds[k + 1] - bounds[k])
+            for k in range(len(heads))
+            if bounds[k + 1] - bounds[k] > cap]
+
+
 def resume_plan(st: dict, round_n: int, resume: bool) -> dict:
     """Per seat, `(session id or None, reason)` for this round's dispatch.
 
@@ -618,6 +654,16 @@ def cmd_run(a) -> int:
     if pending:
         raise SystemExit("cannot dispatch: findings without disposition: " + ", ".join(pending)
                          + "\nrecord each with `rounds.py disposition --ids ... --as folded|refuted|declined|owner --note ...`")
+    over = oversized_phases(Path(st["plan"]))
+    if over:
+        raise SystemExit(
+            "cannot dispatch: "
+            + "; ".join(f"{h} is {n} lines" for h, n in over)
+            + f"\nthe cap is {PHASE_CAP} and it is a split trigger, not a style note. Split the "
+              "phase, or move the detail to a Target file and leave behind the command that runs "
+              "it -- a validation written out in full is attack surface that buys findings which "
+              "are answered with more of it. Dispatching over this spends a round widening the "
+              "thing that made the round expensive.")
     n = len(st["rounds"]) + 1
     dest = state_dir / f"r{n}"
     dest.mkdir(exist_ok=True)
