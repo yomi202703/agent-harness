@@ -412,8 +412,8 @@ def _unpack_seat_brief(item):
 
 def _continuation_kwargs(launcher, opts):
     """The subset of opts (resume, env) this launcher's signature accepts.
-    opus and codex launchers take neither today, so a resumed panel passes
-    them nothing rather than crashing the seat."""
+    Only grok takes env today, so a resumed panel passes a launcher nothing
+    it cannot name rather than crashing the seat."""
     if not opts:
         return {}
     try:

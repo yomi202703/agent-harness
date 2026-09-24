@@ -218,14 +218,56 @@ def test_resumed_brief_carries_diff_and_session_only_for_seats_that_have_one(loo
     assert "Question: audit plan.md" not in by["coldread"]["brief"]  # not the full base brief
     assert by["refuter"]["resume"] == "sess-ref" and "env" not in by["refuter"]
     assert "Question: audit plan.md" not in by["refuter"]["brief"]
-    # a runtime outside RESUMABLE (codex, unmeasured) records a session id its launcher ignores: fresh form
-    st["rounds"][0]["seats"]["refuter"]["runtime"] = "codex"
+    # a runtime outside RESUMABLE (chatgpt: the desktop app over its debug
+    # port, with no session to continue) records a session id its launcher
+    # ignores, so that seat still gets the fresh form. codex was the example
+    # here until its resume was measured on 2026-09-24.
+    st["rounds"][0]["seats"]["refuter"]["runtime"] = "chatgpt"
     by2 = {b["seat"]: b for b in rounds.build_briefs(st, 2, state_dir=state_dir, resume=True, compact_percent=35)}
     assert "resume" not in by2["refuter"] and "Question: audit plan.md" in by2["refuter"]["brief"]
     st["rounds"][0]["seats"]["refuter"]["runtime"] = "opus"
     # without --resume every seat gets the fresh form
     fresh = rounds.build_briefs(st, 2, state_dir=state_dir)
     assert all("resume" not in b for b in fresh)
+
+
+def test_a_resumable_runtime_with_no_session_id_raises_instead_of_going_cold(loop, tmp_path):
+    """Resume is not optional where the runtime table says it is possible.
+
+    Added 2026-09-24. The old code fell back to the digest brief whenever a
+    session id was missing, so a launcher that never recorded one re-read the
+    whole plan every round and nothing said so -- which is what codex did for
+    228 dispatches. A missing id on a resumable runtime is now a fault.
+    """
+    state_dir, repo = loop
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "refuter", [finding(1, "line1")])
+    seat_file(r1, 1, "coldread", [finding(2, "line2")])
+    # coldread landed on a resumable runtime and recorded no session id
+    j = json.loads((r1 / "01-coldread.json").read_text()); j["runtime"] = "codex"
+    j.pop("session_id", None)
+    (r1 / "01-coldread.json").write_text(json.dumps(j))
+    j = json.loads((r1 / "00-refuter.json").read_text()); j["session_id"] = "sess-ref"; j["runtime"] = "opus"
+    (r1 / "00-refuter.json").write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text("line1\nline2\n", encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    assert rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0,r1-coldread-0", "--as", "folded", "--note", "fixed"]) in (0, 1)
+    st = rounds.load_state(state_dir)
+    with pytest.raises(SystemExit) as e:
+        rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)
+    assert "coldread" in str(e.value) and "session id" in str(e.value)
+    # the same seat on a runtime the table calls stateless is not a fault
+    st["rounds"][0]["seats"]["coldread"]["runtime"] = "chatgpt"
+    rows = rounds.resume_plan(st, 2, True)
+    assert rows["coldread"][0] is None and "not resumable" in rows["coldread"][1]
+    assert rows["refuter"] == ("sess-ref", "resumed")
+
+
+def test_fresh_without_a_reason_is_refused(loop):
+    state_dir, _ = loop
+    with pytest.raises(SystemExit) as e:
+        rounds.main(["run", "--state", str(state_dir), "--fresh"])
+    assert "--why" in str(e.value)
 
 
 def test_run_defaults_to_resume_and_fresh_opts_out(monkeypatch):
@@ -238,3 +280,92 @@ def test_run_defaults_to_resume_and_fresh_opts_out(monkeypatch):
     assert seen["resume"] is True and seen["compact_percent"] == 35
     seen.clear(); rounds.main(["run", "--fresh"])
     assert seen["resume"] is False
+
+
+def test_an_unchanged_plan_carries_the_clean_seats_instead_of_re_asking(loop):
+    """A round over an unchanged plan must not manufacture holes.
+
+    The resumed brief tells a seat the diff is empty and not to re-read; a
+    tooled seat that then answers in one turn is failed as "answered without
+    looking". So the seats that were clean come back as holes, a hole is not a
+    zero, and the next round is dispatched over the same unchanged plan.
+    Measured on the exsource-jev loop, round 25: three of four seats lost this
+    way after a round whose only defect was a fifth seat's unparseable reply.
+    """
+    state_dir, repo = loop
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "refuter", [])                 # clean, resumable
+    seat_file(r1, 1, "coldread", [], ok=False)      # holed
+    j = json.loads((r1 / "00-refuter.json").read_text()); j["session_id"] = "sess-ref"
+    (r1 / "00-refuter.json").write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text((repo / "plan.md").read_text(), encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    st = rounds.load_state(state_dir)
+
+    carried = rounds.carried_seats(st, 2, state_dir, resume=True)
+    assert list(carried) == ["refuter"] and carried["refuter"]["carried_from"] == 1
+    briefs = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True, skip=carried)
+    assert [b["seat"] for b in briefs] == ["coldread"]
+
+    # the carried seat is part of round 2 even though it wrote no file, so the
+    # round is complete and its zero still counts.
+    r2 = state_dir / "r2"; r2.mkdir()
+    seat_file(r2, 1, "coldread", [])
+    rnd = rounds._land(st, state_dir, r2, 2, carried=carried)
+    assert set(rnd["seats"]) == {"refuter", "coldread"}
+    line, converged = rounds.count_line(st)
+    assert converged and "refuter=carried" in line
+
+    # a seat is carried for an unchanged plan only: one edit and everyone re-reads
+    (repo / "plan.md").write_text("line1\nline2 edited\n", encoding="utf-8")
+    assert rounds.carried_seats(st, 3, state_dir, resume=True) == {}
+
+
+def test_a_seat_that_found_something_is_never_carried(loop):
+    """A disposition is new information even when the plan text did not move."""
+    state_dir, repo = loop
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "refuter", [finding(1, "line1")])
+    seat_file(r1, 1, "coldread", [])
+    for idx, seat, sid in ((0, "refuter", "sess-ref"), (1, "coldread", "sess-cold")):
+        f = r1 / f"{idx:02d}-{seat}.json"
+        j = json.loads(f.read_text()); j["session_id"] = sid; f.write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text((repo / "plan.md").read_text(), encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    st = rounds.load_state(state_dir)
+    assert list(rounds.carried_seats(st, 2, state_dir, resume=True)) == ["coldread"]
+
+
+def test_a_dispatched_seat_with_an_empty_diff_is_sent_back_to_the_file(loop):
+    """Carrying cannot cover a seat whose finding was refuted.
+
+    Its disposition is new, so it is dispatched; the plan text is not, so the
+    resumed head's "do not re-read" stands unopposed and a tooled seat that
+    obeys is failed as a reply that never looked. The brief has to override it.
+    """
+    state_dir, repo = loop
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "refuter", [finding(1, "line1")])
+    seat_file(r1, 1, "coldread", [])
+    for idx, seat, sid in ((0, "refuter", "sess-ref"), (1, "coldread", "sess-cold")):
+        f = r1 / f"{idx:02d}-{seat}.json"
+        j = json.loads(f.read_text()); j["session_id"] = sid; f.write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text((repo / "plan.md").read_text(), encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    # refuted: the finding is answered with evidence and the plan does not move
+    assert rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                        "--as", "refuted", "--note", "run.py:1126 says otherwise"]) in (0, 1)
+    st = rounds.load_state(state_dir)
+    carried = rounds.carried_seats(st, 2, state_dir, resume=True)
+    briefs = {b["seat"]: b for b in
+              rounds.build_briefs(st, 2, state_dir=state_dir, resume=True, skip=carried)}
+    assert list(briefs) == ["refuter"]          # coldread's zero was carried
+    assert "has not moved since your last read" in briefs["refuter"]["brief"]
+    assert "lands as a hole rather" in briefs["refuter"]["brief"]
+
+    # and when the plan did move, the seat is not told any of that
+    (repo / "plan.md").write_text("line1 fixed\nline2\n", encoding="utf-8")
+    st = rounds.load_state(state_dir)
+    b2 = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)[0]
+    assert "has not moved since your last read" not in b2["brief"]
+    assert "+line1 fixed" in b2["brief"]

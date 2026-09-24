@@ -153,6 +153,22 @@ def test_missing_required_key_is_a_hole():
     assert not res.ok and "findings" in res.error
 
 
+def test_a_missing_key_carries_the_reply_it_was_missing_from():
+    """The hole must be diagnosable from the landed round alone.
+
+    stdout is not kept anywhere once the worker returns, so an error that named
+    only the absent key left the next session with no way to tell an empty
+    object from an answer filed under another name. Measured on the
+    exsource-jev loop, round 24: one outside-seat hole with no evidence at all.
+    """
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "l", tools=["web"],
+        runner=runner_returning('{"results": [{"kind": "k"}]}'))
+    assert not res.ok
+    assert "reply keys: results" in res.error
+    assert '"kind": "k"' in res.error
+
+
 def test_nonzero_exit_is_a_hole_carrying_stderr():
     res = chatgpt.run_chatgpt_worker(
         "b", SCHEMA, "l", tools=["web"],

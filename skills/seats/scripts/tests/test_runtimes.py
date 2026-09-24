@@ -22,7 +22,7 @@ def test_every_row_resolves_to_a_launcher():
 
 def test_resumable_is_derived_not_listed():
     import rounds
-    assert runtimes.resumable_names() == {"grok", "opus"}
+    assert runtimes.resumable_names() == {"grok", "opus", "codex"}
     assert rounds.RESUMABLE == runtimes.resumable_names()
 
 
@@ -96,7 +96,7 @@ def test_a_cancelled_plan_leaves_nothing_dangling(monkeypatch):
     """
     monkeypatch.delenv(runtimes.DEFAULT_ENV, raising=False)
     _without(monkeypatch, "grok")
-    assert runtimes.resumable_names() == {"opus"}
+    assert runtimes.resumable_names() == {"opus", "codex"}
     assert runtimes.sole_inspector() is None
     assert not runtimes.compact_env("grok", 35)
 

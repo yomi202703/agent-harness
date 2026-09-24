@@ -63,6 +63,19 @@ TIMEOUT = 1800
 SANDBOX_READONLY = "read-only"
 SANDBOX_WRITE = "workspace-write"
 
+# Percentage of the context window at which codex compacts itself after a
+# turn. It is pinned for the same reason the model and the effort are: a
+# resumed seat carries its own history forward, so the round it runs out of
+# room is decided by whatever ~/.codex/config.toml happens to say, and a seat
+# that silently compacted is one whose findings were summarised by something
+# no run record names. grok pins the same thing through an environment
+# variable (runtimes.compact_var); codex has no such variable and takes a
+# config key instead, so the pin is on this module's own command line and
+# `compact_env("codex", ...)` is correctly None. Key measured 2026-09-24
+# against codex-cli 0.156.1: `-c model_post_turn_compact_threshold_percent=35`
+# is accepted, and 150 is refused with "must be between 0 and 100".
+COMPACT_PERCENT = 35
+
 # Pinned, never left to the host, and the pin is the point rather than the
 # value. d-ah-20260806-007: a bare `codex exec` inherits ~/.codex/config.toml
 # and the resulting transcript reads exactly as though the intended setting
@@ -155,8 +168,9 @@ def granted_note(tools):
 
 
 def build_command(prompt, schema_path, last_message_path, tools=None,
-                  model=MODEL, effort=EFFORT, cwd=None):
-    """Build a `codex exec` command.
+                  model=MODEL, effort=EFFORT, cwd=None, resume=None,
+                  compact_percent=COMPACT_PERCENT):
+    """Build a `codex exec` command, or a `codex exec resume` one.
 
     schema_path and last_message_path are files this module owns: the caller
     never supplies them, so no seat can be made to read or write an arbitrary
@@ -167,12 +181,45 @@ def build_command(prompt, schema_path, last_message_path, tools=None,
     it is the host's config silently answering for the dispatch, which is the
     one failure d-ah-20260806-007 exists to stop. A caller wanting the deeper
     read passes the other sanctioned pair (gpt-5.6-luna, max) explicitly.
+
+    resume is a thread id from an earlier seat result (`session_id`). The
+    resumed form is not the plain one with a flag added: `codex exec resume`
+    accepts neither `-s/--sandbox` nor `-C/--cd` (measured 2026-09-24 against
+    codex-cli 0.156.1, `codex exec resume --help`). The sandbox is therefore
+    pinned through `-c sandbox_mode=` instead, for the same reason the model
+    and the effort are pinned -- an omitted setting is the host's config
+    answering for the dispatch -- and the working directory is not re-sent
+    because resume restores the one the session was opened in.
     """
     if not model or not effort:
         raise ValueError(
             "codex model and reasoning effort are pinned at the dispatch site "
             "and cannot be empty (d-ah-20260806-007)"
         )
+    # Refused here rather than left to the CLI: an out-of-range percentage
+    # comes back as `exit 1: model_post_turn_compact_threshold_percent must be
+    # between 0 and 100`, which lands in the run record as a dead seat instead
+    # of as the caller bug it is.
+    if compact_percent is None or not 0 <= int(compact_percent) <= 100:
+        raise ValueError(
+            "codex compaction threshold is pinned at the dispatch site and "
+            f"must be a percentage between 0 and 100, got {compact_percent!r}"
+        )
+    compact_pin = f"model_post_turn_compact_threshold_percent={int(compact_percent)}"
+    if resume:
+        cmd = [
+            "codex", "exec", "resume", str(resume),
+            "--skip-git-repo-check",
+            "--json",
+            "--output-schema", str(schema_path),
+            "-o", str(last_message_path),
+            "-m", model,
+            "-c", f"model_reasoning_effort={effort}",
+            "-c", f"sandbox_mode={sandbox_for(tools)}",
+            "-c", compact_pin,
+            prompt,
+        ]
+        return cmd
     cmd = [
         "codex", "exec",
         "--sandbox", sandbox_for(tools),
@@ -182,6 +229,7 @@ def build_command(prompt, schema_path, last_message_path, tools=None,
         "-o", str(last_message_path),
         "-m", model,
         "-c", f"model_reasoning_effort={effort}",
+        "-c", compact_pin,
     ]
     if cwd:
         cmd.extend(["-C", str(cwd)])
@@ -298,7 +346,8 @@ def _missing_required(payload, schema):
 
 def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
                      runner=None, cwd=None, model=MODEL, effort=EFFORT,
-                     permission="read"):
+                     permission="read", resume=None,
+                     compact_percent=COMPACT_PERCENT):
     """Run one seat on codex and return a WorkerResult.
 
     cost_usd is always None: see the module docstring. session_id is the
@@ -308,6 +357,10 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     permission is accepted and unused. codex has no per-tool allow list and no
     measured deny-rule route here, so the honest record is an absent one: a
     codex result reports no deny_rules rather than an unverified claim.
+
+    resume continues an earlier thread instead of opening a new one; the
+    returned session_id is the same thread id, because resume does not fork
+    (measured 2026-09-24).
     """
     # Validate before anything is written or launched: a malformed schema is a
     # caller bug (ValueError), not one dead seat.
@@ -325,7 +378,8 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         ) from exc
 
     cmd = build_command(prompt, schema_path, last_path, tools=tools,
-                        model=model, effort=effort, cwd=cwd)
+                        model=model, effort=effort, cwd=cwd, resume=resume,
+                        compact_percent=compact_percent)
     try:
         code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
     except Exception as exc:

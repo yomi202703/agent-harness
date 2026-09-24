@@ -20,7 +20,14 @@ reviewer in dialogue; nothing enforced it. This script is the enforcement:
   itself before the token cliff. A seat whose
   runtime cannot resume gets the base brief plus the history compacted
   into it (the ledger stays append-only on disk, the brief carries a digest,
-  never the whole transcript). `--fresh` forces the digest form for all seats;
+  never the whole transcript). Resume is not optional where the runtime table
+  says a runtime can resume: a seat that landed last round on such a runtime
+  and recorded no session id raises rather than falling back to the digest,
+  because that fallback is silent and expensive (codex seats re-read the whole
+  plan every round from 2026-08-06 until resume was wired on 2026-09-24).
+  `--fresh` still forces the digest form for all seats, and now requires
+  `--why <reason>`, which the ledger keeps; each round prints which seats were
+  resumed and which went cold, with the reason;
 - rounds_gate.py (a Stop hook) reads the same state and refuses to let the
   session stop while a round has open findings or a non-zero last count.
 
@@ -30,7 +37,7 @@ Nothing here calls a model except `run`, which shells out to dispatch.py.
 
 Commands (all print one machine-readable status line last):
   open    --plan P --seats a,b,c --brief-file F [--brief-file-for seat=F]...
-  run     [--state DIR] [--fresh] [--compact-percent N] [--dispatch-arg ...]
+  run     [--state DIR] [--fresh --why TEXT] [--compact-percent N] [--dispatch-arg ...]
                                                    build briefs, dispatch, land, count
   land    --dest DIR [--state DIR]                 import a dispatch that ran elsewhere
   disposition --ids id[,id] --as folded|refuted|owner --note TEXT [--state DIR]
@@ -184,7 +191,9 @@ def count_line(st: dict) -> tuple[str, bool]:
         return f"seats-rounds {slug}: no round landed yet — DO NOT STOP, run `rounds.py run`", False
     rnd = st["rounds"][-1]
     s = summarize(rnd)
-    per = ", ".join(f"{k}={'HOLE' if not v['ok'] else v['findings']}" for k, v in rnd["seats"].items())
+    per = ", ".join(
+        f"{k}={'HOLE' if not v['ok'] else ('carried' if v.get('carried_from') else v['findings'])}"
+        for k, v in rnd["seats"].items())
     joined_later = {e["seat"] for e in st.get("log", []) if e.get("event") == "add-seat" and int(e.get("from_round", 0)) > int(rnd["n"])}
     expected = set(st["seats"]) - joined_later
     missing = sorted(expected - set(rnd["seats"]))
@@ -200,24 +209,42 @@ def count_line(st: dict) -> tuple[str, bool]:
 def compact_history(st: dict, keep_full: int = 1) -> str:
     """The digest a stateless seat gets instead of its transcript. Rounds older
     than the last `keep_full` collapse to counts; the last one lists each
-    finding with its disposition. Refuted items always survive compaction as
-    one line each so a seat never re-raises what was already refuted."""
+    finding with its disposition.
+
+    Two dispositions survive compaction as one line each, because both are
+    *settled* and re-raising either costs a finding, a round and the owner's
+    patience: `refuted`, which the panel was already shown to be wrong about,
+    and `owner`, which is a decision the owner has made or been asked to make.
+    An `owner` item collapsed to a bare count is invisible to a stateless seat,
+    and it comes straight back: measured on the exsource-jev loop, round 30's
+    coldread re-raised round 16's escalation verbatim, and the `outside` seat
+    raised the same headed-mode question in four consecutive rounds."""
     out = []
     rounds = st["rounds"]
     old, recent = rounds[:-keep_full] if keep_full else rounds, rounds[-keep_full:] if keep_full else []
-    refuted_lines = []
+    settled = {"refuted": [], "owner": []}
     for r in old:
         s = summarize(r)
         d = {k: 0 for k in DISPOSITIONS}
         for it in r["items"]:
             if it["disposition"]:
-                d[it["disposition"]["as"]] += 1
-                if it["disposition"]["as"] == "refuted":
-                    refuted_lines.append(f"  - {it['id']} L{it['line']} {str(it['text'])[:80]!r}: {it['disposition']['note']}")
+                kind = it["disposition"]["as"]
+                d[kind] += 1
+                if kind in settled:
+                    note = str(it["disposition"].get("note") or "")
+                    if kind == "owner" and len(note) > 400:
+                        note = note[:400] + " …"
+                    settled[kind].append(
+                        f"  - {it['id']} L{it['line']} {str(it['text'])[:80]!r}: {note}")
         out.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, refuted {d['refuted']}, owner {d['owner']})")
-    if refuted_lines:
+    if settled["refuted"]:
         out.append("refuted in earlier rounds (do not re-raise without new evidence):")
-        out.extend(refuted_lines)
+        out.extend(settled["refuted"])
+    if settled["owner"]:
+        out.append("settled by the owner in earlier rounds (do not re-raise: the decision "
+                   "is theirs and is already on the final-review list; raise it only if you "
+                   "can show the decision itself rests on something false):")
+        out.extend(settled["owner"])
     for r in recent:
         out.append(f"round {r['n']} (your previous pass), every finding and what was done with it:")
         for it in r["items"]:
@@ -249,11 +276,23 @@ RESUME_HEAD = (
 )
 
 
+NO_DIFF = "(no change since your last read"
+
+EMPTY_DIFF_TAIL = (
+    "\n=== the plan file has not moved since your last read ===\n"
+    "You are dispatched anyway because what changed is above: a disposition on\n"
+    "your own previous finding. Open the plan and re-check those items against\n"
+    "the current text before you answer. Answering from memory alone is failed\n"
+    "by the runtime as a reply that never looked, and it lands as a hole rather\n"
+    "than as your zero.\n"
+)
+
+
 def plan_diff(prev_snapshot: Path, plan: Path) -> str:
     a = prev_snapshot.read_text(encoding="utf-8").splitlines(keepends=True)
     b = plan.read_text(encoding="utf-8").splitlines(keepends=True)
     d = "".join(difflib.unified_diff(a, b, fromfile="plan (your last read)", tofile="plan (now)", n=2))
-    return d or "(no change to the plan since your last read)\n"
+    return d or (NO_DIFF + " to the plan)\n")
 
 
 def seat_history(st: dict, seat: str, round_n: int) -> str:
@@ -269,8 +308,99 @@ def seat_history(st: dict, seat: str, round_n: int) -> str:
     return ("\n".join(out) + "\n") if out else "(you returned zero findings last round)\n"
 
 
+def carried_seats(st: dict, round_n: int, state_dir: Path | None,
+                  resume: bool) -> dict:
+    """Seats whose last answer already stands for the current draft.
+
+    A resumed seat is sent the diff since its own last read, and when that diff
+    is empty its brief says so and tells it not to re-read. A seat that then
+    answers in one turn is precisely what a tooled runtime's guard calls a hole
+    (`grok.py`: "worker answered without looking"). So a round dispatched over
+    an unchanged plan turns clean seats into holes, and a hole is not a zero, so
+    it forces another round over the same unchanged plan: the loop cannot close.
+    It could not learn anything either -- the seat returned zero on this
+    byte-identical draft last round, and re-asking buys that zero twice.
+    Measured on the exsource-jev loop, round 25: three of four seats holed this
+    way after a round whose only defect was a fifth seat's unparseable reply.
+
+    Only a seat that landed `ok` with zero findings is carried. A seat that
+    holed is dispatched -- that is the whole point of the re-run -- and so is a
+    seat that found something, because its finding's disposition is new
+    information even when the plan text did not move.
+
+    Carrying does NOT require a resumable runtime. What is being carried is a
+    fact about the draft -- this seat returned zero on these exact bytes -- and
+    that fact does not live in a session. An earlier version required
+    `runtime in RESUMABLE`, which meant that on a stateless runtime no seat was
+    ever carried and every unchanged round re-read the whole plan five times
+    over for five zeros already in hand.
+    """
+    if not resume or round_n < 2 or state_dir is None:
+        return {}
+    prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
+    if not prev:
+        return {}
+    snap = state_dir / f"r{round_n - 1}" / "plan.snapshot.md"
+    if not snap.exists():
+        return {}
+    if not plan_diff(snap, Path(st["plan"])).startswith(NO_DIFF):
+        return {}                      # the plan moved: everyone re-reads
+    out = {}
+    for seat, ps in (prev[0]["seats"] or {}).items():
+        if seat not in st["seats"]:
+            continue
+        if not (ps.get("ok") and ps.get("findings") == 0):
+            continue
+        carried = {k: v for k, v in ps.items() if k != "_items"}
+        carried["carried_from"] = round_n - 1
+        out[seat] = carried
+    return out
+
+
+def resume_plan(st: dict, round_n: int, resume: bool) -> dict:
+    """Per seat, `(session id or None, reason)` for this round's dispatch.
+
+    Resume is the loop's default and, where the runtime table says a runtime
+    can resume, it is not optional: a seat that answered last round on a
+    resumable runtime and recorded no session id is a plumbing fault, not a
+    seat to quietly re-brief. The old code fell back to the digest brief in
+    that case, so codex seats re-read the whole plan every round from
+    2026-08-06 until resume was wired on 2026-09-24 and nothing in the output
+    ever said so. This function raises instead, and every other non-resumed
+    seat carries the reason it was not resumed so the caller can print it.
+    """
+    prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
+    prev_seats = prev[0]["seats"] if prev else {}
+    plan = {}
+    for seat in st["seats"]:
+        ps = prev_seats.get(seat) or {}
+        if not resume:
+            plan[seat] = (None, "--fresh")
+        elif round_n < 2:
+            plan[seat] = (None, "first round")
+        elif not ps:
+            plan[seat] = (None, "no previous round for this seat")
+        elif not ps.get("ok"):
+            plan[seat] = (None, "previous round did not land")
+        elif ps.get("runtime") not in RESUMABLE:
+            plan[seat] = (None, f"runtime {ps.get('runtime')} is not resumable")
+        elif not ps.get("session_id"):
+            raise SystemExit(
+                f"seat {seat}: runtime {ps.get('runtime')} is resumable and its round "
+                f"{round_n - 1} landed, but no session id was recorded. Resume is not "
+                "optional on a resumable runtime -- dispatching now would re-read the "
+                "whole plan and call it a continuation. Fix the launcher's session id "
+                "(it is `session_id` on the worker result), or pass --fresh --why "
+                "'<reason>' to say in the ledger that this round is deliberately a "
+                "cold read.")
+        else:
+            plan[seat] = (ps["session_id"], "resumed")
+    return plan
+
+
 def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
-                 resume: bool = False, compact_percent: int | None = None) -> list[dict]:
+                 resume: bool = False, compact_percent: int | None = None,
+                 skip: dict | None = None) -> list[dict]:
     """One brief per seat. Default: base brief + compacted history (a fresh
     process). With resume=True a seat whose previous round recorded a session
     id is continued in that session with a short brief: its own previous
@@ -281,11 +411,14 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
     variable, where its runtime row names one, so the CLI compacts itself
     before its context cliff."""
     hist = compact_history(st)
+    plan_rows = resume_plan(st, round_n, resume)
     prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
     prev_seats = prev[0]["seats"] if prev else {}
     snap = (state_dir / f"r{round_n - 1}" / "plan.snapshot.md") if state_dir else None
     out = []
     for seat in st["seats"]:
+        if skip and seat in skip:
+            continue
         base = st["briefs"].get(seat) or st["briefs"].get("*")
         if not base:
             raise SystemExit(f"no base brief for seat {seat}")
@@ -293,13 +426,24 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
         # Only a runtime whose table row sets `resumable` is continued
         # (measured 2026-09-02); any other runtime records a
         # session id its launcher ignores, and the short diff brief alone
-        # would under-brief a fresh process.
-        sid = ps.get("session_id") if (ps.get("ok") and ps.get("runtime") in RESUMABLE) else None
-        if resume and sid and round_n > 1:
+        # would under-brief a fresh process. Which seats those are is
+        # `resume_plan`'s to say, and it raises rather than falling back where
+        # a resumable runtime lost its session id.
+        sid = plan_rows[seat][0]
+        if sid:
             diff = plan_diff(snap, Path(st["plan"])) if snap and snap.exists() else "(no snapshot of your last read; re-read the plan)\n"
             text = (RESUME_HEAD.format(n=round_n)
                     + "\n--- your previous findings ---\n" + seat_history(st, seat, round_n)
                     + "\n--- plan diff ---\n" + diff + "\n" + RULES)
+            # A seat reaches this line with an empty diff when its own finding
+            # was refuted or handed to the owner: the disposition is new, the
+            # plan text is not. RESUME_HEAD has just told it not to re-read, and
+            # a tooled seat that obeys is failed as a reply that never looked.
+            # Carrying is not available here -- the seat is dispatched precisely
+            # because something about it changed -- so the brief must send it
+            # back to the file instead.
+            if diff.startswith(NO_DIFF):
+                text += EMPTY_DIFF_TAIL
             row = {"seat": seat, "brief": text, "resume": sid}
             env = runtimes.compact_env(ps.get("runtime"), compact_percent)
             if env:
@@ -308,7 +452,21 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
             continue
         text = base
         if round_n > 1:
-            text += f"\n\n=== Round {round_n} (same seat, append-only ledger) ===\n{hist}\n\n{RULES}"
+            # A stateless seat gets the diff too. The resumed path has always sent
+            # one; this path sent none, which is backwards -- a seat with no memory
+            # of its last read needs to be told where the draft moved more than one
+            # that can scroll back. It still reads the plan (it has not seen the
+            # unchanged text either), so the header says "start here", not
+            # "do not re-read".
+            diff = (plan_diff(snap, Path(st["plan"]))
+                    if snap and snap.exists()
+                    else "(no snapshot of the previous round; read the plan whole)\n")
+            text += (f"\n\n=== Round {round_n} (same seat, append-only ledger) ===\n{hist}"
+                     f"\n\n--- what moved in the plan since the previous round ---\n"
+                     f"You have no memory of the earlier text, so read the plan; but every\n"
+                     f"fix listed in the ledger above landed in the hunks below, so start\n"
+                     f"there and check the contracts they touch.\n{diff}"
+                     f"\n{RULES}")
         out.append({"seat": seat, "brief": text})
     return out
 
@@ -347,8 +505,15 @@ def cmd_open(a) -> int:
     return 0
 
 
-def _land(st: dict, state_dir: Path, dest: Path, round_n: int | None) -> dict:
+def _land(st: dict, state_dir: Path, dest: Path, round_n: int | None,
+          carried: dict | None = None) -> dict:
     seats = read_dest(dest)
+    # a carried seat wrote no file: its entry is last round's, marked. It is
+    # merged before the count so the round is complete and `missing` in
+    # count_line stays what it is for -- a seat that should have answered and
+    # did not.
+    for seat, entry in (carried or {}).items():
+        seats.setdefault(seat, dict(entry))
     if not seats:
         raise SystemExit(f"nothing to land in {dest}: no NN-<seat>.json files")
     n = round_n or (len(st["rounds"]) + 1)
@@ -394,8 +559,22 @@ def cmd_run(a) -> int:
     n = len(st["rounds"]) + 1
     dest = state_dir / f"r{n}"
     dest.mkdir(exist_ok=True)
-    briefs = build_briefs(st, n, state_dir=state_dir, resume=bool(getattr(a, "resume", False)),
-                          compact_percent=getattr(a, "compact_percent", None))
+    resume = bool(getattr(a, "resume", False))
+    fresh_why = getattr(a, "fresh_why", None)
+    if not resume and not fresh_why:
+        raise SystemExit(
+            "--fresh without --why: a cold round re-reads the whole plan in every "
+            "seat, which is the cost resume exists to remove, and a loop that took "
+            "it silently is how 228 of 228 codex dispatches re-read one plan. Say "
+            "why in one line (it goes in the ledger), or drop --fresh.")
+    carried = carried_seats(st, n, state_dir, resume)
+    briefs = build_briefs(st, n, state_dir=state_dir, resume=resume,
+                          compact_percent=getattr(a, "compact_percent", None),
+                          skip=carried)
+    if not briefs:
+        raise SystemExit(
+            f"round {n} would dispatch nobody: every seat's zero still stands on "
+            "this draft. Change the plan, or close the loop.")
     (dest / "briefs.json").write_text(json.dumps(briefs, ensure_ascii=False, indent=1), encoding="utf-8")
     # Snapshot of the plan as this round's seats read it: the next resumed
     # round diffs against it instead of re-reading the whole plan.
@@ -403,16 +582,29 @@ def cmd_run(a) -> int:
     cmd = [sys.executable, str(DISPATCH), "--briefs", str(dest / "briefs.json"), "--dest", str(dest), "--cwd", st["cwd"]]
     cmd += a.dispatch_arg or []
     st["in_flight"] = {"round": n, "pid": os.getpid(), "started": now(), "dest": str(dest)}
+    resumed = [b["seat"] for b in briefs if b.get("resume")]
     st["log"].append({"at": now(), "event": "dispatch", "round": n, "cmd": cmd,
-                      "resumed": [b["seat"] for b in briefs if b.get("resume")]})
+                      "resumed": resumed,
+                      **({"fresh_why": fresh_why} if fresh_why else {})})
     save_state(state_dir, st)
     print(f"round {n}: dispatching {len(briefs)} seats → {dest}", flush=True)
+    # Resume is silent when it works and silent when it does not, and the second
+    # silence is the expensive one: name both halves here so a round that quietly
+    # went cold is visible in the same place the dispatch is.
+    rows = resume_plan(st, n, resume)
+    cold = [f"{s} ({r})" for s, (sid, r) in sorted(rows.items())
+            if not sid and s not in (carried or {}) and any(b["seat"] == s for b in briefs)]
+    print(f"round {n}: resumed {', '.join(sorted(resumed)) or 'none'}"
+          + (f" | cold {', '.join(cold)}" if cold else ""), flush=True)
+    if carried:
+        print(f"round {n}: carrying {', '.join(sorted(carried))} "
+              "(plan unchanged since their last read)", flush=True)
     log = (dest / "dispatch.log").open("w", encoding="utf-8")
     rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=st["cwd"])
     log.close()
     st = load_state(state_dir)
     st["log"].append({"at": now(), "event": "dispatch-exit", "round": n, "rc": rc})
-    _land(st, state_dir, dest, n)
+    _land(st, state_dir, dest, n, carried=carried)
     line, converged = count_line(st)
     print(line)
     return 0 if converged else 1
@@ -499,7 +691,8 @@ def main(argv=None) -> int:
     p.add_argument("--cwd"); p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_open)
     p = sub.add_parser("run"); p.add_argument("--state"); p.add_argument("--dispatch-arg", action="append")
     p.add_argument("--resume", dest="resume", action="store_true", default=True, help="(default) continue each seat on a resumable runtime in its previous session; seats without a session id get the digest brief")
-    p.add_argument("--fresh", dest="resume", action="store_false", help="fresh process for every seat: base brief + compacted history (the pre-2026-09-02 form)")
+    p.add_argument("--fresh", dest="resume", action="store_false", help="fresh process for every seat: base brief + compacted history (the pre-2026-09-02 form). Requires --why: it re-reads the whole plan, which is the cost resume exists to remove")
+    p.add_argument("--why", dest="fresh_why", help="the reason this round is a cold read; recorded in the ledger. Required with --fresh")
     p.add_argument("--compact-percent", type=int, default=35, help="percentage a resumed seat compacts itself at, for a runtime whose row names a compaction variable (35 = 175K of 500K, under a 200K cliff)")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("land"); p.add_argument("--state"); p.add_argument("--dest", required=True); p.add_argument("--round", type=int); p.set_defaults(fn=cmd_land)

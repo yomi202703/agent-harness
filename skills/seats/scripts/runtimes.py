@@ -119,11 +119,20 @@ REGISTRY: dict[str, Runtime] = {
         vendor="openai",
         model="gpt-5.6-sol",
         effort="medium",
+        resumable=True,          # measured 2026-09-24
         note="The panel's standing runtime since 2026-09-21. Added"
              " 2026-08-06 as the runtime a seat is substituted onto when its"
              " own is unreachable (d-ah-20260805-014, d-ah-20260810-001)."
-             " No catalogue entry names it. Resume is"
-             " not measured, so rounds.py re-briefs it fresh. Pinned at"
+             " No catalogue entry names it. Resume"
+             " measured 2026-09-24 (codex-cli 0.156.1): `codex exec resume"
+             " <thread_id>` continues the same thread rather than forking"
+             " it, and takes neither --sandbox nor -C, so codex.py pins the"
+             " sandbox and the compaction threshold through -c instead"
+             " (compact_var stays None because codex has no such environment"
+             " variable, not because nothing is pinned). Before that it was"
+             " re-briefed"
+             " fresh every round: 228 of 228 dispatches over one 53-round"
+             " audit re-read the whole plan. Pinned at"
              " gpt-5.6-sol effort medium and refuses a command missing either"
              " flag (codex.py, d-ah-20260806-007). No per-tool allow list,"
              " only a sandbox, so a read-only seat lands over-granted; also"

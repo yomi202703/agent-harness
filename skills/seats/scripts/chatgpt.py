@@ -303,8 +303,23 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         )
     missing = _missing_required(payload, schema)
     if missing:
+        # The object is kept in the error, not discarded. A reply that parsed
+        # and then lost its key is the one failure this runtime gives no other
+        # evidence for: stdout is gone by the time the round lands, so a bare
+        # "missing required keys: findings" leaves the next session guessing at
+        # whether the seat answered under a different key, nested the answer, or
+        # returned an empty object. The sibling "no JSON object" path already
+        # carries its reply for the same reason.
+        try:
+            shape = json.dumps(payload, ensure_ascii=False)[:300]
+        except (TypeError, ValueError):
+            shape = repr(payload)[:300]
+        keys = ', '.join(str(k) for k in payload)[:200] \
+            if isinstance(payload, dict) else '(not an object)'
         return WorkerResult(
-            False, None, f"missing required keys: {', '.join(missing)}", label,
+            False, None,
+            f"missing required keys: {', '.join(missing)}"
+            f" -- reply keys: {keys} -- reply: {shape}", label,
             invocations=1, resolved_model=ran,
         )
     return WorkerResult(True, payload, None, label, invocations=1,

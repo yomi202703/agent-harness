@@ -394,3 +394,106 @@ def test_codex_result_carries_no_model_receipt():
     )
     assert res.ok is True
     assert res.resolved_model is None
+
+
+def test_resume_continues_a_thread_and_drops_the_flags_resume_refuses():
+    """`codex exec resume` takes neither -s/--sandbox nor -C/--cd (measured
+    2026-09-24, codex-cli 0.156.1). Emitting either is an exit-2 seat, so the
+    resumed form is built apart from the plain one rather than by appending a
+    flag to it."""
+    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                              tools=["read"], cwd="/somewhere",
+                              resume="01a0d2be-3c64-7430-8446-15e5ad23e5da")
+    assert cmd[:4] == ["codex", "exec", "resume",
+                       "01a0d2be-3c64-7430-8446-15e5ad23e5da"]
+    assert "--sandbox" not in cmd
+    assert "-C" not in cmd
+    assert cmd[-1] == "do it"
+
+
+def test_resume_still_pins_the_sandbox_the_model_and_the_effort():
+    """The pin is the point of the launcher: a resumed seat that let the
+    host's config answer would be the d-ah-20260806-007 failure with an extra
+    step. -c carries what the flag cannot."""
+    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                              tools=["read"], resume="t1")
+    assert "sandbox_mode=read-only" in cmd
+    assert cmd[cmd.index("sandbox_mode=read-only") - 1] == "-c"
+    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-sol"
+    assert f"model_reasoning_effort={codex.EFFORT}" in cmd
+
+    write = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                                tools=["edit"], resume="t1")
+    assert "sandbox_mode=workspace-write" in write
+
+
+def test_resume_reaches_the_command_line_through_the_worker():
+    """rounds.py passes resume as an opts cell; dispatch forwards it only if
+    the launcher's signature names it. It has to name it."""
+    seen = {}
+
+    def spy(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            json.dump({"findings": []}, handle)
+        return 0, OK_STREAM, ""
+
+    res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy,
+                                 resume="t9")
+    assert res.ok
+    assert seen["cmd"][:4] == ["codex", "exec", "resume", "t9"]
+
+
+def test_the_runtime_row_says_codex_can_be_resumed():
+    """rounds.py only continues a seat whose runtime row sets resumable, so
+    the launcher's support is invisible until the table agrees."""
+    import runtimes
+    assert runtimes.get("codex").resumable is True
+    assert "codex" in runtimes.resumable_names()
+
+
+def test_both_forms_pin_the_compaction_threshold():
+    """A seat that compacts at the host's default has had its own history
+    summarised by something no run record names. Pinned for the same reason
+    the model and the effort are (d-ah-20260806-007)."""
+    pin = f"model_post_turn_compact_threshold_percent={codex.COMPACT_PERCENT}"
+    plain = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                                tools=["read"])
+    resumed = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                                  tools=["read"], resume="t1")
+    for cmd in (plain, resumed):
+        assert pin in cmd
+        assert cmd[cmd.index(pin) - 1] == "-c"
+
+
+def test_a_threshold_outside_the_range_is_a_caller_bug_not_a_dead_seat():
+    """codex answers 150 with `exit 1: ... must be between 0 and 100`
+    (measured 2026-09-24). Reaching the CLI with it would file a caller bug in
+    the run record as a seat that died."""
+    for bad in (None, -1, 101, 150):
+        with pytest.raises(ValueError):
+            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                                compact_percent=bad)
+
+
+def test_the_compaction_pin_survives_the_whole_run_path():
+    seen = {}
+
+    def spy(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            json.dump({"findings": []}, handle)
+        return 0, OK_STREAM, ""
+
+    res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy,
+                                 resume="t9", compact_percent=20)
+    assert res.ok
+    assert "model_post_turn_compact_threshold_percent=20" in seen["cmd"]
+
+
+def test_compact_env_stays_none_for_codex_because_the_pin_is_a_flag():
+    """The None here is not a gap: runtimes.compact_env carries an environment
+    overlay, and codex's threshold is a config key on the command line."""
+    import runtimes
+    assert runtimes.compact_env("codex", 35) is None
+    assert runtimes.get("codex").compact_var is None
