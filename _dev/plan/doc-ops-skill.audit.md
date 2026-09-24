@@ -3274,3 +3274,38 @@ round 58 で「Phase 5 の `skillctl install doc-ops` は transaction id が出�
 計画は 774 → 776 行。Phase 5 は 163 → 165 行。
 
 この3 round(57・58・59)は全部、私が harnessctl / skillctl の transaction について書いた文の不正確さを追っている。3 round とも source を読んで裏を取ってから直した。
+
+## round 60
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 60: 1 findings (coldread=0, assumption=0, attacker=1, citation=0, outside=0), 1 without disposition — NOT ZERO. DO NOT STOP
+```
+
+Four of five seats returned zero, `outside` among them. The one finding was
+`attacker`'s, against round 59's own fold.
+
+**folded — `r60-attacker-0`, Phase 5 Escalation.** Round 59 established that
+step 2's `skillctl install doc-ops` always prints a transaction id but normally
+stacks nothing in `actions`, because Phase 4's `harnessctl install --replace`
+has already linked every registered skill. It then went one sentence too far
+and said the only run where that id has substance is one where Phase 4 was
+skipped. That is an exhaustive claim and it is false: the transaction is also
+nonempty when a doc-ops link is removed between Phase 4 and Phase 5, when
+Phase 4 links one target and not the other, and when `codex_legacy` still
+holds an old copy — `retire_legacy` appends an action for it even though both
+live links are already correct (`skillctl.py:413`). The cost of the error is
+not cosmetic: an executor holding a real, narrow step-2 handle would distrust
+it on the plan's word and pull Phase 4's group id instead, which undoes every
+skill and every surface in one call (`harnessctl.py:777-788`).
+
+Fixed by keying the rule on something the executor can see rather than on a
+counterfactual about which phases ran. `skillctl` says which it did in its own
+output: `OK <target>/<skill> already linked` appends no action (`:378`), while
+`LINK`/`COPY` (`:382-384`) and `RETIRE` (`:413`) each do. If every doc-ops line
+is `OK ... already linked`, the transaction is empty and the handle that
+removes the links is Phase 4's group id; if any line is not, that id is real
+and is the narrower handle to prefer. The recovery path for a lost id — the
+newest manifest whose `actions[].dest` ends in `/doc-ops` — reads off the same
+line, and still correctly matches nothing when the transaction is empty.
+
+Plan: 776 lines, unchanged. Phases 58 / 194 / 105 / 36 / 150 / 165.
