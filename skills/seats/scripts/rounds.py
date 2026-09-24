@@ -97,20 +97,54 @@ def save_registry(reg: dict) -> None:
 
 def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
     """Explicit --state wins; otherwise the registry entry whose cwd is this
-    directory or an ancestor of it. No match is an error, never a default."""
+    directory or an ancestor of it. No match is an error, never a default.
+
+    Several loops can share one cwd -- a repo that has audited more than one
+    plan has one registry row per plan, and they all name the repo root. The
+    deepest-root tie-break cannot separate them, so this used to return
+    whichever row the dict happened to yield first. Measured 2026-09-24 in
+    ~/harness/agent-harness: six loops share that root and the bare call
+    resolved to `herdr-ops-skill`, a loop that converged weeks ago. A session
+    working on a different plan then read `count` as green while its own loop
+    was nowhere near zero -- a false green, and the worst kind, because the
+    line it prints is well-formed and names a real loop.
+
+    So an ambiguous cwd is only resolved by state: among the rows tied at the
+    deepest root, an `open` one wins over a closed one, because a closed loop
+    is not what a bare call is asking about. Two open loops on one root is a
+    genuine ambiguity and is refused by name, with the --state spelling to
+    copy, rather than guessed at."""
     if explicit:
         return Path(explicit).expanduser().resolve()
     here = Path(cwd or os.getcwd()).resolve()
     reg = load_registry()
-    best = None
+    matches: list[tuple[int, str]] = []
     for state_dir, meta in reg.items():
         root = Path(meta.get("cwd", "")).resolve()
         if root == here or root in here.parents:
-            if best is None or len(str(root)) > len(str(best[0])):
-                best = (root, state_dir)
-    if best is None:
+            matches.append((len(str(root)), state_dir))
+    if not matches:
         raise SystemExit(f"no open seats-rounds loop registered for {here} (registry {registry_path()})")
-    return Path(best[1])
+    deepest = max(d for d, _ in matches)
+    tied = [s for d, s in matches if d == deepest]
+    if len(tied) == 1:
+        return Path(tied[0])
+
+    def is_open(state_dir: str) -> bool:
+        try:
+            st = json.loads((Path(state_dir) / STATE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False          # unreadable is not open; it is also not a silent winner
+        return st.get("status") == "open"
+
+    live = [s for s in tied if is_open(s)]
+    if len(live) == 1:
+        return Path(live[0])
+    candidates = sorted(live or tied)
+    which = "open loops" if live else "loops, none of them open,"
+    raise SystemExit(
+        f"{len(candidates)} {which} are registered for {here}, so a bare call cannot tell which "
+        "one you mean. Name it:\n" + "\n".join(f"  --state {c}" for c in candidates))
 
 
 def load_state(state_dir: Path) -> dict:

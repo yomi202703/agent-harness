@@ -519,3 +519,59 @@ def test_an_owner_item_stops_the_loop_even_on_a_round_that_folded_something():
     assert "1 waiting on the owner" in line, line
     assert "DO NOT STOP" not in line, line
     assert "converged" not in line, line
+
+
+def _reg(tmp_path, rows):
+    """A registry with `rows` = {state_dir_name: (cwd, status or None)}.
+
+    status None writes no rounds.json at all, which is the unreadable case."""
+    reg = {}
+    for name, (cwd, status) in rows.items():
+        d = tmp_path / name
+        d.mkdir()
+        if status is not None:
+            (d / rounds.STATE_FILE).write_text(
+                json.dumps({"slug": name, "status": status, "seats": [], "rounds": [], "log": []}),
+                encoding="utf-8")
+        reg[str(d)] = {"cwd": str(cwd), "plan": str(cwd / f"{name}.md")}
+    return reg
+
+
+def test_a_bare_call_refuses_when_two_open_loops_share_one_repo(tmp_path, monkeypatch):
+    """The false green this closes.
+
+    A repo that has audited more than one plan carries one registry row per
+    plan, all naming the repo root, and the deepest-root tie-break cannot
+    separate them. Measured 2026-09-24 in ~/harness/agent-harness: six rows
+    shared that root and the bare call returned `herdr-ops-skill`, converged
+    weeks earlier, so `count` printed a well-formed green line about a loop the
+    session was not working on."""
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"alpha": (repo, "open"), "beta": (repo, "open")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    with pytest.raises(SystemExit) as e:
+        rounds.resolve_state_dir(None, str(repo))
+    msg = str(e.value)
+    assert "2 open loops" in msg
+    assert "--state" in msg and "alpha" in msg and "beta" in msg
+
+
+def test_a_bare_call_takes_the_one_open_loop_over_the_converged_ones(tmp_path, monkeypatch):
+    """Sharing a root is normal; every previous plan this repo audited leaves a
+    row behind. Refusing whenever a root is shared would make the bare form
+    useless in exactly the repos that use the instrument most, so a closed loop
+    simply is not what a bare call is asking about."""
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"done1": (repo, "closed"), "live": (repo, "open"),
+                          "done2": (repo, "closed"), "broken": (repo, None)})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    assert rounds.resolve_state_dir(None, str(repo)).name == "live"
+
+
+def test_a_deeper_root_still_wins_before_status_is_consulted(tmp_path, monkeypatch):
+    """A loop opened in a subdirectory is about that subdirectory, and that is
+    true whether or not the outer loop is still open."""
+    outer = tmp_path / "repo"; (outer / "sub").mkdir(parents=True)
+    reg = _reg(tmp_path, {"outer": (outer, "open"), "inner": (outer / "sub", "closed")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    assert rounds.resolve_state_dir(None, str(outer / "sub")).name == "inner"
