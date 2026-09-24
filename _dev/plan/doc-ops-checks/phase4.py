@@ -1,8 +1,9 @@
-# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文から一字も変えずに写した。
+# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文の heredoc から一字も変えずに写して
+# 始まり、以降は seats の指摘をここで直している ── 計画は決定を持ち、実装はここが持つ。
 # 走らせ方: cd ~/harness/agent-harness && python3 _dev/plan/doc-ops-checks/phase4.py
 # 緑は exit 0 と stdout に Phase 4 の label 列。赤は exit 1 で、stderr が落ちた検査を名指す。
 
-import datetime, difflib, json, os, pathlib, re, subprocess, sys, tempfile
+import ast, datetime, difflib, json, os, pathlib, re, subprocess, sys, tempfile
 
 def zsplit(out):
     """NUL 区切りの git 出力を path の list にする。`.split()` で割ると、空白を含む
@@ -23,7 +24,8 @@ def label(name):
     return wrap
 
 # この block が登録するはずの検査、この順番ちょうど。末尾で `reg` と突き合わせる。
-WANT = ['MECHANISM-OBSERVED', 'HOOKS-DECLARED', 'CODEX-HOOK-DECLARED', 'HOTPATH-MARK',
+WANT = ['MECHANISM-OBSERVED', 'HOOKS-DECLARED', 'CODEX-HOOK-DECLARED',
+        'CODEX-HOOK-INSTALLED', 'HOTPATH-MARK',
         'RIKA-VOCAB-OK', 'SKILLS-DELTA-DOC-OPS', 'VALIDATE-ALL-OK']
 
 MARK = "skills/doc-ops/scripts/mark_ran.py"
@@ -56,6 +58,13 @@ def codex_refused(r):
         except json.JSONDecodeError:
             return False
     return False
+
+# 拒否を2つの形で読む以上、通過も2つの形の**どちらでもない**ことを要る。
+# exit code だけを見る通過 probe は、exit 0 のまま `{"decision":"block"}` を返して
+# 全 prompt を塞ぐ gate を緑で通す ── 拒否 probe を厳しくした分だけ、通過 probe が
+# 甘くなっていた(seats round 55: coldread・attacker・citation の3席が同じ穴を指した)。
+def codex_passed(r):
+    return r.returncode == 0 and not codex_refused(r)
 
 def feed(script, payload, home):
     env = dict(os.environ, HOME=str(home))
@@ -119,8 +128,9 @@ def _():
         if not marker.is_file():
             out.append(f"mark_ran did not create {marker}")
         r = feed(GATE, payload, home)
-        if r.returncode != 0:
-            out.append(f"gate after the marker exited {r.returncode}, expected 0")
+        if not codex_passed(r):
+            out.append(f"gate after the marker exited {r.returncode} with stdout "
+                       f"{(r.stdout or '').strip()[:120]!r}, expected a pass")
         # 別 session の marker では通らないこと。この1本は **codex 面の形**で流す ──
         # `UserPromptSubmit` には `tool_name` が無く、判定材料は `prompt` だけである。
         # claude 面の payload しか流さない probe では、gate が `tool_input` しか読めなく
@@ -139,7 +149,7 @@ def _():
         r = feed(GATE, {"session_id": "probe-session-0003",
                         "hook_event_name": "UserPromptSubmit",
                         "prompt": "list the files in this directory"}, home)
-        if r.returncode != 0 or codex_refused(r):
+        if not codex_passed(r):
             out.append(f"the gate refused an unrelated codex prompt (exit {r.returncode}, stdout "
                        f"{r.stdout.strip()[:120]!r}); it must only refuse prompts that name "
                        "rika-chan. Passing means exit 0 **and** no block decision on stdout -- "
@@ -154,25 +164,28 @@ def _():
         cmarker = home / ".local" / "state" / "agent-harness" / "doc-ops" / f"{csid}.ran"
         r = feed(GATE, {"session_id": csid, "hook_event_name": "UserPromptSubmit",
                         "prompt": "$doc-ops route today's decision"}, home)
-        if r.returncode != 0:
-            out.append(f"the codex leg refused a doc-ops prompt (exit {r.returncode}, expected 0)")
+        if not codex_passed(r):
+            out.append(f"the codex leg refused a doc-ops prompt (exit {r.returncode}, stdout "
+                       f"{(r.stdout or '').strip()[:120]!r}, expected a pass)")
         if not cmarker.is_file():
             out.append(f"a codex prompt naming doc-ops did not create {cmarker.name}; on codex this "
                        "gate is the only path that writes the marker, so without it rika-chan is "
                        "refused forever")
         r = feed(GATE, {"session_id": csid, "hook_event_name": "UserPromptSubmit",
                         "prompt": "$rika-chan go"}, home)
-        if r.returncode != 0:
+        if not codex_passed(r):
             out.append(f"the codex leg refused rika-chan in a session where doc-ops had already "
-                       f"been asked for (exit {r.returncode}, expected 0)")
+                       f"been asked for (exit {r.returncode}, stdout "
+                       f"{(r.stdout or '').strip()[:120]!r}, expected a pass)")
         # 同じ prompt が両方を名指したとき ── 先に置いて、あとで見るので通る。
         # owner が順序どおりに頼んでいる形であり、拒むのは裁定の読み違いになる。
         r = feed(GATE, {"session_id": "probe-session-0005",
                         "hook_event_name": "UserPromptSubmit",
                         "prompt": "run $doc-ops first, then $rika-chan"}, home)
-        if r.returncode != 0:
+        if not codex_passed(r):
             out.append(f"the codex leg refused a prompt that asks for doc-ops before rika-chan "
-                       f"(exit {r.returncode}, expected 0): the gate must mark first, then check")
+                       f"(exit {r.returncode}, stdout {(r.stdout or '').strip()[:120]!r}): "
+                       "the gate must mark first, then check")
         # 冪等: 二度目の mark も成功する(`once: true` が効かなかった場合の吸収)
         r = feed(MARK, payload, home)
         if r.returncode != 0:
@@ -415,6 +428,20 @@ def _():
         out.append("the doc-ops-gate declaration carries external_script; this gate is owned by "
                    "this repo and must be declared with `script` so render resolves and checks it "
                    "(render_harness.py:198-199 refuses both keys together anyway)")
+    # 4つの値を名指すだけでは足りない。`render_harness.py:240-271` は同じ行の
+    # `matchers` / `timeouts` / `status_messages` / `default_timeout` も読むので、
+    # 名指していない key を足した宣言が緑のまま render を通る ── `matchers` を
+    # 足せば掛かる prompt が絞られ、`timeouts` を 0 にすれば gate は毎回時間切れで
+    # 死ぬ。どちらも「宣言は計画どおり」を保ったまま門を開ける(seats round 55、
+    # attacker 席)。だから許す key を**顔ぶれで**閉じる。
+    ALLOWED_KEYS = {"id", "script", "claude_events", "codex_events"}
+    extra = sorted(set(h) - ALLOWED_KEYS)
+    if extra:
+        out.append(f"the doc-ops-gate declaration carries keys this plan does not fix: {extra}. "
+                   "render_harness.py:240-271 acts on matchers/timeouts/status_messages/"
+                   "default_timeout from this same row, so a key left unnamed here can narrow "
+                   "or disable the gate while every value above still reads as declared. Add it "
+                   "to the plan's Targets line with its value, or remove it.")
     # surfaces.toml が実際にその event を codex へ許していること。ここを読まずに
     # render まで進むと、落ち方が `render_harness.py` の例外になって理由が遠くなる。
     try:
@@ -460,6 +487,84 @@ def _():
     elif GATE.rsplit("/", 1)[-1] not in rows:
         out.append(f"the rendered codex hooks carry a UserPromptSubmit event that does not run "
                    f"{GATE.rsplit('/', 1)[-1]}: {rows[:300]}")
+
+    # (5) codex 面を1本ちょうどと縛っている test が、**2本ちょうど**に直っていること。
+    # Targets は「数と顔ぶれだけを直し、assert の形は変えない」と書いている。その
+    # 約束を誰も見ていなかったので、この Target の中では緩めても消しても緑だった
+    # ── `assertEqual` を `assertIn` にすれば、以後この repo は codex 面に何本
+    # 生えても気づかない(seats round 55、attacker・coldread 席)。
+    TRH = pathlib.Path("tests/test_render_harness.py")
+    if not TRH.is_file():
+        out.append(f"{TRH} is missing")
+        return out
+    trh = TRH.read_text(encoding="utf-8")
+    m = re.search(r"self\.assertEqual\(list\(codex\[.hooks.\]\),\s*(\[[^\]]*\])\)", trh)
+    if not m:
+        out.append(f"{TRH} no longer asserts the codex event list with assertEqual(list(...), [...]). "
+                   "This plan adds one codex event and fixes the count and the membership there; "
+                   "weakening the assertion (assertIn, a subset, a deletion) is how the repo stops "
+                   "noticing the next hook that appears on that surface.")
+    else:
+        try:
+            got = sorted(ast.literal_eval(m.group(1)))
+        except (ValueError, SyntaxError):
+            got = None
+        if got != ["SessionStart", "UserPromptSubmit"]:
+            out.append(f"{TRH} asserts the codex events are {m.group(1)}; after this phase they are "
+                       "exactly SessionStart and UserPromptSubmit")
+    # 直すのは数と顔ぶれだけ。同じ test が持っていた他の assert は残っていること。
+    for needle in ('self.assertIn("lavish-axi", commands[0])',
+                   'self.assertIn(str(render_harness.ROOT / "harness" / "hooks"), claude)'):
+        if needle not in trh:
+            out.append(f"{TRH} no longer carries `{needle}`: this plan fixes the count and the "
+                       "membership of the codex event list and changes nothing else in that test")
+    return out
+
+@label("CODEX-HOOK-INSTALLED")
+def _():
+    """宣言と render が通っても、codex の面にはまだ何も届いていない。
+
+    `~/.codex/hooks.json` は `harnessctl.py` が install のたびに新しい
+    `rendered/<machine>/<stamp>/codex-hooks.json` を作って張り替える symlink で
+    (`harnessctl.py:270-271`)、`render_harness.py --check` はその張り替えを一切
+    しない。つまり `CODEX-HOOK-DECLARED` が全部緑でも、codex は古い render を
+    読み続ける ── そして Phase 5 の観測2b は owner に「新しい hook を trust しろ」
+    と頼む。配っていない hook は trust のしようがない(seats round 55: coldread と
+    assumption が同じ穴を別の経路で指した)。
+
+    machine 名を省かない。裸の `install` は `--device <hostname>` で render するが、
+    この機械の管理名は `mac-main` で hostname ではない ── 省くと device identity が
+    分岐して、既存の symlink 群と衝突する(docs/decisions/2026-07-19-harvest-family.md)。
+    戻し方は `python3 scripts/harnessctl.py rollback <transaction_id>`。"""
+    out = []
+    live = pathlib.Path.home() / ".codex" / "hooks.json"
+    if not live.exists():
+        return [f"{live} does not exist: codex has no managed hooks at all. This plan does not "
+                "create that file by hand -- run `python3 scripts/harnessctl.py --machine "
+                "mac-main install` and read its transaction id before re-running this check."]
+    try:
+        doc = json.loads(live.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{live} is not readable as JSON ({type(exc).__name__}: {exc})"]
+    hooks = doc.get("hooks", {})
+    blob = json.dumps(doc, ensure_ascii=False)
+    if "UserPromptSubmit" not in hooks:
+        out.append(f"{live} carries no UserPromptSubmit event, so the gate is declared and "
+                   f"rendered but not installed. Its events are {sorted(hooks)}. Run "
+                   "`python3 scripts/harnessctl.py --machine mac-main install` (NOT a bare "
+                   "`install`: this machine's managed name is mac-main, not its hostname).")
+    elif "AGENT_HARNESS_HOOK=doc-ops-gate" not in blob:
+        out.append(f"{live} carries a UserPromptSubmit event that is not this gate: no command "
+                   f"under it names AGENT_HARNESS_HOOK=doc-ops-gate. Installed: {blob[:300]}")
+    elif GATE.rsplit("/", 1)[-1] not in blob:
+        out.append(f"{live} runs doc-ops-gate but the command does not name "
+                   f"{GATE.rsplit('/', 1)[-1]}: {blob[:300]}")
+    # 足すだけ。既に住んでいる SessionStart を落としていないこと ── install は
+    # 面ごと張り替えるので、宣言を1つ消した状態で install すると黙って消える。
+    if "SessionStart" not in hooks:
+        out.append(f"{live} no longer carries SessionStart. This plan adds a hook and removes "
+                   "none; a render that dropped it means harness/config/hooks.toml lost a "
+                   "declaration. Do not re-install over it -- take it to the owner.")
     return out
 
 @label("HOTPATH-MARK")

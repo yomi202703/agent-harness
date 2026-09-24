@@ -3177,3 +3177,30 @@ owner「詰めましょう」。frame へ戻さず、この場で gate の設計
 `26 findings, 23 folded, 3 declined, 0 owner — NOT ZERO. DO NOT STOP`。計画が動いたので次の round は走る。Phase 4 は 125 → 140 行で上限内。
 
 **記録の置き場について**: この frame の grill table(`.claude-9dc7de5f7a-wAP-p1`)は期限切れで消えているため、裁定を `said` 台帳へ逐語で戻すことができなかった。別 session の table には書いていない。裁定は計画本文(Phase 4、marker の意味の非対称)とこの trail に在る。decisions への記録はまだ。
+
+## round 55 ── instrument を直してから、14件を検査 script 側で閉じた
+
+`14 findings but holes ['outside'] — a hole is not zero`。coldread=4・assumption=2・attacker=6・citation=2。round 54 の26件から14件へ。
+
+**まず `outside` の穴の原因が seats 側の欠陥だった。** 900s で timeout、`invocations: 0` ── app は一度も答えていない。brief が 356,786 字あった。内訳を見ると、`rounds.py` の stateless 経路が**計画の diff を無条件に足していた**。`outside` は catalogue が `tools: web` / `withhold: the repository tree` と定めた席で、file を1つも開けない。その席に「`read the CURRENT plan file`」と言い、計画の diff を貼るのは、開けない file を読めと言っているに等しい。
+
+diff 自体にも上限が無かった。この loop の55 round を全部測ると、diff の中央値は 19,121 字、p90 が 57,074 字 ── ところが round 55 は **345,423 字**で、これは計画本文(116,426 字)より**大きい**。diff は「どこが動いたか」への指し示しなので、指す先より大きくなった時点で、指し示しのほうが高く付く。
+
+2つとも直した(`f2e9548f`):
+- file を開けない席には diff も「計画を読め」も送らない。判定は `catalog.TREE_REACHING_TOOLS` の1箇所で、`ledger.py` の `assertion_capable` も同じ集合を読む(写しを2つ置くと黙って離れる)。
+- diff が計画より大きい round は diff を送らず「丸ごと読め」に替える。**定数を発明していない** ── 境界は計画自身の大きさ。55 round のうち踏むのは3つだけ(r2・r4 は計画が毎 round 倍になっていた頃、r55 はこの refactor)なので、残り52 round は一切変わらない。
+- round 55 の brief を直した instrument で組み直すと **1,659,164 字 → 54,314 字**。
+
+**14件の裁き ── 全部 folded。ただし計画は1行しか増えていない(764 → 765)。** 折り込み先が計画の散文ではなく検査 script になったからで、これが refactor の目的そのものだった。ratchet の燃料は計画の膨張で、実装が Target に出た今、修正は Target に落ちる。
+
+5つの本物の欠陥に畳める:
+
+1. **通過 probe が拒否の形を見ていなかった**(coldread・attacker・citation の3席が別経路で同じ穴を指した)。round 54 の trail に「通す側は逆に両方を要求する」と**書いた**が、`phase4.py` の実際の通過 probe 3本は `returncode == 0` しか見ていなかった。主張と code が食い違っていた。`codex_passed(r) = r.returncode == 0 and not codex_refused(r)` を置き、5本すべてをそこに通した。計画の Acceptance も「exit 2 で拒まれる」という決め打ちを外した。
+2. **hook を配る手が無かった**(coldread・assumption)。`hooks.toml` に書き、`render_harness.py --check` が緑になっても、`~/.codex/hooks.json` は `harnessctl.py:270-271` が install のたびに作る symlink で、`--check` はそれを張り替えない。つまり codex は古い render を読んだまま、Phase 5 の観測2b が owner に「配ってもいない hook を trust しろ」と頼むことになっていた。新 label `CODEX-HOOK-INSTALLED` が実際の `~/.codex/hooks.json` を読み、Phase 4 の Targets に `python3 scripts/harnessctl.py --machine mac-main install` を足した。**`--machine mac-main` を省けない** ── 裸の `install` は hostname(`ivymeenoMacBook-Air.local`)で render するが、既存の symlink 群が指すのは `rendered/mac-main/` で、省けば device identity が分岐する(`docs/decisions/2026-07-19-harvest-family.md` の実例そのもの)。label が1つ増えたので、`WANT`・計画の期待語数(7→8)・`confirmation` の label 集合(37→38)・`phase5.py` の `want_labels` を揃えた ── 4箇所が一致していることは機械で確かめた(union 38 = want_labels 38、順序も一致)。
+3. **`OURS` が Phase 4 の Target 2本と検査 directory を落としていた**(assumption・attacker・coldread)。`harness/config/hooks.toml`・`tests/test_render_harness.py`・`_dev/plan/doc-ops-checks/` が最後の掃き出しに出ないので、gate の宣言そのものと、それを縛っている test を、未 commit のまま残しても緑だった。両写しに足し、`OURS` block が byte 単位で一致していることを確かめた。
+4. **検査の顔ぶれが prefix でしか守られていなかった**(coldread・attacker)。凍結が始まるのは Phase 0 の commit からなので、その前に検査を1本足す・1本消すのは素通りだった ── 判定そのものを差し替える窓。`checkset.py` が10本を名指し、`precondition.py` と `phase0.py` の `CLEAN` が prefix ではなく**顔ぶれ**で照合する。定義は1箇所。
+5. **宣言行の key 集合が閉じていなかった**(attacker)。`render_harness.py:240-271` は同じ行の `matchers` / `timeouts` も読むので、4つの値が計画どおりでも、`matchers` を足せば掛かる prompt が絞られ、`timeouts` を 0 にすれば gate は毎回時間切れで死ぬ。許す key を `id`/`script`/`claude_events`/`codex_events` ちょうどに閉じた。また `tests/test_render_harness.py` が `assertEqual` で codex の event 列を**ちょうど**2本と言い続けていることも見るようにした ── `assertIn` に緩めれば、以後この repo は codex 面に何本生えても気づかない。
+
+**citation 席の反例は、owner 裁定の範囲内で計画の主張のほうを直した。** codex 面の marker は綴りしか見ないので、`doc-ops は使わず $rika-chan だけで行く` のような**否定的な言及でも marker は立ち、その prompt は通る**。裁定(「非対称を受け入れる」)は機構を変えない側なので、機構は触らず、計画が立てていた主張を実際の強さまで下げた ── marker が証明するのは「owner が doc-ops を頼んだ」ではなく「その prompt に `doc-ops` の綴りが在った」まで。否定を綴りから読み分ける probe は置かないことも、理由を添えて書いた(「使わない」と「使わないわけではない」を分ける regexp は無い)。
+
+**残る穴は `outside` 1つ。** 次の `run` がその席だけを再 dispatch し、他の4席は zero ではないので通常どおり回る。

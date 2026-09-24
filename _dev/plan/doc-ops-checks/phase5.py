@@ -1,4 +1,5 @@
-# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文から一字も変えずに写した。
+# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文の heredoc から一字も変えずに写して
+# 始まり、以降は seats の指摘をここで直している ── 計画は決定を持ち、実装はここが持つ。
 # 走らせ方: cd ~/harness/agent-harness && python3 _dev/plan/doc-ops-checks/phase5.py
 # 緑は exit 0 と stdout に Phase 5 の label 列。赤は exit 1 で、stderr が落ちた検査を名指す。
 
@@ -683,7 +684,7 @@ def _():
             out.append(f"{mine_u[0]}: the provenance field has no model=")
         conf = uf.get("confirmation", "")
         # confirmation は「非空」でも「一部を名指す」でも足りない。Phase 0〜4 の label を
-        # 全部(重複を畳んで37個)名指していること。部分文字列ではなく token で照合する
+        # 全部(重複を畳んで38個)名指していること。部分文字列ではなく token で照合する
         # ── `CHECK-OK` は `FINAL-CHECK-OK` の部分文字列なので、`in` では区別できない。
         names = set(re.findall(r"[A-Z][A-Z0-9-]+", conf))
         want_labels = ["PRECONDITION-CLEAN", "CLEAN", "SELFTEST-1-OK",
@@ -697,7 +698,7 @@ def _():
                        "TRIGGER-EXACT", "NO-ROLE-NAMES", "NO-RIKA-MENTION",
                        "GLOBAL-SHAPE-OK", "RENDER-OK", "BUDGET-OK",
                        "RENDER-TESTS-OK", "MECHANISM-OBSERVED", "HOOKS-DECLARED",
-                       "CODEX-HOOK-DECLARED",
+                       "CODEX-HOOK-DECLARED", "CODEX-HOOK-INSTALLED",
                        "HOTPATH-MARK", "RIKA-VOCAB-OK", "SKILLS-DELTA-DOC-OPS",
                        "VALIDATE-ALL-OK"]
         # 部分集合では足りない。足りない label も、在りもしない label(`FAKE-PROOF`)も、
@@ -1974,6 +1975,13 @@ OURS = ("skills/doc-ops/", "skills/rika-chan/", "harness/global/CLAUDE.md",
         # dir ごと持ち分にすると、無関係な test を載せた commit が巻き添えの検査を
         # 抜ける(そして別 session の test 変更が この計画のものと判定される)。
         "tests/test_skillctl.py",
+        # Phase 4 の Targets。`OURS` から落ちていた間、この2本だけを含む commit も、
+        # commit し残した変更も、最後の掃き出しに出なかった ── gate の宣言そのものと、
+        # それを1本ちょうどと縛っている test を、緑のまま書き換えられた
+        # (seats round 55: assumption・attacker・coldread が別々の経路で指した)。
+        "harness/config/hooks.toml", "tests/test_render_harness.py",
+        # 判定そのもの。`_dev/plan/doc-ops-skill` の stem からは生えないので別 entry。
+        "_dev/plan/doc-ops-checks/",
         "harness/generated/AGENTS.md", "docs/decisions/README.md",
         "docs/decisions/relations/README.md", "docs/STATUS.md", "_dev/plan/doc-ops-skill")
 

@@ -1,8 +1,11 @@
-# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文から一字も変えずに写した。
+# _dev/plan/doc-ops-skill.md が呼ぶ検査。計画本文の heredoc から一字も変えずに写して
+# 始まり、以降は seats の指摘をここで直している ── 計画は決定を持ち、実装はここが持つ。
 # 走らせ方: cd ~/harness/agent-harness && python3 _dev/plan/doc-ops-checks/phase0.py
 # 緑は exit 0 と stdout に Phase 0 の label 列。赤は exit 1 で、stderr が落ちた検査を名指す。
 
-import difflib, hashlib, pathlib, re, subprocess, sys
+import difflib, hashlib, os, pathlib, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import checkset
 ok, bad, reg = [], [], []
 
 def label(name):
@@ -53,9 +56,9 @@ def _():
                "_dev/plan/doc-ops-skill.md",
                "docs/TODO.md"}
     # 計画が呼ぶ検査 script は計画 file と同じ commit に入るので、同じ扱い。
-    # ここだけ prefix で読むのは、検査を1本足したときに直す場所を1つに保つため
-    # (precondition.py と Phase 5 の PHASE_TARGETS も同じ prefix を持っている)。
-    CHECKS = "_dev/plan/doc-ops-checks/"
+    # prefix ではなく**顔ぶれ**で読む ── `checkset.CHECKS` が定義の1箇所で、
+    # precondition.py も同じものを読む。prefix で許していた間は、検査を1本足した
+    # 走行も1本消した走行もここを素通りした(seats round 55)。
     # --porcelain -z は path を NUL 区切りで出すので、空白や引用符を含む名前でも壊れない。
     # 各 record は "XY <path>"、rename だけ "XY <to>\0<from>"。
     raw = subprocess.run(["git", "status", "--porcelain", "-z"],
@@ -68,12 +71,16 @@ def _():
         if "R" in xy or "C" in xy:
             if i < len(raw) and raw[i]:
                 src = raw[i].decode(); i += 1
-                if src not in allowed and not src.startswith(CHECKS):
+                if src not in allowed and not checkset.allows(src):
                     dirty.append(src)
-        if path not in allowed and not path.startswith(CHECKS):
-            # 完全一致。CHECKS の下だけが prefix
+        if path not in allowed and not checkset.allows(path):
+            # どちらも完全一致。検査 script も顔ぶれで見る
             dirty.append(path)
-    return ["uncommitted outside this phase's targets: " + ", ".join(sorted(set(dirty)))] if dirty else []
+    out = ["uncommitted outside this phase's targets: " + ", ".join(sorted(set(dirty)))] if dirty else []
+    # この Phase が commit した顔ぶれが、そのまま以降の凍結の正本になる。
+    # 揃っていないまま commit すると、欠けた(あるいは余分な)顔ぶれのほうが
+    # 正本になり、以降どの Phase もそれに気づけない。
+    return out + checkset.set_errors(".")
 
 def selftest(name, script):
     @label(name)
