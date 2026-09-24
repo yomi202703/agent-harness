@@ -17,12 +17,12 @@ if probe.returncode != 0:
           f"parser. git said: {probe.stderr.decode(errors='replace').strip()[:200]}",
           file=sys.stderr)
     sys.exit(1)
-# 許すのはこの計画 file と、計画が呼ぶ検査 script だけ。両者は同じ Phase 0 の commit に
-# 入るので、ここでは同じ扱いにする。基線 file も TODO もまだ書いていないのでここには
-# 出ない。検査 script は **顔ぶれ**で見る(`checkset.allows`)── prefix で許していた間は、
-# 検査を1本足した走行も1本消した走行もここを素通りし、凍結が始まる Phase 0 の commit
-# までに判定そのものを差し替えられた(seats round 55)。顔ぶれの定義は `checkset.py` の
-# 1箇所にあり、検査を増やすときに直すのはそこだけ。
+# 許すのはこの計画 file だけ。基線 file も TODO もまだ書いていないのでここには出ない。
+# **検査 script は許さない** ── 計画と同じく走行の前から commit されているので、ここで
+# 汚れていれば、それは判定そのものを走行中に書き換えたということ。顔ぶれ(`set_errors`)
+# と中身(`head_errors`)を下で別々に見る: 顔ぶれだけを守っても、検査を1本**弱めて**から
+# Phase 0 が commit すれば、以降の凍結はその弱めた姿を正本にする ── 検査が自分で自分を
+# 祝福する道が開いていた(seats round 55 で顔ぶれ、round 56 で中身)。
 allowed = {"_dev/plan/doc-ops-skill.md"}
 raw = probe.stdout.split(b"\0")
 dirty, i = [], 0
@@ -33,19 +33,20 @@ while i < len(raw):
     if "R" in xy or "C" in xy:
         if i < len(raw) and raw[i]:
             src = raw[i].decode(); i += 1
-            if src not in allowed and not checkset.allows(src): dirty.append(src)
-    if path not in allowed and not checkset.allows(path): dirty.append(path)
+            if src not in allowed: dirty.append(src)
+    if path not in allowed: dirty.append(path)
 if dirty:
-    print("the working tree carries uncommitted paths outside this plan file and its checks:",
-          file=sys.stderr)
+    print("the working tree carries uncommitted paths outside this plan file. The checks are "
+          "not among the paths this allows: they are the judgment, and this plan freezes them "
+          "from the start of the run.", file=sys.stderr)
     for d in sorted(set(dirty)): print("  " + d, file=sys.stderr)
     sys.exit(1)
 # 顔ぶれが揃っていること。揃っていない状態で Phase 0 が commit すると、凍結は
 # 欠けた(あるいは余分な)顔ぶれのほうを正本にする ── 以降どの Phase もそれに
 # 気づけない。
-bad = checkset.set_errors(".")
+bad = checkset.set_errors(".") + checkset.head_errors(".")
 if bad:
-    print("the checks directory is not the set this plan names:", file=sys.stderr)
+    print("the checks are not the ones this plan was reviewed with:", file=sys.stderr)
     for b in bad: print("  " + b, file=sys.stderr)
     sys.exit(1)
 print("PRECONDITION-CLEAN")

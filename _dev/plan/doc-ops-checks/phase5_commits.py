@@ -3,7 +3,9 @@
 # 走らせ方: cd ~/harness/agent-harness && python3 _dev/plan/doc-ops-checks/phase5_commits.py
 # 緑は exit 0 と stdout に `COMMITS-FINAL-OK` の1語。赤は exit 1 で、stderr が落ちた検査を名指す。
 
-import pathlib, re, subprocess, sys
+import os, pathlib, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import checkset
 
 def zsplit(out):
     """NUL 区切りの git 出力を path の list にする。`.split()` で割ると、空白を含む
@@ -386,35 +388,26 @@ else:
         # `subject` で1件に絞れただけでは、**載った record が正しい**ことにならない。
         # `LEDGER-GREW` が読むのは作業 tree なので、正しい姿を tree に置いたまま別の姿を
         # stage すれば、あちらは緑・こちらは「ちょうど1件」で、両方とも通ってしまう。
-        # 残りの field を HEAD の側で読み直す。`confirmation` の36 label も**ここで数え
+        # 残りの field を HEAD の側で読み直す。`confirmation` の label も**ここで数え
         # 直す** ── 下の「tree と HEAD が1 byte 違わない」は *今この瞬間* の同一性でしか
         # なく、`LEDGER-GREW` が読んだあとに disk の record を書き換えてその姿で commit
         # すれば、tree も HEAD もその書き換えた姿で一致するので、あちらの判定はもう
-        # この record について何も言っていない。37 の顔ぶれは Phase 5 の Validation が
-        # 持つ `want_labels` と同じ並びを写したもので、片方だけを直せばここが赤になる。
+        # この record について何も言っていない。
+        #
+        # 顔ぶれは**写さない**。ここには Phase 5 の Validation が持つ一覧と同じ並びを
+        # 手で写した第二の一覧が在り、round 56 がその代償を出した ── label を1つ足した
+        # とき phase5.py だけを直して こちらを直し忘れ、正しく書いた `confirmation` が
+        # commit **前**の検査を通り commit **後**の検査に拒まれる状態になった。検査
+        # script は Phase 0 から凍結されているので executor に直す道は無く、その走行は
+        # 詰む。4席が同じ round でこれを指した。いまは両方が `checkset.labels()` を呼び、
+        # それが各 phase の検査 script の `WANT` そのものから読み出す。
         uf5 = rec_fields(head_text(units[0]))
-        WANT37 = ["PRECONDITION-CLEAN", "CLEAN", "SELFTEST-1-OK",
-                  "SELFTEST-2-OK", "CHECK-OK", "BASELINE-OK",
-                  "RECORDS-OK", "TODO-PLANTED", "BYTE-IDENTICAL-4",
-                  "EXTRACTS-VERBATIM", "SKILLMD-OK", "REGISTRY-OK",
-                  "VALIDATE-OK", "HOOKS-TEST-HOOKS", "HOOKS-TEST-UNEXPECTED",
-                  "HOOKS-TEST-OTHER", "SKILLCTL-TESTS-OK", "RIKA-CLEAN",
-                  "REPOSHAPE-EXACT", "STEPS-RENUMBERED", "CODE-UNCHANGED",
-                  "NO-COLLATERAL", "TESTS-OK",
-                  "TRIGGER-EXACT", "NO-ROLE-NAMES", "NO-RIKA-MENTION",
-                  "GLOBAL-SHAPE-OK", "RENDER-OK", "BUDGET-OK",
-                  "RENDER-TESTS-OK", "MECHANISM-OBSERVED", "HOOKS-DECLARED",
-                  "CODEX-HOOK-DECLARED",
-                  "HOTPATH-MARK", "RIKA-VOCAB-OK", "SKILLS-DELTA-DOC-OPS",
-                  "VALIDATE-ALL-OK"]
-        if len(set(WANT37)) != 37:
-            bad.append(f"this check's own label list holds {len(set(WANT37))} distinct names, "
-                       "not 37, so it cannot decide the confirmation field")
+        want = set(checkset.labels("."))
         got37 = set(re.findall(r"[A-Z][A-Z0-9-]+", uf5.get("confirmation", "")))
-        if got37 != set(WANT37):
+        if got37 != want:
             bad.append(f"{units[0]} at HEAD: the capitalised tokens in confirmation are not "
-                       f"exactly the Phase 0-4 labels. missing {sorted(set(WANT37) - got37)}, "
-                       f"unexpected {sorted(got37 - set(WANT37))}")
+                       f"exactly the Phase 0-4 labels. missing {sorted(want - got37)}, "
+                       f"unexpected {sorted(got37 - want)}")
         rf = rec_fields(head_text(rels[0]))
         if rf.get("type", "").strip() != "supersedes":
             bad.append(f"{rels[0]} at HEAD: type is {rf.get('type')!r}, expected 'supersedes'")

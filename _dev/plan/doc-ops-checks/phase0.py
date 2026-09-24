@@ -71,16 +71,18 @@ def _():
         if "R" in xy or "C" in xy:
             if i < len(raw) and raw[i]:
                 src = raw[i].decode(); i += 1
-                if src not in allowed and not checkset.allows(src):
+                if src not in allowed:
                     dirty.append(src)
-        if path not in allowed and not checkset.allows(path):
-            # どちらも完全一致。検査 script も顔ぶれで見る
+        if path not in allowed:
+            # 完全一致のみ。検査 script はここでは許さない ── 走行前から commit されて
+            # いるので、汚れていれば判定そのものを走行中に書き換えたということ
             dirty.append(path)
     out = ["uncommitted outside this phase's targets: " + ", ".join(sorted(set(dirty)))] if dirty else []
-    # この Phase が commit した顔ぶれが、そのまま以降の凍結の正本になる。
-    # 揃っていないまま commit すると、欠けた(あるいは余分な)顔ぶれのほうが
-    # 正本になり、以降どの Phase もそれに気づけない。
-    return out + checkset.set_errors(".")
+    # この Phase が commit した検査が、そのまま以降の凍結の正本になる。顔ぶれが
+    # 欠けていても、中身が弱められていても、正本になるのはそちらのほうで、以降
+    # どの Phase もそれに気づけない ── 赤を消すために検査を書き換える道は、計画の
+    # 散文を書き換える道と同じだけ塞いでおく(Global Constraints 1)。
+    return out + checkset.set_errors(".") + checkset.head_errors(".")
 
 def selftest(name, script):
     @label(name)

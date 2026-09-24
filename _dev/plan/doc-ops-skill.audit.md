@@ -3204,3 +3204,25 @@ diff 自体にも上限が無かった。この loop の55 round を全部測る
 **citation 席の反例は、owner 裁定の範囲内で計画の主張のほうを直した。** codex 面の marker は綴りしか見ないので、`doc-ops は使わず $rika-chan だけで行く` のような**否定的な言及でも marker は立ち、その prompt は通る**。裁定(「非対称を受け入れる」)は機構を変えない側なので、機構は触らず、計画が立てていた主張を実際の強さまで下げた ── marker が証明するのは「owner が doc-ops を頼んだ」ではなく「その prompt に `doc-ops` の綴りが在った」まで。否定を綴りから読み分ける probe は置かないことも、理由を添えて書いた(「使わない」と「使わないわけではない」を分ける regexp は無い)。
 
 **残る穴は `outside` 1つ。** 次の `run` がその席だけを再 dispatch し、他の4席は zero ではないので通常どおり回る。
+
+## round 56 ── `outside` が5 round ぶりに答え、8件は私が round 55 で作った傷だった
+
+`8 findings (coldread=4, assumption=1, attacker=2, citation=1, outside=0), 8 folded`。穴は無い。26 → 14 → 8。
+
+**`outside` が答えた。** `invocations: 1`、8本の URL(Claude Code の hooks/skills、codex の hooks/skills、`quick_validate.py` の実物、git の3本)を読んで `findings: []`。brief を 356,786字 → 25,764字 に絞った instrument の直しが効いた ── この loop は `outside` の返りを5 round 続けて落としていた(`chatgpt.py:154` がその記録)。計画が世界について立てている主張は、外から裏が取れたことになる。
+
+**8件のうち6件は round 55 の私の折り込みが作った傷で、4席が同じ round で指した。** 内訳は2つ。
+
+**(1) label 一覧の写しを片方しか直していなかった。** `CODEX-HOOK-INSTALLED` を足したとき `phase5.py` の `want_labels` は 38 にしたが、`phase5_commits.py` に**別の** `WANT37` が在ることに気づいていなかった。結果は executor にとって致命的で、正しく書いた `confirmation` が commit **前**の検査(`LEDGER-GREW`)を通り、commit **後**の検査(`COMMITS-FINAL-OK`)に `unexpected CODEX-HOOK-INSTALLED` として拒まれる ── 検査 script は凍結されているので直す道が無く、その走行は詰む。coldread・assumption・attacker・citation の4席すべてがこれを指した。
+
+直し方は写しを揃えることではなく、**写しを無くすこと**にした。`checkset.labels()` が各 phase の検査 script の `WANT` そのものを読んで畳む ── 手で維持する一覧は repo から消えた。読めなければ例外を上げる(fail-closed)。同じ日に `TREE_REACHING_TOOLS` の写しを1つにまとめたのと同じ教訓で、今度は自分が代償を払った側だった。計画の散文に残っていた古い数(`37個`・`36 label` が2箇所)も直した ── `37` と `36` は互いにも食い違っていたので、これは round 55 より前からの傷でもある。
+
+**(2) `harnessctl install` についての私の説明が偽だった。** 計画に「この install は skill ではなく harness 面を張り替える」と書いたが、`HarnessManager.install()` は先に `self.skills.install()` を**名前なしで**呼ぶ(`harnessctl.py:683-688`)ので、登録済みの全 skill が対象に入る。coldread と attacker が別経路で同じ偽を指し、source を読んで裏を取った。計画を実際の姿へ直した: **`--dry-run` を先に走らせる**、`--replace` を付けない、dry-run が out_of_scope の lane(`grok-ops`・`herdr-ops`)を `ok-link` 以外で名指したら止めて owner に返す。戻し方も正確にした ── install が出す id は skill 側と surface 側を束ねた **group id** で、1回の rollback で両方戻る(`harnessctl.py:777-788`)。
+
+**残る2件は、round 55 の折り込みが浅かったという指摘だった。**
+
+`checkset.py` を足したのに Phase 0 の Targets は「9本」のままで、`checkset.CHECKS` は10本を要求していた ── 計画に従った executor が1本足りない状態で `precondition` に拒まれる。10本に直した。
+
+そして顔ぶれだけでは足りないという指摘(coldread)。検査を1本**弱めて**から Phase 0 が commit すれば、以降の凍結はその弱めた姿を正本にする ── 検査が自分で自分を祝福する道で、「赤を消すために検査を書き換える道は、計画の散文を書き換える道と同じだけ塞ぐ」という Global Constraint に穴が空いていた。`checkset.head_errors()` が10本すべてを HEAD と byte 単位で比べ、`precondition` と `CLEAN` の両方が走らせる。検査 script を「汚れていてよい path」から外したので、**凍結は Phase 0 の commit からではなく走行の開始から**になった ── これらは計画と同じく走行前から commit されているので、これが正しい姿である。
+
+計画は 765 行のまま(今回は増減ゼロ)。phase 行数 58 / 194 / 105 / 36 / 141 / 163。label の整合は機械で確かめた ── `checkset.labels()` の38個が計画の `confirmation` 列挙と順序まで一致し、6 phase それぞれの散文 label 列がその phase の `WANT` と一致し、散文が名乗る語数も全部合っている。

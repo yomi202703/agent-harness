@@ -4,6 +4,8 @@
 # 緑は exit 0 と stdout に Phase 5 の label 列。赤は exit 1 で、stderr が落ちた検査を名指す。
 
 import ast, datetime, difflib, hashlib, json, os, pathlib, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import checkset
 
 def zsplit(out):
     """NUL 区切りの git 出力を path の list にする。`.split()` で割ると、空白を含む
@@ -684,23 +686,12 @@ def _():
             out.append(f"{mine_u[0]}: the provenance field has no model=")
         conf = uf.get("confirmation", "")
         # confirmation は「非空」でも「一部を名指す」でも足りない。Phase 0〜4 の label を
-        # 全部(重複を畳んで38個)名指していること。部分文字列ではなく token で照合する
+        # 全部(重複を畳んだ顔ぶれ)名指していること。顔ぶれは `checkset.labels()` が
+        # 各 phase の検査 script の `WANT` から読み出す ── 手で写した一覧をここと
+        # phase5_commits.py の2箇所に置いていた間、片方だけを直した round が在った。部分文字列ではなく token で照合する
         # ── `CHECK-OK` は `FINAL-CHECK-OK` の部分文字列なので、`in` では区別できない。
         names = set(re.findall(r"[A-Z][A-Z0-9-]+", conf))
-        want_labels = ["PRECONDITION-CLEAN", "CLEAN", "SELFTEST-1-OK",
-                       "SELFTEST-2-OK", "CHECK-OK", "BASELINE-OK",
-                       "RECORDS-OK", "TODO-PLANTED", "BYTE-IDENTICAL-4",
-                       "EXTRACTS-VERBATIM", "SKILLMD-OK", "REGISTRY-OK",
-                       "VALIDATE-OK", "HOOKS-TEST-HOOKS", "HOOKS-TEST-UNEXPECTED",
-                       "HOOKS-TEST-OTHER", "SKILLCTL-TESTS-OK", "RIKA-CLEAN",
-                       "REPOSHAPE-EXACT", "STEPS-RENUMBERED", "CODE-UNCHANGED",
-                       "NO-COLLATERAL", "TESTS-OK",
-                       "TRIGGER-EXACT", "NO-ROLE-NAMES", "NO-RIKA-MENTION",
-                       "GLOBAL-SHAPE-OK", "RENDER-OK", "BUDGET-OK",
-                       "RENDER-TESTS-OK", "MECHANISM-OBSERVED", "HOOKS-DECLARED",
-                       "CODEX-HOOK-DECLARED", "CODEX-HOOK-INSTALLED",
-                       "HOTPATH-MARK", "RIKA-VOCAB-OK", "SKILLS-DELTA-DOC-OPS",
-                       "VALIDATE-ALL-OK"]
+        want_labels = checkset.labels(".")
         # 部分集合では足りない。足りない label も、在りもしない label(`FAKE-PROOF`)も、
         # この Phase 自身の label(自分で自分を確認する循環)も、同じ一致判定で落とす。
         # だから `confirmation` には label 以外の全大文字語を書かない。
