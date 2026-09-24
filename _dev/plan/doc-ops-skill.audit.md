@@ -3242,3 +3242,21 @@ diff 自体にも上限が無かった。この loop の55 round を全部測る
 **そして実際に走らせて、これが仮定ではないことが判った。** 今日の `audit` は31行のうち30行が良い status で、`target=surface name=claude/settings-env status=drift` の1行だけが外に出ている。この計画とは無関係な既存の drift で、`--replace` はそれも一緒に書き直す。だから Phase 4 はここで**必ず**止まり、「先に直す」か「承知の上で通す」かを owner が決める ── executor は決めない。計画にその1行を名指しで書いた。
 
 計画は 765 → 769 行。harnessctl についての私の主張が2 round 続けて偽だったので、今回は source を読んだうえに実際に `audit` を走らせて裏を取った。
+
+## round 58 ── 8件。私の直しが矛盾を残し、`outside` が docs の逐語を返した
+
+`8 findings (coldread=3, assumption=2, attacker=1, citation=1, outside=1), 8 folded`。穴なし。4件から8件へ**戻った** ── round 57 の直しが新しい面を開いたということで、ratchet ではなく普通の振れ幅。
+
+**(1) 矛盾を消し忘れていた**(coldread・assumption・attacker)。round 57 で「`--replace` は必須」と書いたのに、**同じ段落の1つ前の文**に「`--replace` を最初から付けない」が残り、実行例の command にも `--replace` が無かった。executor は相反する2つの命令のどちらを採るか推測することになる。古い文を消し、command に `--replace` を入れた。ついでに「前 round に書いたのは誤りだった」という自己弁明も計画から抜いた ── 対話が決めたことは trail に在るべきで、計画本文に反論を書き足すのは grill-plan が禁じている膨張の道そのもの。
+
+**(2) 止まる条件が、予定どおりの姿でも止まっていた**(coldread・assumption・citation の3席)。Phase 1 が `registry.toml` に doc-ops を**登録**する一方、runtime link を張るのは Phase 5 手順2。だから Phase 4 の `audit` は `claude/doc-ops` と `codex/doc-ops` を `missing` で報告する(`skillctl.py:533-551`)── `GOOD_STATUSES` の外なので、既知の `settings-env` drift を直したあとでも Phase 4 は必ず止まる。**私が引いた「31行のうち30行が良い」という実測は doc-ops 登録前のもので、Phase 4 の姿を表していなかった。** 止まる条件を「`codex/hooks` の drift と doc-ops の2行**以外**が外に出ていたら」に直した。
+
+併せて、この install が doc-ops も一緒に導入してしまうことを明記した ── `skills.install()` は名前なしで全 skill を採るので避けられない。Phase 5 手順2の `skillctl install doc-ops` はそのとき `OK claude/doc-ops already linked` を出して素通りし(`skillctl.py:376-379`)、衝突にはならず、**transaction id が出ないことが在る**。
+
+**(3) `audit` は読むだけではなかった**(coldread)。`HarnessManager` は構築時に `rendered/<machine>/<stamp>/` を作ってそこへ render する(`harnessctl.py:220-233`)ので、走らせるたびに state に1 directory 残り、そこが書けない環境では audit 自身が `PermissionError` で落ちる。repo は触らない。その副作用と失敗条件を書いた。
+
+**(4) `outside` が docs の逐語を持って戻ってきた。** 計画は `PostToolUse` の脚注で「失敗した呼び出しは別 event の `PostToolUseFailure` が受ける」と書いていたが、docs はこう言っている ── 逐語で `This event doesn't fire for tool calls rejected before execution: an unknown tool name, input that fails schema or tool-specific validation, or a permission denial.` `url_resolves` assertion として `verify.py` が当てたので、これは席の要約ではなく page の字である。
+
+機構は変わらない(`once: true` が外れるのは**成功した**走行だけなので、実行前に弾かれても実行後に落ちても hook は残る)。変えたのは主張の広さで、計画が要るのは「成功しなかった呼び出しでは hook が残る」ことだけだから、どの event が受けるかは書かないことにし、**`PostToolUseFailure` を「失敗は全部ここで見える」根拠に使ってはいけない**と明記した。これが `outside` 席の値打ちそのもの ── repo を読める4席は、repo に無い page の字を確かめられない。
+
+計画は 769 → 774 行。Phase 4 は 141 → 150 行で上限内。

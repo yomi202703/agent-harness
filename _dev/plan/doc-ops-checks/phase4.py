@@ -539,8 +539,11 @@ def _():
     (`harnessctl.py:331-339`)、この計画は中身を変えるのだから必ず `drift` になり、
     `install_surfaces` は `ok-link` でない dest に対して `replace` 無しでは
     `collision` を上げる(`:461-467`。`dry_run` より手前なので preview も走らない)。
-    その前に読むだけの `audit` を走らせて、`codex/hooks` 以外の行が `GOOD_STATUSES`
-    の外に出ていないことを確かめる ── `--replace` はその行も書き直す。戻し方は
+    その前に `audit` を走らせて、`GOOD_STATUSES` の外に出た行が、この Phase が
+    起こした `codex/hooks` の drift と、Phase 1 が登録して Phase 5 が導入する
+    doc-ops の2行(`claude`/`codex` とも `missing`)だけであることを確かめる ──
+    `--replace` はそれ以外の行も書き直す。`audit` は repo を触らないが読むだけでも
+    なく、走らせるたびに render directory を1つ state に残す。戻し方は
     `python3 scripts/harnessctl.py rollback <transaction_id>` で、install が出す id は
     skill 側と surface 側を束ねた group id、1回で両方戻る(`:777-788`)。"""
     out = []
