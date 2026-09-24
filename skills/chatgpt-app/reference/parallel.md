@@ -38,4 +38,4 @@ ask.py down                       # quit the managed instances
 
 ## Where the windows sit
 
-AeroSpace parks every `com.openai.codex` window on room 10, the automation room, through `~/.aerospace.toml`. Nothing here depends on that: sending goes over CDP, so a window drives from a room nobody is looking at, and a managed instance has no window at all.
+ChatGPT.app is a normal AeroSpace switcher slot. Sending still goes over CDP, so a window does not need to be focused. MCP / axi Chrome stays on workspace `auto`.

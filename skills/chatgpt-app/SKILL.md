@@ -1,6 +1,6 @@
 ---
 name: chatgpt-app
-description: Drive the signed-in ChatGPT desktop app from a Claude session over its Chrome DevTools debug port - send a prompt, capture the reply - so a consumer ChatGPT with its product search layer can answer or check something, at no API cost. Runs several conversations at once, growing headless instances when they are needed. Fires on "ask ChatGPT", "chatgpt app に聞いて", "/chatgpt-app", and as the launcher behind the seats `outside` seat. Not a browser automation and not an agent runtime with tools you can restrict.
+description: Ask the signed-in ChatGPT desktop app and capture its reply; use for "ask ChatGPT", "chatgpt app に聞いて", or `/chatgpt-app`, not browser automation or tool-using agents.
 ---
 
 # chatgpt-app
