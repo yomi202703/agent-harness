@@ -3260,3 +3260,17 @@ diff 自体にも上限が無かった。この loop の55 round を全部測る
 機構は変わらない(`once: true` が外れるのは**成功した**走行だけなので、実行前に弾かれても実行後に落ちても hook は残る)。変えたのは主張の広さで、計画が要るのは「成功しなかった呼び出しでは hook が残る」ことだけだから、どの event が受けるかは書かないことにし、**`PostToolUseFailure` を「失敗は全部ここで見える」根拠に使ってはいけない**と明記した。これが `outside` 席の値打ちそのもの ── repo を読める4席は、repo に無い page の字を確かめられない。
 
 計画は 769 → 774 行。Phase 4 は 141 → 150 行で上限内。
+
+## round 59 ── 3件、3席が同じ1点。私の fold が半分だけ正しかった
+
+`3 findings (coldread=1, assumption=1, attacker=1, citation=0, outside=0), 3 folded`。穴なし。8 → 3。
+
+round 58 で「Phase 5 の `skillctl install doc-ops` は transaction id が出ないことが在る」と書いた。**半分だけ正しかった。** `Manager.install()` は dest を調べる**前**に `_new_transaction("install")` を作り、最後に必ず `committed` にして id を返す(`skillctl.py:361`・`:429-433`)。だから id は**必ず出る**。違うのは中身で、全部が already-linked なら manifest の `actions` が**空**になる。
+
+そしてここからが本題で、3席が揃って指したのはその先だった ── **空の transaction を rollback しても doc-ops の link は消えない。** 張ったのは Phase 4 の `harnessctl install --replace` だからで、消す handle はそちらの group id である。ところが Phase 5 の Escalation は従来どおり「install を最大2回走らせる。別々の transaction なので id も2つ在り、走らせた回ごとに控えて戻す」と言ったままだった ── executor は相反する2つの回復手順から選ぶことになる。私が Phase 4 側に正しい handle を書き足したことが、Phase 5 側との矛盾を作っていた。
+
+併せて、控え損ねたときの回収手順(`actions[].dest` のどれかが `/doc-ops` で終わる最新の1件)が空の transaction に当たらないことも指摘された。**当たらないのが正しい**ので、そう書いた ── 当たる transaction が在るのは Phase 4 の install を走らせていない走行だけで、そのときだけ手順2の id が実体を持つ。手順4の `install rika-chan --replace` は precondition が発火したときだけ走り、実際に張り替えるので id も実体を持つ ── こちらは従来どおり。
+
+計画は 774 → 776 行。Phase 5 は 163 → 165 行。
+
+この3 round(57・58・59)は全部、私が harnessctl / skillctl の transaction について書いた文の不正確さを追っている。3 round とも source を読んで裏を取ってから直した。
