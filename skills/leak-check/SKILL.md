@@ -1,7 +1,6 @@
 ---
 name: leak-check
-description: >-
-  commit や push に PII・secret・実業務データを巻き込まないための決定論ゲート。`leak_scan.sh` で staged 差分(--staged)または追跡下の全公開面(--tracked)を平文照合し、hit を fingerprint だけで報告する。commit 直前・公開直前・公開 repo の全数監査で使い、恒久化には pre-commit と pre-push の2枚の git hook を入れる。rika-chan の走行からも呼ばれるが、単独で走らせてよい。履歴に既に入った漏洩の除去はこの skill の担当外で、owner が手で処置する。
+description: Scan staged or tracked public content for PII, secrets, and business data before commit or push; reports fingerprints only and does not rewrite published history.
 ---
 
 # leak-check

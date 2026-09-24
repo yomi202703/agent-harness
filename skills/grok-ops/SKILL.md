@@ -1,6 +1,6 @@
 ---
 name: grok-ops
-description: "Hot-path launch card another LLM reads immediately before calling grok. Use on grok -p, grok dispatch, grok CLI wiring, --json-schema, --tools, --deny, or permission cancel. Not the full grok manual."
+description: Read immediately before calling grok; covers `grok -p`, dispatch wiring, `--json-schema`, tools, denies, and permission cancellation, not the full manual.
 ---
 
 # grok-ops

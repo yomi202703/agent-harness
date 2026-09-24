@@ -1,6 +1,6 @@
 ---
 name: herdr-ops
-description: House operating procedure and enforcing scripts for spawning, prompting, waiting on and cleaning up CLI agents on herdr 0.9.0 / protocol 22. Not an explanation of herdr. Use only inside a herdr pane (HERDR_ENV=1).
+description: Spawn, prompt, wait on, and clean up CLI agents through enforcing scripts for herdr 0.9.0/protocol 22; use only inside `HERDR_ENV=1`.
 ---
 
 # herdr-ops

@@ -1,7 +1,6 @@
 ---
 name: xlsx-router
-description: >-
-  Convert an existing business .xlsx into a faithful, LLM-readable artifact for reading/extraction (not authoring). One command writes a manifest plus one structure-preserving HTML per sheet (merges→rowspan/colspan, date serials→ISO, every shape and image→a note on the cell it covers with its media path, cell comments→anchored notes, full-width text→a searchable side key); oversized sheets go to JSONL with a column index; layout/diagram sheets to PNG on request. A two-axis coverage ledger names anything the artifact does not represent, and a count gate compares the artifact against the original on cells, drawings, media and comments. Use when asked to read, extract from, summarize, or convert/ingest a spreadsheet (.xlsx/.xlsm) for an LLM: especially complex Japanese business workbooks with merged cells, multi-tier headers, transposed layouts, cell comments, or embedded drawings. Not for creating or editing spreadsheets.
+description: Convert an existing `.xlsx` or `.xlsm` into structure-preserving HTML/JSONL/PNG plus coverage checks for LLM reading or extraction; not for spreadsheet authoring or editing.
 ---
 
 # XLSX → LLM-native converter

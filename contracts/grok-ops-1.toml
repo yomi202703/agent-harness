@@ -1,0 +1,32 @@
+# Writing run for _dev/plan/grok-manual-skill.md (grill-exec).
+lane = "grok-ops-1"
+owned_paths = [
+  "skills/grok-ops/**",
+  "harness/global/CLAUDE.md",
+  "harness/generated/AGENTS.md",
+  "registry.toml",
+  "skills/seats/**",
+  "skills/rika-chan/MEMORY.md",
+  "harness/global/reference/herdr-manual.md",
+  "contracts/seats-exsource-14.toml",
+  "skills/exsource/reference/sources.json",
+  "docs/STATUS.md",
+  "docs/decisions/units/d-ah-20260918-006.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grok-ops-1.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skill-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "grok-ops"]
+
+[[acceptance]]
+name = "decision-records"
+command = ["python3", "scripts/check_decision_records.py"]
+
+[[acceptance]]
+name = "root-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests"]
