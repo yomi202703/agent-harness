@@ -63,6 +63,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import runtimes  # noqa: E402
+import catalog  # noqa: E402
 
 HOME_STATE = Path(os.environ.get("SEATS_ROUNDS_HOME") or Path.home() / ".claude" / "seats-rounds")
 REGISTRY = "registry.json"
@@ -368,6 +369,38 @@ RULES = (
     "If nothing remains, return findings: []."
 )
 
+# The same rules for a seat whose catalogue withholds the tree. It is judging
+# the material in its own brief; "read the CURRENT plan file" names a file it
+# has no way to open, and a seat told to do the impossible either invents a
+# reading or stalls.
+RULES_NO_TREE = (
+    "Rules for this pass: judge the material in this brief against live sources. "
+    "Do not re-report an item marked FOLDED unless the fold itself is wrong or incomplete — then say what is still wrong. "
+    "If you disagree with a REFUTED item, restate it with the evidence, or stay silent. "
+    "Report new items only where an executor would stop, guess, or act wrongly. "
+    "If nothing remains, return findings: []."
+)
+
+_SEAT_ROWS: dict | None = None
+
+
+def reads_tree(seat: str) -> bool:
+    """True unless the catalogue says this seat's tools cannot open a file.
+
+    A seat the catalogue does not name keeps today's behaviour. The briefs are
+    built for the loop that is running, not for the catalogue's completeness,
+    and a row that is missing or unparseable must not silently strip a seat's
+    diff -- that failure would look exactly like a converged round.
+    """
+    global _SEAT_ROWS
+    if _SEAT_ROWS is None:
+        try:
+            _SEAT_ROWS = {s.id: s for s in catalog.load()}
+        except (OSError, ValueError):
+            _SEAT_ROWS = {}
+    row = _SEAT_ROWS.get(seat)
+    return catalog.reaches_tree(row) if row is not None else True
+
 
 # Which launchers take resume=<sid> is the runtime table's to say, so a plan
 # that is added or dropped does not leave a stale set behind here.
@@ -399,6 +432,35 @@ def plan_diff(prev_snapshot: Path, plan: Path) -> str:
     b = plan.read_text(encoding="utf-8").splitlines(keepends=True)
     d = "".join(difflib.unified_diff(a, b, fromfile="plan (your last read)", tofile="plan (now)", n=2))
     return d or (NO_DIFF + " to the plan)\n")
+
+
+REWRITTEN_HEAD = (
+    "\n=== the draft was rewritten since your last read ===\n"
+    "A unified diff of this round would be larger than the plan itself, so you\n"
+    "are not being sent one: the pointer would cost more to read than the file\n"
+    "it points into. Read the plan whole -- this overrides any line above that\n"
+    "tells you not to. The ledger above still says which of your own findings\n"
+    "were answered and how.\n"
+)
+
+
+def diff_for_brief(snap: Path, plan: Path) -> str:
+    """The diff to put in a brief, or REWRITTEN_HEAD when it has outgrown the
+    plan it describes.
+
+    A diff is a pointer to where the draft moved. Once it is larger than the
+    draft, the pointer costs more than the thing pointed at and the honest
+    instruction is "read it whole". The bound is the plan's own size, not a
+    constant: measured over this loop's 55 rounds, 3 trip it -- r2 and r4,
+    while the plan was still doubling each round, and r55, the refactor that
+    moved the validation scripts out and produced a diff 2.97x the plan it
+    described. The other 52 are untouched, so this bounds the pathological
+    case rather than imposing a new budget.
+    """
+    d = plan_diff(snap, plan)
+    if d.startswith(NO_DIFF):
+        return d
+    return REWRITTEN_HEAD if len(d) > len(plan.read_text(encoding="utf-8")) else d
 
 
 def seat_history(st: dict, seat: str, round_n: int) -> str:
@@ -572,8 +634,10 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
         # `resume_plan`'s to say, and it raises rather than falling back where
         # a resumable runtime lost its session id.
         sid = plan_rows[seat][0]
+        tree = reads_tree(seat)
         if sid:
-            diff = plan_diff(snap, Path(st["plan"])) if snap and snap.exists() else "(no snapshot of your last read; re-read the plan)\n"
+            diff = (diff_for_brief(snap, Path(st["plan"])) if snap and snap.exists()
+                    else "(no snapshot of your last read; re-read the plan)\n")
             text = (RESUME_HEAD.format(n=round_n)
                     + "\n--- your previous findings ---\n" + seat_history(st, seat, round_n)
                     + "\n--- plan diff ---\n" + diff + "\n" + RULES)
@@ -593,14 +657,24 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
             out.append(row)
             continue
         text = base
-        if round_n > 1:
+        if round_n > 1 and not tree:
+            # This seat's catalogue withholds the repository tree (`outside`
+            # carries `tools: web` and `withhold: the repository tree`). A plan
+            # diff names a file it has no way to open, and every line around it
+            # tells it to go read that file. Round 55 sent `outside` 345,423
+            # characters of diff on top of its own material; the dispatch timed
+            # out at 900s having answered nothing (`invocations: 0`) and landed
+            # as a hole -- a full seat's cost spent on text it could not use.
+            text += (f"\n\n=== Round {round_n} (same seat, append-only ledger) ===\n{hist}"
+                     f"\n{RULES_NO_TREE}")
+        elif round_n > 1:
             # A stateless seat gets the diff too. The resumed path has always sent
             # one; this path sent none, which is backwards -- a seat with no memory
             # of its last read needs to be told where the draft moved more than one
             # that can scroll back. It still reads the plan (it has not seen the
             # unchanged text either), so the header says "start here", not
             # "do not re-read".
-            diff = (plan_diff(snap, Path(st["plan"]))
+            diff = (diff_for_brief(snap, Path(st["plan"]))
                     if snap and snap.exists()
                     else "(no snapshot of the previous round; read the plan whole)\n")
             text += (f"\n\n=== Round {round_n} (same seat, append-only ledger) ===\n{hist}"

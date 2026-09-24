@@ -22,6 +22,21 @@ def finding(line, text, sig="why"):
     return {"assertion": {"type": "text_at", "path": "plan.md", "line": line, "text": text}, "significance": sig}
 
 
+_FILLER = "".join(f"filler line {i}\n" for i in range(200))
+
+
+def padded(*lines):
+    """A plan long enough that a one-line change diffs to less than the file.
+
+    That is what every real loop looks like -- measured over the doc-ops loop's
+    55 rounds, the diff was a fraction of the plan in 52 of them. The two-line
+    fixture is not: any diff of it, headers included, outgrows it, so
+    `diff_for_brief` correctly calls every change to it a rewrite. Tests that
+    are about the diff plumbing pad the plan so the bound stays out of the way.
+    """
+    return "".join(l + "\n" for l in lines) + _FILLER
+
+
 @pytest.fixture
 def loop(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -205,10 +220,10 @@ def test_resumed_brief_carries_diff_and_session_only_for_seats_that_have_one(loo
     # an opus seat resumes too (claude -p --resume, measured 2026-09-02) but gets no grok env
     j = json.loads((r1 / "00-refuter.json").read_text()); j["session_id"] = "sess-ref"; j["runtime"] = "opus"
     (r1 / "00-refuter.json").write_text(json.dumps(j))
-    (r1 / "plan.snapshot.md").write_text("line1\nline2\n", encoding="utf-8")
+    (r1 / "plan.snapshot.md").write_text(padded("line1", "line2"), encoding="utf-8")
     assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
     assert rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0,r1-coldread-0", "--as", "folded", "--note", "fixed"]) in (0, 1)
-    (repo / "plan.md").write_text("line1\nline2 fixed\n", encoding="utf-8")
+    (repo / "plan.md").write_text(padded("line1", "line2 fixed"), encoding="utf-8")
     st = rounds.load_state(state_dir)
     briefs = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True, compact_percent=35)
     by = {b["seat"]: b for b in briefs}
@@ -350,6 +365,7 @@ def test_a_dispatched_seat_with_an_empty_diff_is_sent_back_to_the_file(loop):
     for idx, seat, sid in ((0, "refuter", "sess-ref"), (1, "coldread", "sess-cold")):
         f = r1 / f"{idx:02d}-{seat}.json"
         j = json.loads(f.read_text()); j["session_id"] = sid; f.write_text(json.dumps(j))
+    (repo / "plan.md").write_text(padded("line1", "line2"), encoding="utf-8")
     (r1 / "plan.snapshot.md").write_text((repo / "plan.md").read_text(), encoding="utf-8")
     assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
     # refuted: the finding is answered with evidence and the plan does not move
@@ -364,7 +380,7 @@ def test_a_dispatched_seat_with_an_empty_diff_is_sent_back_to_the_file(loop):
     assert "lands as a hole rather" in briefs["refuter"]["brief"]
 
     # and when the plan did move, the seat is not told any of that
-    (repo / "plan.md").write_text("line1 fixed\nline2\n", encoding="utf-8")
+    (repo / "plan.md").write_text(padded("line1 fixed", "line2"), encoding="utf-8")
     st = rounds.load_state(state_dir)
     b2 = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)[0]
     assert "has not moved since your last read" not in b2["brief"]
@@ -575,3 +591,101 @@ def test_a_deeper_root_still_wins_before_status_is_consulted(tmp_path, monkeypat
     reg = _reg(tmp_path, {"outer": (outer, "open"), "inner": (outer / "sub", "closed")})
     monkeypatch.setattr(rounds, "load_registry", lambda: reg)
     assert rounds.resolve_state_dir(None, str(outer / "sub")).name == "inner"
+
+
+def _round1(state_dir, repo, snapshot):
+    """Land a round 1 for the `loop` fixture's two seats, with `snapshot` as
+    the text each of them is taken to have read."""
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "refuter", [finding(1, "line1")])
+    seat_file(r1, 1, "coldread", [finding(2, "line2")])
+    for idx, seat in ((0, "refuter"), (1, "coldread")):
+        f = r1 / f"{idx:02d}-{seat}.json"
+        j = json.loads(f.read_text()); j["session_id"] = f"sess-{seat}"; f.write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text(snapshot, encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    rounds.main(["disposition", "--state", str(state_dir),
+                 "--ids", "r1-refuter-0,r1-coldread-0", "--as", "folded", "--note", "fixed"])
+    return r1
+
+
+def test_a_diff_larger_than_the_plan_is_replaced_by_read_it_whole(loop):
+    """Round 55 of the doc-ops loop moved 4663 lines of validation out of the
+    plan into Target files. The diff was 345,423 characters against a plan of
+    116,426 -- 2.97x the file it described. A pointer that costs more than the
+    thing it points into is not worth sending."""
+    state_dir, repo = loop
+    _round1(state_dir, repo, padded("line1", "line2"))
+    # the plan is rewritten: nothing of the old text survives
+    (repo / "plan.md").write_text(
+        "".join(f"a wholly different line {i}\n" for i in range(200)), encoding="utf-8")
+    st = rounds.load_state(state_dir)
+    b = {x["seat"]: x for x in rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)}
+    for seat in ("refuter", "coldread"):
+        brief = b[seat]["brief"]
+        assert "the draft was rewritten since your last read" in brief
+        assert "this overrides any line above" in brief
+        assert "filler line 0" not in brief      # no hunks at all
+    # and the ledger is still there: the seat is told what happened to its finding
+    assert "r1-coldread-0" in b["coldread"]["brief"]
+
+
+def test_a_diff_smaller_than_the_plan_is_still_sent_as_hunks(loop):
+    """The bound is for the pathological case. 52 of the doc-ops loop's 55
+    rounds sit well under it and must be untouched."""
+    state_dir, repo = loop
+    _round1(state_dir, repo, padded("line1", "line2"))
+    (repo / "plan.md").write_text(padded("line1", "line2 fixed"), encoding="utf-8")
+    st = rounds.load_state(state_dir)
+    brief = rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)[0]["brief"]
+    assert "+line2 fixed" in brief
+    assert "the draft was rewritten" not in brief
+
+
+def test_a_seat_that_cannot_open_the_tree_is_sent_no_plan_diff(loop, monkeypatch):
+    """`outside` carries `tools: web` and `withhold: the repository tree`. Round
+    55 sent it 345,423 characters of diff on top of its own material; the
+    dispatch timed out at 900s having answered nothing, and landed as a hole."""
+    state_dir, repo = loop
+    st = rounds.load_state(state_dir)
+    st["seats"] = ["coldread", "outside"]
+    st["briefs"]["outside"] = "You have web access and nothing else."
+    rounds.save_state(state_dir, st)
+    r1 = state_dir / "r1"; r1.mkdir()
+    seat_file(r1, 0, "coldread", [finding(2, "line2")])
+    seat_file(r1, 1, "outside", [finding(3, "a claim about the world")])
+    j = json.loads((r1 / "00-coldread.json").read_text())
+    j["session_id"] = "sess-cold"
+    (r1 / "00-coldread.json").write_text(json.dumps(j))
+    # chatgpt is the desktop app over its debug port: no session to continue,
+    # so `outside` takes the stateless path every round
+    j = json.loads((r1 / "01-outside.json").read_text())
+    j["runtime"] = "chatgpt"
+    (r1 / "01-outside.json").write_text(json.dumps(j))
+    (r1 / "plan.snapshot.md").write_text(padded("line1", "line2"), encoding="utf-8")
+    assert rounds.main(["land", "--state", str(state_dir), "--dest", str(r1), "--round", "1"]) == 1
+    rounds.main(["disposition", "--state", str(state_dir),
+                 "--ids", "r1-coldread-0,r1-outside-0", "--as", "folded", "--note", "fixed"])
+    (repo / "plan.md").write_text(padded("line1", "line2 fixed"), encoding="utf-8")
+    st = rounds.load_state(state_dir)
+    b = {x["seat"]: x for x in rounds.build_briefs(st, 2, state_dir=state_dir, resume=True)}
+
+    out = b["outside"]["brief"]
+    assert "+line2 fixed" not in out                      # no hunks
+    assert "read the CURRENT plan file" not in out        # no impossible instruction
+    assert "judge the material in this brief" in out      # the rules it can follow
+    assert "r1-outside-0" in out                          # but it still gets the ledger
+    assert out.startswith("You have web access and nothing else.")
+
+    # the seat that can open the tree is unaffected
+    assert "+line2 fixed" in b["coldread"]["brief"]
+    assert "read the CURRENT plan file" in b["coldread"]["brief"]
+
+
+def test_an_unknown_seat_keeps_its_diff_rather_than_losing_it_silently(loop):
+    """A catalogue row that is missing or unparseable must not strip a seat's
+    diff: a seat quietly briefed on nothing returns zero, and a zero bought
+    that way is indistinguishable from convergence."""
+    state_dir, repo = loop
+    rounds._SEAT_ROWS = None
+    assert rounds.reads_tree("no-such-seat-in-the-catalogue") is True

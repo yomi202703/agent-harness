@@ -41,6 +41,17 @@ PERMISSIONS = ("read", "write")
 TOOLS = ("read", "grep", "list", "shell", "edit", "web")
 REQUIRED = ("id", "group", "permission", "tools", "withhold")
 
+# Which of those tools let a seat open a file in the audited tree. A seat with
+# none of them cannot read the plan, so nothing that assumes it can -- a plan
+# diff, "re-read what the diff touches", "read the CURRENT plan file" -- is a
+# coherent thing to send it. `outside` and `external` are the rows this names.
+TREE_REACHING_TOOLS = frozenset({"read", "grep", "shell"})
+
+
+def reaches_tree(seat) -> bool:
+    """True if this seat's catalogue tools can open a file in the tree."""
+    return bool(set(seat.tools) & TREE_REACHING_TOOLS)
+
 # Seat ids are filenames, CLI tokens, and JSON keys. Conservative safe set:
 # lowercase ASCII letters, digits, and hyphen; not starting with a hyphen;
 # length 1..64. Sanitising at one write site would leave the other uses open.

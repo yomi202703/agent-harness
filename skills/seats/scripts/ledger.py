@@ -21,6 +21,7 @@ import json
 import os
 from statistics import NormalDist
 
+import catalog
 import verify
 
 # A seat can assert about the tree if its catalogue tools reach the tree, and
@@ -28,7 +29,10 @@ import verify
 # neither can produce none of the six types by design, and scoring it
 # decidable_rate 0 would print "this seat is writing commentary" about correct
 # work, which is the metric punishing the catalogue.
-TREE_REACHING_TOOLS = frozenset({"read", "grep", "shell"})
+# The tree half is the catalogue's to define -- it owns the tools vocabulary --
+# and rounds.py asks the same question when it decides whether a seat can be
+# sent a plan diff. Two copies of the set would drift apart silently.
+TREE_REACHING_TOOLS = catalog.TREE_REACHING_TOOLS
 URL_TOOLS = frozenset({"web"})
 
 TYPE_BUCKETS = ("text_at", "symbol", "count_relation", "command_result",
