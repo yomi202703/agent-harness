@@ -535,13 +535,21 @@ def _():
     machine 名を省かない。裸の `install` は `--device <hostname>` で render するが、
     この機械の管理名は `mac-main` で hostname ではない ── 省くと device identity が
     分岐して、既存の symlink 群と衝突する(docs/decisions/2026-07-19-harvest-family.md)。
-    戻し方は `python3 scripts/harnessctl.py rollback <transaction_id>`。"""
+    `--replace` は必須 ── `codex/hooks` の `_surface_status` は中身で判定する label で
+    (`harnessctl.py:331-339`)、この計画は中身を変えるのだから必ず `drift` になり、
+    `install_surfaces` は `ok-link` でない dest に対して `replace` 無しでは
+    `collision` を上げる(`:461-467`。`dry_run` より手前なので preview も走らない)。
+    その前に読むだけの `audit` を走らせて、`codex/hooks` 以外の行が `GOOD_STATUSES`
+    の外に出ていないことを確かめる ── `--replace` はその行も書き直す。戻し方は
+    `python3 scripts/harnessctl.py rollback <transaction_id>` で、install が出す id は
+    skill 側と surface 側を束ねた group id、1回で両方戻る(`:777-788`)。"""
     out = []
     live = pathlib.Path.home() / ".codex" / "hooks.json"
     if not live.exists():
         return [f"{live} does not exist: codex has no managed hooks at all. This plan does not "
-                "create that file by hand -- run `python3 scripts/harnessctl.py --machine "
-                "mac-main install` and read its transaction id before re-running this check."]
+                "create that file by hand -- read `harnessctl.py --machine mac-main audit` "
+                "first, then run `python3 scripts/harnessctl.py --machine mac-main install "
+                "--replace` and record the transaction id it prints."]
     try:
         doc = json.loads(live.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -551,8 +559,10 @@ def _():
     if "UserPromptSubmit" not in hooks:
         out.append(f"{live} carries no UserPromptSubmit event, so the gate is declared and "
                    f"rendered but not installed. Its events are {sorted(hooks)}. Run "
-                   "`python3 scripts/harnessctl.py --machine mac-main install` (NOT a bare "
-                   "`install`: this machine's managed name is mac-main, not its hostname).")
+                   "`python3 scripts/harnessctl.py --machine mac-main install --replace` -- "
+                   "not a bare `install` (this machine's managed name is mac-main, not its "
+                   "hostname) and not without --replace (codex/hooks is drift by construction "
+                   "here, and install refuses a drifted dest). Read `audit` before you do.")
     elif "AGENT_HARNESS_HOOK=doc-ops-gate" not in blob:
         out.append(f"{live} carries a UserPromptSubmit event that is not this gate: no command "
                    f"under it names AGENT_HARNESS_HOOK=doc-ops-gate. Installed: {blob[:300]}")

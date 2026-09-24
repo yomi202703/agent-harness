@@ -3226,3 +3226,19 @@ diff 自体にも上限が無かった。この loop の55 round を全部測る
 そして顔ぶれだけでは足りないという指摘(coldread)。検査を1本**弱めて**から Phase 0 が commit すれば、以降の凍結はその弱めた姿を正本にする ── 検査が自分で自分を祝福する道で、「赤を消すために検査を書き換える道は、計画の散文を書き換える道と同じだけ塞ぐ」という Global Constraint に穴が空いていた。`checkset.head_errors()` が10本すべてを HEAD と byte 単位で比べ、`precondition` と `CLEAN` の両方が走らせる。検査 script を「汚れていてよい path」から外したので、**凍結は Phase 0 の commit からではなく走行の開始から**になった ── これらは計画と同じく走行前から commit されているので、これが正しい姿である。
 
 計画は 765 行のまま(今回は増減ゼロ)。phase 行数 58 / 194 / 105 / 36 / 141 / 163。label の整合は機械で確かめた ── `checkset.labels()` の38個が計画の `confirmation` 列挙と順序まで一致し、6 phase それぞれの散文 label 列がその phase の `WANT` と一致し、散文が名乗る語数も全部合っている。
+
+## round 57 ── 4件、全部が前 round で私が書いた1文について
+
+`4 findings (coldread=1, assumption=2, attacker=1, citation=0, outside=0), 4 folded`。穴なし。26 → 14 → 8 → 4。`citation` と `outside` が0。
+
+4件とも round 56 で私が足した「`--dry-run` を先に走らせて触る先を読む」の1文を撃っている。2つの独立した誤りが在った。
+
+**(1) その preview は1行も出さずに落ちる**(assumption)。`codex/hooks` の `_surface_status` は target ではなく**中身**で判定する label で(`harnessctl.py:331-339` ── render は毎回新しい version directory を作るので target は必ず変わる)、この計画は中身を変えるのだから、宣言を足した時点で必ず `drift` になる。`install_surfaces` は `ok-link` でない dest が実在すれば `replace` 無しで `collision` を上げ、その判定は `dry_run` の分岐より**手前**に在る(`:461-467`)。**つまり `--replace` は任意ではなく必須で、前 round に書いた「`--replace` を付けない」は誤りだった。**
+
+**(2) 可視条件が実在しない語を名指していた**(coldread・assumption・attacker)。`ok-link` は `_surface_status` の内部の語で、`install --dry-run` が skill について出すのは `OK <target>/<skill> already linked` / `LINK` / `COPY`。executor に語の対応を推測させる可視条件になっていた。
+
+直し方は preview を **`harnessctl audit`** に替えること。読むだけで、skill も surface も1行ずつ `target= name= status=` で出し、skill 側も `status=ok-link` の語を実際に使う。可視条件は `GOOD_STATUSES`(`harnessctl.py:33`)の外に出た行。
+
+**そして実際に走らせて、これが仮定ではないことが判った。** 今日の `audit` は31行のうち30行が良い status で、`target=surface name=claude/settings-env status=drift` の1行だけが外に出ている。この計画とは無関係な既存の drift で、`--replace` はそれも一緒に書き直す。だから Phase 4 はここで**必ず**止まり、「先に直す」か「承知の上で通す」かを owner が決める ── executor は決めない。計画にその1行を名指しで書いた。
+
+計画は 765 → 769 行。harnessctl についての私の主張が2 round 続けて偽だったので、今回は source を読んだうえに実際に `audit` を走らせて裏を取った。
