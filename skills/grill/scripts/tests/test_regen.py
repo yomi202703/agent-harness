@@ -14,6 +14,9 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 REGEN = SCRIPTS / "regen.py"
 SLOTS = SCRIPTS / "slots.py"
 
+sys.path.insert(0, str(SCRIPTS))
+import regen  # noqa: E402
+
 
 class RegenEnv(unittest.TestCase):
     def setUp(self) -> None:
@@ -122,25 +125,34 @@ class RegenEnv(unittest.TestCase):
             self.run_slots("set", name, f"pinned value for {name}")
         self.run_slots("q", "add", "outcome", "existing ledger question")
         proc = self.run_regen(
-            "constraint", "the fresh answer", REGEN_SHOW_DISPATCH="1")
+            "constraint", "the fresh answer", REGEN_SHOW_DISPATCH="1",
+            GRILL_REGEN_ENGINES="grok,codex")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         report = json.loads(proc.stdout)
-        self.assertEqual(
-            sorted(report),
-            ["codex_argv", "grok_argv", "home", "prompt", "stripped_env"])
-        gargv = report["grok_argv"]
-        for token in ("-m", "grok-4.6", "--effort", "high", "--json-schema"):
+        self.assertEqual(sorted(report), ["chain", "prompt"])
+        grok, codex = report["chain"]
+        self.assertEqual([leg["engine"] for leg in report["chain"]],
+                         ["grok", "codex"])
+        gargv = grok["argv"]
+        for token in ("-m", "grok-4.6", "--effort", "high", "--output-format"):
             self.assertIn(token, gargv)
+        self.assertEqual(gargv[gargv.index("--output-format") + 1], "json")
+        # The schema rides in the prompt, never as --json-schema: on 1.0.34
+        # the flag returned a schema-shaped blank that parsed clean.
+        self.assertNotIn("--json-schema", gargv)
+        self.assertIn("OUTPUT CONTRACT", report["prompt"])
         self.assertEqual(gargv[gargv.index("--disallowed-tools") + 1],
                          "Agent")
         self.assertEqual(gargv[gargv.index("--deny") + 1], "Bash")
         self.assertNotIn("--permission-mode", gargv)
-        cargv = report["codex_argv"]
+        cargv = codex["argv"]
         self.assertIn("gpt-5.6-sol", cargv)
-        self.assertIn("model_reasoning_effort=high", cargv)
-        self.assertIn("GROK_CLAUDE_SKILLS_ENABLED", report["stripped_env"])
-        self.assertIn("GROK_CURSOR_HOOKS_ENABLED", report["stripped_env"])
-        self.assertNotEqual(report["home"], os.environ.get("HOME"))
+        self.assertIn("model_reasoning_effort=medium", cargv)
+        self.assertIn("GROK_CLAUDE_SKILLS_ENABLED", grok["env"])
+        self.assertIn("GROK_CURSOR_HOOKS_ENABLED", grok["env"])
+        self.assertEqual(grok["kept_from_home"], [".grok"])
+        self.assertIsNone(codex["home"])
+        self.assertNotEqual(grok["home"], os.environ.get("HOME"))
         prompt = report["prompt"]
         for name in ("outcome", "constraint", "out_of_scope",
                      "done_criteria"):
@@ -152,12 +164,111 @@ class RegenEnv(unittest.TestCase):
             "Reply ONLY with JSON matching the schema: 0..5 questions and 1..5 readings.",
             prompt)
 
+    def test_engine_chain_defaults_to_codex_then_claude(self) -> None:
+        """The default names no cancelled plan.
+
+        grok stays in the table and answers to --engine grok while the plan
+        lives, but a run that says nothing no longer goes there.
+        """
+        proc = self.run_regen(
+            "outcome", "an answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        chain = json.loads(proc.stdout)["chain"]
+        self.assertEqual([leg["engine"] for leg in chain], ["codex", "claude"])
+        self.assertNotIn("grok", [leg["engine"] for leg in chain])
+
+    def test_engine_chain_from_the_environment_and_the_flag(self) -> None:
+        # The plans the owner pays for are named, in order, by the caller.
+        proc = self.run_regen(
+            "outcome", "an answer", REGEN_SHOW_DISPATCH="1",
+            GRILL_REGEN_ENGINES="claude,gemini,grok")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        chain = json.loads(proc.stdout)["chain"]
+        self.assertEqual([leg["engine"] for leg in chain],
+                         ["claude", "gemini", "grok"])
+        # A bare isolated home for claude, credential files only for gemini.
+        claude, gemini = chain[0], chain[1]
+        self.assertEqual(claude["kept_from_home"], [])
+        self.assertNotEqual(claude["home"], os.environ.get("HOME"))
+        self.assertIn(".gemini/oauth_creds.json", gemini["kept_from_home"])
+        self.assertNotIn("settings.json", " ".join(gemini["kept_from_home"]))
+        # The flag wins over the environment.
+        proc = self.run_regen(
+            "outcome", "an answer", "--engine", "codex",
+            REGEN_SHOW_DISPATCH="1", GRILL_REGEN_ENGINES="claude,gemini")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(
+            [leg["engine"] for leg in json.loads(proc.stdout)["chain"]],
+            ["codex"])
+
+    def test_engine_chain_pins_a_model_and_refuses_a_stranger(self) -> None:
+        proc = self.run_regen(
+            "outcome", "an answer", "--engine", "claude:sonnet",
+            REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        leg = json.loads(proc.stdout)["chain"][0]
+        self.assertEqual(leg["model"], "sonnet")
+        self.assertIn("sonnet", leg["argv"])
+        proc = self.run_regen(
+            "outcome", "an answer", "--engine", "mistral",
+            REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("unknown engine 'mistral'", proc.stderr)
+
+    def test_claude_leg_is_contained_and_not_bare(self) -> None:
+        proc = self.run_regen(
+            "outcome", "an answer", "--engine", "claude",
+            REGEN_SHOW_DISPATCH="1")
+        argv = json.loads(proc.stdout)["chain"][0]["argv"]
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertIn("--no-session-persistence", argv)
+        self.assertIn("Bash", argv[argv.index("--disallowed-tools") + 1])
+        self.assertIn("Task", argv[argv.index("--disallowed-tools") + 1])
+        self.assertNotIn("--json-schema", argv)
+        # --bare would read auth only from an API key, never the owner's
+        # subscription, which is the one thing this engine exists for.
+        self.assertNotIn("--bare", argv)
+
+    def test_isolated_home_keeps_only_what_it_is_given(self) -> None:
+        import shutil as _shutil
+        fake_home = self.work / "home-src"
+        (fake_home / ".grok").mkdir(parents=True)
+        (fake_home / ".gemini").mkdir(parents=True)
+        (fake_home / ".gemini" / "oauth_creds.json").write_text("{}")
+        (fake_home / ".gemini" / "settings.json").write_text("{}")
+        (fake_home / ".claude").mkdir(parents=True)
+        dest = self.work / "iso"
+        dest.mkdir()
+        home = regen.isolated_home(
+            dest, (".gemini/oauth_creds.json", ".gemini/absent.json"),
+            real_home=fake_home)
+        self.assertTrue((home / ".gemini" / "oauth_creds.json").exists())
+        self.assertFalse((home / ".gemini" / "settings.json").exists())
+        self.assertFalse((home / ".claude").exists())
+        # A named entry that does not exist is skipped, not an error: the
+        # same table runs on a machine where that plan is not set up.
+        self.assertFalse((home / ".gemini" / "absent.json").exists())
+        _shutil.rmtree(dest)
+
+    def test_engine_pin_names_a_default_model(self) -> None:
+        self.assertEqual(regen.ENGINES["grok"].pin(), "grok-4.6, effort high")
+        self.assertEqual(regen.ENGINES["gemini"].pin(),
+                         "the CLI's own default model")
+
+    def test_claude_leg_refuses_without_a_token(self) -> None:
+        env = {name: "" for name in regen.CLAUDE_TOKEN_VARS}
+        proc = self.run_regen(
+            "outcome", "an answer", "--engine", "claude", **env)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("claude setup-token", proc.stderr)
+        self.assertIn("no token in the environment", proc.stderr)
+
     def test_regen_both_fail_exit1(self) -> None:
         proc = self.run_regen(
             "outcome", "the answer",
             REGEN_FAKE_RESULT=str(self.work / "nonexistent.json"))
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("falling back to codex", proc.stderr)
+        self.assertIn("falling back to", proc.stderr)
         self.assertTrue(proc.stderr.strip())
 
         bad = self.fake_file("this is not json", name="bad.json")
@@ -177,7 +288,7 @@ class RegenEnv(unittest.TestCase):
             "outcome", "the answer",
             REGEN_FAKE_RESULT=bad, REGEN_FAKE_CODEX_RESULT=good)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("falling back to codex", proc.stderr)
+        self.assertIn("falling back to", proc.stderr)
         rows = self.ledger()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["text"], "from the fallback")
@@ -216,6 +327,47 @@ class RegenEnv(unittest.TestCase):
         self.assertIn("the frame as a whole still leaves open", prompt)
         self.assertLess(prompt.index("Everything the owner has said"),
                         prompt.index("The full question ledger"))
+
+    def test_regen_prompt_ships_closed_rows_as_bare_text(self) -> None:
+        # The ledger is 90% of this prompt and 99% of the ledger is closed
+        # rows. A closed row's only job here is do-not-restate, so it ships
+        # as text: no id, no status, and above all no note ── main's digests
+        # are 42 KB of the 99 KB measured on the live table of 2026-09-21.
+        self.run_slots("q", "add", "outcome", "a settled question")
+        self.run_slots("q", "set", "1", "resolved",
+                       "a long digest main wrote for itself")
+        self.run_slots("q", "add", "constraint", "the question on the table")
+        self.run_slots("q", "set", "2", "asked",
+                       "the hypothesis the owner is answering")
+        self.run_slots("q", "add", "outcome", "a settled question")
+        self.run_slots("q", "set", "3", "dropped")
+        proc = self.run_regen(
+            "constraint", "the fresh answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        prompt = json.loads(proc.stdout)["prompt"]
+        self.assertIn(
+            "q2 [constraint] the question on the table ── asked"
+            " (the hypothesis the owner is answering)", prompt)
+        self.assertIn("a settled question", prompt)
+        self.assertNotIn("a long digest main wrote for itself", prompt)
+        self.assertNotIn("q1 [outcome]", prompt)
+        self.assertNotIn("q3 [outcome]", prompt)
+        # The duplicate text collapses to the one line.
+        self.assertEqual(prompt.count("a settled question"), 1)
+        self.assertLess(prompt.index("live:"),
+                        prompt.index("already carried, do not restate:"))
+
+    def test_regen_prompt_ledger_sections_appear_only_when_filled(self) -> None:
+        proc = self.run_regen(
+            "outcome", "the fresh answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("(empty)", json.loads(proc.stdout)["prompt"])
+        self.run_slots("q", "add", "outcome", "still open")
+        proc = self.run_regen(
+            "outcome", "the fresh answer", REGEN_SHOW_DISPATCH="1")
+        prompt = json.loads(proc.stdout)["prompt"]
+        self.assertIn("q1 [outcome] still open ── open", prompt)
+        self.assertNotIn("already carried, do not restate:", prompt)
 
     def test_regen_prompt_marks_an_empty_record(self) -> None:
         proc = self.run_regen(
@@ -284,7 +436,7 @@ class RegenEnv(unittest.TestCase):
             "outcome", "the answer",
             REGEN_FAKE_RESULT=primary, REGEN_FAKE_CODEX_RESULT=codex)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("falling back to codex", proc.stderr)
+        self.assertIn("falling back to", proc.stderr)
         self.assertEqual(len(self.readings()), 1)
         both = self.fake_file({"questions": []}, name="both.json")
         proc = self.run_regen(
@@ -332,9 +484,27 @@ class RegenEnv(unittest.TestCase):
         self.assertIn("Two readings are different only when the concrete"
                       " instance each implies differs", prompt)
         self.assertIn("0..5 questions and 1..5 readings", prompt)
-        gargv = report["grok_argv"]
-        schema = json.loads(gargv[gargv.index("--json-schema") + 1])
+        contract = prompt[prompt.index("OUTPUT CONTRACT"):]
+        schema = json.loads(contract[contract.index("{"):])
         self.assertEqual(schema["required"], ["questions", "readings"])
+
+    def test_last_json_object_takes_the_contract_object(self) -> None:
+        text = (
+            'Plan: {"step": 1}\n'
+            'Here is the answer.\n'
+            '{"questions": [{"text": "q", "born_from": "outcome"}],'
+            ' "readings": [{"reading": "r", "instance": "i"}]}'
+        )
+        obj = regen.last_json_object(text)
+        self.assertEqual(obj["questions"][0]["text"], "q")
+
+    def test_last_json_object_skips_objects_without_questions(self) -> None:
+        text = '{"questions": [], "readings": []} then {"note": "trailing"}'
+        self.assertEqual(regen.last_json_object(text)["questions"], [])
+
+    def test_last_json_object_raises_when_absent(self) -> None:
+        with self.assertRaises(RuntimeError):
+            regen.last_json_object("no object here")
 
 
 if __name__ == "__main__":

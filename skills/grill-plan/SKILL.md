@@ -1,16 +1,6 @@
 ---
 name: grill-plan
-description: >-
-  Turn a settled grill slot table (gate passed, no live questions)
-  into an implementation plan a
-  cold-context executor can run to the end without stopping. Second stage of
-  the line: grill settles the frame, grill-plan plans it. Research first,
-  then a draft with a rejected-alternatives section, then an audit in
-  reviewer generations ── the same reviewer argued with until its doubts run
-  out, then a fresh one ── converged when a freshly started reviewer finds
-  nothing, then the owner's final review. Not for deciding what to build
-  (that is grill), not for executing (that is ordinary work after the owner
-  accepts the plan).
+description: Turn a settled grill ledger into a cold-executable implementation plan through research and repeated review; not for requirements discovery or execution.
 ---
 
 # grill-plan
@@ -26,7 +16,6 @@ The plan's job is not to describe the work. It is to remove every reason to stop
 - Escalation is stage-asymmetric. While drafting and auditing, a design split where two survivable options produce materially different plans goes to the owner as options plus the visible condition for choosing ── the planner does not settle it alone; unilateral mid-plan choices are how plans tilt. The executor of an accepted plan is the mirror image: a polished plan runs fully automatic, and it comes back only for a hole or an irreversible operation.
 - Convergence is mechanical and counted by a script, never by reading: the audit ends when the seated reviewers return zero findings on a round (`rounds.py count`). A freshly started reviewer ── new context, no dialogue history ── returning zero on its first pass over the current draft, never because the draft feels finished. Acceptance is the owner's: present the plan and the audit trail and wait. Never start executing.
 - seats is this stage's instrument. Never dispatch a Fable agent; research subagents name a non-Fable model explicitly.
-- The plan document matches the owner's language. This file and the dispatch machinery stay English.
 - No dependency on the superpowers plugin, by content or by reference.
 
 ## Input gate
@@ -43,7 +32,7 @@ If the second command prints any row, STOP: the frame still carries live questio
 
 gate failure, an expired table, or no table at all means the frame is not settled. Do not reconstruct it from conversation memory and do not fill slots yourself ── both are the self-advance this line exists to prevent.
 
-The gate also refuses a table whose outcome or done_criteria names only a category (no 例: instance) ── send that back too; a plan built on a category word inherits both of its readings. Before drafting, read `python3 $G/slots.py said --list`: the owner's recorded words are the only source a proper noun in the plan may cite, and the slot table is the planner's reading of them, not the words themselves. Read `python3 $G/slots.py readings --list` beside it: each marked reading is the reading the grill session proceeded on, a session's choice and not the owner's word unless a later `said` entry confirms it ── a plan sentence that rests on a marked reading cites the said entry that confirmed it, or carries the reading as an open doubt. What this stage still cannot see is a table that passed the gate on a misread (d-ah-20260906-003): the seats audit checks the plan against the table and the more faithful the plan, the more precisely it is wrong. Before the first draft, reconstruct the frame with a seat that is not shown the slot table: `python3 $G/frame_doubt.py brief --paths <p1,p2,...> [--out FILE]` prints `seat: <id>` on the first line and the brief below it; dispatch with `python3 skills/seats/scripts/dispatch.py --briefs <json> --dest <dir> --cwd <grill cwd>` where the briefs JSON is `[{"seat": "<id>", "brief": "<text>"}]`; then `python3 $G/frame_doubt.py diff <seat-result.json>`. A non-zero diff sends the planner back to grill with each live-only name as the next hypothesis.
+The gate also refuses a table whose outcome or done_criteria names only a category (no concrete instance) ── send that back too; a plan built on a category word inherits both of its readings. Before drafting, read `python3 $G/slots.py said --list`: the owner's recorded words are the only source a proper noun in the plan may cite, and the slot table is the planner's reading of them, not the words themselves. Read `python3 $G/slots.py readings --list` beside it: each marked reading is the reading the grill session proceeded on, a session's choice and not the owner's word unless a later `said` entry confirms it ── a plan sentence that rests on a marked reading cites the said entry that confirmed it, or carries the reading as an open doubt. What this stage still cannot see is a table that passed the gate on a misread (d-ah-20260906-003): the seats audit checks the plan against the table and the more faithful the plan, the more precisely it is wrong. Before the first draft, reconstruct the frame with a seat that is not shown the slot table: `python3 $G/frame_doubt.py brief --paths <p1,p2,...> [--out FILE]` prints `seat: <id>` on the first line and the brief below it; dispatch with `python3 skills/seats/scripts/dispatch.py --briefs <json> --dest <dir> --cwd <grill cwd>` where the briefs JSON is `[{"seat": "<id>", "brief": "<text>"}]`; then `python3 $G/frame_doubt.py diff <seat-result.json>`. A non-zero diff sends the planner back to grill with each live-only name as the next hypothesis.
 
 ## Research
 
@@ -53,19 +42,20 @@ When a phase rests on what exists outside the repo ── prior art, a library o
 
 ## Output
 
-`<repo>/_dev/plan/<topic>.md`, in the owner's language. It persists. TODO is cut from it and never flows back into it. What a finished phase taught goes to the decisions ledger, not back into the plan.
+`<repo>/_dev/plan/<topic>.md`. It persists. TODO is cut from it and never flows back into it. What a finished phase taught goes to the decisions ledger, not back into the plan.
 
 ## Required header
 
 Every plan starts with this, filled in:
 
 ```markdown
-# <topic> 実装計画
+# <topic> implementation plan
 
-**目的**: 何が生まれるか、一文で。
-**方式**: 取る手、2-3文。
-**入力 frame**: grill slot table の4項目を逐語で写す(outcome / constraint /
-out_of_scope / done_criteria)。plan のどの一文もこの4項目のどれかに遡れること。
+**Goal**: what comes into existence, in one sentence.
+**Approach**: the route taken, two or three sentences.
+**Input frame**: the grill slot table's four items copied verbatim (outcome /
+constraint / out_of_scope / done_criteria). Every sentence in the plan traces
+back to one of these four.
 
 ## Global Constraints
 
@@ -74,7 +64,7 @@ limits, naming and copy rules, paths that must not be touched, behaviour
 that must not break. One line each, exact values copied verbatim from the
 slot table. Every phase's requirements implicitly include this section.>
 
-## 採らなかった案
+## Rejected alternatives
 
 <Rejected alternatives, one entry per rejected approach: what it was, and
 the sentence that killed it. Frame-level rejections are copied from the
@@ -90,15 +80,16 @@ Each phase carries all of this. A phase missing any of it is not ready to execut
 ```markdown
 ### Phase N: <name>
 
-**対象**: 触る path を列挙(create / modify / test を分けて)
+**Targets**: every path this phase touches, listed (create / modify / test kept apart)
 **Interfaces**:
-  - Consumes: 先行 phase から受け取る物。正確な名前と型または形式
-  - Produces: 後続 phase が前提にする物。正確な名前と型または形式
-**Acceptance**: 何が出たら成功か。目に見える形で
-**Validation**: 実行する command と expected result ── 機械で判定できる形
-**Escalation**: この phase で executor が人を呼んでよい条件。git で戻せない
-操作と、plan に穴が開いた時だけ。それ以外は下の代替で自走
-**うまくいかない時**: 下記「代替の書き方」のとおり
+  - Consumes: what it takes from earlier phases. Exact names and types or formats
+  - Produces: what later phases rely on. Exact names and types or formats
+**Acceptance**: what visible result means this phase succeeded
+**Validation**: the command to run and its expected result ── decidable by machine
+**Escalation**: when the executor of this phase may call a human. Only an
+operation git cannot undo, and a hole in the plan. Everything else runs on the
+alternatives below
+**When it does not work**: as the "Alternatives" section below requires
 ```
 
 Interfaces exist because an executor sees only its own phase. It learns the names and shapes its neighbours use from this block and nowhere else. Validation is the phase's enforcement: a checkable command, not a sentence. Escalation names its criteria per phase so "ask a human" cannot become the default alternative.
@@ -115,7 +106,7 @@ A phase is the smallest unit that carries its own validation and is worth a fres
 
 For every phase, write what to do when the phase does not work, before it is run.
 
-- The condition is visible and checkable, never a feeling: `rg が無い環境なら grep に落とす`, `作業場所がぶつかるなら別名に退避`.
+- The condition is visible and checkable, never a feeling: `fall back to grep where rg is absent`, `move to a second name where the work path collides`.
 - Prefer an alternative implementable inside the plan without collision. Waiting for a human is the last resort.
 - A phase that carries a judgment gets a list of options, each with the visible condition that selects it. A straight-line phase gets one alternative; do not pad the obvious.
 - Only when there is genuinely no alternative, put a gate there and say so.
@@ -132,10 +123,10 @@ This binds the executor and belongs in the plan, not only in the executor's head
 
 Every one of these is a plan defect. Never write them:
 
-- `TBD`, `TODO`, `後で埋める`, `詳細は別途`
-- `適切にエラー処理する`, `バリデーションを追加`, `エッジケースに対応`
-- `上記のテストを書く` with no acceptance and no validation command
-- `Phase N と同様`: repeat it; the executor may read phases out of order
+- `TBD`, `TODO`, `fill this in later`, `details covered elsewhere`
+- `handle errors appropriately`, `add validation`, `cover the edge cases`
+- `write the tests for the above` with no acceptance and no validation command
+- `same as Phase N`: repeat it; the executor may read phases out of order
 - A step that says what to do without saying how it is checked
 - A reference to a path, value or interface no phase defines
 
@@ -165,11 +156,13 @@ python3 $S/rounds.py disposition --ids <id,..> --as folded|refuted|owner --note 
 python3 $S/rounds.py count                                                     # the line you act on; exit 0 only at zero
 ```
 
+The runtime is chosen before the first round, not defaulted: seats refuses a dispatch that names none. `SEATS_DEFAULT_RUNTIME` in the environment is the standing answer, and `rounds.py run --dispatch-arg --runtime --dispatch-arg <name>` overrides it for one loop. Whichever it is, `rounds.py run` prints `[seats] runtime <name> (<vendor>)` and `[seats] contrast <seat>: <name>` before any worker starts ── read the second line, because the seat that exists to disagree is the one worth checking landed off-vendor.
+
 `rounds.py` is mandatory from the first dispatch (seats SKILL.md, "Rounds"). It counts what landed, refuses the next round while a finding has no disposition, resumes each seat's session with the diff (or compacts the history into the brief where the runtime cannot resume), and its Stop hook (`rounds_gate.py`) keeps injecting "N findings — not zero, do not stop" into this session until the count is zero. Do not call `dispatch.py` directly inside an audit.
 
 `briefs.json` is `[{"seat": "<id>", "brief": "<text>"}]`. Every brief names the plan path, this file as the contract, and the output shape: findings each with one `text_at` assertion (path, line, exact text) and one sentence of significance, `findings: []` when nothing remains. One `--dest` per dispatch (`g1`, `g1b`, `g2`…) with its briefs kept beside it; dispatch writes one JSON per seat plus `ledger.json`, and the findings sit under `payload.findings[]`. A four-seat generation over a long plan runs 15 to 30 minutes ── run it in the background and fix when it lands. A first generation that has earned its keep: `coldread` for coverage, `assumption` for the interfaces, `attacker` for the validations, `citation` for the quoted sources.
 
-- A generation is the seats that opened the loop, worked until they return zero. Keep the same seats in dialogue: they find, you fix in the draft or refute against primary sources, you record each disposition, `rounds.py run` sends them the diff of dispositions ── repeat until the count line says zero. Their memory is their own session: `rounds.py run` resumes each grok and opus seat where it stopped and sends only its previous findings with dispositions plus the plan diff, with grok's auto-compact pinned under the 200K cliff (seats SKILL.md "Rounds", grok manual §5.6; measured 2026-09-02: grok seats at about half their fresh cost, the opus refuter at a fifth, findings held). A seat whose runtime cannot resume gets the digest brief instead (older rounds as counts, refuted items kept one line each, the last round in full). The session never writes either by hand and never passes `--fresh` to save money: that form re-reads the whole plan.
+- A generation is the seats that opened the loop, worked until they return zero. Keep the same seats in dialogue: they find, you fix in the draft or refute against primary sources, you record each disposition, `rounds.py run` sends them the diff of dispositions ── repeat until the count line says zero. Their memory is their own session: `rounds.py run` resumes every seat whose runtime is resumable where it stopped and sends only its previous findings with dispositions plus the plan diff, with that runtime's auto-compact variable pinned under its token cliff (seats SKILL.md "Rounds"; measured 2026-09-02, seats `reference/rounds-resume.md`: resumed seats at about half their fresh cost, a resumed refuter at a fifth, findings held). A seat whose runtime cannot resume gets the digest brief instead (older rounds as counts, refuted items kept one line each, the last round in full). The session never writes either by hand and never passes `--fresh` to save money: that form re-reads the whole plan.
 - Not every fix is yours to pick. When a finding's remedy is a forced correction, apply it. When it is a design choice ── two survivable options, materially different work ── take it to the owner as options plus the visible condition before writing either into the draft (stage-asymmetric escalation, see Invariants).
 - What the dialogue settled stays in the dialogue and the trail. Do not write rebuttal prose into the plan to pre-empt future cold readers ── that is how plans bloat until no reviewer can lift them.
 - The first generation's first doubt is always coverage: walk the slot table and the plan side by side and assert every gap ── a slot sentence no phase carries, a phase no slot justifies.
@@ -177,10 +170,10 @@ python3 $S/rounds.py count                                                     #
 - Do not replace a seat that is still finding. A new seat is added, not swapped in, and only for a doubt the seated ones cannot check (an execute seat on the commands the plan calls checkable, a primary seat for a web fact); it joins the loop through `rounds.py add-seat --seat <id> --brief-file <f>` and is counted from the next round. Seats sit in parallel within the loop; they share its convergence, not a round count.
 - Brief economy: after a reviewer's first pass, scope every dispatch to the diff since it last looked plus the contracts that diff touches, and tell the seat to keep findings terse. Line numbers move with every fix, so tell a re-dispatched seat to re-locate by text. A reviewer made to re-read an unchanged whole is budget spent re-deriving silence.
 - Converged when `rounds.py count` reports zero from every seated reviewer on a round with no holes. A fresh reviewer's first-pass zero is a stronger signal and an owner-paid extra (~one generation of cost); ask before spending it, never substitute it for the same-seat zero. Eleven fresh generations without a round trip (2026-09-02) is the failure this rule closes.
-- A dead seat is a hole, not a clean answer. When a runtime is down (for example grok exhausted), use the substitution seats documents (`--substitute-runtime grok=codex`) and report the run as a fallback run. A timeout is a hole too ── shrink the brief's scope before re-dispatching, never re-send the same weight to the same runtime.
+- A dead seat is a hole, not a clean answer. When a runtime is down (an exhausted balance, an outage), use the substitution seats documents (`--substitute-runtime FROM=TO`) and report the run as a fallback run. A timeout is a hole too ── shrink the brief's scope before re-dispatching, never re-send the same weight to the same runtime.
 
 Record the trail in a sidecar file beside the plan (`<repo>/_dev/plan/<topic>.audit.md`), never inside the audited plan: one line per round ── the `rounds.py count` line verbatim, what changed, what was refuted and on what evidence ── and the zero that closed the audit. The raw findings and dispositions stay in the rounds ledger (`~/.claude/seats-rounds/<slug>/`), which is the primary source the trail summarises. The owner reads the trail to see what the plan survived; the reviewers read the plan without carrying its history.
 
 ## Owner final review
 
-Present the plan and its audit trail, restate in the owner's language what each phase delivers, and wait. The owner may accept, edit, or send a frame-level doubt back to grill. "Sounds good" without reading is not acceptance ── ask which phase they read first. Execution is not this skill: when the owner accepts, the plan is the deliverable and this stage is over.
+Present the plan and its audit trail, restate what each phase delivers, and wait. The owner may accept, edit, or send a frame-level doubt back to grill. Whether and how the owner read it is theirs to decide ── do not test them for it. Execution is not this skill: when the owner accepts, the plan is the deliverable and this stage is over.

@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Owner-led requirement grilling ── fill the four-slot floor, breed new questions from every answer into the ledger, and let only the owner close.
+description: Run owner-led requirement grilling through a four-slot ledger, deriving new questions from every answer until only the owner closes.
 ---
 
 # grill
@@ -18,7 +18,6 @@ description: Owner-led requirement grilling ── fill the four-slot floor, bre
 - Questions come from the ledger, never from a fixed list.
 - Proper nouns come from the owner. A path, file name, date or backticked name in a slot value must appear in the owner's recorded words (`slots.py said`); `set` refuses one that does not, and `set --ask` records it with one script-authored question per name. A default that names a document the owner never named is where a frame misreads, and the misread stays invisible until the deliverable is drawn.
 - Outcome and done_criteria carry one concrete instance each (例: one real row, column, file or event); the gate refuses a table without them. A category word reads the same under two incompatible readings, an instance does not ── so the first hypothesis about a slot is its instance.
-- Match the owner's language everywhere.
 - Write no deliverable file. Session state goes under the state dir only. The owner opens this and the owner ends it.
 
 ## The turn

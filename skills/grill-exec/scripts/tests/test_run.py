@@ -1,0 +1,112 @@
+"""Tests for the driver's refusals. No herdr, no model call, no network.
+
+Nothing here spawns a worker. What is worth pinning is the set of places the
+driver must refuse rather than proceed, because every one of them is a way a
+run could end up reading as a pass when nothing was checked.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import run as run_mod  # noqa: E402
+from test_phases import GOOD, NO_COMMAND, write  # noqa: E402
+
+
+def test_outside_a_herdr_pane_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("HERDR_ENV", raising=False)
+    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path)])
+    assert code == 2
+
+
+def test_herdr_pane_missing_its_ids_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HERDR_ENV", "1")
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    monkeypatch.delenv("HERDR_TAB_ID", raising=False)
+    monkeypatch.delenv("HERDR_WORKSPACE_ID", raising=False)
+    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path)])
+    assert code == 2
+
+
+def test_plan_subcommand_grades_the_plan_without_herdr(tmp_path: Path) -> None:
+    assert run_mod.main(["plan", "--plan", str(write(tmp_path, GOOD))]) == 0
+    assert run_mod.main(["plan", "--plan", str(write(tmp_path, NO_COMMAND))]) == 1
+
+
+def test_a_non_git_cwd_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HERDR_ENV", "1")
+    monkeypatch.setenv("HERDR_PANE_ID", "w:p1")
+    monkeypatch.setenv("HERDR_TAB_ID", "w:t1")
+    monkeypatch.setenv("HERDR_WORKSPACE_ID", "w")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    with pytest.raises(run_mod.RunError):
+        run_mod.check_worktree(plain)
+
+
+def test_validation_that_cannot_run_is_unevaluated_not_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_mod, "VERIFY_RUN", tmp_path / "absent" / "run.sh")
+    out = run_mod.run_validation("true", tmp_path, tmp_path / "r.json")
+    assert out["status"] == run_mod.UNEVALUATED
+    assert out["status"] != run_mod.PASSED
+
+
+def test_validation_records_the_receipt_path_on_a_real_run(tmp_path: Path) -> None:
+    if not run_mod.VERIFY_RUN.exists():
+        pytest.skip("harness/verify/run.sh is not installed here")
+    receipt = tmp_path / "receipts" / "v1.json"
+    out = run_validation_in(tmp_path, receipt)
+    assert out["status"] == run_mod.PASSED
+    body = json.loads(receipt.read_text(encoding="utf-8"))
+    assert body["exit"] == 0
+    assert body["argv"][:3] == ["bash", "-lc", "true"]
+
+
+def run_validation_in(tmp_path: Path, receipt: Path) -> dict:
+    return run_mod.run_validation("true", tmp_path, receipt)
+
+
+def test_empty_stdout_from_a_herdr_script_is_an_error_not_a_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # herdr-ops: a usage error argparse itself rejects exits 2 with usage on
+    # stderr and an empty stdout, so an orchestrator parsing stdout gets "".
+    fake = tmp_path / "ops"
+    fake.mkdir()
+    script = fake / "spawn.py"
+    script.write_text("import sys\nsys.stderr.write('usage: ...')\nsys.exit(2)\n", encoding="utf-8")
+    monkeypatch.setattr(run_mod, "HERDR_OPS", fake)
+    with pytest.raises(run_mod.RunError):
+        run_mod._json_call("spawn.py")
+
+
+def test_missing_herdr_script_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_mod, "HERDR_OPS", tmp_path / "nowhere")
+    with pytest.raises(run_mod.RunError):
+        run_mod._json_call("pin_check.py")
+
+
+def test_status_of_an_unknown_run_dir_is_two(tmp_path: Path) -> None:
+    assert run_mod.main(["status", "--run-dir", str(tmp_path / "nope")]) == 2
+
+
+def test_status_reads_a_written_state(tmp_path: Path) -> None:
+    state = {
+        "phases": [{"phase": 1, "name": "土台", "status": run_mod.PASSED}],
+        "verdict": run_mod.UNEVALUATED,
+        "verification": "not wired",
+    }
+    run_mod.write_state(tmp_path, state)
+    # unevaluated is not failed: status is three-valued like the run.
+    assert run_mod.main(["status", "--run-dir", str(tmp_path)]) == 2
+    state["verdict"] = run_mod.FAILED
+    run_mod.write_state(tmp_path, state)
+    assert run_mod.main(["status", "--run-dir", str(tmp_path)]) == 1
+    state["verdict"] = run_mod.PASSED
+    run_mod.write_state(tmp_path, state)
+    assert run_mod.main(["status", "--run-dir", str(tmp_path)]) == 0
