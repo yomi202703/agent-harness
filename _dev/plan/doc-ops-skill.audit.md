@@ -2648,3 +2648,512 @@ assumption と citation が0。`outside` はまた `extract_payload` に捨て�
 **「観測した」と言える範囲は、成果ごとに違う。** done_criteria の例1は「unit が落ちる」と「todo が片づく」の2つを言うが、前者には id という中身の時計が在り、後者には無い。同じ1文の中の2つの成果が、機械の判定範囲では別の階層に在る ── 例文を単位に「観測できた」と言うと、時計を持たない側が黙って混ざる。
 
 `outside` の refuted が2件。どちらも「計画はこう仮定している」という形の指摘で、実際には計画が逐語で反対を書いている箇所だった。計画を見せていない席の構造的な癖で、席が弱ったのではない ── 同じ round に、この席にしか出せない `learn.chatgpt.com` の出典が1件出ている。
+
+---
+
+## Round 47
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 47: 4 findings (coldread=1, assumption=1, attacker=2, citation=0, outside=0), 0 without disposition — NOT ZERO. DO NOT STOP
+```
+
+citation と outside が0。`outside` は round 46 で恒久修理した `extract_payload`(`skills/seats/scripts/chatgpt.py`、commit `ae1d8071`)を通って素直に landed し、修復の手順は要らなかった ── 生の改行で返答を落とす経路はこれで閉じた。
+
+| id | seat | 指摘 | 処置 |
+| --- | --- | --- | --- |
+| r47-coldread-0 | coldread | `unit_written()` が返すのは書込時刻ではないので、例1の「skill を通して unit を書いた」が観測できていない | folded |
+| r47-attacker-0 | attacker | 同上を源に当たって確認(`new_decision.py:72` の `MAX_STEPS = 120`、`:165` の `stamp = now + timedelta(seconds=step)`) | folded |
+| r47-attacker-1 | attacker | 観測1の diff 検査は骨の形しか見ないので、でっち上げた hunk が通る(実測で3つの regex が揃って True) | folded |
+| r47-assumption-0 | assumption | `COMMITS-FINAL-OK` の回復手順が、20 種類あるどの赤でも `--amend` に行く。push 済みの可視条件(`have diverged`)も誤り | folded |
+
+### 直したこと
+
+**1. id は書込時刻ではなく上限だった(coldread + attacker、同じ穴を別経路から)。** `allocate()` は同じ秒が埋まっていると空く秒まで最大120秒ぶん先へ振る。計画の docstring はこの前倒しを知っていたが、結論を「偽の**赤**は出ない」で止めていた ── 逆向き、つまり**偽の緑**を書いていなかった。手で書いた record の id が先へ振られれば、書込の**あと**に通した起動が id より前に見え、「記録を書いたあとに doc-ops を通した」が素通りする。caveat を足すのではなく幅を測って塞いだ: `write_window()` が id の秒から1秒ずつ遡り、**その秒の record が実在するあいだ**下端を下げる(`allocate()` が跨げるのは埋まっている秒だけなので、最初に空いた秒より前からは来ない)。順序判定は下端で行い、下端より後で id 以前という**決められない帯**に落ちた起動は、緑にも赤にもせず帯を名指して人に返す。実測: 衝突なしで帯は0秒(ふつうの走行では何も変わらない)、3秒ぶん埋めると帯は3秒、間に空き秒を作ると遡りはそこで止まる。
+
+**2. 観測1の diff は骨しか見ていなかった(attacker)。** 席はでっち上げた hunk 座標と作り話の context を持つ diff を作り、3つの regex が揃って True を返すことを実測した。計画の散文は「骨は人が思い出して書ける形ではなく、貼り付けの出所を示す」と書いていたが、これは誤り ── 骨は**形**で、diff を知っている者なら書ける。出所を決めるのは中身なので、hunk 本文の context と削除行が、**Phase 0 の基線 commit が持つ `docs/TODO.md` の連続した一続き**であることを見るようにした。当てる先を HEAD ではなく基線に取るのは基線が凍っているからで、走行中に別 session が TODO へ日次の行を足しても正しい貼り付けが赤くならない。markdown を通って行末空白が落ちた空 context も context として読む。実測: 本物の貼り付けは当たり、席が作った偽の diff は当たらない。
+
+**3. 回復手順が赤の種類を1つしか見ていなかった(assumption)。** `COMMITS-FINAL-OK` が出す `bad.append` は20種類あり、commit message の形はそのうち3つ。残りは載せ忘れ・record の件数や中身・`docs/TODO.md` の巻き添え・disk と HEAD の食い違い・範囲が引けない、で、どれも `--amend` では直らない ── 直らないまま履歴だけが書き換わる。message の頭で7つに分岐させ、範囲が引けない類は書き換えではなく**止めて owner に返す**へ送った。push 済みの可視条件も誤っていた: 上流に追いついている branch は `ahead of` も `have diverged` も出さない(出るのは `up to date with`)ので、その読み方では push 済みが素通りする。`git log --format=%H @{u}..HEAD` に書き換え対象の sha が在るかで判定し、上流が無ければ `@{u}` が `fatal` で落ちる ── push 先が無いのだから書き換えてよい、と書いた。
+
+### dry-run
+
+```
+no collision  : True 2026-09-24T04:00:00+00:00
+3s collision  : 3.0 seconds of band
+gap stops walk: 3.0 == 3.0 -> True
+id with no stamp: None
+
+real paste   old_side=['## Active', '', '- P0: ship the lane', '- P1: Move the six ...', '- P2: tidy the shelf'] lands=True
+fabricated   old_side=['## Backlog', '- something I invented', '- P1: Move the six ...', '- another invention'] lands=False
+```
+
+heredoc 11本すべて `ast.parse` 通過、fence 40、`(?m)` regex 全部 compile、未定義名の掃きだしは既知の2件(`block6: __file__`、`block8: SUBS`)のみ。4481 → 4594 行。
+
+### この round が示したこと
+
+**「偽の赤は出ない」は「正しい」の半分でしかない。** docstring は誤差の向きを正しく読み、正しく「赤を出しにくくなる側だ」と結論していた ── そしてそこで止まった。赤を出しにくいということは緑を出しやすいということで、検査にとってはそちらが本題だった。誤差の向きを読んだら、**両方の向きに何を買うか**まで書かないと、安心の記述が穴の記述と同じ顔をする。
+
+**回復手順の分岐の数は、その検査が出す message の種類の数で決まる。** 1つの label が20種類の赤を出すなら、「赤なら〜」で始まる手順は19種類について間違っている。label の粒度と手順の粒度が合っていないとき、ずれは手順の側に現れる ── 検査を書いたあとに `bad.append` を数え直す手が要る。
+
+**可視条件は「出る文言」ではなく「出ない文言」で破れる。** `have diverged` が出れば push 済みだ、は正しい。しかし push 済みでも `have diverged` が出ない場合(追いついている)が在り、可視条件はそこで黙って通る。可視条件を書いたら、**その文言が出ない側の世界**を一度数える。
+
+---
+
+## Round 48
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 48: 4 findings (coldread=0, assumption=0, attacker=1, citation=1, outside=2), 0 without disposition
+```
+
+coldread と assumption が初めて揃って0を返した。残ったのは attacker 1・citation 1・outside 2。
+
+| id | 席 | 場所 | 指摘 | 処置 |
+|---|---|---|---|---|
+| r48-attacker-0 | attacker | `doc-ops-skill.md:3524` | 観測1の diff 検査が context と削除行しか見ず、hunk 座標・件数・`+` 行を一切見ない。`@@ -9999,2 +1,2 @@` と `+FABRICATED` を持つでっち上げが3検査とも True | folded |
+| r48-citation-0 | citation | `doc-ops-skill.md:2327` | workspace trust の引用が出典に無い文で、しかも向きが逆 | folded |
+| r48-outside-0 | outside | ── | 「codex に hook の対応物は知られていない」は古い | refuted |
+| r48-outside-1 | outside | ── | codex には per-agent の TOML 層も在るので、「config 層は user / project / managed」の数え上げは短い | folded |
+
+### 直したこと 1 ── 出所を決めるのは骨でも座標でもなく、両側の本文
+
+round 47 は「形は書けるが中身は書けない」と読んで、hunk 本文を凍結基線に当てる検査を足した。attacker はその読みの**半分**を突いた ── 当てていたのは `-` と ` ` の行(old side)だけで、`+` の行は一度も読んでいなかった。だから本物の context を写して `+FABRICATED` を1行足せば、当たる側は当たったまま通る。座標も同じで、`-9999` は誰も見ていなかった。
+
+6つ足した。(a) 見る hunk を「最初の1つ」から「P1 の削除行を `-` 行として持つ hunk」に変えた ── 走行中に別 session が TODO の末尾へ足せば hunk は2つ並び、最初に決め打つと**正しい貼り付けが**赤くなる。(b)(c) header の件数を old/new 両側の本文と突き合わせる ── git は件数を本文から作るので、本物は自分と食い違えない。(d) その hunk に `+` 行が1つでも在れば赤 ── この Phase の acceptance は「ちょうど1つの delete で、消えた行がその1行」で、他 session の追記は**別の** hunk に立つ。(e) `-` 行はちょうど1本。(f) 開始行が file に収まるか(消した1行を足した上端で)。
+
+**当てなかったものを1つ書き残した**: 座標が基線の何行目に当たるかは**見ない**。基線から HEAD までの間に別 session が TODO へ行を足していれば座標はそのぶんずれるので、これを当てると正しい貼り付けが赤くなる。強い検査を1つ諦めた理由を code の comment に置いたのは、次に読む者が「抜けている」と見て足し戻さないため。
+
+実測:
+
+```
+real paste                : GREEN
+round-48 seat fabrication : ["hunk adds 1 line(s): '+FABRICATED'", 'old range 9999..10000 does not fit in 7']
+real paste + foreign hunk : GREEN
+smuggled '+' in P1 hunk   : ["hunk adds 1 line(s): '+- P1: something I prefer'"]
+```
+
+席が作った現物が2方向から落ち、正しい貼り付けは別 session の hunk が並んでも緑のまま。
+
+### 直したこと 2 ── 引用の形をした作り話
+
+計画はこう書いていた ── Claude Code の hook 文書は frontmatter hook について「Frontmatter hooks follow workspace trust rules—they run after you accept the workspace trust dialog」と定めている、だから hook が発火しないときはまず workspace trust を疑え。
+
+原文を取り直した(2026-09-24)。**その文は頁に無い。** "Hooks in skills and agents" 節が **skill** の frontmatter hook について定めているのは逆のことである:
+
+> Frontmatter hooks in a project skill follow the same workspace trust rule as hooks in settings files. Claude Code registers them when you or Claude invoke the skill, including in a `-p` run in a folder you haven't trusted.
+
+「信頼の dialog を受けてから走る」は**次の段落**で、そちらは **project subagent** の hook についてだった:
+
+> Frontmatter hooks in a project subagent run only after you accept the workspace trust dialog for the folder the agent file came from. A `-p` session doesn't count as accepting it.
+
+2つの段落を1文に混ぜ、掛かる対象を取り違えていた。しかもこの計画の hook は *project* skill にすら載らない ── 配るのは `~/.claude/skills/rika-chan`(user 面の symlink)で、project skill の trust 規則は最初から掛からない。段落を書き直し、依存していた「この条件は Phase 5 の観測1・観測2にもそのまま効く」も一緒に落とした。同じ頁の `once` の引用は逐語で取り直して、そちらは残した。
+
+### 直したこと 3 ── 数え上げは、数え終わったふりをすると代償を測り違える
+
+outside 席の1本目は refuted ── 計画は既に「codex に hook が無い」とは言っておらず、hooks.json も PreToolUse/PostToolUse も信頼の形も実測で書いてある。席が最後に付けた但し書き(「skill の SKILL.md frontmatter から装填する道は依然として文書に無い」)が、そのまま計画の結論である。
+
+2本目は残った。計画は codex の層を「user / project / managed」と3つで数えていた。文書が名指すのは `~/.codex/hooks.json`・`~/.codex/config.toml`・`<repo>/.codex/hooks.json`・`<repo>/.codex/config.toml`・plugin 同梱の `hooks/hooks.json`・企業管理の `requirements.toml` で、さらに profile が重なり、project 側は根から cwd まで全部読まれる。席が言う per-agent TOML 層は、当たれる2頁では**確認できなかった**(custom-agent の頁は2つの URL とも 404)。ただし現物はこの機械に在る ── `~/.codex/agents/` に `researcher.toml` と `xlsx-router.toml` が `harness/agents/codex/` への symlink として立っていて、key は `name`・`description`・`developer_instructions`・`model`・`model_reasoning_effort` だけ、hook は無い。
+
+数え上げが短いこと自体は誤りなので、両方の site を直した。効くのは**代償の大きさ**である ── 「採らなかった案」は「そこに置いた gate はその config 層のあらゆる codex session で走る」を却下理由にしていて、per-agent 層が `[hooks]` を受けるならその代償は agent 1本ぶんまで狭まる。可視条件(`~/.codex/agents/<名>.toml` に `[hooks]` を足して起動し、`config.toml` の `[hooks.state]` に entry が立つか)を書いて、**この計画では測らない**ことと、測っても結論は動かないこと(agent 層で受けても、それは codex の *agent* に紐づく装填で、`~/.agents/skills/rika-chan/SKILL.md` の frontmatter が読まれることにはならない)を添えた。
+
+### この round が教えたこと
+
+- **検査を1方向だけ強くすると、その裏が入口になる。** round 47 は old side を基線に当てて「出所は中身で決まる」と書いた。中身は両側に在る。強くした側だけを見て「塞いだ」と書くのは、round 47 の「偽の赤は出ない」と同じ半分読みである。
+- **同じ頁からの引用でも、どの段落がどの部品について述べているかまで写さないと、引用の形をした作り話になる。** 頁を実際に読んでいても起きる ── 隣り合う2段落が似た語彙で違う対象を扱っているとき、記憶は対象のほうを落とす。citation 席が効くのはここで、rule 6 の「file を名指して逐語で引く」は「**どの節の、何についての文か**」まで含めて初めて検査になる。
+- **数え上げの言い切りは、それを使って測った代償ごと間違う。** 「層は3つ」は単体では小さな誤りだが、却下理由の大きさがその上に載っていた。計画の中で数え上げが出てきたら、それが何の大きさを支えているかを見ること。
+- **outside 席の refuted は無駄ではない。** 席が古い版を読んで出した1本が、計画の現行文を grep で読み直させ、結論が席の但し書きと同じ形になっていることを確かめさせた。
+
+---
+
+## Round 49
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 49: 4 findings (coldread=2, assumption=0, attacker=2, citation=0, outside=0), 0 without disposition
+```
+
+citation と outside が0に落ち、coldread が戻ってきた。4件すべて folded。
+
+| id | 席 | 場所 | 指摘 | 処置 |
+|---|---|---|---|---|
+| r49-coldread-0 | coldread | `doc-ops-skill.md:644` | 抽出した規則が出典の限定を落とし、無条件の削除指示になっている | folded |
+| r49-coldread-1 | coldread | `doc-ops-skill.md:2431` | done_criteria 例1 の後半(「todo の完了行が片づく」)を観測する判定が無い | folded |
+| r49-attacker-0 | attacker | `doc-ops-skill.md:2504` | `allocate()` は前にしか進まないのに、`write_window()` は判定時点の占有を遡って読む | folded |
+| r49-attacker-1 | attacker | `doc-ops-skill.md:3821` | 観測3の窓の右端が「次の起動、無ければ session 末尾」なので、あとの無関係な発話で緑の走行が赤くなる | folded |
+
+### 直したこと 1 ── 逐語コピーのはずが、二部構成の規則を一文に畳んでいた
+
+Phase 1 の hot path は `doc-sync.md` の規則の要約で、out_of_scope が「規則そのものを書き換えない」と縛っている。coldread が当てたのはこの一行である ── 「A completed item still in TODO Active moves out.」
+
+出典を読むと二部構成だった。判定の側(`doc-sync.md:29`)は「no completed item left Active」と言うが、**自動で直してよい範囲**(`:11`、`:30`、`:41`)はこうである:
+
+> Currency still moves completed items **the pass itself authored** out to decisions
+> It must **not delete owner-authored** smelled lines.
+
+計画が写した `:19`「A completed item still sitting in TODO Active」は**staleness の徴候**の一覧であって、削除の指示ではない。判定と自動修正を一文に畳んだ結果、「owner が書いた完了行を skill が黙って消す」という、出典が名指しで禁じている振る舞いが hot path の指示になっていた。同じ card の2つ下の箇条が「never delete an owner-authored line」と言っているので、**計画は自分と矛盾していた**。
+
+`Route each decision` の側も同じ落とし方をしていたので、両方に限定を戻した。文言は markdown の箇条と `SKILLMD-OK` の逐語表の2箇所に在るので両方直し、2箇所が1字違わないことを空白を畳んで照合した(MATCH × 2)。
+
+**この修正が Phase 5 に効く**ことを計画側に書き足した: Phase 0 が置く P1 の行を書いたのは**この計画**であって観測される走行ではないので、正しい規則の下では doc-ops はその行を surface する ── 動かすのは人である。acceptance が読む成果物(TODO の行 diff)はどちらでも同じ。
+
+### 直したこと 2 ── done_criteria を一息で読むと、後半の観測を忘れる
+
+例1 はこう言っている ── 「新規決定を1つ作って skill を使うと、その決定が unit記録として1ファイル落ち、**todo の完了行が片づく**」。判定は前半しか見ていなかった。unit が起動より後に書かれたことは round 42 以降きつく見ているのに、TODO の行はいつ消えても通る ── 手で消してから doc-ops を通す順序が、そのまま done_criteria の観測として成立していた。
+
+後半にも同じ向きの判定を足した。`touched(path, needle)` を新設し、transcript の tool_use のうち引数に `docs/TODO.md` を含むものの時刻を集める ── 行を1本消す手は `Edit` でも `Write` でも `Bash` の heredoc でも打てるので、tool 名では当てられない。起動より後に触った跡が無ければ赤、最後に触ったのが起動より前なら赤。
+
+doc-ops が自分で動かしたのか、surface したのを人が動かしたのかは**問わない** ── 上の修正1により後者になるが、どちらでも編集は起動より後に来る。
+
+### 直したこと 3 ── 向きは合っていた。時制が違った
+
+`write_window()` は「id の秒から1秒ずつ遡り、埋まっている限り下端を下げる」。attacker は `new_decision.py:161-185` を読んで、`allocate()` は `range(MAX_STEPS)` を `now` から**前へ**しか進まないと指摘した。読み直して確かめた ── そのとおりで、だからこそ遡りは正しい逆関数である(id の秒 = `now + k`、ただし直前の k 秒は**割り当て時点で**埋まっていた)。
+
+欠陥は向きではなく**時制**だった。`write_window()` が読む占有は**判定時点**の姿である。record は append-only なので(消えた record は同じ判定が別に赤にする)、集合は増えるだけ ── k は大きすぎることは在っても小さすぎることは無い。つまり**帯は広がる側にしか誤らない**。広がれば「決められない」として transcript を読ませる手に落ちるだけで、偽の緑は買わない。
+
+だから狭めずに3つ直した。(a) docstring に時制と誤差の向きを書き、**狭める向きに直そうとしないこと**を明記した ── 判定時点から「この record は走行中に足された」を決める術は無く、外した瞬間に帯は狭すぎる側へ倒れて偽の緑になる。(b) 遡りの上限が1つ多かった ── `step` は 0..119 で step 0 は「ずらさない」なので、ずれの最大は120ではなく **119**。直した。(c) 帯の message が幅を印字し、「広すぎる側にしか誤らない」と添えるようにした。
+
+実測を docstring に入れた: この repo の unit 23件・relation 1件に隣り合う秒の組は**0** ── 現に帯は常に空である。
+
+### 直したこと 4 ── 右端を決めないと、窓は session の末尾まで伸びる
+
+観測3は「rika-chan の返りが6役を喋っていない」を見る。窓は round 40 番台で「貼り付けを挟む2つの起動の間」に絞ってあったが、**次の起動が無いとき** `hi` が `None` になり、そこから session の末尾までが走行の返りに数えられていた。起動し直さずに雑談を続ければ、きれいな走行が後の無関係な発話のせいで赤くなる。
+
+`user_turns()` を新設して右端を「次の起動」と「owner が次に喋った時点」の早いほうにした。tool の返り(`tool_result`)は `type` が `user` の行に載るので数えない ── 数えると走行の途中で窓が切れる。
+
+**緩めた側を隠さずに塞いだ**: owner が途中で口を挟んだあとに rika-chan が6役を喋っても、この窓はもう見ない。継続の発話と新しい依頼は形で区別できないからである。代わりに、起動と貼り付けの**間**に owner の turn が在る走行は、観測として**使えない**と名指しで赤にした ── 数えなくなる区間が観測に混ざらない。
+
+実測:
+
+```
+attacker-1 case (tail after a new user turn): ['GREEN']
+  same, but NO user turn before the tail : 6役語彙を拾って赤(同じ発話列なので走行の続き ── 正しい)
+  dirty INSIDE the run still red          : 赤
+  owner interjects before the paste       : 'interrupted at ...' で観測を却下
+```
+
+### この round が教えたこと
+
+- **要約は、二部構成の規則で必ず片方を落とす。** 「判定はこう、ただし自動で直してよいのはここまで」という形の規則を一文に畳むと、落ちるのはほぼ常に**但し書き**のほうである。逐語コピーを約束した節では、出典の**文の数**を数えること。今回、計画は同じ card の中で自分と矛盾していた ── 矛盾が出るのは、但し書きだけが別の箇条に生き残ったからである。
+- **done_criteria を一息で読むと、接続詞の向こう側の観測を忘れる。** 「A し、B する」は主張が2つ。判定を書いたら、done_criteria の例を**句点で割って**、句ごとにどの判定が見ているかを指せるか確かめること。
+- **向きが正しい検査でも、読む時点が違えば別の検査になる。** `write_window()` は逆関数として正しく、欠陥は「いつの占有を読むか」だけだった。誤差の向きを言うときは、**どちらの時点の世界を読んでいるか**まで言わないと、round 47 と同じ半分読みになる。
+- **窓を閉じ忘れると、無関係な時間が証拠になる。** 左端は3 round かけて詰めたのに、右端は `default=None` のまま放置されていた。区間を作る code は、両端を同じ回数疑うこと。
+
+---
+
+## Round 50
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 50: 6 findings (coldread=2, assumption=1, attacker=2, citation=1, outside=0), 0 without disposition
+```
+
+6件のうち**4件が同じ穴**を指していた ── round 49 で自分が「承知の上」と註に書いたもの。1件は owner へ返した。
+
+| id | 席 | 場所 | 指摘 | 処置 |
+|---|---|---|---|---|
+| r50-coldread-1 | coldread | `:3328` | `touched()` は読取でも緑を買う | folded |
+| r50-assumption-0 | assumption | `:3535` | 同上(呼び出し側から見て) | folded |
+| r50-attacker-1 | attacker | `:3326` | 同上(註が自白している、と名指して) | folded |
+| r50-citation-0 | citation | `:3535` | 同上(round 49 の fold が主張を果たしていない) | folded |
+| r50-attacker-0 | attacker | `:1651` | 空行が全判定から外されており、空行の出し入れが素通りする | folded |
+| r50-coldread-0 | coldread | `:2437` | done_criteria は面を限定していないのに、計画が Claude Code に狭めている | **owner** |
+
+### 直したこと 1 ── 「承知の上」は、塞いだことにならない
+
+round 49 で `touched()` を置いたとき、註にこう書いた ── 「当たりすぎる向きの誤差(その path を**書いた**だけの呼び出しも当たる)は、下で使う向きでは緑を買う側なので、**呼ぶ側がそれを承知で使う**」。
+
+4席が独立に同じ場所を指した。手順はこうである: 先に手で TODO の行を消す → doc-ops を通す → `cat docs/TODO.md` を1回打つ。読んだだけの呼び出しが「起動より後に触った跡」として数えられ、done_criteria 例1 の後半が観測されたことになる。round 49 がこの判定を足した目的そのものが、この1手で消える。
+
+`wrote(path, target)` に置き換えた。形で分ける ── `Edit`/`Write`/`MultiEdit`/`NotebookEdit` の `file_path` がその file を名指すか、`Bash` の command がその file への redirect・その file を名指す in-place editor(`sed -i`・`perl -i`)・`tee`・行き先がその file の `mv`/`cp` を持つか。**当てはまらない書き方は数えない** ── 落ちる側に倒した。落ちれば「観測し直せ」と言われるだけだが、拾いすぎれば偽の緑を買う。
+
+実測(transcript の13形):
+
+```
+WRITE | Edit on the file          read  | Read the file
+WRITE | Write on the file         read  | bash cat (read)
+WRITE | bash redirect (write)     read  | bash git diff (read)
+WRITE | bash append (write)       read  | bash grep (read)
+WRITE | bash sed -i (write)       read  | bash sed -n (read)
+WRITE | bash tee (write)          read  | Edit on another file
+WRITE | bash mv into it (write)         (content が docs/TODO.md を含むだけ)
+```
+
+席が使った手 ── 起動後の `cat docs/TODO.md` ── はもう緑を買わない。
+
+### 直したこと 2 ── 空行は「行」ではないことにされていた
+
+`RIKA-SKILLMD-DELTA` の判定は4つとも `if l.strip()` で空行を外していた。だから空行だけを足し引きする変更は、追加判定・欠落判定・順序判定のどれにも当たらない。markdown では空行が段落を切り list を終わらせるので、これは見た目の構造を変える編集であり、acceptance が名指していない。
+
+間隔で見る判定を足した。`gaps(ls)` が (非空行, その直後の空行数) の列を返し、**HEAD で隣り合う2本が現物でも隣り合っている**組についてだけ、間の空行数の一致を要求する。節ごと消した箇所は隣り合わなくなるので、削除では赤が出ない。置換で文面が変わった行は `derived()` の形で当てる。
+
+実測: 無変更 GREEN / list の中への空行挿入 `('1. one', 0, 1)` / 空行削除 `('# rika-chan', 1, 0)` / 節まるごと削除 GREEN。
+
+### owner へ返したこと ── 面の限定は計画が決めてよい幅を越えている
+
+done_criteria 例2 はこうである ── 「rikachan を skill なしで走らせると最初の一手で拒まれる」。**面を限定していない。** Phase 5 はこれを Claude Code の面だけに狭めている。
+
+狭める根拠として計画が持っているのは said#10「rikachanのskill自体にまずこのskillを走らせろというhookを追加する」で、owner が名指した機構(skill frontmatter の hook)が Claude Code のものだ、という**読み**である。読みであって、面についての owner の言葉ではない。同時に `registry.toml` の `targets = ["claude", "codex"]` は計画自身が両面へ配ると宣言しており、**配る面の片方では例2 が成り立たない**。
+
+grill-plan の invariant はこれを planner の手から外している ── done_criteria を動かす split は grill に戻し、生き残る選択肢が2つある design split は可視条件つきで owner に返す。計画の当該箇所に未決として書き込み、2案と可視条件を並べた。計画は (i) の姿のまま置いてあり、そう書いてある。**ここでは何も決めていない。**
+
+### この round が教えたこと
+
+- **註に書いた自白は、修正ではない。** round 49 は穴を正確に言語化して、そのまま残した。4席が同じ場所を指したのは偶然ではない ── **自白の文そのものが攻撃の地図**になる。穴を言葉にできたなら、その時点で塞げる形も見えている。塞げないなら、判定は足すべきではなかった。
+- **誤差の向きを選べる検査では、落ちる側に倒す。** `wrote()` は珍しい書き方を取りこぼす。取りこぼしは「観測し直せ」で済み、拾いすぎは偽の緑になる。round 49 の `touched()` は同じ選択を逆に倒していた。
+- **判定から外した種類の行は、そこが入口になる。** 空行は4つの判定すべてで「行ではない」扱いだった。`if l.strip()` のような除外は、書いた時点では雑音除去に見えて、あとから読むと免除表である。
+- **slot の言葉が限定していないなら、計画が限定してはいけない。** 狭めたくなったら、狭める根拠が owner の言葉(`said`)なのか session の読みなのかを見ること。読みなら、それは未決である。
+
+---
+
+## Round 51
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 51: 5 findings (coldread=2, assumption=0, attacker=2, citation=0, outside=1), 0 without disposition
+```
+
+round 50 で入れた `wrote()` に、2席が別々の入口から穴を開けた ── **直した翌 round に、その直しが標的になる。** outside 席の1件は refuted、ただし refute の中身は「計画ではなく **brief** が緩かった」である。
+
+| id | 席 | 場所 | 指摘 | 処置 |
+|---|---|---|---|---|
+| r51-coldread-0 | coldread | `:3537` | 例1の前半 ── 起動より後の秒を名乗る unit は、この session が作った unit ではない | folded |
+| r51-coldread-1 | coldread | `:3604` | 例1の後半 ── 「その file を書いた」は「**その行を**消した」ではない | folded |
+| r51-attacker-0 | attacker | `:1665` | 末尾の空行は `gaps()` の対に入らない(実測で空) | folded |
+| r51-attacker-1 | attacker | `:3406` | `target in named` ── `docs/TODO.md.bak` が当たる | folded |
+| r51-outside-0 | outside | ── | PostToolUse は「成功した呼び出しの後」だけ | refuted |
+
+### 直したこと 1 ── path を綴りで比べるのをやめた
+
+`wrote()` は `target in named` で見ていた。`docs/TODO.md.bak` は `docs/TODO.md` を部分文字列として含むので、走行のあとに `.bak` を1本書けば緑が買えた。Bash 側の正規表現も同じで、path pattern に右の境界が無く `> docs/TODO.md.bak` が当たった。
+
+両側を `same_file(tok, target)` に通す形にした ── `pathlib.Path(tok).expanduser().resolve()` と `(cwd / target).resolve()` の一致。`.bak` も `.orig` も別 repo の `…/other/docs/TODO.md` も、これで別の file になる。相対 path は process の cwd を基準に解けるので、註に「この block は repo 直下から走らせること」と書いた(計画の Validation は全部 `cd ~/harness/agent-harness` から始まる)。
+
+Bash 側は部分文字列の走査をやめ、`;`・`|`・`&`・改行で切った片の**先頭語**で形を決めるようにした。`cp docs/TODO.md /backup/x` は行き先が target ではないので**読取**に落ちる ── 以前は `mv|cp` が command のどこかに当たれば書込だった。
+
+### 直したこと 2 ── 「file を書いた」と「その行を消した」は別
+
+`wrote()` が言えるのは「起動より後にその file を書いた」までで、done_criteria 例1の後半は「**todo の完了行が**片づく」である。先に手で P1 の行を消しておき、走行のあとで `docs/TODO.md` に無関係な1行を足せば、それだけで通った。
+
+`removed(path, target, needle)` を足した ── その file への `Edit`/`MultiEdit` で、`old_string` が P1 の行を含み `new_string` が含まないものだけを数える。`Write` は数えない(全文書込の `content` にその行が無いことは、「この呼び出しが消した」と「もともと無かった」を区別しない)。`sed -i` も同じ理由で数えない。落ちる側に倒してあるので、赤が出たら Edit の形で観測し直す。
+
+### 直したこと 3 ── unit を「この session が作った」跡が無かった
+
+例1の前半も時刻の前後しか見ていなかった。`LEDGER-GREW` は「基線から増えた record」で unit を名指すので、**走行中に別 session が書いた unit** でもそこまで素通りする ── 計画は走行中の他 session の commit を明示的に許している。
+
+作った跡を見る判定を足した: marker を落とした起動**以後**に、`new_decision.py\s+unit\b` を打った Bash か、その unit の path そのものへの編集があること。`ran()` は `Bash` の `command` field だけを見る(`typed()` と同じ理由 ── その綴りを**書いた**だけの呼び出しを拾わないため)。
+
+実測 ── 27 形、0 失敗:
+
+```
+WRITE   Edit docs/TODO.md            read   Write docs/TODO.md.bak
+WRITE   Write (repo 内の絶対 path)    read   Edit /other/repo/docs/TODO.md
+WRITE   > / >> docs/TODO.md          read   > docs/TODO.md.bak
+WRITE   sed -i / perl -i             read   sed -n / grep / cat / git diff
+WRITE   tee -a                       read   cp docs/TODO.md /backup/x
+WRITE   mv /tmp/new docs/TODO.md     read   heredoc python の open(...,'w')
+REMOVED Edit が P1 を落とす           kept   Edit が P1 を残す
+REMOVED MultiEdit が P1 を落とす      kept   全文 Write / .bak への Edit
+RAN     new_decision.py unit         no     new_decision.py relation / 綴っただけ
+```
+
+### 直したこと 4 ── 末尾の空行
+
+round 50 の間隔判定は `range(len(hg) - 1)` で**対**しか見ておらず、最後の非空行の後ろに続く空行は誰も数えていなかった(席の実測: `['A','B']` と `['A','B','']` で空)。HEAD の最後の非空行が現物でも最後であるときに限り、その後ろの空行数も引き比べるようにした ── 末尾の節ごと消した走行では両者が一致しないので、削除は赤を出さない。
+
+実測: 無変更 GREEN / 途中の挿入 `('A',0,1)` / 途中の削除 `('A',1,0)` / 末尾に1本 `('B',0,1)` / 末尾から1本 `('B',1,0)` / 末尾に2本 `('B',1,2)` / 最終行ごと削除 GREEN。
+
+### refuted ── 緩かったのは計画ではなく brief
+
+outside 席は「PostToolUse は成功した呼び出しの後にしか発火しない(失敗は `PostToolUseFailure`)ので、claim 6 は広すぎる」と言う。**世界についてはその通りで、`url_resolves` も held である。** だが claim 6 はこの session が席へ渡した brief の文であって、計画の文ではない。計画は3箇所すべてで限定を書いている ── `:1960`「skill が起動して最初に**成功した** tool 呼び出しの後に marker が落ちる」に加えて event 表の "After a tool call succeeds" を URL つきで引き、`PostToolUseFailure` を名指し、そこから `once: true` の帰結(exit 2 と失敗は `once` を消費しないので、最初の何手かが失敗する間 hook は装填されたまま残る)まで導いている。doc-ops の SKILL.md に書き込む hot path の1行も `:646`・`:1999` で "first successful tool call" と逐語である。
+
+処置: refuted。ただし**次の dispatch へ持ち越す修正は brief 側**で、同じ広すぎる文をもう一度席に渡さない。
+
+### この round が教えたこと
+
+- **直した所が次の標的になる。** round 50 の `wrote()` は、round 51 で2席から別々の入口を突かれた。新しい判定は新しい表面であり、その round の中で一番読まれていない code でもある。
+- **綴りの包含は path の比較ではない。** `in` は `.bak`・`.orig`・別 repo を全部同じ file にする。file を指しているかは `resolve()` で決める ── そのぶん cwd への依存が生まれるので、依存は註に書く。
+- **主張を分けて書くと、抜けが見える。** 「skill を通した」「その file を書いた」「**その行を**消した」「その record を**作った**」は全部別の主張で、計画は最初の2つだけを見ていた。done_criteria の1文を読点で割って、割った数だけ判定を持つこと。
+- **席が指す「計画の誤り」が brief の誤りであることがある。** 席の材料はこちらが書いている。refute するときは、席の言い分が世界について正しいかと、その言い分が計画に当たるかを分けて確かめる ── 前者が正しいまま後者が外れる形が在る。
+
+---
+
+## Round 52
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 52: 5 findings (coldread=2, assumption=0, attacker=2, citation=0, outside=1), 5 without disposition — NOT ZERO. DO NOT STOP
+```
+
+| id | seat | 主張 | 処理 |
+| --- | --- | --- | --- |
+| r52-coldread-0 | coldread | `removed()` は tool 呼び出しの**結果**を見ないので、失敗した編集+別 session の削除で例1が通る | folded |
+| r52-attacker-1 | attacker | 同じ穴を同じ行で独立に。許可を拒まれた `Edit` が「消した」ことになる | folded |
+| r52-attacker-0 | attacker | `ran(…, r"new_decision\.py\s+unit\b")` は綴りしか見ない。実測で `printf %s "new_decision.py unit"` が当たる | folded |
+| r52-coldread-1 | coldread | round 51 の fold は半分。別経路が成功も記録の同一性も見ないので、別 session の unit で緑が買える | folded |
+| r52-outside-0 | outside | 「Claude Code 自身が未知の frontmatter key を弾く」は世界に反する | refuted（brief の誤り。plan は別の script を名指している） |
+
+### 直したこと(1) — tool_use は「起きたこと」ではない
+
+round 50・51 で入れた `wrote()` / `removed()` は、transcript の `tool_use` block を数えていた。**これは assistant の要求であって、結果ではない。** 許可を拒まれた `Edit` も、auto mode の classifier が止めた呼び出しも、exit 非0 で終わった `sed -i` も、成功した呼び出しと1字違わぬ形で transcript に残る。結果は**あとから `user` 側の行に `tool_result` block として**載り、`tool_use_id` で繋ぐしかない。
+
+この repo の transcript 8本を走査して形を確かめた ── `is_error` の値は `True` / `False` / **欠落** の3通りだけで、欠落は image 結果(成功)。許可の拒否は `is_error: True` に、auto mode classifier の拒否も `is_error: True` になる(`Permission for this action was denied by the Claude Code auto mode classifier`)。`tool_use` の総数 2034 に対し結果の無いものは 0 だった。
+
+足したのは2つ:
+
+- `tool_results(path)` ── `{tool_use_id: (成否, 本文)}`。file ごとに1度だけ読む。
+- `ok_id(path, tid)` ── 結果が**無い**呼び出しは `False`。中断や session の打ち切りで結果が残らなかったものを成功の側に数えないため、落ちる側に倒してある。
+
+`wrote()` と `removed()` は、id がこの集合に無い block を飛ばす。
+
+### 直したこと(2) — `ran()` を捨て、`allocated()` にした
+
+round 51 が例1の前半に足した「`new_decision.py unit` を打った跡」は、**command 文字列の正規表現**だった。attacker 席は自分の手で2つ当ててみせた ── `printf %s "new_decision.py unit"` と、`unit` の後ろに語が続く形。綴りが在ることは打ったことではなく、打ったことは成功したことではなく、成功したことは**この** record を作ったことではない。coldread 席はその3段目を突いた: `LEDGER-GREW` は「基線から増えた record」で名指すだけなので、走行中に別 session が書いた unit でもここを通る。
+
+`ran(path, pattern)` を消し、`allocated(path, unit)` に置き換えた。三つ揃って初めて数える:
+
+1. `alloc_unit()` ── 片を `;` `|` `&` 改行で切り、basename が `new_decision.py` の token を探し、片の**先頭語**が python 系(または script そのもの)であること、その後ろの最初の非 flag token が `unit` であること。
+2. `ok_id()` ── その呼び出しが成功していること。失敗した割り当ては record を作らない。
+3. **結果**に `unit` の file 名が在ること。`scripts/new_decision.py` の docstring が「The path of the new record is printed on stdout」と言うので、印字された path が `LEDGER-GREW` の名指した record と同じであることが、割り当て先をこの記録に繋ぐ**唯一の紐**である。
+
+### 実測(dry run、27 例、失敗 0)
+
+`wrote(docs/TODO.md)` ── 成功した `Edit` ○ / 拒否された `Edit` ×(`is_error: True`)/ `is_error` 欠落 ○ / **結果の無い**呼び出し × / 成功した `>>` ○ / exit 非0 の `>>` × / 成功した `sed -i` ○ / `cat` × / `docs/TODO.md.bak` への `Write` ×。
+
+`removed(docs/TODO.md, P1)` ── P1 を落とす成功 `Edit` ○ / 同じ `Edit` が拒否された × / 結果無し × / P1 を残す `Edit` × / P1 を落とす `MultiEdit` ○ / 全文 `Write` × / `.bak` への `Edit` ×。
+
+`allocated(unit)` ── `python3 scripts/new_decision.py unit` が成功して当該 path を印字 ○ / 同じ呼び出しが exit 非0 × / 成功したが**別の** unit を印字 ×(= 別 session の unit)/ `printf %s 'new_decision.py unit' ; cat <unit>`(出力に unit 名が在る)× / `relation` × / 絶対 path 起動 ○ / `./scripts/new_decision.py unit` ○ / pipe の後ろの片 ○ / `grep -rn new_decision.py` + `ls <unit>` × / その綴りを `new_string` に書いた `Edit` × / 結果の記録が無い ×。
+
+### refuted — r52-outside-0
+
+席は**世界については正しく、計画については誤っている**。そして誤っている側は私の書いた brief である。
+
+計画は「Claude Code が SKILL.md の frontmatter key を検査する」とは一言も書いていない。名指しているのは1つの script だけ ──
+
+> `skillctl.py:190-203` は `~/.codex/skills/.system/skill-creator/scripts/quick_validate.py` を `/usr/bin/python3` で呼び、非0なら `skill-creator validation: <message>` を error に積む(`_dev/plan/doc-ops-skill.md:498`)
+
+`quick_validate.py:40` の `allowed_properties` と `skillctl.py:190-203` を今回もう一度開いて、計画の引用と1字違わないことを確かめた。計画は実測出力を逐語で持ち、4行の実測表まで載せている。
+
+誤りは **brief の claim 7** が これを "Claude Code's own skill validator" と呼んだことで、`r51-outside-0` と同じ失敗の形である。**向きにも注意** ── 計画は Claude Code の loader が `hooks:` を**受け取る**ことを要求している(brief claim 1)ので、「未知の key を黙って無視する」loader は計画を脅かさない。
+
+claim 7 は script と path を名指す形に書き換え、「Claude Code 自身の loader は未知の key をどう扱うのか」を**答えの無い問い**として残した(`rounds.json.bak-r52` に backup)。
+
+### この round が教えたこと
+
+- **「呼んだ」と「起きた」は別の記録である。** transcript の `tool_use` は要求、`tool_result` は結果で、後者は別の行に、別の `type` で、`tool_use_id` でしか繋がらない。要求だけを数える検査は、拒否・中断・exit 非0 を全部「成功」として読む。
+- **綴り → 起動 → 成功 → 同一性** の4段。round 51 は1段目で止まり、2席がその上の3段を別々に突いた。「打った跡を見る」と言ったときに何段まで見ているかを、毎回数えること。
+- **同じ席が同じ round で2度同じ誤りを言うとき、それは brief の誤りかもしれない。** `outside` 席は2 round 続けて、私が書いた claim の言葉に当たった。席の指摘を折るか退けるかの前に、「席は世界について正しいか」と「その主張は計画に当たるか」を分けること。
+
+---
+
+## Round 53
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 53: 2 findings (coldread=1, assumption=0, attacker=1, citation=0, outside=0), 2 without disposition — NOT ZERO. DO NOT STOP
+```
+
+5件 → 2件。`assumption`・`citation`・`outside` の3席が今回 0 を返した。
+
+| id | seat | 主張 | 処理 |
+| --- | --- | --- | --- |
+| r53-attacker-0 | attacker | `wrote()` は「その path へ成功して書いた」までで、**作った**ことではない。別 session が作った unit を1字編集すれば緑 | folded |
+| r53-coldread-0 | coldread | done_criteria 例2は面を限定していないのに、計画は Claude Code 面だけで実装・観測する。`registry.toml` は両面へ配ると宣言している | **owner**(= r50-coldread-0、持ち越し) |
+
+### 直したこと — 「書いた」と「作った」
+
+席は実測で見せた ── 別 session が作った unit に対して `choice: A` を `choice: A ` にするだけの `Edit` を当て、round 52 の判定が時刻を返すことを確かめている。round 52 は「要求か結果か」を直したが、「書込か作成か」は直していなかった。
+
+transcript で**作成が見えるのは `Write` の結果の文言だけ**である。この repo の transcript 10本を走査した結果、成功した `Write` の `tool_result` は次の2形しか現れない:
+
+- 新規 ── `File created successfully at: <絶対 path>`
+- 既存 ── `The file <絶対 path> has been updated successfully.`
+
+`created(path, target)` を足し、unit 側の経路を `wrote()` から差し替えた。前者で始まり、呼び出しの `file_path` が `target` そのものを指すものだけを数える。
+
+数えないものと、その理由:
+
+- `Edit` / `MultiEdit` ── 存在しない file は編集できないので、当たれば必ず既存への編集である。
+- `Bash` の redirect / `mv` ── `> f` は新規でも上書きでも同じ跡しか残さない。
+
+もう一方の経路 `allocated()` には この検査が要らない ── `new_decision.py` は `O_EXCL` で作るので(`new_decision.py` の docstring: 「the file is created with O_EXCL, so a name that is already taken fails the create instead of overwriting it」)、**成功したことが作成したことを含意する**。
+
+この形は product の文言に依っている。文言が変われば判定は赤に倒れる ── 黙って通る向きではなく、「観測し直せ」と言われる向きの誤差である。
+
+### 実測(dry run、10 例、失敗 0)
+
+`Write` が `File created successfully at:` ○ / 同じ `Write` の結果が `has been updated successfully` ×(上書き)/ 拒否された `Write` × / 結果の記録が無い × / **席の実測そのもの**(`choice: A` → `choice: A ` の `Edit`)× / `MultiEdit` × / heredoc redirect × / 別の unit を `CREATED` と言う結果 × / unit の `.bak` を作る `Write` × / 絶対 path の `Write` ○。
+
+### owner へ持ち越し — r53-coldread-0(= r50-coldread-0)
+
+席は計画の `:2481` にある**未決の段落そのもの**を引いて findings に挙げてきた。これは正しい振る舞いである ── owner にしか閉じられない疑いは、閉じられるまで毎 round 挙がってよい。
+
+折ることも退けることもできない:
+
+- done_criteria 例2「rikachan を skill なしで走らせると最初の一手で拒まれる」は**面を名指していない**。
+- `registry.toml` の `targets = ["claude", "codex"]` は計画自身が両面へ配ると宣言している。
+- Claude Code 面への限定が拠っているのは said#10 の**読み**であって、owner の言葉ではない。
+
+二つの生き残る選択肢と、それぞれを選ぶ**見える条件**は計画に書いてある:
+
+- (i) **Claude Code 面だけ**。said#10 が名指した機構(skill frontmatter の hook)を Claude Code のものとして理解していた、と owner が確かめる場合。計画はこのまま立ち、codex 面は out_of_scope として明記される。
+- (ii) **codex 面にも効かせる**。配る面すべてで拒否を意図している場合。out_of_scope と done_criteria が変わるので、これは**新しい frame として grill に戻る**。
+
+**この1件が開いている限り、audit は収束として報告しない。** round 53 の count は、この1件を除けば 0 である。
+
+---
+
+## owner 裁定 — audit は round 53 で pause
+
+r53-coldread-0(= r50-coldread-0)を owner に出し、**(ii) codex 面にも効かせる** の裁定を得た(said#21「codex 面にも効かせる（grill に戻る）」、2026-09-24)。
+
+計画が自分で書いていた可視条件がそのまま効く ── (ii) は **out_of_scope と done_criteria を変える**。grill-plan の invariant:
+
+> Frame questions belong to grill. The moment planning surfaces a split that would change outcome, constraint, out_of_scope or done_criteria, STOP and take it back to grill as readings, never settle it here.
+
+したがって **この audit はここで止める**。やったこと:
+
+- 走っていた round 54 を dispatch 途中で停止(seat の結果は1件も land していない。`r54/` には briefs と plan の snapshot だけが残っている)。
+- `rounds.py pause --state ~/.claude/seats-rounds/doc-ops-skill-b5d9c531 --reason "Frame change…"`。loop は round 53(2件: 1 folded / 1 owner)で凍結。
+- 計画の頭に保留の banner を置き、`:2481` の未決段落に裁定を書き入れた。計画本体は裁定前の (i) の姿のまま凍結 ── 上書きしないのは、frame が settle したあとに差分で読み直すため。
+- owner の言葉を grill の said 台帳へ逐語で記録(said#20「話題ごとに分けて私が commit する」、said#21)。grill table は `~/.local/state/agent-harness/grill/.claude-9dc7de5f7a-wAP-p1/`。
+
+### 53 round で分かったこと(frame が変わる前の到達点)
+
+- 総 findings は round 1 の 59件から round 53 の 2件へ。落ち方は単調ではなく、**自分の直した所が次の round の的になる**形で何度も跳ね返った(round 49→50→51→52→53 は全部、前の round の fix を次の席が突いている)。
+- 最後の3 round が同じ1本の筋を掘っていた ── 「観測が、主張していることを本当に決めているか」。`touched` → `wrote`(書込と読取)→ `removed`(file と行)→ `ok_id`(要求と結果)→ `created`(書込と作成)→ `allocated`(綴りと起動と成功と同一性)。**どれも、前の段では緑が買えた。**
+- `outside` 席は2 round 続けて、計画ではなく**私が書いた brief の言葉**に当たった。席の指摘を処理する前に「席は世界について正しいか」と「その主張は計画に当たるか」を分けること。
+- frame の疑いは、席が何 round 挙げても席には閉じられない。`r50-coldread-0` は round 50 で出て、round 53 で同じ席がもう一度挙げ、owner の1語で閉じた ── そして閉じ方は「計画を直す」ではなく「計画を差し戻す」だった。
+
+### 次にすること
+
+`/grill` を開き、(ii) を新しい frame として readings から立て直す。少なくとも次の3つが frame の問いになる:
+
+1. codex CLI に skill frontmatter hook 相当の機構が在るか。無ければ順序を何で担保するか(装填の粒度 ── config 層か plugin か)。
+2. done_criteria の例2を「配る面すべて」でどう書くか ── 面ごとに別の例にするのか、面に依らない1文にするのか。
+3. out_of_scope の「rikachan 以外のエージェントへの展開もしない」が、codex 面の rika-chan とどう両立するか。
+
+---
+
+## round 54 ── 計画を 5427 行から 749 行へ、instrument を直してから
+
+`seats-rounds doc-ops-skill-b5d9c531 round 54: 26 findings (coldread=6, assumption=7, attacker=4, citation=6, outside=3), 5 folded, 18 waiting on the owner — STOP AND ASK THE OWNER`
+
+### 先に instrument を直した(owner 裁定「skill 自体の欠陥として解決するのが先だ」)
+
+17 loop 全部を数えたら **folded 2132 : refuted 65 : owner 16** ── 挙がった指摘の 96.3% が「計画を大きくする」で閉じられていた。大きくなった計画は次の round の的を増やす。この loop は round 37 で4席とも0を返し、skill の規定どおり5席目を足した round 38 から17 round 閉じず、その間に計画は 5400 行を超えた。
+
+- `seats`: `declined` を第4の disposition として追加(真と認めたうえで、計画を変えずにリスクを引き受ける。note 40字未満は拒否)。収束の定義を「席が黙ること」から **「計画が動かないこと」**(その round の fold が0)へ。`owner` 案件は独立の停止に ── さらにこの round で、**fold と同居していても owner が勝つ**ように直した(2つ目の commit)。直す前の判定は今回ちょうど "5 folded — DO NOT STOP" を返し、18件の owner 案件を埋めていた。
+- `seats`: phase 200行上限を `rounds.py run` が強制。導出は `_dev/plan/` の全計画 ── 病理なく収束した12本の最大 phase が172行、収束しなかった3本の最小が325行。
+- `grill-plan`: **「計画は決定を持ち、実装は Target が持つ」**を本文に。`declined` の使いどころを「計画の executor や owner を疑う検査を足したくなったとき」と名指し。(この file は別 session の1行と同居しているため未 commit、owner が分割する。)
+
+### 計画の圧縮 ── 5427 → 749 行
+
+貼られていた検証 block 9本(4838行、計画の 89%)は**どれも `python3 - <<'PY'` の heredoc で、1つも file にならなかった**。committed でも tested でもない使い捨ての code を、54 round にわたって仕様として敵対的に読ませていた。
+
+`_dev/plan/doc-ops-checks/` へ逐語で移設(`precondition.py`・`baseline.sh`・`phase0`〜`phase4`・`phase5`・`phase5_commits`)。計画側は `cd ~/harness/agent-harness && python3 _dev/plan/doc-ops-checks/phaseN.py` の3行に。全 phase が上限内に収まった ── 57 / 194 / 105 / 36 / 125 / 163。
+
+移設に伴って直したこと: 検査 script は計画 file と同じ Phase 0 の commit に入り、**以降は計画 file と同じく凍結する**(`precondition.py` と `phase0.py` の `CLEAN` が prefix で許し、`PLAN-FROZEN` が blob ではなく **tree の oid** で見る ── 中身だけを見ると検査を1本消した走行と足した走行がどちらも素通りする)。赤を消すために検査を書き換える道を、計画の散文を書き換える道と同じだけ塞ぐため。
+
+### disposition
+
+- **folded 5** ── `PHASE_TARGETS['4']` が `harness/config/hooks.toml` を落としていた(3席)。観測節の数が散文で3、検査で4だった(2席、said#21 で 2b を足したときの取り残し)。どちらも設計の選択を含まない forced correction。
+- **declined 3** ── 観測2bが rollout を遡って doc-ops の先行走行を探さない(2席)。これは **owner が自分の受入検査を自分で偽装する**経路で、owner が自分の機械で自分の基準を観測する話。計画が owner に、owner の望まない証明を課すことはできない。/ codex の暗黙起動(description 一致)が綴り判定を迂回する(outside)── 計画が既に明記している限界で、閉じるには別の機構が要る = frame の問い。
+- **owner 18** ── 席は正しい。閉じられるのは owner だけ:
+  1. **codex 面に marker を作る経路が無い**(4席)。marker hook は doc-ops の frontmatter に在り、codex は frontmatter hook を読まないと計画自身が書いている ── codex では doc-ops を通しても marker が生まれず、gate は永久に拒む。
+  2. **claude 面の gate が自分を解除する**(5席)。`tool_input` に `rika-chan` の綴りが無ければ exit 0 で通り、`once: true` がそこで hook を外す。最初の一手が普通の command なら gate は消える。
+  3. 1と2に従属する4件 ── `[[hooks]]` 行が `script` を持たない(`render_harness.py:198-199`)、`--check` は runtime hook を render しない(`:447-453`)、`CODEX-BLOCK` の exit 2 前提、`tests/test_render_harness.py:114-142` が codex に SessionStart 1本しか許さない。どれも「codex 側の機構が何になるか」が決まれば1行ずつの fold。
+
+1と2は同じ1つの問い ── **gate は何を鍵にするのか**。frame へ戻す。
