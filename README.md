@@ -2,11 +2,15 @@
 
 Canonical source for the user's Claude Code and Codex harness.
 
+This repository intentionally has no repo-local `AGENTS.md` or `CLAUDE.md`.
+Operational facts live here; safety-critical rules are enforced by the scripts
+and the single validation route below instead of being injected every session.
+
 ## Owned surfaces
 
 - `harness/global/CLAUDE.md`: exact global Claude guidance.
 - `harness/generated/AGENTS.md`: generated Codex guidance containing the exact
-  Claude guidance followed by a Codex surface adapter.
+  global guidance shared with Claude.
 - `harness/agents/`: Claude typed agents and generated Codex custom agents.
 - `skills/`: shared skills.
 - `harness/config/hooks.toml`: canonical lifecycle hooks rendered for both clients.
@@ -41,7 +45,8 @@ python3 scripts/harnessctl.py --machine mac-main audit
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
 python3 scripts/harnessctl.py --machine mac-main probe --surface opencode
 python3 scripts/harnessctl.py rollback <transaction-id>
-python3 scripts/harnessctl.py sync pull
+python3 scripts/harnessctl.py --machine mac-main sync pull
+python3 scripts/check.py
 ```
 
 Claude skills are linked into `~/.claude/skills`; Codex skills into
@@ -74,8 +79,10 @@ install fails closed when the referenced variable is undefined.
 
 For another PC, clone this repository, add or select a machine overlay, run
 `doctor --source-only`, then run the dry-run and install commands. `sync pull`
-uses `git pull --ff-only` and refuses a dirty worktree. Runtime state never
-flows back into Git automatically; use the explicit `adopt` commands for that.
+requires an explicit machine, uses `git pull --ff-only`, refuses a dirty
+worktree, then installs the pulled tree, retires removed managed entries, and
+audits live parity. Runtime state never flows back into Git automatically; use
+the explicit `adopt` commands for that.
 
 ## Terminal
 
