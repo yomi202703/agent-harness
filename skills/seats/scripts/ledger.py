@@ -452,7 +452,7 @@ def _cliff_line(seat_rows):
     """Report the one-sided token test. cliff yes is never reachable.
 
     The envelope's usage is summed across turns (reference/grok-json.md), and
-    grok's price cliff is per request. Cumulative under the threshold
+    the price cliff is per request. Cumulative under the threshold
     proves no request crossed it; cumulative over it proves nothing at all.
     Anything stronger would need the per-turn prompt sizes in the CLI's own
     log, which is out of scope here.
@@ -540,10 +540,11 @@ def _seat_table_row(seat_id, data, runtime, resolved_model=None):
 
 
 def _environment_lines(environment):
-    """Header lines for the resolved grok environment, one per launcher root.
+    """Header lines for a runtime's resolved environment, one per root.
 
-    Prints nothing when environment is None: no grok seat ran, so nothing was
-    attempted, and a line saying so would be noise on every codex-only run.
+    Prints nothing when environment is None: no runtime that reports its own
+    configuration ran, so nothing was attempted, and a line saying so would be
+    noise on every run made up of runtimes that cannot report.
     An attempted capture that failed does print -- that is a fact about this
     run, and silence would make it read like the clean case.
 
@@ -574,7 +575,8 @@ def _environment_lines(environment):
         rules = f"rules {loaded if loaded is not None else '?'} loaded"
         if sources is not None:
             # "named", never "from": inspect's sources list is measured to be
-            # incomplete. See grok.inspect_environment. Phrasing this as
+            # incomplete. See the inspector in the runtime's launcher.
+            # Phrasing this as
             # "from 1 file" would assert a provenance the field does not have.
             rules += f" ({len(sources)} source"
             rules += "" if len(sources) == 1 else "s"
@@ -582,7 +584,8 @@ def _environment_lines(environment):
         if skipped:
             rules += f", {len(skipped)} skipped"
         lines.append(
-            f"env {where}: grok {env.get('grok_version') or '?'} | "
+            f"env {where}: {env.get('runtime') or '?'} "
+            f"{env.get('version') or '?'} | "
             f"{trust} | {rules}"
         )
     return lines

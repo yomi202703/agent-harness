@@ -447,7 +447,8 @@ def _inspect_runner(code=0, out=INSPECT_JSON, err="", seen=None):
 def test_inspect_reads_the_fields_it_keeps():
     env = grok.inspect_environment(cwd="/repo", runner=_inspect_runner())
     assert env["error"] is None
-    assert env["grok_version"] == "1.0.0"
+    assert env["version"] == "1.0.0"
+    assert env["runtime"] == "grok"
     assert env["project_trusted"] is True
     assert env["permissions_loaded"] == 86
     assert env["permissions_sources"] == [
@@ -498,7 +499,7 @@ def test_unparseable_inspect_output_is_an_error():
     env = grok.inspect_environment(
         cwd="/repo", runner=_inspect_runner(out="not json"))
     assert env["error"] is not None
-    assert env["grok_version"] is None
+    assert env["version"] is None
 
 
 def test_absent_lists_stay_none_rather_than_empty():

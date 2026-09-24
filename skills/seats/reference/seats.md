@@ -2,18 +2,20 @@
 
 A seat stands on its scope, not its name. Two seats that do the same work under
 different names are one seat, and the second one does not go in here. Every seat
-carries id / group / runtime / permission / tools / withhold, and a seat whose
-withhold is empty does not enter the catalogue (`catalog.py` refuses it).
+carries id / group / permission / tools / withhold, and a seat whose withhold
+is empty does not enter the catalogue (`catalog.py` refuses it). `runtime` is
+optional and names a role, not a vendor: omitted means `default`, and only a
+seat that needs otherwise writes the line.
 
 `tools` is what this seat is allowed to do. The vocabulary is fixed at six words
 ── read, grep, list, shell, edit, web ── and `catalog.py` refuses anything else.
 Each launcher maps this vocabulary onto its own CLI's tool names and passes them
 with `--tools`, so a capability not written here does not exist in that seat's
-hands. The vocabulary stays abstract because the two CLIs do not share one:
-measured, grok spells it `read_file` and Claude Code spells it `Read`. No seat's
-vocabulary maps to grok's `spawn_subagent`. That omission is the only place
-depth 0 ── a seat never opens seats ── is stopped by machinery rather than by a
-sentence.
+hands. The vocabulary stays abstract because no two CLIs share one: measured, the
+same capability is spelled `read_file` in one and `Read` in another. No seat's
+vocabulary maps to any runtime's subagent primitive, whatever that runtime
+calls it. That omission is the only place depth 0 ── a seat never opens seats
+── is stopped by machinery rather than by a sentence.
 
 `material` is what this seat is given. Optional: a seat with none omits the line
 entirely. No launcher enforces it. It tells whoever writes the brief what to put
@@ -42,15 +44,16 @@ format in this preamble instead.
 ```seat
 id: refuter
 group: independence
-runtime: opus
+runtime: contrast
 permission: read
 tools: read, grep, list
-withhold: the reasoning of the grok seats
+withhold: the reasoning of the other seats
 ```
 
 Puts the default reading at refuted and looks for where it gives way.
 A seat on the same runtime as the others leans the same way for the same
-reasons, so this is the one seat that sits on opus.
+reasons, so this is the one seat whose runtime is `contrast`: resolved to a
+vendor other than the one the rest of the panel is running on.
 It has done its job when it returns the specific place a claim breaks.
 
 ### enumerate
@@ -58,7 +61,6 @@ It has done its job when it returns the specific place a claim breaks.
 ```seat
 id: enumerate
 group: breadth
-runtime: grok
 permission: read
 tools: read, grep, list
 withhold: any ranking of the paths, any call on whether they are right
@@ -75,7 +77,6 @@ missed.
 ```seat
 id: backward
 group: breadth
-runtime: grok
 permission: read
 tools: read
 withhold: the implementation details
@@ -91,7 +92,6 @@ It has done its job when it returns the chain of conditions required to arrive.
 ```seat
 id: attacker
 group: breadth
-runtime: grok
 permission: read
 tools: read, grep
 withhold: what the design intended
@@ -108,7 +108,6 @@ condition.
 ```seat
 id: analogy
 group: breadth
-runtime: grok
 permission: read
 tools: read, shell
 material: scar-dict
@@ -126,7 +125,6 @@ bites here.
 ```seat
 id: coldread
 group: breadth
-runtime: grok
 permission: read
 tools: read
 withhold: how this came about, the decisions already taken
@@ -143,7 +141,6 @@ material says nothing.
 ```seat
 id: domain
 group: breadth
-runtime: grok
 permission: read
 material: domain-pack
 tools: read
@@ -160,7 +157,6 @@ It has done its job when it returns something stated in the domain's own words.
 ```seat
 id: citation
 group: evidence
-runtime: grok
 permission: read
 tools: read
 withhold: whether the claim is right
@@ -178,7 +174,6 @@ that there is none.
 ```seat
 id: repro
 group: evidence
-runtime: grok
 permission: read
 tools: read, shell
 material: scratchpad
@@ -195,7 +190,6 @@ under which it could not reproduce.
 ```seat
 id: execute
 group: evidence
-runtime: grok
 permission: read
 tools: read, shell
 withhold: the expected result
@@ -211,7 +205,6 @@ It has done its job when it returns the log and the exit status.
 ```seat
 id: reach
 group: evidence
-runtime: grok
 permission: read
 tools: read, grep, list
 withhold: whether the thing may be deleted
@@ -228,7 +221,6 @@ is none.
 ```seat
 id: completeness
 group: gap
-runtime: grok
 permission: read
 tools: read
 material: findings
@@ -245,7 +237,6 @@ It has done its job when it returns the missing axis or the uncovered region.
 ```seat
 id: assumption
 group: gap
-runtime: grok
 permission: read
 tools: read
 withhold: the assumptions already stated
@@ -261,7 +252,6 @@ the absence of grounds.
 ```seat
 id: external
 group: corroboration
-runtime: grok
 permission: read
 tools: web
 withhold: this repository's own implementation
@@ -278,7 +268,6 @@ could not, each source as a `url_resolves` assertion with a needle from the page
 ```seat
 id: primary
 group: corroboration
-runtime: grok
 permission: read
 tools: read, web
 withhold: the secondary summaries
@@ -318,7 +307,6 @@ contradicted outside, or not checkable, each with the URL it read as a
 ```seat
 id: implement
 group: build
-runtime: grok
 permission: write
 tools: read, edit, shell
 withhold: what the other implementing seats produced

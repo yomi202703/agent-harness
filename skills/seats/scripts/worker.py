@@ -1,4 +1,10 @@
-"""Launch one grok worker and return its schema-constrained payload.
+"""The shared worker machinery: schema gate, envelope parsing, usage, cost.
+
+Every launcher (grok.py, opus.py, codex.py, chatgpt.py) imports the parsing
+half of this module rather than re-copying it. The launching half below still
+builds one CLI's argv and is kept because it is the vehicle the shared parsers
+are tested through; no dispatch path calls it. A seat is launched by its own
+runtime's launcher, chosen from the table in runtimes.py.
 
 A worker failure is data, not an exception: the caller records the failure and
 carries on with it recorded. Never retry silently and never substitute a
@@ -8,8 +14,7 @@ that found nothing.
 This launcher was written for `search-methods`, moved to `arena` on 2026-07-31
 when that skill was retired (d-ah-20260731-001), and moved here on 2026-08-06
 when `arena` was retired in turn (d-ah-20260806-002). seats is its only caller
-now, so there is still exactly one copy. grok.py and opus.py import from it
-rather than re-copying it.
+now, so there is still exactly one copy.
 
 Resume is not a silent retry. A retry re-runs the work and can make a dead
 worker look like a worker that found nothing. A resume continues the SAME
@@ -431,7 +436,7 @@ def _usage_from_envelope(envelope):
 
     These counts are CUMULATIVE ACROSS TURNS, measured: reference/grok-json.md
     records total_tokens 199797 for a seven-turn run and states it is a sum,
-    not a single request. grok's price cliff is per request, so this
+    not a single request. The price cliff is per request, so this
     number cannot say which request crossed it. It supports only the one-sided
     test: every turn's prompt is at most the cumulative input, so cumulative
     input under 200k proves no request crossed. Above it, the honest answer is

@@ -1,6 +1,7 @@
 import pytest
 
 import catalog
+import runtimes
 
 GOOD = """
 ### Enumerate
@@ -85,6 +86,24 @@ def test_unknown_runtime_is_rejected():
     assert "gemini" in str(exc.value)
 
 
+def test_absent_runtime_means_the_default_role():
+    # The catalogue's fifteen ordinary seats write no runtime line at all.
+    # Absent has to mean `default`, not "unset", or dropping the line from a
+    # seat silently changes which vendor runs it.
+    text = GOOD.replace("runtime: grok\n", "")
+    seats = catalog.parse(text)
+    assert seats[0].runtime == runtimes.DEFAULT_ROLE
+
+
+def test_empty_runtime_is_still_rejected():
+    # Optional is not the same as blank: a key written with nothing after it
+    # is a typo, and inheriting the default would hide it.
+    text = GOOD.replace("runtime: grok", "runtime:")
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "runtime" in str(exc.value)
+
+
 def test_unknown_permission_is_rejected():
     # Target the refuter seat only (unique runtime: opus) so enumerate stays valid.
     text = GOOD.replace(
@@ -107,7 +126,12 @@ def test_shipped_catalogue_parses_and_covers_every_group():
     seats = catalog.load(catalog.DEFAULT_PATH)
     assert len(seats) >= 16
     assert {s.group for s in seats} == set(catalog.GROUPS)
-    assert sum(1 for s in seats if s.runtime == "opus") == 1
+    # The shipped catalogue names roles, not vendors: fifteen `default`, one
+    # `contrast` (refuter), and `chatgpt` for the one seat whose product is
+    # the point. A vendor name reappearing here is a fifteen-place edit
+    # waiting to happen the next time a plan changes.
+    assert sum(1 for s in seats if s.runtime == "contrast") == 1
+    assert not [s for s in seats if s.runtime in ("grok", "opus", "codex")]
     assert sum(1 for s in seats if s.permission == "write") == 1
     assert all(s.withhold for s in seats)
     assert all(s.tools for s in seats)

@@ -19,24 +19,27 @@ import sys
 import unicodedata
 from dataclasses import dataclass
 
+import runtimes
+
 GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build")
-# A seat's runtime is what its catalogue entry names. `codex` was added on
-# 2026-08-06 as the runtime a grok-pinned seat is substituted onto when grok is
-# unreachable (d-ah-20260805-014 suspended it, d-ah-20260810-001 restored it);
-# no entry names it, and the substitution is an explicit dispatch flag rather
-# than a default, so a run that used it says so in its own command line.
-# `chatgpt` (2026-09-15, d-ah-20260915-009) is the signed-in ChatGPT desktop
-# app driven over its debug port by skills/chatgpt-app: a consumer product with
-# its own search layer, not an agent CLI, so it carries no tool allow list and
-# only a seat whose tools are `web` alone can name it (chatgpt.py refuses the
-# rest). One seat does: `outside`.
-RUNTIMES = ("grok", "opus", "codex", "chatgpt")
+# A seat's runtime is what its catalogue entry names, and what the names are
+# is the runtime table's to say ── including why each row exists, which used
+# to be a paragraph here. Reading it costs nothing: runtimes.py names its
+# launchers rather than importing them, so validating a catalogue does not
+# pull four CLI adapters into the process.
+#
+# An entry names a role (`default`, `contrast`) rather than a runtime, and
+# omitting the key means `default`. A role is resolved per run, before
+# dispatch; this module only accepts it as a spelling, because which runtime
+# it comes out as depends on the environment and the catalogue must read the
+# same everywhere.
+RUNTIMES = runtimes.NAMES
 PERMISSIONS = ("read", "write")
 # Abstract capability vocabulary. Each launcher maps these to its own CLI
 # tool names; the catalogue never names a CLI's tools directly. Deliberately
-# not one product's vocabulary: grok and Claude Code do not share names.
+# not one product's vocabulary: no two of the CLIs spell a tool alike.
 TOOLS = ("read", "grep", "list", "shell", "edit", "web")
-REQUIRED = ("id", "group", "runtime", "permission", "tools", "withhold")
+REQUIRED = ("id", "group", "permission", "tools", "withhold")
 
 # Seat ids are filenames, CLI tokens, and JSON keys. Conservative safe set:
 # lowercase ASCII letters, digits, and hyphen; not starting with a hyphen;
@@ -160,10 +163,13 @@ def _seat_from_fields(rec, index):
             f"seat {where}: unknown group {rec['group']!r} "
             f"(one of {', '.join(GROUPS)})"
         )
-    if rec["runtime"] not in RUNTIMES:
+    runtime = rec.get("runtime", runtimes.DEFAULT_ROLE)
+    if _is_empty_chars(runtime):
+        raise ValueError(f"seat {where}: key 'runtime' is empty")
+    if runtime not in RUNTIMES + runtimes.ROLES:
         raise ValueError(
-            f"seat {where}: unknown runtime {rec['runtime']!r} "
-            f"(one of {', '.join(RUNTIMES)})"
+            f"seat {where}: unknown runtime {runtime!r} "
+            f"(one of {', '.join(RUNTIMES + runtimes.ROLES)})"
         )
     if rec["permission"] not in PERMISSIONS:
         raise ValueError(
@@ -195,7 +201,7 @@ def _seat_from_fields(rec, index):
     return Seat(
         id=rec["id"],
         group=rec["group"],
-        runtime=rec["runtime"],
+        runtime=runtime,
         permission=rec["permission"],
         tools=tools,
         withhold=withhold,

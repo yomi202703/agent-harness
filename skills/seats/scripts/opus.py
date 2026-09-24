@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Launch one opus worker and return its schema-constrained payload.
 
-seats runs every seat on grok except the refuter, which must sit on a
-different vendor: an all-grok panel buys breadth but not independence, and a
-seat meant to kill the other seats' claims is exactly where that matters.
+One runtime per module, which is why this file exists. Pushing a runtime axis
+into the shared launcher would hand every seat a branch it never asked for; a
+second CLI is better as a second module than as a flag, and which module a
+seat gets is the `launcher` field in runtimes.py.
 
-worker.py hardcodes the grok binary. It is not generalised here: pushing a
-runtime axis into the shared launcher would hand every grok seat a branch it
-never asked for, and a second CLI is better as a second module than as a flag.
+This is the runtime a `contrast` seat lands on when the panel's default is an
+OpenAI one: a panel drawn from a single provider buys breadth but not
+independence, and the seat meant to kill the other seats' claims is exactly
+where that matters.
 
-There is no resume path. A resume asks a live session to emit work it already
-did; the failure it recovers from was measured on grok, not here. Until the
-same interruption is measured on this CLI, a dead opus seat is a hole.
+There is no resume path in the sense worker.py means. A resume asks a live
+session to emit work it already did; the failure it recovers from was measured
+elsewhere, not here. Until the same interruption is measured on this CLI, a
+dead opus seat is a hole.
 
 Schema shape is validated before any command is built or any runner is
 called. A schema without a non-empty required list of strings raises
@@ -37,10 +40,12 @@ import subprocess
 # The lesson (a schema that demands nothing disables the payload floor) lives
 # there, and a second copy would let the two drift apart. Do not "clean up"
 # this import by re-copying the function into this module.
+import runtimes
 from worker import (WorkerResult, _validate_schema, _usage_from_envelope,
                     _model_from_envelope)
 
-MODEL = "opus"
+# Declared once, in this plan's row in the table.
+MODEL = runtimes.get("opus").model
 TIMEOUT = 1800
 PAYLOAD_KEY = "structured_output"
 SESSION_KEY = "session_id"
@@ -196,7 +201,7 @@ def _error_from_envelope(envelope):
 def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
                     runner=None, cwd=None, permission="read", resume=None):
     # permission is accepted and unused: dispatch passes it to every launcher
-    # uniformly, and only grok has a measured deny-rule route (grok.py). Adding
+    # uniformly, and this runtime has no measured deny-rule route. Adding
     # claude deny flags here without measuring them would put an unverified
     # containment claim in the run record, which is worse than the honest gap
     # the empty deny_rules leaves.

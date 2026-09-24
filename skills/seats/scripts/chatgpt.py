@@ -109,6 +109,10 @@ def build_command(prompt, meta_path, timeout=TIMEOUT, ask=None):
     ]
 
 
+_CONTROL_ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t",
+                    "\b": "\\b", "\f": "\\f"}
+
+
 def last_balanced_object(text):
     """Last balanced JSON object in text, or None.
 
@@ -139,17 +143,75 @@ def last_balanced_object(text):
     return last
 
 
+def escape_raw_controls(text):
+    """Text with raw control characters inside JSON strings escaped.
+
+    A chat reply is composed text, not a serialiser's output: a model quoting a
+    long passage wraps it, and the newline lands inside the string literal.
+    Strict JSON forbids an unescaped control character there, so both
+    json.loads and raw_decode reject the whole object and a correct answer is
+    discarded as "no JSON object in reply" (measured: seats rounds 39-46 of the
+    doc-ops-skill loop lost five outside-seat replies this way, each carrying
+    real findings, one of which no other seat had).
+
+    Only characters inside string literals are touched, so structural
+    whitespace between tokens is left exactly as it was and a reply that is
+    already valid JSON round-trips unchanged. Backslash escapes are honoured so
+    an already-escaped quote does not flip the in-string state.
+    """
+    out = []
+    in_string = False
+    escaped = False
+    for ch in text:
+        if escaped:
+            out.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            continue
+        if in_string and ch in _CONTROL_ESCAPES:
+            out.append(_CONTROL_ESCAPES[ch])
+            continue
+        if in_string and ord(ch) < 0x20:
+            out.append("\\u%04x" % ord(ch))
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
 def extract_payload(reply):
     text = (reply or "").strip()
     if not text:
         return None
-    try:
-        parsed = json.loads(text)
-        if isinstance(parsed, dict):
-            return parsed
-    except json.JSONDecodeError:
-        pass
-    return last_balanced_object(text)
+    for candidate in _parse_candidates(text):
+        return candidate
+    return None
+
+
+def _parse_candidates(text):
+    """Yield the first payload any route finds, strictest route first.
+
+    The repaired text is tried only after both strict routes fail, so a reply
+    that is already valid JSON is never reinterpreted.
+    """
+    for source in (text, escape_raw_controls(text)):
+        try:
+            parsed = json.loads(source)
+            if isinstance(parsed, dict):
+                yield parsed
+                return
+        except json.JSONDecodeError:
+            pass
+        found = last_balanced_object(source)
+        if found is not None:
+            yield found
+            return
 
 
 def _missing_required(payload, schema):

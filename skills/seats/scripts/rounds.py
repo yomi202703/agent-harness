@@ -12,12 +12,13 @@ reviewer in dialogue; nothing enforced it. This script is the enforcement:
 - every landing is counted by a script, never by the session's reading;
 - every finding must carry a disposition (folded / refuted / owner) before the
   next round can be dispatched;
-- the next round goes to the SAME seats. A grok seat is resumed in its own
-  session (`--resume <sid>`, measured 2026-09-02) with a short brief: its own
-  previous findings with dispositions plus the unified diff of the plan since
-  its last read, and GROK_AUTO_COMPACT_THRESHOLD_PERCENT pinned so the CLI
-  compacts the resumed context itself before the 200K cliff. A seat whose
-  runtime cannot resume (codex, unmeasured) gets the base brief plus the history compacted
+- the next round goes to the SAME seats. A seat on a resumable runtime is
+  continued in its own session (`--resume <sid>`, measured 2026-09-02) with a
+  short brief: its own previous findings with dispositions plus the unified
+  diff of the plan since its last read, and, where its row names a compaction
+  variable, that variable pinned so the CLI compacts the resumed context
+  itself before the token cliff. A seat whose
+  runtime cannot resume gets the base brief plus the history compacted
   into it (the ledger stays append-only on disk, the brief carries a digest,
   never the whole transcript). `--fresh` forces the digest form for all seats;
 - rounds_gate.py (a Stop hook) reads the same state and refuses to let the
@@ -51,6 +52,10 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import runtimes  # noqa: E402
 
 HOME_STATE = Path(os.environ.get("SEATS_ROUNDS_HOME") or Path.home() / ".claude" / "seats-rounds")
 REGISTRY = "registry.json"
@@ -231,7 +236,9 @@ RULES = (
 )
 
 
-RESUMABLE = {"grok", "opus"}   # launchers whose build_command takes resume=<sid> (codex: not measured)
+# Which launchers take resume=<sid> is the runtime table's to say, so a plan
+# that is added or dropped does not leave a stale set behind here.
+RESUMABLE = runtimes.resumable_names()
 
 RESUME_HEAD = (
     "=== Round {n}: you are the same reviewer, resumed in your own session ===\n"
@@ -270,8 +277,9 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
     findings with dispositions + the plan diff since the previous round's
     snapshot. A seat with no session id (a hole, or a runtime not in
     RESUMABLE) falls back to the
-    fresh form. compact_percent pins GROK_AUTO_COMPACT_THRESHOLD_PERCENT on
-    the resumed seat so grok compacts itself before the 200K cliff."""
+    fresh form. compact_percent pins the resumed seat's own compaction
+    variable, where its runtime row names one, so the CLI compacts itself
+    before its context cliff."""
     hist = compact_history(st)
     prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
     prev_seats = prev[0]["seats"] if prev else {}
@@ -282,10 +290,10 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
         if not base:
             raise SystemExit(f"no base brief for seat {seat}")
         ps = prev_seats.get(seat) or {}
-        # Only a runtime whose launcher takes `resume` is continued (grok and
-        # opus, both measured 2026-09-02); any other runtime records a session
-        # id its launcher ignores, and the short diff brief alone would
-        # under-brief a fresh process.
+        # Only a runtime whose table row sets `resumable` is continued
+        # (measured 2026-09-02); any other runtime records a
+        # session id its launcher ignores, and the short diff brief alone
+        # would under-brief a fresh process.
         sid = ps.get("session_id") if (ps.get("ok") and ps.get("runtime") in RESUMABLE) else None
         if resume and sid and round_n > 1:
             diff = plan_diff(snap, Path(st["plan"])) if snap and snap.exists() else "(no snapshot of your last read; re-read the plan)\n"
@@ -293,8 +301,9 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
                     + "\n--- your previous findings ---\n" + seat_history(st, seat, round_n)
                     + "\n--- plan diff ---\n" + diff + "\n" + RULES)
             row = {"seat": seat, "brief": text, "resume": sid}
-            if compact_percent is not None and ps.get("runtime") == "grok":
-                row["env"] = {"GROK_AUTO_COMPACT_THRESHOLD_PERCENT": str(int(compact_percent))}
+            env = runtimes.compact_env(ps.get("runtime"), compact_percent)
+            if env:
+                row["env"] = env
             out.append(row)
             continue
         text = base
@@ -489,9 +498,9 @@ def main(argv=None) -> int:
     p.add_argument("--brief-file"); p.add_argument("--brief-file-for", action="append", metavar="SEAT=PATH")
     p.add_argument("--cwd"); p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_open)
     p = sub.add_parser("run"); p.add_argument("--state"); p.add_argument("--dispatch-arg", action="append")
-    p.add_argument("--resume", dest="resume", action="store_true", default=True, help="(default) continue each grok seat in its previous session; seats without a session id get the digest brief")
+    p.add_argument("--resume", dest="resume", action="store_true", default=True, help="(default) continue each seat on a resumable runtime in its previous session; seats without a session id get the digest brief")
     p.add_argument("--fresh", dest="resume", action="store_false", help="fresh process for every seat: base brief + compacted history (the pre-2026-09-02 form)")
-    p.add_argument("--compact-percent", type=int, default=35, help="GROK_AUTO_COMPACT_THRESHOLD_PERCENT for resumed seats (35 = 175K of 500K, under the 200K cliff)")
+    p.add_argument("--compact-percent", type=int, default=35, help="percentage a resumed seat compacts itself at, for a runtime whose row names a compaction variable (35 = 175K of 500K, under a 200K cliff)")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("land"); p.add_argument("--state"); p.add_argument("--dest", required=True); p.add_argument("--round", type=int); p.set_defaults(fn=cmd_land)
     p = sub.add_parser("disposition"); p.add_argument("--state"); p.add_argument("--ids", required=True)

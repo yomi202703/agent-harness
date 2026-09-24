@@ -8,10 +8,10 @@ harness asset pinning an unreachable runtime is not edited, the brief is rerun
 elsewhere, and the result is marked a fallback run. This module is what makes
 that possible without editing every seat's runtime line.
 
-Two honest limits, both of which make a codex seat differ from a grok or opus
-seat and neither of which is hidden from the caller:
+Two honest limits, both of which make a codex seat differ from a seat on the
+other runtimes and neither of which is hidden from the caller:
 
-- No per-tool allow list. `claude -p` takes --tools and grok takes a permission
+- No per-tool allow list. The other CLIs take a tool list or a permission
   mode; `codex exec` takes neither. The only capability boundary it offers is
   the sandbox, so the catalogue's `tools` line is enforced here only in the one
   dimension the sandbox can express: a seat carrying `edit` runs
@@ -24,7 +24,7 @@ seat and neither of which is hidden from the caller:
   run was free (worker.WorkerResult says the same); a run mixing codex and opus
   seats therefore has a partial cost total, and that is the true shape of it.
 
-Depth 0 still holds, and holds harder here than on the other two runtimes:
+Depth 0 still holds, and holds harder here than on the other runtimes:
 `codex exec` has no subagent primitive at all, so there is nothing to withhold.
 
 There is no resume path, for the reason opus.py gives: a resume asks a live
@@ -56,20 +56,24 @@ import tempfile
 # worker.py, this skill's shared launcher, and are never re-copied. The lesson
 # inside _validate_schema (a schema that demands nothing disables the payload
 # floor) must not be able to drift between three launchers.
+import runtimes
 from worker import WorkerResult, _validate_schema, _usage_from_envelope, _add_tokens
 
 TIMEOUT = 1800
 SANDBOX_READONLY = "read-only"
 SANDBOX_WRITE = "workspace-write"
 
-# Pinned, never left to the host. d-ah-20260806-007: a bare `codex exec` inherits
-# ~/.codex/config.toml, which on this machine is sol at effort medium, and the
-# resulting transcript reads exactly as though the intended setting had been
-# used. grok.py and opus.py both carry their model as a constant for the same
-# reason; this file did not, and the first fallback panel (2026-08-06, four
-# codex seats) went out bare because of it.
-MODEL = "gpt-5.6-sol"
-EFFORT = "high"
+# Pinned, never left to the host, and the pin is the point rather than the
+# value. d-ah-20260806-007: a bare `codex exec` inherits ~/.codex/config.toml
+# and the resulting transcript reads exactly as though the intended setting
+# had been used, so the first fallback panel (2026-08-06, four codex seats)
+# went out bare without saying so. Pinning to the same value the host happens
+# to carry is still a pin: what it buys is that the day the host's config
+# moves, the panel does not. The values live in this plan's row in
+# runtimes.py; effort dropped high -> medium there on 2026-09-21 when
+# this became the panel's standing runtime rather than its fallback.
+MODEL = runtimes.get("codex").model
+EFFORT = runtimes.get("codex").effort
 
 # Every event line codex emits is a JSON object with a "type". Only these are
 # read; an unknown type is ignored rather than treated as an error, because the

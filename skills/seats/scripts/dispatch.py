@@ -27,12 +27,12 @@ import os
 import sys
 
 import catalog
-import chatgpt
-import codex
-import grok
 import ledger
-import opus
 import plan
+# No vendor module is imported here any more. Which CLI a seat opens on is
+# runtimes.py's table, resolved on first dispatch, so this dispatcher does
+# not have to be edited when a plan is added or a plan is cancelled.
+import runtimes
 import verify
 
 # Default concurrency. SEATS_PARALLEL is resolved at run time (not import
@@ -107,27 +107,51 @@ FINDINGS_SCHEMA = {
 
 
 def default_runner_for(seat):
-    """Return the launcher for seat.runtime; unknown runtimes raise."""
-    if seat.runtime == "opus":
-        return opus.run_opus_worker
-    if seat.runtime == "grok":
-        return grok.run_grok_worker
-    if seat.runtime == "codex":
-        return codex.run_codex_worker
-    if seat.runtime == "chatgpt":
-        return chatgpt.run_chatgpt_worker
-    raise ValueError(
-        f"seat {seat.id}: unknown runtime {seat.runtime!r} "
-        f"(one of grok, opus, codex, chatgpt)"
-    )
+    """Return the launcher for seat.runtime; unknown runtimes raise.
+
+    A table lookup, not a chain of name tests: a plan is added or dropped in
+    runtimes.py alone. The seat id stays in the message, because a
+    catalogue typo is easier to find by seat than by runtime.
+    """
+    try:
+        return runtimes.launcher_for(seat.runtime)
+    except ValueError as exc:
+        raise ValueError(f"seat {seat.id}: {exc}") from None
+
+
+def resolve_roles(seats):
+    """Replace each seat's role with the runtime it names for this run.
+
+    Returns (seats, resolved) where resolved is [(seat id, role, runtime)]
+    for the caller to print. The seat's own runtime field is rewritten, the
+    same way apply_substitutions rewrites it, for the same reason: the
+    per-seat file has to record the runtime that actually ran. A role in a
+    stored row would say only that somebody decided later.
+
+    Resolution happens before substitution, so --substitute-runtime keeps
+    naming concrete runtimes and a run that moved a seat still says so.
+    """
+    out, resolved = [], []
+    for seat in seats:
+        if seat.runtime in runtimes.REGISTRY:
+            out.append(seat)
+            continue
+        try:
+            name = runtimes.resolve(
+                seat.runtime, seat.tools, seat.permission)
+        except ValueError as exc:
+            raise ValueError(f"seat {seat.id}: {exc}") from None
+        resolved.append((seat.id, seat.runtime, name))
+        out.append(dataclasses.replace(seat, runtime=name))
+    return out, resolved
 
 
 def parse_substitutions(pairs):
-    """Parse ["grok=codex", ...] into {"grok": "codex"}.
+    """Parse ["FROM=TO", ...] into {"FROM": "TO"}.
 
     Both sides must be known runtimes, and a runtime may be substituted only
-    once: a chain (grok=codex, codex=opus) would depend on iteration order,
-    which is not a thing a run should silently pick.
+    once: a chain (a=b, b=c) would depend on iteration order, which is not a
+    thing a run should silently pick.
     """
     out = {}
     for raw in pairs or ():
@@ -158,8 +182,8 @@ def apply_substitutions(seats, subs):
 
     The seat's own runtime field is rewritten rather than the routing being
     changed underneath it, so the per-seat file records the runtime that
-    actually ran. A row saying `runtime: grok` for work a different vendor did
-    is worse than no record: the whole reason the refuter is pinned off-vendor
+    actually ran. A row naming the runtime that was asked for rather than the
+    one that answered is worse than no record: the whole reason the refuter is pinned off-vendor
     is that the panel's independence is read off these rows.
 
     moved is [(seat id, from, to), ...] for the caller to print. A silent
@@ -596,44 +620,69 @@ def make_root_for(run_root, cwd_by_seat):
     return root_for
 
 
-def grok_roots(seat_briefs, run_root=None, baseline_runtime=None):
-    """Return the distinct directories a grok worker will launch in.
+def inspect_roots(seat_briefs, run_root=None, baseline_runtime=None):
+    """The distinct directories a runtime that can report its own resolved
+    configuration will launch in.
 
-    `grok inspect` is documented as "the configuration Grok discovers for this
-    directory" and its answer changes with the directory: the permission count
-    and the trusted flag are both per-project. A run whose seats sit in
-    separate worktrees therefore has more than one resolved environment, and
-    recording only the run root would attribute the wrong one to a seat.
+    Such a command answers for a directory, not for the machine: the
+    permission count and the trusted flag are both per-project. A run whose
+    seats sit in separate worktrees therefore has more than one resolved
+    environment, and recording only the run root would attribute the wrong
+    one to a seat.
 
-    Only grok roots. codex and opus have no equivalent command (checked
-    2026-08-13: `claude doctor` and `codex doctor` are health checks, not
-    resolved-config dumps), so a run with no grok seat has nothing to capture
-    and stores None rather than an empty map.
+    Which runtimes have such a command is the `inspector` field in
+    runtimes.py, not a name test here. Exactly one row sets it today (checked
+    2026-08-13: the other CLIs' `doctor` commands are health checks, not
+    resolved-config dumps), so a run without such a seat has nothing to
+    capture and stores None rather than an empty map.
     """
     roots = set()
     for item in seat_briefs:
         seat, _brief, cwd, _opts = _unpack_seat_brief(item)
-        if seat.runtime == "grok" and cwd is not None:
+        if cwd is not None and _inspects(seat.runtime):
             roots.add(os.path.abspath(cwd))
-    if baseline_runtime == "grok" and run_root is not None:
+    if run_root is not None and _inspects(baseline_runtime):
         roots.add(os.path.abspath(run_root))
     return sorted(roots)
 
 
-def capture_environments(roots, inspect=None):
-    """Map each root to its resolved grok environment, or None if no roots.
+def _inspects(runtime):
+    """True when the runtime exists and reports its own configuration.
 
-    None for the whole map means no grok seat ran, so nothing was attempted.
-    A per-root record with ``error`` set means the capture was attempted and
-    failed. Those are different facts and the ledger keeps them apart.
+    An unknown runtime answers False rather than raising: this is the
+    environment-capture path, and a bad runtime name is the dispatcher's
+    error to report, not this function's to raise first.
+    """
+    return runtime in runtimes.REGISTRY and runtimes.inspects(runtime)
+
+
+def capture_environments(roots, inspect=None):
+    """Map each root to its resolved environment, or None if no roots.
+
+    None for the whole map means no seat on an inspectable runtime ran, so
+    nothing was attempted. A per-root record with ``error`` set means the
+    capture was attempted and failed. Those are different facts and the
+    ledger keeps them apart.
+
+    One inspector for the whole map: a root is a directory, and the caller
+    collected only roots whose runtime declares one. The day a second row
+    declares an inspector, a root has to start carrying which runtime asked
+    for it, and `runtimes.sole_inspector` refuses rather than guessing which
+    CLI's view to store.
     """
     if not roots:
         return None
-    inspect = inspect or grok.inspect_environment
+    inspect = inspect or runtimes.sole_inspector()
+    if inspect is None:
+        raise ValueError(
+            "no single runtime reports its own configuration; the"
+            " environment map is keyed by directory and cannot say which"
+            " CLI's view it holds"
+        )
     return {root: inspect(cwd=root) for root in roots}
 
 
-def baseline_entry(brief, runtime="grok"):
+def baseline_entry(brief, runtime=None):
     """A one-off pseudo-seat for the --baseline comparison.
 
     Not in the catalogue, and it cannot be: it has no withhold, and
@@ -652,7 +701,8 @@ def baseline_entry(brief, runtime="grok"):
             f"baseline brief must be a string, got {type(brief).__name__}"
         )
     return catalog.Seat(
-        id="baseline", group="breadth", runtime=runtime, permission="read",
+        id="baseline", group="breadth",
+        runtime=runtime or runtimes.default(), permission="read",
         tools=("read", "grep", "list"), withhold=(), material=(),
     )
 
@@ -739,7 +789,7 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
         # every run, and repo-side rules are inert in an untrusted folder.
         # Without both halves the run cannot answer, afterwards, which seats
         # were actually contained.
-        "grok_environment": environments,
+        "runtime_environment": environments,
     }
     # Spec §3.10: baseline goes in its own section, separate from seat rows.
     # Additive only -- existing keys stay. A dead baseline leaves this null.
@@ -770,10 +820,19 @@ def main(argv=None):
         ),
     )
     ap.add_argument(
+        "--runtime", metavar="NAME",
+        help=(
+            "the runtime every `default` seat and the baseline worker run "
+            "on, for this run. Overrides SEATS_DEFAULT_RUNTIME. One of these "
+            "must say which: there is no fallback, because a fallback is a "
+            "choice nobody makes again."
+        ),
+    )
+    ap.add_argument(
         "--substitute-runtime", action="append", metavar="FROM=TO",
         help=(
-            "run every seat pinned to FROM on TO instead (e.g. grok=codex "
-            "when grok is unreachable). Repeatable. Each moved seat is printed "
+            "run every seat pinned to FROM on TO instead, when FROM is "
+            "unreachable. Repeatable. Each moved seat is printed "
             "and its file records the runtime that actually ran."
         ),
     )
@@ -795,8 +854,12 @@ def main(argv=None):
         ),
     )
     ap.add_argument(
-        "--baseline-runtime", default="grok",
-        help="runtime for the --baseline worker (default: grok)",
+        "--baseline-runtime", default=None,
+        help=(
+            "runtime for the --baseline worker. Default: the runtime table's"
+            f" default, which {runtimes.DEFAULT_ENV} moves off a plan that is"
+            " going away without a seat or a call site being edited."
+        ),
     )
     ap.add_argument(
         "--no-sandbox", action="store_true",
@@ -807,6 +870,29 @@ def main(argv=None):
         ),
     )
     args = ap.parse_args(argv)
+    # First, because every other failure is cheaper to read than sixteen dead
+    # seats on a runtime nobody chose. --runtime is written into the
+    # environment rather than threaded through, so the one answer reaches
+    # resolve_roles, contrast() and the baseline worker alike.
+    if args.runtime:
+        if args.runtime not in runtimes.REGISTRY:
+            print(f"runtime error: --runtime {args.runtime!r} is not a runtime"
+                  f" (one of {', '.join(runtimes.REGISTRY)})", file=sys.stderr)
+            return 1
+        os.environ[runtimes.DEFAULT_ENV] = args.runtime
+    try:
+        chosen_runtime = runtimes.default()
+    except ValueError as exc:
+        print(f"runtime error: {exc}", file=sys.stderr)
+        for row in runtimes.REGISTRY.values():
+            pin = " ".join(x for x in (row.model, row.effort) if x)
+            print(f"  {row.name:<8} {row.vendor:<10} {pin or '-'}",
+                  file=sys.stderr)
+        print(f"  --runtime <name>, or export {runtimes.DEFAULT_ENV}=<name>",
+              file=sys.stderr)
+        return 1
+    print(f"[seats] runtime {chosen_runtime}"
+          f" ({runtimes.get(chosen_runtime).vendor})", flush=True)
     try:
         subs = parse_substitutions(args.substitute_runtime)
     except ValueError as exc:
@@ -823,6 +909,11 @@ def main(argv=None):
         seats = catalog.load()
     except (OSError, ValueError) as exc:
         print(f"catalogue error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        seats, resolved = resolve_roles(seats)
+    except ValueError as exc:
+        print(f"runtime error: {exc}", file=sys.stderr)
         return 1
     seats, moved = apply_substitutions(seats, subs)
     run_root = os.path.abspath(args.cwd)
@@ -846,6 +937,10 @@ def main(argv=None):
     # the substitution is applied to the whole catalogue, so announcing every
     # moved entry would bury the handful this run actually uses.
     running = {seat.id for seat in chosen}
+    for seat_id, role, dst in resolved:
+        if seat_id in running:
+            print(f"[seats] {role} {seat_id}: {dst}"
+                  f" ({runtimes.get(dst).vendor})", flush=True)
     for seat_id, src, dst in moved:
         if seat_id in running:
             print(f"[seats] substituted {seat_id}: {src} -> {dst}", flush=True)
@@ -896,10 +991,10 @@ def main(argv=None):
     # Same window and the same reason as the run root's rev: capture the
     # resolved permission environment BEFORE any worker launches, so a config
     # edited mid-run cannot be reported as the one the seats ran under.
-    # Costs one subprocess per distinct grok root and no model call.
+    # Costs one subprocess per distinct launcher root and no model call.
     environments = capture_environments(
-        grok_roots(seat_briefs, run_root=run_root,
-                   baseline_runtime=args.baseline_runtime if args.baseline
+        inspect_roots(seat_briefs, run_root=run_root,
+                      baseline_runtime=args.baseline_runtime if args.baseline
                    else None))
 
     rows = run(seat_briefs, args.dest)

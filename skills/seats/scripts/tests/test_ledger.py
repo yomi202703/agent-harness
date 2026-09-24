@@ -1648,7 +1648,8 @@ def test_screen_seat_table_shows_a_split_panel():
 
 
 def _env(**over):
-    base = {"cwd": "/w/repo", "error": None, "grok_version": "1.0.0",
+    base = {"cwd": "/w/repo", "error": None, "runtime": "grok",
+            "version": "1.0.0",
             "channel": "stable", "project_root": "/w/repo/",
             "project_trusted": True, "permissions_loaded": 86,
             "permissions_sources": ["/w/repo/.claude/settings.local.json"],
@@ -1664,6 +1665,15 @@ def test_environment_line_reports_the_rule_count_and_trust():
     assert "repo" in lines[0]
     assert "86" in lines[0]
     assert "trusted" in lines[0]
+
+
+def test_environment_line_names_the_runtime_that_reported():
+    """The capture says which runtime it came from; the screen does not
+    assume. A line hardcoding one CLI's name would mislabel the day a
+    different row grows an inspector."""
+    line = ledger._environment_lines({"/w/repo": _env(
+        runtime="acme", version="9.9")})[0]
+    assert "acme 9.9" in line
 
 
 def test_the_sources_count_is_not_claimed_as_provenance():

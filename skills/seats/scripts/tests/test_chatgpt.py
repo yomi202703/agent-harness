@@ -92,6 +92,54 @@ def test_last_balanced_object_wins_over_an_earlier_example():
     assert res.payload["findings"][0]["kind"] == "k"
 
 
+def test_a_wrapped_quote_inside_a_string_is_still_the_payload():
+    """A raw newline inside a string literal must not cost the whole reply.
+
+    A chat reply is composed text, not a serialiser's output: quoting a long
+    passage wraps it, and the newline lands inside the string. Strict JSON
+    forbids that, so both parse routes used to reject the object and a correct
+    answer was reported as "no JSON object in reply". Measured on the
+    doc-ops-skill loop, rounds 39-46: five outside-seat replies lost this way.
+    """
+    reply = ('{"findings": [{"assertion": null, "significance": "the docs say '
+             '\n blocks with exit code 2", "confidence": 3, "kind": "k"}]}')
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning(reply))
+    assert res.ok, res.error
+    assert res.payload["findings"][0]["significance"] == (
+        "the docs say \n blocks with exit code 2")
+
+
+def test_repair_leaves_a_reply_that_already_parses_alone():
+    """The repaired text is a fallback, never a reinterpretation.
+
+    Structural whitespace between tokens is outside every string literal, so a
+    pretty-printed reply must come back byte-identical in value.
+    """
+    pretty = ('{\n  "findings": [\n    {"assertion": null,\n     '
+              '"significance": "s",\n     "confidence": 3,\n     '
+              '"kind": "k"}\n  ]\n}')
+    assert chatgpt.extract_payload(pretty) == json.loads(pretty)
+    assert chatgpt.escape_raw_controls(pretty) == pretty
+
+
+def test_repair_does_not_lose_track_of_an_escaped_quote():
+    """An escaped quote must not flip the in-string state.
+
+    If it did, the scanner would read the rest of the object as prose and
+    escape its structural newlines, destroying a reply that was already valid.
+    """
+    reply = '{"a": "he said \\"hi\\"", "b": "tail\n wrapped"}'
+    assert chatgpt.extract_payload(reply) == {"a": 'he said "hi"',
+                                              "b": "tail\n wrapped"}
+
+
+def test_a_reply_with_no_object_is_still_a_hole_after_repair():
+    """Repair must not manufacture a payload out of prose."""
+    assert chatgpt.extract_payload("I could not find anything.") is None
+    assert chatgpt.extract_payload("") is None
+
+
 def test_prose_without_an_object_is_a_hole():
     res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
                                      runner=runner_returning("I could not."))

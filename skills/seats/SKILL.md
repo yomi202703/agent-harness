@@ -1,56 +1,59 @@
 ---
 name: seats
-description: >-
-  Open several grok CLI seats on work you are already doing, each with a
-  different reasoning mode and a different thing withheld from it, then rank
-  what they return. One agenda, many roles. Fires on "grok cli を活用して複数
-  agent を", "反証と検証の agent も立てて", "1 だが grok agent を使って", "複数の
-  grok に並列で見させて", or any ask for a panel of verifying, refuting,
-  corroborating or reviewing workers over one question. Not for a debate with
-  several agendas, cross-examination and a sealed final pass, not for one
-  question with one right answer, not for a long unattended search loop.
+description: Open and rank multiple CLI reviewers with different reasoning roles over one existing question; use for parallel verification, refutation, or corroboration, not debate or unattended research.
 ---
 
 # seats
 
-You are already doing the work. This opens seats beside it: several grok
+You are already doing the work. This opens seats beside it: several CLI
 workers, each given one role, one reasoning mode, and one thing it is not shown.
 You keep the work, you keep the merge, and you rank what comes back. The seats
 do not decide anything.
 
-Every seat is `grok-4.6` at effort `high`, pinned rather than left to the host.
-A panel is read by comparing seats to each other, so a seat that quietly drew a
-different model turns a disagreement about the question into an artefact of the
-dispatch. One exception: `refuter` runs on opus. A panel drawn from one provider
-buys breadth and not independence, and the seat whose job is to kill the other
-seats' claims is where that distinction costs the most.
+Every seat runs at a model and effort pinned in `scripts/runtimes.py` and
+enforced by its launcher, never left to the host. A panel is read by comparing
+seats to each other, so a seat that quietly drew a different model turns a
+disagreement about the question into an artefact of the dispatch. Choosing a
+runtime is therefore choosing a model, and the run has to say which:
+`--runtime <name>`, or `SEATS_DEFAULT_RUNTIME` in the environment. There is no
+fallback. A fallback is a decision nobody makes again, and the one that was
+here sent every unnamed seat to a plan that was being cancelled. Unset, the
+dispatch refuses and prints the table.
+
+A seat's entry names no vendor. It names a role, or nothing at all: fifteen of
+the seventeen omit the key and take `default`, `refuter` asks for `contrast`
+because the seat whose job is to kill the other seats' claims is where one
+provider's breadth stops substituting for independence, and `outside` names
+`chatgpt` outright because that product is the seat's whole point. Which
+runtimes exist, what each can do, and what the roles resolve to, is one table:
+`scripts/runtimes.py`. A plan is added or cancelled in one row, and a plan on
+its way out is marked there so no role picks it: it still runs when something
+names it, and the day it stops answering no run changes, because nothing was
+reaching for it uninstructed.
+
+Two vendors is the floor, and as of 2026-09-21 it is also the ceiling: the
+reachable plans are one OpenAI and one Anthropic, so `contrast` resolves into
+the same family as the session reading its findings. That still buys what the
+refuter is for ── a different model, trained and tuned elsewhere than the
+seats it is killing ── and it does not buy the stronger thing the word
+independence suggests. Say "two vendors" when reporting a panel, not
+"independent", and do not read agreement between the refuter and the main
+session as corroboration.
 
 When a runtime is unreachable ── an exhausted balance, an outage ── the
 catalogue is not edited. Every seat pinned to it moves for that run only:
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
-  --substitute-runtime grok=codex
+  --substitute-runtime <from>=<to>
 ```
 
 The substitution is a flag rather than a default, so a run that used it says so
-in its own command line, and each seat's file records `codex` because that is
-what ran ── a row reading `grok` for work another vendor did would break the
-one thing the rows are read for. It costs one thing and the cost is stated:
-`codex exec` has no per-tool allow list, only a sandbox, so a read-only codex
-seat is over-granted relative to its catalogue entry. Depth 0 survives intact,
-because `codex exec` has no subagent primitive at all. Report a substituted run
-as a fallback run.
-
-grok was suspended fleet-wide from 2026-08-05 on an exhausted Build balance
-(d-ah-20260805-014) and restored on 2026-08-10 (d-ah-20260810-001). The
-catalogue was never retrofitted, which is why restoration was dropping a flag
-rather than a fifteen-line revert.
-
-A codex seat launches at `gpt-5.6-sol` effort `high`, pinned in `codex.py` the
-way grok's model is pinned in `grok.py`, and the launcher refuses to build a
-command missing either flag (d-ah-20260806-007). Measured envelope and error
-shapes: `reference/codex-json.md`.
+in its own command line, and each seat's file records what actually ran ── a
+row naming the runtime that was meant to run would break the one thing the rows
+are read for. It costs what the substitute's row declares: a runtime with no
+per-tool allow list over-grants a read-only seat relative to its catalogue
+entry. Report a substituted run as a fallback run.
 
 ## No stop point
 
@@ -86,7 +89,7 @@ to the merge and to the rules the session already follows there, not to seats.
 - Depth 0. A seat never opens seats. A failure inside a nested spawn cannot be
   attributed to a seat, and a panel you cannot attribute is not a measurement.
   This one is enforced mechanically: the launchers pass an allow list of tools
-  and no seat's list maps to grok's `spawn_subagent`.
+  and no seat's list maps to any runtime's subagent primitive.
 - A dead seat is a hole. Never retried, never softened into an empty findings
   list. Both make a seat that never ran read as a seat that looked and found
   nothing, which is the misreading this whole skill exists to prevent.
@@ -290,7 +293,7 @@ the work its tools were for. Measured 2026-09-13, run `seats-docer`: `coldread`
 of `execute`, `citation` and `refuter` -- the fifty subject items plus two
 lines of surrounding source on each side -- and scored `ok: false` with hole
 `single-turn reply from a tooled seat (num_turns=1): worker answered without
-looking - hole, not an empty finding (grok-manual.md 4.6)`.
+looking - hole, not an empty finding ...`.
 
 ## The second wave: completeness and outside
 
@@ -339,8 +342,23 @@ python3 $S/catalog.py check                      # the catalogue is well formed
 python3 $S/catalog.py list                       # the seventeen seats
 python3 $S/plan.py citation attacker             # check the set against the limits
 python3 $S/plan.py implement --seat-cwd implement=<worktree>
-python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" --runtime codex
 ```
+
+`--runtime` is the one thing no default answers for you. It names the runtime
+every `default` seat and the baseline worker run on, and with it the model and
+effort that runtime's row pins; `refuter` still resolves `contrast` off that
+vendor. `SEATS_DEFAULT_RUNTIME` holds the standing answer where the flag is
+left off, and the run announces what it resolved to before any worker starts:
+
+```
+[seats] runtime codex (openai)
+[seats] contrast refuter: grok (xai)
+```
+
+Read the second line. `contrast` is table order among the off-vendor rows, so
+it lands wherever that leaves it, and the seat whose job is independence is
+the one to check by eye rather than assume.
 
 `briefs.json` is `[{"seat": "<id>", "brief": "<text>"}, ...]`, one entry per
 seat, in the order you want them numbered. Repeat a seat id only for a writing
@@ -357,9 +375,9 @@ seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency. It exits
 non-zero if any seat is a hole, so a run with holes is not green.
 
 Each seat's file carries its `cost_usd`, `session_id`, and `tokens` alongside
-the payload. That is what makes a run auditable afterwards: `runtime: opus` on
-the refuter's row is only the catalogue's word, and the session id is the
-run's.
+the payload. That is what makes a run auditable afterwards: the catalogue only
+ever said a role, the row says the runtime that answered, and the session id is
+the run's.
 
 After every seat has landed, dispatch also writes `ledger.json` into `--dest`
 and prints one fixed screen to stdout: a header (mode, seats landed, holes,
@@ -374,40 +392,43 @@ still yours.
 
 Containment is recorded from both sides, because either alone can mislead.
 
-Each seat row carries `deny_rules`: the `--deny` rules its dispatch passed.
-These are the containment, not `--tools` -- a bad `--tools` token voids the
-whole allow list and hands the worker 22 tools, while a deny rule binds and
-survives `--always-approve`, which this machine's `~/.grok/config.toml` turns
-on for every grok whether a dispatch asks or not.
+Each seat row carries `deny_rules`: the deny rules its dispatch passed. These
+are the containment, not the tool allow list -- measured, one bad token voids
+the whole allow list and hands the worker every tool the CLI has, while a deny
+rule binds and survives the blanket approval a local config can turn on for
+every run whether a dispatch asks or not.
 
 Read them for what they are. Measured 2026-08-14: a bare prefix is never
 validated, so a misspelled rule exits 0 and protects nothing; the vocabulary is
 claude's tool names (`Bash`, `Write`, `Edit`, `Read`, `Grep`, `Glob`,
-`WebFetch`, `NotebookEdit`), not grok's filter names; and a pattern-scoped rule
-blocks only that literal shape -- a worker denied `Bash(rm *)` said so and
-deleted the file with `unlink`. The `Bash(...)` rules stop the accidental path,
-not a determined one, and seats that need a shell still have one. The
-containment that holds for those is the cwd.
+`WebFetch`, `NotebookEdit`), not the CLI's own filter names; and a
+pattern-scoped rule blocks only that literal shape -- a worker denied
+`Bash(rm *)` said so and deleted the file with `unlink`. The `Bash(...)` rules
+stop the accidental path, not a determined one, and seats that need a shell
+still have one. The containment that holds for those is the cwd.
 
-Depth 0 is not a deny rule, and briefly was one here. The grammar has no
-subagent prefix at all, so the `--deny Agent` this launcher shipped on
-2026-08-13 was inert -- a worker under it spawned a subagent. Every seat now
-launches with `--disallowed-tools Agent`, which is measured to stop the call,
-but ONLY on grok: `grok.py` appends it unconditionally (build_command), while
-`opus.py` and `codex.py` emit no such argument and pass no deny rules at all.
-The refuter is the seat this leaves uncovered, and it is the one seat that runs
-off-grok by design. Its containment is the cwd and its brief, nothing else.
-and it is passed even when a seat names no tools, because the allow-list route
-cannot cover that seat.
+Depth 0 is not a deny rule, and briefly was one here. That grammar has no
+subagent prefix at all, so the `--deny Agent` shipped on 2026-08-13 was inert
+-- a worker under it spawned a subagent. The route that is measured to stop
+the call is `--disallowed-tools Agent`, appended unconditionally by the one
+launcher that has it, even for a seat that names no tools, because the
+allow-list route cannot cover that seat. The other launchers emit no such
+argument and pass no deny rules at all, and their rows say so by recording
+`deny_rules` empty rather than an unverified claim. A seat whose row is empty
+-- the refuter always, because it is off-vendor by design -- is contained by
+its cwd and its brief, nothing else. Read a panel's containment off the rows,
+never off this page: which launcher has which route is a per-runtime fact and
+the rows are where it is recorded.
 
-The run-level `grok_environment` records what those rules landed in, keyed by
-launcher directory and captured before any worker starts. It matters because
-rules nobody at the dispatch site wrote load anyway: the operator's own
-settings resolved 86 permission rules in this repo against 40 elsewhere on the
-same machine, and no switch removes them. The screen prints one `env` line per
-root. `null` means no grok seat ran and nothing was attempted -- not the same
+The run-level `runtime_environment` records what those rules landed in, keyed
+by launcher directory and captured before any worker starts. It matters
+because rules nobody at the dispatch site wrote load anyway: the operator's
+own settings resolved 86 permission rules in this repo against 40 elsewhere on
+the same machine, and no switch removes them. The screen prints one `env` line
+per root, naming the runtime that reported it. `null` means no runtime that
+can report its own configuration ran and nothing was attempted -- not the same
 fact as a capture that ran and found nothing, and the ledger keeps those
-apart. Measurement in `reference/grok-json.md`.
+apart.
 
 ### Mode, answer key, baseline
 
@@ -441,7 +462,7 @@ fine until it is started from somewhere else.
 brief -- the common part alone -- outside the catalogue and outside plan.py's
 caps. It is not a seat (`seats N/M` ignores it) but its row sits in the same
 table, and its spend enters the cost and cliff lines. `--baseline-runtime`
-picks its runtime (default `grok`). In verifiable mode the screen also prints
+picks its runtime; left off, it takes the run's chosen runtime. In verifiable mode the screen also prints
 a Wilson CI comparison of panel recall against the baseline
 (`passed` / `failed` / `pending` / `n/a`); in judgment mode that comparison
 is not reported, because there is no key to compare on. `n/a` means the
@@ -471,7 +492,7 @@ its work.
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
   --cwd /path/to/tree \
   --answer-key key.json \
-  --baseline common.txt --baseline-runtime grok
+  --baseline common.txt
 ```
 
 ## Rounds: the same seats until they return zero
@@ -483,7 +504,7 @@ R=$S/rounds.py   # $S as above; ~/.claude/skills/seats is a symlink to it
 python3 $R open --plan <path> --seats refuter,coldread,reach,citation \
   --brief-file <shared> --brief-file-for refuter=<f>    # once; registers the cwd
 # every named seat needs a brief: `open` exits if one has neither --brief-file (the `*` fallback) nor its own --brief-file-for
-python3 $R run                        # resume each grok and opus seat in its own session with the diff; digest brief for a runtime that cannot resume; dispatch, land, count — exit 1 while not zero
+python3 $R run                        # resume each seat on a resumable runtime in its own session with the diff; digest brief for a runtime that cannot resume; dispatch, land, count — exit 1 while not zero
 python3 $R run --fresh                # every seat as a fresh process with base brief + digest (the pre-2026-09-02 form; for a runtime comparison, not for saving)
 python3 $R disposition --ids r1-refuter-0,r1-refuter-3 --as folded  --note "what changed"
 python3 $R disposition --ids r1-coldread-2             --as refuted --note "primary-source evidence"
@@ -493,20 +514,8 @@ python3 $R status            # or: pause --reason / resume / close --reason
 
 - The count comes from the seat files, never from the session's reading of them. A hole (dead seat, malformed payload, missing seat) is never zero.
 - `run` refuses while any finding has no disposition, and refuses while a round is in flight. Dispositions are `folded` (the draft changed), `refuted` (evidence named), `owner` (design choice handed up). A note is required on every one.
-- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a grok or opus seat is continued in the session it opened (grok: `--resume <sid>`, grok manual §5.6; opus: `claude -p --resume <sid>`, measured 2026-09-02 to keep the session id and recall earlier turns, prompt cache warm) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). A resumed grok dispatch pins `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` (only on the resume branch, so round 1 and every `--fresh` seat run without it) so the CLI compacts the resumed context itself under the 200K cliff; opus has no such knob and none was needed at nine rounds. A seat whose runtime cannot resume (codex, unmeasured) gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
-- Measured before it became the default (2026-09-02, TDF audit, same four seats, same plan, both rounds landed in full):
-
-  | seat | round 3 fresh | round 4 resumed + compact 35 | round 5 resumed again | round 9 (all four resumed) |
-  |---|---|---|---|---|
-  | coldread (grok) | $3.92, input 192K, 2 findings | $1.63, input 246K, 1 | $0.83, input 42K, 0 | $1.17, 0 |
-  | reach (grok) | $2.26, input 167K, 1 | $0.98, input 114K, 2 | $0.74, input 52K, 0 | $0.65, 0 |
-  | citation (grok) | $9.36, input 375K, 2 | $1.46, input 113K, 1 | $0.83, input 54K, 0 | $1.34, 0 |
-  | refuter (opus; fresh through round 8, resumed from round 9) | $7.45, 3 | $8.28, 3 | $5.38, 5 | $1.09, cached input 1.10M, 0 |
-  | round total | $22.99 | $12.36 | $7.78 | $4.24 |
-
-  Rounds 6, 7 and 8 kept the round-5 shape (three grok seats resumed at $0.7 to $1.7 each, opus fresh at $7.16 to $8.29) and cost $10.76, $10.12 and $12.87; the fresh refuter was 60% or more of every one of those rounds. Round 9 was the first with the refuter resumed: $1.09 against $5.38 to $8.29 fresh, and it read the plan plus the five files the round-8 folds had touched before returning zero.
-
-  Findings held: in round 4 the three resumed seats converged independently on one real defect that the previous fold had introduced, and the refuter found three more; in round 5 the resumed seats returned zero on a diff that carried no new defect of their kind while the fresh refuter still found four that folded. In rounds 6 to 8 about half of what the fresh refuter raised were ripples of the previous fold (a stale clause the fold left behind, an import the fold forgot); grep the plan for every identifier a fold touches before dispatching the next round, or the refuter charges you for finding them. Each resumed session compacted exactly once per round (one checkpoint per session per round). The prompt cache is cold on resume (`cache_read` 0), so the saving is the re-reading the seat skips, not cache hits; a resumed brief that re-pastes the plan gives it back.
+- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a seat whose runtime is `resumable` in the table is continued in the session it opened (measured 2026-09-02 on both such runtimes: the session id survives, earlier turns are recalled) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). Where the runtime's row names a compaction variable, a resumed dispatch pins it at 35 (only on the resume branch, so round 1 and every `--fresh` seat run without it) so the CLI compacts the resumed context itself under its own token cliff; a runtime with no such knob needed none at nine rounds. A seat whose runtime cannot resume gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
+- Measured 2026-09-02 (TDF audit, four seats, nine rounds): resuming cut a round from $22.99 to $4.24, and the one seat still opened fresh was 60% or more of every round's cost until it was resumed too ($1.09 against $5.38 to $8.29). Resumed seats still found what fresh ones did ── in one round three of them converged independently on a defect the previous fold had introduced. The prompt cache is cold on resume, so the saving is the re-reading the seat skips, not cache hits; a resumed brief that re-pastes the plan gives it back. About half of what a fresh reviewer raises is ripples of the previous fold, so grep the plan for every identifier a fold touches before dispatching the next round. Full table: `reference/rounds-resume.md`.
 - Converged = the seated reviewers return zero on a round with no holes. A fresh-seat probe after that is an owner-paid extra, not the criterion: the seats that opened the loop are expected to close it.
 - The gate (`rounds_gate.py`, wired in `~/.claude/settings.json` → `hooks.Stop`) reads the registry for the session's cwd and blocks the stop with the count line while findings lack a disposition, while the last count is not zero, or while a dispatched round died before landing. It is silent when no loop is registered, when a round is in flight, and after `pause`/`close`/convergence. Four consecutive blocks with no state change release one stop and re-arm (`rounds_gate.py` increments before testing `blocks > RELEASE_AFTER`, RELEASE_AFTER 3, so the fourth is the one that releases; its own message says "after 3") — the loop-prevention the hook contract asks for, not an off switch. Silence the gate on purpose with `pause --reason`, never by editing the state.
 - State lives under `~/.claude/seats-rounds/<slug>/` (override `SEATS_ROUNDS_HOME`), outside every repo: findings quote the audited text and the audited text can quote real data.

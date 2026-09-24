@@ -60,6 +60,7 @@ import subprocess
 # right. Those encode failures already paid for elsewhere (a schema that
 # demands nothing; a cancelled run with a text placeholder). Do not "clean up"
 # these imports by re-copying the functions into this module.
+import runtimes
 from worker import (
     WorkerResult,
     _validate_schema,
@@ -72,8 +73,11 @@ from worker import (
     _model_from_envelope,
 )
 
-MODEL = "grok-4.6"
-EFFORT = "high"
+# Declared once, in the table beside the rest of this plan's row, so
+# the file that says which runtime a seat gets also says what it runs
+# at. Read at import and pinned on every command built below.
+MODEL = runtimes.get("grok").model
+EFFORT = runtimes.get("grok").effort
 TIMEOUT = 1800
 
 # Abstract catalogue tokens -> grok --tools filter names. This is an allow
@@ -506,7 +510,8 @@ def inspect_environment(cwd=None, timeout=INSPECT_TIMEOUT, runner=None):
     record = {
         "cwd": cwd,
         "error": None,
-        "grok_version": None,
+        "runtime": "grok",
+        "version": None,
         "channel": None,
         "project_root": None,
         "project_trusted": None,
@@ -537,7 +542,7 @@ def inspect_environment(cwd=None, timeout=INSPECT_TIMEOUT, runner=None):
     perms = data.get("permissions")
     perms = perms if isinstance(perms, dict) else {}
     record.update({
-        "grok_version": data.get("grokVersion"),
+        "version": data.get("grokVersion"),
         "channel": data.get("channel"),
         "project_root": data.get("projectRoot"),
         "project_trusted": data.get("projectTrusted"),

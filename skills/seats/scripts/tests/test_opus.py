@@ -15,7 +15,11 @@ def test_command_pins_opus_and_carries_the_schema():
     schema = VALID_SCHEMA
     cmd = opus.build_command("do it", schema)
     assert cmd[0] == "claude"
-    assert "--model" in cmd and cmd[cmd.index("--model") + 1] == "opus"
+    assert "--model" in cmd and cmd[cmd.index("--model") + 1] == opus.MODEL
+    # The full name, never the alias: `opus` means "the latest opus"
+    # and moves when Anthropic moves it (runtimes.py, measured
+    # 2026-09-21).
+    assert opus.MODEL == "claude-opus-5"
     assert "-p" in cmd
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == schema
 

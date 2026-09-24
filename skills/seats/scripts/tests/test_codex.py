@@ -278,8 +278,9 @@ def test_the_model_and_effort_are_pinned_on_every_command():
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
                               tools=["read"])
     assert cmd[cmd.index("-m") + 1] == "gpt-5.6-sol"
-    assert "model_reasoning_effort=high" in cmd
-    assert cmd[cmd.index("model_reasoning_effort=high") - 1] == "-c"
+    assert codex.EFFORT == "medium"
+    assert f"model_reasoning_effort={codex.EFFORT}" in cmd
+    assert cmd[cmd.index(f"model_reasoning_effort={codex.EFFORT}") - 1] == "-c"
 
 
 def test_the_deeper_read_pair_reaches_the_command_line():
@@ -312,7 +313,7 @@ def test_the_pin_survives_the_whole_run_path():
     res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy)
     assert res.ok
     assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-5.6-sol"
-    assert "model_reasoning_effort=high" in seen["cmd"]
+    assert f"model_reasoning_effort={codex.EFFORT}" in seen["cmd"]
 
 
 def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):

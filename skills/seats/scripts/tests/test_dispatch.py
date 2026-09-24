@@ -12,7 +12,21 @@ import plan
 import verify
 import worker
 
-SEATS = {s.id: s for s in catalog.load(catalog.DEFAULT_PATH)}
+# The catalogue ships roles; a test that routes a seat needs the runtime the
+# role resolves to, which is what dispatch.main does before it dispatches.
+# There is no default runtime any more -- a run says which, or is refused --
+# so these tests name one, the way a run does. codex, the standing choice:
+# the routing tests below need `default` and `contrast` to land on two
+# different launchers, and naming a runtime that no role may pick any more
+# would make them assert a route no run takes.
+import runtimes  # noqa: E402
+
+# Set, not setdefault: the machine carries a standing choice in its own
+# environment now, and a test that inherited it would assert whatever
+# the owner last picked.
+os.environ[runtimes.DEFAULT_ENV] = "codex"
+SEATS = {s.id: s for s in
+         dispatch.resolve_roles(catalog.load(catalog.DEFAULT_PATH))[0]}
 
 
 class FakeResult:
@@ -97,11 +111,12 @@ def test_opus_seat_is_routed_to_the_opus_runner(tmp_path):
 
 def test_default_router_picks_by_runtime():
     """Route by identity of the launcher, not by name string (D1 / item 12)."""
-    import grok
+    import codex
     import opus
 
     assert dispatch.default_runner_for(SEATS["refuter"]) is opus.run_opus_worker
-    assert dispatch.default_runner_for(SEATS["enumerate"]) is grok.run_grok_worker
+    assert (dispatch.default_runner_for(SEATS["enumerate"])
+            is codex.run_codex_worker)
 
 
 def test_findings_schema_allows_an_empty_result():
@@ -574,8 +589,14 @@ def test_main_exits_nonzero_when_a_seat_died(tmp_path, monkeypatch, capsys):
 
 
 def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
-    """run(..., runner_for=None) must call the real default router (D10)."""
-    import grok
+    """run(..., runner_for=None) must call the real default router (D10).
+
+    The router resolves a launcher through the runtime table now, so the
+    patch lands on the adapter modules themselves rather than on names
+    dispatch.py re-exports; dispatch.py imports no vendor module at all.
+    """
+    import codex
+    import opus
 
     seen = []
 
@@ -583,12 +604,12 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
         seen.append(("opus", label))
         return FakeResult(True, {"findings": []}, None, label)
 
-    def fake_grok(prompt, schema, label, **kw):
-        seen.append(("grok", label))
+    def fake_codex(prompt, schema, label, **kw):
+        seen.append(("codex", label))
         return FakeResult(True, {"findings": []}, None, label)
 
-    monkeypatch.setattr(dispatch.opus, "run_opus_worker", fake_opus)
-    monkeypatch.setattr(dispatch.grok, "run_grok_worker", fake_grok)
+    monkeypatch.setattr(opus, "run_opus_worker", fake_opus)
+    monkeypatch.setattr(codex, "run_codex_worker", fake_codex)
 
     rows = dispatch.run(
         [(SEATS["refuter"], "b1"), (SEATS["enumerate"], "b2")],
@@ -598,7 +619,7 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
     assert [r["seat"] for r in rows] == ["refuter#0", "enumerate#1"]
     assert all(r["ok"] for r in rows)
     assert ("opus", "seats:refuter") in seen
-    assert ("grok", "seats:enumerate") in seen
+    assert ("codex", "seats:enumerate") in seen
     assert len(seen) == 2
 
 
@@ -864,22 +885,22 @@ def test_a_substituted_seat_records_the_runtime_that_actually_ran(tmp_path):
 
     The panel's independence is read off these rows: the refuter is pinned
     off-vendor precisely so a reader can see two vendors in the directory. A
-    row saying `grok` for work codex did is worse than no row at all.
+    row naming the runtime that was asked for is worse than no row at all.
     """
     seats, moved = dispatch.apply_substitutions(
-        [SEATS["enumerate"], SEATS["refuter"]], {"grok": "codex"},
+        [SEATS["enumerate"], SEATS["refuter"]], {"codex": "opus"},
     )
-    assert [s.runtime for s in seats] == ["codex", "opus"]
-    assert moved == [("enumerate", "grok", "codex")]
+    assert [s.runtime for s in seats] == ["opus", "opus"]
+    assert moved == [("enumerate", "codex", "opus")]
 
     def runner_for(seat):
-        assert seat.runtime == "codex"
+        assert seat.runtime == "opus"
         return lambda prompt, schema, label, **kw: FakeResult(
             True, {"findings": []}, None, label)
 
     rows = dispatch.run([(seats[0], "b")], str(tmp_path), runner_for=runner_for)
-    assert rows[0]["runtime"] == "codex"
-    assert json.load(open(rows[0]["path"], encoding="utf-8"))["runtime"] == "codex"
+    assert rows[0]["runtime"] == "opus"
+    assert json.load(open(rows[0]["path"], encoding="utf-8"))["runtime"] == "opus"
 
 
 def test_no_substitution_leaves_every_seat_alone():
@@ -2418,7 +2439,7 @@ def _env_seat(seat_id, runtime):
                         permission="read", tools=("read",), withhold=("x",))
 
 
-def test_grok_roots_are_the_distinct_grok_launcher_directories():
+def test_inspect_roots_are_the_distinct_launcher_directories():
     """The permission count is per directory, so a run with two worktrees has
     two resolved environments. Collapsing them onto the run root would report
     one seat's containment as another's."""
@@ -2427,27 +2448,34 @@ def test_grok_roots_are_the_distinct_grok_launcher_directories():
         (_env_seat("b", "grok"), "b", "/w/two"),
         (_env_seat("c", "grok"), "b", "/w/one"),
     ]
-    assert dispatch.grok_roots(briefs) == ["/w/one", "/w/two"]
+    assert dispatch.inspect_roots(briefs) == ["/w/one", "/w/two"]
 
 
-def test_only_grok_roots_are_captured():
+def test_only_an_inspectable_runtimes_roots_are_captured():
     """codex and opus have no resolved-config command (2026-08-13: their
-    `doctor` subcommands are health checks). Capturing their cwds would
-    record grok's view of a directory no grok worker launched in."""
+    `doctor` subcommands are health checks), so their rows in runtimes.py set
+    no inspector. Capturing their cwds would record grok's view of a
+    directory no grok worker launched in."""
     briefs = [
         (_env_seat("a", "codex"), "b", "/w/codex"),
         (_env_seat("b", "opus"), "b", "/w/opus"),
         (_env_seat("c", "grok"), "b", "/w/grok"),
     ]
-    assert dispatch.grok_roots(briefs) == ["/w/grok"]
+    assert dispatch.inspect_roots(briefs) == ["/w/grok"]
 
 
-def test_a_grok_baseline_puts_the_run_root_in_scope():
+def test_an_inspectable_baseline_puts_the_run_root_in_scope():
     briefs = [(_env_seat("a", "codex"), "b", "/w/codex")]
-    assert dispatch.grok_roots(
+    assert dispatch.inspect_roots(
         briefs, run_root="/w/root", baseline_runtime="grok") == ["/w/root"]
-    assert dispatch.grok_roots(
+    assert dispatch.inspect_roots(
         briefs, run_root="/w/root", baseline_runtime="codex") == []
+    # An unknown runtime is the dispatcher's error to report, not this
+    # function's to raise first.
+    assert dispatch.inspect_roots(
+        briefs, run_root="/w/root", baseline_runtime=None) == []
+    assert dispatch.inspect_roots(
+        briefs, run_root="/w/root", baseline_runtime="nobody") == []
 
 
 def test_no_grok_seat_captures_nothing_at_all():
@@ -2479,17 +2507,17 @@ def test_the_ledger_carries_the_resolved_environment():
     record = dispatch.build_ledger(
         run_id="r", mode="judgment", seat_rows=[], verdicts={}, seats={},
         holes=[], answer_key=None, baseline_row=None, environments=env)
-    assert record["grok_environment"] == env
+    assert record["runtime_environment"] == env
     # Round-trips: the ledger is written as JSON and read back by hand later.
-    assert json.loads(json.dumps(record))["grok_environment"] == env
+    assert json.loads(json.dumps(record))["runtime_environment"] == env
 
 
 def test_an_uncaptured_environment_is_null_not_empty():
     record = dispatch.build_ledger(
         run_id="r", mode="judgment", seat_rows=[], verdicts={}, seats={},
         holes=[], answer_key=None, baseline_row=None)
-    assert "grok_environment" in record
-    assert record["grok_environment"] is None
+    assert "runtime_environment" in record
+    assert record["runtime_environment"] is None
 
 
 def test_briefs_accept_continuation_cells_and_reject_bad_shapes(tmp_path):
@@ -2516,3 +2544,61 @@ def test_continuation_kwargs_follow_the_launcher_signature():
     assert dispatch._continuation_kwargs(grok_like, opts) == opts
     assert dispatch._continuation_kwargs(opus_like, opts) == {}
     assert dispatch._continuation_kwargs(grok_like, None) == {}
+
+
+def test_a_run_with_no_runtime_chosen_is_refused_before_anything_else(
+        tmp_path, monkeypatch, capsys):
+    """The gate that replaced the fallback (owner ruling 2026-09-21).
+
+    It fires before the briefs are even read, because every other failure
+    here is cheaper to read than sixteen dead seats on a runtime nobody
+    chose, and it prints the table so the answer is in front of the reader
+    rather than in a file.
+    """
+    monkeypatch.delenv(runtimes.DEFAULT_ENV, raising=False)
+    code = dispatch.main(
+        ["--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("runtime error:")
+    assert "briefs error" not in err
+    assert runtimes.DEFAULT_ENV in err and "--runtime" in err
+    for row in runtimes.REGISTRY.values():
+        assert row.name in err and row.vendor in err
+    # The model is on the screen too: choosing a runtime is choosing a model.
+    assert runtimes.get("codex").model in err
+
+
+def test_the_runtime_flag_beats_the_environment_and_is_announced(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(runtimes.DEFAULT_ENV, "grok")
+    briefs = tmp_path / "b.json"
+    briefs.write_text(json.dumps([{"seat": "enumerate", "brief": "b"}]),
+                      encoding="utf-8")
+    seen = {}
+
+    def fake_runner_for(seat):
+        seen[seat.id] = seat.runtime
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    monkeypatch.setattr(dispatch, "default_runner_for", fake_runner_for)
+    code = dispatch.main(
+        ["--briefs", str(briefs), "--dest", str(tmp_path / "out"),
+         "--runtime", "codex"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert seen["enumerate"] == "codex"
+    assert "[seats] runtime codex (openai)" in out
+    assert os.environ[runtimes.DEFAULT_ENV] == "codex"
+
+
+def test_an_unknown_runtime_flag_says_so_without_naming_the_variable(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(runtimes.DEFAULT_ENV, "grok")
+    code = dispatch.main(
+        ["--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path),
+         "--runtime", "gemini"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "--runtime 'gemini' is not a runtime" in err
