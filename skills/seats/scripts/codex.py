@@ -72,9 +72,29 @@ SANDBOX_WRITE = "workspace-write"
 # variable (runtimes.compact_var); codex has no such variable and takes a
 # config key instead, so the pin is on this module's own command line and
 # `compact_env("codex", ...)` is correctly None. Key measured 2026-09-24
-# against codex-cli 0.156.1: `-c model_post_turn_compact_threshold_percent=35`
+# against codex-cli 0.156.1: `-c model_post_turn_compact_threshold_percent=90`
 # is accepted, and 150 is refused with "must be between 0 and 100".
-COMPACT_PERCENT = 35
+#
+# The value is a percentage of the context window, so what it means depends on
+# how wide that window is -- a number carried over from another runtime is a
+# different amount of room. Measured 2026-09-24 with `codex debug models`:
+# every model in the live catalogue (gpt-6-astra, gpt-6-sol, gpt-6-luna,
+# gpt-reserve, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5,
+# codex-auto-review) reports context_window 272000 and
+# supports_experimental_context false, so the 872000 max_context_window beside
+# it is not reachable today and 100% is 272000 tokens. effective_context_
+# window_percent is 95 for all of them, which puts the real ceiling at about
+# 258400 and makes any pin above 95 dead letter. 90 is therefore the latest
+# compaction that still leaves headroom, about 244800 tokens.
+#
+# Pinning it low would defeat the pin: the owner's ~/.codex/config.toml sets
+# none of model_post_turn_compact_threshold_percent, model_auto_compact_token_
+# limit or model_context_window, and across the 355 rollouts under
+# ~/.codex/sessions for 2026-09-22..24 not one carries a compaction record, so
+# seat-sized work has never compacted under the stock default. A pin that
+# compacted earlier than that would manufacture the very summary-by-something-
+# unnamed this constant exists to prevent.
+COMPACT_PERCENT = 90
 
 # Pinned, never left to the host, and the pin is the point rather than the
 # value. d-ah-20260806-007: a bare `codex exec` inherits ~/.codex/config.toml

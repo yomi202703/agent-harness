@@ -491,6 +491,24 @@ def test_the_compaction_pin_survives_the_whole_run_path():
     assert "model_post_turn_compact_threshold_percent=20" in seen["cmd"]
 
 
+def test_the_pin_compacts_later_than_the_host_ever_did():
+    """A percentage is only as big as the window under it, so a threshold
+    borrowed from a runtime with a wider context window silently compacts a
+    codex seat far earlier than anything it has ever done.
+
+    Measured 2026-09-24 with `codex debug models` on codex-cli 0.156.1: every
+    model in the live catalogue reports context_window 272000 with
+    supports_experimental_context false, and effective_context_window_percent
+    95. So the reachable ceiling is about 258400 tokens and a pin above 95 is
+    dead letter, while across the 355 rollouts under ~/.codex/sessions for
+    2026-09-22..24 not one carries a compaction record under the stock
+    default. The pin has to sit high enough that it does not manufacture a
+    compaction the host would never have performed."""
+    assert 85 <= codex.COMPACT_PERCENT <= 95
+    # Stated as tokens as well, because the percentage alone hides what moved.
+    assert 230_000 <= codex.COMPACT_PERCENT / 100 * 272_000 <= 258_400
+
+
 def test_compact_env_stays_none_for_codex_because_the_pin_is_a_flag():
     """The None here is not a gap: runtimes.compact_env carries an environment
     overlay, and codex's threshold is a config key on the command line."""
