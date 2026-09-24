@@ -1,0 +1,24 @@
+Repository: ~/harness/agent-harness (read-only; do not edit anything).
+
+The plan under review: `_dev/plan/doc-ops-skill.md`. Read it whole.
+
+Your doubt is the INTERFACES between phases. An executor sees only its own phase and learns its neighbours' names and shapes from the `**Interfaces**` block and nowhere else. Find every place that breaks:
+
+- A name, path, file, key or value that a later phase Consumes but no earlier phase Produces.
+- A Produces clause that does not match what the phase's own steps actually create (wrong path, wrong filename, wrong directory).
+- A baseline key written in Phase 0 that a later phase reads under a different key or a different position.
+- A shell or python snippet in a Validation block that would not run as written: a variable never set, a file path that will not exist at that point, a parse that does not match the format the producing step writes.
+- A phase whose Escalation or "When it does not work" names a remedy that contradicts a Global Constraint or another phase.
+
+Pay particular attention to `_dev/plan/doc-ops-skill.baseline.txt`: Phase 0 writes it as `key value` lines and Phases 1, 3, 4 and 5 parse it. Check each parser against the exact format Phase 0 writes, including how many fields each line has.
+
+Primary sources: `scripts/skillctl.py`, `scripts/check.py`, `scripts/render_harness.py`, `scripts/new_decision.py`, `scripts/check_decision_records.py`, `registry.toml`, `skills/rika-chan/`, `harness/global/`.
+
+OUTPUT CONTRACT. Return exactly one JSON object, nothing else:
+
+{"findings": [{"assertion": {"type": "text_at", "path": "_dev/plan/doc-ops-skill.md", "line": 123, "text": "<the exact text on that line>"},
+               "significance": "<one sentence: what breaks and where>",
+               "kind": "interface"}],
+ "looked_at": ["path", "..."]}
+
+`findings: []` is a complete and valid answer. One sentence per `significance`. Anchor every finding to a real line whose text you quote exactly.

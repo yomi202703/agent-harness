@@ -1,0 +1,22 @@
+Repository: ~/harness/agent-harness (read-only; do not edit anything).
+
+The plan under review: `_dev/plan/doc-ops-skill.md`. Read it whole.
+
+Your doubt is the QUOTED FACTS. The plan attributes sentences, line numbers, behaviours and owner words to real files. Check every one against its source and report each that does not hold:
+
+- A line number cited for a file (`shape_guard.py:35-36`, `render_harness.py:149`, `skill-shape.md:15`, `repo-shape.md` 89-155, `repo-docs.md` 5-13, `docs/decisions/README.md:9`, `docs/decisions/relations/README.md:5`, `scripts/check_decision_records.py:10`) that does not contain what the plan says it contains.
+- A quoted string attributed to a file or a decision unit that does not appear there verbatim (for example 「流石に欲しいか」 attributed to `docs/decisions/units/d-ah-20260807-003.md`, and the decision ids `d-ah-20260918-004`, `d-ah-20260920-123138`, `d-ah-20260921-230001`, `d-ah-20260918-006`).
+- A claim that a source LACKS something — the plan asserts that `check_six_roles.py` and `list_six_role_targets.py` import no sibling module and depend only on the standard library, that no pytest test exercises them, that `tests/test_context_budget.py` tests only an upper bound with no lower bound, and that no `skills/*/SKILL.md` currently carries a `hooks:` frontmatter key. Check each by grep before accepting it.
+- A behaviour attributed to a tool (`skillctl.py install` creating the symlink, `scripts/check.py` running four stages, `scripts/git-hooks/pre-commit` running the decisions gate, `new_decision.py` taking the id from the clock) that the tool does not have.
+- A statement about what the owner decided. The plan's 「採らなかった案」 cites owner utterances as `said#N`. The owner's recorded words are in `~/.local/state/agent-harness/grill/.claude-9dc7de5f7a-wAP-p1/state.json` under `said`. Check that each quoted owner sentence appears there and that the `said#N` index matches its position (1-based).
+
+Paraphrase is where your work is: a sentence the plan presents as a source's own words but which the source does not say is a finding even when the paraphrase is fair.
+
+OUTPUT CONTRACT. Return exactly one JSON object, nothing else:
+
+{"findings": [{"assertion": {"type": "text_at", "path": "_dev/plan/doc-ops-skill.md", "line": 123, "text": "<the exact text on that line>"},
+               "significance": "<one sentence: what the plan claims and what the source actually says>",
+               "kind": "citation"}],
+ "looked_at": ["path", "..."]}
+
+`findings: []` is a complete and valid answer. One sentence per `significance`. Anchor every finding to a real line whose text you quote exactly.

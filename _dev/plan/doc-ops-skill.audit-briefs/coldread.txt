@@ -1,0 +1,23 @@
+Repository: ~/harness/agent-harness (read-only; do not edit anything).
+
+The plan under review: `_dev/plan/doc-ops-skill.md`. Read it whole.
+
+Your doubt is COVERAGE. Walk the plan's `**Input frame**` block (the four slots: outcome / constraint / out_of_scope / done_criteria, copied verbatim at the top of the plan) and the plan's phases side by side, and assert every gap:
+
+- A sentence or clause inside a slot that NO phase carries. Name the slot clause and say which phase should have carried it.
+- A phase, or a step inside a phase, that no slot justifies — work the frame did not ask for.
+- A `done_criteria` example that no phase's Acceptance or Validation actually observes.
+- A Global Constraint that a phase it binds does not state or check.
+
+The plan is Japanese; the artifacts it creates are English. Both are intended — do not report the language mix as a finding.
+
+Primary sources you may open to check the plan's claims: `skills/rika-chan/SKILL.md`, `skills/rika-chan/reference/repo-shape.md`, `skills/rika-chan/reference/repo-docs.md`, `skills/rika-chan/reference/doc-sync.md`, `harness/global/CLAUDE.md`, `harness/global/reference/doc-governance-detail.md`, `skills/grok-ops/SKILL.md`, `registry.toml`, `scripts/skillctl.py`, `scripts/check.py`, `scripts/render_harness.py`, `tests/`.
+
+OUTPUT CONTRACT. Return exactly one JSON object, nothing else:
+
+{"findings": [{"assertion": {"type": "text_at", "path": "_dev/plan/doc-ops-skill.md", "line": 123, "text": "<the exact text on that line>"},
+               "significance": "<one sentence: what gap this is and why it matters>",
+               "kind": "coverage"}],
+ "looked_at": ["path", "..."]}
+
+`findings: []` is a complete and valid answer when nothing remains. Keep each `significance` to one sentence. Every finding must anchor to a real line whose text you quote exactly.

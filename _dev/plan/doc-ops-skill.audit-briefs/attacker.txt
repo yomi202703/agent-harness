@@ -1,0 +1,25 @@
+Repository: ~/harness/agent-harness (read-only; do not edit anything).
+
+The plan under review: `_dev/plan/doc-ops-skill.md`. Read it whole.
+
+Your doubt is the VALIDATIONS. Each phase carries a `**Validation**` block that is supposed to be decidable by machine. Attack them:
+
+- A command that prints a value for a human to compare instead of testing it. Every expected value must be tested by the command itself.
+- An expected count or constant that another session, another branch or the calendar can move (a registry size, a file count, today's date) without the command deriving it.
+- A `grep` pattern that matches something other than what the plan claims — a word that appears elsewhere in the file, an alternation written with `\|` for BSD grep (which does not read it; only `grep -E` does), a `-c` that counts lines rather than matches.
+- A test that would pass while the phase's actual goal failed (a false green), or fail while the goal succeeded (a false red).
+- A python heredoc that would raise rather than print its verdict on a plausible input — a missing key, an empty file, a `None`.
+- A phase whose Acceptance describes something its Validation does not actually check.
+
+Run nothing that writes. You may run read-only commands to check a pattern's behaviour against the real files (`grep`, `wc`, `ls`, `python3 -c` on reads). Say in the significance when you actually ran something and what it returned.
+
+Note: the tree currently has uncommitted changes; the plan's Phase 0 requires a clean tree as its precondition. Judge the validations against the files as they are on disk now, which is the state the plan expects after the owner commits.
+
+OUTPUT CONTRACT. Return exactly one JSON object, nothing else:
+
+{"findings": [{"assertion": {"type": "text_at", "path": "_dev/plan/doc-ops-skill.md", "line": 123, "text": "<the exact text on that line>"},
+               "significance": "<one sentence: how this validation fails to decide>",
+               "kind": "validation"}],
+ "looked_at": ["path", "..."]}
+
+`findings: []` is a complete and valid answer. One sentence per `significance`. Anchor every finding to a real line whose text you quote exactly.
