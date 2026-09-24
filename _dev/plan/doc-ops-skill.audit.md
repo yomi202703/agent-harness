@@ -3309,3 +3309,32 @@ newest manifest whose `actions[].dest` ends in `/doc-ops` — reads off the same
 line, and still correctly matches nothing when the transaction is empty.
 
 Plan: 776 lines, unchanged. Phases 58 / 194 / 105 / 36 / 150 / 165.
+
+## round 61 — converged
+
+```
+seats-rounds doc-ops-skill-b5d9c531 round 61: 0 findings from all 5 seats (coldread=0, assumption=0, attacker=0, citation=0, outside=0) — converged
+```
+
+Zero from every seated reviewer on a round with no holes. Checked before
+reading it as convergence: all five landed `ok: true` with no error, each with
+`invocations: 1`, so none of the five zeros is a dead seat or a timeout
+answering silently. The plan file was byte-identical to the snapshot the
+briefs were built from, and no seat was carried — `coldread`, `assumption`,
+`attacker` and `citation` each resumed their own session and looked again;
+`outside` ran cold, as it does every round, `chatgpt` not being resumable.
+
+**Totals across the audit.** 61 rounds, 499 findings: 481 folded, 13 refuted,
+3 declined, 2 taken to the owner. Seats: `coldread` (coverage), `assumption`
+(the interfaces), `attacker` (the validations), `citation` (the quoted
+sources), and `outside` from wave 2 (runtime `chatgpt`, the world the seated
+reviewers cannot check).
+
+**Where the plan ended.** 776 lines, phases 58 / 194 / 105 / 36 / 150 / 165,
+every one under the 200-line cap. The plan carries decisions; the ten check
+scripts under `_dev/plan/doc-ops-checks/` carry the implementation of them,
+and the last three rounds each absorbed their findings for +1, +0 and +0 plan
+lines — which is what that split was for.
+
+The audit is closed. Acceptance is the owner's: the plan and this trail go to
+them, and nothing here starts executing.
