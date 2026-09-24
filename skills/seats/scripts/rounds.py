@@ -412,6 +412,11 @@ RESUME_HEAD = (
     "unified diff of the plan since you last read it. Re-read only what the diff\n"
     "touches (and anything it makes you doubt); do not re-read the whole plan\n"
     "or the repo from scratch. Return findings in the same schema as before.\n"
+    "\n"
+    "The diff covers the plan FILE. Anything the plan points at -- a script it\n"
+    "calls, a file it says it will edit -- is not in it and may well be where\n"
+    "the answer to your last finding landed; the dispositions above name the\n"
+    "file each fix went into. Open those yourself.\n"
 )
 
 
