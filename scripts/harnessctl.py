@@ -1099,6 +1099,31 @@ def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
     return [(result.stdout or result.stderr).strip() or "OK"]
 
 
+def reconcile_after_pull(manager: HarnessManager, dry_run: bool) -> list[str]:
+    """Install the pulled tree, retire removed entries, and prove live parity."""
+    messages: list[str] = []
+    if dry_run:
+        _, planned = manager.install(
+            replace=False, retire_legacy=True, dry_run=True
+        )
+        return [*planned, "DRY-RUN audit after install"]
+    messages.extend(manager.recover_incomplete_groups())
+    transaction, installed = manager.install(
+        replace=False, retire_legacy=True, dry_run=False
+    )
+    messages.extend(installed)
+    if transaction:
+        messages.append(f"transaction={transaction}")
+    rows = manager.audit()
+    messages.extend(
+        " ".join(f"{key}={value}" for key, value in row.items()) for row in rows
+    )
+    bad = [row for row in rows if row["status"] not in GOOD_STATUSES]
+    if bad:
+        raise SkillError(f"post-pull audit failed: {len(bad)} target(s)")
+    return messages
+
+
 def current_global_hooks_path() -> str:
     completed = subprocess.run(
         ["git", "config", "--global", "core.hooksPath"],
@@ -1163,7 +1188,25 @@ def main(argv: list[str] | None = None) -> int:
     guard = None
     try:
         if args.command == "sync":
-            print("\n".join(git_sync(args.repo, args.action, args.dry_run)))
+            if args.action == "pull":
+                if not (args.machine or os.environ.get("AGENT_HARNESS_MACHINE")):
+                    raise SkillError(
+                        "sync pull requires --machine or AGENT_HARNESS_MACHINE"
+                    )
+            messages = git_sync(args.repo, args.action, args.dry_run)
+            if args.action == "pull":
+                manager = HarnessManager(
+                    args.repo,
+                    args.home,
+                    args.state_root,
+                    args.machine,
+                )
+                if args.dry_run:
+                    messages.extend(reconcile_after_pull(manager, True))
+                else:
+                    with mutation_lock(manager.state_root):
+                        messages.extend(reconcile_after_pull(manager, False))
+            print("\n".join(messages))
             return 0
         manager = HarnessManager(
             args.repo,

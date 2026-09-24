@@ -4,9 +4,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import json
 import os
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 
@@ -338,6 +339,42 @@ events = []
         self.assertFalse(os.path.lexists(claude_agent))
         self.assertFalse(os.path.lexists(codex_agent))
         self.assertTrue(any("RETIRE managed" in message for message in messages))
+
+    def test_reconcile_after_pull_installs_retires_and_audits(self):
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        (self.repo / "skills" / "demo" / "new.txt").write_text(
+            "pulled\n", encoding="utf-8"
+        )
+        messages = harnessctl.reconcile_after_pull(self.manager, dry_run=False)
+        self.assertTrue((self.home / ".agents" / "skills" / "demo").is_symlink())
+        self.assertTrue(
+            (self.home / ".agents" / "skills" / "demo" / "new.txt").is_file()
+        )
+        self.assertTrue(any(message.startswith("transaction=") for message in messages))
+        self.assertTrue(any("status=ok-link" in message for message in messages))
+
+    def test_reconcile_after_pull_dry_run_does_not_mutate(self):
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        before = (self.home / ".claude" / "settings.json").read_bytes()
+        messages = harnessctl.reconcile_after_pull(self.manager, dry_run=True)
+        self.assertEqual(
+            (self.home / ".claude" / "settings.json").read_bytes(), before
+        )
+        self.assertEqual(messages[-1], "DRY-RUN audit after install")
+
+    def test_sync_pull_requires_machine_before_git_mutation(self):
+        error = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"AGENT_HARNESS_MACHINE": ""}),
+            mock.patch.object(harnessctl, "git_sync") as git_sync,
+            redirect_stderr(error),
+        ):
+            result = harnessctl.main(
+                ["--repo", str(self.repo), "sync", "pull", "--dry-run"]
+            )
+        self.assertEqual(result, 2)
+        git_sync.assert_not_called()
+        self.assertIn("sync pull requires --machine", error.getvalue())
 
     def test_removed_skill_is_retired_and_group_rollback_restores_it(self):
         self.manager.install(replace=True, retire_legacy=False, dry_run=False)

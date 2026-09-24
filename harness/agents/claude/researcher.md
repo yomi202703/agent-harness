@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Read-only investigation executor for one delegated research step. Dispatched as a structural leaf by rika-chan's blind-sweep pass ── it carries no Agent tool, so it cannot re-delegate its assignment. Not for auto-delegation; do not self-select this agent for general coding, exploration, or design work.
+description: Read-only leaf for rika-chan blind-sweep investigations; use only when explicitly dispatched, never for implementation or further delegation.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---

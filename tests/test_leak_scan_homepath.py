@@ -566,7 +566,7 @@ class HomepathUnchangedBehaviourTest(unittest.TestCase):
         """`$HOME/x` and `~/x` are the gate's own prescribed remediation, not leaks.
 
         The report line for this category literally tells the author to relativise to `~` / `$HOME`,
-        and this repository's own `AGENTS.md` and `README.md` reference `~/.claude/skills`.
+        and this repository's README references `~/.claude/skills`.
         Making these forms fire would make the repository permanently unable to pass its own gate.
         """
         result = scan(["$HOME/x", "~/x", r"%USERPROFILE%\x", "~/.claude/skills"])

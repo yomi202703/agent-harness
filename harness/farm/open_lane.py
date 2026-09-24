@@ -234,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     entry = registry_mod.LaneEntry(
-        lane=args.lane, worktree=str(Path(args.worktree).resolve()),
+        lane=args.lane,
+        worktree=registry_mod.store_path(Path(args.worktree).resolve()),
         contract=contract_rel, contract_sha256=digest, base_commit=base_commit,
         opened_at=args.now or datetime.now(timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"))
@@ -246,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
 
     made = subprocess.run(
         ("git", "-C", str(repo), "worktree", "add", "-q", "-b",
-         f"lane/{args.lane}", str(entry.worktree), base_commit))
+         f"lane/{args.lane}", str(registry_mod.worktree_path(entry)), base_commit))
     if made.returncode != 0:
         print("open-lane: the registry entry was written but the worktree was "
               "not created; remove the entry by hand before retrying, since "

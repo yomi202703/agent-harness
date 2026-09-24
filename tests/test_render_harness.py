@@ -74,12 +74,12 @@ Notification = "permission_prompt"
 
 
 class RenderHarnessTest(unittest.TestCase):
-    def test_global_contains_exact_claude_guidance_and_adapter(self):
+    def test_global_contains_only_exact_claude_guidance(self):
         rendered = render_harness.render_global()
         self.assertIn(
             render_harness.CLAUDE_GLOBAL.read_text(encoding="utf-8").strip(), rendered
         )
-        self.assertIn("# Codex surface adapter", rendered)
+        self.assertNotIn("# Codex surface adapter", rendered)
 
     def test_claude_agent_converts_to_codex_toml(self):
         source = render_harness.CLAUDE_AGENTS / "researcher.md"
@@ -87,6 +87,7 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertEqual(name, "researcher")
         self.assertIn('name = "researcher"', rendered)
         self.assertIn("developer_instructions = ", rendered)
+        self.assertNotIn("Codex surface adapter", rendered)
         self.assertIn('model = "gpt-5.6-terra"', rendered)
 
     def test_opus_agent_converts_to_high_reasoning_codex_model(self):

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -226,7 +227,12 @@ def check(new: Lane, existing: list[Lane], dirty: list[str],
         for other in existing:
             if not other.worktree:
                 continue
-            inside = [cwd for cwd in live_cwds if _within(cwd, other.worktree)]
+            # The registry stores a worktree under `~` when it is under home,
+            # so an unexpanded value is a relative path whose first component
+            # is literally `~` and matches no live cwd -- the check would then
+            # answer "no process inside" for every sibling.
+            other_tree = os.path.expanduser(other.worktree)
+            inside = [cwd for cwd in live_cwds if _within(cwd, other_tree)]
             if inside:
                 live_lanes.add(other.lane)
                 findings.append(Finding(

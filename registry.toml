@@ -49,6 +49,12 @@ source = "skills/grill-plan"
 # claude only: the audit loop opens seats, and seats itself is claude-only.
 targets = ["claude"]
 
+[skills.grill-exec]
+source = "skills/grill-exec"
+# claude only, and provisional: it drives herdr-ops from a claude main session,
+# and its verification stage is a held-open slot rather than a finished design.
+targets = ["claude"]
+
 [skills.herdr-ops]
 source = "skills/herdr-ops"
 # grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.

@@ -123,14 +123,18 @@ targets = ["claude", "codex"]
         self.assertIn("demo", errors)
         self.assertIn("nested SKILL.md", errors["demo"][0])
 
-    def test_nested_skill_under_top_level_vendor_is_allowed(self):
+    def test_top_level_vendor_is_rejected_until_integrity_is_enforced(self):
         vendored = self.repo / "skills" / "demo" / "vendor" / "upstream"
         vendored.mkdir(parents=True)
         (vendored / "SKILL.md").write_text(
             "---\nname: upstream\ndescription: Vendored upstream skill.\n---\n",
             encoding="utf-8",
         )
-        self.assertNotIn("demo", self.manager.validate())
+        errors = self.manager.validate()
+        self.assertIn("demo", errors)
+        self.assertTrue(
+            any("vendor/ is unsupported" in item for item in errors["demo"])
+        )
 
     def test_nested_skill_under_a_lookalike_directory_is_rejected(self):
         nested = self.repo / "skills" / "demo" / "vendored"
@@ -143,7 +147,7 @@ targets = ["claude", "codex"]
         self.assertIn("demo", errors)
         self.assertIn("nested SKILL.md", errors["demo"][0])
 
-    def test_vendor_below_the_top_level_is_not_exempt(self):
+    def test_vendor_below_the_top_level_does_not_hide_a_nested_skill(self):
         nested = self.repo / "skills" / "demo" / "internal" / "vendor"
         nested.mkdir(parents=True)
         (nested / "SKILL.md").write_text(

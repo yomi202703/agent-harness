@@ -1,6 +1,6 @@
 ---
 name: xlsx-router
-description: 業務 xlsx の忠実変換(xlsx-router skill)の実行体。owner が xlsx の読取/抽出/取込を名指しした時に main から配る ── 一般のコーディング依頼・探索でこの agent を自発的に選ばないこと。各シートを構造保存 HTML(巨大シートは JSONL・レイアウトシートは PNG)へ変換し、2軸の台帳と件数ゲートで取りこぼしを明示する。作成/編集はしない(読み取り用変換のみ)。
+description: Read-only xlsx-router executor for explicitly requested workbook ingestion; preserves sheet structure and reports coverage and count gates.
 tools: Read, Grep, Glob, Bash, Edit, Write
 skills: xlsx-router
 model: sonnet

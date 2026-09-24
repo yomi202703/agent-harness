@@ -90,7 +90,7 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     except registry_mod.RegistryError as exc:
         return [f"registry: {exc}"], None
 
-    worktree = Path(entry.worktree)
+    worktree = registry_mod.worktree_path(entry)
     if not (worktree / ".git").exists():
         return [f"worktree: {worktree} is not a git worktree"], None
 

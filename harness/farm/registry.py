@@ -14,10 +14,45 @@ registration of the same name would let a new hash quietly replace the anchor.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 FIELDS = ("lane", "worktree", "contract", "contract_sha256", "base_commit", "opened_at")
+
+
+def store_path(path) -> str:
+    """A worktree path as the registry stores it: under `~` when it is under home.
+
+    The registry is committed when a lane opens, so an absolute home path in it
+    is a home path in the repository's history. leak-check refuses that, and it
+    is right to: the file is shared, the home directory is not. Every entry
+    written before this function existed is already in the `~` form; one row
+    (lane grok-ops-1) was written with an absolute path after open_lane started
+    calling Path.resolve(), which is what made the inconsistency visible.
+
+    Resolution still happens at the call site. Only the spelling is contracted,
+    and only when the path really is under home -- a worktree elsewhere is
+    stored as it is.
+    """
+    text = str(path)
+    home = os.path.expanduser("~")
+    if text == home:
+        return "~"
+    if text.startswith(home + os.sep):
+        return "~" + text[len(home):]
+    return text
+
+
+def worktree_path(entry) -> Path:
+    """The entry's worktree as a path that can be opened.
+
+    Readers must go through this. `Path(entry.worktree)` on a stored `~/...`
+    is a relative path whose first component is literally `~`, so the checks
+    built on it (is this a git worktree, is a live process inside it) silently
+    answer no for every entry in the file.
+    """
+    return Path(os.path.expanduser(entry.worktree))
 
 
 class RegistryError(ValueError):
