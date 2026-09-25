@@ -3338,3 +3338,24 @@ lines — which is what that split was for.
 
 The audit is closed. Acceptance is the owner's: the plan and this trail go to
 them, and nothing here starts executing.
+
+## post-convergence edit, 2026-09-25
+
+One sentence added to Phase 4, after the audit closed at round 61. Recorded
+here rather than folded silently, because the plan the seats converged on is a
+specific byte state and this moved it.
+
+Phase 4 named a live, unrelated drift row — `target=surface
+name=claude/settings-env status=drift` — as a stop the owner would have to
+rule on before the install could run. The owner chose to fix it first, and it
+is fixed: the cause was `SEATS_DEFAULT_RUNTIME=codex` living in
+`~/.claude/settings.json` with no declaration in `harness/config/settings.toml`,
+which that file's own comment names as the shape that gets eaten by the next
+install. Declared with its live value in commit `61049653`; `audit` now
+returns no row outside `GOOD_STATUSES`.
+
+The added sentence says so and says that the row should therefore not appear
+at run time — and that if it does, it is a different drift and the general
+stop condition above it applies unchanged. No decision moved: the stop
+condition, the three allowed rows and the escalation are all as the seats left
+them. Plan 776 lines, phases 58 / 194 / 105 / 36 / 150 / 165.
