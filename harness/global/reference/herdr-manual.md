@@ -8,6 +8,8 @@ Written against a conceptual brief that described herdr from the outside; §7 li
 
 2026-09-09: re-measured on `herdr 0.9.0` / protocol 22 by `_dev/plan/herdr-api-skill/REPORT-0.9.0.md`; the current constants live in `skills/herdr-ops/reference/contract-0.9.0.md` and win over this document where they differ. What moved: `done` persists until focus (§4.1 here matches it at turn end and the 0.7.5 `REPORT.md` read it as a turn-end flash); `agent read --source recent --lines 400` recovers a finished grok turn when idle (§4.11 says it cannot); `tab close` under an in-flight wait returns in ~0.5 s; `--no-session` is gone; `agent prompt --wait` now requires an observed working/blocked and is still not completion.
 
+2026-09-25: stable 0.9.1 is published (protocol 22, endpoint generation 1). This machine is still 0.9.0. The contract records the tagged vendor-skill hash and two house denies (`herdr --machine`, `pane split`). The pin stays on 0.9.0 until `skills/herdr-ops/reference/recipes.md` (c).
+
 | § | Holds |
 |---|---|
 | 0 | Operator card. The whole hot path, if you are wiring now |

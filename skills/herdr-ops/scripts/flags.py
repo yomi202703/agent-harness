@@ -51,6 +51,13 @@ HOUSE_DENIES = [
     "Bash(herdr machine enable*)",
     "Bash(herdr machine disable*)",
     "Bash(herdr machine rename*)",
+    # Published v0.9.1, not installed on this machine (pin stays 0.9.0).
+    # `herdr --machine <label>` forwards the following leaf to a saved SSH
+    # machine, so the `herdr machine …` rules above do not match it. The same
+    # tag's vendor card says an omitted `pane split` target is the calling
+    # pane when HERDR_PANE_ID is set (d-ah-20260925-124135).
+    "Bash(herdr --machine*)",
+    "Bash(herdr pane split*)",
     "Bash(git push *)",
     "Bash(git commit *)",
     "Bash(rm -rf *)",

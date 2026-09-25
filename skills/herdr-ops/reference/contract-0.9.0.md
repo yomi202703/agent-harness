@@ -4,7 +4,9 @@ Measured with grok CLI 1.0.24 and Claude Code 2.1.266 in the panes.
 
 Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Socket `ping`: `endpoint_protocol_generation: 1`, `surface_interest`, `health_check`, plus `live_handoff` and `detached_server_daemon`.
 
-Sections: 1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 9 codex worker, 10 multi-client and machine, 11 grok 1.0.24 flags, 12 traps, upstream skill pin.
+## Contents
+
+1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 9 codex worker, 10 multi-client and machine, 11 grok 1.0.24 flags, 12 traps, upstream skill pin.
 
 ## 1. Surface delta 20 → 22
 
@@ -19,7 +21,7 @@ Sections: 1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5
 
 Added 20→22: `client_shell.surface.set`, `command.invoke`, `integration.list`, `pane.copy_motion`, `pane.copy_search`, `pane.edit_scrollback`, `pane.link.activate`, `pane.scroll`, `pane.selection.read`, `product_announcement.dismiss`, `release_notes.dismiss`.
 
-Live methods with no 1:1 CLI leaf rose from 20 to 31 because the 11 new schema methods are socket-only. `machine.*` is the inverse: CLI-only (`herdr machine` list/add/rename/remove/enable/disable; no `connect` leaf; not in schema 22).
+Live methods with no 1:1 CLI leaf rose from 20 to 31 because the 11 new schema methods are socket-only. `machine.*` is the inverse: CLI-only (`herdr machine` list/add/rename/remove/enable/disable; no `connect` leaf; not in schema 22). Published tag v0.9.1 keeps protocol 22 and endpoint generation 1 and adds a global `herdr --machine <label-or-id>` that forwards the following leaf to a saved SSH machine. This machine's client and server are still 0.9.0 (`herdr status --json`, `restart_needed` false), so the pin stays. `Bash(herdr --machine*)` is in `HOUSE_DENIES` because the `herdr machine …` rules do not match a flag before the leaf. That flag was not executed here.
 
 Zero-arg executing leaves still exist (`server stop`, `workspace create`, `tab create`, `pane zoom`, `update`, `server reload-config`, `server update-agent-manifests`). `--no-session` is removed. `agent start --kind` now includes `muse`. `herdr integration list` exits 2; socket `integration.list` works.
 
@@ -117,7 +119,7 @@ No `blocked`, no trust prompt in the repo cwd, `leftover_tabs` `[]`. Each sessio
 
 ## 10. Multi-client and machine
 
-Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in SKILL.md's hot path.
+Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in SKILL.md's hot path. The v0.9.1 vendor card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set. `Bash(herdr pane split*)` is in `HOUSE_DENIES`. That form was not executed on this binary.
 
 ## 11. Grok 1.0.24 flags (from probe-tab shells, `grok -p`)
 
@@ -140,7 +142,7 @@ Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can 
 | `GROK_SUBAGENTS=0 grok -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
 | `grok --disallowed-tools Agent -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
 
-Depth 0 is `--disallowed-tools Agent`. Do not trust `--no-subagents`.
+Depth 0 is `--disallowed-tools Agent`, and `flags.grok_args` still passes that. The table above is the 1.0.24 probe: `--no-subagents` left the tool present. grok-ops, checked against grok CLI 1.0.41 (`4220f3b224a6`), records that `--help` and the shipped user guide say `--no-subagents` disables spawning. That claim has not been re-run. Pass `Agent` anyway. `--json-schema` on a tooled dispatch was not re-run on 1.0.41 either. This section's n=3 on 1.0.24 did not show suppression. grok-ops records a different 1.0.24 sample, 3 of 6 tooled runs returning without a tool call, and still omits the flag on a dispatch that needs tools.
 
 ### 11c `--permission-mode dontAsk`
 
@@ -178,13 +180,15 @@ The house does not pass `--permission-mode` to a herdr worker: the cancel path d
 - Grok resume unmeasured until `integration install grok`.
 - IDs are server-scoped; selecting a machine does not retarget CLI. `HERDR_BIN_PATH` is now part of self-addressing.
 - `integration.list` / `pane.scroll` / copy / selection are socket-only.
-- `--no-subagents` still does not remove `spawn_subagent`.
+- On 1.0.24, `--no-subagents` left `spawn_subagent` present. grok CLI 1.0.41 documents the flag as disabling spawn. That has not been re-run. The argv still passes `--disallowed-tools Agent`.
 - House skill named `herdr` cannot hold the name against `npx skills add herdrdev/herdr`.
 - Tagged `socket-api.mdx` raw-methods table omits the 11 new protocol-22 methods. Schema + bad-method probe are the authority.
 
 ## Upstream skill pin
 
-`herdr --skill | shasum -a 256` on 0.9.0 = `25a68bc36d9309048db89e7d168f2e04d1689d734c5d72cc3688bf4ff9db1e9f` (12600 bytes, byte-identical to the tagged `skill-v0.9.0.md`). A different hash means the vendor card moved: re-run the comparison before trusting either side. The upstream card is not vendored here because it contradicts the house contract on the rows below.
+`herdr --skill | shasum -a 256` on the installed 0.9.0 = `25a68bc36d9309048db89e7d168f2e04d1689d734c5d72cc3688bf4ff9db1e9f` (12600 bytes, byte-identical to the tagged `skill-v0.9.0.md`). Reconfirmed against `/opt/homebrew/bin/herdr` on the pass that recorded the v0.9.1 tag hash. A different hash from this binary means the vendor card moved: re-run the comparison before trusting either side.
+
+Tagged v0.9.1 `skills/herdr/SKILL.md`, fetched from that git tag and not from `herdr --skill` on this machine, is `03855a7a1f9d0aa1ba6444fed2e4971adf796e91e73001d8f2472f5f9e5f659f` (13867 bytes). Protocol in `src/protocol/wire.rs` is still 22. `ENDPOINT_PROTOCOL_GENERATION` in `src/protocol/endpoint.rs` is still 1. The card diff against v0.9.0 is: global `--machine` forwarding that does not fall back to Local; an omitted `pane split` target uses the calling pane when `HERDR_PANE_ID` is set; Codex-on-Windows paste no longer grows a delay with prompt size; alternate-screen recovery is softened to "not every application or response can be recovered". The house rows below were not re-measured. The pin stays the 0.9.0 hash until recipes (c). The upstream card is not vendored here because it contradicts the house contract on the rows below.
 
 | Skill 0.9.0 | House | 0.9.0 live |
 |---|---|---|

@@ -8,7 +8,7 @@ The first sentence of every brief names the report file; the worker's only compl
 Write your report to <abs path> by writing <abs path>.tmp in the same directory
 then renaming it; that file is your only completion signal; do not run
 `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
-`herdr machine`; close nothing you did not create.
+`herdr machine`, or `herdr --machine`; close nothing you did not create.
 
 <task>
 ```
@@ -23,7 +23,7 @@ When the task needs several workers, the worker you spawn is the orchestra. Its 
 Write your report to <abs path> by writing <abs path>.tmp in the same directory
 then renaming it; that file is your only completion signal; do not run
 `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
-`herdr machine`; close nothing you did not create.
+`herdr machine`, or `herdr --machine`; close nothing you did not create.
 
 You are the orchestra. You are in a herdr pane, and the herdr-ops skill at
 <abs skill dir>/SKILL.md is your operating procedure: read it, then run
