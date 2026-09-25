@@ -64,7 +64,7 @@ def test_validation_records_the_receipt_path_on_a_real_run(tmp_path: Path) -> No
     assert out["status"] == run_mod.PASSED
     body = json.loads(receipt.read_text(encoding="utf-8"))
     assert body["exit"] == 0
-    assert body["argv"][:3] == ["bash", "-lc", "true"]
+    assert body["argv"][:3] == ["bash", "-c", "true"]
 
 
 def run_validation_in(tmp_path: Path, receipt: Path) -> dict:
@@ -138,3 +138,54 @@ def test_start_keeps_the_tail_of_the_plan() -> None:
 def test_start_past_every_phase_is_refused() -> None:
     with pytest.raises(run_mod.RunError):
         run_mod.select_phases(PHASES_FROM_ZERO, 9, None)
+
+
+# The environment a Validation certifies. A receipt that was produced in a
+# different environment than the plan was measured in is worse than no receipt:
+# it is a red, or a green, about another machine.
+
+
+def test_validation_inherits_the_environment_run_py_was_started_in(tmp_path: Path) -> None:
+    """A login shell would not. On macOS `/etc/profile` runs `path_helper`,
+    which hoists `/usr/bin` in front of whatever the owner put on PATH, so
+    `python3` under `bash -lc` can be an interpreter the plan never measured.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = bin_dir / "grill-exec-probe"
+    marker.write_text("#!/bin/sh\necho FOUND-THE-CALLERS-PATH\n")
+    marker.chmod(0o755)
+
+    import os
+    import subprocess as sp
+
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+    script = (
+        f"import sys; sys.path.insert(0, {str(Path(run_mod.__file__).parent)!r});"
+        " import run;"
+        f" r = run.run_validation('grill-exec-probe', {str(tmp_path)!r},"
+        f" __import__('pathlib').Path({str(tmp_path / 'r.json')!r}));"
+        " print(r['status'], r['stdout_tail'].strip())"
+    )
+    out = sp.run([sys.executable, "-c", script], env=env, capture_output=True, text=True)
+    assert "FOUND-THE-CALLERS-PATH" in out.stdout, out.stderr
+    assert out.stdout.split()[0] == run_mod.PASSED
+
+
+def test_the_validation_shell_is_not_a_login_shell(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    seen: dict[str, list[str]] = {}
+
+    class _Proc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(argv, **kwargs):  # noqa: ANN001, ANN202
+        seen["argv"] = argv
+        return _Proc()
+
+    monkeypatch.setattr(run_mod.subprocess, "run", fake_run)
+    run_mod.run_validation("true", tmp_path, tmp_path / "r.json")
+    argv = seen["argv"]
+    assert "-lc" not in argv and "-l" not in argv
+    assert argv[-2:] == ["-c", "true"]

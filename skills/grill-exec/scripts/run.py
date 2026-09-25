@@ -120,9 +120,20 @@ def run_validation(command: str, cwd: Path, receipt: Path) -> dict[str, Any]:
     """Run one Validation command in the worktree and keep its receipt.
 
     The command is a shell snippet copied from the plan, so it goes through
-    `bash -lc` rather than being split here: splitting it would silently change
+    `bash -c` rather than being split here: splitting it would silently change
     a pipeline or a test into something else. run.sh records the argv it was
     handed, which is that bash invocation, and the tree it certifies.
+
+    Not a **login** shell. `-lc` was measured 2026-09-25 to certify a different
+    machine than the one the plan was written against: on macOS `/etc/profile`
+    runs `path_helper`, which rebuilds PATH from `/etc/paths` and hoists
+    `/usr/bin` in front of everything the owner put there. Here that turned
+    `python3` from 3.14.7 into 3.9.6, and `_dev/plan/doc-ops-skill.md`'s Phase 0
+    check stopped at its own `sys.version_info < (3, 11)` guard ── a red that
+    says nothing about the tree. A login bash is also not this machine's shell
+    at all: the owner's is zsh, so `bash -l` reads profile files nothing else
+    here runs under. Inheriting the environment run.py was started in is the
+    only one of the three that is the environment the plan measured.
     """
     receipt.parent.mkdir(parents=True, exist_ok=True)
     if not VERIFY_RUN.exists():
@@ -132,7 +143,7 @@ def run_validation(command: str, cwd: Path, receipt: Path) -> dict[str, Any]:
             "command": command,
         }
     proc = subprocess.run(
-        ["bash", str(VERIFY_RUN), "--out", str(receipt), "--", "bash", "-lc", command],
+        ["bash", str(VERIFY_RUN), "--out", str(receipt), "--", "bash", "-c", command],
         cwd=str(cwd),
         capture_output=True,
         text=True,
