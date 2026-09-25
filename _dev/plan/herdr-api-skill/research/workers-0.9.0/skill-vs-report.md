@@ -238,7 +238,7 @@ Required set plus 0.9.0-only omissions. “Lacks” means no skill sentence stat
 
 ### 3.4 Deny flags at `agent start`
 
-**REPORT.md §C / §E:** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**." "Grok after `--`: `-m grok-4.6 --effort high --always-approve --disallowed-tools Agent` plus those `--deny` patterns."
+**REPORT.md §C / §E:** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**." "Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus those `--deny` patterns."
 
 **Skill (lines 119–121):** "Pass native agent arguments only after `--`:" with an empty `-- <agent-args...>` example. No deny flags, no `--disallowed-tools Agent`.
 

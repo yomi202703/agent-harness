@@ -2,7 +2,7 @@
 
 **目的**: grill で owner が答えるたびに、その答えの読み方を外部 worker が列挙し、AI が黙って一つに決めた瞬間を owner がその場で見て検知できる一覧として返す。
 
-**方式**: 既存の回答ごとの外部 worker(`skills/grill/scripts/regen.py`、grok-4.6 の一回 dispatch)に、質問の配列と並べて読みの配列を返させる。読みは状態ファイルに履歴として残り(`slots.py readings`)、regen の標準出力が「読み:」ブロックを印字し、main はそれを `Q:` の前に逐語で写す。読みが一つでも一行は必ず出す。二つ以上なら worker が最も妥当と置いた先頭に「← この読みで進める」の印が付き、AI は止まらずその読みの上で次の仮説に進む。hook は毎ターン、直前の印付き読み一行とこの規則を再注入する。
+**方式**: 既存の回答ごとの外部 worker(`skills/grill/scripts/regen.py`、grok-4.7 の一回 dispatch)に、質問の配列と並べて読みの配列を返させる。読みは状態ファイルに履歴として残り(`slots.py readings`)、regen の標準出力が「読み:」ブロックを印字し、main はそれを `Q:` の前に逐語で写す。読みが一つでも一行は必ず出す。二つ以上なら worker が最も妥当と置いた先頭に「← この読みで進める」の印が付き、AI は止まらずその読みの上で次の仮説に進む。hook は毎ターン、直前の印付き読み一行とこの規則を再注入する。
 
 **入力 frame**: grill slot table(`~/.local/state/agent-harness/grill/agent-harness-3f162f04de-wA2-p1/state.json`、2026-09-17、質問 15 件すべて disposition 済(resolved 5、dropped 10)、gate 通過)の 4 項目、逐語。
 
@@ -36,7 +36,7 @@
 - 状態ファイルの `schema` は 2 のまま。`readings` は省略可能な新 key で、この key を持たない既存の表(schema 1 / 2)は今まで通り読める。
 - `hook_slots.py` は `slots.py` を import しない(hook は skill の install 状態と独立に動く、`hook_slots.py` docstring)。`readings` の形の検査は両方に書き、同時に変える。
 - 値は一行。読み(`reading`)と例示(`instance`)は各 300 bytes(UTF-8)以内、一 entry の項目数は 1 以上 5 以下。
-- vendor pin は `regen.py` の dispatch site にのみ置く: `MODEL = "grok-4.6"`, `EFFORT = "high"`, fallback `CODEX_MODEL = "gpt-5.6-sol"`, `CODEX_EFFORT = "high"`。変えない。
+- vendor pin は `regen.py` の dispatch site にのみ置く: `MODEL = "grok-4.7"`, `EFFORT = "high"`, fallback `CODEX_MODEL = "gpt-5.6-sol"`, `CODEX_EFFORT = "high"`。変えない。
 - `--json-schema` は tool-free の worker(`--deny Bash`、`--disallowed-tools Agent`)だから使ってよい(grok-manual.md 38 行目「`--json-schema` stays right for tool-free jobs, and there `structuredOutput` is still the field to read」)。`--permission-mode` は渡さない。
 - unittest は offline(`REGEN_FAKE_RESULT` / `REGEN_FAKE_CODEX_RESULT` / `REGEN_SHOW_DISPATCH`)。実 dispatch は Phase 4 の Validation ブロックの中の 2 回(そのブロックが手順そのもの。別に手で走らせない)と、Phase 5 の owner のターンの 1 回(出なければ再実行 1 回まで)。それ以外に regen.py を fake 無しで走らせない。実 dispatch の前に `REGEN_FAKE_RESULT` / `REGEN_FAKE_CODEX_RESULT` / `REGEN_SHOW_DISPATCH` を `unset` する。
 - `skills/grill/SKILL.md` は英語、本文に `**` を置かない(d-ah-20260906-003 confirmation「grill SKILL.md body carries no `**`」)。`skills/grill-plan/SKILL.md` は Input gate に 1 文を挿入するだけで、他の行(template の `**` を含む)は触らない。script が owner に見せる文字列(`読み:`、`例:`、`← この読みで進める`)は日本語。
@@ -299,13 +299,13 @@ python3 scripts/render_harness.py --check && echo P3-RENDER-OK
 - test: 実 dispatch 2 回(scratch の状態 root で、live 表に触らない)
 
 **Interfaces**:
-- Consumes: Phase 1〜3 の全成果と、その Validation token(P1-SUITE-OK / P1-TESTS-OK / P1-HOOK-INDEPENDENT-OK / P1-BLOCK-OK / P2-SUITE-OK / P2-TESTS-OK / P2-TDF-OK / P2-LIST-OK / P2-STDLIB-OK / P3-GRILL-TEXT-OK / P3-NO-BOLD-OK / P3-PLAN-TEXT-OK / P3-ORDER-OK / P3-VALIDATE-OK / P3-RENDER-OK)。`regen.py` の実 dispatch(grok-4.6、fallback codex)。`slots.py q add` の stdout `q{n}`。
+- Consumes: Phase 1〜3 の全成果と、その Validation token(P1-SUITE-OK / P1-TESTS-OK / P1-HOOK-INDEPENDENT-OK / P1-BLOCK-OK / P2-SUITE-OK / P2-TESTS-OK / P2-TDF-OK / P2-LIST-OK / P2-STDLIB-OK / P3-GRILL-TEXT-OK / P3-NO-BOLD-OK / P3-PLAN-TEXT-OK / P3-ORDER-OK / P3-VALIDATE-OK / P3-RENDER-OK)。`regen.py` の実 dispatch(grok-4.7、fallback codex)。`slots.py q add` の stdout `q{n}`。
 - Produces: `docs/decisions/units/<UNIT>.md`(unit form: id / question / choice / rejected / unknown-then / retrigger / confirmation / provenance)、`$R/live-a.txt` / `$R/live-b.txt`(実 dispatch の stdout、unit の confirmation に逐語で写す)、commit 1 つ(subject `grill: readings of every answer listed before the digest (<UNIT>)`)。
 
 **手順**: 下の Validation ブロックを、上から順に、一度だけ実行する。ブロックの途中で token が出なかったら、そこで「うまくいかない時」を読む。ブロックが unit を書く段と commit の段で止まるのは、executor が file を書く必要があるから(その段の指示は `# --` のコメント)。
 
 - unit の書き方の制約: `check_decision_records.py` は staged の unit に `harness/metrics/gate_metrics.py` の数値 gate を掛ける。数字に単位(`%`、`倍`、`tokens`、`件`、`点`、`回`、`ms`、`$`)が付いた語は、同じ段落に凍結点(`YYYY-MM-DD` の日付、または「凍結」/「frozen」)と `n=<数>` の両方が無いと `numeric claim without freeze/n` で落ちる(`gate_metrics.py` の `qualified = bool(FREEZE.search(para)) and bool(SAMPLE.search(para))`。日付だけでは `no n in this paragraph`、`n=` だけでは `no freeze point in this paragraph`。2026-09-18 に `find_unqualified_claims` へ直接入れて計測、n=6 段落。日付、`file.py:123`、decision id、commit hash、version は除外)。unit の各 field は一段落なので、数字+単位を書く field には計測日と `n=<数>` の両方(例: `2026-09-18 計測、n=2`)を同じ field の中に入れる。「採らなかった案」を rejected に写す時は「2 倍」「2 回」「1 件」の形を避けて「二重」「二度」「一件」と書く(この形は gate に掛からないと同日に計測)。片方だけを置く書き方は無い。
-- unit の中身: question は「grill の回答ごとに読み一覧を返させ、印付きで進み、履歴を残すという frame を、どこに、どの形で実装したか」。choice に regen の二配列・読みの先検査・記録・印字・hook の一行・frame_doubt diff の履歴行・手順順序の変更・asked の note に仮説を置く運用。rejected は本 plan の「採らなかった案」を写す。unknown-then に「grok-4.6 が同一 instance の重複をどれだけ返すか(vet の dedupe が何件落とすか)、読みが常に一件で終わって検知面が空転しないか、asked の note に仮説を置く運用が守られるか、hook の 4000 bytes 上限で質問が切られる頻度」。retrigger に「読みの列挙が単独 dispatch に分かれる時(読みの質が弱いと測られた時)、必須 4 枠の再検討(『使い道』の枠を最初の仮説にする別 grill)は readings の履歴が 3 grill 分溜まった時、次に第一印象で却下される成果物が出た時に `readings --list` の履歴で読み違いの位置を特定する」。confirmation に Phase 1〜3 の token 全部、`Ran N tests` の N(実測)、`live-a.txt` / `live-b.txt` の全行(逐語)、fallback の有無、cost(`regen.py` は cost を出さないので「SuperGrok pool、notional」)。provenance は `date=<実行日>; actor=<executor>; model=<model id>; owner exchange verbatim: said #1, #4, #5〜#8, #10, #11 を逐語で引用; basis=この plan、_dev/plan/grill-readings.audit.md、frame-doubt g1; kind=skill-revision`。
+- unit の中身: question は「grill の回答ごとに読み一覧を返させ、印付きで進み、履歴を残すという frame を、どこに、どの形で実装したか」。choice に regen の二配列・読みの先検査・記録・印字・hook の一行・frame_doubt diff の履歴行・手順順序の変更・asked の note に仮説を置く運用。rejected は本 plan の「採らなかった案」を写す。unknown-then に「grok-4.7 が同一 instance の重複をどれだけ返すか(vet の dedupe が何件落とすか)、読みが常に一件で終わって検知面が空転しないか、asked の note に仮説を置く運用が守られるか、hook の 4000 bytes 上限で質問が切られる頻度」。retrigger に「読みの列挙が単独 dispatch に分かれる時(読みの質が弱いと測られた時)、必須 4 枠の再検討(『使い道』の枠を最初の仮説にする別 grill)は readings の履歴が 3 grill 分溜まった時、次に第一印象で却下される成果物が出た時に `readings --list` の履歴で読み違いの位置を特定する」。confirmation に Phase 1〜3 の token 全部、`Ran N tests` の N(実測)、`live-a.txt` / `live-b.txt` の全行(逐語)、fallback の有無、cost(`regen.py` は cost を出さないので「SuperGrok pool、notional」)。provenance は `date=<実行日>; actor=<executor>; model=<model id>; owner exchange verbatim: said #1, #4, #5〜#8, #10, #11 を逐語で引用; basis=この plan、_dev/plan/grill-readings.audit.md、frame-doubt g1; kind=skill-revision`。
 
 **Acceptance**:
 - `live-a.txt` と `live-b.txt` に `読み: ` で始まる行が 1 本以上、それぞれの regen が exit 0。件数は記録するだけで gate にしない(非決定)。

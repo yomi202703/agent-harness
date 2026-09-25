@@ -6,7 +6,7 @@ plan 本体: `_dev/plan/grill-readings.md`。1 行 = 1 往復(検査役 / runtim
 
 - slot table `~/.local/state/agent-harness/grill/agent-harness-3f162f04de-wA2-p1/state.json`。13 問すべて disposition 済(resolved 5、dropped 8)、gate 通過、breeder の最終 2 回は零。
 - owner 逐語 11 件。置き場所(seats の新 seat ではなく regen 拡張)は #10「問題ないです」で確定。
-- frame_doubt seat(coldread、grok-4.6、said 4 file を読ませ slot table は見せず、`_dev/plan/grill-readings.frame-doubt/g1/00-coldread.json`、$0.67): 4 slot とも live-only / seat-only の固有名なし、`frame-doubt: no live-only names`、exit 0。seat の再構成は constraint に「『最低 4 つで足りるか』は片方へ落とさない」を含む。live 表では q14 を owner の「ok」(#11)で範囲外に落としており、seat は said だけを読むので「ok」がどの仮説への ok かを復元できない。frame は保つ。
+- frame_doubt seat(coldread、grok-4.7、said 4 file を読ませ slot table は見せず、`_dev/plan/grill-readings.frame-doubt/g1/00-coldread.json`、$0.67): 4 slot とも live-only / seat-only の固有名なし、`frame-doubt: no live-only names`、exit 0。seat の再構成は constraint に「『最低 4 つで足りるか』は片方へ落とさない」を含む。live 表では q14 を owner の「ok」(#11)で範囲外に落としており、seat は said だけを読むので「ok」がどの仮説への ok かを復元できない。frame は保つ。
 
 ## 自己監査(seats 投入前、2026-09-18)
 
@@ -17,7 +17,7 @@ plan 本体: `_dev/plan/grill-readings.md`。1 行 = 1 往復(検査役 / runtim
 - 引用: regen.py の `SCHEMA` / `PROMPT` の行番号を実測に訂正(51 行目から / 73-89)。test_regen の既存 test 数を 10 に訂正。hook の注入量 1590 bytes は `render` 直接と hook 実行(bound session id)の 2 経路で一致。
 - 348 行、4 phase。
 
-## seats 第 1 世代(coldread / assumption / attacker / citation、grok-4.6 --effort high)
+## seats 第 1 世代(coldread / assumption / attacker / citation、grok-4.7 --effort high)
 
 - 手順の注意: `rounds.py run` を `--state` 無しで呼ぶと、同じ cwd に登録済みの前の loop(`herdr-ops-skill-b7e53ae0`、converged)に解決され `loop is converged; nothing to run` exit 1 で何も走らない。この loop は `--state ~/.claude/seats-rounds/grill-readings-80390a33` を毎回付ける。
 - round 1 count: `seats-rounds grill-readings-80390a33 round 1: 54 findings (coldread=13, assumption=14, attacker=15, citation=12), 54 without disposition — NOT ZERO. DO NOT STOP`(実費 $15.12、4 席の cost_usd の和)

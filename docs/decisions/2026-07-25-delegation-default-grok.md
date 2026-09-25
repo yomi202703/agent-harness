@@ -10,7 +10,7 @@ Owner ruling: from now on a spawned worker defaults to grok rather than claude. 
 surface carries the same text.
 
 The rule is scoped to spawns that actually choose a harness: a firstmate crewmate or scout, a
-shell-launched worker, any dispatch that names a CLI. It pins `grok-4.5` and caps reasoning effort at
+shell-launched worker, any dispatch that names a CLI. It pins `grok-4.7` and caps reasoning effort at
 `high`.
 
 ## Why the scope is split rather than universal
@@ -26,7 +26,7 @@ the fixed-harness case, and the grok default governs the harness-choosing case.
 
 ## Measured facts behind the pins
 
-- grok 0.2.112 accepts exactly one model, `grok-4.5`.
+- grok 0.2.112 accepts exactly one model, `grok-4.7`.
 - Its reasoning-effort ceiling is `high`; both `xhigh` and `max` are rejected with
   "use one of: high, medium, low".
 - Effort and model are per-spawn axes in firstmate's dispatch, so the pin is expressible where the rule

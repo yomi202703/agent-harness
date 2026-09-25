@@ -1606,7 +1606,7 @@ def test_screen_seat_table_prints_the_model_that_answered():
     ]
     for r in rows:
         r["runtime"] = "grok"
-    rows[0]["resolved_model"] = "grok-4.6-build"
+    rows[0]["resolved_model"] = "grok-4.7-build"
     # Second seat reports no receipt: a launcher that does not carry one must
     # print a mark, not a blank. A blank cannot be told from an unmeasured
     # value, which is the whole failure the column exists to prevent.
@@ -1619,8 +1619,8 @@ def test_screen_seat_table_prints_the_model_that_answered():
                   if ln.startswith("  refuter#") and "uniq-by-type" not in ln]
     line0 = next(ln for ln in seat_lines if "refuter#0" in ln)
     line1 = next(ln for ln in seat_lines if "refuter#1" in ln)
-    assert "grok-4.6-build" in line0
-    assert line0.rstrip().endswith("grok-4.6-build")
+    assert "grok-4.7-build" in line0
+    assert line0.rstrip().endswith("grok-4.7-build")
     assert line1.rstrip().endswith("-")
     assert "grok" in line1
 
@@ -1633,15 +1633,15 @@ def test_screen_seat_table_shows_a_split_panel():
     ]
     for r in rows:
         r["runtime"] = "grok"
-    rows[0]["resolved_model"] = "grok-4.6-build"
-    rows[1]["resolved_model"] = "grok-4.5-build"
+    rows[0]["resolved_model"] = "grok-4.7-build"
+    rows[1]["resolved_model"] = "grok-4.7-build-fast"
     verdicts = {
         ("refuter#0", 0): V("held"),
         ("refuter#1", 0): V("held"),
     }
     text = _screen(rows, verdicts)
-    assert "grok-4.6-build" in text
-    assert "grok-4.5-build" in text
+    assert "grok-4.7-build" in text
+    assert "grok-4.7-build-fast" in text
 
 
 # --- the resolved permission environment on the screen ---

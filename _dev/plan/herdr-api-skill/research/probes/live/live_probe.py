@@ -353,7 +353,7 @@ for i in range(3):
                 "120000",
                 "--",
                 "-m",
-                "grok-4.6",
+                "grok-4.7",
                 "--effort",
                 "high",
                 "--always-approve",

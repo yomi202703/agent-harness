@@ -185,7 +185,7 @@ class ShowDispatchTests(unittest.TestCase):
         argv_line = lines[0]
         self.assertIn("--tools x_search", argv_line)
         self.assertIn("--output-format json", argv_line)
-        self.assertIn("-m grok-4.6", argv_line)
+        self.assertIn("-m grok-4.7", argv_line)
         self.assertIn("--effort high", argv_line)
         self.assertIn("--disallowed-tools Agent", argv_line)
         self.assertNotIn("--json-schema", argv_line)

@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import slots  # noqa: E402
 
-MODEL = "grok-4.6"
+MODEL = "grok-4.7"
 EFFORT = "high"
 
 
@@ -582,7 +582,7 @@ def gemini_read(engine: Engine, proc: subprocess.CompletedProcess,
 
 ENGINES: dict[str, Engine] = {
     "grok": Engine(
-        name="grok", model="grok-4.6", effort="high",
+        name="grok", model="grok-4.7", effort="high",
         bins=("grok", "~/.grok/bin/grok"),
         argv=grok_argv, read=grok_read,
         home_keep=(".grok",), env=dict(STRIP_ENV),

@@ -1,6 +1,6 @@
 # search-methods Implementation Plan
 
-> For agentic workers: REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Owner ruling 2026-07-26: every execution body in this project is grok, pinned to `grok-4.5` at effort `high`, launched as a shell process. That covers the implementers and the reviewers of this plan as well as the runtime workers the code launches. No claude subagent is dispatched; the claude session is the controller and the final decision maker only. The one exception written into the design stands: the runtime second-vendor slot on a unanimous panel.
+> For agentic workers: REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Owner ruling 2026-07-26: every execution body in this project is grok, pinned to `grok-4.7` at effort `high`, launched as a shell process. That covers the implementers and the reviewers of this plan as well as the runtime workers the code launches. No claude subagent is dispatched; the claude session is the controller and the final decision maker only. The one exception written into the design stands: the runtime second-vendor slot on a unanimous panel.
 
 Goal: Build the runner that distils a search-methodology corpus by walking monthly windows across GitHub, X, and papers until a whole generation adds nothing new, and produces a ledger plus one synthesised document.
 
@@ -12,7 +12,7 @@ Spec: `_dev/plan/search-methods-design.md` and `docs/decisions/2026-07-26-search
 
 ## Global constraints
 
-- OWNER RULINGS (binding): the deliverable stops at corpus plus synthesis, implementation into the existing skills is a later cycle; source expansion is generational, generation one is GitHub plus X plus papers; every execution body is grok pinned to `grok-4.5`; refutation digging happens in a batch at the end of each generation; the ledger is tracked in this repository; whenever the main loop takes something deterministically, one grok corroboration agent and one grok refutation agent are launched over it.
+- OWNER RULINGS (binding): the deliverable stops at corpus plus synthesis, implementation into the existing skills is a later cycle; source expansion is generational, generation one is GitHub plus X plus papers; every execution body is grok pinned to `grok-4.7`; refutation digging happens in a batch at the end of each generation; the ledger is tracked in this repository; whenever the main loop takes something deterministically, one grok corroboration agent and one grok refutation agent are launched over it.
 - THE HARD RULE: the reason belongs to the source. A claim whose grounds cannot be returned to a verbatim span in a source does not enter the ledger. Every module in this plan enforces some part of that; none of them may be relaxed to make a run finish.
 - Three-valued everywhere. Window state is complete, partial, or failed. Span verification is verified, mismatch, or unfetchable. The audit exits pass, fail, or unevaluated. No module may collapse a third value into the benign one. This is the failure shape recorded in `docs/TODO.md` (a donor printing `0 KiB` on any non-Linux host).
 - Nothing is ever deleted from the ledger. A record is superseded by appending a new revision with the same id and a higher `rev`; readers fold by taking the highest `rev` per id. A refuted method stays with its status lowered, never removed.
@@ -121,7 +121,7 @@ def test_sighting_missing_span_becomes_a_reject(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "claim": "walk windows",
-        "collector": {"worker": "acq-paper", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "acq-paper", "model": "grok-4.7", "effort": "high"},
     })
     assert rec is None
     assert rej["reason"] == "missing_field:span"
@@ -137,7 +137,7 @@ def test_complete_sighting_is_accepted(tmp_path):
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "we walk the window",
         "claim": "walk windows",
-        "collector": {"worker": "acq-paper", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "acq-paper", "model": "grok-4.7", "effort": "high"},
     })
     assert rej is None
     assert rec["id"] == "s-000001"
@@ -697,7 +697,7 @@ def test_orphan_sighting_from_a_complete_window_fails(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     verdict, findings = audit(led)
     assert verdict == "fail"
@@ -711,7 +711,7 @@ def test_orphan_sighting_from_an_open_window_is_not_a_finding(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     verdict, findings = audit(led)
     assert verdict == "pass", findings
@@ -724,7 +724,7 @@ def test_admitted_mechanism_without_prevents_fails(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     led.append("mechanism", {"what": "ladder", "prevents": "",
                              "applies_to": {"surfaces": ["paper"]},
@@ -741,7 +741,7 @@ def test_resolved_contradiction_without_a_cause_fails(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     led.append("mechanism", {"what": "ladder", "prevents": "truncation",
                              "applies_to": {"surfaces": ["paper"]},
@@ -761,7 +761,7 @@ def test_consistent_ledger_passes(tmp_path):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/p", "source_kind": "paper",
         "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     led.append("mechanism", {"what": "ladder", "prevents": "truncation",
                              "applies_to": {"surfaces": ["paper"]},
@@ -895,7 +895,7 @@ Run:
 ```bash
 cd ~/harness/agent-harness
 grok -p 'Return the single word ok as the field named status.' \
-  -m grok-4.5 --effort high --max-turns 3 \
+  -m grok-4.7 --effort high --max-turns 3 \
   --json-schema '{"type":"object","properties":{"status":{"type":"string"}},"required":["status"]}' \
   > /tmp/sm-probe.txt 2>&1
 cat -A /tmp/sm-probe.txt | head -40
@@ -914,7 +914,7 @@ Measured on 2026-07-26 with grok 0.2.112 on mac-main.
 
 Command:
 
-    grok -p '<prompt>' -m grok-4.5 --effort high --max-turns 3 \
+    grok -p '<prompt>' -m grok-4.7 --effort high --max-turns 3 \
       --json-schema '<schema>'
 
 Observed stdout, verbatim:
@@ -946,11 +946,11 @@ SCHEMA = {"type": "object", "properties": {"status": {"type": "string"}},
 
 
 def test_command_pins_the_model_and_effort():
-    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.5",
+    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.7",
                         effort="high", max_turns=5)
     assert cmd[0] == "grok"
     assert "-p" in cmd and "hello" in cmd
-    assert cmd[cmd.index("-m") + 1] == "grok-4.5"
+    assert cmd[cmd.index("-m") + 1] == "grok-4.7"
     assert cmd[cmd.index("--effort") + 1] == "high"
     assert cmd[cmd.index("--max-turns") + 1] == "5"
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
@@ -1021,7 +1021,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 
-MODEL = "grok-4.5"
+MODEL = "grok-4.7"
 EFFORT = "high"
 TIMEOUT = 900
 
@@ -1324,7 +1324,7 @@ def acquire(led, generation, window, surface, instructions, runner=None,
             "generation": generation,
             "window": window,
             "surface": surface,
-            "collector": {"worker": label, "model": "grok-4.5", "effort": "high"},
+            "collector": {"worker": label, "model": "grok-4.7", "effort": "high"},
         })
         if fields.get("span"):
             fields["span_check"] = span_checker(fields["span"],
@@ -1373,7 +1373,7 @@ Create the file:
 
 Each lens is a separate grok process with no shared context. Never send the same
 prompt to two members: redundancy is not independence. Every member is
-grok-4.5, so the panel has no vendor diversity, which is why the refute lens
+grok-4.7, so the panel has no vendor diversity, which is why the refute lens
 carries a default of refuted and why a unanimous panel triggers the single
 second-vendor reader.
 
@@ -1604,7 +1604,7 @@ def _sighting(led, claim, span):
         "generation": 1, "window": "2026-06", "surface": "paper",
         "source_url": "https://example.org/x", "source_kind": "paper",
         "source_date": "2026-06-04", "primary": True, "span": span, "claim": claim,
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     return rec
 
@@ -2255,7 +2255,7 @@ def _seed(tmp_path):
         "source_date": "2026-06-02", "primary": True,
         "span": "we bisect the window when a predicate exceeds the cap",
         "claim": "bisect an over-budget window",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+        "collector": {"worker": "w", "model": "grok-4.7", "effort": "high"},
     })
     led.append("mechanism", {"what": "bisect an over-budget window",
                              "prevents": "silent truncation at a cap",
@@ -2524,7 +2524,7 @@ description: >-
 # search-methods
 
 You issue windows and decide admission. You do not search and you do not judge
-a mechanism yourself. Every execution body is grok, pinned to `grok-4.5` at
+a mechanism yourself. Every execution body is grok, pinned to `grok-4.7` at
 effort `high`, launched through `scripts/worker.py`.
 
 ## Hard rules

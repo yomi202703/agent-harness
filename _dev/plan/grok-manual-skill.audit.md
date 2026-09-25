@@ -4,7 +4,7 @@ plan 本体: `_dev/plan/grok-manual-skill.md`。1 行 = 1 往復。収束 = `rou
 
 ## frame-doubt (coldread、slot table 非表示)
 
-- dest `_dev/plan/grok-manual-skill.frame-doubt/g1/00-coldread.json`、$0.53、grok-4.6。
+- dest `_dev/plan/grok-manual-skill.frame-doubt/g1/00-coldread.json`、$0.53、grok-4.7。
 - `frame_doubt.py diff` は outcome / out_of_scope / done_criteria で live-only `SKILL.md`。seat の significance は `SKILL.md` を日本語に接着して書いており、`proper_tokens` の `\b` が拾えない。said #2 が `SKILL.md` を含むので owner 未発言の名ではない。frame は保つ。
 
 ## seats 第 1 世代

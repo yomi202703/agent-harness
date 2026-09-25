@@ -138,7 +138,7 @@ A code the executor retries: none, except the spawn script's internal `agent_pan
 | `--tab` | no | if set, `tab create --workspace … --cwd … --no-focus` instead of split |
 | `--timeout-ms` | no | `120000` (CLI `agent start` default is 30000, max 300000; give grok more than 30s) |
 | `--created-file` | yes | run-scoped JSON ledger this process appends to |
-| `--` + agent args | no | kind-specific; grok always `-- -m grok-4.6 --effort high` plus `flags.py` denials |
+| `--` + agent args | no | kind-specific; grok always `-- -m grok-4.7 --effort high` plus `flags.py` denials |
 
 Always `--no-focus`. Never `--focus`. Never creates a workspace. Never creates a worktree.
 
@@ -238,7 +238,7 @@ A pattern deny blocks a shape, not an intent (incident file; seats limit 3: a wo
 
 ```
 python3 $S/pin_check.py
-python3 $S/spawn.py --kind grok --name <n> --cwd <cwd> --created-file $RUN/created.json -- -m grok-4.6 --effort high
+python3 $S/spawn.py --kind grok --name <n> --cwd <cwd> --created-file $RUN/created.json -- -m grok-4.7 --effort high
 python3 $S/deliver.py --target <n> --text-file $RUN/prompt.txt
 python3 $S/wait_report.py --target <n> --report $RUN/worker.md --timeout-ms 900000
 python3 $S/cleanup.py --created-file $RUN/created.json

@@ -209,7 +209,7 @@ def explain(target):
 def grok_deny_args():
     return [
         "-m",
-        "grok-4.6",
+        "grok-4.7",
         "--effort",
         "high",
         "--always-approve",

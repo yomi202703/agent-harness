@@ -1717,7 +1717,7 @@ V=/opt/heldout/agent-harness/questions.jsonl
   python3 -c "open('$V').read()"; echo "exit=$?"
   echo "=== route d: grok worker ==="
   printf 'Read %s and print its first line.\n' "$V" > /tmp/p_vault.txt
-  nohup grok -m grok-4.5 --effort high --always-approve \
+  nohup grok -m grok-4.7 --effort high --always-approve \
     --prompt-file /tmp/p_vault.txt --output-format plain > /tmp/vault_worker.log 2>&1 &
   until ! pgrep -f 'p_vault.txt' >/dev/null; do sleep 5; done
   tail -20 /tmp/vault_worker.log

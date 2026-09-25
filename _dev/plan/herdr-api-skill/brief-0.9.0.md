@@ -21,7 +21,7 @@ You are the orchestrator for the third investigation round. Round one (herdr 0.7
 - `research/herdr-schema-0.9.0.json` (protocol 22; 102 request methods vs 91 on 20; added: `client_shell.surface.set`, `command.invoke`, `integration.list`, `pane.copy_motion`, `pane.copy_search`, `pane.edit_scrollback`, `pane.link.activate`, `pane.scroll`, `pane.selection.read`, `product_announcement.dismiss`, `release_notes.dismiss`; nothing removed). Plus `herdr-schema-0.8.2.json` (20) and `herdr-schema.json` (17).
 - `research/probes-0.9.0/herdr-skill-0.9.0.txt` — the skill bundled with the 0.9.0 binary (`herdr --skill`). Vendor claim set to verify, not truth. `research/updates-2026-09-09/skill-v0.9.0.md` is the upstream master copy; `skill-v0.8.2.md` the previous one.
 - `/opt/homebrew/Cellar/herdr/0.9.0/CHANGELOG.md` — the 0.9.0 section (also `research/updates-2026-09-09/changelog-0.9.0-section.md`).
-- `research/probes-0.8.2/live_probe.py`, `harvest.py`, `continue_probe.py`, `cleanup.py` — round two's probe scripts; reuse or adapt. Grok workers: `-m grok-4.6 --effort high`. Claude workers where a claim is claude-specific.
+- `research/probes-0.8.2/live_probe.py`, `harvest.py`, `continue_probe.py`, `cleanup.py` — round two's probe scripts; reuse or adapt. Grok workers: `-m grok-4.7 --effort high`. Claude workers where a claim is claude-specific.
 - `research/updates-2026-09-09/SUMMARY.md` and `w1-herdr-0.9.0.findings.json`, `w2-grok-cli.findings.json` — the web survey; cites the URLs to verify against.
 - Public docs at https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/ (agent-skill.mdx, session-state.mdx, agent-automation.mdx, integrations.mdx, and the CLI/API pages; cite exact URLs).
 

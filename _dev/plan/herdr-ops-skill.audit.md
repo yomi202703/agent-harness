@@ -15,9 +15,9 @@ plan 本体: `_dev/plan/herdr-ops-skill.md`。1 行 = 1 往復(検査役 / runti
 - validation: `harnessctl audit` の行形式 `target=<t> name=<n> status=ok-link` を実測し、P2-AUDIT-OK を件数 2 の等値比較に変更。TODO 行は `- P<n>: herdr-ops: ` 接頭辞で数える形に変更(他 session の herdr 行に動かされない)。
 - placeholder scan: 禁止句なし。
 - 289 行、5 phase(Phase 0 は完了済みの確認のみ)。
-- frame_doubt(coldread、grok-4.6、`_dev/plan/herdr-ops-skill.frame-doubt/g1/00-coldread.json`): outcome の live-only 3 名(`skills/herdr-ops/SKILL.md` `~/.claude/skills/herdr-ops` `SKILL.md`)のみ差分。この 3 名は `set --ask` が産んだ q1–q3 で仮説として owner に出し、said #8「OK」で resolved(ledger に記録)。seat は said だけを読むので「OK」から名前を復元できない。constraint / out_of_scope / done_criteria は差分なし。seat の done_criteria 再構成も「global に herdr への言及がない」を含み、owner 逐語 #9 と一致。frame は保つ。
+- frame_doubt(coldread、grok-4.7、`_dev/plan/herdr-ops-skill.frame-doubt/g1/00-coldread.json`): outcome の live-only 3 名(`skills/herdr-ops/SKILL.md` `~/.claude/skills/herdr-ops` `SKILL.md`)のみ差分。この 3 名は `set --ask` が産んだ q1–q3 で仮説として owner に出し、said #8「OK」で resolved(ledger に記録)。seat は said だけを読むので「OK」から名前を復元できない。constraint / out_of_scope / done_criteria は差分なし。seat の done_criteria 再構成も「global に herdr への言及がない」を含み、owner 逐語 #9 と一致。frame は保つ。
 
-## seats 第 1 世代(coldread / assumption / attacker / citation、grok-4.6 --effort high)
+## seats 第 1 世代(coldread / assumption / attacker / citation、grok-4.7 --effort high)
 
 - round 1 count: `seats-rounds herdr-ops-skill-b7e53ae0 round 1: 73 findings (coldread=26, assumption=20, attacker=18, citation=9), 73 without disposition — NOT ZERO. DO NOT STOP`
 - 処置: folded 71、refuted 2、owner 0。

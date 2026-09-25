@@ -7,7 +7,7 @@ Two of its constants have already moved on 1.0.0, so read those from `skills/gro
 Command:
 
     grok -p 'Return the single word ok as the field named status.' \
-      -m grok-4.5 --effort high --max-turns 3 \
+      -m grok-4.7 --effort high --max-turns 3 \
       --json-schema '{"type":"object","properties":{"status":{"type":"string"}},"required":["status"]}'
 
 Observed stdout, verbatim:
@@ -29,7 +29,7 @@ Observed stdout, verbatim:
       "total_cost_usd": 0.0307244,
       "total_cost_usd_ticks": 307244000,
       "modelUsage": {
-        "grok-4.5-build": {
+        "grok-4.7-build": {
           "inputTokens": 14434,
           "outputTokens": 47,
           "cacheReadInputTokens": 5248,
@@ -90,7 +90,7 @@ Resuming that exact session with the same schema and a finish instruction return
 
 Command shape that recovered it (explicit session id, never `--continue`):
 
-    grok --resume <sessionId> -p "<finish instruction>" -m grok-4.5 \
+    grok --resume <sessionId> -p "<finish instruction>" -m grok-4.7 \
       --effort high --max-turns 30 --permission-mode auto \
       --json-schema '<same schema>'
 

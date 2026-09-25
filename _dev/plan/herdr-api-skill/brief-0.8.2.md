@@ -21,7 +21,7 @@ You are the orchestrator for the second investigation round. The first round (he
 - `research/herdr-schema-0.8.2.json` (protocol 20; 91 methods vs 89 on 17: `pane.input.set`, `workspace.move_block` added) and `research/herdr-schema.json` (17).
 - `research/probes/docs/herdr-skill-0.8.2.txt` — the skill bundled with the binary (`herdr --skill`). Treat it as a vendor claim set to verify, not as truth.
 - `/opt/homebrew/Cellar/herdr/0.8.2/CHANGELOG.md` — the 0.8.0–0.8.2 sections.
-- `research/probes/live/live_probe.py` — the first round's live probe script; reuse or adapt it. Grok workers: `-m grok-4.6 --effort high`. Claude workers where a claim is claude-specific.
+- `research/probes/live/live_probe.py` — the first round's live probe script; reuse or adapt it. Grok workers: `-m grok-4.7 --effort high`. Claude workers where a claim is claude-specific.
 - The public docs at https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/ (agent-skill.mdx, session-state.mdx, and the CLI/API pages; cite exact URLs).
 
 ## Measure (n ≥ 3 for anything timing- or race-shaped; record herdr/agent/manifest versions with every row)

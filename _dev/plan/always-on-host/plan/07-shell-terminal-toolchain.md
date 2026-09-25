@@ -709,7 +709,7 @@ git = "https://github.com/xai-org/plugin-marketplace.git"
 
 [ui]
 max_thoughts_width = 120
-fork_secondary_model = "grok-4.5"
+fork_secondary_model = "grok-4.7"
 yolo = false
 compact_mode = false
 permission_mode = "always-approve"

@@ -62,7 +62,7 @@
 - **GC-8** 攻撃クラスの履歴は実行と製品をまたいで一本。次の実行の attacker には伏せる。突合は列挙のあと、グルーピングと根の主張より前に済ませる。
 - **GC-9** 自前の規範一覧は書かない。検知部品は exsource shelf で採用済みの成果物をそのまま使う。
 - **GC-10** 報告や一覧は出さない。資産を使って他の製品を直しにいかない。
-- **GC-11** dispatch は `grok-4.6` と `--effort high` を dispatch 側で pin する。Fable モデルを agent に使わない。`--permission-mode` を渡さない。封じ込めは `--tools` に頼らない ── 認識されない token が一つあると allow-list が丸ごと無効化され、exit 0 のまま許可が広がる。`--deny` を渡したうえで、allow-list が効いたかどうかは返り値の `tools_list` / `tools_count` で毎回測る (Phase 3)。
+- **GC-11** dispatch は `grok-4.7` と `--effort high` を dispatch 側で pin する。Fable モデルを agent に使わない。`--permission-mode` を渡さない。封じ込めは `--tools` に頼らない ── 認識されない token が一つあると allow-list が丸ごと無効化され、exit 0 のまま許可が広がる。`--deny` を渡したうえで、allow-list が効いたかどうかは返り値の `tools_list` / `tools_count` で毎回測る (Phase 3)。
 
 ## 採らなかった案
 
@@ -168,7 +168,7 @@ python3 - /tmp/wreck-dispatch.json <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 argv, deny, tools = d["argv"], d["deny_rules"], set(d["tools"])
-assert "grok-4.6" in argv, "model is pinned at the dispatch site, not left to the host"
+assert "grok-4.7" in argv, "model is pinned at the dispatch site, not left to the host"
 i = argv.index("--effort"); assert argv[i + 1] == "high", "effort is pinned at the dispatch site"
 assert "--permission-mode" not in argv, "--permission-mode silently cancels the work while exiting 0"
 want = {"Bash(rm *)", "Bash(curl *)", "Bash(wget *)", "Bash(nc *)", "Bash(ssh *)",

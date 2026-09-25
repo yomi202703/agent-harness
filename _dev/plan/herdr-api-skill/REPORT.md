@@ -183,7 +183,7 @@ Exact contracts: `research/workers/skill-shape.md` §2. Summary:
 | `flags.py` | imported by spawn | argv after `--` | `--permission-mode`; a `--tools` list that can void |
 | `budget.py` | `--created-file --max-panes 6 --max-wall-s 900` | room to spawn | kill running workers (`agent.stop` does not exist) |
 
-Grok after `--`: `-m grok-4.6 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`. Claude equivalents **unmeasured**. Codex: no per-tool deny; sandbox only.
+Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`. Claude equivalents **unmeasured**. Codex: no per-tool deny; sandbox only.
 
 Do **not** ship `wait_settled.py`. A script named after idle/done will be used as completion.
 

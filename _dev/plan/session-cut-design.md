@@ -1,6 +1,6 @@
 # design: session-cut(継続性の層。コストの層は環境変数に置き換えて破棄)
 
-brainstorming 2026-07-30、superpowers:brainstorming 経由。調査は gh-seek vault `~/research/gh/token-thrift/`、実測は `~/research/token-audit/`(スクリプト10本 + results.md + baseline-threshold.txt)。参照元 alekspetrov/navigator @ a0fb0e3 はコードを取らず形式と実測事実のみ。設計は grok 3体(反証 / 裏付け / 検証、grok-4.5 effort=high)の査読を経て、初稿から主張の半分を破棄した ── 破棄の経緯は「初稿から何が変わったか」節。
+brainstorming 2026-07-30、superpowers:brainstorming 経由。調査は gh-seek vault `~/research/gh/token-thrift/`、実測は `~/research/token-audit/`(スクリプト10本 + results.md + baseline-threshold.txt)。参照元 alekspetrov/navigator @ a0fb0e3 はコードを取らず形式と実測事実のみ。設計は grok 3体(反証 / 裏付け / 検証、grok-4.7 effort=high)の査読を経て、初稿から主張の半分を破棄した ── 破棄の経緯は「初稿から何が変わったか」節。
 
 ## 目的(生まれる変化)
 

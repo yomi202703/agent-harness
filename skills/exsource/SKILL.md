@@ -9,7 +9,7 @@ Drive grok CLI workers from this main session across the source table, grade eve
 
 ## Invariants
 
-- Pin every grok worker at `-m grok-4.6 --effort high --output-format json --disallowed-tools Agent`. Do not inherit the host default, do not pass `--json-schema` to a tooled worker, and do not pass `--permission-mode`.
+- Pin every grok worker at `-m grok-4.7 --effort high --output-format json --disallowed-tools Agent`. Do not inherit the host default, do not pass `--json-schema` to a tooled worker, and do not pass `--permission-mode`.
 - Containment is the bind's `--tools` list plus each row's `deny` rules. One unknown `--tools` token voids the whole allow-list (canary 22); a missing `--tools` flag is canary 32. Depth 0 is `--disallowed-tools Agent`.
 - `reference/sources.json` is the table. Read a row before you render or dispatch it. Invent no route, API, auth path, or source that is not in the table.
 - Bind is `send-shape.bind` when that field is set, otherwise the row's `bind`. web, shell, and x go to grok; chatgpt goes to the ChatGPT desktop app through `~/.claude/skills/chatgpt-app/scripts/ask.py --new` (no tools, no deny list, no canary, one conversation at a time behind a file lock, the caller's own env; not `--temporary`, which needs Accessibility and the window frontmost and exited 4 on the first live dispatch, so the chats stay in the owner's history); local runs `scripts/shelf.py search` and does not call grok; mixed is a send-shape override only.

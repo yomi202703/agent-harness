@@ -1,6 +1,6 @@
 # Update survey 2026-09-09 (window 2026-08-25 → 2026-09-09)
 
-Five grok-4.6 workers (`dispatch.sh`, web-only, deny Write/Edit/Bash). 166 findings; raw envelopes `w*.json`, extracted `w*.findings.json`. Local versions at survey time: herdr 0.8.2 (brew stable 0.9.0), grok 1.0.24, claude 2.1.266, codex 0.153.4.
+Five grok-4.7 workers (`dispatch.sh`, web-only, deny Write/Edit/Bash). 166 findings; raw envelopes `w*.json`, extracted `w*.findings.json`. Local versions at survey time: herdr 0.8.2 (brew stable 0.9.0), grok 1.0.24, claude 2.1.266, codex 0.153.4.
 
 ## Deltas that change the herdr-skill design
 

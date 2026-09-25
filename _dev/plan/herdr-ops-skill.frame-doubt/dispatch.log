@@ -10,7 +10,7 @@ env agent-harness: grok 1.0.24 | trusted | rules 85 loaded (1 source named)
 
 ─ seats ───────────────────────────────────────────────
   seat             findings  decid  refut  uniq   types(t/s/c/x)  runtime model ran
-  coldread#0              4   0.00    n/a    n/a  0/0/0/0         grok   grok-4.6-build
+  coldread#0              4   0.00    n/a    n/a  0/0/0/0         grok   grok-4.7-build
 
 ─ unique by type ─────────────────────────────────────
   coldread#0       uniq-by-type  t=  n/a s=  n/a c=  n/a x=  n/a

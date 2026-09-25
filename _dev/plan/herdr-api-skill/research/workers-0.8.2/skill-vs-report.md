@@ -129,7 +129,7 @@ The skill is silent on these, or mentions a weaker neighbour (alt-screen, `works
 
 ### 2.4 Deny flags at `agent start`
 
-**REPORT.md §C (line 122) / §E (line 186):** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief." "Grok after `--`: `-m grok-4.6 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`."
+**REPORT.md §C (line 122) / §E (line 186):** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief." "Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`."
 
 **Skill (lines 116–117):** "Pass native agent arguments only after `--`:" with an empty `-- <agent-args...>` example. No deny flags, no `--disallowed-tools Agent`, no "pattern deny blocks a shape not an intent."
 

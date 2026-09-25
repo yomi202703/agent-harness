@@ -11,10 +11,10 @@ produced it is not resumable from here, and the ledger carries a known defect.
 - mechanisms.txt ── the 141 folded mechanisms as flat text, one record per two
   lines, the acquisition channel in brackets. Derived; regenerate rather than
   trust if the ledger is ever edited.
-- judge-partitions/ ── three independent grok-4.5 partitions of the 141 under a
+- judge-partitions/ ── three independent grok-4.7 partitions of the 141 under a
   folding, an implementation and an adversarial splitting lens (73, 105 and 136
   groups, strictly nested), with the prompts that produced them.
-- scope-classification/ ── two independent grok-4.5 classifications of the 141
+- scope-classification/ ── two independent grok-4.7 classifications of the 141
   against the re-scoped target, with their prompts. 97 percent agreement, 36 in
   scope under both, 45 not out of scope under either.
 

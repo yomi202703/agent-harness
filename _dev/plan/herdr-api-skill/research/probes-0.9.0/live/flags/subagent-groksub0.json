@@ -16,7 +16,7 @@
   "total_cost_usd": 0.00588302,
   "total_cost_usd_ticks": 58830200,
   "modelUsage": {
-    "grok-4.6-build": {
+    "grok-4.7-build": {
       "inputTokens": 15283,
       "outputTokens": 620,
       "cacheReadInputTokens": 640,

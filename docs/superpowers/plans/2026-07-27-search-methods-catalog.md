@@ -6,7 +6,7 @@
 
 **Architecture:** データ(`catalog/*.jsonl`)と表示(`build_catalog.py`)を分ける。棚とタグの語彙は `catalog/vocab.py` に 1 箇所だけ定義し、検証器・生成器・監査プロンプトがすべてそこを参照する。61 本の実行可能性判定は grok に出し、付与の監査も grok に出す。main loop は付与と組み立てだけを持つ。
 
-**Tech Stack:** Python 3(標準ライブラリのみ)、grok CLI(`grok-4.5`、`--effort high`、`--always-approve`)、`design/predelivery.py` と `design/perception_gate.py`。
+**Tech Stack:** Python 3(標準ライブラリのみ)、grok CLI(`grok-4.7`、`--effort high`、`--always-approve`)、`design/predelivery.py` と `design/perception_gate.py`。
 
 ## Global Constraints
 
@@ -286,7 +286,7 @@ Expected: 3 ファイル、それぞれ 30 行前後
 ```bash
 cd ~/harness/agent-harness
 for n in 1 2 3; do
-  grok --always-approve -m grok-4.5 --effort high --output-format json \
+  grok --always-approve -m grok-4.7 --effort high --output-format json \
     --prompt-file skills/search-methods/_dev/experiments/2026-07-27-adopt/catalog/exec61-prompt-$n.md \
     > skills/search-methods/_dev/experiments/2026-07-27-adopt/catalog/exec61-raw-$n.json 2>&1 &
 done
@@ -520,7 +520,7 @@ Expected: 2 ファイル
 ```bash
 cd ~/harness/agent-harness
 for n in 1 2; do
-  grok --always-approve -m grok-4.5 --effort high --output-format json \
+  grok --always-approve -m grok-4.7 --effort high --output-format json \
     --prompt-file skills/search-methods/_dev/experiments/2026-07-27-adopt/catalog/audit-prompt-$n.md \
     > skills/search-methods/_dev/experiments/2026-07-27-adopt/catalog/audit-raw-$n.json 2>&1 &
 done
@@ -699,7 +699,7 @@ python3 design/perception_gate.py docs/views/search-methods-catalog.html \
 S=/tmp/catalog-perc
 mkdir -p $S
 # gate の出力から REVIEWER PROMPT 節を切り出して $S/perc.txt に置く
-grok --always-approve -m grok-4.5 --effort high --output-format json \
+grok --always-approve -m grok-4.7 --effort high --output-format json \
   --prompt-file $S/perc.txt > $S/perc-1.json 2>&1
 ```
 

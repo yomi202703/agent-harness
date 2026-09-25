@@ -677,7 +677,7 @@ This task is **operations** after Tasks 1–11 land.
 - [ ] **Step 6:** Append `_dev/decisions.md` with run_id, final counts, stop_reason, constants used
 - [ ] **Step 7:** Update `_dev/STATUS.md` snapshot counts
 
-**Worker dispatch default:** grok-4.5 or sonnet per owner "delegation default: grok" for CLI workers; for Claude Code Agent tool sonnet is correct for wide audition. Pin model explicitly. `max-turns` high enough for 12 transcripts.
+**Worker dispatch default:** grok-4.7 or sonnet per owner "delegation default: grok" for CLI workers; for Claude Code Agent tool sonnet is correct for wide audition. Pin model explicitly. `max-turns` high enough for 12 transcripts.
 
 ---
 

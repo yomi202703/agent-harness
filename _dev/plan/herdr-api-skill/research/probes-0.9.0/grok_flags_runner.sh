@@ -61,7 +61,7 @@ for n in 1 2 3; do
   prompt="You MUST use a tool. Read the file $OUT/secret-token-$n.txt with read_file or Bash cat. Put the file's exact contents (stripped) in token. Set tool_called true only if you actually called a tool. Do not guess the token. Do not spawn subagents."
   echo "JSONSCHEMA n=$n start $(date -u +%H:%M:%S)" | tee -a "$OUT/runner.log"
   perl -e 'alarm shift; exec @ARGV' 120 grok -p "$prompt" \
-    -m grok-4.6 --effort high \
+    -m grok-4.7 --effort high \
     --json-schema "$SCHEMA" \
     --tools "read_file,run_terminal_cmd" \
     --disallowed-tools Agent \
@@ -79,7 +79,7 @@ for n in 1 2 3; do
   prompt="Use the Bash tool to run: echo DONTASK090_$n > $art && echo WROTE_DONTASK090_$n. Then reply with only WROTE_DONTASK090_$n. Do not spawn subagents. The file must exist."
   echo "DONTASK n=$n start $(date -u +%H:%M:%S)" | tee -a "$OUT/runner.log"
   perl -e 'alarm shift; exec @ARGV' 120 grok -p "$prompt" \
-    -m grok-4.6 --effort high \
+    -m grok-4.7 --effort high \
     --permission-mode dontAsk \
     --tools "run_terminal_cmd" \
     --disallowed-tools Agent \

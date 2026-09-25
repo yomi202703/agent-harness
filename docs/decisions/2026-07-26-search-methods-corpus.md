@@ -52,7 +52,7 @@ one, so saturation stays measurable per generation.
 The runner is built in this repository rather than delegated to firstmate,
 because a deliverable that lands in firstmate needs a second task to bring it
 back, which is what `x-seek` actually cost.
-Every execution body is grok, pinned to `grok-4.5`, with claude used in exactly
+Every execution body is grok, pinned to `grok-4.7`, with claude used in exactly
 one place named below.
 The corpus covers both the acquisition stages and the refutation stages; the
 owner rejected the framing of the second half as discarding, on the grounds that
@@ -161,7 +161,7 @@ worker.
 
 ## The known weakness of the panel
 
-Every panel member is `grok-4.5`, because that is the only model the account
+Every panel member is `grok-4.7`, because that is the only model the account
 exposes, so the panel has no vendor diversity.
 The harness already has a recorded instance of it: in the maul-team teardown run,
 reviewers of the same model as the authors upheld 96 percent of the candidates,

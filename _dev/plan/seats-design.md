@@ -3,7 +3,7 @@
 owner が日常的に書いている「1だが grok cli 活用して。ふんだんに OK」を skill にする。
 本題から離れた独立走行ではなく、main が進めている作業にそのまま席を貼る随伴型。
 権限は走行ごとに選び、既定は readonly。書く席を選んだときだけ worktree を切る。
-grok-4.5 effort high 固定、refuter だけ opus。
+grok-4.7 effort high 固定、refuter だけ opus。
 
 ## 全体
 
@@ -215,7 +215,7 @@ brief は main が書く。共通部分は 本題 / 対象パス / 成功条件 
 ## 実装の土台
 
 grok 起動は新規に書かない。`skills/arena/scripts/worker.py` の `run_worker` が
-grok-4.5 / effort high 固定、`--json-schema` によるスキーマ拘束、session id を明示した
+grok-4.7 / effort high 固定、`--json-schema` によるスキーマ拘束、session id を明示した
 resume、timeout 分類、テストまで持っている。seats はこれを import する薄い runner だけ持つ。
 
 ## 設置

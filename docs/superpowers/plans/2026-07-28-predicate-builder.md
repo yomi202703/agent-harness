@@ -6,7 +6,7 @@
 
 **Architecture:** 3 段。(1) 6 手を当てて述語を作る grok 走行、(2) 両方の述語集合を trawl で enumerate、(3) id の集合演算で対称差。判定は入れない。
 
-**Tech Stack:** python3、`~/Projects/trawl/trawl.py`、grok CLI(`grok-4.5`、effort `high`、`--always-approve`)。
+**Tech Stack:** python3、`~/Projects/trawl/trawl.py`、grok CLI(`grok-4.7`、effort `high`、`--always-approve`)。
 
 ## Global Constraints
 

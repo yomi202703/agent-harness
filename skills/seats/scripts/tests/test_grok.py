@@ -24,7 +24,7 @@ def test_command_carries_no_permission_mode():
 def test_command_pins_model_and_effort():
     cmd = grok.build_command("do it", VALID_SCHEMA)
     assert cmd[0] == "grok"
-    assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.6"
+    assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.7"
     assert "--effort" in cmd and cmd[cmd.index("--effort") + 1] == "high"
     assert "--json-schema" not in cmd
     assert cmd[cmd.index("--output-format") + 1] == "json"

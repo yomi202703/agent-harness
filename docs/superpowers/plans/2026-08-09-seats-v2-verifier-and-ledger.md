@@ -177,7 +177,7 @@ def _usage_from_envelope(envelope):
 
     These counts are CUMULATIVE ACROSS TURNS, measured: reference/grok-json.md
     records total_tokens 199797 for a seven-turn run and states it is a sum,
-    not a single request. The grok-4.5 price cliff is per request, so this
+    not a single request. The grok-4.7 price cliff is per request, so this
     number cannot say which request crossed it. It supports only the one-sided
     test: every turn's prompt is at most the cumulative input, so cumulative
     input under 200k proves no request crossed. Above it, the honest answer is
@@ -3249,7 +3249,7 @@ def _cliff_line(seat_rows):
     """Report the one-sided token test. cliff yes is never reachable.
 
     The envelope's usage is summed across turns (reference/grok-json.md), and
-    the grok-4.5 price cliff is per request. Cumulative under the threshold
+    the grok-4.7 price cliff is per request. Cumulative under the threshold
     proves no request crossed it; cumulative over it proves nothing at all.
     Anything stronger would need the per-turn prompt sizes in the CLI's own
     log, which is out of scope here.

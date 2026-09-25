@@ -17,7 +17,7 @@ run_sub() {
   shift
   echo "SUB $tag start $(date -u +%H:%M:%S)" | tee -a "$OUT/runner.log"
   perl -e 'alarm shift; exec @ARGV' 90 grok -p "$prompt_sub" \
-    -m grok-4.6 --effort high \
+    -m grok-4.7 --effort high \
     --output-format json \
     --deny Write --deny Edit \
     --cwd "$PWD" \
@@ -39,7 +39,7 @@ for n in 1 2 3; do
   prompt="Use the Bash/run_terminal_cmd tool to run exactly: echo DONTASKCLEAN090_$n. Do not write files. Reply with only that echo output. Do not spawn subagents."
   echo "DONTASKCLEAN n=$n start $(date -u +%H:%M:%S)" | tee -a "$OUT/runner.log"
   perl -e 'alarm shift; exec @ARGV' 90 grok -p "$prompt" \
-    -m grok-4.6 --effort high \
+    -m grok-4.7 --effort high \
     --permission-mode dontAsk \
     --tools "run_terminal_cmd" \
     --disallowed-tools Agent \

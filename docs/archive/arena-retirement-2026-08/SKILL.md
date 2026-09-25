@@ -18,7 +18,7 @@ description: >-
 
 You issue rounds and read the record. You do not take a seat and you do not
 judge a proposition yourself. Every seat and every chair is grok, pinned to
-`grok-4.5` at effort `high` through `scripts/arena.py`.
+`grok-4.7` at effort `high` through `scripts/arena.py`.
 
 Nothing about the protocol below was invented here. Each rule is taken from a
 repository that implements it, and `reference/protocol.md` names which. Say so

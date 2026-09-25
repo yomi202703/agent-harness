@@ -6,7 +6,7 @@
 
 **Architecture:** Pure `quality_lib` for tier mapping and ranking; `channel_quality` table beside `channels` (status unchanged); batch LLM judges write JSON only; single-writer `quality_apply.py`; deterministic `daily_pick.py` writes `veins-lib/daily/`. Campaign transcripts reused when present. No popularity in judge inputs. No permanent reject from quality.
 
-**Tech Stack:** Python 3 stdlib + existing `skills/veins/db.py`, pytest under `skills/veins/_dev/tests/`, optional external grok-4.5 for judge batches (same pattern as campaign audition).
+**Tech Stack:** Python 3 stdlib + existing `skills/veins/db.py`, pytest under `skills/veins/_dev/tests/`, optional external grok-4.7 for judge batches (same pattern as campaign audition).
 
 **Spec:** `docs/superpowers/specs/2026-08-02-veins-quality-tier-daily-pick-design.md`
 
@@ -16,7 +16,7 @@
 - Never change `channels.status` in quality apply (roster stays roster).
 - Never auto-reject from origin=`curation` / `derivative`.
 - `DAILY_N` default 3; overridable by CLI flag.
-- Judge model pin for v1 batch runners: `grok-4.5` (same as campaign); tests do not call the network.
+- Judge model pin for v1 batch runners: `grok-4.7` (same as campaign); tests do not call the network.
 - Runtime under `~/.claude/veins-lib/` stays gitignored.
 - Model-facing rubric English; owner-facing daily md Japanese.
 - TDD: failing test before implementation in each code task.
@@ -646,7 +646,7 @@ Not automated code — steps the session owner runs after Tasks 1–6:
 1. `python3 quality_prep.py --out-dir ~/.claude/veins-lib/quality/run-YYYYMMDD --limit 0` (0=all roster)
 2. Dispatch grok batches per `batch-*.prompt.md` (parallel 2–4; write `verdicts/batch-NN.json`)
 3. Merge: `python3 -c "import json,glob; ..."` or small `quality_apply` on each file
-4. `python3 quality_apply.py merged.json --judge-model grok-4.5`
+4. `python3 quality_apply.py merged.json --judge-model grok-4.7`
 5. `python3 daily_pick.py --n 3`
 6. Open `~/.claude/veins-lib/daily/$(date +%F).md`
 

@@ -134,7 +134,7 @@ class RegenEnv(unittest.TestCase):
         self.assertEqual([leg["engine"] for leg in report["chain"]],
                          ["grok", "codex"])
         gargv = grok["argv"]
-        for token in ("-m", "grok-4.6", "--effort", "high", "--output-format"):
+        for token in ("-m", "grok-4.7", "--effort", "high", "--output-format"):
             self.assertIn(token, gargv)
         self.assertEqual(gargv[gargv.index("--output-format") + 1], "json")
         # The schema rides in the prompt, never as --json-schema: on 1.0.34
@@ -251,7 +251,7 @@ class RegenEnv(unittest.TestCase):
         _shutil.rmtree(dest)
 
     def test_engine_pin_names_a_default_model(self) -> None:
-        self.assertEqual(regen.ENGINES["grok"].pin(), "grok-4.6, effort high")
+        self.assertEqual(regen.ENGINES["grok"].pin(), "grok-4.7, effort high")
         self.assertEqual(regen.ENGINES["gemini"].pin(),
                          "the CLI's own default model")
 

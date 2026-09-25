@@ -81,7 +81,7 @@ REGISTRY: dict[str, Runtime] = {
         name="grok",
         launcher="grok:run_grok_worker",
         vendor="xai",
-        model="grok-4.6",
+        model="grok-4.7",
         effort="high",
         resumable=True,          # measured 2026-09-02
         inspector="grok:inspect_environment",
@@ -91,7 +91,7 @@ REGISTRY: dict[str, Runtime] = {
         # day it stops answering that is a seat the caller asked for, not a
         # panel that quietly lost its refuter.
         auto_select=False,
-        note="The panel's historical default, pinned at grok-4.6 effort high"
+        note="The panel's default, pinned at grok-4.7 effort high"
              " in grok.py. The one runtime with a per-tool allow list and a"
              " named subagent primitive to deny. Reachable only by name"
              " while the plan lives.",

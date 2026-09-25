@@ -43,7 +43,7 @@
   "cached_input_tokens": 64256,
   "output_tokens": 8038
  },
- "resolved_model": "grok-4.6-build",
+ "resolved_model": "grok-4.7-build",
  "deny_rules": [
   "Bash(rm *)",
   "Bash(git push *)",

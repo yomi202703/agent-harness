@@ -236,7 +236,7 @@ N 本 / core pool size P
 | Constant | Default |
 |----------|---------|
 | `DAILY_N` | 3 |
-| `JUDGE_MODEL` | grok-4.5 or sonnet (pin in plan) |
+| `JUDGE_MODEL` | grok-4.7 or sonnet (pin in plan) |
 | Batch size | 12 channels (same as audition) |
 
 Owner may raise/lower `DAILY_N` without redesign.
