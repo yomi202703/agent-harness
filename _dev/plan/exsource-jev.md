@@ -295,31 +295,30 @@ exactly as they are.
   no x leads, exactly as it proceeds today with `community-x` dispatched and empty. Visible
   condition: the path does not exist when Phase 4 starts. This is a degradation, not a
   failure, and Phase 8's check excludes handed-over items from its denominator either way.
-- G18. jev-browser 0.4.1 cannot reuse a session, measured 2026-09-23 at
-  `dist/navigate.js:260-263`: `chromium.launch({headless})` then `browser.newContext({
-  viewport, ...recordVideo })` — no `storageState`, no `userDataDir`, no persistent
-  context, and `NavigateOptions` (`dist/navigate.d.ts`) has no passthrough. A grep of
-  `dist` for `storageState|userDataDir|launchPersistentContext|connectOverCDP` returns
-  nothing. Every run is a fresh anonymous browser.
-  G17 therefore needs a small change, and it is made in a **tracked clone**, not in
-  `node_modules`: the package is MIT (`package.json`), the repo is
-  `github.com/jkudish/jev-browser`, and the frame permits `git clone` of repos. Phase 1
-  clones it at tag `v0.4.1` to `~/.local/src/jev-browser`, commits one patch on a local
-  branch — `cli.js` gains `case "--storage-state": args.storageState = argv[++i]` (the
-  CLI already spreads `...navigateArgs` into `navigate` at `dist/cli.js:72`, so nothing
-  else is needed), `navigate.js` threads `options.storageState` into `newContext`, and
-  `navigate.js:159` drops `"submit"` from the `typeAttr` clickable list so an
-  `<input type="submit">` is never offered as an element (the Global Constraints entry on
-  the action surface says exactly what that does and does not fence) —
-  builds, and installs that copy. The diff is reviewable and survives reinstall; an
-  in-place edit of the global install is not acceptable and was refused by this machine's
-  own guard when attempted.
-  **When it does not work**: if the clone will not build, the alternative is to drive the
-  library (`navigate()`) from the plan's own driver with a patched copy of `navigate.js`
-  vendored into `~/.claude/skills/exsource/vendor/`, carrying the same two-line diff and
-  the same version assertion. If neither is acceptable to the owner, `community-x` becomes
-  a `stub` with `skip-reason: needs-session-support` and the run loses X entirely — the
-  cost of that is what Phase 8's comparison measures.
+- G18. **jev-browser is installed from npm, stock and pinned, and this plan patches
+  nothing.** The package is used exactly as published: `npm i -g @jkudish/jev-browser@0.4.1`.
+  There is no clone, no local branch, no build, and no `PATH` that has to be proved to point
+  at one copy rather than another.
+  The measurement that used to justify a clone still stands and is now a *reason* rather
+  than a problem: 0.4.1 cannot reuse a session, measured 2026-09-23 at
+  `dist/navigate.js:260-263` — `chromium.launch({headless})` then `browser.newContext({
+  viewport, ...recordVideo })`, no `storageState`, no `userDataDir`, no persistent context,
+  and `NavigateOptions` (`dist/navigate.d.ts`) has no passthrough; a grep of `dist` for
+  `storageState|userDataDir|launchPersistentContext|connectOverCDP` returns nothing.
+  **Every run is a fresh anonymous browser**, which is precisely what G17 now requires.
+  Two patches were planned and both are gone. `--storage-state` went with the session
+  (G17): nothing replays a state file any more. Dropping `"submit"` from the `typeAttr`
+  clickable list at `dist/navigate.js:159` was put to the owner on 2026-09-25 as the only
+  remaining reason to keep a fork, and the owner chose to drop the fork. What that gives up
+  is one preventive measure — an `<input type="submit">` is still offered to the model as a
+  clickable element — and what makes the trade acceptable is stated where the action surface
+  is: with no authenticated worker anywhere, a submitted form acts as nobody, and `--no-typing`
+  means it can carry only values the page already held.
+  **When it does not work**: the npm install exits non-zero with `EACCES` on the global
+  prefix → install into the skill (`npm i --prefix ~/.claude/skills/exsource/.node
+  @jkudish/jev-browser@0.4.1`) and put that `bin` first on the worker `PATH`; the version
+  assertion in Phase 1 is unchanged and is what proves either install is the pinned one.
+  Visible condition: `npm i -g` exits non-zero and its stderr names `EACCES`.
 - G19. The two SNS rows are separated, because measurement showed they fail differently.
   Both lost their recorded date operator to G1 independently of any access question:
   `community-x`'s is `x_semantic_search(..., from_date={since}, to_date={today})` — the
@@ -394,7 +393,22 @@ exactly as they are.
   page videos would enter the shelf's history (`.git` 28M against `runs/` 407M today).
 - **Downloading the video file itself.** Killed by `動画を再生して内容を判断させること`
   being out of scope, and by jev-browser's `--record` recording the *page*, not the
-  site's media file. Video is kept as url plus the final-page screenshot.
+  site's media file. Video is kept as url plus the page's own transcript text where the
+  page offers one behind a control that changes no state.
+- **The screenshot as the video's サムネ.** The constraint's first form said 動画はurlとサムネ
+  and this plan satisfied it by declaring the final-page `--screenshot` to be the thumbnail.
+  Killed by the owner on 2026-09-25 (「サムネは必要ないだろうな」, and 「youtubeは正直文字起こし
+  で十分だと思う」): the word named no artefact the plan did not already produce for every
+  candidate, and the thing the merge jev actually needs from a video is text. A clipped
+  `<video>` box was considered and rejected with it — jev-browser 0.4.1 has no
+  element-scoped screenshot flag (`dist/cli.js`'s argument loop, measured 2026-09-24), so it
+  would have cost a patch to produce a picture that is usually a play button.
+- **Reopening `video-youtube` with a browser route.** Considered once the transcript became
+  the material, and rejected: the retirement ruling `d-ah-20260915-010` rests on redundancy,
+  not on readability — "every project a video pointed at was already found by literature,
+  web-general or code-github" — and a transcript does not change that. Its recorded route
+  is dead here in any case (YouTube Data API v3 with `$YOUTUBE_API_KEY`, or `yt-dlp`, both
+  G1-forbidden). Videos reach a run only as they are embedded in the pages other rows open.
 - **A persistent logged-in browser profile for X and Reddit.** Killed by
   `ログインや投稿など状態を変えるボタン操作` being out of scope.
 - **`old.reddit.com` as the Reddit surface.** Killed on measurement: `d-ah-20260916-007`
@@ -1795,8 +1809,8 @@ Phase 3, which this phase calls in-process before it exits.
    `truncated` / `true_length` to `<n>.meta.json`. This is the whole of 取得: the worker is
    disposable, so the material is on disk before it exits.
    `material["video-url"]` is produced **here and only here**, by pure code over the
-   markdown payload — the constraint asks for 動画はurlとサムネ, and a url nothing ever
-   assigns is a `null` the record cannot explain:
+   markdown payload — the constraint asks for 動画はurlとページ上の文字起こし, and a url
+   nothing ever assigns is a `null` the record cannot explain:
    ```python
    VIDEO_URL = (r'https?://(?:www\.)?(?:youtube\.com/watch\?v=[\w-]+|youtu\.be/[\w-]+'
                 r'|player\.vimeo\.com/video/\d+|vimeo\.com/\d+'
@@ -1807,13 +1821,28 @@ Phase 3, which this phase calls in-process before it exits.
    ```
    It is a regex and not a jev call for the same reason `jevterms.py`'s four extractors
    are: the url is cut out of text already fetched, so it costs nothing and cannot
-   hallucinate a link the page does not carry. The **サムネ is the `--screenshot` of the
-   final page** — that is the Rejected-alternatives entry 「Downloading the video file
-   itself」, which keeps video as url plus the final-page screenshot and is why no step
-   fetches a poster image. Nothing checks that the screenshot *depicts* the thumbnail and
-   nothing can: reading an image is what G6 forbids main. What is checked is that the file
-   exists, which this phase's Validation already does
-   (`(root / d['material']['shot']).is_file()`).
+   hallucinate a link the page does not carry.
+   **The video's second artefact is the page's own transcript, and it needs no extra
+   fetch and no extra jev call.** `row["jev-task-doc"]` carries this clause, appended by
+   Phase 2 to every row's task string, before G14's read-only tail:
+   `If the page carries a video and a control that only reveals text the page has already
+   loaded — a transcript or captions panel, a "show more" expander — open it before you
+   finish, so its text is in your final answer. Do not open anything that follows,
+   subscribes, likes, saves or posts.` The worker's action surface is already click /
+   select / scroll / back / done (G4 removed `type`), so opening such a control is one
+   `click` and nothing else changes: the text was rendered by the page, the video is never
+   played, and G14's tail — `Read only: do not log in, do not post, do not submit a form.`
+   — still closes the rest.
+   The transcript therefore arrives inside the same `<n>.md` payload as the body, which is
+   the file the merge jev reads in Phase 6. There is **no** separate transcript file and no
+   `material` key for it: a second path would be a second thing to validate for no gain,
+   and the payload is already the unit Phase 6 consumes.
+   **Nothing asserts that a transcript exists.** Most video-bearing pages offer none, and a
+   run that failed on their absence would fail on correct behaviour. What this phase
+   validates is what it always validated: `<n>.md` and the `--screenshot` file exist
+   (`(root / d['material']['shot']).is_file()`). The screenshot is page evidence for every
+   candidate, video or not; it is **not** a thumbnail and this plan no longer calls it one
+   — see the Rejected-alternatives entry 「The screenshot as the video's サムネ」.
 5. The body text, still in memory, goes through Phase 3's entry points, in
    this order, and each doc key has exactly one producer:
    ```python
