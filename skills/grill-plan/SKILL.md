@@ -85,7 +85,11 @@ Each phase carries all of this. A phase missing any of it is not ready to execut
   - Consumes: what it takes from earlier phases. Exact names and types or formats
   - Produces: what later phases rely on. Exact names and types or formats
 **Acceptance**: what visible result means this phase succeeded
-**Validation**: the command to run and its expected result ── decidable by machine
+**Validation**: the command to run and its expected result ── decidable by
+machine, and short enough to read in one breath. A check that needs a program
+names the program in Targets and calls it here (`python3 scripts/check_phase3.py`
+→ `PHASE3-OK`); the program is code in the repo with its own tests, not a
+heredoc in this document
 **Escalation**: when the executor of this phase may call a human. Only an
 operation git cannot undo, and a hole in the plan. Everything else runs on the
 alternatives below
@@ -101,6 +105,7 @@ A phase is the smallest unit that carries its own validation and is worth a fres
 - Fold setup, configuration, scaffolding and documentation into the phase whose deliverable needs them.
 - Split only where a reviewer could meaningfully reject one phase while approving the one next to it.
 - Each phase ends with an independently checkable deliverable. Do not split by technical layer.
+- **A phase is capped at 200 lines, and the cap is the split trigger** ── the same two-tier rule the owner's doc governance already applies to the state layer, which plans never inherited. Over the cap, the phase splits, or detail moves to a Target file and leaves the command that runs it behind. Derived 2026-09-24 from every plan in `_dev/plan/`: the twelve that converged without pathology top out at a 172-line phase (exsource 172, grok-manual 152, 6role-detect 136); the three that did not start at 325 (rika-chan-retirement 325, exsource-jev 804, doc-ops 2886). 200 is inside that gap, above every healthy maximum and below every unhealthy one. A cap nothing enforces is the cap that was missing here, so `rounds.py run` refuses to dispatch over a plan that breaks it.
 
 ## Alternatives: what makes the plan runnable
 
@@ -132,6 +137,8 @@ Every one of these is a plan defect. Never write them:
 
 Complete code listings are not required. Exact paths, exact values, the command to run and the expected result are.
 
+**The plan carries decisions; a Target carries the implementation of one.** This is the line the rest of the document rests on, and it is not a style preference ── an adversarial reviewer finds in proportion to the falsifiable detail you show it, so every line of implementation pasted into a plan is attack surface that generates findings, each of which is answered with more implementation. A validation written as `python3 scripts/check_phase3.py` → `PHASE3-OK` has almost none; the same check written out has one per line. Measured 2026-09-24 on the doc-ops plan: 4838 of 5427 lines were inlined validation scripts, none of which ever became a file ── all nine were `python3 - <<'PY'` heredocs, run once from a paste, never committed, never tested, and audited for 54 rounds as though they were a specification. Code belongs where it can be linted, tested and diffed. What goes in a plan is the command and what it must print.
+
 ## Self-audit before the seats see it
 
 Run this yourself against the slot table. A draft that fails its own checklist wastes a seat on what you already knew.
@@ -142,6 +149,7 @@ Run this yourself against the slot table. A draft that fails its own checklist w
 4. Constraint binding: does every phase a Global Constraint touches actually state it?
 5. Validation decidability: every expected value is tested by the command itself (`[ "$a" = "$b" ] && echo MATCH`), never printed for a reader to compare. No expected count that another session or the calendar can move ── a registry size, today's date ── unless the command derives it. Alternation is `grep -E`; BSD grep does not read `\|`.
 6. Quoted facts: a sentence attributed to a source file is quoted with the file named, and a claim that a source lacks something is checked with grep before it enters the plan. Paraphrase is where the citation seat finds its work.
+7. Proportion: is any phase's validation bigger than the thing it validates, and is any phase over the 200-line cap? Both are the same defect seen from two sides, and both are fixed by moving implementation to a Target, never by writing the check more densely.
 
 ## The audit: reviewer generations
 
@@ -170,6 +178,7 @@ The runtime is chosen before the first round, not defaulted: seats refuses a dis
 - Do not replace a seat that is still finding. A new seat is added, not swapped in, and only for a doubt the seated ones cannot check (an execute seat on the commands the plan calls checkable, a primary seat for a web fact); it joins the loop through `rounds.py add-seat --seat <id> --brief-file <f>` and is counted from the next round. Seats sit in parallel within the loop; they share its convergence, not a round count.
 - Brief economy: after a reviewer's first pass, scope every dispatch to the diff since it last looked plus the contracts that diff touches, and tell the seat to keep findings terse. Line numbers move with every fix, so tell a re-dispatched seat to re-locate by text. A reviewer made to re-read an unchanged whole is budget spent re-deriving silence.
 - Converged when `rounds.py count` reports zero from every seated reviewer on a round with no holes. A fresh reviewer's first-pass zero is a stronger signal and an owner-paid extra (~one generation of cost); ask before spending it, never substitute it for the same-seat zero. Eleven fresh generations without a round trip (2026-09-02) is the failure this rule closes.
+- **Shrinking is part of the loop, not a tidy-up after it.** Every round, the folds go in and nothing comes out unless you take it out: what a later ruling superseded, a check another check now covers, a comment about a check that no longer exists, a defence against a risk closed somewhere else. Do this before dispatching, and say in the audit trail what came out ── a shrink moves the plan exactly as a fold does, so the seats read it and the same convergence counts it. Do not leave it to noticing: fifty-four rounds of this loop folded 420 findings and removed nothing, which is why `rounds.py run` refuses over a phase past the 200-line cap.
 - A dead seat is a hole, not a clean answer. When a runtime is down (an exhausted balance, an outage), use the substitution seats documents (`--substitute-runtime FROM=TO`) and report the run as a fallback run. A timeout is a hole too ── shrink the brief's scope before re-dispatching, never re-send the same weight to the same runtime.
 
 Record the trail in a sidecar file beside the plan (`<repo>/_dev/plan/<topic>.audit.md`), never inside the audited plan: one line per round ── the `rounds.py count` line verbatim, what changed, what was refuted and on what evidence ── and the zero that closed the audit. The raw findings and dispositions stay in the rounds ledger (`~/.claude/seats-rounds/<slug>/`), which is the primary source the trail summarises. The owner reads the trail to see what the plan survived; the reviewers read the plan without carrying its history.
