@@ -214,7 +214,7 @@ class RenderHarnessTest(unittest.TestCase):
         )
         self.assertEqual(tokens, ['"$HOME/nope/absent-script"'])
 
-    def test_env_is_declared_and_carries_only_the_compaction_override(self):
+    def test_env_is_declared_and_carries_only_what_the_harness_owns(self):
         # Declaring `env` is the whole point: Claude injects the table into
         # every session's environment, an external bootstrap wrote
         # CLAUDE_CODE_EFFORT_LEVEL=max into it, and audit had nothing to say
@@ -222,12 +222,17 @@ class RenderHarnessTest(unittest.TestCase):
         # is exhaustive, so this pins the exact contents rather than a subset.
         # It was empty until 2026-07-30, when the compaction override moved in
         # from the live settings.json that every install was wiping
-        # (d-ah-20260730-040).
+        # (d-ah-20260730-040), and SEATS_DEFAULT_RUNTIME joined it on
+        # 2026-09-25 for the same reason, found as a drift row by audit.
         context = render_harness.machine_context("mac-main")
         settings = render_harness.render_settings(context)
         self.assertIn("env", settings)
         self.assertEqual(
-            settings["env"], {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "30"}
+            settings["env"],
+            {
+                "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "30",
+                "SEATS_DEFAULT_RUNTIME": "codex",
+            },
         )
 
     def test_statusline_command_renders_in_home_form_under_machine_python(self):
