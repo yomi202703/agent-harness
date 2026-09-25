@@ -3,6 +3,7 @@
 Everything that touches the app is measured live (SKILL.md), not here; these
 pin the decisions a reader could get wrong by reading the code alone.
 """
+import json
 import os
 import sys
 
@@ -137,3 +138,30 @@ def test_a_menu_click_puts_the_screen_back(monkeypatch):
     restored.clear()
     ask.menu_click(123, 3, ["x"], keep_focus=False)
     assert restored == []
+
+
+def test_launch_does_not_send_the_owner_to_quit_an_app_that_is_reachable(monkeypatch):
+    """One dead port is not an outage.
+
+    The default port being dead while a managed instance is up is the normal
+    state after any parallel run, and a prompt with no --port would still
+    land. The refusal that tells the owner to Cmd+Q must not fire there.
+    """
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port == 9336)
+    monkeypatch.setattr(ask, "app_running", lambda: True)
+    called = []
+    monkeypatch.setattr(ask.subprocess, "run", lambda *a, **k: called.append(a))
+    ok, msg = ask.launch(9334)
+    assert ok is True
+    assert "9336" in msg and "Quit" not in msg and "Cmd+Q" not in msg
+    assert called == [], "nothing to launch when an instance is already up"
+
+
+def test_status_on_a_dead_port_names_the_instance_that_is_alive(monkeypatch, capsys):
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port == 9336)
+    monkeypatch.setattr(ask, "attach", lambda port=None, window=None: (None, "not reachable"))
+    assert ask.main(["status", "--port", "9335"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["alive"] is False
+    assert out["alive_elsewhere"] == [9336]
+    assert "9336" in out["reason"]

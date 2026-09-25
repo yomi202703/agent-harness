@@ -8,6 +8,10 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 The app is up without a debug port, or the only page targets are the mascot overlay and the detached side panel. `ask.py status` says which. An app already running cannot be given a port: quit it with Cmd+Q and run `ask.py up`, or leave it alone and drive a second instance instead (`reference/parallel.md`).
 
+## `status` says `alive: false`, but the app is plainly open and working
+
+Read the `alive_elsewhere` field before you believe the `reason`. `status` answers about **one** port — the default, or the one `--port` named — while a prompt claims a window on any live instance, including the headless ones this script starts on 9336-9339. A default port that is dead while 9336 is up is the normal state after any parallel run, and prompts keep working through it. `ask.py instances` lists every one. The failure this entry exists for is a caller who passed a `--port` copied out of a usage example, read one `alive: false`, and reported the app as down — or worse, asked the owner to quit it.
+
 ## Exit 3, not signed in
 
 The window is showing a login prompt. Sign in once in the app by hand; the app keeps the session, and a second instance inherits it.

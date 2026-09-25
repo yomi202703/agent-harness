@@ -12,6 +12,7 @@ Send a prompt to the ChatGPT desktop app and read the reply back, over the Chrom
 - `S=~/.claude/skills/chatgpt-app/scripts`, and every command below is `python3 $S/ask.py …`. macOS only.
 - Every prompt is a real conversation on the owner's account and workspace, and one window is one conversation.
 - The app must be launched with the debug port; a running app cannot be given one afterwards. `ask.py up` launches it and refuses to kill an app that is already up.
+- **One dead port is not an outage.** `--port` names a single instance and is not how the app is reached: a prompt with no `--port` claims a window on whatever instance is live, including the headless ones this script starts. Only `status` and `windows` answer about one port, and they say `alive_elsewhere` when another is up. Never conclude from a single `alive: false` that ChatGPT is unusable, and never ask the owner to quit their app before checking that field.
 - Nothing here takes the owner's screen, and no change may make it. Launches go through `open -g`, sending and temporary chat are DOM over CDP, and the one route that needs the menu bar puts the previous frontmost process and AeroSpace room back.
 - Write the prompt in English whatever the conversation's language, and ask for one JSON object; read the last balanced object in the reply, because the turn's text carries code-fence chrome with it.
 - The model is whatever the app's picker shows and cannot be pinned from here, so pass `--meta PATH` on every run and let the ledger say what answered.

@@ -13,8 +13,15 @@ Usage:
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
     python3 ask.py --meta PATH "prompt"      # also write {model, temporary, ...} to PATH
     python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
-    python3 ask.py --port 9335 ...           # talk to a second app instance
-    python3 ask.py up --port 9335 --profile DIR   # start that second instance
+    python3 ask.py --port 9340 ...           # talk to ONE named instance
+    python3 ask.py up --port 9340 --profile DIR   # start that second instance
+
+`--port` names one instance. It is not how you reach ChatGPT: a prompt with no
+--port claims a window on whatever instance is live, including the managed ones
+this script starts, and `status`/`windows` are the only commands that answer
+about a single port. A dead port therefore does NOT mean chatgpt is unusable --
+`status` says `alive_elsewhere` when another instance is up, and a prompt would
+have used it. Do not read one port's `alive: false` as an outage.
 
 Drives the signed-in ChatGPT.app over the Chrome DevTools Protocol (cdp.py).
 Inference runs on the owner's ChatGPT account: no API cost, but every prompt
@@ -154,6 +161,13 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False):
     if port_alive(port):
         return True, f"already up on CDP port {port}"
     if app_running() and not profile:
+        live = [q for q in ([PORT] + list(MANAGED_PORTS)) if port_alive(q)]
+        if live:
+            return True, (f"ChatGPT is running without a debug port on this "
+                          f"port, but an instance IS up on "
+                          f"{', '.join(str(q) for q in live)}: send the prompt "
+                          f"with no --port and it will claim a window there. "
+                          f"Nothing to launch, nothing to quit.")
         return False, ("ChatGPT is running without a debug port. Quit it "
                        "(Cmd+Q) and run `ask.py up` again; this script never "
                        "kills the app for you. To run a second instance "
@@ -705,6 +719,18 @@ def main(argv=None):
             out.update(read_state(ws))
         else:
             out["reason"] = target
+            # A dead port is not an outage: claim() spreads a prompt over any
+            # live instance, so a caller who reads this one port and stops has
+            # been misled by us. Name the instances that ARE up.
+            elsewhere = [q for q in ([PORT] + list(MANAGED_PORTS))
+                         if q != port and port_alive(q)]
+            if elsewhere:
+                out["alive_elsewhere"] = elsewhere
+                out["reason"] = (
+                    f"{target} BUT an instance IS live on "
+                    f"{', '.join(str(q) for q in elsewhere)} and a prompt with no "
+                    f"--port would use it. --port names one instance; it is not "
+                    f"how you reach the app.")
         print(json.dumps(out, ensure_ascii=False))
         return 0
     if args and args[0] == "windows":
