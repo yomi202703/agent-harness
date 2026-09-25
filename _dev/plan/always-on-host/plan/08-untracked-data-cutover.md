@@ -895,7 +895,6 @@ Meaning of "authoritative" after cutover:
 | --- | --- | --- |
 | Where the owner starts a coding-agent session | MacBook local Herdr / local claude | Guest via `herdr --remote agent-fleet` (section 05 mode A) |
 | Where new commits are made for fleet work | Mac working copies | Guest working copies |
-| Where PII repos push | Mac only (or Mac -> guest bare after 4.5) | Guest working copy -> `~/git-bare/*.git`; Mac pulls from `guest` remote when used as fallback |
 | MacBook role | Sole workstation | Thin client + complete fallback (not stripped) |
 | Phone role | Optional | Remote control / push to guest agents (section 05) |
 

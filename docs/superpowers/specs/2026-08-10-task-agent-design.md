@@ -86,7 +86,6 @@ iMessage, Signal, Slack and Telegram are `not installed`.
 
 **This blocks all end-to-end verification.** See §11.
 
-### 4.5 Stores that already exist, and why none is used
 
 `openclaw skills list` reports 114 skills, 81 ready.
 
@@ -107,7 +106,6 @@ the ranking is exactly the item that then goes unnoticed. Not used.
 not in function. This build does not read or write it; if both end up running,
 they are two ledgers and the owner should be told.
 
-### 4.6 Prior art
 
 Searched **after** the design was drafted, at the owner's instruction. The
 order was wrong and it cost a parameter; see §13.2.

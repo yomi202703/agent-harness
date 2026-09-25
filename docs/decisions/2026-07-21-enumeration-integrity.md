@@ -84,7 +84,6 @@ an invisible type narrowing, a reuse test that passed identically on reverted co
 and a doctrine replacement that deleted four live predicate rules unrelated to the
 change. Two were caught only because implementers refused to apply a brief they
 judged broken. The measurement that opened the investigation was itself wrong once:
-a `+136%` claim collapsed to `+4.6%` once an unparenthesized `OR` predicate stopped
 letting the date filter bind to one arm.
 
 Known gap, deliberately unprotected: both `--manifest` flags can be deleted from

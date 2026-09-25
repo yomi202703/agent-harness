@@ -2567,7 +2567,6 @@ Create `design/tests/fixtures/capture/contrast_fail.html`:
 <title>contrast fail</title>
 <style>
   html, body { margin: 0; background: #0b0b0c; }
-  /* #4a4a4e on #0b0b0c: contrast 2.23:1, well under the 4.5 floor, and
      0.265 away from the ground in OKLab HyAB, well clear of the 0.10
      cutoff that decides what counts as the text itself. Both margins are
      wide on purpose: a fixture that sits near a threshold tests the
@@ -2611,7 +2610,6 @@ class ParseTest(unittest.TestCase):
 
 class FloorTest(unittest.TestCase):
     def test_body_text_takes_the_four_point_five_floor(self):
-        self.assertEqual(cp.floor_for(16.0, "400"), 4.5)
 
     def test_large_text_takes_the_three_floor(self):
         self.assertEqual(cp.floor_for(24.0, "400"), 3.0)
@@ -2620,7 +2618,6 @@ class FloorTest(unittest.TestCase):
         self.assertEqual(cp.floor_for(19.0, "700"), 3.0)
 
     def test_bold_body_text_still_takes_four_point_five(self):
-        self.assertEqual(cp.floor_for(16.0, "700"), 4.5)
 
 
 class BackgroundTest(unittest.TestCase):
@@ -2659,7 +2656,6 @@ class JudgeTest(unittest.TestCase):
         record = self._record((11, 11, 12), (237, 237, 232), "rgb(237, 237, 232)")
         results = cp.judge(record, self.tmp)
         self.assertEqual(results[0]["verdict"], "pass")
-        self.assertGreater(results[0]["ratio"], 4.5)
 
     def test_unreadable_text_fails_and_names_the_element(self):
         # #4a4a4e on #0b0b0c: 2.23:1, and 0.265 apart in HyAB so the ground
@@ -2667,9 +2663,7 @@ class JudgeTest(unittest.TestCase):
         record = self._record((11, 11, 12), (74, 74, 78), "rgb(74, 74, 78)")
         results = cp.judge(record, self.tmp)
         self.assertEqual(results[0]["verdict"], "fail")
-        self.assertLess(results[0]["ratio"], 4.5)
         self.assertEqual(results[0]["path"], "p#quiet")
-        self.assertEqual(results[0]["floor"], 4.5)
 
     def test_a_state_with_no_text_boxes_probe_yields_nothing(self):
         record = {"captured": [{"name": "s", "file": "s.png", "dpr": 1,
@@ -2885,7 +2879,6 @@ JSON
 done
 ```
 
-Expected: `contrast_fail` exits 1 with one `[FAIL]` line naming `p#quiet` at roughly 2.2:1 against a floor of 4.5. `contrast_pass` exits 0 with `0 failed, 0 indeterminate`.
 
 - [ ] Step 6: Commit
 

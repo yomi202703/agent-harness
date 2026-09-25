@@ -690,7 +690,6 @@ grep -R "~" data state config 2>/dev/null | head -50 || echo "no mac paths in pr
 
 ---
 
-# 4.5 Re-establish repos on the guest
 
 Three classes.
 
@@ -760,7 +759,6 @@ Repos: MSprimary, TDF, pdftomd, recall, personal-recommender.
 
 Canonical source of business data remains company Google Drive. These bare repos are the git working-copy hub for Mac + guest only. Never add a GitHub remote to them.
 
-### 4.5.1 Create bare repos on the guest
 
 ```bash
 # SHELL: bash on GUEST
@@ -802,7 +800,6 @@ Permissions: directory `git-bare` mode `700`, each `*.git` tree readable/writabl
 - VERIFY: `git --git-dir=$HOME/git-bare/MSprimary.git rev-parse --is-bare-repository` prints `true`.
 - STOP CONDITION: `init` fails due to disk or permissions. Fix filesystem before any push.
 
-### 4.5.2 Seed bare repos from the already-rsynced working copies (guest-local push)
 
 ```bash
 # SHELL: bash on GUEST
@@ -835,7 +832,6 @@ git -C "$HOME/Projects/MSprimary" branch --show-current
 - VERIFY: `git --git-dir=$HOME/git-bare/MSprimary.git log -1 --oneline feat/business-app-mock` shows the Mac tip commit.
 - STOP CONDITION: branch missing. From Projects/MSprimary: `git push bare feat/business-app-mock`. If the working copy itself lacks the branch, restore from `$HOME/migration/manifests/bundles/MSprimary-all.bundle`.
 
-### 4.5.3 Point the MacBook at the guest bare remotes (Mac stays able to push/pull; guest not yet authoritative for daily work)
 
 ```bash
 # SHELL: bash on MAC
@@ -875,7 +871,6 @@ git --git-dir="$HOME/git-bare/MSprimary.git" log -1 --oneline feat/business-app-
 
 - STOP CONDITION: `Permission denied (publickey)` from Mac to guest. Fix SSH keys (OWNER ACTION if interactive). Do not open these repos to GitHub as a workaround.
 
-### 4.5.4 Optional: make guest working copy track bare as `origin` (still not cutover)
 
 ```bash
 # SHELL: bash on GUEST
@@ -937,7 +932,6 @@ Until OWNER ACTION finishes GitHub creation, keep trawl as rsynced local-only (s
 
 ---
 
-# 4.6 Restore firstmate `projects/` clones' remotes and MSprimary branch reality
 
 firstmate's `projects/MSprimary` (inside the main checkout) was on `main` on the Mac and does not carry `feat/business-app-mock`. The real work is `$HOME/Projects/MSprimary`.
 
@@ -1131,7 +1125,6 @@ tailscale status
 ssh -o BatchMode=yes -o ConnectTimeout=5 "${USER}@$(tailscale status --json | python3 -c "import sys,json;print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))")" 'echo loopback-ok' 2>/dev/null || true
 ```
 
-Git remotes using `ssh://GUEST...` from the Mac were set in 4.5.3. From abroad, Tailscale must be up on Mac, guest, and phone; no extra port forward.
 
 - STOP CONDITION: guest cannot reach itself or Mac over Tailscale. Fix Tailscale before cutover; bare remotes depend on it for Mac sync.
 
@@ -1372,8 +1365,6 @@ If any V fails: execute 4.11 rollback posture (Mac authoritative), fix the faile
 
 1. Mac: interactive SSH host-key accept to guest if BatchMode fails (4.3.1).
 2. Mac: GitHub / Bitbucket auth if pushes fail (4.1.3).
-3. Guest: `gh auth login` or deploy keys for GitHub fetch/push (browser OAuth) (4.5 Class A).
-4. Guest: create GitHub private `trawl` only after clean PII check (4.5 Class C).
 5. Guest: any API tokens previously in Mac Keychain must be re-created in guest secret storage (not transferred).
 6. Optional: install Homebrew rsync 3.x on Mac if only Apple rsync 2.x is present (4.2).
 
@@ -1388,8 +1379,6 @@ If any V fails: execute 4.11 rollback posture (Mac authoritative), fix the faile
 | 4.2 | Decision | rsync-over-SSH primary; bundles insurance |
 | 4.3 | Mac -> Guest | Bulk rsync of firstmate, treehouse, Projects, manifests |
 | 4.4 | Guest | `git worktree repair` for 14 worktrees; secondmate private data |
-| 4.5 | Guest + Mac | Class A remotes; Class B bare PII hub; Class C trawl check |
-| 4.6 | Guest | MSprimary branch reality vs firstmate projects clone |
 | 4.7 | Guest | no-mistakes re-init for 3 repos; history not migrated |
 | 4.8 | Guest | `config/backend=herdr`, `config/crew-harness=grok` |
 | 4.9 | All | Explicit do-not-bring list |

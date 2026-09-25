@@ -120,10 +120,9 @@ detect: existence 系 detector 候補 18 件(use-vs-mention・自己参照 FP・
     harness/global/CLAUDE.md:17  - Delegate for breadth (fan-out search), not for judgments that should be grounded in primary source
     harness/global/CLAUDE.md:18  - Do not report a number you measured once. Re-derive it by a second route before it becomes evidenc
     harness/global/CLAUDE.md:20  - Read a tool's config or state directory by named file, never by glob. Credential files sit beside 
-    harness/global/CLAUDE.md:25  - Do not hand grok a task down a tier because it is grok. 4.6 beats 4.5 on every benchmark its vendo
     harness/global/CLAUDE.md:26  - Two claims this file used to carry are withdrawn, and both were load-bearing. Terminal-shaped loop
     harness/global/CLAUDE.md:27  - Never assert grok lacks a capability, and never assume a tool's arguments - enumerate its tools an
-    harness/global/CLAUDE.md:28  - Launch shape: `grok -p <prompt> -m grok-4.6 --effort high --output-format json`, with the schema w
+    harness/global/CLAUDE.md:28  - Launch shape: `grok -p <prompt> -m grok-4.7 --effort high --output-format json`, with the schema w
     harness/global/CLAUDE.md:30  - Cost has a 200K cliff that doubles the rate on the whole request, so chunk to stay under it. This 
 P0-DETECT-FILE-OK
 P0-INSTALL-HELP-OK

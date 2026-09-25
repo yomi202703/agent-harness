@@ -463,9 +463,9 @@ codex 席を含む run のコストは未定義であり、台帳は
 `worker.py` / `codex.py` が envelope の usage を invocation ごとに拾い、`cost_usd` と同じ規律
 （`None` は計器の不在であって 0 ではない）で保持する。
 
-**理由は grok-4.5 の課金崖である。** 一次情報 (docs.x.ai):
+**理由は grok-4.7 の課金崖である。** 一次情報 (docs.x.ai):
 
-| grok-4.5 | input | cached input | output |
+| grok-4.7 | input | cached input | output |
 |---|---|---|---|
 | prompt < 200k | $2.00/M | $0.30/M | $6.00/M |
 | prompt ≥ 200k | **$4.00/M** | $0.60/M | **$12.00/M** |
@@ -673,7 +673,6 @@ herdr host での注意: **`agent wait --until done` が返ったことは条件
 **hole になったペインは殺さない。** 残して owner が中を見られるようにする。これが herdr の
 実質的な見返りである（スタックトレースではなく、止まっている現場が見られる）。
 
-### 4.5 二層と照合
 
 - **Tier 1（正典）**: `$DEST/<NN>-<seat>.json`。**結果はこれだけ**
 - **Tier 2（合図）**: `agent wait` の返り。dispatch プロセスは**これを信用しない**

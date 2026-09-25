@@ -353,7 +353,6 @@ seats-rounds wreck-a9e0a630 round 7: 0 findings but holes ['coldread', 'assumpti
 **(A) 空 diff → 構造的 hole。** `rounds.py` の resume brief は `RESUME_HEAD` で
 「diff が触った所だけ読め、plan 全体を読み直すな」と言い、round 6 が全席ゼロだったため
 diff 本体は `(no change to the plan since your last read)` になる。この二つを守ると
-ファイルを開かずに一手で返すのが正解になり、launcher (`grok-manual.md` 4.6) は
 開かなかった席を hole と判定する。**plan が変わらなくなった瞬間に resume 経路は hole しか
 出せない** ── 収束そのものが要求する状態なので、ループ側の穴である。attacker だけが
 生き残ったのは round 6 の手動復旧で足した「ファイルを開け」がそのセッションに残っていたから。
@@ -842,13 +841,12 @@ placeholder ゼロ、bash 8 本 `bash -n` 通過、PY heredoc 2 本 py_compile �
      「違反を見つけて防止スクリプトを残す」で、ベンチ検証は新しい成果物 ── out_of_scope の
      「報告や一覧を出さない」「保証はしない」に触れる。→ frame 案件。grill で outcome/out_of_scope を
      開け直してから grill-plan で再計画。
-     **owner 決定 2026-09-21 (案C):** 攻撃役の LLM は house デフォルト grok-4.6 を反射で当てただけで
+     **owner 決定 2026-09-21 (案C):** 攻撃役の LLM は house デフォルト grok-4.7 を反射で当てただけで
      未検討だった (「採らなかった案」に死体なし)。この課題 (shell を回して実際に壊す=terminal 型実行
      ループ) は grok の弱点 profile ── manual が「Terminal-Bench v3.0 で四つ中最下位」「最も難しい
-     実行仕事に慎重が要る」と名指し、一方この監査で一次確認した Anthropic Mythos Preview は Opus 4.6 で
      Firefox 112 件全 true positive。よって **どの LLM を攻撃役にするかは、このベンチ phase で
      grok / Opus 系 / (検証できれば OpenAI 系) を同じ土俵で実測して決める**。それまで Phase 3 の
-     `grok-4.6 / high` pin は **実行可能を保つための暫定値**として残す (外すと placeholder)。
+     `grok-4.7 / high` pin は **実行可能を保つための暫定値**として残す (外すと placeholder)。
      ベンチが別モデルを選んだら Phase 3 を編集し封じ込めを新 runtime の primitive で作り直す
      (canary/22-32 void/`--tools`/`--deny` は grok CLI 固有なので移らない)。負けたモデルを
      「採らなかった案」へ。**モデル選定はこのベンチ phase の成果物**なので、frame 案件 1 に束ねる。

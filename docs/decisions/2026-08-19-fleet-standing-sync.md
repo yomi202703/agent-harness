@@ -279,7 +279,6 @@ Guest free space 23 GB → 40 GB across the two deletions (16 trees, ~16.6 GB).
 Forward sync runs every 6 hours under `com.ivymee.fleet-sync`, verified working
 unattended. `--audit` lists guest-only trees and deletes nothing.
 
-## Cleanup sweep: 4.5 GB of CUDA on a machine with no GPU
 
 Asked what else looked like junk, the sweep found one item worth naming
 separately. `Projects/recall/.venv` was 5.0 GB, of which:

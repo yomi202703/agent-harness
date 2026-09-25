@@ -103,7 +103,6 @@ Correction applied: the model took the call (harness principle - approval judgem
 - `console` (dark): held back. No dark surface exists yet, and adding one would also require a dark mode in `check_contrast.py`. Dormant machinery fails the anti-bloat gate. Deferred in TODO with the trigger.
 
 ### Two real findings from the gates
-1. `check_contrast.py --palette` silently assumes a light register: it tries white-or-`text` as the label on the fill, and on a dark register `text` is itself light, so the check cannot be satisfied. The `console` candidate hit this - a mid-blue fill cannot simultaneously clear 3:1 against a dark ground and 4.5:1 under a white label. The resolution is to invert (light fill #9dc4ff + dark label #14181d: 9.99:1, separation 9.27:1), verified via single-pair mode. Recorded in the README's step 4 and queued with the `console` deferral.
 2. `extract_palette.py` initially assigned the same colour to `text` and `primary` whenever the reference's darkest colour was also among its most saturated (the common case, not an edge case), producing a self-comparison that read as a 1.00:1 contrast failure but was a role-assignment bug. Fixed by excluding the ground and text colours from the chromatic candidate pool. Caught only because the script was run against real references rather than reasoned about.
 
 ### Follow-up promoted

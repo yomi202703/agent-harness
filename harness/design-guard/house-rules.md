@@ -14,7 +14,6 @@ This file replaces `harness/global/reference/visual-design.md`, retired
 2026-08-07 with the rest of the CLI-side design layer. Its full ledger, 79 rule
 markers and the prose behind them, stays readable in git history.
 
-- Verify contrast by computing it, not by eye. Body text has a 4.5:1 floor
   against its background, computed on every write; check any other pair with
   `harness/design-guard/check_contrast.py`. A colour that reads fine as a swatch
   can fail as a button-label fill.

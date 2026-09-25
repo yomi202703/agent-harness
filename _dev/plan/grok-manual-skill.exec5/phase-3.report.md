@@ -37,7 +37,6 @@ Repo 内 (lane)、本 phase の対象:
 
 plan の modify 一覧にあって本 phase では触っていないもの:
 
-- `skills/seats/SKILL.md` — 文字列は basename `grok-manual.md 4.6` のみ。plan は basename を残してよいとしている
 - `skills/seats/scripts/tests/test_grok.py` — 同上
 - `skills/seats/scripts/tests/test_worker.py` — 同上
 - `contracts/seats-exsource-14.toml` — コメントは `grok-manual 5.2` のみ。フル path は無い
