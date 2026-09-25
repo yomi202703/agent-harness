@@ -949,7 +949,6 @@ seats became holes instead, all with the same new error:
 
 ```
 single-turn reply from a tooled seat (num_turns=1): worker answered without looking
-- hole, not an empty finding (grok-manual.md 4.6)
 ```
 
 The cause is structural and visible in the brief `rounds.py` built. The plan did not change
@@ -1403,7 +1402,6 @@ cost: $5.09 | input_tokens max 40k (outside#4) cliff no
 
 `citation` zero for the second round. `outside` is a **hole**, not a zero:
 `single-turn reply from a tooled seat (num_turns=1): worker answered without looking`
-(grok-manual.md 4.6). The ChatGPT desktop app was still up without its debug port, so the
 seat ran substituted on grok for the second round running, and a resumed grok seat given a
 diff answers in one turn — the same failure as rounds 11 and 15. The remedy is the seat's
 own runtime, which needs the owner to quit the app (`ask.py up` refuses to kill it); the
@@ -1480,3 +1478,1210 @@ skill's own list. Closed in the same pass:
 
 Plan 2,392 → 2,433 lines. The FENCE block compiles and carries no backtick (it is a shell
 double-quoted string).
+
+## Round 22 — 2026-09-24
+
+```
+seats-rounds exsource-jev-a41e491b round 22: 6 findings (coldread=1, assumption=2,
+attacker=1, citation=1, outside=1), 6 without disposition — NOT ZERO. DO NOT STOP
+run r22   mode judgment   seats 5/5   holes none
+cost: $12.85 | input_tokens max 158k (outside#4) cliff no
+```
+
+The last round with `outside` substituted to grok. Four of the six seats landed on **one
+contradiction**, all pointing at the same clause:
+
+1. **`no-auth` was filed under two tokens at once** (`coldread-0`, `assumption-1`,
+   `citation-0`, `outside-0`). Phase 2's `no-auth` verdict does **not** stub the row:
+   `--apply` leaves it `active` and exits 0, so at run time the row **is** dispatched,
+   browses logged out, and writes `skip-reason: "no-auth-<source id>"` into its own
+   payload. That is a row that ran without a session — `x-auth-expired` — and listing it
+   under `x-absent` as well gave the executor two tokens for one state and a failing xor
+   if it wrote both. The `x-absent` clause now names only the stub cases, and the
+   paragraph says why `no-auth` is not one of them — which is the same reason these tokens
+   are derived from the run and not from `sources.json`.
+2. **The skip-reason was read at the wrong level** (`assumption-0`). `dispatch.py` stores
+   a worker's whole return value under `payload` — the plan's own Phase 7 already reads
+   wave 00's documents as `payload.docs[*]` from the same kind of file. The derivation now
+   reads `payload["skip-reason"]`, and states what a top-level read would cost: it finds
+   nothing and silently labels every skipped run `x-session`, hiding G17 and G20 instead
+   of reporting them.
+3. **`REPORT-OK` proved the row was well formed, not that anything derived it**
+   (`attacker-0`) — the sharper form of round 20's finding. A `compare.py` printing a
+   fixed `wave0 x-session x-headed` would have passed. Phase 8 now **re-derives the X
+   tokens from the run's own artefacts** (the dispatch file's presence, its
+   `payload["skip-reason"]` prefix, a `"headed": true` line in `api-calls.jsonl`) and
+   requires the row to match, printing `want` and `got` on a mismatch. The `wave0` token
+   is left out on purpose: its inputs are the two query files the same table already puts
+   side by side.
+
+`MODEPROOF` tested live on six synthetic runs: `x-absent` with no dispatch file,
+`x-auth-expired x-headed` over a `no-auth-` payload, `x-auth-expired x-headless` over an
+`auth-expired-` payload and `x-session x-headed` over a real payload all pass; a row
+claiming `x-session` over a `no-auth-` payload and a row claiming `x-absent` over a real
+dispatch file both fail with their `want`/`got`. Plan 2,433 → 2,470 lines.
+
+### The `outside` seat's runtime, resolved
+
+`outside` ran substituted for rounds 19-22 on a false premise of mine: I polled
+`ask.py status --port 9335`, got `alive: false`, and reported the app unreachable. 9335 is
+the **usage example for a second instance**; the owner's live instance was on 9336, and
+`ask.py`'s send path claims a window on any live instance regardless of the default port.
+The seat was reachable the whole time. `chatgpt-app` was corrected so the same misread
+cannot recur (`status` now reports `alive_elsewhere`, `up` no longer sends the owner to
+Cmd+Q an app that is reachable, and two regression tests pin both). Round 23 runs
+`outside` on its own runtime, unsubstituted.
+
+## Round 23 — 2026-09-24
+
+```
+seats-rounds exsource-jev-a41e491b round 23: 1 findings (coldread=0, assumption=0,
+attacker=1, citation=0, outside=0), 1 without disposition — NOT ZERO. DO NOT STOP
+run r23   mode judgment   seats 5/5   holes none
+cost partial: 4/5 instrumented $5.49 | input_tokens max 115k (citation#3) cliff no
+  outside#4   0 findings   runtime chatgpt   model chatgpt:5.6 高
+```
+
+The first round with `outside` on its own runtime. It was substituted to grok from round
+19 through 22 — not because chatgpt was down, but because this session misread a single
+dead debug port as an outage (see "The `outside` seat's runtime, resolved" under round
+22). Unsubstituted here, it landed through the digest brief chatgpt gets in place of a
+resume, and returned zero. Three of the four grok seats also returned zero on their
+resumed sessions.
+
+**The one finding: `wave0` was asserted, never derived.** Round 22 added MODEPROOF so the
+`mode` row could not be typed by hand, and it deliberately left the `wave0` / `wave0-absent`
+pair out, on this reasoning, written into the block: "its inputs are the two query files
+this same table already puts side by side." `attacker` checked the table. It does not:
+the nine metrics are claims, duplicates, body, date, substance, read load, cost, adopted
+rows and primary reach — not one of them is a query-file count, and nothing in the report
+puts the two runs' wave-01 query files together. The only other check on that token is
+REPORT-OK's `one('wave0', 'wave0-absent')`, which asks that exactly one of the pair is
+present and never which. A `compare.py` that printed a fixed `wave0` therefore passed
+both gates, and G16's alternative — the lift produced no terms — would be reported as the
+lift having landed.
+
+Folded: MODEPROOF now takes `$SHELF/runs/$BASE` as a second argument and derives the token
+from `len(shared)` in each side's `waves/01/queries.json` — greater is `wave0`, equal is
+`wave0-absent`. A candidate shorter than the baseline is neither: G16's lift is additive,
+so a shrunk list is a lift that replaced instead of appending, and it prints
+`MODE-DERIVED-FAIL lift not additive: base shared=N cand shared=M` rather than being filed
+away as a quiet no-op. Measured on seven synthetic runs: the three honest rows print
+`MODE-DERIVED-OK`; a row claiming `wave0` over an equal-length file, a row claiming
+`wave0-absent` over a grown one, a shrunk file, and round 22's `x-session`-over-`no-auth`
+case all fail with `want`/`got`. Plan 2,470 → 2,488 lines.
+
+## Round 24 — 2026-09-24
+
+```
+seats-rounds exsource-jev-a41e491b round 24: 0 findings but holes ['outside']
+ — a hole is not zero. DO NOT STOP
+run r24   mode judgment   seats 4/5   holes outside#4
+[seats] FAIL outside :: missing required keys: findings
+cost partial: 4/5 instrumented $5.08 | input_tokens max 16k (citation#3) cliff no
+```
+
+All four grok seats returned zero on the round-23 fix. `outside` holed. It is not the
+round-20 failure again: that one was grok answering in one turn without looking, and this
+seat ran on chatgpt, replied, and the reply parsed — `chatgpt.py` returns a different
+error ("no JSON object in reply") when it does not. What came back was a JSON object
+without a `findings` key. Not a weight problem either: its brief was 6,361 characters
+against round 23's 6,750, and the round it landed clean on was the larger one.
+
+**Nothing recorded what it actually said.** `run_chatgpt_worker` keeps stdout only long
+enough to parse it; the "no JSON object" path carries 400 characters of the reply into the
+error, but the missing-key path carried only the key's name. So the round landed with a
+hole and no evidence — an empty object, an answer filed under another name and an answer
+nested one level deep are all the same line. Fixed in the instrument, not in the plan:
+`scripts/chatgpt.py` now puts the reply's top-level keys and 300 characters of the object
+into the error, and `test_a_missing_key_carries_the_reply_it_was_missing_from` holds it
+(17 passed). The plan is untouched by this round.
+
+Round 25 re-dispatches whole — `rounds.py` has no per-seat re-run, and a hole is not zero.
+
+## Rounds 25-26 — 2026-09-24
+
+```
+round 25: 0 findings but holes ['coldread', 'assumption', 'attacker'] — a hole is not zero
+[seats] FAIL coldread/assumption/attacker :: single-turn reply from a tooled seat
+round 26: dispatching 4 seats; carrying citation (plan unchanged since their last read)
+round 26: 9 findings (coldread=2, assumption=6, attacker=1, outside=0, citation=carried)
+run r26   mode judgment   seats 4/4   holes none
+```
+
+**Round 25 was an instrument defect, not a review.** Round 24's only failure was
+`outside`'s unparseable reply, so the plan did not change — and `rounds.py` has no per-seat
+re-run, so the whole round went out again. A resumed seat is sent the diff since its own
+last read; with an empty diff the brief says so and tells it **not to re-read**. A tooled
+seat that obeys answers in one turn, and `grok.py` fails a single-turn tooled reply as a
+worker that never looked. Three of four clean seats became holes, a hole is not a zero, so
+the next round would go out over the same unchanged plan: the loop could not close.
+
+Fixed in seats, not here. `rounds.py` now **carries** a seat whose `ok`/zero already
+stands on a byte-identical draft (`<seat>=carried`), re-dispatching only the seats that
+holed or that found something — a disposition is new information even when the text did
+not move. The second path is closed too: a seat dispatched over an empty diff because its
+own finding was refuted now gets a brief that overrides the "do not re-read" line and says
+why. `chatgpt.py` keeps the reply's keys and 300 characters in the missing-key error, so
+round 24's hole would have been diagnosable. Three regression tests; seats: 808 passed.
+grill-plan's audit section gained the rule for the session: a round whose only defect is a
+hole leaves the draft untouched, do not edit the plan to manufacture a diff, and do not
+read carried zeros as a fresh pass.
+
+**Round 26 cost more than it saved.** The three seats that holed had lost their sessions,
+so they came back as fresh readers over the whole 2,488-line draft and returned **nine
+findings, every one of which verified against primary sources**. None was a ripple of an
+earlier fold; all nine were wiring the resumed passes had never re-opened.
+
+Four broke the wired run outright:
+- `cmd_rank` (`run.py:1734-1740`) builds its key set from **every** doc in `new.json` and
+  dies `ORDER-KEYS` unless the order file matches it exactly — while `write-order` omits
+  `merged-into` docs by design and `merge.cluster` keeps them in `new.json` by design. Any
+  wave that folded anything exits 2 before Phase 7's Acceptance, and Phase 8 runs the same
+  `rank` on both sides. Past the exit: the entry loop raises `KeyError: 'rank'` at
+  `run.py:1761` on the first folded doc, and `ranked_docs` would sort folded docs to the
+  front at rank 0 and write them into `explain.md` and the study guide — the ranked list
+  Phase 6 exists to keep them out of. Sixth `run.py` site: split `live` off `docs`; the
+  equality test is kept, not loosened to a subset.
+- `format_doc_section` (`run.py:743`) fills `explain.md`'s `claim:` line from **`why`**,
+  and `cmd_adopt` (`run.py:2243`) takes the shelf row's `claim` from that very line. The
+  claim span would never reach the row, and `main_unread` clause 2 — BLOCK when a row's
+  `claim` is not byte-identical to its doc's — would BLOCK this phase's own Acceptance.
+  Phase 7 had listed the `SKILL.md` sentence that describes the behaviour and not the code
+  that produces it.
+- The `EACCES` alternative installed `@jkudish/jev-browser@0.4.1` **from the registry** —
+  the stock build G18 exists because of. `jev_browser_accepts_storage_state()` stays false
+  on it, so Phase 1 could never print `FENCE-OK`. Now two commands, the second being
+  `npm i --prefix … .` from the patched clone.
+- Metric 3 reads `material.body` off "adopted docs", but `cmd_adopt`
+  (`run.py:2298-2318`) writes a fixed row dict with **no `material` key**: a `compare.py`
+  that read shelf rows would score every jev document 0 and fail its own 0.9 gate on a
+  correct run. The metric now names the join back to the wave doc.
+
+Three were jev calls outside their own fence:
+- `jevjudge.judge` and `jevjudge.dates` took no run dir and no env — and they are the
+  **most numerous** jev calls in the plan, one of each per candidate page. Unfenced they
+  carry the ambient API keys past G3; unlogged they are missing from done_criteria (3)'s
+  evidence and from metric 7's cost, by that same bulk. Both now take `run_dir` and
+  `headed`.
+- `merge.cluster` took `docs` and `run_id` only, so stage 3's `jev match` calls had
+  neither. It now takes `run_dir` as a third argument — the material root and the shelf
+  run tree are different trees and neither is derivable from the other.
+- Phase 4's step-2 call site said only "logged via `jevenv.log_call`". MODEPROOF derives
+  `x-headed` from that one line, so the default would report a headed `community-x` run as
+  `x-headless`.
+
+Two were fields promised and never produced:
+- `title` appears **nowhere** in Phase 4's produced keys. Without it `merge`'s stage-3
+  blocking arm over title tokens never fires, leaving the same-row arm — which cannot
+  produce a cross-source fold — and the ±14-day arm, so done_criteria (1) would rest on
+  two documents happening to be dated a fortnight apart. It also left every `explain.md`
+  heading a canon key, and handed the jev side a **gated** metric (6, main's read load)
+  won on a field it had simply left empty. Step 3 already scores the anchor text; step 5
+  now writes it.
+- Phase 6's Produces still named done-criteria (1) as a `merge.json` `docs` reader, which
+  round 17 moved to `new.json` because `merge.json`'s docs carry no `key`.
+
+All nine folded. Plan 2,488 → 2,583 lines.
+
+## Round 27 — 2026-09-24
+
+```
+round 27: 7 findings (coldread=1, assumption=1, attacker=2, citation=2, outside=1)
+run r27   mode judgment   seats 5/5   holes none
+cost partial: 4/5 instrumented $13.45 | input_tokens max 290k (coldread#0) cliff unknown
+```
+
+Six folded, one to the owner. Two of the six were about round 26's own folds, which is
+what the same seats in dialogue are for.
+
+- **The round-26 `cmd_rank` fix would have failed a gate it never opened.**
+  `gate.py:552-578 check_ranking_consistent` BLOCKs unless `ranking.entries`' key set
+  equals every doc key in every wave's `new.json` — the folded ones included — and
+  `gate.py all` is required by both Phase 7's Acceptance and Phase 8's `run_side`. Ranking
+  only the live documents exits 0 and then fails the gate. The entry loop now walks every
+  doc: a folded one gets `"rank": doc.get("rank")` and **`"status": "merged"`**,
+  `rebuild_ranking`'s partition widens to `{"rejected", "merged"}` so it sorts to the tail
+  instead of among the survivors, and `cmd_adopt`'s skip tuple takes `merged` — without
+  that last one a folded grade-A document is **adopted to the shelf as a second row**, the
+  merge undone at the last step. `merged` is a new word rather than a reuse of `rejected`,
+  which `run.py:1875` and `1916` write for a document that was judged and turned down.
+- **The line number in round 26's own citation was wrong.** `run.py:1731` is `cmd_rank`'s
+  `rd`; `cmd_wave` binds the same helper at **1252**, which is the `rd` in scope at the
+  1556 merge insertion. `assumption` and `citation` found it independently.
+- **`title` had one producer and two paths.** Step 7 skips steps 1-3 for a partner row and
+  for every chase document, and step 3's anchor was the only source — so every *terminal*
+  document, exactly the ones stage 2 keeps and `adopt` writes to the shelf, would arrive
+  blank. A second arm reads the body's own first ATX heading, the canon key is last, and
+  it is one function (`jevjudge.title_of`) so the two paths cannot compose titles
+  differently and make `merge`'s stage-3 blocking arm depend on which path a document took.
+- **Both validations passed on the thing they had just stopped testing.** `SMOKE-OK` never
+  looked at `title`, so `PHASE4-PASS` would print on empty ones. `MERGE-OK` never opened
+  the throwaway run dir, so a `cluster` that ignored the new `run_dir` and called jev
+  outside `worker_env` still printed `PHASE6-PASS` — the G3 hole that argument was added
+  to close. Both now assert it.
+
+**To the owner (`outside`, one finding, disposition `owner`).** The seat cited
+`github.com/diagrid-labs/dapr-content-search/blob/main/community-automation.md`. Fetched
+and verified: the page exists and says what was quoted — a **visible** Chromium captures
+the X login, the state is serialised to `auth/x_state.json`, and "subsequent `--platform`
+runs load that JSON file into a new headless browser context — no login prompt appears."
+It is one project's design document, not a measurement of what x.com challenges, and the
+seat said as much itself. It bears on **G20**, which is the owner's own accepted decision
+in their own words, so nothing was folded into the plan and no rebuttal prose was written
+there either. The plan already carries the visible condition: Phase 8's `mode` row prints
+`x-headed` or `x-headless`, and a run that served headless is where this would first show.
+
+Plan 2,583 → 2,629 lines.
+
+## Round 28 — 2026-09-24
+
+```
+round 28: 5 findings (coldread=1, assumption=1, attacker=1, citation=1, outside=1)
+run r28   mode judgment   seats 5/5   holes none
+cost partial: 4/5 instrumented $9.57 | input_tokens max 134k (citation#3) cliff no
+```
+
+Four folded, one to the owner. Three of the four are the same defect found from three
+angles, and it is a defect round 27's own fold introduced — the second round running in
+which the seats caught the fix rather than the draft.
+
+- **`title_of`'s only call site could not run on either path.** Round 27 added
+  `jevjudge.title_of(anchor, body, key)` with a no-anchor arm for terminal and chased
+  documents, and wrote the call into Phase 4 step 5 as
+  `title_of(cand.get("anchor"), body, canon.key(doc["url"]))`. Two faults, both real:
+  step 6 is `url`'s only producer and runs *after* step 5, so `doc["url"]` is a
+  `KeyError` on the first document; and step 7 says the partner path skips steps 1-3,
+  which is the only place `cand` is bound, so the call is a `NameError` on exactly the
+  path the no-anchor arm exists for. Folded: step 5 now reads `canon.key(cand["url"])`
+  with a sentence saying why it is not `doc["url"]`; step 7 now binds
+  `cand = {"url": p["url"], "anchor": None}` per pointer, the same shape step 3
+  produces, so steps 4-6 run over a partner document unchanged; step 4's head names the
+  candidate on both paths. `p["why"]` is named as what a partner title must *not* come
+  from — it is `run.py`'s prose about the chase, not the document's name.
+  (coldread#0, assumption#1, citation#3.)
+- **The merged-status contract had no check.** `gate.py`'s `check_ranking_consistent`
+  compares key sets and never reads `status`, and Phase 7's Validation only greps the
+  four new gate names out of `gate.py all`, so an entry left `"status": "live"` — or a
+  `cmd_adopt` skip tuple that never gained `merged` — prints `PHASE7-PASS` while a
+  folded grade A/B document is adopted to the shelf: Phase 6's merge undone at the last
+  step. A wired smoke cannot be relied on to fold anything either. Folded: Phase 7 now
+  states the contract as three `test_wiring.py` assertions over a synthetic three-doc
+  wave — `rank` keeps all three keys and gives the folded one `status: merged` with
+  `rank: None`, `rebuild_ranking` sorts it behind every live entry, and `cmd_adopt`
+  writes no row whose `source-urls` carry its url. `pytest test_wiring.py` already runs
+  first in the Validation block. (attacker#2.)
+- **G20, third time.** `microsoft/playwright-python#2405` again. Disposed `owner`: the
+  report was put to the owner verbatim twice and the headed row kept both times
+  (2026-09-24 「まあxくらいは妥協か」 and said #13 「困らないよ.走らせてOK」). G20 quotes
+  both; Phase 8's `mode` row still prints which context the row actually ran in.
+  (outside#4.)
+
+Also fixed while in the file: Phase 4's Consumes line said "all six of Phase 3's
+Produces, because step 5 below calls all five".
+
+Plan 2,634 → 2,664 lines.
+
+## Round 29 — 2026-09-24
+
+```
+round 29: 5 findings (coldread=1, assumption=1, attacker=1, citation=1, outside=1), 5 without disposition — NOT ZERO. DO NOT STOP
+```
+
+```
+run r29   mode judgment   seats 5/5   holes none
+subjects 1 distinct | refuted 0  interpretive 0  malformed 4  unverifiable 0
+cost: no seat was instrumented | input_tokens max 202k (coldread#0) cliff unknown
+runtime codex (openai) for the four tooled seats; outside on chatgpt:5.6 高
+```
+
+- **All four tooled seats returned one finding each and all four were the same finding** —
+  the second consecutive round in which the panel converged on my own previous round's
+  fix rather than on the original draft, and the first in which every tooled seat found
+  it independently. Round 28's merged-status test contract (Phase 7, assertion 1) demanded
+  that the folded `ranking.json` entry carry `"rank": None` on disk. Verified against
+  primary source and the seats are right: `cmd_rank` calls
+  `entries = rebuild_ranking(entries, order_index)` at `run.py:1774`, *before*
+  `write_json(rd / "ranking.json", ranking)`, and `rebuild_ranking` closes with
+  `for i, e in enumerate(combined, 1): e["rank"] = i` (`run.py:1025-1026`) over
+  `live + rejected` — the tail is renumbered with the head. The `None` the entry is born
+  with (`"rank": doc.get("rank")`, the folded doc having been skipped by the `live` split)
+  survives only until that call. Assertion 1 as written would have failed a *correct*
+  implementation. Folded: assertion 1 now asserts what `rebuild_ranking` produces — all
+  three entries carry integer ranks, the folded one strictly greater than either live one
+  — which is the same tail-position fact assertion 2 states, and assertion 2 now says so.
+  `rebuild_ranking`'s rank loop is left untouched; only its partition widens to
+  `{"rejected", "merged"}` as already specified. The `doc.get("rank")` birth value is
+  kept, because it is what stops `KeyError: 'rank'` on a doc the `live` split skipped, and
+  the plan now states explicitly that it is a birth value and not the on-disk contract.
+  Nothing else constrains the choice: `gate.py:552-578 check_ranking_consistent` compares
+  key sets and never reads `rank`, and `moved_lines` (`run.py:721-733`) tolerates either
+  shape.
+- **outside#4 → owner**, fourth pass over the same external fact. The seat resolves
+  `microsoft/playwright-python#2405` and quotes the 2024 user report that Twitter storage
+  state captured headed failed on headless replay. G20 already cites that issue by number
+  and year and already carries the limit the seat itself states. Nothing in the plan
+  changes; the decision is the owner's and was made twice (「まあxくらいは妥協か.この
+  pc画面で支障出ても仕方ないか.」 and said #13 「困らないよ.走らせてOK」).
+  `community-x` stays headed.
+
+Plan 2,664 → 2,677 lines.
+
+## Round 30 — 2026-09-24
+
+```
+round 30: 18 findings (coldread=6, assumption=6, attacker=2, citation=4, outside=0), 18 without disposition — NOT ZERO. DO NOT STOP
+```
+
+```
+run r30   mode judgment   seats 5/5   holes none
+subjects 1 distinct | refuted 0  interpretive 0  malformed 0  unverifiable 18
+cost: no seat was instrumented | input_tokens max 1220k (coldread#0) cliff unknown
+runtime codex (openai) for the four tooled seats; outside on chatgpt:5.6 高
+```
+
+**The panel stopped being a dialogue at round 29 and nobody said so.** `SEATS_DEFAULT_RUNTIME`
+is `codex` in `~/.claude/settings.json`, and seats' runtime table marks `codex`
+`resumable = False` (`runtimes.py`, `resumable_names()`), so from r29 on every seat gets the
+digest brief and re-reads the whole 2,700-line plan instead of the diff — `resumed_from:
+null` on all five, coldread at 1,220k input tokens against 202k the round before. Two
+consequences, recorded here because they change how the remaining rounds should be read:
+a seat can re-raise something an earlier round already disposed (coldread#0-0 below is
+round 16's escalation coming back), and a zero from this panel is the **fresh-reviewer
+first-pass zero** the skill calls the stronger signal, not the cheaper same-seat one. The
+setting is the owner's and is left alone. The round's yield argues it is worth its price:
+four of the six coldread findings and both attacker findings are defects thirty rounds of
+resumed dialogue never surfaced.
+
+- **`material["video-url"]` had no producer anywhere in the plan** (coldread#0-1). The key
+  is in the `material` shape (Phase 4 Produces), an alternative says it "keeps the url jev
+  found", and a Rejected-alternatives entry promises 「url plus the final-page
+  screenshot」 — but step 4 wrote `.jpg`, `.webm`, `.md`, `.visit.json` and `.meta.json`
+  and nothing ever assigned it, so the constraint's 動画はurlとサムネ would have shipped as
+  a permanent `null`. Step 4 now produces it by pure code over the markdown payload, one
+  regex, measured 2026-09-24 against `youtu.be`, a `video.twimg.com` mp4,
+  `player.vimeo.com` and a body with no video (returns `None`). A regex and not a jev call
+  for the same reason `jevterms.py`'s four extractors are. The finding's second half does
+  not stand and is answered in place: the サムネ **is** the final-page screenshot by
+  decision, and no check can confirm a screenshot depicts a thumbnail without main reading
+  an image — which is exactly what G6 forbids. Existence is what is checkable and the
+  phase's Validation already tests it.
+- **Phase 2 could not pass its own no-display alternative** (coldread#0-3). `--apply` stubs
+  `community-x` on `no-display` and exits 0 so the run continues; the Validation demanded
+  `x['status'] == 'active'`, so `PHASE2-PASS` could never print again. Split in two: the
+  row's *shape* is asserted whatever its status, so a stub cannot hide a half-written row;
+  its *status* passes on `active`, or on `stub` whose `skip-reason` starts
+  `no-display-for-headed`, and on nothing else.
+- **Phase 2 measured and never applied, and decided nothing by exit status**
+  (coldread#0-2, attacker#2-0). `measure.py --apply` was reachable only from the
+  alternatives, so `window-ignored` — whose whole disposal is `--apply` rewriting the
+  `query-url` and extending `date.note` — was printed and never acted on, and it had no
+  alternative bullet either. `--apply` is now in the `&&` chain, and `window-ignored` has
+  its bullet. The `verdicts:` printer sat *after* the chain as the block's last command, so
+  the block exited 0 on a `ROWS-FAIL`; it now runs inside the chain, before the gate, so
+  `PHASE2-PASS` is genuinely last and the block's exit status is the row check's. This
+  block carries no `set -e` by design (a `login-wall` is a planned outcome), which is why
+  the last link of the chain has to be the gate.
+- **`run_side` handed a failed `gate.py all` on as a good run id** (attacker#2-1). The
+  defect is real and the seat's shell attribution is backwards, measured before folding:
+  under `set -e`, **bash 5.3** runs a function called inside `$(...)` straight past a
+  failing command and the assignment takes the status of the trailing `echo`, which is 0;
+  zsh 5.9 aborts. The plan's fence says bash. Fixed with an explicit `|| return 1`, with
+  the measured fact recorded beside it so it is not removed as redundant later.
+- **The plan repeated, twice, the error Phase 7 edits SKILL.md to fix** (coldread#0-5):
+  「wave 00, the shelf-only wave」. Wave 00 is genuinely *different on the two sides* —
+  `wanted = {r["id"] for r in sources if r.get("wave") == 0} or {"shelf"}` gives
+  `shelf` + `web-chatgpt` on the jev table and, on `sources.legacy.json` which carries no
+  `wave` field, the empty set and so the `or {"shelf"}` arm. Both sites now say that and
+  name the `mode` row's `wave0` token as where the asymmetry is recorded.
+- **Six Interfaces blocks named some of what their phase takes and not the rest**
+  (assumption#1, all six findings, one defect). Phase 3 said "a row dict" → now names
+  `ceiling`, `raise` and the `id` prefix G12 tests, all pre-plan fields. Phase 4 read
+  `bool(row.get("headed"))` at every browser and jev call site while omitting `headed` →
+  added. Phase 7 declared `merge.cluster` but not `merge.report` (whose list is
+  `merge.json`'s `clusters` key, which Phase 8's metric 2 reads), declared `bind` but not
+  `wave` (its own `cmd_wave` filter's field), and declared none of the six Phase 4 document
+  keys its widened whitelist carries → all three added. Phase 8 declared "two completed
+  runs" as a prerequisite, exactly backwards: `run_side` makes both inside this phase's own
+  Validation, which is what keeps them same-week and same-question → rewritten to name the
+  machinery those runs need and the one real pre-existing input.
+- **Four stale line citations** (citation#3, all four). `key` is assigned at `run.py:1607`,
+  not 1608 (1608 is the `if not key` guard) — two plan sites. `rebuild_ranking` is called
+  at `run.py:1777`, not 1774, and the rank assignment is `run.py:1027`, not 1025-1026 —
+  both of those are my own round-29 prose, written from a `sed` window I miscounted.
+- **coldread#0-0 → owner**, and it is round 16's escalation arriving again from a seat that
+  could not see round 16. Whether the **gated** baseline should be the fresh same-week grok
+  run or the historical run done_criteria names by id is the owner's; the plan serves both
+  readings (`--historical` as an ungated third column) and the question is already on the
+  final-review list.
+
+Plan 2,677 → 2,784 lines.
+
+## Round 31 — 2026-09-24
+
+```
+round 31: 30 findings (coldread=12, assumption=5, attacker=8, citation=5, outside=0), 30 without disposition — NOT ZERO. DO NOT STOP
+```
+
+```
+run r31   mode judgment   seats 5/5   holes none
+subjects 1 distinct | refuted 0  interpretive 0  malformed 0  unverifiable 30
+cost: no seat was instrumented | input_tokens max 3841k (citation#3) cliff unknown
+runtime codex (openai) for the four tooled seats; outside on chatgpt:5.6 高
+```
+
+All 30 folded, none refuted, none to the owner. The count is rising — 5, 18, 30 — because
+the panel has been a fresh cold read since r29 (see round 30's note) and the plan grew
+2,634 → 2,974 lines under it. That is not drift: every one of the 30 was verified against
+a primary source before folding, and three of them were defects that would have broken the
+run or the frame.
+
+- **`gh auth token` ran before every worker launch, and nothing in the plan stopped it**
+  (coldread#0-6, #0-7 — the most serious finding of this audit). `dispatch.py:766` is an
+  unconditional `env = worker_env()` **after** the bind chain the plan edits;
+  `dispatch.worker_env` (`dispatch.py:193-204`) ends by calling `gh_token`
+  (`dispatch.py:174-190`), which runs `subprocess.run([gh, "auth", "token"])` and puts the
+  result in the worker's `GH_TOKEN`. That is the **gh CLI, named in the constraint among
+  the things this run may not use**, executed before every worker, invisible to
+  `no_foreign_api` because nothing logs it, and handing the worker the credential G3's
+  fence exists to strip. done_criteria (3) would have read zero on a run that made a
+  forbidden call before every worker. The plan's `dispatch.py` edit is now **three** edits:
+  the argv branch; `env = jevenv.worker_env(headed=…) if bind == "jev" else worker_env()`,
+  so the call does not happen rather than being logged better; and skipping
+  `env["HOME"] = isolated_home(...)` (`dispatch.py:165-171`) for a jev row, because that
+  temp home holds one `.grok` symlink and nothing else, while Playwright's browser cache,
+  `jevctl`'s config and the `~/…`-spelled `storage-state` all live in the real home.
+  `test_wiring.py` monkeypatches `gh_token` to **raise** — an env-only assertion would pass
+  against an implementation that still ran it and discarded the output. `no_foreign_api`'s
+  paragraph now states its own limit instead of implying a log proves everything.
+- **「no `submit` anywhere in the package」 was false, and an `out_of_scope` guarantee
+  rested on it** (citation#3-0). Measured 2026-09-24 in the installed 0.4.1:
+  `dist/navigate.js:159` marks an element clickable when its `type` is one of
+  `["submit","button","checkbox","radio"]`, and a clickable element goes through the generic
+  `page.click` at `dist/navigate.js:382`. An `<input type="submit">` is offered and is
+  clickable; `<button>` is clickable by tag at 157 whatever its type. G14 now says the
+  package fences nothing here and names the three fences that are real: the G14 tail on
+  every task string, which Phase 2 asserts mechanically; `--no-typing`, so no field can be
+  filled and a submittable form carries only what the page already held; and one more line
+  in G18's **existing** clone patch dropping `"submit"` from the `typeAttr` list. The
+  residual is stated rather than hidden — that edit does not fence a `<button>` inside a
+  form, and a form-membership test was rejected because it would take away the 「次へ」and
+  「もっと見る」buttons the browsing design needs.
+- **Round 30's `run_side` fix was the incomplete half** (attacker#2-3). I had measured that
+  bash 5.3 ignores the outer `set -e` for a function called inside `$(…)`, then guarded
+  only the gate line — leaving the sixteen commands before it unguarded, so a `run.py wave`
+  that died would have reached `gate.py` with an empty run. Measured both remedies: a
+  nested `( set -e … )` around the whole body propagates, and so does a per-line guard.
+  Took the subshell; `export` and the temp files die with it, so the `unset` went too.
+- **Every Targets list named only the files its phase authors** (coldread#0-0, #0-2, #0-5,
+  #0-9). Phase 1 now lists the `~/.local/src/jev-browser` clone and the global npm prefix
+  the install lands in (verified `npm root -g` = `~/.local/lib/node_modules`); Phase 4 the
+  material tree and its smoke run; Phase 7 the smoke's runs/rows/`index.md`, with the real
+  shelf named as *not* a target; Phase 8 the two comparison runs in the owner's real shelf,
+  with G7's staging rule beside them.
+- **Phase 5's Targets contradicted its own Interfaces** (coldread#0-4): "modify …
+  `cap_unchased_grade` at 451" against "`cap_unchased_grade` is left untouched". The
+  Interfaces block is right — a self-primary doc stops reaching it once `needs-chase` is
+  false.
+- **`measure.py` promised logging it had nowhere to put** (coldread#0-1): `log_call`'s first
+  parameter is a *run* directory and Phase 2 runs before any run exists. It gains
+  `--log-dir`, defaulting to `~/.local/state/exsource/measure/<YYYYMMDD>/`. G2 asks that
+  every invocation be recorded, not that every record live in a run.
+- **The 60,000-character fallback removed G11's only stated protection** (coldread#0-3).
+  G11 says the 16,000-character body cap *is* the mechanism holding the 32k state cap.
+  Raising the fetch is safe; raising what reaches a jev call is not. `judge` and `dates`
+  now take an over-cap body as consecutive ≤16,000-character windows cut on sentence
+  boundaries — G12's three-sentence CJK window at a different size, so a CJK body is
+  covered by the tighter rule and not windowed twice.
+- **Two gated metrics had no computable definition** (coldread#0-10, #0-11 / assumption#1-4).
+  Metric 1's 「per unit of main's reading」 named no denominator; it is now survivors per
+  1,000 characters read, sharing metric 6's numerator so the two cannot disagree. Metric 7
+  read dollars from `api-calls.jsonl`, whose line carries `ts`, `binary`, `argv`, `seconds`,
+  `exit`, `headed` and no price; it now sums the `jev.est_cost_usd` Phase 4 already puts on
+  each doc, and the baseline cell is the literal `n/a` — tolerable here and only here,
+  because metric 7 is the one metric with no threshold.
+- **Four more Interfaces gaps** (assumption#1-0…3), the same family as round 30's six:
+  Phase 6's `title` (its blocking key) and `why`; Phase 7's `claim_substantive`, which it
+  runs under `gate.py all` but does not write; Phase 8's `question.json` keys and the
+  per-metric document keys, `published` and `master.shipped` among them.
+- **Every phase with a fixed `--target` was runnable once per day** (attacker#2-0, #2-2,
+  #2-4). `cmd_new` builds `r-<today>-<target>` (`run.py:1076`) and dies `RUN-EXISTS`
+  (`run.py:1079`), so the second attempt after any failure died before starting — the
+  opposite of what an alternatives-driven plan needs. All three targets take a `-$$` suffix.
+- **Three checks that counted shapes instead of checking them** (attacker#2-1, #2-5, #2-6,
+  #2-7). Phase 6's fixture tested that the worded pair folded and never that the survivor
+  recorded **why** (a `merge-evidence` row scored `same`) — done_criteria (1)'s evidence,
+  not its bookkeeping. Phase 8 piped `compare.py` into `grep -q`, so a `COMPARE PASS`
+  printed before a non-zero exit passed; the status is now captured, and `set -o pipefail`
+  is explicitly *not* the fix because `grep -q` can SIGPIPE its writer. The historical
+  column was tested by the run id appearing anywhere in the file — it appears in the prose
+  above the table — and the metric rows by `len(rows) == 9`, which accepts two rows numbered
+  3 and no row 7. Both now check the table itself.
+- **Four stale citations** (citation#3-1…4): the pointer dict is built at `run.py:1439-1444`
+  and written at `1449`, not `1447-1448` (three sites); `StepRecord` has twelve fields, not
+  the two the plan claimed "and nothing else".
+
+Plan 2,784 → 2,974 lines.
+
+## Round 32 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 32: 28 findings (coldread=10, assumption=7,
+attacker=7, citation=4, outside=0), 28 without disposition — NOT ZERO. DO NOT STOP`
+(codex, 5/5 seats, holes none). Dispositions: 23 folded, 1 refuted, 4 owner.
+
+The round the draft stopped being the thing under attack. Four of the 28 are bugs I
+introduced in round 31's own fixes; one is the first seat error since round 18.
+
+- **Four self-inflicted fixes that did not work** (coldread#0-5 / assumption#1-4;
+  coldread#0-6; attacker#2-4; attacker#2-5). Round 31's `test_wiring.py` spec demanded an
+  environment with **none of** `jevenv.KEY_NAMES` set — but Phase 1's contract exports the
+  jev key under *every* KEY_NAMES name, so the test asked for the one environment a jev
+  worker cannot run in; it now names STRIP_KEYS plus `GH_TOKEN`/`GITHUB_TOKEN` and asserts
+  the jev key **is** present. Round 31's Targets said Phase 7's smoke runs in a `mktemp`
+  shelf; the Validation has always used `SHELF=~/Projects/exsource-shelf` and adopts into
+  it — the Targets were wrong, not the Validation. The `-$$` run-id suffix round 31 added
+  to defeat `RUN-EXISTS` is constant within a shell, so a retry in the same shell collided
+  exactly as before (`$(date +%H%M%S)` at all three sites). And `cmd; RC=$?` under `set -e`
+  never reaches the assignment — measured on this machine, bash 5.3 — so round 31's status
+  capture was dead code; rewritten as `if cmd; then RC=0; else RC=$?; fi`.
+- **A source attribution that overstated its row** (citation#3-2). The plan had the
+  cookbook row `r-20260922-exsource-jev-literature-002` saying blocking is done in code
+  before the model is called. Read 2026-09-24, the row's claim says no such thing. The
+  stage-1/stage-2 design leans on that sentence, so the row is now quoted verbatim and
+  blocking-in-code is labelled as this plan's own choice rather than borrowed authority.
+- **Three validations that could not fail** (attacker#2-3, #2-6, #2-1). Phase 7's
+  `gate.py all … || true` discarded the gate's status, so a BLOCK passed. Phase 8's
+  `shaped` tested only cells[4], so a row with empty cells 2, 3 and 4 passed. Phase 2's
+  no-display branch returned before checking the stub's required fields.
+- **A check that only checked existence** (attacker#2-2). Phase 4 asserted the screenshot
+  is on disk; a body written outside the run dir, or a video saved as `.mp4`, passed. Every
+  material path is now asserted under the run root by `commonpath` and against its declared
+  suffix.
+- **Two Phase 2 count defects** (assumption#1-0, attacker#2-0). The Produces line said five
+  fields plus one optional where the block declares nine. And `test_sources.py` carries
+  `assertEqual(len(rows), 24)` at lines 26 and 56 — a literal registry size, the exact
+  session-movable expected value this plan's own validation rule forbids; both literals
+  become a derived check.
+- **Four more Consumes gaps** (assumption#1-2, #1-3, #1-5, #1-6), the same family as rounds
+  30 and 31. The sharpest: Phase 8's Produces block asserted its two `mode`-row shapes were
+  "listed in Consumes above", and they were not. They are now.
+- **Three pointers where a procedure belonged** (coldread#0-3, #0-9, #0-4): the local-jev
+  alternative, the study fill, and the no-display stub's coverage move into `web-general`.
+- **G14 is detection, not prevention** (coldread#0-1). Inspecting `executed_action` reads
+  the field after the click. The three preventive fences now come first in the text, with
+  the residual (`<button>` in a form is still clickable) stated rather than hidden.
+- **Refuted** (assumption#1-1), the first since round 18: "no earlier phase produces the
+  body string". Phase 3's Consumes block answers it four lines below the asserted line, and
+  has since round 24 — at validation time the body is `tests/fixtures/claim-body.md`; at run
+  time Phase 4 passes all three in memory. The seat read the opener and stopped.
+- **Four to the owner** (coldread#0-0, #0-2, #0-7, #0-8): `web-chatgpt` as a non-jev route
+  (settled by the owner 2026-09-23, carried by G15/G16); the poster image as the サムネ by
+  definition, because verifying it depicts the video means main looking at an image; and
+  `main_unread` / `no_foreign_api` as evidence of absence bounded by their instruments —
+  there is no transcript of main's reads in this skill, and a log cannot show an unlogged
+  call. Both limits are stated in the plan's own text.
+
+Plan 2,974 → 3,102 lines.
+
+## Round 33 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 33: 22 findings (coldread=7, assumption=7, attacker=5, citation=2, outside=1), 22 without disposition — NOT ZERO. DO NOT STOP`
+
+codex 4/5 seats + chatgpt `outside`, holes none, refuted 0. Dispositions: 22 folded,
+0 refuted, 0 owner. Every finding was verified against a primary source — the plan's own
+text, `run.py`, `gate.py`, the shelf row, or the decisions ledger — before it was recorded.
+
+- **One incomplete fix of mine from round 32, counted four times.** Round 32 corrected
+  Phase 2's Produces line to nine row fields and left every other place counting five or
+  six. Phase 2's Acceptance now requires **seven** new fields on an `active` row and names
+  `query-url-alt` among them; `community-x` carries all nine. The Validation's `need`
+  tuple gains `query-url-alt`, and the field's own bullet now states that the key is
+  written on every active row, `null` where there is no second template — the check tests
+  key presence, so a row that merely omitted it would pass no check and raise at dispatch.
+  Phase 7's SKILL.md edit documents all nine by name instead of six.
+- **`query-url-alt` was declared and never read.** Phase 4's Consumes listed it; no step
+  used it. New step 3b: when the dedup leaves zero candidates and the alt is non-null,
+  steps 1–3 run once more with it, logged like any other jev call, never a third time.
+  Without it `web-general`'s alt — the one Phase 2 appends `+site%3A<domain>` to — existed
+  for `measure.py` alone and never for a run.
+- **The comment that claimed to pause a script.** The worst defect in the round. Phase 8's
+  `run_side` carried a comment saying "the script pauses here and main does the work"; a
+  comment pauses nothing, and the body ran inside `$( )` besides, so there was no moment
+  at which main could write a study guide into a run whose id had not been printed yet.
+  Split into `run_side_a` (ends at `rank`, prints the run id) and `run_side_b` (starts at
+  `qa`), with the fill standing between two commands. `run_side_b` derives the language the
+  way `gate.py` does (`_run_lang` at 666-671 → `shelf.detect_lang`), and exits 3 with
+  `STUDY-FILL-NEEDED` / `STUDY-UNFILLED` on an empty file or a surviving `{{` placeholder.
+  Both guards are `if` statements: a failing `&&` list is itself a non-zero command
+  under `set -e`.
+- **A fabricated clone url — the quoted-facts rule broken a second time.** The local-jev
+  alternative told the executor to `git clone https://github.com/SargeDev/jev-shim` and
+  cited shelf row `r-20260922-exsource-jev-hf-001` as naming it. Read 2026-09-24, that row
+  carries `source-urls: ["https://huggingface.co/openjev/openjev"]` and names no GitHub
+  repo; `SargeDev` is the org of row `-hf-004`'s `jev-gate-student-b`, and the two were
+  conflated. Step 1 now clones the artefact the row names, with `git lfs install` first
+  (without it the bf16 weights arrive as pointer files), and quotes the row's own recorded
+  clone path as the evidence. Step 4 dropped its claim that `preflight`'s first-run line
+  names a base url — Phase 1's contract says that line prints which key **name** and which
+  key **source** were used — and reads the endpoint off `jev config` instead.
+- **A fallback that broke the frame.** "A `bind: jev` row must ship before `jevworker.py`
+  is ready → set the row's `bind` back to `web`" sends the row to grok through
+  `effective_bind()`, and `out_of_scope` bars 「codexとgrokを検索役に戻すこと」 — the slot
+  bars the move, not only the end state. The row is stubbed instead, `bind: jev` left as
+  it is, which is the mechanism Phase 2 already uses on `community-reddit`.
+- **Two acceptances the live web could fail for reasons the code is not responsible for.**
+  Phase 4's Acceptance is now two parts: shape decided deterministically by a fixture test
+  that monkeypatches the browser call and asserts exactly what the live check asserts, and
+  movement decided live. An empty live result twice passes on the fixture arm with
+  `LIVE-EMPTY` recorded, and does not escalate. Phase 7's zero-adopted case gets the two
+  causes it actually has — every doc `seen-in-shelf` (re-run with a question no shelf run
+  has used) or every doc grade C (re-run with `--classes literature,code-github`) — and is
+  a hole only after both.
+- **The untested body-reading branch.** `merge.cluster` resolves each `material.body`
+  against the fixture run's material dir and nothing created files there, so stage 3's
+  second call — the one branch that reads a body, and the reason Phase 4 persists anything
+  — was never exercised by the phase that owns it. Stage 3 now states that an unresolvable
+  body is not an error (the pair is re-asked on the claim spans alone, `read-body: false`
+  on the evidence row), and Phase 6 gains a `merge-bodies` fixture directory the Validation
+  plants before calling `cluster`.
+- **A check that deleted what it should have failed on.** `got &= {…}` masked the parsed
+  `mode` tokens against the known vocabulary, so a cell reading `wave0 x-session x-headed`
+  plus any extra word passed both report checks. Replaced by a subset test that names the
+  unknown tokens.
+- **Three interface contradictions.** `row["storage-state"]` was subscripted on rows where
+  Phase 2 leaves the key **absent** (now `row.get`, like `headed`); the payload's
+  "required top-level keys exactly" contradicted the `skip-reason` Phase 8 reads
+  (`d-ah-20260916-005`, quoted, makes the four required and the rest optional); and
+  `merged-from` / `merged-into` were attributed to Phase 4 when Phase 6 writes them and
+  Phase 7 carries them.
+- **Two producers named rather than implied.** `master` is not in Phase 7's widening
+  because `run.py:1624` already copies it (`"master": doc.get("master"),`, read
+  2026-09-24); the adopted row's shape is no phase's Produces and is no longer claimed as
+  one — `adopt` builds it at `run.py:2298-2320` with `class`, `master` and `source-urls`,
+  untouched by this plan.
+- **The `outside` seat corroborated rather than found.** Its 2024
+  `microsoft/playwright-python#2405` evidence is the source G20 already cites, with the
+  same caveat the plan already carries. No edit.
+
+Plan 3,102 → 3,292 lines.
+
+## Round 34 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 34: 22 findings (coldread=8, assumption=3, attacker=6, citation=5, outside=0), 22 without disposition — NOT ZERO. DO NOT STOP`
+
+codex 4/5 seats + chatgpt `outside`, holes none, refuted 0. Dispositions: 21 folded,
+0 refuted, 1 owner. The last round dispatched cold: seats' codex resume was wired
+mid-round (commit `90e5458c`, 2026-09-24), so round 35 is the first resumed one.
+
+- **My round-33 fix only moved the problem.** Splitting `run_side` into two functions does
+  not create a stop while both halves sit in one fenced block — an executor pasting it
+  runs `run_side_b` at once and gets `STUDY-FILL-NEEDED`. Phase 8's Validation is now
+  **two blocks**: the first ends after the two `run_side_a` calls and writes the two run
+  ids and the two study-guide paths to `~/.local/state/exsource/compare-ids.json`, the
+  prose between them is main's fill, and the second reads the ids back by name. A file and
+  not a listing, so "never the newest dir under `runs/`" still holds.
+- **The source was readable all along.** The shelf row's `path` points at a clone of
+  `openjev/openjev` **on this machine**, so `serve/SERVE.md` could have been read during
+  planning and my sentence that a direct GET was the only route to it was false. Read
+  2026-09-24, the plan now carries its two launch commands verbatim, its pinned versions,
+  and its "on one H100 with online FP8 quantization". SERVE.md's own download step is
+  `hf download`, which G1 bars, so step 1's `git clone` is named as the permitted route to
+  the same bytes. The placeholder is gone: the helper binds `--host 127.0.0.1 --port
+  3000`, so step 3 exports `http://127.0.0.1:3000`.
+- **A promised fence that was never built.** G14 names three preventives and the third is
+  G18's clone dropping `submit` from the clickable `type` list — but the install block
+  listed three edits and none was that one. It now says **four**, names the edit, and
+  verifies it after the build with greps anchored on the brackets, because
+  `dist/navigate.js:161` holds a different list that also begins `"submit", "button",
+  "checkbox", "radio"` and an unanchored grep would fail every correct patch.
+- **A fallback that made the run unable to prove its own criterion.** "More than 400 pairs
+  → tighten the block to same-row pairs only" removes every cross-source comparison, and
+  done_criteria (1) *is* a cross-source fold. The cap now keeps the 400 pairs with the
+  highest title-token overlap, cross-source first.
+- **An acceptance clause the command never checked.** Phase 4's Acceptance named
+  `api-calls.jsonl` and the validation never read it, so `PHASE4-PASS` could print over
+  material an earlier run left. It now requires a `jev-browser` line with `"exit": 0`, and
+  the movement clause is rewritten to what a run produces whatever the search returns (the
+  logged call and the list page's `list.jpg`), which also removes the contradiction with
+  the `LIVE-EMPTY` branch.
+- **Two checks that fail a correct machine.** The G3 key check required every `KEY_NAMES`
+  entry non-empty, but `worker_env` exports only a key found in the calling shell — on the
+  keychain configuration Phase 1's own Escalation recommends, the fence failed. It now
+  branches on the key's source and prints which arm ran. And `PLANDIR` derived from
+  `dirname "$0"`, which in an interactive shell is the shell.
+- **A live expectation that could fail correct code.** Phase 6's three-survivor
+  expectation turns on one live `jev match` answer. The Acceptance is split by decider:
+  code (stages 1 and 2, no jev call) enforced always, judgement enforced deterministically
+  in `test_merge.py` with `jev match` stubbed at each of its three decisions, and the live
+  check reporting `MERGE-LIVE-UNCERTAIN` on stderr instead of failing.
+- **Three interface gaps.** The nine row fields are now a three-row table by status;
+  metric 2 had two sources (`merge.json`'s `docs` vs `new.json`) and `new.json` is right;
+  the dispatch record's outer object is declared where Phase 8 reads it
+  (`dispatch.py:606-618`, read 2026-09-24), with the worker's payload nested under
+  `payload`.
+- **The third citation defect in three rounds.** The sentence attributed to
+  `d-ah-20260916-005` is `docs/STATUS.md`'s summary of it, not the unit's words. The unit
+  itself is better evidence: it lists `skip-reason` among the keys that "stay in the schema
+  as optional", so this plan does not invent that key, it is the first thing to write it.
+  `run.py` line numbers corrected too: keying loop at 1606, key at 1607, item literal
+  1615-1631.
+- **Owner (1).** The form-`<button>` residual: G18's edit removes `input type="submit"`,
+  but a `<button>` stays clickable by tag (`dist/navigate.js:157`) and a blanket rule
+  would take away the next-page and load-more controls browsing depends on. G14 states it
+  as a residual; narrowing it further is the owner's call.
+
+Plan 3,292 → 3,476 lines.
+
+## Round 35 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 35: 20 findings (coldread=9, assumption=2,
+attacker=5, citation=4, outside=0), 20 without disposition — NOT ZERO. DO NOT STOP`
+
+The **first resumed round**. `rounds.py run` printed `round 35: resumed assumption,
+attacker, citation, coldread | cold outside (runtime chatgpt is not resumable)` — the
+codex `resume` wiring (commit `90e5458c`) working live, and the first round in this audit
+where four of five seats carried their own history instead of re-reading the plan.
+
+Seats: coldread, assumption, attacker, citation (codex, resumed), outside (chatgpt, cold).
+Disposition: 19 folded, 1 owner.
+
+Twenty findings over fourteen distinct defects; four of the five seats landed on the same
+`vllm serve` line, which is what a plan looks like when one block is wrong in three ways
+at once.
+
+**My own round-34 edits, wrong in three places.**
+
+- The local-jev block I filled from SERVE.md still carried `<model dir>` in both commands
+  while step 1 fixes the clone at `~/.local/src/openjev` — a placeholder introduced by the
+  edit that removed the last one. Resolved in both lines.
+- `vllm serve` is a **foreground** server. Run as SERVE.md prints the two commands, the
+  helper line is never reached and no endpoint exists. Both servers now background with
+  their own log, each followed by a TCP connect wait. The wait is a socket connect, not an
+  HTTP GET: G1 bars `curl` and direct GET and the plan does not reopen that door for its
+  own loopback.
+- **The citation defect, fourth round running.** I wrote that step 1's `git clone` is "how
+  the shelf row's own smoke got them" — the weight bytes. It is not. Measured in the clone
+  2026-09-24: all twelve `model-0000N-of-00012.safetensors` are 135 bytes, git-lfs pointer
+  v1, and the row's `smoke.log` reads `ran: head -n 40 README.md`. That smoke read the
+  card and never a weight byte. The false clause is struck and the measured facts stand in
+  its place as the reason `git lfs install` is not optional.
+
+**The two that change what the plan does.**
+
+- **A keychain-only machine passes the G3 fence and can run nothing.** My round-34 fix
+  taught the fence to accept a key stored by `jev auth`. But `dist/provider.js:18` throws
+  `JEV_PROVIDER=typesafe but TYPESAFE_API_KEY is not set.` and `dist/cli.js:62` states
+  `Environment: TYPESAFE_API_KEY required`. The `jev` CLI resolves the keychain itself;
+  jev-browser does not, and this plan's workers are jev-browser. The worst shape a
+  preflight can let through: every `jev` call passes, every browser call fails. `preflight`
+  now blocks it with the remedy, and the fence is one arm again. **Recorded as `owner`**,
+  because the alternative — `worker_env` reading the key out of the keychain into the child
+  environment — moves a stored secret without the owner in the loop, and that is not the
+  planner's call. Not live here: `jev auth status` reads `typesafe env` on this machine.
+- **The Apple-silicon fallback was a name, not a procedure.** It pointed at
+  `openjev-MLX` and stopped, which on the owner's Mac means the local alternative ends in
+  a stop. The procedure was in the clone all along: `helper/shim_mlx.py`, "the frozen
+  helper (shim.py, sha 81a22f1b…) served over an MLX model on this Mac instead of vLLM",
+  with its own Run line and a `--selfcheck` that "renders + scores one fixed question".
+  Written out with paths resolved. With the limit that decides where it may be used: both
+  MLX builds are "text only … No screenshot input in this build" (README.md's Formats
+  table) and `shim_mlx.py` asserts it, so it serves Phase 6's `jev match` and **not** Phase
+  4's browsing, which sends the page screenshot the vLLM recipe's
+  `--limit-mm-per-prompt '{"image":1}'` is there for.
+
+**Four defects of the ordinary kind.**
+
+- The partner row shape omitted `record` while Phase 4 step 4 reads `row["record"]` on
+  every chase — a `KeyError` on the first partner. And the partner validation tested
+  `r.get(k) is not None`, which passes an absent key: exactly the shape that crashes.
+  Both fixed; `record` is now written on every active and partner row.
+- Phase 4's Acceptance named two artefacts a run always produces and the Validation tested
+  one. `list.jpg` is now asserted by glob, and the check is split into an `always` arm and
+  a `found` arm so an empty search prints `SMOKE-EMPTY` — the LIVE-EMPTY branch's visible
+  condition — while `SMOKE-FAIL` means only a defect.
+- `merge.cluster` returns the objects it was handed, **mutated in place** (Phase 7 depends
+  on it). So the order-stability check re-clustered already-merged documents. It now loads
+  the fixture fresh. And `stable` moved from the enforced group to the reported one: each
+  direction makes its own stage-3 `jev match` call, so a model answering `same` one way and
+  `unclear` the other fails an implementation that is perfectly order-stable. Stability is
+  now asserted in `test_merge.py` under each of the three stubbed decisions, where it is
+  decidable.
+- Two branches recorded facts into `merge.json` in shapes the file does not declare
+  (`capped`, `skipped: cjk`), and one wrote `$(date +%F)` inside a JSON **value**, where no
+  shell expands it. Both keys are declared in Produces — `capped` at the top level,
+  `skipped` on the cluster entry, since CJK skipping is per cluster — Phase 7's writer now
+  carries the file's keys through, and the stub is set by a python heredoc.
+
+**Found by my own pass, not by a seat**: `<slug>` was used in five paths across Phase 4
+and defined nowhere — a path component left to the executor. Defined where the material
+tree is declared, readable plus a six-hex digest of text and lang, so two queries differing
+only in language or past the 40th character cannot overwrite each other's `list.jpg`.
+
+Also mechanical, everywhere: `| grep -qx TOKEN` consumes the pipe, so the one line saying
+which arm failed never reaches the executor, and the failing `&&` list then ends the script
+under `set -e` having printed nothing. All eleven Validation gates now read
+`| tee /dev/stderr | grep -qx TOKEN`.
+
+Checked after the edits: no placeholder pattern in the file, and all seven embedded python
+heredoc blocks compile.
+
+Plan 3,476 → 3,633 lines.
+
+## Round 36 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 36: 20 findings (coldread=7, assumption=2,
+attacker=4, citation=7, outside=0), 20 without disposition — NOT ZERO. DO NOT STOP`
+
+`round 36: resumed assumption, attacker, citation, coldread | cold outside (runtime
+chatgpt is not resumable)`
+
+Five seats, four of them resumed. 20 findings over 11 distinct defects; `outside` returned
+zero for the second round. Eight of the eleven were introduced by round 35's own edits —
+the local-jev rewrite alone produced six of them. 20 folded, 0 refuted, 0 owner.
+
+**Reachability, not prose.** Four defects made a written procedure unrunnable.
+Both readiness `until` loops were unbounded and ignored a dead process, so a failed launch
+hung instead of reaching the abandonment sentence written directly below it; replaced with
+a `wait_port` bounded on `kill -0` and a deadline, every condition inside an `if` (which
+`set -e` exempts), all three arms measured live. The MLX **serving** form was described as
+the self-check "with `--port 3000` in place of `--selfcheck`" — dropping the flag falls
+through to `shim.ThreadingHTTPServer(...).serve_forever()` (`shim_mlx.py:51`), a
+foreground server, so it is now its own backgrounded command with its own wait. `ROW_ID`
+was bound nowhere; the variable is gone, and the stub command now selects every active
+`bind: jev` row by its fields, which is the true scope of a `jevworker.py` that does not
+import. Phase 4's `grep -qx SMOKE-OK` failed on `SMOKE-EMPTY` — an outcome the branch
+below it explicitly accepts — and the failing list ended the script under `set -e`; that
+Validation now captures into a variable and branches with `case`.
+
+**The keyless route could not reach itself.** The first trigger of Phase 1's local
+alternative is "the owner does not want a hosted key at all", but round 35's own preflight
+fix blocks every environment with no `KEY_NAMES` name set, and `provider.js:18` throws
+whichever endpoint jev-browser is pointed at. Step 3 now exports a non-secret literal
+placeholder, sourced from `shim.py:20` (its comment names it "what the TypeSafe SDK sends
+as TYPESAFE_API_KEY"), the two conditional guards at `shim.py:288` / `:330`, and SERVE.md's
+"**When it is empty or unset there is no check at all.**" Valid only while
+`TYPESAFE_BASE_URL` is loopback; a `401` means the base url was lost, not that a key was
+wrong.
+
+**A half-alternative, again.** The Apple-silicon paragraph pointed a browsing-side 429 at
+"the entry below it" — two shelf rows named and no procedure, which is the shape this
+plan's own rule rejects and which round 35 had just fixed once. Checked both rows'
+`claim`: `-hf-004` is a Qwen2.5-0.5B yes/no **text** judge, and `-hf-005`'s published
+contract validates `id/group_id/state/instructions/primitive/criteria` with no image
+field. Neither can take the screenshot Phase 4 sends, so both are now recorded as
+**rejected for Phase 4**. The browsing-side ceiling gets a real alternative instead:
+`EXSOURCE_PARALLEL=1` (`run.py:1354`, `DEFAULT_PARALLEL = 4` at `run.py:28`), whose
+`_run_jobs` takes a fully sequential branch at 1 (`run.py:1205`).
+
+**Interfaces.** `merge.cluster` now returns `tuple[list[dict], dict]`: round 35 added a
+top-level `capped` to `merge.json` with no value to carry it, the cap being a property of
+the wave and of no document. Three call sites updated. `merge.report`'s declared entry
+shape gained the optional `skipped: "cjk"`, since `merge.json`'s `clusters` value **is**
+that list and a key the shape described but the producer never emitted was a key nothing
+wrote.
+
+**Citations.** Three corrections to my own sentences, verified line by line.
+"verbatim but for the four deviations" was wrong: the block also turns SERVE.md:51's
+`python` into `python3` and adds two setup lines — now five, each named. "No endpoint comes
+into existence" was wrong: vLLM's endpoint on 8000 does come up; the helper on 3000, the
+one step 3 exports, does not. And "`SHIM_POOL=16` … setting it is how the measured numbers
+stop applying" was wrong at `shim.py:283`, `int(os.environ.get("SHIM_POOL", "16"))` — 16 is
+the file's own default and setting it changes nothing.
+
+Verified after the edits: no placeholder patterns, all 7 embedded python heredoc blocks
+compile, all 16 fenced bash blocks pass `bash -n`, and `wait_port`'s three arms measured.
+
+Plan 3,633 → 3,750 lines.
+
+## Round 37 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 37: 18 findings (coldread=5, assumption=3,
+attacker=5, citation=4, outside=1), 18 without disposition — NOT ZERO. DO NOT STOP`
+
+`round 37: resumed assumption, attacker, citation, coldread | cold outside (runtime
+chatgpt is not resumable)`
+
+18 findings over 9 distinct defects, 17 folded and 1 refuted. **Every one of round 36's
+own fixes produced a finding here** — the port waiter, the MLX serving block, the merge
+`skipped` key, the stub command, the `SMOKE-EMPTY` branch, the placeholder key and the
+image claim. That is the clearest measurement yet of the loop's actual shape: what
+converges is the text, and each correction opens the ground under itself.
+
+**The waiter accepted a stale server.** `wait_port` tested the connect before it tested
+the PID, so a port something else already held made it succeed on the first pass and a
+launch that died a second later was reported ready. Added `port_free`, which refuses to
+start onto a held port, and reordered the loop to check liveness first. Reproduced the old
+behaviour live: stale listener plus an exited PID was accepted; the new order prints
+`LOCAL-JEV-DEAD`.
+
+**The keyless route had no way to fail.** "If the launch fails the hosted endpoint stands"
+is unfollowable when the executor came here *because there is no hosted key*. The
+abandonment sentence now splits by trigger: a rate ceiling or 429 falls back, and the
+keyless case is a gate that reports the failing token and both logs and waits. It is the
+one failed alternative in the plan with no second alternative, and it says so.
+
+**One base url could not serve two sides.** Round 36 gave Apple silicon a merge-only local
+route, but step 3 exports `TYPESAFE_BASE_URL`, which `worker_env` hands to every worker —
+so that arm would have sent Phase 4's screenshot call to a text-only shim. `worker_env`
+gained `base_url`, `jevenv` gained `merge_base_url()` reading
+`EXSOURCE_JEV_MERGE_BASE_URL`, Phase 6's stage 3 is the one call site that passes it, and
+the MLX arm exports that variable instead so browsing stays hosted.
+
+**The finding was right and its remedy was wrong.** Four seats said the stub command
+leaves `partner` jev rows runnable and should stub them too. Stubbing them would do
+nothing: `chase_prep` walks `to_dispatch` and reads the **naming** row's `chase`
+(`run.py:1397-1402`), never the partner's status. Measured on today's table, the one
+active that survives the jev stub and still names a jev partner is `web-chatgpt` (bind
+`chatgpt`, wave 0); `shelf` names one too but is excluded by `effective_bind == "local"`
+(`run.py:1402`). The command now clears `chase` on exactly those rows and prints what it
+detached.
+
+**Three more of mine.** `merge.report` had no carrier for the `skipped` key round 36 gave
+it; the survivor now carries `merge-skipped` and `report` copies it. `PHASE4-PASS-EMPTY`
+announced a pass on the first empty search although the branch requires a second query to
+be empty too — it is now `PHASE4-EMPTY-RETRY` and the paragraph says it is not a pass.
+And "Step 2 leaves `SHIM_TOKEN` unset" was false: omitting it from a command leaves an
+exported value inherited and in force, the helper would check every request, and the
+keyless placeholder would take `401` from the loopback shim itself. Both blocks now run
+`unset SHIM_TOKEN`.
+
+**Citation.** "No local artefact on the shelf takes an image" contradicted row `-hf-001`,
+whose own claim says those implementations "accept screenshots" — which is exactly why the
+vLLM recipe carries `--limit-mm-per-prompt '{"image":1}'`. Rewritten to the true scope: no
+**Apple-silicon** artefact takes one.
+
+**Refuted, 1.** `outside` returned its first finding in three rounds and it is
+corroboration, not a defect: `playwright-python#2405`, the same issue number, the same
+quoted phrase and the same 2024 caveat that G20 already carries verbatim. Nothing changed.
+
+Verified after the edits: no placeholder patterns, 7 python heredocs compile, 16 fenced
+bash blocks pass `bash -n`, and `port_free` / `wait_port` measured on all four arms.
+
+Plan 3,750 → 3,849 lines.
+
+## Round 38 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 38: 12 findings (coldread=4, assumption=1,
+attacker=3, citation=4, outside=0), 12 without disposition — NOT ZERO. DO NOT STOP`
+
+`round 38: resumed assumption, attacker, citation, coldread | cold outside (runtime
+chatgpt is not resumable)`
+
+12 findings over 8 distinct defects, all folded. The first real drop in volume — 20, 18,
+12 — and the shape changed with it: five of the eight are the round-37 fixes being held to
+their consequences rather than new ground.
+
+**The endpoint split did not survive its own trigger.** Round 37 routed merge calls to the
+MLX shim and left browsing hosted. Three seats pointed out together that hosted browsing
+needs the hosted key, so on a Mac whose owner has none the arm cannot finish a run however
+cleanly the shim starts. The arm now names which of the three triggers it serves — the two
+rate ones, not the keyless one — and on that machine the gate applies **before** a launch
+attempt rather than after one.
+
+**Two round-37 additions had no test.** `base_url` and `merge_base_url()` were declared and
+never exercised, so an implementation that accepted the argument and dropped it would have
+printed `PHASE1-PASS` while sending every merge call to the hosted endpoint. Phase 1's
+fence now tests both arms of each, comparing `TYPESAFE_BASE_URL` against the calling
+shell's own value rather than against absence, because the vLLM route exports it. Phase 6's
+Consumes, the plan's only caller, now names `merge_base_url`. And `merge-skipped` — round
+37's carrier for the CJK skip — got a fixture: a fourth cluster, a CJK pair, asserted three
+ways at once (the pair does not fold, the survivor carries the marker, `merge.report`
+copied it), with no stub, because the condition that selects it is code and not a model
+answer. Counts moved with it: eight docs, five survivors.
+
+**The finding killed the mechanism, not the wording.** Round 37's `chase` detach breaks
+`test_sources.py:63-64`, which asserts every `active` row carries a truthy `chase`, and the
+predicate also caught `shelf`, which the adjacent prose claimed was excluded. Measuring the
+real behaviour removed the need for any of it: `run_dispatch` calls
+`subprocess.run(cmd, check=False, …)` and returns `{"ok": False, "hole": …}` when the
+dispatch wrote no output (`run.py:603-618`). A chase that cannot run is already recorded
+rather than fatal. The detach is deleted. The actives are still stubbed, because a
+deliberate skip reads differently afterwards from a hole.
+
+**Three more.** The keyless gate named `vllm.log`, which the MLX arm never writes — it now
+names all three logs and which arm writes which. The `SMOKE-EMPTY` branch said "re-run the
+same block", whose own query line would have rewritten `$QF` with the *first* phrasing; the
+checker now goes to a file so it can be run twice, and the branch is a runnable block that
+performs the second attempt and decides over both. And `EXSOURCE_PARALLEL=1` was claimed to
+divide the peak by the row count: it takes the pool from four to one, so it divides by
+four, the rows beyond the fourth having been queued behind the pool rather than in flight.
+
+Verified after the edits: no placeholder patterns, 7 python heredocs compile, 16 fenced
+bash blocks pass `bash -n`.
+
+Plan 3,849 → 3,924 lines.
+
+## Round 39 — 2026-09-24
+
+`seats-rounds exsource-jev-a41e491b round 39: 10 findings (coldread=3, assumption=1,
+attacker=3, citation=3, outside=0), 10 without disposition — NOT ZERO. DO NOT STOP`
+
+`round 39: resumed assumption, attacker, citation, coldread | cold outside (runtime
+chatgpt is not resumable)`
+
+10 findings over **4** distinct defects, all folded, and all four are round 38's own edits
+held to their consequences. Nothing new was found in the plan's substance this round;
+every finding is about whether last round's fix actually binds. 20, 18, 12, 10.
+
+**A check that enforced nothing.** `cjk-skipped` was computed into `checks` and added to
+neither `CODE` nor `JUDGED`, so a run with no `merge-skipped` marker and no propagation to
+`merge.report` still printed `MERGE-OK`. Four seats found the same line. It now sits in
+`CODE`, where it belongs: G12's skip is selected by the row id or the codepoint share, so
+it is decided without asking the model anything.
+
+**The retry measured the first attempt.** The round-38 branch ran the second query into
+the same `$SMOKE`, and `$CHK`'s `moved` arm reads that run's *cumulative*
+`api-calls.jsonl` while its `listshot` arm globs that run's material tree — both already
+satisfied by attempt one. A second attempt that never opened a browser would have printed
+`SMOKE-EMPTY` and been counted as the confirmation the branch turns on. It now takes a new
+run id from its own `run.py new`, and the `LIVE-EMPTY` note records both ids because the
+two attempts no longer share a directory.
+
+**A verdict that tested one thing.** The same block called itself a verdict over both
+attempts and cased only on `$SECOND`. It now cases on `"$SMOKEOUT|$SECOND"`, both patterns
+quoted so the separator is literal and not `case` alternation, which makes entering this
+branch without a first `SMOKE-EMPTY` a failure rather than something the executor is
+trusted to have checked. Four paths measured live.
+
+**The empty string.** `merge_base_url()`'s declared contract is `None` for unset **or
+empty**, and round 38's fence tested only unset and populated — a bare `os.environ.get()`
+returning `""` would have passed it. The empty arm is added, with the reason on the line:
+an exported-but-empty variable is how a shell leaves a name behind, and `""` as an
+endpoint is a base url of nothing rather than a fallback to the hosted one.
+
+Verified after the edits: 7 python heredocs compile, 16 fenced bash blocks pass `bash -n`,
+and the `case` block's four paths measured.
+
+Plan 3,924 → 3,946 lines.
+
+## Round 40 — 2026-09-24 — converged
+
+`seats-rounds exsource-jev-a41e491b round 40: 0 findings from all 5 seats (coldread=0,
+assumption=0, attacker=0, citation=0, outside=0) — converged`
+
+`round 40: resumed assumption, attacker, citation, coldread | cold outside (runtime
+chatgpt is not resumable)`
+
+`rounds.py count` exits 0. Four resumed seats — each carrying its own session since round
+1 — and the cold `outside` seat returned nothing on the plan as it now stands. No finding
+is without a disposition.
+
+**The audit in total.** 40 rounds, **471 findings**: 456 folded, 4 refuted, 11 to the
+owner. By seat: coldread 127, assumption 117, attacker 118, citation 99, outside 10.
+Volume over the last five rounds: 20, 18, 12, 10, 0.
+
+**What the trail shows.** The plan changed in substance many times and never because a
+reviewer disliked how it read. The recurring failure was mine and it has one shape: a fix
+that closes a hole and opens a smaller one under itself — a carrier declared with no
+producer, a check computed into no enforced tuple, a retry that measured the attempt
+before it, a waiter that accepted someone else's server. The last two rounds found nothing
+else, which is why round 40 is credible rather than merely quiet: rounds 38 and 39 were
+entirely the previous round's fixes being held to their consequences, and that supply ran
+out.
+
+**Still the owner's, carried out of the audit and into the final review** — 11 findings
+dispositioned `owner`, of which four are live decisions and seven are settled or
+structural and recorded for the record:
+
+- `r35-citation-0` — the key's source. (A) as applied: the owner exports
+  `TYPESAFE_API_KEY` in the shell that runs the run. (B) `worker_env` bridges a keychain
+  key into the child environment. Visible condition: `jev auth status` printing
+  `typesafe keychain` instead of `typesafe env`. Not live on this machine.
+- `r30-coldread-0` — which column `compare.py` gates. The same-week baseline isolates the
+  route; the historical column is the run `done_criteria` (4) names by id but ran fourteen
+  classes fourteen days earlier. Changing which is gated changes what (4) means.
+- `r32-coldread-2` — the video thumbnail. The plan takes the page's own poster image by
+  definition, because confirming that an image depicts a video means looking at it, which
+  `out_of_scope` bars. Owner's to overturn.
+- `r34-coldread-2` — the residual against `out_of_scope`'s button clause. A form's
+  `<button>` stays clickable by tag; narrowing it further would remove next-page and
+  load-more. Stated honestly in G14 rather than papered over.
+- Settled earlier and kept here as trail: `r18/r27/r28/r29-outside-0` (the X headed
+  replay evidence, put to the owner twice and decided twice), `r32-coldread-0`
+  (`web-chatgpt` under the jev-api-only constraint, settled 2026-09-23),
+  `r32-coldread-7`/`-8` (what `main_unread` and `no_foreign_api` can and cannot see,
+  now stated in the text).
+
+**Not spent.** A fresh generation's first-pass zero is an owner-paid extra and was not
+run. It is the owner's call whether to buy it.
+
+Plan 3,946 lines. Audit closed at round 40.
+
+## Owner decisions after convergence (2026-09-24)
+
+The audit converged at round 40 with eleven findings carried to the owner. Four
+were live; the owner is going through them one at a time.
+
+### 1. `r35-citation-0` — the key's resting place → **A**
+
+The question was whether `TYPESAFE_API_KEY` should keep coming from the process
+environment (A) or be moved behind the `jev` CLI's keychain store (B).
+
+Measured before the choice, 2026-09-24:
+
+- `@jkudish/jev-browser` v0.4.1 reads the key **only from the environment**.
+  `dist/provider.js:18` throws `JEV_PROVIDER=typesafe but TYPESAFE_API_KEY is
+  not set.`; `dist/cli.js:62` documents `Environment: TYPESAFE_API_KEY required`.
+  The keychain is resolved by the `jev` CLI, not by jev-browser.
+- `jev auth status` reports `typesafe env …7701`, `store: macOS Keychain
+  (service "jevctl")`.
+- `security find-generic-password -s jevctl` reports the item could not be
+  found: **there is no stored secret on this machine**. B would have to create
+  one first, and the plan would then depend on a store that does not yet exist.
+- Correction recorded: an earlier claim in this session that a keychain read
+  needs a human present was wrong. macOS keychain items carry an ACL of trusted
+  applications, and a binary in the ACL reads with no prompt while the login
+  keychain is unlocked. The real difference between A and B is exposure width,
+  not human presence — and that trade runs the other way from how this session
+  first weighted it: B narrows exposure, A widens it.
+
+Owner chose **A**. The plan keeps the environment route and states the
+requirement at its source rather than inventing a store. No plan edit was
+needed; Phase 1's fence already reads the key from the environment.
+
+### 2. `r30-coldread-0` — which column `compare.py` gates → **C**
+
+The question was whether the three frame metrics should be gated against the
+same-week baseline (A), against the historical run (B), or split (C).
+
+Measured before the choice, 2026-09-24, over `~/Projects/exsource-shelf`:
+
+- `runs/r-20260917-attack-guards/question.json` carries **14 classes** and
+  `since: 2025-09-17`.
+- That run has **67 adopted rows** in the shelf's `rows/`: code-github 38,
+  literature 11, hf 9, web-general 5, itch-io 3, chinese-juejin 1.
+- The comparison run's three classes are literature, code-github and
+  community-x. Overlap with the historical run: **49 rows** (literature 11 +
+  code-github 38). **community-x has 0 rows** in the historical run.
+
+The argument that decided it: `done_criteria` (4) says 「既存exsourceのrun」.
+The same-week baseline is a run *this phase makes*, so gating only the baseline
+gated a column the frame does not name.
+
+Owner chose **C**. Six edits applied to Phase 8 and verified:
+
+- `historical-gated` — `--historical` is now **required**, and its column is the
+  **gated** one for metrics 5, 8 and 9. The row set is restricted to the classes
+  read from the candidate run's own `question.json['classes']`; the block records
+  the measured 67 rows / six classes / 49 restricted, and the column is labelled
+  with both its date and its restriction.
+- `verdict-split` — metrics 5, 8 and 9 gate against the restricted historical
+  column; metrics 1, 3, 4 and 6 stay gated against the same-week baseline.
+  `COMPARE FAIL <metric>` now names the metric **and the column it failed
+  against**.
+- `consumes-hist` — Consumes declares that the historical run's adopted rows come
+  from the shelf's `rows/` via `rows_for_run` (`gate.py:117-126`) filtered by
+  `class`, a different source from the run directory.
+- `val-comment` — "the ungated historical column" → "the gated historical column".
+- `acceptance-hist` — Acceptance says the third column is gated for metrics 5, 8
+  and 9 and restricted to this comparison's classes.
+- `baseline-note` — the paragraph explaining why the baseline is same-week now
+  says why that is not in tension with gating the historical column: the two
+  columns answer two different questions and the table carries both. The baseline
+  isolates the route; the historical column answers 「既存のrunを上回ったか」.
+
+Verification after the edits: 7 embedded python heredocs compile, 16 fenced bash
+blocks pass `bash -n`, no occurrence of "ungated" remains, plan at 3,974 lines.
+
+Items 3 (`r32-coldread-2`, the video thumbnail) and 4 (`r34-coldread-2`, the
+residual against the button clause) are still with the owner.
