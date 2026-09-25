@@ -110,3 +110,31 @@ def test_status_reads_a_written_state(tmp_path: Path) -> None:
     state["verdict"] = run_mod.PASSED
     run_mod.write_state(tmp_path, state)
     assert run_mod.main(["status", "--run-dir", str(tmp_path)]) == 0
+
+
+# Phase numbering. grill-plan writes `### Phase N` with the plan's own N, so a
+# plan whose first phase is 0 is ordinary, not a special case.
+PHASES_FROM_ZERO = [{"n": 0}, {"n": 1}, {"n": 2}]
+
+
+def test_only_is_not_filtered_by_the_start_default() -> None:
+    assert run_mod.select_phases(PHASES_FROM_ZERO, 1, 0) == [{"n": 0}]
+
+
+def test_only_picks_exactly_one_phase() -> None:
+    assert run_mod.select_phases(PHASES_FROM_ZERO, 0, 2) == [{"n": 2}]
+
+
+def test_only_naming_no_phase_is_refused_with_the_numbers_named() -> None:
+    with pytest.raises(run_mod.RunError) as exc:
+        run_mod.select_phases(PHASES_FROM_ZERO, 0, 7)
+    assert "0, 1, 2" in str(exc.value)
+
+
+def test_start_keeps_the_tail_of_the_plan() -> None:
+    assert run_mod.select_phases(PHASES_FROM_ZERO, 1, None) == [{"n": 1}, {"n": 2}]
+
+
+def test_start_past_every_phase_is_refused() -> None:
+    with pytest.raises(run_mod.RunError):
+        run_mod.select_phases(PHASES_FROM_ZERO, 9, None)

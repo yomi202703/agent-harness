@@ -252,6 +252,33 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 1 if verdict == FAILED else 2
 
 
+def select_phases(phases: list[dict[str, Any]], start: int, only: int | None) -> list[dict[str, Any]]:
+    """The phases this invocation drives, in plan order.
+
+    `--only N` names one phase and is therefore not filtered by `--start`. They
+    were once ANDed, and since `--start` defaults to 1 while grill-plan numbers
+    a plan's first phase from whatever the plan says, `--only 0` on a plan whose
+    phases run 0..5 selected nothing and reported "check --start and --only" ──
+    naming the flag the caller passed and the default they did not. Measured
+    2026-09-25 against `_dev/plan/doc-ops-skill.md`.
+    """
+    if only is not None:
+        chosen = [p for p in phases if p["n"] == only]
+        if not chosen:
+            raise RunError(
+                f"--only {only} names no phase in this plan; it has "
+                + ", ".join(str(p["n"]) for p in phases)
+            )
+        return chosen
+    chosen = [p for p in phases if p["n"] >= start]
+    if not chosen:
+        raise RunError(
+            f"--start {start} is past every phase in this plan; it has "
+            + ", ".join(str(p["n"]) for p in phases)
+        )
+    return chosen
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     require_herdr()
     plan_path = Path(args.plan).expanduser().resolve()
@@ -287,9 +314,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     }
     write_state(run_dir, state)
 
-    selected = [p for p in doc["phases"] if p["n"] >= args.start and (args.only is None or p["n"] == args.only)]
-    if not selected:
-        raise RunError("no phase selected; check --start and --only")
+    selected = select_phases(doc["phases"], args.start, args.only)
 
     for phase in selected:
         print(f"== phase {phase['n']}: {phase['name']}", flush=True)
