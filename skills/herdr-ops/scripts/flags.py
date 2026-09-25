@@ -17,10 +17,7 @@ passing it.
 """
 from __future__ import annotations
 
-MODEL = "grok-4.6"
-EFFORT = "high"
-CODEX_MODEL = "gpt-5.6-sol"
-CODEX_EFFORT = "high"
+DEFAULT_EFFORT = "high"
 
 # Recorded as passed in the 0.9.0 measurement and kept byte-identical for that
 # reason, including one rule that binds nothing: `contract-0.9.0.md` §1 says
@@ -62,36 +59,48 @@ HOUSE_DENIES = [
 FORBIDDEN_FLAGS = ("--permission-mode", "--tools")
 
 
-def grok_args() -> list[str]:
+def grok_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
     # Depth 0 is unconditional. A worker that must fan out is briefed as the
     # orchestra and spawns its children through spawn.py into tabs of their
-    # own (recipes.md (a2)); grok's in-process Agent tool is never opened.
-    args = ["-m", MODEL, "--effort", EFFORT, "--always-approve", "--disallowed-tools", "Agent"]
+    # own (recipes.md (a2)); the in-process Agent tool is never opened.
+    # `model` is the caller's id. This builder does not choose one.
+    args = ["-m", model, "--effort", effort, "--always-approve", "--disallowed-tools", "Agent"]
     for rule in MEASURED_DENIES + HOUSE_DENIES:
         args += ["--deny", rule]
     assert not any(flag in args for flag in FORBIDDEN_FLAGS)
     return args
 
 
-def codex_args() -> list[str]:
+def codex_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
     # Model and effort are pinned at the dispatch site, never left to
     # ~/.codex/config.toml (d-ah-20260806-007). Codex has no deny flags; its
     # sandbox is the containment.
-    return ["-m", CODEX_MODEL, "-c", f"model_reasoning_effort={CODEX_EFFORT}"]
+    return ["-m", model, "-c", f"model_reasoning_effort={effort}"]
 
 
-def claude_args() -> list[str]:
-    # Claude's deny-flag equivalents at `agent start --` are unmeasured
-    # (REPORT-0.9.0 Gaps); the observed default is auto mode. Nothing is
-    # invented here.
+def claude_args(model: str | None = None) -> list[str]:
+    # Deny-flag equivalents at `agent start --` are unmeasured
+    # (REPORT-0.9.0 Gaps); the observed default is auto mode. A model id,
+    # when the caller passes one, is `--model`. Effort is not passed: the
+    # flag for it has not been measured.
+    if model:
+        return ["--model", model]
     return []
 
 
-def args_for(kind: str) -> list[str]:
+def args_for(kind: str, model: str | None = None, effort: str | None = None) -> list[str]:
     if kind == "grok":
-        return grok_args()
+        if not model:
+            raise ValueError("model")
+        return grok_args(model, effort or DEFAULT_EFFORT)
     if kind == "codex":
-        return codex_args()
+        if not model:
+            raise ValueError("model")
+        return codex_args(model, effort or DEFAULT_EFFORT)
     if kind == "claude":
-        return claude_args()
+        if effort:
+            raise ValueError("effort")
+        return claude_args(model)
+    if model or effort:
+        raise ValueError("kind")
     return []

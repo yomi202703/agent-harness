@@ -153,6 +153,7 @@ def drive_phase(
     cwd: Path,
     run_dir: Path,
     kind: str,
+    model: str,
     timeout_ms: int | None,
 ) -> dict[str, Any]:
     n = phase["n"]
@@ -177,6 +178,7 @@ def drive_phase(
         spawn = _json_call(
             "spawn.py",
             "--kind", kind,
+            "--model", model,
             "--name", name,
             "--created-file", str(ledger),
             "--label", f"phase-{n}",
@@ -277,6 +279,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "cwd": str(cwd),
         "run_dir": str(run_dir),
         "kind": args.kind,
+        "model": args.model,
         "started_at": _now(),
         "phases": [],
         "verdict": UNEVALUATED,
@@ -290,7 +293,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     for phase in selected:
         print(f"== phase {phase['n']}: {phase['name']}", flush=True)
-        record = drive_phase(phase, doc, cwd, run_dir, args.kind, args.timeout_ms)
+        record = drive_phase(phase, doc, cwd, run_dir, args.kind, args.model, args.timeout_ms)
         state["phases"].append(record)
         write_state(run_dir, state)
         print(f"   {record['status']}", flush=True)
@@ -341,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cwd", required=True, help="the worktree the workers change; never the tree under review")
     s.add_argument("--run-dir")
     s.add_argument("--kind", default="grok", choices=("grok", "codex"))
+    s.add_argument("--model", required=True, help="model id passed to the worker; herdr-ops does not choose one")
     s.add_argument("--start", type=int, default=1)
     s.add_argument("--only", type=int)
     s.add_argument("--timeout-ms", type=int, dest="timeout_ms")

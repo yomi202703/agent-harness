@@ -44,7 +44,7 @@ herdr agent explain <pane_id>          # why herdr thinks it is in that state
 - Wait with `--until idle --until blocked --until done`. `done` is not inert: at turn end, `agent get` reports `done` while `agent explain` still names an idle rule. `wait` matches `get`, not `explain`, so `--until idle` alone times out after successful work. `blocked` is a human-facing prompt, not an error. Measured in §4.1.
 - `idle`/`done` is not "the worker finished the task". Grok can sit in either while a background command or Task panel is still running. After the wait returns, hold ~3 s and re-read the pane; if status went back to `working`, wait again. §4.1.
 - The pane is not a report channel. Name an absolute path in the brief; the worker writes it atomically (same-directory temp, then `os.replace`); the orchestrator waits on that file and reads the disk. `agent read` / `pane read` return the current PTY frame. On grok that frame is an alt-screen: `scroll.max_offset_from_bottom` stays 0, `--lines` cannot reach a finished turn, and `--source scrollback` is not a valid value. §4.11.
-- Pin the agent at `agent start`, after `--`: `herdr agent start NAME --kind grok --pane ID --timeout 120000 -- -m grok-4.6 --effort high`. A bare start passes no `-m`/`--effort`; the grok CLI then takes host `~/.grok/config.toml` (`default_reasoning_effort` is a host setting, not a herdr default — on this machine it was `high` when read 2026-09-09). CLI contract: `herdr agent start <name> --kind KIND --pane ID [--timeout MS] [-- <agent-args...>]` (§3.1). House spawners (`herdr-ops` `scripts/flags.py`) already pin both. §4.9.
+- Pin the agent at `agent start`, after `--`: `herdr agent start NAME --kind KIND --pane ID --timeout 120000 -- -m "$MODEL" --effort high`. The model id is the caller's. A bare start passes no `-m`/`--effort`; a grok CLI then takes host `~/.grok/config.toml` (`default_reasoning_effort` is a host setting, not a herdr default — on this machine it was `high` when read 2026-09-09). CLI contract: `herdr agent start <name> --kind KIND --pane ID [--timeout MS] [-- <agent-args...>]` (§3.1). `herdr-ops` `scripts/spawn.py` takes that id as `--model` and builds the argv in `scripts/flags.py`. §4.9.
 - `pane split` / `tab create` return a `pane_id` before the pane is an available shell. Immediate `agent start` is exit 1 `agent_pane_busy` ("not an available shell") - the same code as a pane that already has an agent. Retry that code a handful of times (250 ms was 4/4; 0 ms was 0/6) and stop if `process-info` already shows the agent. §4.9.
 - Over the socket, `pane.split` addresses the pane to split as `target_pane_id`, not `pane_id`. An unknown field is dropped silently and the split lands on the *focused* pane, which may be in another workspace and another repo; the result is exit-0 `pane_info` for the wrong place. Check `workspace_id` in the result before starting anything in it. §4.12.
 - `agent prompt` exit 0 is not delivery. The result is the current `agent_info`, often still `idle`. Confirm with `wait --until working` or a pane read. §4.10.
@@ -379,7 +379,6 @@ Handle both. And `herdr … | head -1; echo $?` reports `head`'s status - every 
 
 Agent-scoped methods: `list, get, read, explain, send_keys, rename, view.set, view.clear, focus, start, prompt, wait`. To end a worker: `pane.close` (discards the session identity and resume, §5.2), or `agent send-keys <target> C-c` / the agent's quit sequence to keep the pane.
 
-### 4.5 The bundled schema is authoritative but not complete
 
 The schema's request union has 89 variants. The server's own method enumeration lists 90. The extra one is `pane.graphics.stream`, and it is live - sending it reaches parameter validation:
 
@@ -390,7 +389,6 @@ The schema's request union has 89 variants. The server's own method enumeration 
 
 Generate clients from the schema; probe with a bad method for the true list.
 
-### 4.6 Undocumented read source: `detection`
 
 `ReadSource` in the schema is `visible`, `recent`, `recent_unwrapped`, `detection` - but every CLI usage string advertises only the first three. `detection` works:
 
@@ -443,7 +441,7 @@ Retrying 40 ms apart: 6/6 on attempt 3-4 (~75-135 ms), then `start` blocks ~3.0 
 ```bash
 # after pane split / tab create returned $PID
 for i in 1 2 3 4 5 6 7 8; do
-  herdr agent start "$NAME" --kind grok --pane "$PID" --timeout 120000 -- -m grok-4.6 --effort high
+  herdr agent start "$NAME" --kind "$KIND" --pane "$PID" --timeout 120000 -- -m "$MODEL" --effort high
   ex=$?
   [ $ex -eq 0 ] && break
   # agent_pane_busy is on stderr; occupied vs not-ready look the same
@@ -453,7 +451,7 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 ```
 
-**Pin passthrough.** The `-- -m grok-4.6 --effort high` after `agent start` is not decoration. Args after `--` are the agent's argv. A bare start (`herdr agent start NAME --kind grok --pane ID`) launches whatever the grok CLI's host config says, and a host-config move changes the model or effort of every unpinned pane without the dispatch saying so (same defect CR-DSP-01 / `t-def-dispatch-pin` closes for `grok -p`). Do not write "inherits xhigh": that was a host setting, not a herdr default. Read the named file `~/.grok/config.toml` key `default_reasoning_effort` if you need the current host value; do not glob the directory.
+**Pin passthrough.** The `-- -m "$MODEL" --effort high` after `agent start` is not decoration. Args after `--` are the agent's argv, and `$MODEL` is the id the dispatch chose. A bare start (`herdr agent start NAME --kind grok --pane ID`) launches whatever that CLI's host config says, and a host-config move changes the model or effort of every unpinned pane without the dispatch saying so (same defect CR-DSP-01 / `t-def-dispatch-pin` closes for `grok -p`). Do not write "inherits xhigh": that was a host setting, not a herdr default. Read the named file `~/.grok/config.toml` key `default_reasoning_effort` if you need the current host value; do not glob the directory.
 
 
 ### 4.10 `agent start` waits for `interactive_ready`; `agent prompt` exit 0 is not delivery

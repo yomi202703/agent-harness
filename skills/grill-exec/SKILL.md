@@ -73,7 +73,7 @@ python3 $S/run.py run  --plan <repo>/_dev/plan/<topic>.md \
 python3 $S/run.py status --run-dir <dir>
 ```
 
-`run` takes `--kind grok|codex` (default grok), `--start N` and `--only N` to
+`run` takes `--kind grok|codex` (default grok), a required `--model` (the worker's model id), `--start N` and `--only N` to
 re-run part of a plan, `--timeout-ms` to bound a single wait, and `--verify` for
 the substitution point above. Everything it writes lands under `--run-dir`: one
 brief, one report, one ledger and one receipt directory per phase, plus

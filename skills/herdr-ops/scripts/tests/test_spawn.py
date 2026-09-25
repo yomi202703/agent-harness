@@ -20,7 +20,11 @@ class SpawnTests(unittest.TestCase):
         return fake
 
     def _spawn(self, fake, extra=()):
-        return F.run("spawn.py", ["--kind", "grok", "--name", "w1", "--created-file", self.ledger, *extra], fake.env())
+        return F.run(
+            "spawn.py",
+            ["--kind", "grok", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger, *extra],
+            fake.env(),
+        )
 
     def _ledger(self):
         with open(self.ledger, "r", encoding="utf-8") as fh:
@@ -43,6 +47,7 @@ class SpawnTests(unittest.TestCase):
         start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
         self.assertEqual(start[:7], ["agent", "start", "w1", "--kind", "grok", "--pane", "w8T:pV"])
         self.assertIn("--", start)
+        self.assertEqual(start[start.index("-m") + 1], "caller-model")
         self.assertEqual(start.count("--deny"), len(flags.MEASURED_DENIES + flags.HOUSE_DENIES))
 
     def test_spawn_busy_eight_times_timeout(self):
@@ -97,6 +102,17 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(fake.calls(), [])
 
+    def test_spawn_requires_model_for_grok(self):
+        fake = self._fake([])
+        code, out, _, _ = F.run(
+            "spawn.py",
+            ["--kind", "grok", "--name", "w1", "--created-file", self.ledger],
+            fake.env(),
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"]["code"], "model_required")
+        self.assertEqual(fake.calls(), [])
+
     def test_spawn_creates_ledger(self):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},
@@ -110,7 +126,9 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(led["workspace"], "w8T")
         self.assertEqual(led["orchestrator_pane"], "w8T:p1")
         entry = led["created"][0]
-        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "started", "created_at"})
+        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "model", "effort", "started", "created_at"})
+        self.assertEqual(entry["model"], "caller-model")
+        self.assertIsNone(entry["effort"])
         self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["started"]),
                          ("w8T:tR", "w8T:pV", "w1", "grok", True))
         tab = [c for c in fake.calls() if c[:2] == ["tab", "create"]][0]

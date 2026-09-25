@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> None:
     own, agent_args = split_agent_args(raw)
     parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--kind", required=True)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--effort", default=None)
     parser.add_argument("--name", required=True)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--cwd", default=None)
@@ -69,8 +71,23 @@ def main(argv: list[str] | None = None) -> None:
     if not workspace:
         C.emit_error(VERB, "no_workspace", "--workspace not given and HERDR_WORKSPACE_ID is unset", exit_code=2)
     label = args.label or args.name
+    if agent_args is not None and (args.model or args.effort):
+        C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
     if agent_args is None:
-        agent_args = flags.args_for(args.kind)
+        try:
+            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort)
+        except ValueError as exc:
+            reason = str(exc)
+            if reason == "model":
+                C.emit_error(VERB, "model_required", f"--model is required for --kind {args.kind}", exit_code=2)
+            if reason == "effort":
+                C.emit_error(VERB, "effort_unsupported", f"--effort is not passed for --kind {args.kind}", exit_code=2)
+            C.emit_error(
+                VERB,
+                "model_unsupported",
+                f"--kind {args.kind} has no model flag here; pass that agent's argv after --",
+                exit_code=2,
+            )
 
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 
@@ -91,6 +108,8 @@ def main(argv: list[str] | None = None) -> None:
         "pane_id": pane_id,
         "name": args.name,
         "kind": args.kind,
+        "model": args.model,
+        "effort": args.effort,
         "started": False,
         "created_at": C.now_iso(),
     }
@@ -119,6 +138,8 @@ def main(argv: list[str] | None = None) -> None:
                     "pane_id": pane_id,
                     "name": args.name,
                     "kind": args.kind,
+                    "model": args.model,
+                    "effort": args.effort,
                     "attempts": attempts,
                     "start_s": round(time.monotonic() - t0, 3),
                 },

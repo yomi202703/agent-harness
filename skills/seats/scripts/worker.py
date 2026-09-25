@@ -34,7 +34,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 
-MODEL = "grok-4.6"
+MODEL = "grok-4.7"
 EFFORT = "high"
 TIMEOUT = 1800
 
@@ -383,9 +383,8 @@ def _model_from_envelope(envelope):
     request; this is a receipt. They come apart in two ways that both cost:
     a dispatch that pins nothing gets whatever the vendor currently defaults
     to, and the vendor moved that default on 2026-08-12 without any dispatch
-    saying so. Measured: a run with no `-m` at all reports `grok-4.6-build`,
-    and the same run pinned to 4.5 reports `grok-4.5-build`, so the field
-    tracks what ran rather than echoing what was asked (grok-manual.md §7).
+    saying so. The field is the key of `modelUsage`, so it tracks what ran
+    rather than echoing what was asked (grok-manual.md §7).
 
     grok and claude both spell it as the keys of `modelUsage` (grok-json.md,
     opus-json.md), so one reader serves both. codex has no equivalent, probed

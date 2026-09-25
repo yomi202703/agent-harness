@@ -20,7 +20,7 @@ from test_phases import GOOD, NO_COMMAND, write  # noqa: E402
 
 def test_outside_a_herdr_pane_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("HERDR_ENV", raising=False)
-    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path)])
+    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path), "--model", "caller-model"])
     assert code == 2
 
 
@@ -29,7 +29,7 @@ def test_herdr_pane_missing_its_ids_is_refused(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.delenv("HERDR_PANE_ID", raising=False)
     monkeypatch.delenv("HERDR_TAB_ID", raising=False)
     monkeypatch.delenv("HERDR_WORKSPACE_ID", raising=False)
-    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path)])
+    code = run_mod.main(["run", "--plan", str(write(tmp_path, GOOD)), "--cwd", str(tmp_path), "--model", "caller-model"])
     assert code == 2
 
 

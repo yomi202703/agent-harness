@@ -20,11 +20,11 @@ SCHEMA_TWO = {
 
 
 def test_command_pins_the_model_and_effort():
-    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.6",
+    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.7",
                         effort="high", max_turns=5)
     assert cmd[0] == "grok"
     assert "-p" in cmd and "hello" in cmd
-    assert cmd[cmd.index("-m") + 1] == "grok-4.6"
+    assert cmd[cmd.index("-m") + 1] == "grok-4.7"
     assert cmd[cmd.index("--effort") + 1] == "high"
     assert cmd[cmd.index("--max-turns") + 1] == "5"
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
@@ -175,8 +175,8 @@ def test_w6_non_serialisable_schema_raises_value_error_naming_schema():
 
 def test_w7_build_command_pins_boundary():
     cmd = build_command("probe-prompt", SCHEMA, label="w7",
-                        model="grok-4.6", effort="high", max_turns=7)
-    assert cmd[cmd.index("-m") + 1] == "grok-4.6"
+                        model="grok-4.7", effort="high", max_turns=7)
+    assert cmd[cmd.index("-m") + 1] == "grok-4.7"
     assert cmd[cmd.index("--effort") + 1] == "high"
     # No permission-mode flag: under auto the CLI cancels shell commands while
     # still exiting 0, and no --allow form lifts it (grok-manual.md §4.2).
@@ -782,21 +782,18 @@ def test_worker_result_carries_tokens_default_none():
 
 
 def test_model_from_envelope_reads_the_measured_grok_receipt():
-    # Measured 2026-08-13 on grok 1.0.0: modelUsage is keyed by the billing
-    # label of the model that answered. Verbatim from a run pinned to 4.6.
-    env = {"modelUsage": {"grok-4.6-build": {"input_tokens": 10851}}}
-    assert worker._model_from_envelope(env) == "grok-4.6-build"
+    # modelUsage is keyed by the billing label of the model that answered.
+    env = {"modelUsage": {"grok-4.7-build": {"input_tokens": 10851}}}
+    assert worker._model_from_envelope(env) == "grok-4.7-build"
 
 
 def test_model_from_envelope_is_a_receipt_not_an_echo():
-    # The distinction the field exists for. Same prompt, same CLI: a run with
-    # no -m at all reported grok-4.6-build, and one pinned to 4.5 reported
-    # grok-4.5-build. Nothing was passed in the first case, so the value
-    # cannot be the request coming back -- it is what answered.
-    unpinned = {"modelUsage": {"grok-4.6-build": {}}}
-    pinned_old = {"modelUsage": {"grok-4.5-build": {}}}
-    assert worker._model_from_envelope(unpinned) == "grok-4.6-build"
-    assert worker._model_from_envelope(pinned_old) == "grok-4.5-build"
+    # The value is whatever key the envelope carries, including a label the
+    # dispatch did not ask for.
+    unpinned = {"modelUsage": {"grok-4.7-build": {}}}
+    other = {"modelUsage": {"grok-4.7-build-fast": {}}}
+    assert worker._model_from_envelope(unpinned) == "grok-4.7-build"
+    assert worker._model_from_envelope(other) == "grok-4.7-build-fast"
 
 
 def test_model_from_envelope_absent_is_none():
@@ -812,12 +809,12 @@ def test_model_from_envelope_absent_is_none():
 def test_merge_models_keeps_both_when_a_resume_lands_elsewhere():
     # A run whose resume answered on a different model is a real thing the
     # ledger should say out loud rather than average away by keeping the last.
-    assert worker._merge_models("grok-4.6-build", "grok-4.6-build") == \
-        "grok-4.6-build"
-    assert worker._merge_models("grok-4.6-build", "grok-4.5-build") == \
-        "grok-4.5-build,grok-4.6-build"
-    assert worker._merge_models(None, "grok-4.6-build") == "grok-4.6-build"
-    assert worker._merge_models("grok-4.6-build", None) == "grok-4.6-build"
+    assert worker._merge_models("grok-4.7-build", "grok-4.7-build") == \
+        "grok-4.7-build"
+    assert worker._merge_models("grok-4.7-build", "grok-4.7-build-fast") == \
+        "grok-4.7-build,grok-4.7-build-fast"
+    assert worker._merge_models(None, "grok-4.7-build") == "grok-4.7-build"
+    assert worker._merge_models("grok-4.7-build", None) == "grok-4.7-build"
     assert worker._merge_models(None, None) is None
 
 
