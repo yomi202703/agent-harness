@@ -258,3 +258,38 @@ def test_japanese_labels_from_the_older_template_still_parse(tmp_path: Path) -> 
     assert doc["phases"][0]["blocks"]["Targets"].startswith("create: a.py")
     assert doc["phases"][0]["blocks"]["When it does not work"].startswith("pytest")
     assert phases.main(["check", str(write(tmp_path, LEGACY_JA))]) == 0
+
+
+# A plan whose phase shows the Markdown file it must produce. The fenced
+# example carries `##` and `###` headings, which are content and must not split
+# the phase. Measured against `_dev/plan/doc-ops-skill.md` on 2026-09-25: its
+# Phase 5 fences four `## observation N:` headings, and a fence-blind reader
+# ends the phase at the first one and calls the four blocks after it missing.
+FENCED_HEADINGS = GOOD.replace(
+    "**Acceptance**: main が動く。",
+    """観測 file はこの形で書く:
+
+```markdown
+## observation 1: it ran
+- marker: /tmp/x.ran
+
+### Phase 9: not a phase
+```
+
+**Acceptance**: main が動く。""",
+)
+
+
+def test_headings_inside_a_fence_do_not_end_a_phase(tmp_path: Path) -> None:
+    loaded = phases.load(write(tmp_path, FENCED_HEADINGS))
+    assert [p["n"] for p in loaded["phases"]] == [1, 2]
+    phase2 = loaded["phases"][1]
+    assert phase2["missing"] == []
+    assert phase2["executable"] is True
+    assert "## observation 1: it ran" in phase2["blocks"]["Interfaces"]
+
+
+def test_a_fenced_phase_heading_is_not_a_phase(tmp_path: Path) -> None:
+    loaded = phases.load(write(tmp_path, FENCED_HEADINGS))
+    assert 9 not in [p["n"] for p in loaded["phases"]]
+    assert "not a phase" not in loaded["phases"][1]["name"]

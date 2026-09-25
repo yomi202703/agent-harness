@@ -112,6 +112,31 @@ def read_plan(path: Path) -> list[str]:
     return text.splitlines()
 
 
+def _fence_mask(lines: list[str]) -> list[bool]:
+    """True for every line a code fence encloses, fence lines included.
+
+    A plan writes the file it wants produced as a fenced block, and a Markdown
+    document written that way carries `##` and `###` headings inside the fence.
+    They are content, not structure: a reader that splits the plan on them cuts
+    a phase in half at its own example. Measured 2026-09-25 against
+    `_dev/plan/doc-ops-skill.md`, whose Phase 5 shows the observation file it
+    must write as fenced `## observation N:` headings ── without this mask the
+    phase ends at the first of them and its Acceptance, Validation, Escalation
+    and "When it does not work" all read as missing.
+    """
+    mask: list[bool] = []
+    in_fence = False
+    for line in lines:
+        if FENCE_RE.match(line.strip()):
+            mask.append(True)
+            in_fence = not in_fence
+            continue
+        mask.append(in_fence)
+    if in_fence:
+        raise PlanError("unclosed code fence in the plan")
+    return mask
+
+
 def _collect_blocks(lines: list[str]) -> dict[str, str]:
     """Group `**name**: value` blocks, each running until the next block."""
     blocks: dict[str, list[str]] = {}
@@ -139,17 +164,20 @@ def _collect_blocks(lines: list[str]) -> dict[str, str]:
 
 def parse_header(lines: list[str]) -> dict[str, Any]:
     """Everything above the first phase: the three header fields and the sections."""
+    mask = _fence_mask(lines)
     head: list[str] = []
-    for line in lines:
-        if PHASE_RE.match(line):
+    head_mask: list[bool] = []
+    for line, fenced in zip(lines, mask):
+        if not fenced and PHASE_RE.match(line):
             break
         head.append(line)
+        head_mask.append(fenced)
 
     sections: dict[str, list[str]] = {}
     current_section: str | None = None
     body: list[str] = []
-    for line in head:
-        m = SECTION_RE.match(line)
+    for line, fenced in zip(head, head_mask):
+        m = None if fenced else SECTION_RE.match(line)
         if m:
             section: str = str(m.group(1)).strip()
             current_section = section
@@ -222,14 +250,14 @@ def parse_phases(lines: list[str]) -> list[dict[str, Any]]:
         current = None
         buf = []
 
-    for line in lines:
-        m = PHASE_RE.match(line)
+    for line, fenced in zip(lines, _fence_mask(lines)):
+        m = None if fenced else PHASE_RE.match(line)
         if m:
             flush()
             current = {"n": int(m.group(1)), "name": m.group(2).strip()}
             continue
         if current is not None:
-            if SECTION_RE.match(line):
+            if not fenced and SECTION_RE.match(line):
                 # A top-level section ends the phase run.
                 flush()
                 continue
