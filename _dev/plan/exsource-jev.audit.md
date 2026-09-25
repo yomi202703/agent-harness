@@ -2685,3 +2685,114 @@ blocks pass `bash -n`, no occurrence of "ungated" remains, plan at 3,974 lines.
 
 Items 3 (`r32-coldread-2`, the video thumbnail) and 4 (`r34-coldread-2`, the
 residual against the button clause) are still with the owner.
+
+## Frame replacement and the rewrite it forced (2026-09-25)
+
+The 40-round convergence recorded above was against the **previous** frame. On 2026-09-24
+the owner replaced `done_criteria` (「変えよう.私が実際にざっと検索してみる」), and the
+grill round-trip that followed bred and resolved questions q54 through q71 (0 live, 71
+total). On 2026-09-25 four more owner decisions landed and three of them moved a slot.
+Everything in this section is therefore **outside** the audited state: the seats have not
+seen any of it.
+
+### The four decisions
+
+1. **`q72`/`c` — how 「候補source軍24行が覆う」 is decided.** Not by machine. Measured
+   2026-09-25: of the 24 rows, 11 name a domain in `route` and 13 do not, `web-general` and
+   `web-chatgpt` among them, so a domain test reads either "everything is covered" (the 指摘
+   file is empty forever) or "almost nothing is" (the denominator collapses to arXiv and
+   GitHub). `owner-picks.json` therefore carries a **fourth** field per pick, the row id the
+   owner expected to reach it, or the literal `none`. `done_criteria` rewritten; a `row`
+   value that is neither `none` nor an id in the table is an error (`BAD-ROW-ID`), never a
+   silent `none`.
+2. **`q72` — the video thumbnail, and where 「サムネ」 came from.** The owner never said it.
+   `said #6` is 「本文取得や画像、動画取得までやらせる必要がある」; 「サムネ」 entered through
+   the grill session's own reading #34 and was folded into the `constraint` text. In the plan
+   it named nothing: the サムネ **was** the final-page `--screenshot`, which every candidate
+   already gets, and the Validation only ever checked that file's existence. Its real work was
+   negative — "do not download the video file". The owner dropped the word
+   (「サムネは必要ないだろうな」) and named the right instrument
+   (「youtubeは正直文字起こしで十分だと思う」). `constraint` rewritten to 「動画はurlとページ上
+   の文字起こし」; Phase 4 now appends a transcript clause to every `jev-task-doc` and the
+   transcript arrives in the same `<n>.md` payload. **Nothing asserts a transcript exists** —
+   most video-bearing pages have none, and failing on their absence would fail correct
+   behaviour.
+3. **`q73`/`p` — no video source row comes back.** `video-youtube`'s recorded route is
+   YouTube Data API v3 or `yt-dlp` and `video-bilibili`'s is `api.bilibili.com`; all three are
+   G1-forbidden, and `d-ah-20260915-010` retired the rows on **redundancy**, not readability
+   ("every project a video pointed at was already found by literature, web-general or
+   code-github"), which a transcript does not change. Videos reach a run only as they are
+   embedded in pages other rows open.
+4. **`q74`/`e1` — x is the owner's, not a jev worker's.** `community-x` becomes a `stub`
+   (`skip-reason: owner-supplies-x-leads`); the owner writes `runs/<run-id>/x-leads.json` and
+   Phase 7's `chase_prep` folds each line into `community-x-chase`'s pointer file on wave 1.
+   Correction recorded: I told the owner Reddit was browsed logged-out, and the plan says the
+   opposite — `community-reddit` is a `stub` for a **network-level** block measured before any
+   login state is consulted, plus a `t=` window too coarse for `{since}`. The owner's memory
+   was right and my sentence was wrong.
+   With no authenticated worker anywhere, `out_of_scope`'s 「ログインや投稿など状態を変える
+   ボタン操作」 is satisfied **structurally**, so `r34-coldread-2` — the residual that a
+   form's `<button>` stays clickable by tag at `dist/navigate.js:157` — was **withdrawn
+   rather than answered**: there is no session a Like, Repost or Follow could act under.
+5. **`q75`/`a` — no forked jev-browser.** Two patches were planned; `--storage-state` went
+   with the session, leaving one line (dropping `"submit"` from the `typeAttr` list at
+   `dist/navigate.js:159`) as the only reason to maintain a fork of a global npm install. The
+   owner dropped the fork. G18 is now `npm i -g @jkudish/jev-browser@0.4.1` plus a version
+   assertion read off the installed `package.json` — 0.4.1 has no `--version`.
+
+### What changed in the plan
+
+Header Input frame (all four slots, synced verbatim from `slots.py show` four times);
+G14's three fences (the third is now "no worker is authenticated", which is the only one that
+does not depend on a model obeying an instruction); G17 (rewritten, session apparatus gone);
+G18 (rewritten, stock npm); G19 (`community-x` → `stub`); G20 (reduced to "every worker runs
+headless", and **moved** — it had been sitting after `## Rejected alternatives`, outside the
+Global Constraints section it belongs to); Phase 1 (clone/build/link replaced by one install
+plus three checks; `jev_browser_accepts_storage_state` → `jev_browser_is_pinned`;
+`worker_env` and `log_call` lose their `headed` parameter and field); Phase 2 (nine row
+fields → seven, both SNS rows stubbed, `measure.py`'s `no-auth`/`no-display` verdicts and the
+`community-x` exemption and escalation all gone); Phase 3 (`headed` parameter gone from both
+jev entry points); Phase 4 (step 2 rewritten, steps' auth check removed, video material
+rewritten to transcripts); Phase 6 (`merge-evidence` gains `stage` and `independent`, the
+latter computed in code from the two bodies the function already holds — it is what
+done_criteria (1) is decided on); Phase 7 (`chase_prep` gains the x-leads fold; the `headed`
+branch and the storage-state justification removed; every "Phase 8's grok baseline"
+justification restated as "any historical run in the shelf", which is what those gate checks
+actually have to tolerate); **Phase 8 replaced entirely**, 692 lines → 352.
+
+`compare.py` and its nine metrics, the same-week baseline run, the `mode` row and its
+`x-headed`/`x-headless`/`x-absent` tokens, and `MERGEPROOF` are all gone; every reference to
+them elsewhere in the plan was remapped or removed. `reference/sources.legacy.json` survives
+as Phase 2's revert path only — no phase dispatches it. Six entries added to Rejected
+alternatives, including the `seen-in-shelf` asymmetry that had already broken the old
+criterion on measurement: a candidate run re-finding a historical document appends to that
+run's existing row and creates none (`run.py:2244-2264`), while `gate.rows_for_run` counts
+only rows carrying this run's id (`gate.py:115-126`), so the candidate was scored on novelty
+and the historical column on totality.
+
+### Corrections made while rewriting, each found by measurement
+
+- The new Phase 8's Validation was written against a `run.py` CLI that does not exist and was
+  corrected against the real one: `run.py new` takes no `--run` (the id is
+  `f"r-{date.today()}-{args.target}"`, `run.py:1075-1076`, **local** date), `--classes`
+  omitted already means every active row (`run.py:1085`), `run.py wave` takes no `--wave`, and
+  `adopt` is called on **wave 01 only** — G13 makes not calling it on wave 00 the whole fence
+  and `wave0_unadopted` BLOCKs a run that did.
+- `reference/sources.json` is a JSON **list**, not `{"sources": [...]}`; a first draft of that
+  block indexed the key and would have raised.
+- A coverage walk found the gap `x-leads.json` had no intake at all: G17 promised Phase 4
+  stated where it entered and no phase did. Closed in Phase 7's `chase_prep`.
+
+### Verification after the rewrite
+
+12 embedded python blocks compile under `textwrap.dedent` (the one exception is a
+pre-existing loop-body excerpt containing `...`), 6 python heredocs inside bash blocks
+compile, 14 fenced bash blocks pass `bash -n`, no placeholder pattern from grill-plan's list
+occurs, plan at 3,582 lines.
+
+### Audit state
+
+**Not audited.** `rounds.py count` last reported zero on round 40 against the previous frame.
+The rewrite above touches G14, G17, G18, G19, G20, Phases 1, 2, 3, 4, 6, 7 and all of
+Phase 8 — most of the plan — so the same four seats plus `outside` are owed a round over the
+diff before this draft can be called converged again.
