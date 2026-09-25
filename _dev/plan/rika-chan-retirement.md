@@ -789,7 +789,7 @@ Expected: the last command prints `VALIDATION-COMPLETE phase3-validation.txt` an
 - modify: `scripts/git-hooks/pre-commit` (lines 3, 24), `scripts/git-hooks-global/pre-commit` (line 23), `scripts/git-hooks/pre-push` (lines 3, 10)
 - modify: `harness/hooks/heredoc_guard.py` (line 13), `harness/config/hooks.toml` (lines 246-247), `tests/test_heredoc_guard.py` (line 46)
 - modify: `WINDOWS.md` (lines 10, 23-24)
-- modify: `docs/TODO.md` (the P1 line that begins ``- P1: Give `rika-chan`'s deleting passes``)
+- modify: `docs/TODO.md` (the P1 line that begins ``- P1: Give `rika-chan`'s deleting passes`` and the P1 line that begins ``- P1: After doc-ops lands``)
 - modify: `skills/doc-ops/SKILL.md` (its `hooks:` block and its "Mark the run" line); delete: `skills/doc-ops/scripts/mark_ran.py`
 - modify, only under the rule of step 12: any further file `REFS` lists, recorded in `$STATE/phase4-added.txt`
 - create (outside the repository): `$STATE/skill-removed/` (the renamed source, step 5), `$STATE/skill-manifest.txt`, `$STATE/archive-manifest.txt`, `$STATE/skill-manifest-final.txt`, `$STATE/phase4-added.txt` (emptied at step 1), `$STATE/phase4-validation.txt`
@@ -848,7 +848,7 @@ Expected: the last command prints `VALIDATION-COMPLETE phase3-validation.txt` an
    - `harness/config/hooks.toml:246`: the trailing ``rika-chan's`` becomes `A maintenance`. On line 247, the leading `# MEMORY` becomes `# skill's MEMORY`. The rest of both lines is unchanged.
    - `tests/test_heredoc_guard.py:46`: `# The measured donor, from rika-chan's MEMORY: a skip reason that quotes a` becomes `# The measured donor, from a maintenance skill's MEMORY: a skip reason that quotes a`.
    - `WINDOWS.md:10`: ``(`skills/rika-chan/reference/deadcode-setup.sh` 等)`` becomes ``(`skills/leak-check/leak_scan.sh` 等)``. `WINDOWS.md:23-24`, the whole bullet that begins `- rika-chan の deadcode パス`, is deleted, since the pass is retired.
-   - `docs/TODO.md`: delete the P1 line that begins ``- P1: Give `rika-chan`'s deleting passes``. Its subject no longer exists. The decisions unit of Phase 5 records that it closed by retirement.
+   - `docs/TODO.md`: delete the P1 line that begins ``- P1: Give `rika-chan`'s deleting passes``. Its subject no longer exists. The decisions unit of Phase 5 records that it closed by retirement. Also delete the P1 line that begins ``- P1: After doc-ops lands``, which points at this plan: running it closes that line.
 10. doc-ops' run marker. Its one reader, `skills/rika-chan/reference/doc_ops_gate.py` (doc-ops plan, Phase 4 Targets), was deleted in step 5:
     - `git rm skills/doc-ops/scripts/mark_ran.py`.
     - `skills/doc-ops/SKILL.md`: delete the frontmatter `hooks:` block. That is the `hooks:` line and every line under it indented deeper than `hooks:`, down to the next top-level frontmatter key or the closing `---`. The doc-ops plan specifies its body as `hooks:` / `  PostToolUse:` / `    - matcher: "*"` / `      hooks:` / `        - type: command` / `          command: "python3 $HOME/.claude/skills/doc-ops/scripts/mark_ran.py"` / `          once: true`. Also delete the hot-path line that starts `- Mark the run:`. The doc-ops plan writes it as ``- Mark the run: the skill's PostToolUse hook runs `scripts/mark_ran.py` on this run's first tool call; nothing to type here.`` (`_dev/plan/doc-ops-skill.md`, `HOTLINE`). A hookless line left behind would tell a reader a hook runs that no longer exists.
@@ -876,7 +876,7 @@ git cat-file -e HEAD:docs/archive/rika-chan-retirement/skill/SKILL.md && git cat
 diff <(git ls-tree -r --name-only HEAD docs/archive/rika-chan-retirement/skill | sed 's|^docs/archive/rika-chan-retirement/skill/|./|' | LC_ALL=C sort) <(cut -c67- ~/.local/state/agent-harness/rika-retirement/skill-manifest.txt | LC_ALL=C sort) >/dev/null && [ -z "$(cut -c67- ~/.local/state/agent-harness/rika-retirement/skill-manifest.txt | while IFS= read -r f; do h=$(git show "HEAD:docs/archive/rika-chan-retirement/skill/${f#./}" | shasum -a 256 | cut -c1-64); grep -qxF "$h  $f" ~/.local/state/agent-harness/rika-retirement/skill-manifest.txt || echo "$f"; done)" ] && git diff --quiet HEAD -- docs/archive/rika-chan-retirement && echo ARCHIVE-IDENTICAL
 d=$(sh skills/leak-check/leak_scan.sh doctor 2>&1) && printf '%s\n' "$d" | grep 'scanner:' | grep -qE '^  ok ' && echo LEAK-SCANNER-FOUND
 ! git cat-file -e HEAD:skills/doc-ops/scripts/mark_ran.py 2>/dev/null && [ -z "$(grep -rIn --exclude-dir=__pycache__ -E 'mark_ran|doc_ops_gate|refusals\.log' skills/doc-ops scripts tests harness)" ] && echo MARKER-GONE
-! grep -q "Give \`rika-chan\`'s deleting passes" docs/TODO.md && echo TODO-CLOSED
+! grep -q -E "Give \`rika-chan\`'s deleting passes|^- P1: After doc-ops lands" docs/TODO.md && echo TODO-CLOSED
 python3 scripts/skillctl.py validate --all >/dev/null 2>&1 && echo VALIDATE-ALL-OK
 python3 scripts/render_harness.py --check >/dev/null 2>&1 && echo RENDER-CURRENT
 sh ~/.local/state/agent-harness/rika-retirement/committed.sh 4 'retire(rika-chan): freeze the skill into docs/archive and remove every live pointer'
