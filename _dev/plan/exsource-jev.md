@@ -22,10 +22,10 @@ exactly as they are.
 
 **Input frame** (grill slot table, verbatim):
 
-- **outcome**: exsourceの検索役をソースごとの並列jevワーカーにし、webサイトとsnsの閲覧・ボタン操作・関係があるかの判断をjevが担い、まとめる役はmainのみにする(例: community-x の1ソース分をjevワーカー1本が閲覧・判断し、mainがその結果だけを受け取ってまとめる)。加えて、ownerがrun前に置いた優良ページ一覧のうち今の候補source軍24行が覆っていなかった件を、ownerが書いた url・サイト名・なぜ良いか をそのまま写して候補source軍への指摘として出す成果物を持つ(例: ownerがあるブログ記事を優良として置き、24行にそのサイトが無いとき、その1件が棚repoのそのrunのディレクトリに指摘として残る)。候補source軍を実際に書き換えるのはこの仕事の外
+- **outcome**: exsourceの検索役をソースごとの並列jevワーカーにし、webサイトとsnsの閲覧・ボタン操作・関係があるかの判断をjevが担い、まとめる役はmainのみにする(例: 1ソース分をjevワーカー1本が閲覧・判断し、mainがその結果だけを受け取ってまとめる)。ただしxはjevワーカーが閲覧せず、ownerがrun前に手で見つけたurlを1ファイルで置き、runはそれを手掛かりとして飲む。そのurlが指す先の一次ソースはjevワーカーが閲覧・判断する。加えて、ownerがrun前に置いた優良ページ一覧のうち今の候補source軍24行が覆っていなかった件を、ownerが書いた url・サイト名・なぜ良いか をそのまま写して候補source軍への指摘として出す成果物を持つ(例: ownerがあるブログ記事を優良として置き、24行にそのサイトが無いとき、その1件が棚repoのそのrunのディレクトリに指摘として残る)。候補source軍を実際に書き換えるのはこの仕事の外
 - **constraint**: jevは使い捨てなので、関係ありと判定した件の本文・画像・動画(動画はurlとページ上の文字起こし。文字起こしはページが既に描いているテキストを取るだけで再生はせず、開くためのボタンは状態を変えないものだけ。動画ファイル自体は落とさない。対象は他のソースのページに埋め込まれている動画だけで、動画専用のソース行は増やさない)を閲覧中に取得して残す。残した材料を読むのは統合判定のjevだけで、mainは読まない。置き場は棚repoの外の作業用ディレクトリ(例: community-x の1件について本文と画像をそこに残し、new.jsonのその件はそこへのパスだけを持つ)。jevのapi以外のapiは使わない: 鍵や契約の公式エンドポイント(github・x・検索api)、gh CLI、github MCP、fetch MCP、ページやメディアurlへの直GET・curlは全て不可。可なのはplaywrightMCP(jev-browser)経由のブラウザ操作と、repoのgit cloneだけ。
-- **out_of_scope**: mainが本文・画像・動画を読むこと。動画を再生して内容を判断させること。ログインや投稿など状態を変えるボタン操作。codexとgrokを検索役に戻すこと(grillのregenエンジンとしてのcodex既定・grok可は別の面で、この仕事の外)。
-- **done_criteria**: 1回のrunを最後まで回し、次の4つが確認できること: (1)互いにリンクも出典も無い2件が1件に統合されている (2)mainが本文を一度も読んでいない (3)jevのapi以外のapi呼び出しが0 ── ここまではrunのログだけで機械的に決まる。 (4)runを走らせる前にownerが自分で検索して選んだ優良ページの一覧を棚repoのそのrunのディレクトリに置く。1件ごとに url・サイト名・なぜ良いか・その件を拾うべきだった候補source軍の行名 の4項目をownerが書き、行名が書かれた件が勝敗の母数、行名に該当なしと書かれた件が候補source軍の覆っていない分。機械は覆う覆わないを推測せず、ownerが書いた行名をそのまま母数の線として使う。母数の全件に、runが同等のもので到達していること。「同等」は同じページ、または別urlでも同じ一次ソースに畳み込まれたもの。1件の取りこぼしで不合格。ownerの主観による「より優れている」の上乗せ判定は入れない。覆っていない分はownerが書いた url・サイト名・なぜ良いか の3項目をそのまま写して候補source軍への指摘として同じディレクトリに出す(mainはページを開かず文字を移すだけ)。測るのは欠けだけで、そのrunで何も拾わなかったソース行は誤りとしない。この照合は一覧が置かれたrunだけで動き、置かれていないrunは今までどおり終わる(例: 棚の既存run r-20260917-attack-guards と同じ問い・同じ期間指定でjev構成で回し、ownerが手で選んだ一覧と突き合わせる。既存runの採用行との3指標比較は行わない)
+- **out_of_scope**: mainが本文・画像・動画を読むこと。動画を再生して内容を判断させること。ログインや投稿など状態を変えるボタン操作。jevワーカーがxを閲覧すること(xはownerが手で見てurlをrun前に置く役割に変わったので、ログイン状態で動くワーカーはこの仕事に存在しない)。codexとgrokを検索役に戻すこと(grillのregenエンジンとしてのcodex既定・grok可は別の面で、この仕事の外)。
+- **done_criteria**: 1回のrunを最後まで回し、次の4つが確認できること: (1)互いにリンクも出典も無い2件が1件に統合されている (2)mainが本文を一度も読んでいない (3)jevのapi以外のapi呼び出しが0 ── ここまではrunのログだけで機械的に決まる。 (4)runを走らせる前にownerが自分で検索して選んだ優良ページの一覧を棚repoのそのrunのディレクトリに置く。1件ごとに url・サイト名・なぜ良いか・その件を拾うべきだった候補source軍の行名 の4項目をownerが書き、行名が書かれた件が勝敗の母数、行名に該当なしと書かれた件が候補source軍の覆っていない分。機械は覆う覆わないを推測せず、ownerが書いた行名をそのまま母数の線として使う。母数の全件に、runが同等のもので到達していること。「同等」は同じページ、または別urlでも同じ一次ソースに畳み込まれたもの。1件の取りこぼしで不合格。ownerの主観による「より優れている」の上乗せ判定は入れない。覆っていない分はownerが書いた url・サイト名・なぜ良いか の3項目をそのまま写して候補source軍への指摘として同じディレクトリに出す(mainはページを開かず文字を移すだけ)。ownerが手渡しでrunに入れた件(xの一覧)は、勝敗の母数にも入れず、覆っていない分の指摘にも出さない。渡したものに到達したのは当然なので数に入れない。測るのは欠けだけで、そのrunで何も拾わなかったソース行は誤りとしない。この照合は一覧が置かれたrunだけで動き、置かれていないrunは今までどおり終わる(例: 棚の既存run r-20260917-attack-guards と同じ問い・同じ期間指定でjev構成で回し、ownerが手で選んだ一覧と突き合わせる。既存runの採用行との3指標比較は行わない)
 
 ## Global Constraints
 
@@ -270,37 +270,31 @@ exactly as they are.
   wave 00 that returns no terms, drops wave 01 to `main`'s queries alone. That is the
   plan without G16 and it is a degradation, not a failure; the run continues and the
   comparison in Phase 8 records which mode it ran in.
-- G17. A worker may **arrive** authenticated; it may never **authenticate**. The frame's
-  `out_of_scope` bars 「ログインや投稿など状態を変えるボタン操作」 and this constraint keeps
-  it intact rather than amending it: no worker operates a login control, fills a
-  credential, or receives one. Concretely, this plan never passes `--password-file`, never
-  sets a `JEV_PASSWORD_*` name (G14 strips the whole prefix), and the owner's credentials
-  never enter any process this plan starts.
-  Where a source needs a session, it is supplied as a Playwright **storage state file**
-  the owner produced by hand, once, outside any run:
-  the exact command, for the one row in this plan that needs one:
-  ```bash
-  npx playwright open --save-storage=$HOME/.local/state/exsource/auth/community-x.json \
-    https://x.com/login
-  chmod 600 ~/.local/state/exsource/auth/community-x.json
-  ```
-  The owner signs in in that window and closes it; Playwright writes the file on close.
-  Both arguments are fixed rather than left as placeholders — the path is the one
-  `community-x`'s `storage-state` field carries (Phase 2), and `https://x.com/login` is
-  the login url of the only row that carries the field — so nothing here is a question an
-  executor must bring back. A second row that later needs a session substitutes its own id
-  and its own login url into the same two lines. The file lives at
-  `~/.local/state/exsource/auth/<source>.json`, mode 0600, outside the shelf repo (G5's
-  root, same reasoning), is never copied into material, never written into a record, and
-  never printed. A record referring to it stores the `~/...` form, per the shelf's
-  leak-check hook.
-  The precedent is in this session: the ChatGPT route on port 9335 is used exactly this
-  way — an already-signed-in session is *used*, and nothing logs in.
-  **Expiry is expected and is not a failure.** A session dies on its own schedule. When a
-  worker's `final_url` matches `/i/flow/login|/i/jf/onboarding|mode=login|/login/?reason=`
-  or its page content is the login chooser, the row records
-  `skip-reason: auth-expired-<source>` and the run **continues**; it does not block and it
-  does not escalate. The owner refreshes the state file when convenient.
+- G17. **No worker authenticates, and no worker arrives authenticated.** Every browser
+  this plan starts is anonymous. The frame bars 「jevワーカーがxを閲覧すること」, and with
+  that the one row that needed a session is gone, so nothing in this plan holds, refreshes
+  or detects a credential. Concretely: no `--password-file`, no `JEV_PASSWORD_*` name (G14
+  strips the whole prefix), no Playwright storage state file, and no login url anywhere in
+  the plan. The owner's credentials never enter any process this plan starts, and there is
+  no state file for a later reader to find, copy or leak.
+  **x is supplied, not browsed.** After `run.py new` has created the run directory and
+  before the first wave, the owner searches x by hand and writes the urls they found to
+  `<shelf>/runs/<run-id>/x-leads.json`. Phase 4 states its shape and the single point at
+  which it enters. Those urls are leads, not documents: no worker opens an x page, and the
+  primary artefacts the urls point at — a repository, a paper, a release — are reached by
+  the rows that own them, which is what the frame already calls the thing that matters.
+  This is the owner's ruling of 2026-09-25 (「xに関しては人間がやる、というのも１つの手段では、
+  ある..」 followed by `e1`).
+  **What this closes.** `out_of_scope`'s 「ログインや投稿など状態を変えるボタン操作」 is now
+  satisfied by structure and not by a fence: with no authenticated worker anywhere, a Like,
+  Repost, Follow or Bookmark control either is not rendered or leads to a login wall, and a
+  login wall is a page the worker records and leaves. The action-surface entry above
+  therefore needs no allowlist and no denylist over `<button>`, and `<button>` stays
+  clickable by tag name so pagination and load-more keep working on every other row.
+  **When it does not work**: no `x-leads.json` is present for a run → the run proceeds with
+  no x leads, exactly as it proceeds today with `community-x` dispatched and empty. Visible
+  condition: the path does not exist when Phase 4 starts. This is a degradation, not a
+  failure, and Phase 8's check excludes handed-over items from its denominator either way.
 - G18. jev-browser 0.4.1 cannot reuse a session, measured 2026-09-23 at
   `dist/navigate.js:260-263`: `chromium.launch({headless})` then `browser.newContext({
   viewport, ...recordVideo })` — no `storageState`, no `userDataDir`, no persistent
@@ -331,20 +325,21 @@ exactly as they are.
   `community-x`'s is `x_semantic_search(..., from_date={since}, to_date={today})` — the
   grok x_* tools, an X API — and `community-reddit`'s is `&after={since}` on
   `arctic-shift.photon-reddit.com`, a third-party API. Neither survives
-  「jevのapi以外のapiは使わない」. The date window has to be rebuilt from each site's own
-  web controls, and only one of them has usable ones.
-  - **`community-x` stays `active`**, bind `jev`, under G17's session. Its window comes
-    from X's own search operators carried in the URL, so no typing is needed and G4 holds:
-    `https://x.com/search?q=<terms>+since:{since}+until:{today}&f=live`.
-    **Unverified, and verified first**: that `since:`/`until:` still filter inside an
-    authenticated session, and that a storage state replayed into a fresh context is
-    accepted rather than challenged as a new device. Both are measured before any other X
-    work — and the second is measured **headed**, because that is the configuration this
-    row runs in (G20). If either fails, X's value is gone and the row falls to the G18
-    `stub` alternative; the headed rung sits between the measurement and that stub, not
-    after it. Logged out it is measured dead: `x.com/search` redirects to
-    `/i/jf/onboarding/web?...&mode=login` and returns the login chooser, 611 chars, no
-    posts (2026-09-23).
+  「jevのapi以外のapiは使わない」. Neither row is dispatched in this plan, and the two
+  reasons are different: one is handed to the owner, the other is blocked at the network.
+  - **`community-x` becomes a `stub`**, `skip-reason: owner-supplies-x-leads`. The owner
+    browses x by hand and places the urls in `<shelf>/runs/<run-id>/x-leads.json` (G17), so
+    no worker opens an x page and no session exists to replay. Two measurements this
+    retires, and neither is asserted anywhere in this plan any more: that
+    `since:`/`until:` still filter inside an authenticated session, and that a storage
+    state replayed into a fresh context is accepted rather than challenged as a new device.
+    What stays measured is why the row cannot simply be browsed anonymously instead:
+    logged out, `x.com/search` redirects to `/i/jf/onboarding/web?...&mode=login` and
+    returns the login chooser, 611 chars, no posts (2026-09-23).
+    `community-x-chase` **stays `partner`**, and it never opens x either — the registry's
+    route for it is "Consumes destination URLs from community-x needs-chase pointers; do
+    not search X again" — so the artefact an x lead points at is fetched by the partner and
+    graded by its terminal class, exactly as a chase always has.
   - **`community-reddit` becomes a `stub`**, `skip-reason:
     network-blocked-and-no-date-operator`. Measured 2026-09-23: `old.reddit.com/search`
     returns "You've been blocked by network security." **before** any login state is
@@ -356,6 +351,15 @@ exactly as they are.
     wave 00's leads and through `community-reddit-chase` following outbound links to the
     primary artefact, which the frame already calls the thing that matters.
     Reopening Reddit is its own question and is not folded into the X decision.
+- G20. **Every worker runs headless.** No row asks for a visible window: the one row that
+  would have — `community-x`, to replay a captured session — is a `stub` under G19, and
+  nothing else needs a watched browser. The guard against a headed run by accident stays,
+  because it is the environment and not this plan that could cause one:
+  `dist/navigate.js:260` reads
+  `chromium.launch({ headless: process.env.JEV_BROWSER_HEADED !== "1" })` (measured
+  2026-09-24), so one variable is the whole switch, and `JEV_BROWSER_HEADED` is in
+  `STRIP_KEYS` — a value left in the owner's shell cannot turn every worker headed.
+  `worker_env()` never sets it.
 
 ## Rejected alternatives
 
@@ -423,37 +427,6 @@ exactly as they are.
   more `jev-task-doc` run inside the same worker, not a second dispatch to another runtime.
   Phase 2 turns the partner rows into `jev` rows; the chase machinery in `run.py` stays and
   simply routes to a `jev` partner.
-
----
-
-- G20. **`community-x` runs headed.** The public evidence on replaying a captured
-  Playwright session into a *default headless* Chromium is negative, and the owner has
-  accepted the cost of a visible window rather than lose the row
-  (owner, 2026-09-24: 「まあxくらいは妥協か.このpc画面で支障出ても仕方ないか.」).
-  The evidence: `microsoft/playwright-python#2405`, opened 2024-04-15 and closed — a
-  `twitter.com` `auth.json` captured by `npx playwright codegen --save-storage` works with
-  `headless=False` and fails with `headless=True`, in the reporter's words "the cookie can
-  only use in" a headed context. That is **one user report about twitter.com in 2024**,
-  which is why Phase 2 still measures it here rather than treating it as settled; it is
-  enough to choose the configuration the report says works, not enough to skip the
-  measurement.
-  Reaffirmed after the counter-evidence was put to the owner: shown one project's 2026
-  design document stating that a captured X state loads into a headless context with "no
-  login prompt", the owner kept the headed row and the window that comes with it
-  (said #13, 2026-09-24: 「困らないよ.走らせてOK」). The measurement Phase 2 makes is
-  unchanged, and Phase 8's `mode` row still prints which context the row actually ran in.
-  It costs no patch. `dist/navigate.js:260` reads
-  `chromium.launch({ headless: process.env.JEV_BROWSER_HEADED !== "1" })` (measured
-  2026-09-24), so headed mode is one environment variable on one row's workers.
-  Three things this does **not** change, because a visible window is the only difference:
-  G4 still passes `--no-typing`, G14's action surface is still click / select / scroll /
-  back / done with no `submit` **action** in the package, and `out_of_scope`'s
-  「ログインや投稿など状態を変えるボタン操作」 is untouched — a headed browser is watched,
-  not operated. Nothing about headed mode gives a worker a login control it did not have.
-  The variable is **never inherited**: `JEV_BROWSER_HEADED` is in `STRIP_KEYS`, so a value
-  left in the owner's shell cannot turn every worker headed by accident, and
-  `worker_env(headed=True)` sets it after the strip, for the rows that ask for it and no
-  others.
 
 ### Phase 1: the jev runtime and its fence
 
