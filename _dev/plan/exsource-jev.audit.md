@@ -2790,9 +2790,289 @@ pre-existing loop-body excerpt containing `...`), 6 python heredocs inside bash 
 compile, 14 fenced bash blocks pass `bash -n`, no placeholder pattern from grill-plan's list
 occurs, plan at 3,582 lines.
 
+## The 200-line phase cap, and the restructuring it forced (2026-09-25)
+
+`rounds.py run` refused to dispatch round 41. The refusal is not about this plan's content:
+`skills/seats/scripts/rounds.py` gained `PHASE_CAP = 200` and `oversized_phases()` on
+2026-09-24 (commit `f7c3565f feat(seats): refuse a dispatch over a phase past the 200-line
+cap`), a global gate raised before any seat starts, and `skills/grill-plan/SKILL.md:108`
+names **`exsource-jev 804`** as one of the three drafts the cap was derived from. Its
+docstring states the derivation: of every plan in `_dev/plan/`, "the twelve that converged
+without pathology top out at a 172-line phase, and the three that did not start at 325."
+
+The gate names two remedies and the draft took both, by one rule: **a runnable body becomes a
+script the plan names and runs; a specification becomes a companion file the plan names and
+reads; a phase is split only where it carries independently rejectable deliverables.**
+
+**New companion directory `_dev/plan/exsource-jev/`** — every file plan-side, asserting
+against the skill and never editing it:
+
+- `checks/phase1.sh` `phase2.sh` `phase4.sh` `phase6.sh` `phase7.sh` `phase7b.sh` `phase8.sh`
+  `install.sh` — the Validation bodies, each carrying the assertions and the "why it is shaped
+  this way" prose that used to trail the command inside the phase. All pass `bash -n`.
+- `local-jev.md` (Phase 1's local-serve procedure), `rows.md` (`measure.py` in full, the
+  per-row `query-url` values), `worker.md` (the eight steps, `tools_list`, the visit record,
+  the output contract, the fixture arm), `merge.md` (the four stages, `merge.json`,
+  `merge.cluster`), `wiring.md` (run.py's seven edits, dispatch.py's three, `jevterms.py`,
+  `gate.py`'s four checks, SKILL.md's clauses, `runhelp.py`), `verdict.md` (the owner's two
+  file shapes, the coverage argument, the three `run.py` CLI facts, `verdict.py`'s CLI and the
+  `verdict.json` shape).
+
+**Phase 7 split into Phase 7 and Phase 7b**, the only phase that met the split criterion: the
+wiring (run.py, dispatch.py, jevterms.py, runhelp.py, `SOURCES_PATH`, `test_wiring.py`, the
+real-shelf smoke) is rejectable independently of the gate checks and the skill's own words.
+The seam is the `gate.py all` call in the old check script. Phase 7 **Produces the smoke run's
+id, printed as `SMOKE-RUN <id>`**, and Phase 7b **Consumes it as its Validation argument** —
+`phase7b.sh <run-id>` — so nothing re-derives the id from the date, and Phase 7b's new
+alternative (`PHASE7B-FAIL: no run <id> in <shelf>`) says to re-read the `SMOKE-RUN` line
+rather than select the newest directory under `runs/`.
+
+Two fixes fell out of the move rather than being sought:
+
+- Phase 4's empty-search retry was an executor instruction; it is now mechanical, folded into
+  `checks/phase4.sh` as a `case "$SMOKEOUT|$SECOND"` over the two runs, with the
+  `PHASE4-PASS-FIXTURE-ARM` outcome writing its own `LIVE-EMPTY` line into the run's notes.
+- Phase 6's "`material.body` is missing" alternative recorded `evidence: claims-only`, a key
+  no `merge-evidence` row has. Corrected to `read-body: false`, the field the Produces shape
+  declares — the two had disagreed since the shape gained its seventh field.
+
+Also repaired: a half-sentence in Phase 1's `STRIP_KEYS` bullet, a stale `mode`-row comment in
+`checks/phase1.sh` (G19 retired that row), four gate checks attributed to Phase 7 that are now
+Phase 7b's (`exsource-jev.md:113`, `:569`, `merge.md`, `worker.md`), Phase 1's "the third
+alternative below" (the local-jev entry is the fourth), and seven `§ "..."` pointers whose
+quoted section names did not match the headings in the file they name.
+
+**Phase sizes after**: 1=200, 2=200, 3=171, 4=200, 5=62, 6=200, 7=200, 7b=121, 8=200.
+`rounds.oversized_phases(plan, 200)` returns `[]`. Plan 3,582 → 2,082 lines; nothing was
+deleted, 1,500 lines moved into the twelve companion files.
+
+### Verification after the cap restructuring
+
+`bash -n` passes on all eight check scripts and on every fenced bash block in the plan and in
+the six companion markdown files; every embedded python block compiles except the one
+pre-existing loop-body excerpt; no placeholder pattern from grill-plan's list occurs; every
+`_dev/plan/exsource-jev/...` path the plan names exists; every `§ "..."` pointer resolves to a
+heading in the file it names; no `grep` in the plan or the scripts uses BSD-unsafe `\|`.
+
 ### Audit state
 
 **Not audited.** `rounds.py count` last reported zero on round 40 against the previous frame.
 The rewrite above touches G14, G17, G18, G19, G20, Phases 1, 2, 3, 4, 6, 7 and all of
-Phase 8 — most of the plan — so the same four seats plus `outside` are owed a round over the
-diff before this draft can be called converged again.
+Phase 8 — most of the plan — and the cap restructuring then moved 1,500 lines and split
+Phase 7, so the same four seats plus `outside` are owed a round over the diff before this
+draft can be called converged again. Round 41 is dispatched over that diff.
+
+**Runtime**: the loop stays on codex. The owner granted grok on 2026-09-25 (「grokを使ってOK」)
+and it is not being spent: the four seats hold 40 rounds of resumable session state, and
+switching runtime forces the cold full-plan re-read that `resume` exists to remove (seats
+`reference/rounds-resume.md`, measured 2026-09-02: resumed seats at about half fresh cost, a
+resumed refuter at a fifth). The grant is held for a seat that has to be added cold, or for a
+substitution run if codex goes down.
+
+## Round 41 (2026-09-25) — the first round over the restructured draft
+
+```
+seats-rounds exsource-jev-a41e491b round 41: 21 findings (coldread=6, assumption=4,
+attacker=7, citation=4, outside=0), 20 folded, 1 waiting on the owner
+```
+
+Twenty folded, one escalated. The shape of the round is worth recording: **fifteen of the
+twenty-one are against the check scripts the cap restructuring created**, not against the
+plan's prose. Lifting each Validation out of its phase turned a paragraph a reviewer could
+only read into a command a reviewer could execute against `run.py`'s real CLI — and four
+independent seats found that `checks/phase8.sh` could not run at all. That is the cap earning
+its keep in the direction its docstring did not predict: it bought findings, and the findings
+were true.
+
+Every disposition below was verified against a primary source before it was recorded.
+
+### Folded — the check scripts
+
+- **`install.sh` looked for a `jevctl` executable** (coldread, attacker). Measured against the
+  installed copy: `jevctl@0.2.3`'s `package.json` declares `"bin": {"jev": "dist/cli.js"}`;
+  `command -v jevctl` exits 1, `command -v jev` resolves. The plan's own Global Constraints
+  already said this. The loop now iterates `jev jev-browser`, with the measurement in the
+  script's header, and `ALLOWED_BINARIES` narrowed from four names to
+  `{jev-browser, jev, git}` in Phase 1, Phase 7b and Phase 8 — a fourth entry spelled `jevctl`
+  could never match a logged `binary`.
+- **`install.sh` read only `npm root -g`** (coldread, attacker, citation), so Phase 1's EACCES
+  alternative — which installs under `~/.claude/skills/exsource/vendor` — would have failed a
+  correct fallback. It now prefers that tree when it exists, which is also the tree
+  `worker_env()` prepends to `PATH` on that arm, so the version read is the version that runs.
+- **`phase8.sh` could be run exactly once** (coldread, assumption, attacker, citation).
+  `cmd_new` dies `RUN-EXISTS <id>` on an existing run directory (`run.py:1079`), and the script
+  always called `new`, so the two-stage validation the owner's files sit between could never
+  resume. It is now two stages behind a `[ -d ]` selector: stage 1 creates the run and stops
+  with `VERDICT-PENDING`, stage 2 resumes without repeating `new`.
+- **`phase8.sh` called `run.py wave` twice in a row** (coldread, attacker ×2, citation).
+  `cmd_wave` dies `QUERIES-MISSING waves/NN/queries.json` (`run.py:1259`); `new` writes wave
+  00's, but wave 01's comes from `write-queries` → `jevterms.py` → `run.py queries`, none of
+  which the script ran. It also skipped `write-order`, `rank` and `qa` entirely, so `adopt` had
+  no ranking or explain sections and `gate.py all` could not pass. The sweep is now the full
+  sequence, and the script's header names which `run.py` line requires each command.
+- **`phase7.sh` printed `PHASE7-PASS` over an empty adoption** (attacker, citation).
+  `run.py:2374` prints `ADOPT-NOTHING` and **returns 0**. Splitting Phase 7 had moved the
+  adopted-row count into `phase7b.sh` under a `PHASE7B-FAIL` token, orphaning the
+  `PHASE7-FAIL: <id> adopted no row` alternative Phase 7 still names with its two re-run
+  recipes. `phase7.sh` now counts the rows itself and emits that exact token.
+- **The smoke never exercised the study-guide clause** (coldread) the SKILL.md edit
+  introduces. `phase7.sh` now asserts `explain.md` exists, every `claim:` line is non-empty,
+  and no `claim:` line is a material path — the shape a main that read a body would have
+  written. The prose cannot be checked; that property can.
+
+### Folded — the plan
+
+- **`source-urls` was a field no document has** (assumption), and this was the round's most
+  serious finding. Phase 6's third independence test read "the two `source-urls` sets are
+  disjoint", but `source-urls` is a shelf-**row** key — the one `sources_fetchable` joins on —
+  and Phase 4 produces no such document field. The test would have compared two empty sets and
+  answered `true` for **every** pair, satisfying done_criteria (1) without ever demonstrating
+  it. Restated over what the function actually holds: `re.findall(r'https?://\S+')` over each
+  body, `canon.key` on every hit, the two sets disjoint. `phase6.sh` now asserts
+  `independent: true` on the stage-3 pair **and** `independent: false` on every stage-1 and
+  stage-2 row, so a blanket-true implementation fails the phase.
+- **Phase 7b's Consumes omitted `url`, `source` and `why`** (assumption) while its two checks
+  read all three. Declared, each with what reads it.
+- **`GENRE` was required by the script and declared nowhere** (assumption). Now in Phase 8's
+  Consumes beside `Q` and `SINCE`, with its reason: `run.py new` requires `--genre` and this
+  phase may not invent the answer.
+- **`exsource-jev.verdict.md` was a Target no command checked** (attacker) — it is written
+  after `phase8.sh` passes, so that script cannot see it. Added `checks/report.sh` as the
+  second half of Phase 8's Validation. It decides the one property G6 actually asks of the
+  report: that main **moved** strings rather than writing them — every url the report names is
+  already in `verdict.json` or `table-gaps.json`, every gap's `why` appears byte-identical,
+  all four check names are present.
+
+### Waiting on the owner — the x-leads intake is unreachable
+
+`coldread` asserted that `wiring.md`'s `if row["id"] == "community-x-chase" and wave_n == 1:`
+can never be true. Measured against `run.py` and `reference/sources.json` on 2026-09-25, it is
+true and worse than stated:
+
+- `chase_prep`'s loop is `for row in to_dispatch:` (`run.py:1397`);
+- `cmd_wave` `continue`s a **partner** before `to_dispatch` (`run.py:1283-1284`) and appends a
+  **stub** to `skips` and `continue`s likewise;
+- `community-x-chase` is `status: partner`, and Phase 2 makes `community-x` `status: stub`
+  under G19.
+
+So **no iteration of that loop corresponds to the x lane at all**, and the owner's
+`x-leads.json` has no path into a run. That is G17 and the outcome sentence 「runはそれを手掛かり
+として飲む」, so it is not a line fix, and one of the two survivable remedies would reopen G19 —
+a constraint the owner ruled on 2026-09-25. Options and the visible condition go to the owner
+before either is written into the draft (grill-plan, stage-asymmetric escalation).
+
+### Verification after the round-41 fixes
+
+All nine phases at or under the 200-line cap (`rounds.oversized_phases` returns `[]`); `bash
+-n` passes on all nine check scripts and every fenced bash block; every python heredoc and
+fenced python block compiles bar the one pre-existing loop-body excerpt; every
+`_dev/plan/exsource-jev/...` path the plan names exists; every `§ "..."` pointer resolves to a
+heading in the file it names; no placeholder pattern occurs.
+
+### The escalation, answered (2026-09-25)
+
+The owner chose **option A**: G19 stands unchanged — `community-x` stays a `stub`, no worker
+opens an x page — and `run.py` gains the arm instead. Written into the draft as edits 3 and 4
+of Phase 7 (now **eight** run.py edits, not seven), with the before/after in `wiring.md`
+§ "run.py: the eight edits":
+
+- **Edit 3**: the fold moves *out* of `chase_prep`'s loop and becomes a synthetic `lead_only`
+  prep appended to `chase_prep` after it, for `community-x-chase`. `sid` is the partner's id
+  and not `community-x`, because the documents were fetched by the partner and attributing
+  them to a row that dispatched nothing would put a stub's id on every one of them in
+  `new.json`.
+- **Edit 4**, which the finding did not reach and the measurement did: the absorber at 1490
+  *replaces* an existing `needs-chase` document per pointer, and an owner lead has none —
+  nothing searched x — so edit 3 alone would run the chase and then discard its documents. For
+  a `lead_only` prep each chase document is **appended** to `candidates` as a new
+  `("community-x-chase", doc)` pair instead.
+
+Both are now asserted rather than described. Phase 7's Acceptance gained the clause "an
+`x-leads.json` planted before wave 1 reaches `new.json` as a document whose `source` is
+`community-x-chase`"; `checks/phase7.sh` plants one and checks two arms — the pointer file
+carries a `from-post: "owner"` entry (edit 3) **and** a document with that `source` is in
+`new.json` (edit 4) — because edit 3 passing alone is exactly the failure edit 4 exists to
+close. `test_wiring.py` asserts the same two over a `tmp_path` run with no candidates at all,
+plus a third case with no `x-leads.json` proving an ordinary run is untouched.
+
+## Round 42 (2026-09-25) — the restructured draft's scripts meet run.py
+
+```
+seats-rounds exsource-jev-a41e491b round 42: 24 findings (coldread=8, assumption=5,
+attacker=6, citation=5, outside=0), 23 folded, 1 waiting on the owner
+```
+
+Four seats resumed (assumption, attacker, citation, coldread); `outside` was dispatched cold,
+its runtime `chatgpt` not being resumable. It returned nothing for the second round running.
+
+This round is almost entirely **findings against round 41's own fixes**. That is the expected
+shape after the cap restructuring: round 41 turned prose into executable scripts, and round 42
+is the first pass over scripts that had not yet been read against `run.py`'s real CLI.
+
+**The two that would have made a done criterion unprovable.**
+
+1. **`study_present` was masked by call order.** `phase7.sh` and `phase8.sh` ran `qa`
+   immediately after `rank`. `gate.py`'s `_note` appends to `decisions` instead of `bad` once
+   `qa.md` exists (`gate.py:748-753`), so the study-guide contract came back as a non-blocking
+   decision every time and both phases passed without the work their SKILL.md edit requires.
+   Both scripts now run `runhelp.py write-study` and then `gate.py check study_present`
+   **between `rank` and `qa`**, `write-study` is specified in `wiring.md` and declared in Phase
+   7's Produces, and both Validation paragraphs state the order. An earlier substitute of mine
+   — an `explain.md` check — was dropped: it asserted against the wrong file.
+2. **`independent-negative` was computed and never enforced.** `phase6.sh` derived it but left
+   it out of both enforced tuples, so a merge implementation that answered `independent: true`
+   for every pair still printed `MERGE-OK` — the same shape of hole as round 41's `source-urls`
+   finding, one step further along. It is now in `CODE`.
+
+**The placeholder four seats found independently.** Phase 8's second Validation command carried
+an angle-bracketed run directory: a placeholder grill-plan forbids, shell redirection syntax,
+and unavailable in any case because `phase8.sh`'s `RUN` does not outlive its subprocess.
+`phase8.sh` now prints `VERDICT-RUN <path>` on its own last line — the handoff shape Phase 7
+already used for `SMOKE-RUN` — and the plan names that line as the argument's source. The plan
+and the whole companion tree are now free of angle-bracketed placeholders, checked by grep.
+
+**The rest, folded.**
+- `install.sh` selected a vendor tree for the version read but never put it on `PATH`, then
+  verified only that *some* `jev` existed somewhere. Both fixed; a second loop now requires each
+  resolved binary to sit under the same `ROOT` whose `package.json` was read. Verified by
+  execution: it passes its three loops and stops only at `jevenv`, which Phase 1 creates.
+- `phase8.sh` resumed on a bare `[ -d ]` test, conflating three situations and re-issuing
+  `wave` — advancing a half-finished run rather than resuming it. It now checks the run is its
+  own against `question.json` in the shapes `cmd_new` stored them, and refuses
+  `VERDICT-HALFWAY` when `waves/00/new.json` already exists.
+- `report.sh` checked only each gap's `why`, so a report that dropped the url and the site name
+  passed. It now requires every gap whole, all four check names, the four counts, and every
+  `missed` url.
+- My own edit-4 snippet was wrong: it built `replaced` as `list(candidates) + [...]`, but
+  `replaced` starts empty at `run.py:1522` and `candidates` is reassigned from it at `:1556`, so
+  that form would have discarded every document the absorber had already replaced. `wiring.md`
+  now appends after the loop.
+- Phase 7's two re-run alternatives named flags a parameterless script could not accept. `Q` and
+  `CLASSES` are now environment overrides, and both alternatives are env-prefixed invocations.
+- The independence test's url regex did not strip trailing punctuation before `canon.key`, so
+  one bare and one parenthesised citation of the same page looked disjoint — the wrong direction
+  for a test that must not answer `true` too easily.
+- Two interface declarations were missing: Phase 7 Consumes now declares `x-leads.json` with the
+  owner as producer, and Phase 8 Consumes declares **all four** gate checks plus Phase 3's
+  `claim_substantive`, which runs under `gate.py all` from the same `CHECKS` registry.
+- `wiring.md` still carried a four-name allowlist including `jevctl` after the plan narrowed it
+  to three. `jevctl` is a package, not an executable — its `package.json` declares
+  `"bin": {"jev": …}` — so it could never appear in `api-calls.jsonl`.
+
+**The cap, re-checked after all of it.** The edits pushed Phases 6, 7 and 8 back over 200 lines.
+The fixture shape moved to `merge.md` § "The fixture, and what each cluster proves" and the five
+reach tests to `verdict.md` § "The five reach tests"; the rest came off as deliberate deletions.
+`rounds.oversized_phases(plan, 200)` returns `[]`. Phase sizes: 200, 200, 171, 200, 62, 199,
+200, 124, 200.
+
+### The one finding that is not mine to settle (2026-09-25)
+
+`r42-coldread-6` is a **frame-level** split, so it is recorded `owner` and round 43 waits on it.
+The plan's `x-leads.json` held an x **post** url as its example, and Phase 7's `lead_only` path
+hands every lead url to a `jevworker`. A jev worker opening an x page is barred by out_of_scope
+(「jevワーカーがxを閲覧すること」). But the outcome slot says 「そのurlが指す先の一次ソースはjev
+ワーカーが閲覧・判断する」 — the primary source the url *points at*. For a bare post url those two
+readings cannot both hold: reaching what it points at means opening the post.
+
+Per grill-plan's invariant this goes back to grill as readings and is not settled here. The plan
+meanwhile carries no x post url as an example.

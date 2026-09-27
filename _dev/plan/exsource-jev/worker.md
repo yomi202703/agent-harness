@@ -1,0 +1,224 @@
+# Phase 4: how one disposable worker runs
+
+This file is Phase 4's "How it runs" section of `_dev/plan/exsource-jev.md`, lifted out
+unchanged. The phase names the eight steps and what each produces; the step bodies — the
+exact `jev-browser` argv, the shortlist rule, the `jev-task-doc` text every row appends, the
+`VIDEO_URL` regex and the material layout — live here, because a phase carrying them all sits
+past grill-plan's 200-line cap (SKILL.md, "Task right-sizing").
+
+`jevworker.py` implements exactly this and nothing else. Where this file and the phase
+disagree, the phase is the contract and this is the elaboration.
+
+## The eight steps, verbatim
+
+**How it runs**, per row, for each `{text, lang}` in the wave's queries:
+1. Build the start URL: `row["query-url"].format(q=quote_plus(text), since=since or "",
+   today=today)`. The query string is composed here, in code, from `queries.json`.
+   Nothing is typed (G4).
+2. `jev-browser run "<row['jev-task']>" "<start_url>" --no-typing --format markdown
+   --max-chars 16000 --max-steps 24 --max-seconds 180 --screenshot
+   <material>/<slug>/list.jpg` under `jevenv.worker_env()`, logged via
+   `jevenv.log_call(run_dir, 'jev-browser', argv, seconds, exit_code)`. There is no session
+   flag and no window flag at this call or at any other: every worker in this plan runs the
+   same anonymous headless browser (G17, G20), so nothing has to be kept consistent between
+   a row's list page and its documents, and there is no auth state that can expire
+   mid-row. An earlier draft carried both flags and the two failure modes that came with
+   them — `no-auth-<source_id>` for a state file the owner had not made yet and
+   `auth-expired-<source_id>` for one that had died — and neither exists now: the row that
+   needed a session is a `stub` whose leads the owner supplies by hand (G19).
+   **A login wall is still a thing a page can show**, and it is handled as content rather
+   than as auth: the candidate simply yields nothing, step 3 collects no links from it, and
+   the row returns `docs: []` for that query. Visible condition: the markdown payload
+   matches `(?i)log ?in|sign ?in|ログイン` and the payload carries no candidate links —
+   which is exactly the `login-wall` verdict Phase 2 already measures per row, so a row
+   that reaches this state in a run is a row whose measurement has gone stale and the
+   alternative below says to re-measure it.
+3. Collect candidate URLs from the markdown payload by regex, deduplicate with
+   `canon.key`, then **shortlist in code before any jev call**: BM25 over the list page's
+   own lines, scoring each candidate's anchor text and surrounding line against the
+   query's tokens, keeping `row["candidates"]` of them. Each survivor is kept as
+   `{"url": <the canon-keyed url>, "anchor": <its anchor text>}`: the anchor is already in
+   hand here, it is scored here, and step 5 writes it to the doc's `title` rather than
+   re-deriving it from a page it would have to open again. This is the retrieve-then-judge
+   shape the vendor's rerank cookbook ships and measures — shelf row
+   `r-20260922-exsource-jev-literature-004`, `docs.typesafe.ai/cookbooks/rerank_typesafe`,
+   crawler date 2026-09-20: "BM25 shortlist of 30 CLERC passages, one Noul per
+   query-candidate pair, sort by noul. Reports top-1 5%→18% and top-10 38%→62% on 40
+   queries." Code shortlists; jev judges.
+3b. **The alt template, once.** When the dedup of step 3 leaves **zero** candidates and
+   `row["query-url-alt"]` is non-null, steps 1 to 3 run again with `query-url-alt` in
+   place of `query-url`, once, and the run continues with whatever that second pass
+   yields — zero included, in which case the row returns `docs: []` for this query and the
+   other rows are unaffected. This is why Phase 4's Consumes declares the field: without
+   this step the key would be declared and never read, and `web-general`'s alt — the one
+   Phase 2 appends `+site%3A<domain>` to — would exist for `measure.py` alone and never
+   for a run. The second pass is a second jev call and is logged by `jevenv.log_call` like
+   any other; it is **not** retried a third time, whatever it returns.
+4. For each candidate `cand` — step 3's shortlist on an active row, step 7's pointer on
+   a partner row, the same `{"url", "anchor"}` shape either way — a **second**
+   jev-browser run with `cand["url"]` as
+   `start_url` and `row["jev-task-doc"]` as the task, `--no-typing --format markdown
+   --max-chars 16000 --screenshot <material>/<slug>/<n>.jpg`, plus `--record
+   <material>/<slug>/<n>.webm` when `row["record"]` is true. The markdown payload is
+   written to `<material>/<slug>/<n>.md`, the result to `<n>.visit.json`, and the payload's
+   `truncated` / `true_length` to `<n>.meta.json`. This is the whole of 取得: the worker is
+   disposable, so the material is on disk before it exits.
+   `material["video-url"]` is produced **here and only here**, by pure code over the
+   markdown payload — the constraint asks for 動画はurlとページ上の文字起こし, and a url
+   nothing ever assigns is a `null` the record cannot explain:
+   ```python
+   VIDEO_URL = (r'https?://(?:www\.)?(?:youtube\.com/watch\?v=[\w-]+|youtu\.be/[\w-]+'
+                r'|player\.vimeo\.com/video/\d+|vimeo\.com/\d+'
+                r'|video\.twimg\.com/[^\s)"\'<>]+'
+                r'|[^\s)"\'<>]+\.(?:mp4|webm|m3u8))')
+   m = re.search(VIDEO_URL, body)
+   material["video-url"] = m.group(0) if m else None
+   ```
+   It is a regex and not a jev call for the same reason `jevterms.py`'s four extractors
+   are: the url is cut out of text already fetched, so it costs nothing and cannot
+   hallucinate a link the page does not carry.
+   **The video's second artefact is the page's own transcript, and it needs no extra
+   fetch and no extra jev call.** `row["jev-task-doc"]` carries this clause, appended by
+   Phase 2 to every row's task string, before G14's read-only tail:
+   `If the page carries a video and a control that only reveals text the page has already
+   loaded — a transcript or captions panel, a "show more" expander — open it before you
+   finish, so its text is in your final answer. Do not open anything that follows,
+   subscribes, likes, saves or posts.` The worker's action surface is already click /
+   select / scroll / back / done (G4 removed `type`), so opening such a control is one
+   `click` and nothing else changes: the text was rendered by the page, the video is never
+   played, and G14's tail — `Read only: do not log in, do not post, do not submit a form.`
+   — still closes the rest.
+   The transcript therefore arrives inside the same `<n>.md` payload as the body, which is
+   the file the merge jev reads in Phase 6. There is **no** separate transcript file and no
+   `material` key for it: a second path would be a second thing to validate for no gain,
+   and the payload is already the unit Phase 6 consumes.
+   **Nothing asserts that a transcript exists.** Most video-bearing pages offer none, and a
+   run that failed on their absence would fail on correct behaviour. What this phase
+   validates is what it always validated: `<n>.md` and the `--screenshot` file exist
+   (`(root / d['material']['shot']).is_file()`). The screenshot is page evidence for every
+   candidate, video or not; it is **not** a thumbnail and this plan no longer calls it one
+   — see the Rejected-alternatives entry 「The screenshot as the video's サムネ」.
+5. The body text, still in memory, goes through Phase 3's entry points, in
+   this order, and each doc key has exactly one producer:
+   ```python
+   doc["title"] = jevjudge.title_of(cand.get("anchor"), body,
+                                    canon.key(cand["url"]))  # code, no jev call
+   j       = jevjudge.judge(body, question, row, run_dir)
+   pub, up = jevjudge.dates(body, run_dir)  # published, updated
+   hits    = jevjudge.matched_tokens(body, queries)   # the "hits:" list, pure code
+   doc["claim"]        = j["claim"]
+   doc["why"]          = jevjudge.compose_why(hits, j["claim"])
+   doc["master"]       = {"shipped": j["shipped"]} if j["shipped"] else {}
+   doc["self-primary"] = j["self_primary"]
+   doc["grade"]        = jevjudge.grade(row, j, j["self_primary"])
+   doc["published"], doc["updated"] = pub, up
+   ```
+   The third argument is `canon.key(cand["url"])` and **not** `canon.key(doc["url"])`:
+   step 6 is `url`'s only producer and runs after this block, so reading `doc["url"]`
+   here is a `KeyError` on the first document. The two strings are the same string —
+   step 6 sets `doc["url"]` from `cand["url"]` — so the fallback title is unchanged.
+   `master` is `{}` and not `{"shipped": null}` when there is no artefact:
+   `output-contract.json` types `master.shipped` as `string` and does not require it, so a
+   null would fail the schema on the first payload that found nothing shipped.
+   **The judgement reads the body in memory, while the worker is alive.** No human reader
+   ever opens a persisted file: Phase 6's merge opens one on an `unclear` pair, and Phase
+   7's `main_unread` leakage clause opens one to compare against what main wrote. Both are
+   machines checking machines, which is what `残した材料を読むのは統合判定のjevだけ`
+   protects — main is the reader it excludes.
+6. `doc["url"]` is `cand["url"]`; `terminal-url` is the visit's `final_url` when it
+   differs under `canon.key`, else `null`.
+7. When `pointers` is given (a partner row), steps 1-3 are skipped — there is no list page
+   to fetch and nothing to shortlist — and the worker builds its own candidate from each
+   pointer: `cand = {"url": p["url"], "anchor": None}`, for each `p` in the `--pointers`
+   file (`run.py`'s `[{"url", "from-post", "why"}, ...]` shape). Steps 4, 5 and 6 then run
+   over it unchanged. Binding `cand` here rather than special-casing the partner path is
+   what keeps step 5 a single call site: `title_of`'s no-anchor arm is the one that fires
+   for a pointer, and a partner document's title comes from the body's first heading or,
+   failing that, its canon key — never from `p["why"]`, which is `run.py`'s prose about
+   why the pointer was chased and not the document's own name.
+
+## tools_list
+
+    A jev-browser result carries no
+    action-surface list. A `StepRecord` (`dist/navigate.d.ts:12-25`, read 2026-09-24) has
+    twelve fields — `step`, `t_ms`, `proposed_action`, `executed_action`, `detail`,
+    `recovery_reason`, `action_error`, `outcome`, `confidence`, `top_probability`,
+    `goal_done`, `stuck` — and the two that name an action are `proposed_action` and
+    `executed_action`; none of the twelve is a list of the actions that were *available*.
+    That is the gap: the record says what was done, never what could have been. So
+    `tools_list` is the **sorted distinct action kinds observed across
+    the run's steps**, each taken as the part of the action name before its element suffix
+    (`re.split(r'_e\d+$', name)[0]`, so `type_e7` is the kind `type` and `select_e3` the
+    kind `select`). The package names exactly three element-suffixed actions, measured
+    2026-09-24 at `dist/navigate.js:342`: ``const element = elements.find((e) => chosen ===
+    `click_${e.id}` || chosen === `type_${e.id}` || chosen === `select_${e.id}`);`` —
+    `click_`, `type_` and `select_`. The strip is by suffix shape, not by an enumerated
+    prefix list, so all three reduce correctly and a fourth added later would too. There is
+    no `submit` action in this package, and
+    `tools_count` is its length. Derived from the trace rather than written here, it stays
+    true across a version bump; and because it records what was used rather than what was
+    on offer, the record says which actions a row's browsing really took.
+
+## slug and the visit record
+
+  - `<slug>` — the per-query directory under a run's material root for one source, and
+    a **path component this plan defines here** rather than leaving to the executor:
+    ```python
+    def slug(text: str, lang: str) -> str:
+        base = re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:40]
+        return f"{base}-{hashlib.sha1((text + '|' + lang).encode()).hexdigest()[:6]}"
+    ```
+    Readable so a person opening the tree can see which query a directory holds, and
+    suffixed with a digest so two queries that differ only in `lang`, in punctuation or
+    past the 40th character cannot land in the same directory and overwrite each other's
+    `list.jpg`. `<n>` beside it is the candidate's 0-based index in step 3's shortlist.
+    Both are used by five paths in this phase and by Phase 4's Validation.
+  - `<material>/<slug>/<n>.visit.json` — the jev-browser result for that page, verbatim
+    minus its page payload (which is already the `.md`): `status`, `final_url`,
+    `elapsed_ms`, `steps`, `usage`, `extraction_problems`, and `console_events` — the
+    trace's own name for that list, whose entries carry a type of `console_error` or
+    `request_failed`; there are no separate `console_errors` and
+    `failed_network_requests` keys to copy. Phase 7b's `sources_fetchable` reads it. Because
+    the success spelling belongs to the package and not to this plan, every consumer tests
+    the **failure** set — `status` in `{"error", "stuck", "timeout"}`, or `final_url`
+    absent — and treats anything else as a visit that happened.
+
+## the output contract
+
+Phase 4's payload keys are `required, not exhaustive`. That decision's own words, from
+`docs/decisions/units/d-ah-20260916-005.md` read 2026-09-24 (an earlier draft of the plan
+quoted `docs/STATUS.md`'s one-line summary of it and named the unit as the source, which is a
+paraphrase presented as a quotation):
+
+> `reference/output-contract.json` now requires `source, docs, tools_count, tools_list` at
+> the top … and `url, grade, why, master, terminal-url, needs-chase, published, updated` on
+> each document. `question`, `sent`, `rejected` (items need only `url`), **`skip-reason`**,
+> `title`, `class`, `fetched`, `lang` and `api` stay in the schema as optional
+
+## why title is filled
+
+`title` is optional in `output-contract.json` and this plan fills it anyway, because two
+things read it and both degrade silently when it is empty:
+
+- `merge`'s stage-3 blocking arm over title tokens. With no titles only the same-row and
+  within-14-days arms remain, and the same-row arm cannot produce the **cross-source** fold
+  done_criteria (1) names — so the whole criterion would rest on two documents happening to
+  be dated within a fortnight.
+- `format_doc_section` (`run.py:738`), which heads each `explain.md` section with the title
+  and falls back to the bare canon key. A document with no title reaches the owner's report
+  as a canon key and nothing fails.
+
+## the fixture arm, in full
+
+- `PHASE4-PASS-FIXTURE-ARM` — both phrasings came back empty, so the phase is passed on its
+  fixture arm: the shape assertions are already decided by `test_jevworker.py` without a
+  network, and an acceptance that depends on what a search page returns on the day is not
+  machine-decidable in the sense this plan's validation rule requires. The script has already
+  appended a `LIVE-EMPTY` line naming both run ids and both queries to the first run's
+  `notes.md`, which is the only record of which two attempts were empty. Continue to Phase 5.
+  Do not escalate, do not re-run the script — its own query line would write the first
+  phrasing back and the second attempt would be the first one again — and do not loosen the
+  fixture arm: the two arms exist so that exactly this day-dependent result cannot block the
+  plan. Visible condition: the script printed that token. A `PHASE4-FAIL` is a different
+  thing and is not this branch: it names which of `moved`, `listshot` and `material` failed,
+  and every one of those is the worker's own defect.
