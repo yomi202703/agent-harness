@@ -128,7 +128,7 @@ def run_validation(command: str, cwd: Path, receipt: Path) -> dict[str, Any]:
     machine than the one the plan was written against: on macOS `/etc/profile`
     runs `path_helper`, which rebuilds PATH from `/etc/paths` and hoists
     `/usr/bin` in front of everything the owner put there. Here that turned
-    `python3` from 3.14.7 into 3.9.6, and `_dev/plan/doc-ops-skill.md`'s Phase 0
+    `python3` from 3.14.7 into 3.9.6, and `_dev/archive/plan/doc-ops-skill.md`'s Phase 0
     check stopped at its own `sys.version_info < (3, 11)` guard ── a red that
     says nothing about the tree. A login bash is also not this machine's shell
     at all: the owner's is zsh, so `bash -l` reads profile files nothing else
@@ -271,7 +271,7 @@ def select_phases(phases: list[dict[str, Any]], start: int, only: int | None) ->
     a plan's first phase from whatever the plan says, `--only 0` on a plan whose
     phases run 0..5 selected nothing and reported "check --start and --only" ──
     naming the flag the caller passed and the default they did not. Measured
-    2026-09-25 against `_dev/plan/doc-ops-skill.md`.
+    2026-09-25 against `_dev/archive/plan/doc-ops-skill.md`.
     """
     if only is not None:
         chosen = [p for p in phases if p["n"] == only]

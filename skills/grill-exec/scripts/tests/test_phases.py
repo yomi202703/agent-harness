@@ -262,7 +262,7 @@ def test_japanese_labels_from_the_older_template_still_parse(tmp_path: Path) -> 
 
 # A plan whose phase shows the Markdown file it must produce. The fenced
 # example carries `##` and `###` headings, which are content and must not split
-# the phase. Measured against `_dev/plan/doc-ops-skill.md` on 2026-09-25: its
+# the phase. Measured against `_dev/archive/plan/doc-ops-skill.md` on 2026-09-25: its
 # Phase 5 fences four `## observation N:` headings, and a fence-blind reader
 # ends the phase at the first one and calls the four blocks after it missing.
 FENCED_HEADINGS = GOOD.replace(

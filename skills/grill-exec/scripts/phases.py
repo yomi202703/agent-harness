@@ -119,7 +119,7 @@ def _fence_mask(lines: list[str]) -> list[bool]:
     document written that way carries `##` and `###` headings inside the fence.
     They are content, not structure: a reader that splits the plan on them cuts
     a phase in half at its own example. Measured 2026-09-25 against
-    `_dev/plan/doc-ops-skill.md`, whose Phase 5 shows the observation file it
+    `_dev/archive/plan/doc-ops-skill.md`, whose Phase 5 shows the observation file it
     must write as fenced `## observation N:` headings ── without this mask the
     phase ends at the first of them and its Acceptance, Validation, Escalation
     and "When it does not work" all read as missing.
