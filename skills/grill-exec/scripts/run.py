@@ -164,7 +164,7 @@ def drive_phase(
     cwd: Path,
     run_dir: Path,
     kind: str,
-    model: str,
+    model: str | None,
     timeout_ms: int | None,
 ) -> dict[str, Any]:
     n = phase["n"]
@@ -189,7 +189,7 @@ def drive_phase(
         spawn = _json_call(
             "spawn.py",
             "--kind", kind,
-            "--model", model,
+            *(("--model", model) if model else ()),
             "--name", name,
             "--created-file", str(ledger),
             "--label", f"phase-{n}",
@@ -291,6 +291,8 @@ def select_phases(phases: list[dict[str, Any]], start: int, only: int | None) ->
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    if args.kind == "grok" and not args.model:
+        raise RunError("--model is required for --kind grok; herdr-ops does not choose one")
     require_herdr()
     plan_path = Path(args.plan).expanduser().resolve()
     doc = phases_mod.load(plan_path)
@@ -380,7 +382,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cwd", required=True, help="the worktree the workers change; never the tree under review")
     s.add_argument("--run-dir")
     s.add_argument("--kind", default="grok", choices=("grok", "codex"))
-    s.add_argument("--model", required=True, help="model id passed to the worker; herdr-ops does not choose one")
+    s.add_argument(
+        "--model",
+        help="model id passed to the worker; required for grok. Omit it for codex: herdr-ops then pins codex-ops' model.",
+    )
     s.add_argument("--start", type=int, default=1)
     s.add_argument("--only", type=int)
     s.add_argument("--timeout-ms", type=int, dest="timeout_ms")

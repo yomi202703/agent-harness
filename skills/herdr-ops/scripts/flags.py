@@ -5,8 +5,8 @@ measurement (`live/spawn-retry.json` under
 `_dev/plan/herdr-api-skill/research/probes-0.9.0/`, 3/3 spawns), plus four
 house denials.
 
-Containment is `--deny`, and neither `--permission-mode` nor `--tools` is ever
-emitted from here. The grounds differ and the contract keeps them apart.
+For grok, containment is `--deny`, and neither `--permission-mode` nor
+`--tools` is ever emitted from here. The grounds differ and the contract keeps them apart.
 `--tools` voids its own allow-list on one unrecognised token, failing toward
 more permission on exit 0. `--permission-mode` is a standing house rule rather
 than a live measurement: the cancel was measured on grok 1.0.0 and
@@ -14,9 +14,19 @@ than a live measurement: the cancel was measured on grok 1.0.0 and
 for echo), while §11 records that the cancel path depends on the deny set and
 has not been measured per set. An unmeasured cancel is not a reason to start
 passing it.
+
+The codex argv comes from codex-ops (`codex_client.tui_args`); none of the
+grok containment above applies to it.
 """
 from __future__ import annotations
 
+import os
+
+import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client.py
+
+CodexOpsError = codex_client.CodexOpsError
+
+# grok's effort. Codex takes codex_client.EFFORT instead.
 DEFAULT_EFFORT = "high"
 
 # Recorded as passed in the 0.9.0 measurement and kept byte-identical for that
@@ -78,11 +88,19 @@ def grok_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
     return args
 
 
-def codex_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
-    # Model and effort are pinned at the dispatch site, never left to
-    # ~/.codex/config.toml (d-ah-20260806-007). Codex has no deny flags; its
-    # sandbox is the containment.
-    return ["-m", model, "-c", f"model_reasoning_effort={effort}"]
+def codex_args(
+    model: str = codex_client.MODEL,
+    effort: str = codex_client.EFFORT,
+    catalog: str | os.PathLike | None = None,
+) -> list[str]:
+    # The argv is codex-ops' `tui_args`, not built here (d-ah-20260930-041326,
+    # d-ah-20260930-042117, d-ah-20260930-034248); codex-ops says what it
+    # holds and what bounds the worker.
+    # `catalog` is injectable for tests; None builds it for `model` with
+    # `depth0_catalog`, which raises CodexOpsError when it refuses.
+    if catalog is None:
+        catalog = codex_client.depth0_catalog(model=model)
+    return codex_client.tui_args(catalog, model, effort)
 
 
 def claude_args(model: str | None = None) -> list[str]:
@@ -95,15 +113,20 @@ def claude_args(model: str | None = None) -> list[str]:
     return []
 
 
-def args_for(kind: str, model: str | None = None, effort: str | None = None) -> list[str]:
+def args_for(
+    kind: str,
+    model: str | None = None,
+    effort: str | None = None,
+    catalog: str | os.PathLike | None = None,
+) -> list[str]:
     if kind == "grok":
         if not model:
             raise ValueError("model")
         return grok_args(model, effort or DEFAULT_EFFORT)
     if kind == "codex":
-        if not model:
-            raise ValueError("model")
-        return codex_args(model, effort or DEFAULT_EFFORT)
+        # Omitted model and effort land on codex-ops' pin, not on grok's
+        # DEFAULT_EFFORT.
+        return codex_args(model or codex_client.MODEL, effort or codex_client.EFFORT, catalog)
     if kind == "claude":
         if effort:
             raise ValueError("effort")

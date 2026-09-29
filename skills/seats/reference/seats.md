@@ -9,13 +9,15 @@ seat that needs otherwise writes the line.
 
 `tools` is what this seat is allowed to do. The vocabulary is fixed at six words
 ── read, grep, list, shell, edit, web ── and `catalog.py` refuses anything else.
-Each launcher maps this vocabulary onto its own CLI's tool names and passes them
-with `--tools`, so a capability not written here does not exist in that seat's
-hands. The vocabulary stays abstract because no two CLIs share one: measured, the
+Each launcher with a tool allow list maps this vocabulary onto its own CLI's
+tool names and passes them with `--tools`, so a capability not written here does
+not exist in that seat's hands. The codex launcher maps it onto a codex-ops sandbox level
+instead, and names the over-grant (`codex.py`). The vocabulary stays abstract because no two CLIs share one: measured, the
 same capability is spelled `read_file` in one and `Read` in another. No seat's
 vocabulary maps to any runtime's subagent primitive, whatever that runtime
-calls it. That omission is the only place depth 0 ── a seat never opens seats
-── is stopped by machinery rather than by a sentence.
+calls it. That omission, and the codex-ops route for the codex launcher, are
+where depth 0 ── a seat never opens seats ── is stopped by machinery rather than
+by a sentence.
 
 `material` is what this seat is given. Optional: a seat with none omits the line
 entirely. No launcher enforces it. It tells whoever writes the brief what to put
@@ -296,8 +298,8 @@ app rather than an agent CLI, a consumer product with its own search layer.
 It cannot see the tree, so a claim only the tree can settle comes back
 as not checkable rather than as confirmed. Provenance is stripped like
 `completeness`'s, so it judges the claim and not the seat. Second wave only:
-it reads what wave 1 returned. Runs one at a time (one app window), and
-`chatgpt.py` refuses a seat whose tools reach past `web`.
+it reads what wave 1 returned. `chatgpt.py` refuses a seat whose tools
+reach past `web`; everything about reaching the app is chatgpt-app's.
 It has done its job when it returns, per finding, confirmed outside,
 contradicted outside, or not checkable, each with the URL it read as a
 `url_resolves` assertion carrying a needle from that page.

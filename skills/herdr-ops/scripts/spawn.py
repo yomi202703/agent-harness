@@ -76,6 +76,10 @@ def main(argv: list[str] | None = None) -> None:
     if agent_args is None:
         try:
             agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort)
+        except flags.CodexOpsError as exc:
+            # codex-ops refused the dispatch (depth-0 catalogue, model not in
+            # it, empty pin). A refusal, not a crash: nothing is created yet.
+            C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
         except ValueError as exc:
             reason = str(exc)
             if reason == "model":
@@ -88,6 +92,11 @@ def main(argv: list[str] | None = None) -> None:
                 f"--kind {args.kind} has no model flag here; pass that agent's argv after --",
                 exit_code=2,
             )
+
+        if args.kind == "codex":
+            # Record what the argv pinned, so the ledger and result name it.
+            args.model = args.model or flags.codex_client.MODEL
+            args.effort = args.effort or flags.codex_client.EFFORT
 
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 

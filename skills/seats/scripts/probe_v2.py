@@ -9,7 +9,7 @@ sentence in a plan: a measurement nobody can re-run is a claim.
      a .gitignore -- if it does not, pinning bought nothing
   c  assertion_capable picks out external, and only external
 
-a costs money and needs the codex CLI. b and c are free and local.
+a spends plan allowance through codex-ops' client. b and c are free and local.
 """
 
 import json
@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 import catalog
-import codex
+import codex_client
 
 # The v2 wire assertion, flattened. Written here rather than imported from
 # dispatch so this probe can run before Task 4 exists.
@@ -74,19 +74,21 @@ PROMPT = (
 
 
 def probe_a_codex():
-    """Send the flat schema through codex exec and report what came back."""
-    hardened = codex.strict_schema(PROBE_SCHEMA)
+    """Send the flat schema through codex-ops' exec_command and report what came back."""
+    hardened = codex_client.strict_schema(PROBE_SCHEMA)
     tmp = tempfile.mkdtemp(prefix="probe-v2-")
     schema_path = os.path.join(tmp, "schema.json")
     last_path = os.path.join(tmp, "last.json")
     with open(schema_path, "w", encoding="utf-8") as handle:
         json.dump(hardened, handle)
-    cmd = [
-        "codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check",
-        "--json", "--output-schema", schema_path, "-o", last_path,
-        "-m", codex.MODEL, "-c", f"model_reasoning_effort={codex.EFFORT}",
-        PROMPT,
-    ]
+    try:
+        catalog = codex_client.depth0_catalog()
+    except codex_client.CodexOpsError as exc:
+        print(f"  FAIL: no depth-0 catalogue: {exc}")
+        return False
+    cmd = codex_client.exec_command(
+        PROMPT, sandbox=codex_client.READ_ONLY, catalog=catalog,
+        schema_path=schema_path, last_message_path=last_path)
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300,
                           stdin=subprocess.DEVNULL)
     print(f"  exit {proc.returncode}")
@@ -164,7 +166,7 @@ def main(argv=None):
         print("probe c: assertion_capable over the catalogue")
         results["c"] = probe_c_capable()
     if "a" in want:
-        print("probe a: flat assertion through codex exec (costs money)")
+        print("probe a: flat assertion through the codex runtime (spends allowance)")
         results["a"] = probe_a_codex()
     print("\n" + "  ".join(f"{k}={'pass' if v else 'FAIL'}"
                            for k, v in sorted(results.items())))

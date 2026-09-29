@@ -580,11 +580,9 @@
     "pointer-only": true,
     "do-not-invent": "No document without a URL you saw",
     "failure-modes": [
-      "app running without the debug port (ask.py exit 1): quit the app and run `ask.py up`; never kill it from a dispatch",
       "reply timeout (exit 5) prints partial text; a partial reply without a balanced JSON object is a hole, not an empty docs list",
-      "selector drift: empty reply with exit 0 (chatgpt-app SKILL.md names the constants)",
-      "the model is whatever the app's picker shows and cannot be pinned; chatgpt-meta.json beside the dispatch records what ran",
-      "not signed in (exit 3); --temporary is not passed: it needs Accessibility and the frontmost window and exited 4 on r-20260915-smoke-chatgpt, so the chat stays in the owner's history"
+      "anything about reaching the app (exit codes, instances, effort, selector drift): chatgpt-app SKILL.md; the hole string carries ask.py's exit and its meaning, and chatgpt-meta.json beside the dispatch records model and effort",
+      "not signed in (exit 3); --temporary is not passed, so the chat stays in the owner's history (d-ah-20260930-015957)"
     ],
     "send-shape": {
       "variant": "owner-added",

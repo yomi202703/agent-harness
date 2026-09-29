@@ -57,9 +57,12 @@ Held open, and the reason each one is:
   `passed`. Exit codes are three-valued: 0 pass, 1 fail, 2 could not evaluate.
 - The run stops at the first phase that does not pass, because a later phase
   consumes an interface the failed one owed.
-- Workers do not commit. Their argv denies `Bash(git commit *)` and
-  `Bash(git push *)`, and nothing here reconciles the two: take the commits
-  yourself after reading what the worker left in the tree.
+- Workers do not commit. A grok worker's argv denies `Bash(git commit *)` and
+  `Bash(git push *)`. A codex worker's argv is codex-ops', and `codex-ops`
+  says what, if anything, stops it; count on the brief, the phase check and
+  your review. Nothing
+  here reconciles commits either way: take them yourself after reading what
+  the worker left in the tree.
 - `HERDR_ENV=1` or stop. Every refusal is exit 2 with the reason named.
 
 ## Running it
@@ -73,7 +76,7 @@ python3 $S/run.py run  --plan <repo>/_dev/plan/<topic>.md \
 python3 $S/run.py status --run-dir <dir>
 ```
 
-`run` takes `--kind grok|codex` (default grok), a required `--model` (the worker's model id), `--start N` and `--only N` to
+`run` takes `--kind grok|codex` (default grok), `--model` (the worker's model id; required for grok, omitted for codex so the worker lands on codex-ops' pin), `--start N` and `--only N` to
 re-run part of a plan, `--timeout-ms` to bound a single wait, and `--verify` for
 the substitution point above. Everything it writes lands under `--run-dir`: one
 brief, one report, one ledger and one receipt directory per phase, plus

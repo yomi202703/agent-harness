@@ -226,6 +226,65 @@ targets = ["claude", "codex"]
         self.assertTrue((isolated_home / ".claude" / "skills" / "demo").is_symlink())
         self.assertTrue((isolated_home / ".agents" / "skills" / "demo").is_symlink())
 
+    def _add_skill(self, name, targets='["claude"]', requires=None):
+        skill = self.repo / "skills" / name
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: {name} for tests.\n---\n\n# {name}\n",
+            encoding="utf-8",
+        )
+        block = f'\n[skills.{name}]\nsource = "skills/{name}"\ntargets = {targets}\n'
+        if requires is not None:
+            block += f"requires = {requires}\n"
+        registry = self.repo / "registry.toml"
+        registry.write_text(registry.read_text(encoding="utf-8") + block, encoding="utf-8")
+        return skill
+
+    def _errors(self, name):
+        return skillctl.Manager(self.repo, self.state)._requires_errors(
+            skillctl.Manager(self.repo, self.state).skills[name]
+        )
+
+    def test_a_link_into_a_required_skill_passes(self):
+        lib = self._add_skill("lib")
+        (lib / "scripts" / "client.py").write_text("X = 1\n", encoding="utf-8")
+        use = self._add_skill("use", requires='["lib"]')
+        os.symlink("../../lib/scripts/client.py", use / "scripts" / "client.py")
+        self.assertEqual(self._errors("use"), [])
+
+    def test_a_link_out_of_the_skill_needs_requires(self):
+        lib = self._add_skill("lib")
+        (lib / "scripts" / "client.py").write_text("X = 1\n", encoding="utf-8")
+        use = self._add_skill("use")
+        os.symlink("../../lib/scripts/client.py", use / "scripts" / "client.py")
+        self.assertTrue(any("add that skill to requires" in e for e in self._errors("use")))
+
+    def test_absolute_and_dangling_links_are_rejected(self):
+        use = self._add_skill("use")
+        os.symlink(str(self.repo / "registry.toml"), use / "scripts" / "abs.py")
+        os.symlink("../../nowhere/x.py", use / "scripts" / "gone.py")
+        errors = self._errors("use")
+        self.assertTrue(any("is absolute" in e for e in errors))
+        self.assertTrue(any("is dangling" in e for e in errors))
+
+    def test_required_skill_must_cover_the_consumers_targets(self):
+        self._add_skill("lib", targets='["claude"]')
+        self._add_skill("use", targets='["claude", "codex"]', requires='["lib"]')
+        self.assertTrue(any("not installed on target(s) codex" in e for e in self._errors("use")))
+
+    def test_unknown_required_skill_is_rejected(self):
+        self._add_skill("use", requires='["ghost"]')
+        self.assertTrue(any("unknown skill 'ghost'" in e for e in self._errors("use")))
+
+    def test_install_refuses_a_consumer_before_what_it_requires(self):
+        self._add_skill("lib")
+        self._add_skill("use", requires='["lib"]')
+        manager = skillctl.Manager(self.repo, self.state)
+        with self.assertRaises(skillctl.SkillError) as raised:
+            manager.install(["use"], dry_run=True)
+        self.assertIn("requires lib", str(raised.exception))
+        manager.install(["lib", "use"], dry_run=True)
+
 
 if __name__ == "__main__":
     unittest.main()

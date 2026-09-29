@@ -16,17 +16,15 @@ What it costs, stated rather than hidden:
   catalogue's `tools` line is enforced here only by refusal: a seat carrying
   anything but `web` raises before any command is built, because the app
   cannot read the tree and a seat that expects to would return commentary.
-- No model pin. The app's picker decides; `resolved_model` records what the
-  picker showed (via ask.py --meta) so the ledger says what ran, and a run
-  where it changed mid-panel is visible rather than silent.
+- No model pin. `resolved_model` records `chatgpt:<model>/<effort>` from
+  ask.py --meta, so the ledger says what ran and a run where either changed
+  mid-panel is visible rather than silent.
 - No cost, no session id, no token count. All three stay None ── an absent
   instrument, never zero.
-- Parallel seats are the launcher's business no longer. `ask.py` locks the
-  window it uses with an flock and starts a headless instance of its own when
-  every window is busy (d-ah-20260920-124227), so two chatgpt seats in one panel,
-  and panels in separate sessions, spread over separate conversations instead
-  of queueing. `resolved_model` still records what each one ran on, and
-  `--meta` now names the instance that answered.
+- Nothing about reaching the app lives here. Parallel runs, instances,
+  effort, the argv and the reply repair are chatgpt-app's, and this file
+  takes them from `chatgpt_client.py`, a link to chatgpt-app/scripts/
+  client.py (registry `requires`, d-ah-20260930-020741).
 
 The schema is enforced the same way the grok manual's OUTPUT CONTRACT idiom
 does it: written into the prompt, and the answer taken as the last balanced
@@ -41,6 +39,9 @@ import os
 import subprocess
 import tempfile
 
+import chatgpt_client
+from chatgpt_client import last_balanced_object  # noqa: F401  (tests read it here)
+from chatgpt_client import escape_controls as escape_raw_controls
 from worker import WorkerResult, _validate_schema
 
 TIMEOUT = 900
@@ -49,14 +50,9 @@ RUNTIME = "chatgpt"
 # tree, which the app cannot see.
 ALLOWED_TOOLS = frozenset({"web"})
 
-# Where ask.py lives. realpath first, because this file is reached through the
-# ~/.claude/skills symlink and a sibling skill is only a sibling in the repo.
+# Where ask.py lives: chatgpt-app's own client says, through the
+# chatgpt_client.py symlink (registry `requires`). The env var is for tests.
 ASK_ENV = "SEATS_CHATGPT_ASK"
-_ASK_DEFAULT = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.realpath(__file__)))),
-    "chatgpt-app", "scripts", "ask.py",
-)
 
 CONTRACT_HEAD = (
     "OUTPUT CONTRACT. Reply with exactly one JSON object and nothing else: no "
@@ -67,7 +63,7 @@ CONTRACT_HEAD = (
 
 
 def ask_path():
-    return os.environ.get(ASK_ENV) or _ASK_DEFAULT
+    return os.environ.get(ASK_ENV) or chatgpt_client.ASK
 
 
 def check_tools(tools):
@@ -98,120 +94,22 @@ def build_command(prompt, meta_path, timeout=TIMEOUT, ask=None):
     """python3 ask.py --new --timeout N --meta META <prompt>.
 
     --new every time: a seat must not inherit the previous seat's turns.
-    Not --temporary: it goes through System Events and steals focus, which a
-    panel must not do to the owner mid-run; the run's chats stay in history.
+    Not --temporary: the run's chats stay in the owner's history, which the
+    owner does not need kept clean (d-ah-20260930-015957).
+    No --effort: ask.py's default is 極高, the level the owner runs on.
     """
-    return [
-        "python3", ask or ask_path(),
-        "--new", "--timeout", str(int(timeout)),
-        "--meta", meta_path,
-        prompt,
-    ]
+    return chatgpt_client.command(prompt, meta_path, timeout,
+                                  ask=ask or ask_path(), python="python3")
 
 
-_CONTROL_ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t",
-                    "\b": "\\b", "\f": "\\f"}
+def extract_payload(reply, schema=None):
+    """The object a reply commits to, repaired the way chatgpt-app says.
 
-
-def last_balanced_object(text):
-    """Last balanced JSON object in text, or None.
-
-    Last beats first here, the opposite of worker._first_balanced_object: a
-    chat reply that ignores "no prose" tends to put an example or a restated
-    fragment first and the committed answer last, and the contract asks for
-    the object to close the reply. Copied from skills/exsource/scripts/
-    dispatch.py rather than imported (cross-skill imports break across the
-    symlink install surface, d-ah-20260906-001).
+    `escape`, not `collapse`: a seat quotes the passages it judged, and a
+    wrapped quotation keeps its line breaks.
     """
-    if not text:
-        return None
-    decoder = json.JSONDecoder()
-    last = None
-    index = 0
-    while index < len(text):
-        if text[index] != "{":
-            index += 1
-            continue
-        try:
-            candidate, end = decoder.raw_decode(text[index:])
-        except json.JSONDecodeError:
-            index += 1
-            continue
-        if isinstance(candidate, dict):
-            last = candidate
-        index += end
-    return last
-
-
-def escape_raw_controls(text):
-    """Text with raw control characters inside JSON strings escaped.
-
-    A chat reply is composed text, not a serialiser's output: a model quoting a
-    long passage wraps it, and the newline lands inside the string literal.
-    Strict JSON forbids an unescaped control character there, so both
-    json.loads and raw_decode reject the whole object and a correct answer is
-    discarded as "no JSON object in reply" (measured: seats rounds 39-46 of the
-    doc-ops-skill loop lost five outside-seat replies this way, each carrying
-    real findings, one of which no other seat had).
-
-    Only characters inside string literals are touched, so structural
-    whitespace between tokens is left exactly as it was and a reply that is
-    already valid JSON round-trips unchanged. Backslash escapes are honoured so
-    an already-escaped quote does not flip the in-string state.
-    """
-    out = []
-    in_string = False
-    escaped = False
-    for ch in text:
-        if escaped:
-            out.append(ch)
-            escaped = False
-            continue
-        if ch == "\\":
-            out.append(ch)
-            escaped = True
-            continue
-        if ch == '"':
-            in_string = not in_string
-            out.append(ch)
-            continue
-        if in_string and ch in _CONTROL_ESCAPES:
-            out.append(_CONTROL_ESCAPES[ch])
-            continue
-        if in_string and ord(ch) < 0x20:
-            out.append("\\u%04x" % ord(ch))
-            continue
-        out.append(ch)
-    return "".join(out)
-
-
-def extract_payload(reply):
-    text = (reply or "").strip()
-    if not text:
-        return None
-    for candidate in _parse_candidates(text):
-        return candidate
-    return None
-
-
-def _parse_candidates(text):
-    """Yield the first payload any route finds, strictest route first.
-
-    The repaired text is tried only after both strict routes fail, so a reply
-    that is already valid JSON is never reinterpreted.
-    """
-    for source in (text, escape_raw_controls(text)):
-        try:
-            parsed = json.loads(source)
-            if isinstance(parsed, dict):
-                yield parsed
-                return
-        except json.JSONDecodeError:
-            pass
-        found = last_balanced_object(source)
-        if found is not None:
-            yield found
-            return
+    missing = (lambda c: _missing_required(c, schema)) if schema else None
+    return chatgpt_client.parse_reply(reply, repair="escape", missing=missing)
 
 
 def _missing_required(payload, schema):
@@ -239,15 +137,6 @@ def _call_runner(runner, cmd, timeout, cwd=None):
     ):
         return runner(cmd, timeout, cwd=cwd)
     return runner(cmd, timeout)
-
-
-def _read_meta(path):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            meta = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    return meta if isinstance(meta, dict) else None
 
 
 def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
@@ -280,21 +169,20 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
             return WorkerResult(
                 False, None, f"{type(exc).__name__}: {exc}", label,
             )
-        meta = _read_meta(meta_path)
+        meta = chatgpt_client.read_meta(meta_path)
     finally:
         try:
             os.unlink(meta_path)
         except OSError:
             pass
-    ran = None
-    if meta and isinstance(meta.get("model"), str) and meta["model"].strip():
-        ran = f"{RUNTIME}:{meta['model'].strip()}"
+    label_ = chatgpt_client.model_label(meta)
+    ran = f"{RUNTIME}:{label_}" if label_ else None
     if code != 0:
         return WorkerResult(
             False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
             invocations=1, resolved_model=ran,
         )
-    payload = extract_payload(stdout)
+    payload = extract_payload(stdout, schema)
     if payload is None:
         return WorkerResult(
             False, None,

@@ -11,7 +11,8 @@ Usage:
     python3 ask.py --new "prompt"            # start a new chat first
     python3 ask.py --temporary "prompt"      # in a temporary chat (not kept in history)
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
-    python3 ask.py --meta PATH "prompt"      # also write {model, temporary, ...} to PATH
+    python3 ask.py --effort high "prompt"    # none|medium|high|max (default max) or keep
+    python3 ask.py --meta PATH "prompt"      # also write {model, effort, temporary, ...} to PATH
     python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
     python3 ask.py --port 9340 ...           # talk to ONE named instance
     python3 ask.py up --port 9340 --profile DIR   # start that second instance
@@ -65,23 +66,43 @@ CACHE_DIR = os.path.expanduser("~/Library/Caches/chatgpt-app")
 MANAGED_PORTS = (9336, 9337, 9338, 9339)
 DEFAULT_MAX_INSTANCES = 2
 
-# Measured on ChatGPT.app 26.908 (2026-09-15). The app's DOM is not
-# chatgpt.com's: there is no #prompt-textarea and no data-testid on the
-# composer, so every hook here is an aria-label or a data-* attribute the
-# markdown renderer sets. Re-probe these first when a run misbehaves.
+# Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30).
+# The app's DOM is not chatgpt.com's: there is no #prompt-textarea and no
+# data-testid on the composer, so every hook here is an aria-label or a data-*
+# attribute. Re-probe these first when a run misbehaves.
 COMPOSER = '.ProseMirror[role="textbox"]'
 SEND_LABEL = r"^(送信|Send)$"                 # appears only once text is typed
 STOP_LABEL = r"停止|Stop"                      # visible while generating
 NEW_CHAT_TEXT = r"^(新しいチャット|New chat)$"   # sidebar link text
-USER_TURN = '[data-markdown-text-tone="user-message"]'
-ASSISTANT_TURN = '[data-markdown-text-style="assistant-message"]'
+# 26.924 wraps each exchange - the user bubble and everything the assistant
+# renders for it - in one [data-turn-key] element. While a turn generates it
+# holds many assistant blocks: interim commentary (tone "primary") and
+# reasoning / tool step labels (tone "tertiary"); once it finishes they
+# collapse to the answer block alone. So turns are counted by container and the
+# reply is the last turn's blocks minus the step labels, never the last block.
+USER_TURN = "[data-user-message-bubble]"
+TURN = "[data-turn-key]"
+ASSISTANT_BLOCK = '[data-markdown-text-style="assistant-message"]'
+PROGRESS_TONE = "tertiary"
 STREAMING = "[data-markdown-animated]"       # set on a turn while it streams
 TEMP_ON_LABEL = r"一時チャットをオフ|Turn off temporary"
 TEMP_MENU_ITEM = r"一時チャット|[Tt]emporary chat"
 # 26.911 has a composer-bar button for it. 26.908 did not, which is why the
 # File menu route is still here as the fallback.
 TEMP_BUTTON_LABEL = r"^(一時チャット|Temporary chat)$"
+# 26.924's picker button shows the reasoning effort (極高), not the model; the
+# model is the checked radio inside the menu it opens, and the effort is also
+# on the composer as an attribute.
 MODEL_BUTTON_LABEL = r"モデルを選択|Select model|model"
+MODEL_ITEM = '[role="menuitemradio"][aria-checked="true"]'
+EFFORT_ATTR = "data-selected-reasoning-effort"
+# The effort slider inside the picker menu, stop by stop: Instant, 中程度, 高,
+# 極高, then Pro. Pro is locked on the owner's plan, and stepping onto it
+# flips the attribute to "medium", so a setter never goes past 極高. Arrow keys
+# on the focused slider move it one stop (measured 26.924, 2026-09-30).
+EFFORT_SLIDER = '[role="menu"] [role="slider"]'
+EFFORT_STEPS = ("none", "medium", "high", "max")
+DEFAULT_EFFORT = "max"
 LOGIN_TEXT = r"^(log ?in|sign ?up|ログイン|登録)$"
 # A workspace account re-acknowledges its policy when a window boots. When that
 # call fails the window shows this modal over an empty page and nothing can be
@@ -100,23 +121,27 @@ def _js_state():
         .find(b => new RegExp(re).test(b.getAttribute('aria-label') || ''));
       const login = [...document.querySelectorAll('a,button')].some(e =>
         e.offsetParent !== null && /%s/i.test((e.textContent || '').trim()));
-      const model = byLabel(%s);
+      const picker = byLabel(%s);
+      const effort = document.querySelector('[%s]');
       const retry = [...document.querySelectorAll('button')].find(b =>
         new RegExp(%s).test((b.innerText || '').trim()));
       return JSON.stringify({
         composer: !!document.querySelector('%s'),
         login,
         temporary: !!byLabel(%s),
-        model: model ? model.innerText.trim() : null,
+        picker: picker ? picker.innerText.trim() : null,
+        effort: effort ? effort.getAttribute('%s') : null,
         user_turns: q('%s'),
-        assistant_turns: q('%s'),
+        assistant_turns: [...document.querySelectorAll('%s')]
+          .filter(t => t.querySelector('%s')).length,
         generating: !!byLabel(%s),
         streaming: q('%s'),
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
-    })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL),
+    })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), EFFORT_ATTR,
                json.dumps(RETRY_LABEL), COMPOSER,
-               json.dumps(TEMP_ON_LABEL), USER_TURN, ASSISTANT_TURN,
+               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, USER_TURN, TURN,
+               ASSISTANT_BLOCK,
                json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
 
 
@@ -157,7 +182,19 @@ def launch_command(port=PORT, profile=None, headless=False):
 
 
 def launch(port=PORT, wait_s=40, profile=None, headless=False):
-    """Start the app with a debug port. Refuses to kill a running app."""
+    """Start the app with a debug port, or reach one. Never kills a running app.
+
+    When the owner's app is already open without a port - the ordinary case,
+    since they launch it from the Dock - a port cannot be added to it, and
+    telling the caller to quit it only stops the caller. A headless instance
+    with its own profile starts instead; it is signed in already and nothing
+    on the screen changes.
+
+    Returns once a window can take a prompt, not when its page target
+    appears: a fresh instance shows a target at about 2s and a usable
+    composer at about 10s (measured 26.924, 2026-09-30), and a claim that
+    looks in between skips the window and starts yet another instance.
+    """
     if port_alive(port):
         return True, f"already up on CDP port {port}"
     if app_running() and not profile:
@@ -168,15 +205,30 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False):
                           f"{', '.join(str(q) for q in live)}: send the prompt "
                           f"with no --port and it will claim a window there. "
                           f"Nothing to launch, nothing to quit.")
-        return False, ("ChatGPT is running without a debug port. Quit it "
-                       "(Cmd+Q) and run `ask.py up` again; this script never "
-                       "kills the app for you. To run a second instance "
-                       "instead, pass --port and --profile.")
+        grown, msg = grow()
+        if grown:
+            return True, (f"ChatGPT is open without a debug port, so it was "
+                          f"left alone and {msg}. Send the prompt with no "
+                          f"--port; it will claim a window there. Never ask "
+                          f"the owner to quit their app.")
+        return False, (f"ChatGPT is open without a debug port and no headless "
+                       f"instance could start ({msg}). This script never "
+                       f"kills the app.")
     subprocess.run(launch_command(port, profile, headless), check=False)
     for _ in range(wait_s):
         time.sleep(1)
-        if port_alive(port) and main_target(port):
+        target = port_alive(port) and main_target(port)
+        if not target:
+            continue
+        try:
+            state = read_state(connect(target))
+        except OSError:
+            continue
+        if state.get("policy") or window_live(state):
             return True, f"up on CDP port {port}"
+    if port_alive(port) and main_target(port):
+        return True, (f"up on CDP port {port}, but its window was not ready "
+                      f"within {wait_s}s")
     return False, f"launched but no chat window appeared within {wait_s}s"
 
 
@@ -215,9 +267,11 @@ def window_live(state):
     the composer is still in the DOM, a prompt still lands in it and the send
     still registers, but nothing ever generates and the run burns its whole
     timeout (measured 2026-09-19). Such a page stops rendering its header, so
-    the model picker reads empty while a live window always names a model.
+    the model picker reads empty while a live window always shows a label on
+    it (a model name before 26.924, the reasoning effort since). A window that
+    is still booting reads the same way for about ten seconds.
     """
-    return bool(state.get("composer")) and bool(state.get("model"))
+    return bool(state.get("composer")) and bool(state.get("picker"))
 
 
 class WindowLock:
@@ -625,11 +679,80 @@ def click_send(ws):
 
 
 def last_assistant_text(ws):
+    """The last turn's reply: its assistant blocks minus the step labels.
+
+    A finished turn holds the answer block alone. One still generating also
+    holds commentary and step labels; the commentary is the best partial text
+    a timeout can print, and a step label ("検証を仕上げた") never is.
+    """
     txt = ws.evaluate(r"""(() => {
-      const n = document.querySelectorAll('%s');
-      const l = n[n.length - 1]; return l ? l.innerText : '';
-    })()""" % ASSISTANT_TURN)
+      const turns = [...document.querySelectorAll('%s')]
+        .filter(t => t.querySelector('%s'));
+      const t = turns[turns.length - 1]; if (!t) return '';
+      return [...t.querySelectorAll('%s')]
+        .filter(b => b.getAttribute('data-markdown-text-tone') !== '%s')
+        .map(b => b.innerText.trim()).filter(Boolean).join('\n\n');
+    })()""" % (TURN, ASSISTANT_BLOCK, ASSISTANT_BLOCK, PROGRESS_TONE))
     return txt if isinstance(txt, str) else ""
+
+
+def _open_picker(ws):
+    return ws.evaluate(r"""(() => {
+      const b = [...document.querySelectorAll('button')]
+        .find(b => new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+      if (!b) return false;
+      b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+      b.click(); return true; })()""" % json.dumps(MODEL_BUTTON_LABEL))
+
+
+def ensure_effort(ws, level=DEFAULT_EFFORT):
+    """Move the effort slider to `level`. True once the composer reports it.
+
+    DOM only, like the rest: the picker opens in the claimed window, the
+    slider takes arrow keys, and the menu closes again. Never past 極高.
+    """
+    if read_state(ws).get("effort") == level:
+        return True
+    if level not in EFFORT_STEPS or not _open_picker(ws):
+        return False
+    done = False
+    for _ in range(8):
+        time.sleep(0.4)
+        now = ws.evaluate(r"""(() => {
+          const s = document.querySelector('%s'); if (!s) return null;
+          s.focus(); return +s.getAttribute('aria-valuenow'); })()""" % EFFORT_SLIDER)
+        if not isinstance(now, int):
+            continue
+        want = EFFORT_STEPS.index(level)
+        if now == want and read_state(ws).get("effort") == level:
+            done = True
+            break
+        if now < want:
+            ws.key("ArrowRight", "ArrowRight", 39)
+        elif now > want:
+            ws.key("ArrowLeft", "ArrowLeft", 37)
+    ws.key("Escape", "Escape", 27)
+    time.sleep(0.3)
+    return done and read_state(ws).get("effort") == level
+
+
+def read_model(ws):
+    """The model the picker has checked, or None. Opens the menu and closes it.
+
+    Only the claimed window is touched, and only through the DOM, so this
+    takes no focus and works headless.
+    """
+    _open_picker(ws)
+    name = None
+    for _ in range(6):
+        time.sleep(0.25)
+        name = ws.evaluate(r"""(() => {
+          const i = document.querySelector('%s');
+          return i ? i.innerText.split('\n')[0].trim() : null; })()""" % MODEL_ITEM)
+        if name:
+            break
+    ws.key("Escape", "Escape", 27)
+    return name if isinstance(name, str) and name else None
 
 
 def poll_reply(ws, base_assistant, timeout):
@@ -664,6 +787,7 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     new = temporary = False
     timeout = DEFAULT_TIMEOUT
+    effort = DEFAULT_EFFORT
     wait = DEFAULT_WAIT
     meta_path = None
     window = profile = None
@@ -688,6 +812,12 @@ def main(argv=None):
             timeout = int(args.pop(0))
         elif flag == "--wait":
             wait = int(args.pop(0))
+        elif flag == "--effort":
+            effort = args.pop(0)
+            if effort not in EFFORT_STEPS + ("keep",):
+                print(f"--effort takes one of {', '.join(EFFORT_STEPS)} or "
+                      "keep", file=sys.stderr)
+                return 2
         elif flag == "--meta":
             meta_path = args.pop(0)
         elif flag == "--window":
@@ -724,6 +854,12 @@ def main(argv=None):
             # been misled by us. Name the instances that ARE up.
             elsewhere = [q for q in ([PORT] + list(MANAGED_PORTS))
                          if q != port and port_alive(q)]
+            if not elsewhere and not pinned and app_running():
+                out["reason"] = (
+                    f"{target} - but ChatGPT IS open, just without a debug "
+                    f"port. That is not an outage: a prompt with no --port "
+                    f"starts a headless instance on its own (so does `ask.py "
+                    f"up`). Do not ask the owner to quit the app.")
             if elsewhere:
                 out["alive_elsewhere"] = elsewhere
                 out["reason"] = (
@@ -810,6 +946,7 @@ def main(argv=None):
         print('usage: ask.py up | status | windows | instances | '
               'new-window | close-window ID | down | [--new] [--temporary] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
+              '[--effort none|medium|high|max|keep] '
               '[--max-instances N] [--no-grow] [--meta PATH] "prompt"',
               file=sys.stderr)
         return 2
@@ -822,13 +959,13 @@ def main(argv=None):
     try:
         return run_prompt(ws, target, prompt, port=port, new=new,
                           temporary=temporary, timeout=timeout,
-                          meta_path=meta_path)
+                          meta_path=meta_path, effort=effort)
     finally:
         lock.release()
 
 
 def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
-               timeout=DEFAULT_TIMEOUT, meta_path=None):
+               timeout=DEFAULT_TIMEOUT, meta_path=None, effort=DEFAULT_EFFORT):
     """Send one prompt in an already claimed window and print the reply."""
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
@@ -843,6 +980,13 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
                   "composer bar, and the File menu route needs the "
                   "Accessibility permission).", file=sys.stderr)
             return 4
+    # Set per run, not trusted from the last one: the slider is the owner's
+    # too, and they may have moved it since.
+    if effort != "keep" and not ensure_effort(ws, effort):
+        print(f"chatgpt-app: could not set effort to {effort}; the run goes "
+              f"on at {read_state(ws).get('effort')}, and --meta records "
+              f"that.", file=sys.stderr)
+    model = read_model(ws) if meta_path else None
     before = read_state(ws)
     base_user = before.get("user_turns", 0)
     base_assistant = before.get("assistant_turns", 0)
@@ -872,7 +1016,10 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
     if meta_path:
         with open(meta_path, "w", encoding="utf-8") as handle:
             json.dump({
-                "model": after.get("model") or before.get("model"),
+                # The picker's checked radio, read before the send. "最新"
+                # (latest) is the app's own auto choice, not a pinned model.
+                "model": model,
+                "effort": after.get("effort") or before.get("effort"),
                 # Verified before the send, not after: the app drops the
                 # "turn off temporary chat" control the moment a turn exists,
                 # so reading it afterwards records every temporary run as a

@@ -30,15 +30,19 @@ def test_launch_passes_the_port_to_the_app_not_to_open():
     assert cmd[cmd.index("--args") + 1] == "--remote-debugging-port=9999"
 
 
-def test_launch_refuses_to_kill_a_running_app(monkeypatch):
+def test_launch_leaves_a_running_app_alone_and_grows_instead(monkeypatch):
+    # The owner opened the app from the Dock: no port, and none can be added.
     monkeypatch.setattr(ask, "port_alive", lambda port=None: False)
     monkeypatch.setattr(ask, "app_running", lambda: True)
     called = []
     monkeypatch.setattr(ask.subprocess, "run", lambda *a, **k: called.append(a))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (
+        9336, "started a headless instance on port 9336"))
     ok, msg = ask.launch()
-    assert ok is False
-    assert "Quit" in msg
-    assert called == []
+    assert ok is True
+    assert "9336" in msg
+    assert "Quit" not in msg
+    assert called == [], "the owner's app is never relaunched or killed"
 
 
 def test_usage_error_is_exit_2(capsys):
@@ -50,8 +54,10 @@ def test_selectors_are_the_measured_app_hooks():
     # The app is not chatgpt.com: no #prompt-textarea, no data-testid.
     assert "prompt-textarea" not in ask.COMPOSER
     assert "data-testid" not in ask.COMPOSER
-    assert ask.ASSISTANT_TURN == '[data-markdown-text-style="assistant-message"]'
-    assert ask.USER_TURN == '[data-markdown-text-tone="user-message"]'
+    # 26.924: one [data-turn-key] per exchange, many assistant blocks in it.
+    assert ask.ASSISTANT_BLOCK == '[data-markdown-text-style="assistant-message"]'
+    assert ask.USER_TURN == "[data-user-message-bubble]"
+    assert ask.TURN == "[data-turn-key]"
 
 
 def test_a_second_instance_needs_its_own_profile_and_open_n():
@@ -80,9 +86,9 @@ def test_windows_are_ordered_by_id_not_by_activation():
 
 def test_a_closed_window_leaves_a_page_that_is_not_live():
     # Composer still in the DOM, header no longer rendering: nothing generates.
-    assert ask.window_live({"composer": True, "model": "5.6 高"})
-    assert not ask.window_live({"composer": True, "model": ""})
-    assert not ask.window_live({"composer": False, "model": "5.6 高"})
+    assert ask.window_live({"composer": True, "picker": "5.6 高"})
+    assert not ask.window_live({"composer": True, "picker": ""})
+    assert not ask.window_live({"composer": False, "picker": "5.6 高"})
 
 
 def test_flags_are_read_after_the_subcommand_too(monkeypatch):
@@ -165,3 +171,13 @@ def test_status_on_a_dead_port_names_the_instance_that_is_alive(monkeypatch, cap
     assert out["alive"] is False
     assert out["alive_elsewhere"] == [9336]
     assert "9336" in out["reason"]
+
+
+def test_effort_never_steps_onto_the_locked_pro_stop():
+    # Past 極高 is Pro: locked on the plan, and landing there reads "medium".
+    assert ask.EFFORT_STEPS[-1] == "max"
+    assert ask.DEFAULT_EFFORT == "max"
+
+
+def test_effort_flag_rejects_an_unknown_level():
+    assert ask.main(["--effort", "pro", "x"]) == 2

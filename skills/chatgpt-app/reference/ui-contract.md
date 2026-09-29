@@ -15,12 +15,15 @@ The app answers the ordinary CDP HTTP endpoints on its debug port. A chat window
 - Composer: `.ProseMirror[role="textbox"]`. Text goes in with `Input.insertText` after the selection is placed in it.
 - Send: a button whose aria-label is 送信 or Send, present only once the composer holds text. Enter is the fallback.
 - Stop: a button whose aria-label matches 停止 or Stop, visible while a reply generates.
-- Turns: user `[data-markdown-text-tone="user-message"]`, assistant `[data-markdown-text-style="assistant-message"]`. The reply is the last assistant turn's `innerText`.
-- Streaming: a turn carries `data-markdown-animated` while it streams. A settled reply means no stop button, no streaming marker, and identical text on three consecutive reads.
+- Send is visible on an empty composer too since 26.924; clicking it with no text does nothing.
+- Turns (26.924): one `[data-turn-key]` element per exchange holds the user bubble `[data-user-message-bubble]` and every assistant block `[data-markdown-text-style="assistant-message"]`. Assistant turns are counted as turn containers holding an assistant block, never as blocks.
+- Reply blocks: while a turn generates it holds interim commentary (`data-markdown-text-tone="primary"`) and reasoning or tool step labels (tone `tertiary`, e.g. 検証を仕上げた); once it finishes they collapse to the answer block alone, which has no tone. The reply is the last turn's blocks minus `tertiary`, joined, so a timeout prints commentary rather than a step label.
+- Streaming: a block carries `data-markdown-animated` while it streams. A settled reply means no stop button, no streaming marker, and identical text on three consecutive reads.
 - New chat: a sidebar link whose text is 新しいチャット or New chat.
 - Temporary chat: a composer-bar button whose aria-label is 一時チャット or Temporary chat. Clicking it over CDP needs no Accessibility permission and works headless. The indicator that it took is a button labelled 一時チャットをオフ or Turn off temporary, and it disappears once the conversation has a turn, so read it before sending. The File menu item of the same name is the fallback for builds without the button.
 - Workspace-policy modal: a retry button labelled Try again, 再試行 or もう一度試す over text naming the workspace policy. `dismiss_policy` presses it.
-- Liveness: a window whose header renders no model name is a closed window's leftover page. `window_live` reads the model-picker button for this, and a claim skips such a page.
+- Model picker: the button labelled `ChatGPT モデルを選択` shows the reasoning effort (極高), not the model, since 26.924. Its menu holds the effort slider `[role="slider"]` (stops 0-4: Instant, 中程度, 高, 極高, Pro; arrow keys on the focused slider move one stop) and the models as `menuitemradio`, the checked one carrying `aria-checked="true"` (最新, GPT-5.6 Sol, GPT-5.5). Pro is locked on the owner's plan and landing on it flips the effort to `medium`, so `ensure_effort` stops at 極高. The current effort is also on the composer as `data-selected-reasoning-effort` (`none`, `medium`, `high`, `max`), which is what a run verifies against.
+- Liveness: a window whose picker button shows no label is a closed window's leftover page, or one still booting: a fresh instance shows its page target at about 2s and the label at about 10s. `window_live` reads the button for this, a claim skips such a page, and `launch` waits for it before returning so a claim never grows a second instance past a booting one.
 
 ## System Events
 

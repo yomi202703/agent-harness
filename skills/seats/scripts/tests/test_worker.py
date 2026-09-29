@@ -765,7 +765,7 @@ def test_add_tokens_none_on_both_sides_stays_none():
 
 
 def test_usage_from_envelope_reads_the_measured_codex_shape():
-    # reference/codex-json.md turn.completed.usage: cached_input_tokens is the
+    # codex-manual.md §2 (codex-ops) turn.completed.usage: cached_input_tokens is the
     # native spelling (not cache_read_input_tokens). Numbers are verbatim.
     env = {"usage": {"input_tokens": 19354, "cached_input_tokens": 0,
                      "cache_write_input_tokens": 0, "output_tokens": 15,

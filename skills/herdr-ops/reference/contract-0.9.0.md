@@ -107,15 +107,7 @@ Grok resume is unmeasured until the owner names `herdr integration install grok`
 
 ## 9. Codex worker
 
-`spawn.py --kind codex` (codex-cli 0.153.4, argv from `flags.codex_args()`: `-m gpt-5.6-sol -c model_reasoning_effort=high`, default sandbox and approval policy, cwd the orchestrator's cwd), same brief as the grok smoke, n=3:
-
-| run | spawn attempts | start_s | deliver wait_s | report wait_s | tab closed |
-|---|---|---|---|---|---|
-| 1 | 1 | 4.80 | 0.539 | 20.6 | `w8T:tZ` |
-| 2 | 1 | 3.97 | 0.533 | 12.3 | `w8T:t0` |
-| 3 | 1 | 3.88 | 0.629 | 15.5 | `w8T:t11` |
-
-No `blocked`, no trust prompt in the repo cwd, `leftover_tabs` `[]`. Each session's rollout records `model gpt-5.6-sol` and `reasoning_effort high`, so the pin reached the process. Codex has no deny flags: the sandbox is the containment, and `flags.codex_args()` carries no deny list.
+`spawn.py --kind codex` takes its argv from codex-ops (`flags.codex_args()` returns `tui_args`), and a codex-ops refusal is exit 2 `codex_refused`. What codex does in a herdr pane, measured, is codex-ops' `reference/codex-manual.md` §11.
 
 ## 10. Multi-client and machine
 

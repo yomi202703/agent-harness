@@ -934,9 +934,7 @@ class ChatgptRuntimeTests(unittest.TestCase):
         brief = Path(tmp) / "brief.md"
         brief.write_text("# Source brief: web-chatgpt\n", encoding="utf-8")
         out = Path(tmp) / "out.json"
-        with patch.object(dispatch, "CHATGPT_ASK", self._fake_ask(tmp, mode)), patch.object(
-            dispatch, "CHATGPT_LOCK", Path(tmp) / "chatgpt.lock"
-        ):
+        with patch.object(dispatch, "CHATGPT_ASK", self._fake_ask(tmp, mode)):
             code, _stdout, err = _run(
                 [
                     "--source", "web-chatgpt", "--brief", str(brief), "--out", str(out),
@@ -1015,7 +1013,7 @@ class RepairReplyTextTests(unittest.TestCase):
             '{"url": "\nhttps://example.com/a\n", "why": "text \nReddit\n more",'
             ' "n": 1, "esc": "a\\"b"}'
         )
-        fixed = dispatch.repair_reply_text(broken)
+        fixed = dispatch.chatgpt_client.collapse_controls(broken)
         data = json.loads(fixed)
         self.assertEqual(data["url"], "https://example.com/a")
         self.assertEqual(data["why"], "text Reddit more")
@@ -1024,7 +1022,7 @@ class RepairReplyTextTests(unittest.TestCase):
 
     def test_clean_text_is_unchanged(self) -> None:
         clean = json.dumps({"url": "https://example.com/a", "why": "b"})
-        self.assertEqual(dispatch.repair_reply_text(clean), clean)
+        self.assertEqual(dispatch.chatgpt_client.collapse_controls(clean), clean)
 
 
 class ChatgptBrokenReplyTests(ChatgptRuntimeTests):
@@ -1033,3 +1031,213 @@ class ChatgptBrokenReplyTests(ChatgptRuntimeTests):
             data = self._dispatch(tmp, "broken")
             self.assertTrue(data["ok"], data)
             self.assertEqual(data["payload"]["docs"][0]["url"], "https://example.com/answer")
+
+
+def _codex_stream(payload: dict[str, Any] | None = None, *, failed: str | None = None) -> str:
+    events: list[dict[str, Any]] = [
+        {"type": "thread.started", "thread_id": "thread-codex-1"},
+        {"type": "turn.started"},
+        {"type": "item.completed", "item": {"type": "command_execution", "command": "ls"}},
+    ]
+    if payload is not None:
+        text = "Done.\n" + json.dumps(payload, ensure_ascii=False)
+        events.append({"type": "item.completed", "item": {"type": "agent_message", "text": text}})
+    if failed:
+        events.append({"type": "turn.failed", "error": {"message": failed}})
+    else:
+        events.append({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 2}})
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+class CodexSubstituteTests(unittest.TestCase):
+    """The codex substitute goes through codex-ops (codex_client); no live codex."""
+
+    SOURCE = "code-github"
+
+    def _dispatch(self, tmp: str, run_impl, catalog=None) -> tuple[int, dict[str, Any], list]:
+        out = Path(tmp) / "out.json"
+        calls: list = []
+
+        def recording(cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            return run_impl(cmd, **kwargs)
+
+        cat = catalog if catalog is not None else (lambda **kw: Path(tmp) / "catalog-depth0.json")
+        with patch.object(dispatch, "codex_bin", return_value="codex"), patch.object(
+            dispatch, "gh_token", return_value=None
+        ), patch.object(
+            dispatch.codex_client, "depth0_catalog", side_effect=cat
+        ), patch.object(dispatch.subprocess, "run", side_effect=recording):
+            code, _stdout, err = _run(
+                [
+                    "--source", self.SOURCE, "--brief", "/dev/null", "--out", str(out),
+                    "--cwd", str(Path(tmp) / "scratch"), "--substitute-runtime", "codex",
+                ]
+            )
+        data = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        data["_err"] = err
+        return code, data, calls
+
+    def test_local_pins_are_gone(self) -> None:
+        self.assertFalse(hasattr(dispatch, "CODEX_MODEL"))
+        self.assertFalse(hasattr(dispatch, "CODEX_EFFORT"))
+
+    def test_codex_argv_carries_client_pins_and_depth0(self) -> None:
+        cx = dispatch.codex_client
+        argv = dispatch.codex_argv("codex", "prompt", "/work", Path("/tmp/cat.json"))
+        line = shlex.join(argv)
+        self.assertEqual(argv[:2], ["codex", "exec"])
+        self.assertIn("--sandbox read-only", line)
+        self.assertIn(f"-m {cx.MODEL}", line)
+        self.assertIn(f"model_reasoning_effort={cx.EFFORT}", line)
+        self.assertEqual(cx.MODEL, "gpt-6.1-sol")
+        self.assertEqual(cx.EFFORT, "medium")
+        self.assertIn('model_catalog_json="/tmp/cat.json"', line)
+        self.assertIn("--disable multi_agent", line)
+        self.assertIn("-C /work", line)
+        self.assertEqual(argv[-1], "prompt")
+        self.assertNotIn("--output-schema", argv)
+
+    def test_show_mode_needs_no_live_codex(self) -> None:
+        def refuse(**kwargs):
+            raise AssertionError("show mode must not build the catalogue")
+
+        with patch.object(dispatch.codex_client, "depth0_catalog", side_effect=refuse), patch.object(
+            dispatch.subprocess, "run", side_effect=AssertionError("no subprocess in show mode")
+        ):
+            code, out, err = _run(
+                [
+                    "--source", self.SOURCE, "--brief", "/dev/null", "--out", "/dev/null",
+                    "--substitute-runtime", "codex",
+                ],
+                env={"EXSOURCE_SHOW_DISPATCH": "1"},
+            )
+        self.assertEqual(code, 0, err)
+        lines = [ln for ln in out.splitlines() if ln]
+        self.assertEqual(len(lines), 3)
+        self.assertIn(" exec --sandbox read-only ", lines[0])
+        self.assertIn("-m gpt-6.1-sol", lines[0])
+        self.assertIn("model_reasoning_effort=medium", lines[0])
+        self.assertIn(dispatch.CODEX_CATALOG_PLACEHOLDER, lines[0])
+        self.assertIn("--disable multi_agent", lines[0])
+        self.assertIn("CODEX_HOME=", lines[1])
+
+    def test_stream_payload_lands_with_pins_recorded(self) -> None:
+        payload = _payload(source=self.SOURCE, docs=[_doc(url="https://github.com/a/b")])
+
+        def run_impl(cmd, **kwargs):
+            return Proc(0, _codex_stream(payload), "Reading additional input from stdin...\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, calls = self._dispatch(tmp, run_impl)
+            cat_path = str(Path(tmp) / "catalog-depth0.json")
+        self.assertEqual(code, 0, data)
+        self.assertTrue(data["ok"], data)
+        self.assertIsNone(data["hole"])
+        self.assertEqual(data["runtime"], "codex")
+        self.assertEqual(data["payload"]["docs"][0]["url"], "https://github.com/a/b")
+        self.assertEqual(data["envelope"]["sessionId"], "thread-codex-1")
+        self.assertEqual(data["envelope"]["model"], "gpt-6.1-sol")
+        self.assertEqual(data["envelope"]["effort"], "medium")
+        self.assertEqual(len(calls), 1)
+        argv = calls[0][0]
+        self.assertIn(f"model_catalog_json={json.dumps(cat_path)}", argv)
+        self.assertEqual(calls[0][1]["stdin"], subprocess.DEVNULL)
+
+    def test_run_env_pins_codex_home_and_keeps_home_isolated(self) -> None:
+        def run_impl(cmd, **kwargs):
+            return Proc(0, _codex_stream(_payload(source=self.SOURCE)), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, calls = self._dispatch(tmp, run_impl)
+        self.assertEqual(code, 0, data)
+        env = calls[0][1]["env"]
+        self.assertEqual(env["CODEX_HOME"], str(dispatch.codex_client.codex_home()))
+        self.assertNotEqual(env["HOME"], str(Path.home()))
+        self.assertIn("exsource-home-", env["HOME"])
+        self.assertEqual(env["GROK_CLAUDE_SKILLS_ENABLED"], "false")
+
+    def test_depth0_catalog_gets_the_codex_env(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def cat(**kwargs):
+            seen.update(kwargs)
+            return Path("/tmp/cat.json")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self._dispatch(tmp, lambda cmd, **kw: Proc(0, _codex_stream(_payload()), ""), catalog=cat)
+        self.assertEqual(seen["bin"], "codex")
+        self.assertIn("CODEX_HOME", seen["env"])
+
+    def test_depth0_refusal_is_a_named_hole(self) -> None:
+        def cat(**kwargs):
+            raise dispatch.codex_client.CodexOpsError("model 'gpt-6.1-sol' is not in the catalogue")
+
+        def run_impl(cmd, **kwargs):
+            raise AssertionError("codex must not run without depth 0")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, calls = self._dispatch(tmp, run_impl, catalog=cat)
+        self.assertEqual(code, 1)
+        self.assertFalse(data["ok"])
+        self.assertEqual(
+            data["hole"], "codex-ops refused: model 'gpt-6.1-sol' is not in the catalogue"
+        )
+        self.assertIsNone(data["payload"])
+        self.assertEqual(calls, [])
+
+    def test_turn_failed_on_exit_0_is_a_hole(self) -> None:
+        def run_impl(cmd, **kwargs):
+            return Proc(0, _codex_stream(_payload(), failed="stream disconnected"), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, _calls = self._dispatch(tmp, run_impl)
+        self.assertEqual(code, 1)
+        self.assertEqual(data["hole"], "turn failed: stream disconnected")
+        self.assertIsNone(data["payload"])
+        self.assertEqual(data["envelope"]["sessionId"], "thread-codex-1")
+
+    def test_not_logged_in_exit_is_a_hole(self) -> None:
+        def run_impl(cmd, **kwargs):
+            return Proc(1, "", "Reading additional input from stdin...\nNot logged in\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, _calls = self._dispatch(tmp, run_impl)
+        self.assertEqual(code, 1)
+        self.assertEqual(data["hole"], "exit 1: Not logged in")
+        self.assertIsNone(data["envelope"])
+
+    def test_prose_without_json_is_a_hole(self) -> None:
+        def run_impl(cmd, **kwargs):
+            stream = "\n".join(json.dumps(e) for e in [
+                {"type": "thread.started", "thread_id": "t"},
+                {"type": "item.completed", "item": {"type": "agent_message", "text": "no json"}},
+                {"type": "turn.completed", "usage": {}},
+            ])
+            return Proc(0, stream, "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            code, data, _calls = self._dispatch(tmp, run_impl)
+        self.assertEqual(code, 1)
+        self.assertEqual(data["hole"], "no balanced JSON object in text")
+
+    def test_grok_env_gets_no_codex_home(self) -> None:
+        seen: list[dict[str, str]] = []
+
+        def run_impl(cmd, **kwargs):
+            seen.append(kwargs["env"])
+            return Proc(0, json.dumps(_envelope()), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.json"
+            env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"}
+            with patch.dict(os.environ, env, clear=True), patch.object(
+                dispatch, "grok_bin", return_value="grok"
+            ), patch.object(dispatch, "gh_token", return_value=None), patch.object(
+                dispatch.subprocess, "run", side_effect=run_impl
+            ):
+                _run(["--source", "literature", "--brief", "/dev/null", "--out", str(out),
+                      "--cwd", str(Path(tmp) / "scratch")])
+        self.assertTrue(seen)
+        self.assertNotIn("CODEX_HOME", seen[-1])
+        self.assertIn("exsource-home-", seen[-1]["HOME"])

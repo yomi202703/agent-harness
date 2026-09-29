@@ -2,13 +2,16 @@
 """Offline tests for the breeder: fake worker replies, no real dispatch."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 REGEN = SCRIPTS / "regen.py"
@@ -146,8 +149,14 @@ class RegenEnv(unittest.TestCase):
         self.assertEqual(gargv[gargv.index("--deny") + 1], "Bash")
         self.assertNotIn("--permission-mode", gargv)
         cargv = codex["argv"]
-        self.assertIn("gpt-5.6-sol", cargv)
+        self.assertEqual(cargv[cargv.index("-m") + 1], "gpt-6.1-sol")
         self.assertIn("model_reasoning_effort=medium", cargv)
+        self.assertNotIn("model_reasoning_effort=high", cargv)
+        self.assertEqual(cargv[cargv.index("--sandbox") + 1], "read-only")
+        self.assertEqual(cargv[cargv.index("--disable") + 1], "multi_agent")
+        self.assertTrue(any(a.startswith("model_catalog_json=") for a in cargv))
+        self.assertEqual((codex["model"], codex["effort"]),
+                         ("gpt-6.1-sol", "medium"))
         self.assertIn("GROK_CLAUDE_SKILLS_ENABLED", grok["env"])
         self.assertIn("GROK_CURSOR_HOOKS_ENABLED", grok["env"])
         self.assertEqual(grok["kept_from_home"], [".grok"])
@@ -505,6 +514,137 @@ class RegenEnv(unittest.TestCase):
     def test_last_json_object_raises_when_absent(self) -> None:
         with self.assertRaises(RuntimeError):
             regen.last_json_object("no object here")
+
+
+class CodexLeg(unittest.TestCase):
+    """The codex engine through the codex-ops client, with no codex spawned.
+
+    depth0_catalog is mocked: the real one runs `codex debug models`.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.cwd = self.tmp / "cwd"
+        self.cwd.mkdir()
+        self.catalog_src = self.tmp / "src-catalog.json"
+        self.catalog_src.write_text('{"models": []}', encoding="utf-8")
+        self.engine = regen.engine_chain("codex")[0]
+        self.engine.bins = (sys.executable,)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_pins_come_from_the_client(self) -> None:
+        self.assertEqual(regen.ENGINES["codex"].model, regen.codex_client.MODEL)
+        self.assertEqual(regen.ENGINES["codex"].effort, regen.codex_client.EFFORT)
+        self.assertEqual(regen.ENGINES["codex"].pin(),
+                         "gpt-6.1-sol, effort medium")
+        self.assertFalse(hasattr(regen, "CODEX_EFFORT"))
+        self.assertFalse(hasattr(regen, "CODEX_MODEL"))
+
+    def test_setup_writes_the_strict_schema_and_the_catalogue(self) -> None:
+        with mock.patch.object(regen.codex_client, "depth0_catalog",
+                               return_value=self.catalog_src) as d0:
+            regen.codex_setup(self.engine, self.tmp)
+        d0.assert_called_once()
+        self.assertEqual(d0.call_args.kwargs["model"], "gpt-6.1-sol")
+        schema = json.loads((self.tmp / "schema.json").read_text("utf-8"))
+        self.assertEqual(schema, regen.codex_client.strict_schema(regen.SCHEMA))
+        # Already strict: the client leaves it as it was.
+        self.assertEqual(schema, regen.SCHEMA)
+        self.assertEqual((self.tmp / regen.CODEX_CATALOG).read_text("utf-8"),
+                         '{"models": []}')
+
+    def test_argv_carries_the_depth0_route(self) -> None:
+        argv = regen.codex_argv(self.engine, "/bin/codex", "the prompt",
+                                self.tmp, self.cwd)
+        catalog = self.tmp / regen.CODEX_CATALOG
+        self.assertEqual(argv[:2], ["/bin/codex", "exec"])
+        self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
+        self.assertIn(f"model_catalog_json={json.dumps(str(catalog))}", argv)
+        self.assertEqual(argv[argv.index("--disable") + 1], "multi_agent")
+        self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
+        self.assertIn("model_reasoning_effort=medium", argv)
+        self.assertEqual(argv[argv.index("--output-schema") + 1],
+                         str(self.tmp / "schema.json"))
+        self.assertEqual(argv[argv.index("-o") + 1],
+                         str(self.tmp / "last-message.json"))
+        self.assertEqual(argv[argv.index("-C") + 1], str(self.cwd))
+        self.assertEqual(argv[-1], "the prompt")
+
+    def test_argv_refuses_an_empty_effort_instead_of_defaulting(self) -> None:
+        self.engine.effort = None
+        with self.assertRaises(RuntimeError) as ctx:
+            regen.codex_argv(self.engine, "codex", "p", self.tmp, self.cwd)
+        self.assertIn("codex-ops refused", str(ctx.exception))
+
+    def test_read_maps_client_errors_to_runtime_errors(self) -> None:
+        with self.assertRaises(RuntimeError) as ctx:
+            regen.codex_read(self.engine, None, self.tmp)
+        self.assertIn("no last message written", str(ctx.exception))
+        (self.tmp / "last-message.json").write_text("not json", "utf-8")
+        with self.assertRaises(RuntimeError):
+            regen.codex_read(self.engine, None, self.tmp)
+        (self.tmp / "last-message.json").write_text('{"questions": []}', "utf-8")
+        self.assertEqual(regen.codex_read(self.engine, None, self.tmp),
+                         {"questions": []})
+
+    def test_depth0_failure_is_a_named_leg_failure_and_the_chain_moves_on(
+            self) -> None:
+        reply = {"questions": [{"text": "from the next leg",
+                                "born_from": "outcome"}],
+                 "readings": [{"reading": "r", "instance": "i"}]}
+        stub = regen.Engine(
+            name="stub", model="m", effort=None, bins=(sys.executable,),
+            argv=lambda e, b, p, t, c: [
+                b, "-c", f"print({json.dumps(json.dumps(reply))})"],
+            read=lambda e, proc, t: json.loads(proc.stdout))
+        refusal = regen.codex_client.CodexOpsError(
+            "no model carries 'multi_agent_version'")
+        err = io.StringIO()
+        with mock.patch.object(regen.codex_client, "depth0_catalog",
+                               side_effect=refusal), \
+                mock.patch.dict(os.environ, {}, clear=False), \
+                redirect_stderr(err):
+            os.environ.pop("REGEN_FAKE_RESULT", None)
+            questions, readings = regen.dispatch([self.engine, stub], "p")
+        self.assertEqual(questions[0]["text"], "from the next leg")
+        self.assertIn("codex-ops refused", err.getvalue())
+        self.assertIn("multi_agent_version", err.getvalue())
+        self.assertIn("falling back to stub", err.getvalue())
+        # Alone in the chain, the refusal is the error the caller reports.
+        with mock.patch.object(regen.codex_client, "depth0_catalog",
+                               side_effect=refusal), \
+                mock.patch.object(regen.subprocess, "run") as run:
+            with self.assertRaises(RuntimeError) as ctx:
+                regen.run_engine(self.engine, "p")
+        run.assert_not_called()
+        self.assertIn("codex-ops refused",
+                      str(ctx.exception))
+
+    def test_the_spawn_runs_with_stdin_closed(self) -> None:
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen.update(kw)
+            (Path(kw["cwd"]).parent / "last-message.json").write_text(
+                json.dumps({"questions": [], "readings": [
+                    {"reading": "r", "instance": "i"}]}), "utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(regen.codex_client, "depth0_catalog",
+                               return_value=self.catalog_src), \
+                mock.patch.object(regen.subprocess, "run", fake_run):
+            regen.run_engine(self.engine, "p")
+        self.assertIs(seen["stdin"], subprocess.DEVNULL)
+
+    def test_detail_names_a_spent_allowance(self) -> None:
+        proc = subprocess.CompletedProcess(
+            [], 1, "", "Reading additional input from stdin...\n"
+            "You've hit your usage limit. Try again later.")
+        detail = regen.codex_detail(self.engine, proc)
+        self.assertTrue(detail.startswith("usage-limit:"), detail)
 
 
 if __name__ == "__main__":

@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import fcntl
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -17,14 +15,21 @@ import time
 from pathlib import Path
 from typing import Any
 
+import chatgpt_client
+import codex_client
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES_PATH = ROOT / "reference" / "sources.json"
 CONTRACT_PATH = ROOT / "reference" / "output-contract.json"
 SHELF_PY = Path(__file__).resolve().parent / "shelf.py"
 MODEL = "grok-4.7"
 EFFORT = "high"
-CODEX_MODEL = "gpt-5.6-sol"
-CODEX_EFFORT = "high"
+# Everything about the codex substitute but its sandbox level lives in codex-ops,
+# through the codex_client.py symlink (registry `requires`):
+# client.MODEL / client.EFFORT pin every dispatch (d-ah-20260930-041326) and
+# depth 0 is its catalogue route (d-ah-20260930-042117). `--show` prints this
+# placeholder instead of running `codex debug models`.
+CODEX_CATALOG_PLACEHOLDER = "<depth0_catalog()>"
 DEFAULT_TIMEOUT = 1800
 # Wave workers are bounded below this by run.py (WAVE_TIMEOUT). Keep the CLI
 # default at 1800 so a direct dispatch.py call still matches SKILL.md.
@@ -40,8 +45,9 @@ AUTH_SKIP_NEEDLES = (
     "gh search code",
 )
 SCRATCH_ROOT = Path.home() / ".local" / "state" / "exsource" / "scratch"
-CHATGPT_ASK = Path.home() / ".claude" / "skills" / "chatgpt-app" / "scripts" / "ask.py"
-CHATGPT_LOCK = Path.home() / ".local" / "state" / "exsource" / "chatgpt.lock"
+# chatgpt-app's own client, through the chatgpt_client.py symlink (registry
+# `requires`): the argv, --meta and the reply repair live there, not here.
+CHATGPT_ASK = Path(chatgpt_client.ASK)
 REQUIRED_KEYS = (
     "source",
     "docs",
@@ -230,47 +236,6 @@ def last_balanced_object(text: str) -> dict[str, Any] | None:
     return last
 
 
-def repair_reply_text(text: str) -> str:
-    """Undo what the ChatGPT app's innerText does to a JSON reply: a bare URL
-    is rendered as a link and comes back as `"url": "\nhttps://…\n"`, and a
-    citation chip lands inside a string as `\nReddit\n`. Inside every JSON
-    string literal, runs of control characters become one space, and a string
-    that then starts with a URL is trimmed. Text outside strings is untouched.
-    """
-    out: list[str] = []
-    in_str = False
-    escaped = False
-    buf: list[str] = []
-    for ch in text or "":
-        if in_str:
-            if escaped:
-                buf.append(ch)
-                escaped = False
-            elif ch == "\\":
-                buf.append(ch)
-                escaped = True
-            elif ch == '"':
-                value = "".join(buf)
-                value = re.sub(r"[ \t]*[\x00-\x1f]+[ \t]*", " ", value)
-                stripped = value.strip()
-                if stripped.startswith(("http://", "https://")):
-                    value = stripped.split(" ")[0] if " " in stripped else stripped
-                out.append(value)
-                out.append('"')
-                in_str = False
-                buf = []
-            else:
-                buf.append(ch)
-        else:
-            out.append(ch)
-            if ch == '"':
-                in_str = True
-                buf = []
-    if in_str:
-        out.append("".join(buf))
-    return "".join(out)
-
-
 def parse_envelope(stdout: str) -> dict[str, Any] | None:
     text = (stdout or "").strip()
     if not text:
@@ -319,26 +284,12 @@ def extract_payload(stdout: str) -> dict[str, Any] | None:
 
 
 def extract_codex_payload(stdout: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    session_id = None
-    last_text = None
-    for line in (stdout or "").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(event, dict):
-            continue
-        if event.get("type") == "thread.started":
-            session_id = event.get("thread_id")
-        if event.get("type") == "item.completed":
-            item = event.get("item") or {}
-            if isinstance(item, dict) and item.get("type") == "agent_message":
-                last_text = item.get("text")
-        if event.get("type") == "agent_message":
-            last_text = event.get("text") or event.get("message")
+    """(payload, envelope) from the codex runtime's stream, through
+    codex-ops' readers. The payload is the last agent message parsed as JSON,
+    else its last balanced object. The envelope records the thread id and the
+    client's model and effort pins, since nothing in the stream names them."""
+    session_id, _failure = codex_client.parse_events(stdout)
+    last_text = codex_client.last_agent_message(stdout)
     payload = None
     if isinstance(last_text, str):
         try:
@@ -352,6 +303,8 @@ def extract_codex_payload(stdout: str) -> tuple[dict[str, Any] | None, dict[str,
         "num_turns": None,
         "total_cost_usd": None,
         "sessionId": session_id,
+        "model": codex_client.MODEL,
+        "effort": codex_client.EFFORT,
     }
     return payload, envelope
 
@@ -518,41 +471,32 @@ def grok_argv(
     return cmd
 
 
-def codex_argv(bin_path: str, prompt: str, cwd: str) -> list[str]:
-    return [
-        bin_path,
-        "exec",
-        "--sandbox",
-        "read-only",
-        "--skip-git-repo-check",
-        "--json",
-        "-m",
-        CODEX_MODEL,
-        "-c",
-        f"model_reasoning_effort={CODEX_EFFORT}",
-        "-C",
-        cwd,
-        prompt,
-    ]
+def codex_argv(bin_path: str, prompt: str, cwd: str, catalog: str | Path) -> list[str]:
+    """codex-ops builds the argv: read-only sandbox, the client's model and
+    effort pins, and the depth-0 catalogue. No `--output-schema`: the payload
+    is read from the stream's last agent message (see codex_payload)."""
+    return codex_client.exec_command(
+        prompt, sandbox=codex_client.READ_ONLY, catalog=catalog, cwd=cwd, bin=bin_path,
+    )
+
+
+def codex_catalog(bin_path: str, env: dict[str, str] | None) -> tuple[Path | None, str | None]:
+    """(depth-0 catalogue path, None), or (None, hole) when codex-ops refuses.
+    A refusal is a named hole, and nothing is launched."""
+    try:
+        return codex_client.depth0_catalog(bin=bin_path, env=env), None
+    except codex_client.CodexOpsError as exc:
+        return None, f"codex-ops refused: {exc}"
 
 
 def chatgpt_argv(prompt: str, cwd: str, timeout: int) -> list[str]:
     """chatgpt-app ask.py: a new chat, the brief as the prompt, the picker's
-    model recorded beside the dispatch. No tools, no deny list. Not
-    --temporary: it goes through System Events, needs the Accessibility
-    permission and the window frontmost, and exited 4 on the first live
-    dispatch (r-20260915-smoke-chatgpt); seats rejected it for the same
-    reason in d-ah-20260915-009. The chat stays in the owner's history."""
-    return [
-        sys.executable,
-        str(CHATGPT_ASK),
-        "--new",
-        "--timeout",
-        str(timeout),
-        "--meta",
-        str(Path(cwd) / "chatgpt-meta.json"),
-        prompt,
-    ]
+    model and the effort (ask.py pins 極高) recorded beside the dispatch. No
+    tools, no deny list. Not --temporary: the chat stays in the owner's
+    history, which the owner does not need kept clean (d-ah-20260930-015957)."""
+    return chatgpt_client.command(
+        prompt, Path(cwd) / "chatgpt-meta.json", timeout, ask=CHATGPT_ASK,
+    )
 
 
 def shelf_argv(
@@ -748,7 +692,7 @@ def dispatch(args: argparse.Namespace) -> int:
             Path(tempfile.gettempdir()) / f"exsource-shelf-{source_id}.json",
         )
     elif runtime == "codex":
-        argv = codex_argv(codex_bin() or "codex", brief_text, cwd)
+        argv = codex_argv(codex_bin() or "codex", brief_text, cwd, CODEX_CATALOG_PLACEHOLDER)
     elif runtime == "chatgpt":
         argv = chatgpt_argv(brief_text, cwd, args.timeout)
     else:
@@ -756,7 +700,10 @@ def dispatch(args: argparse.Namespace) -> int:
 
     if show:
         print(f"argv: {shlex.join(argv)}")
-        print(f"env: {strip_env_csv()}")
+        shown_env = strip_env_csv()
+        if runtime == "codex":
+            shown_env += f",CODEX_HOME={tildify_text(str(codex_client.codex_home()))}"
+        print(f"env: {shown_env}")
         print(f"prompt-bytes: {len(brief_text.encode('utf-8'))}")
         return 0
 
@@ -766,6 +713,10 @@ def dispatch(args: argparse.Namespace) -> int:
     env = worker_env()
     home_tmp = tempfile.TemporaryDirectory(prefix="exsource-home-")
     env["HOME"] = str(isolated_home(Path(home_tmp.name)))
+    if runtime == "codex":
+        # HOME stays isolated; codex-ops' auth_env keeps the run signed in.
+        # grok's isolation is unchanged.
+        env = codex_client.auth_env(env)
 
     if args.inspect_out:
         inspect_grok(cwd, Path(args.inspect_out), env, fake)
@@ -881,40 +832,28 @@ def dispatch(args: argparse.Namespace) -> int:
                 )
                 write_json(Path(args.out), out)
                 return 1
-            # The app holds one conversation at a time; two live runs must
-            # not interleave prompts. The caller's env is kept: ask.py drives
-            # the app through CDP and System Events, not through grok.
-            CHATGPT_LOCK.parent.mkdir(parents=True, exist_ok=True)
-            with open(CHATGPT_LOCK, "w") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                exit_code, stdout, stderr, err = run_subprocess(
-                    argv, args.timeout + 60, env=os.environ.copy(),
-                )
+            # No lock here: ask.py locks the window each run takes and grows
+            # a headless instance when every window is busy, so concurrent
+            # dispatches get separate conversations (d-ah-20260920-124227).
+            # The caller's env is kept: ask.py drives the app over CDP, not
+            # through grok.
+            exit_code, stdout, stderr, err = run_subprocess(
+                argv, args.timeout + 60, env=os.environ.copy(),
+            )
             seconds = time.monotonic() - t0
-            meta_path = Path(cwd) / "chatgpt-meta.json"
-            envelope = None
-            if meta_path.is_file():
-                try:
-                    envelope = load_json(meta_path)
-                except json.JSONDecodeError:
-                    envelope = None
+            envelope = chatgpt_client.read_meta(Path(cwd) / "chatgpt-meta.json")
             if err:
                 hole = err
                 if hole.startswith("timeout "):
                     seconds = args.timeout
             elif exit_code != 0:
-                hole = f"chatgpt exit {exit_code}: " + hole_from_exit(exit_code, stderr)
+                hole = f"chatgpt exit {exit_code}: " + chatgpt_client.exit_hole(exit_code, stderr)
             else:
-                payload = last_balanced_object(stdout)
-                if not isinstance(payload, dict) or missing_required(payload):
-                    # innerText may have broken strings across lines; try the
-                    # repaired text before calling it a hole.
-                    repaired = last_balanced_object(repair_reply_text(stdout))
-                    if isinstance(repaired, dict) and (
-                        not isinstance(payload, dict)
-                        or len(missing_required(repaired)) < len(missing_required(payload))
-                    ):
-                        payload = repaired
+                # `collapse`: a URL the app rendered as a link, or a citation
+                # chip, broke a string across lines; drop the breaks.
+                payload = chatgpt_client.parse_reply(
+                    stdout, repair="collapse", missing=missing_required,
+                )
                 if not isinstance(payload, dict):
                     hole = "no balanced JSON object in reply"
                     payload = None
@@ -945,23 +884,36 @@ def dispatch(args: argparse.Namespace) -> int:
                 )
                 write_json(Path(args.out), out)
                 return 1
-            argv = codex_argv(bin_path, brief_text, cwd)
+            catalog, hole = codex_catalog(bin_path, env)
+            if catalog is None:
+                out = result_obj(
+                    source_id, runtime, argv, started, time.monotonic() - t0,
+                    None, False, hole, None, None, None, None,
+                )
+                write_json(Path(args.out), out)
+                return 1
+            argv = codex_argv(bin_path, brief_text, cwd, catalog)
             exit_code, stdout, stderr, err = run_subprocess(argv, args.timeout, env=env)
             seconds = time.monotonic() - t0
             if err:
                 hole = err
                 if hole.startswith("timeout "):
                     seconds = args.timeout
-            elif exit_code != 0:
-                hole = hole_from_exit(exit_code, stderr)
             else:
-                payload, envelope = extract_codex_payload(stdout)
-                if payload is None:
-                    hole = "no balanced JSON object in text"
-                else:
-                    missing = missing_required(payload)
-                    if missing:
-                        hole = f"missing required keys: {', '.join(missing)}"
+                # codex-ops names the failure: a non-zero exit (stderr tail,
+                # "Not logged in", `usage-limit:`) or a turn.failed / error
+                # event on an exit-0 stream.
+                hole = codex_client.hole(exit_code, stdout, stderr)
+                if exit_code == 0:
+                    found, envelope = extract_codex_payload(stdout)
+                    if hole is None:
+                        payload = found
+                        if payload is None:
+                            hole = "no balanced JSON object in text"
+                        else:
+                            missing = missing_required(payload)
+                            if missing:
+                                hole = f"missing required keys: {', '.join(missing)}"
             ok = hole is None
             out = result_obj(
                 source_id, runtime, argv, started, seconds, exit_code, ok,

@@ -253,8 +253,9 @@ def test_the_table_declares_the_model_every_launcher_pins(monkeypatch):
     assert (codex.MODEL, codex.EFFORT) == (
         runtimes.get("codex").model, runtimes.get("codex").effort)
     # The standing choice, spelled out so a silent move is a failing test.
+    # codex-ops' client owns it (d-ah-20260930-041326).
     assert (runtimes.get("codex").model, runtimes.get("codex").effort) == (
-        "gpt-5.6-sol", "medium")
+        "gpt-6.1-sol", "medium")
     # chatgpt pins nothing: the app's picker decides and resolved_model
     # records what answered. An empty model is that fact, not an omission.
     assert runtimes.get("chatgpt").model == ""

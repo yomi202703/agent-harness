@@ -221,3 +221,13 @@ def test_the_launcher_does_not_serialise_calls():
     for t in threads:
         t.join()
     assert active["max"] > 1
+
+
+def test_resolved_model_carries_the_effort_when_meta_has_it(tmp_path):
+    # 26.924 split the picker: the model is a menu radio, the effort a slider.
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "l", tools=["web"],
+        runner=runner_returning('{"findings": []}',
+            meta={"model": "最新", "effort": "max"}))
+    assert res.ok
+    assert res.resolved_model == "chatgpt:最新/max"

@@ -12,9 +12,12 @@ complete run ── breeding is attempted every time, not harvested every time.
 Which CLI runs the worker is a table entry, not a branch: see ENGINES
 below, and name a chain with --engine or GRILL_REGEN_ENGINES when a plan
 the owner already pays for should take the job. Vendor names, model pins
-and containment live here, at the dispatch site, never in SKILL.md. The
-worker is contained: no subagents, no shell, stripped harness cells, a
-HOME holding only that engine's credentials. Test hooks:
+and containment live here, at the dispatch site, never in SKILL.md.
+Containment differs by engine; each entry in ENGINES says what it gets.
+grok and claude run under a HOME holding only their credentials, with
+subagents and the shell denied by flag.
+The codex leg runs on the owner's real HOME at the read-only level, and
+everything else about it is codex-ops' (skills/codex-ops). Test hooks:
 REGEN_FAKE_RESULT / REGEN_FAKE_CODEX_RESULT substitute worker replies (the
 first engine and every later one; they suppress every real dispatch);
 REGEN_SHOW_DISPATCH=1 prints the assembled chain instead of running it.
@@ -36,6 +39,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import codex_client  # noqa: E402  (-> ../../codex-ops/scripts/client.py)
 import slots  # noqa: E402
 
 MODEL = "grok-4.7"
@@ -66,11 +70,6 @@ def _timeout() -> int:
 
 
 TIMEOUT = _timeout()
-# Fallback engine when the primary cannot answer (auth, balance, network,
-# missing binary, unusable reply). Model and effort are pinned here at the
-# dispatch site; never inherit the host's config.
-CODEX_MODEL = "gpt-5.6-sol"
-CODEX_EFFORT = "high"
 
 STRIP_ENV = {
     f"GROK_{vendor}_{cell}_ENABLED": "false"
@@ -260,11 +259,14 @@ def payload_pair(payload: Any) -> tuple[list, list]:
 # ---- the engine table ----------------------------------------------------
 #
 # A breeder dispatch is the simplest shape a CLI agent has: one prompt in,
-# one JSON object out, no tools, no turns, no session. The output contract
-# rides in the prompt rather than in a flag (see output_contract), so an
+# one JSON object out, no turns the caller drives. The job needs no tools,
+# and grok and claude are denied them by flag; the codex leg gets what the
+# read-only level of codex-ops leaves it.
+# The output contract rides in the prompt (see output_contract), so an
 # engine has to supply only three things ── how to find its binary, how to
 # build an argv, and where in its reply the text sits. The temp cwd, the
-# isolated HOME, the timeout, the vetting and the ledger write are shared.
+# closed stdin, the timeout, the vetting and the ledger write are shared;
+# an isolated HOME is per engine (home_keep).
 #
 # What the table is for is the owner's paid plans. `grok` reaches the xAI
 # subscription, `codex` the OpenAI one, `claude` the Anthropic one, `gemini`
@@ -399,51 +401,63 @@ def grok_read(engine: Engine, proc: subprocess.CompletedProcess,
     return envelope
 
 
+# The codex leg's files, all under the per-run temp directory. codex_setup
+# copies codex-ops' depth-0 catalogue here so the argv names a fixed path, as
+# it does for the schema and the payload; REGEN_SHOW_DISPATCH shows that path
+# without resolving the catalogue, which would run a subprocess.
+CODEX_SCHEMA = "schema.json"
+CODEX_LAST_MESSAGE = "last-message.json"
+CODEX_CATALOG = "catalog-depth0.json"
+
+
 def codex_setup(engine: Engine, tmp: Path) -> None:
-    (tmp / "schema.json").write_text(
-        json.dumps(SCHEMA, separators=(",", ":")), encoding="utf-8")
+    """Write the strict schema and the depth-0 catalogue before the spawn.
+
+    SCHEMA goes through codex-ops' strict_schema even though it is already in
+    that form, so a later loosening cannot reach the wire. When codex-ops
+    refuses, the leg fails with the reason named and the chain moves on as
+    it does for any other engine error; nothing is launched.
+    """
+    (tmp / CODEX_SCHEMA).write_text(
+        json.dumps(codex_client.strict_schema(SCHEMA), separators=(",", ":")),
+        encoding="utf-8")
+    try:
+        catalog = codex_client.depth0_catalog(
+            model=engine.model, bin=resolve_bin(engine))
+        shutil.copyfile(catalog, tmp / CODEX_CATALOG)
+    except (codex_client.CodexOpsError, OSError) as e:
+        raise RuntimeError(f"codex-ops refused: {e}") from e
 
 
 def codex_argv(engine: Engine, bin_path: str, prompt: str,
                tmp: Path, cwd: Path) -> list[str]:
-    return [
-        bin_path,
-        "exec",
-        "--sandbox",
-        "read-only",
-        "--skip-git-repo-check",
-        "--json",
-        "--output-schema",
-        str(tmp / "schema.json"),
-        "-o",
-        str(tmp / "last-message.json"),
-        "-m",
-        engine.model,
-        "-c",
-        f"model_reasoning_effort={engine.effort or 'high'}",
-        "-C",
-        str(cwd),
-        prompt,
-    ]
+    try:
+        return codex_client.exec_command(
+            prompt, sandbox=codex_client.READ_ONLY, catalog=tmp / CODEX_CATALOG,
+            cwd=cwd, schema_path=tmp / CODEX_SCHEMA,
+            last_message_path=tmp / CODEX_LAST_MESSAGE,
+            model=engine.model, effort=engine.effort, bin=bin_path)
+    except codex_client.CodexOpsError as e:
+        raise RuntimeError(f"codex-ops refused: {e}") from e
 
 
 def codex_read(engine: Engine, proc: subprocess.CompletedProcess,
                tmp: Path) -> Any:
-    out_path = tmp / "last-message.json"
-    if not out_path.is_file():
-        raise RuntimeError("codex wrote no last-message file")
-    raw_out = out_path.read_text(encoding="utf-8").strip()
-    if not raw_out:
-        raise RuntimeError("codex last message is empty")
     try:
-        return json.loads(raw_out)
-    except json.JSONDecodeError as e:
-        raise RuntimeError("codex last message is not JSON") from e
+        return codex_client.read_last_message(tmp / CODEX_LAST_MESSAGE)
+    except codex_client.CodexOpsError as e:
+        raise RuntimeError(f"codex {e}") from e
+
+
+def codex_detail(engine: Engine,
+                 proc: subprocess.CompletedProcess) -> str | None:
+    """The client's one-line reason, which names a spent plan allowance."""
+    return codex_client.hole(proc.returncode, proc.stdout, proc.stderr)
 
 
 # Tool names denied to an agentic CLI that is being used as a generator.
-# grok takes its own two flags (--disallowed-tools, --deny) and codex is
-# sandboxed read-only instead.
+# grok takes its own two flags (--disallowed-tools, --deny).
+# The codex leg takes none of these; see codex-ops.
 CLAUDE_DENY = ("Bash", "Task", "Agent", "Write", "Edit", "NotebookEdit",
                "WebFetch", "WebSearch", "Skill")
 
@@ -588,9 +602,13 @@ ENGINES: dict[str, Engine] = {
         home_keep=(".grok",), env=dict(STRIP_ENV),
     ),
     "codex": Engine(
-        name="codex", model="gpt-5.6-sol", effort="medium",
+        # The pin is the codex-ops client's, one pair for every caller
+        # (d-ah-20260930-041326). home_keep stays None: this leg runs on the
+        # owner's real HOME, with what that loads per codex-ops' manual §7.
+        name="codex", model=codex_client.MODEL, effort=codex_client.EFFORT,
         bins=("codex",),
         argv=codex_argv, read=codex_read, setup=codex_setup,
+        detail=codex_detail,
     ),
     "claude": Engine(
         name="claude", model="claude-opus-5", effort=None,
@@ -635,7 +653,7 @@ def engine_chain(spec: str | None = None) -> list[Engine]:
 
     An item is an engine name, or `name:model` to pin a different model on
     it for this run (`claude:sonnet`, `gemini:gemini-3-pro`). The default is
-    unchanged from when this script knew only two vendors: grok, then codex.
+    DEFAULT_CHAIN.
     """
     raw = spec or os.environ.get("GRILL_REGEN_ENGINES") or ",".join(
         DEFAULT_CHAIN)
@@ -678,9 +696,12 @@ def run_engine(engine: Engine, prompt: str) -> tuple[list, list]:
             engine.setup(engine, tmp)
         cmd = engine.argv(engine, bin_path, prompt, tmp, cwd)
         try:
+            # stdin closed for every engine: the prompt is in argv, codex-ops
+            # requires it, and `claude -p` waits 3s for piped input.
             proc = subprocess.run(
                 cmd, check=False, capture_output=True, text=True,
-                encoding="utf-8", timeout=TIMEOUT, env=env, cwd=str(cwd))
+                encoding="utf-8", timeout=TIMEOUT, env=env, cwd=str(cwd),
+                stdin=subprocess.DEVNULL)
         except FileNotFoundError as e:
             raise RuntimeError(f"{engine.name} is not on PATH") from e
         except subprocess.TimeoutExpired as e:

@@ -12,12 +12,15 @@ import json
 import pytest
 
 import codex
+import codex_client
 
 VALID_SCHEMA = {
     "type": "object",
     "properties": {"findings": {"type": "array"}},
     "required": ["findings"],
 }
+
+CAT = "/tmp/codex-ops/catalog-depth0-test.json"
 
 THREAD = "019fd4fa-3db0-7601-846e-cd90c17b574a"
 
@@ -49,7 +52,7 @@ def runner_writing(payload, stream=OK_STREAM, code=0, stderr=""):
 
 def test_command_runs_read_only_and_carries_the_schema_file():
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read", "grep"])
+                              catalog=CAT, tools=["read", "grep"])
     assert cmd[:2] == ["codex", "exec"]
     assert cmd[cmd.index("--sandbox") + 1] == "read-only"
     assert cmd[cmd.index("--output-schema") + 1] == "/tmp/s.json"
@@ -216,7 +219,7 @@ def test_the_schema_file_the_cli_reads_is_the_strict_form_of_the_one_given():
         return 0, OK_STREAM, ""
 
     codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
-    assert seen["schema"] == codex.strict_schema(VALID_SCHEMA)
+    assert seen["schema"] == codex_client.strict_schema(VALID_SCHEMA)
     assert seen["schema"]["properties"] == VALID_SCHEMA["properties"]
 
 
@@ -251,7 +254,7 @@ def test_the_schema_on_the_wire_is_hardened_for_codex():
         },
         "required": ["findings"],
     }
-    out = codex.strict_schema(src)
+    out = codex_client.strict_schema(src)
     assert out["additionalProperties"] is False
     assert set(out["required"]) == {"findings", "looked_at"}
     item = out["properties"]["findings"]["items"]
@@ -276,19 +279,19 @@ def test_the_model_and_effort_are_pinned_on_every_command():
     and the transcript then reads as though the intended setting was used.
     grok.py and opus.py carry their model as a constant; this one must too."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"])
-    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-sol"
+                              catalog=CAT, tools=["read"])
+    assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
     assert codex.EFFORT == "medium"
     assert f"model_reasoning_effort={codex.EFFORT}" in cmd
     assert cmd[cmd.index(f"model_reasoning_effort={codex.EFFORT}") - 1] == "-c"
 
 
-def test_the_deeper_read_pair_reaches_the_command_line():
-    """The other sanctioned combination, passed explicitly by the caller."""
+def test_an_explicit_model_and_effort_reach_the_command_line():
+    """The client pins one pair, but an explicit argument still wins."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              model="gpt-5.6-luna", effort="max")
-    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-luna"
-    assert "model_reasoning_effort=max" in cmd
+                              catalog=CAT, model="gpt-6-sol", effort="high")
+    assert cmd[cmd.index("-m") + 1] == "gpt-6-sol"
+    assert "model_reasoning_effort=high" in cmd
 
 
 def test_an_empty_model_or_effort_is_refused_rather_than_omitted():
@@ -296,8 +299,9 @@ def test_an_empty_model_or_effort_is_refused_rather_than_omitted():
     host's config, which is the failure the pin exists to stop."""
     for kwargs in ({"model": None}, {"model": ""}, {"effort": None},
                    {"effort": ""}):
-        with pytest.raises(ValueError):
-            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json", **kwargs)
+        with pytest.raises(codex_client.CodexOpsError):
+            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                                catalog=CAT, **kwargs)
 
 
 def test_the_pin_survives_the_whole_run_path():
@@ -312,14 +316,14 @@ def test_the_pin_survives_the_whole_run_path():
 
     res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy)
     assert res.ok
-    assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-5.6-sol"
+    assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-6.1-sol"
     assert f"model_reasoning_effort={codex.EFFORT}" in seen["cmd"]
 
 
 def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):
     # codex emits one turn.completed per turn; the launcher must sum them,
     # because a multi-turn seat that reported only its last turn would
-    # understate its own input. reference/codex-json.md carries the shape.
+    # understate its own input. codex-ops' codex-manual.md §2 carries the shape.
     stream = "\n".join([
         json.dumps({"type": "thread.started", "thread_id": "t1"}),
         json.dumps({"type": "turn.completed",
@@ -380,7 +384,7 @@ def test_run_codex_worker_returns_tokens_on_failed_turn():
 
 def test_codex_result_carries_no_model_receipt():
     """codex emits no model anywhere, measured 2026-08-13 across the --json
-    stream, stderr, the -o payload file and the flag list (codex-json.md).
+    stream, stderr, the -o payload file and the flag list (codex-manual.md §3).
 
     The assertion is that the launcher reports that absence honestly rather
     than backfilling from the model it passed on the command line. codex is
@@ -402,7 +406,7 @@ def test_resume_continues_a_thread_and_drops_the_flags_resume_refuses():
     resumed form is built apart from the plain one rather than by appending a
     flag to it."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"], cwd="/somewhere",
+                              catalog=CAT, tools=["read"], cwd="/somewhere",
                               resume="01a0d2be-3c64-7430-8446-15e5ad23e5da")
     assert cmd[:4] == ["codex", "exec", "resume",
                        "01a0d2be-3c64-7430-8446-15e5ad23e5da"]
@@ -416,14 +420,14 @@ def test_resume_still_pins_the_sandbox_the_model_and_the_effort():
     host's config answer would be the d-ah-20260806-007 failure with an extra
     step. -c carries what the flag cannot."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"], resume="t1")
+                              catalog=CAT, tools=["read"], resume="t1")
     assert "sandbox_mode=read-only" in cmd
     assert cmd[cmd.index("sandbox_mode=read-only") - 1] == "-c"
-    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-sol"
+    assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
     assert f"model_reasoning_effort={codex.EFFORT}" in cmd
 
     write = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                tools=["edit"], resume="t1")
+                                catalog=CAT, tools=["edit"], resume="t1")
     assert "sandbox_mode=workspace-write" in write
 
 
@@ -458,9 +462,9 @@ def test_both_forms_pin_the_compaction_threshold():
     the model and the effort are (d-ah-20260806-007)."""
     pin = f"model_post_turn_compact_threshold_percent={codex.COMPACT_PERCENT}"
     plain = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                tools=["read"])
+                                catalog=CAT, tools=["read"])
     resumed = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                  tools=["read"], resume="t1")
+                                  catalog=CAT, tools=["read"], resume="t1")
     for cmd in (plain, resumed):
         assert pin in cmd
         assert cmd[cmd.index(pin) - 1] == "-c"
@@ -471,9 +475,9 @@ def test_a_threshold_outside_the_range_is_a_caller_bug_not_a_dead_seat():
     (measured 2026-09-24). Reaching the CLI with it would file a caller bug in
     the run record as a seat that died."""
     for bad in (None, -1, 101, 150):
-        with pytest.raises(ValueError):
+        with pytest.raises(codex_client.CodexOpsError):
             codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                compact_percent=bad)
+                                catalog=CAT, compact_percent=bad)
 
 
 def test_the_compaction_pin_survives_the_whole_run_path():
@@ -515,3 +519,61 @@ def test_compact_env_stays_none_for_codex_because_the_pin_is_a_flag():
     import runtimes
     assert runtimes.compact_env("codex", 35) is None
     assert runtimes.get("codex").compact_var is None
+
+
+def test_the_depth0_catalogue_reaches_the_command_through_the_worker():
+    """d-ah-20260930-042117: codex exec has subagents, and the client's
+    catalogue route is what takes them away. The path depth0_catalog()
+    returns must land on the argv run_codex_worker launches, fresh or
+    resumed."""
+    for resume in (None, "t9"):
+        seen = {}
+
+        def spy(cmd, timeout, cwd=None):
+            seen["cmd"] = cmd
+            with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+                json.dump({"findings": []}, handle)
+            return 0, OK_STREAM, ""
+
+        res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy,
+                                     resume=resume)
+        assert res.ok
+        want = codex_client.depth0_args(CAT)
+        cmd = seen["cmd"]
+        at = cmd.index(want[1])
+        assert cmd[at - 1:at - 1 + len(want)] == want
+        assert "multi_agent" in cmd and cmd[cmd.index("multi_agent") - 1] == "--disable"
+
+
+def test_a_depth0_catalogue_failure_is_a_hole_and_launches_nothing(monkeypatch):
+    """No catalogue, no dispatch: a seat run without depth 0 would read as a
+    seat that ran under it."""
+    def refuse(model=codex.MODEL):
+        raise codex_client.CodexOpsError("model 'x' is not in the catalogue")
+
+    monkeypatch.setattr(codex, "depth0_catalog", refuse)
+    calls = []
+
+    def run(cmd, timeout, cwd=None):
+        calls.append(cmd)
+        return 0, OK_STREAM, ""
+
+    res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
+    assert not res.ok
+    assert res.payload is None
+    assert "depth-0" in res.error and "not in the catalogue" in res.error
+    assert calls == []
+
+
+def test_the_worker_asks_for_the_catalogue_of_the_model_it_pins(monkeypatch):
+    asked = []
+
+    def record(model=codex.MODEL):
+        asked.append(model)
+        return CAT
+
+    monkeypatch.setattr(codex, "depth0_catalog", record)
+    codex.run_codex_worker("b", VALID_SCHEMA, "seats:x",
+                           runner=runner_writing({"findings": []}),
+                           model="gpt-6-sol")
+    assert asked == ["gpt-6-sol"]

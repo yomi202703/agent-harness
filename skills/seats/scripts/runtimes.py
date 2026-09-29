@@ -26,6 +26,9 @@ import importlib
 import os
 from dataclasses import dataclass
 
+# Stdlib only, so reading the table still costs nothing.
+import codex_client
+
 
 @dataclass(frozen=True)
 class Runtime:
@@ -117,28 +120,16 @@ REGISTRY: dict[str, Runtime] = {
         name="codex",
         launcher="codex:run_codex_worker",
         vendor="openai",
-        model="gpt-5.6-sol",
-        effort="medium",
-        resumable=True,          # measured 2026-09-24
-        note="The panel's standing runtime since 2026-09-21. Added"
-             " 2026-08-06 as the runtime a seat is substituted onto when its"
-             " own is unreachable (d-ah-20260805-014, d-ah-20260810-001)."
-             " No catalogue entry names it. Resume"
-             " measured 2026-09-24 (codex-cli 0.156.1): `codex exec resume"
-             " <thread_id>` continues the same thread rather than forking"
-             " it, and takes neither --sandbox nor -C, so codex.py pins the"
-             " sandbox and the compaction threshold through -c instead"
-             " (compact_var stays None because codex has no such environment"
-             " variable, not because nothing is pinned). Before that it was"
-             " re-briefed"
-             " fresh every round: 228 of 228 dispatches over one 53-round"
-             " audit re-read the whole plan. Pinned at"
-             " gpt-5.6-sol effort medium and refuses a command missing either"
-             " flag (codex.py, d-ah-20260806-007). No per-tool allow list,"
-             " only a sandbox, so a read-only seat lands over-granted; also"
-             " no subagent primitive at all, so depth 0 survives a"
-             " substitution intact. Envelope and error shapes measured in"
-             " reference/codex-json.md.",
+        # The one pair every codex caller in this repo pins, owned by the
+        # codex-ops client (d-ah-20260930-041326).
+        model=codex_client.MODEL,
+        effort=codex_client.EFFORT,
+        resumable=True,          # codex-ops' exec_command(resume=...)
+        note="The panel's standing runtime since 2026-09-21. codex.py builds"
+             " every command through codex-ops' client, which also pins the"
+             " compaction threshold, so compact_var stays None. A seat's tools"
+             " map onto a sandbox level and the over-grant is named on the"
+             " result (codex.granted_note).",
     ),
     "chatgpt": Runtime(
         name="chatgpt",

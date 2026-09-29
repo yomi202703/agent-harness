@@ -21,6 +21,9 @@ source = "skills/seats"
 # claude only: the skill exists so a claude session can open grok seats, and a
 # grok session opening grok seats is not a shape this was designed for.
 targets = ["claude"]
+# the `outside` seat runs ask.py through scripts/chatgpt_client.py; the codex
+# runtime builds its argv through scripts/codex_client.py.
+requires = ["chatgpt-app", "codex-ops"]
 
 [skills.work-report]
 source = "skills/work-report"
@@ -33,6 +36,8 @@ targets = ["claude", "codex"]
 [skills.leak-check]
 source = "skills/leak-check"
 targets = ["claude", "codex"]
+# its hooks run rika-chan's reference/leak_scan.sh.
+requires = ["rika-chan"]
 
 
 [skills.exsource]
@@ -40,25 +45,36 @@ source = "skills/exsource"
 # claude only: the skill drives grok CLI workers from a claude main session;
 # a grok session driving grok workers is not a shape this was designed for.
 targets = ["claude"]
+# the web-chatgpt source runs ask.py through scripts/chatgpt_client.py; the
+# codex substitute builds its argv through scripts/codex_client.py.
+requires = ["chatgpt-app", "codex-ops"]
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
+# regen's codex engine builds its argv through scripts/codex_client.py.
+requires = ["codex-ops"]
 
 [skills.grill-plan]
 source = "skills/grill-plan"
 # claude only: the audit loop opens seats, and seats itself is claude-only.
 targets = ["claude"]
+# its audit runs grill's scripts, seats' rounds.py and exsource.
+requires = ["grill", "seats", "exsource"]
 
 [skills.grill-exec]
 source = "skills/grill-exec"
 # claude only, and provisional: it drives herdr-ops from a claude main session,
 # and its verification stage is a held-open slot rather than a finished design.
 targets = ["claude"]
+# it executes a grill-plan through herdr-ops' scripts.
+requires = ["grill-plan", "herdr-ops"]
 
 [skills.herdr-ops]
 source = "skills/herdr-ops"
 # grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
 targets = ["claude", "codex"]
+# codex workers get their argv from scripts/codex_client.py.
+requires = ["codex-ops"]
 
 [skills.chatgpt-app]
 source = "skills/chatgpt-app"
@@ -69,4 +85,10 @@ targets = ["claude"]
 [skills.grok-ops]
 source = "skills/grok-ops"
 # claude is the other LLM calling grok. the codex surface (~/.agents/skills) is what grok itself reads. same two faces as herdr-ops.
+targets = ["claude", "codex"]
+
+[skills.codex-ops]
+source = "skills/codex-ops"
+# claude and codex: seats, exsource, grill and herdr-ops link its client, and
+# grill and herdr-ops are installed on both, so skillctl requires both here.
 targets = ["claude", "codex"]

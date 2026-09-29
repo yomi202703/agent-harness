@@ -40,10 +40,9 @@ import verify
 DEFAULT_PARALLEL = 6
 PARALLEL_CAP = 64
 
-# Every assertion field, flat. Not a five-way union: codex's strict_schema
-# walks only `properties` and `items`, never oneOf/anyOf, and strict form makes
-# every declared property required -- so a heterogeneous union does not reach
-# the wire at all (measured, scripts/probe_v2.py probe a). Flattening moves the
+# Every assertion field, flat. Not a five-way union: the strict schema form
+# codex-ops sends makes every declared property required, so a heterogeneous
+# union does not reach the wire intact (scripts/probe_v2.py probe a). Flattening moves the
 # per-type field requirements to the verifier, where a wrong field costs one
 # malformed row instead of taking the seat's other twenty-four findings down
 # with it.

@@ -6,7 +6,7 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 ## The run ended in about a second with exit 1
 
-The app is up without a debug port, or the only page targets are the mascot overlay and the detached side panel. `ask.py status` says which. An app already running cannot be given a port: quit it with Cmd+Q and run `ask.py up`, or leave it alone and drive a second instance instead (`reference/parallel.md`).
+The only page targets are the mascot overlay and the detached side panel, or no headless instance could start. `ask.py status` says which. An owner's app open without a debug port is not this failure: `ask.py up` and every prompt leave it alone and start a headless instance on 9336-9339, so never ask the owner to quit it.
 
 ## `status` says `alive: false`, but the app is plainly open and working
 

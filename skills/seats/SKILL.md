@@ -88,8 +88,10 @@ to the merge and to the rules the session already follows there, not to seats.
   exactly this reason.
 - Depth 0. A seat never opens seats. A failure inside a nested spawn cannot be
   attributed to a seat, and a panel you cannot attribute is not a measurement.
-  This one is enforced mechanically: the launchers pass an allow list of tools
-  and no seat's list maps to any runtime's subagent primitive.
+  This one is enforced mechanically: the launchers with a tool allow list pass
+  one that maps to no subagent primitive,
+  and the codex launcher takes its route from codex-ops (a seat that cannot
+  get one is a hole).
 - A dead seat is a hole. Never retried, never softened into an empty findings
   list. Both make a seat that never ran read as a seat that looked and found
   nothing, which is the misreading this whole skill exists to prevent.
@@ -317,18 +319,13 @@ say how many seats produced them and how many were holes. A hole is a gap in
 the material it is judging, and it needs to know.
 
 `outside` runs on runtime `chatgpt`: the owner's signed-in ChatGPT desktop app
-driven over its debug port by `skills/chatgpt-app` (launcher
-`scripts/chatgpt.py`), a consumer product with a search layer the agent CLIs
-do not carry. What that costs is on the row, not hidden: no tool allow list (the launcher refuses any seat whose tools
-reach past `web`), no model pin (`resolved_model` records what the app's
-picker showed), no `cost_usd`, no `session_id`, and no token count. Seats no
-longer queue on it: `ask.py` locks the window it uses and starts a headless
-instance of its own when every window is busy, so two chatgpt seats, and
-panels running in separate sessions, get separate conversations (`--meta`
-names the instance that answered). The owner's own app still has to be up with
-its port: `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up` once per
-launch, never from inside a dispatch; the instances it grows are headless and
-are quit with `ask.py down`. Its findings are counted, not
+through `skills/chatgpt-app` (launcher `scripts/chatgpt.py`, which reaches it
+through `scripts/chatgpt_client.py`, a link into that skill), a consumer
+product with a search layer the agent CLIs do not carry. What that costs is
+on the row, not hidden: no tool allow list (the launcher refuses any seat
+whose tools reach past `web`), no model pin (`resolved_model` records
+`chatgpt:<model>/<effort>`), no `cost_usd`, no `session_id`, and no token
+count. How the app is reached, instances, effort and exit codes: chatgpt-app SKILL.md. Its findings are counted, not
 read: a web-only seat asserts `url_resolves`, and `verify.py` fetches the URL
 itself and judges the status and the needle.
 
@@ -412,8 +409,9 @@ subagent prefix at all, so the `--deny Agent` shipped on 2026-08-13 was inert
 -- a worker under it spawned a subagent. The route that is measured to stop
 the call is `--disallowed-tools Agent`, appended unconditionally by the one
 launcher that has it, even for a seat that names no tools, because the
-allow-list route cannot cover that seat. The other launchers emit no such
-argument and pass no deny rules at all, and their rows say so by recording
+allow-list route cannot cover that seat.
+The codex launcher's route is whatever codex-ops' client passes, on every dispatch. The launchers emit no deny
+rules beyond that one argument, and their rows say so by recording
 `deny_rules` empty rather than an unverified claim. A seat whose row is empty
 -- the refuter always, because it is off-vendor by design -- is contained by
 its cwd and its brief, nothing else. Read a panel's containment off the rows,
@@ -516,7 +514,7 @@ python3 $R status            # or: pause --reason / resume / close --reason
 - The count comes from the seat files, never from the session's reading of them. A hole (dead seat, malformed payload, missing seat) is never zero.
 - `run` refuses while any finding has no disposition, and refuses while a round is in flight. Dispositions are `folded` (the draft changed), `refuted` (evidence named), `declined` (the finding is granted, and answered by accepting the risk rather than by growing the plan), `owner` (design choice handed up). A note is required on every one, and a `declined` note under 40 characters is refused: it is the one disposition that closes a true finding while changing nothing, so the note is the whole record of what was traded.
 - **Converged is the plan standing still, not the panel falling silent.** A seat returns zero about the bytes in front of it, so one fold anywhere writes a diff that gives every already-silent seat something new to read: a clean zero from N seats can only land on a round that folded nothing. `count` therefore reports converged on any landed round with no holes where every finding is dispositioned and none was folded, and prints what settled it (`0 folded (3 declined, 2 refuted) — converged: the plan did not move`). Measured 2026-09-24 across all 17 loops in `~/.claude/seats-rounds`: 2132 folded against 65 refuted and 16 owner, so 96.3% of every finding ever raised was answered by making the plan bigger -- which made the next round's surface bigger. Without `declined` a true finding had no other answer, and the doc-ops loop reached zero at round 37, took a fifth seat at round 38 as grill-plan prescribes, and had not closed 17 rounds later at 5400 lines. Items handed to the `owner` stop the loop too, under their own sentence: no round can move a question only a person can close.
-- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a seat whose runtime is `resumable` in the table is continued in the session it opened (measured 2026-09-02 on both such runtimes: the session id survives, earlier turns are recalled) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). Where the runtime's row names a compaction variable, a resumed dispatch pins it at that runtime's `COMPACT_PERCENT` (only on the resume branch, so round 1 and every `--fresh` seat run without it; codex is 90, measured against its 272k window -- see the constant's own comment, which records why a percentage borrowed from another runtime is a different amount of room) so the CLI compacts the resumed context itself under its own token cliff; a runtime with no such knob needed none at nine rounds. A seat whose runtime cannot resume gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
+- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a seat whose runtime is `resumable` in the table is continued in the session it opened (measured 2026-09-02 on both such runtimes: the session id survives, earlier turns are recalled) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). Where the runtime's row names a compaction variable, a resumed dispatch pins it at that runtime's `COMPACT_PERCENT` (only on the resume branch, so round 1 and every `--fresh` seat run without it; codex is 90, measured against its 272k window -- see codex-ops' `reference/codex-manual.md` §10, and note that a percentage borrowed from another runtime is a different amount of room) so the CLI compacts the resumed context itself under its own token cliff; a runtime with no such knob needed none at nine rounds. A seat whose runtime cannot resume gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
 - Measured 2026-09-02 (TDF audit, four seats, nine rounds): resuming cut a round from $22.99 to $4.24, and the one seat still opened fresh was 60% or more of every round's cost until it was resumed too ($1.09 against $5.38 to $8.29). Resumed seats still found what fresh ones did ── in one round three of them converged independently on a defect the previous fold had introduced. The prompt cache is cold on resume, so the saving is the re-reading the seat skips, not cache hits; a resumed brief that re-pastes the plan gives it back. About half of what a fresh reviewer raises is ripples of the previous fold, so grep the plan for every identifier a fold touches before dispatching the next round. Full table: `reference/rounds-resume.md`.
 - Converged = the seated reviewers return zero on a round with no holes. A fresh-seat probe after that is an owner-paid extra, not the criterion: the seats that opened the loop are expected to close it.
 - **A brief never costs more than the thing it points at.** The diff is a pointer to where the draft moved, so when it grows larger than the plan itself it is dropped and the seat is told to read the file whole instead ── measured over the doc-ops loop's 55 rounds, 3 trip that bound (two while the plan was still doubling each round, and the refactor that moved 4663 lines of validation out into Target files and produced a diff 2.97x the plan it described), so it bounds the pathological case and leaves the other 52 untouched. And a seat whose catalogue tools cannot open a file (`outside`, `external`: `tools: web`, `withhold: the repository tree`) is sent no diff at all and none of the instructions that assume one ── "read the CURRENT plan file" names a file it has no way to open. Round 55 of the doc-ops loop sent `outside` 345,423 characters of diff on top of its own material; the dispatch timed out at 900s having answered nothing (`invocations: 0`) and landed as a hole, a full seat's cost spent on text it could not use. `catalog.TREE_REACHING_TOOLS` is the one definition of which tools reach the tree; `ledger.py` scores `assertion_capable` from the same set.

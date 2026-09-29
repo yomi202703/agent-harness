@@ -1,0 +1,139 @@
+# codex manual
+
+The measurement ledger behind `../SKILL.md`. Each fact carries how it was learned: `measured` (a live run), `local` (a command with no model call), `help` (`--help` text), `docs` (learn.chatgpt.com, or openai/codex at tag `rust-v0.159.0`). A launcher that parses from memory breaks silently when the CLI changes, and the fix starts by measuring again.
+
+## Contents
+
+| § | Holds |
+|---|---|
+| 1 | Versions |
+| 2 | The stream and the payload |
+| 3 | Model, effort, and the receipt |
+| 4 | Strict `--output-schema` |
+| 5 | Depth 0 |
+| 6 | Sandbox and approvals |
+| 7 | Auth and what loads |
+| 8 | Rules |
+| 9 | Plan limits |
+| 10 | Resume and compaction |
+| 11 | Workers in a herdr pane |
+
+## 1. Versions
+
+- codex-cli 0.159.0, Homebrew cask, on darwin arm64. 0.160 and 0.161 were alpha only on 2026-09-30 (docs).
+- Another codex build on the machine (0.158.0) shares `~/.codex/` (local, 2026-09-30: it rewrote `models_cache.json`).
+- Changes from 0.156 to 0.159 that matter here (docs). 0.156 added `/usage`. 0.157 added GPT-6 Sol and Luna. 0.158 extended `.git` protection to every writable root. 0.159 protects `.aws`. None of these changed an `exec` flag this repo uses.
+
+## 2. The stream and the payload
+
+`--json` writes one JSON object per line to stdout (measured 2026-08-06, re-measured 2026-09-30 on 0.159.0):
+
+```text
+{"type":"thread.started","thread_id":"01a0ee9f-..."}
+{"type":"turn.started"}
+{"type":"item.started","item":{"type":"collab_tool_call",...}}
+{"type":"item.completed","item":{"type":"agent_message","text":"..."}}
+{"type":"item.completed","item":{"type":"command_execution",...}}
+{"type":"turn.completed","usage":{"input_tokens":14790,"cached_input_tokens":0,
+ "cache_write_input_tokens":0,"output_tokens":332,"reasoning_output_tokens":150}}
+```
+
+- `thread_id` is the session id and the resume handle.
+- `turn.failed` and `error` events carry failures (docs). `hole()` reads both.
+- `usage` is tokens only, with no dollar figure. Per-turn versus cumulative usage on a multi-turn run is unmeasured. seats sums it, because summing cannot understate.
+- A command blocked by the sandbox or by a rule produced no `command_execution` item (measured 2026-09-30).
+- Unknown `type` values are ignored rather than failed on, because the CLI adds event types.
+- The schema-constrained answer is the `-o` file. It is what the CLI calls the answer, so read it instead of scraping `item.completed.text`.
+- A trivial run costs about 15K–33K input tokens before the prompt, because AGENTS.md, skills and tool specs load (measured 2026-09-30).
+
+## 3. Model, effort, and the receipt
+
+- A bare `codex exec` inherits `~/.codex/config.toml`: `gpt-6-sol` at `medium` on 2026-09-30 (local). Hence the pin at every dispatch (d-ah-20260806-007, d-ah-20260930-041326).
+- Nothing in the stream, the stderr or the `-o` file names the model (probed 2026-08-13 and 2026-09-30). The rollout does. `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` has a `turn_context` line with `model`, `effort` and `multi_agent_version` (measured 2026-09-30).
+- An unknown model name is accepted at launch and fails later at the API with a 400 (measured 2026-08-06). `depth0_catalog()` now refuses it before launch.
+- Catalogue on 2026-09-30 (`codex debug models`, local). `gpt-6.1-sol` (priority 1, default effort low), `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `codex-auto-review`. `gpt-5.5` retires 2026-10-14 (docs).
+- Effort values: `low, medium, high, xhigh, max`, and `ultra` on some models (not Luna). `ultra` runs subagents (docs).
+
+## 4. Strict `--output-schema`
+
+The schema goes to the API with `strict: true`. An ordinary JSON Schema fails with exit 1 and this object on stdout (measured 2026-08-06):
+
+```text
+{"type":"error","error":{"code":"invalid_json_schema","message":"... In context=(),
+ 'additionalProperties' is required to be supplied and to be false."},"status":400}
+```
+
+Every object needs `additionalProperties: false`, and `required` has to name every property. `strict_schema()` converts a copy. A caller that wants a field optional checks its own looser schema on the way back, as seats does. Confirmed working on `gpt-6.1-sol` 2026-09-30 (measured).
+
+## 5. Depth 0
+
+Each catalogue entry carries `multi_agent_version` (`v1`, `v2`, or absent), and on 0.159.0 that value overrides the feature flags. Measured 2026-09-30 on `gpt-6.1-sol` with a prompt asking for one subagent:
+
+| dispatch | result |
+|---|---|
+| no flag | spawned, rollout `thread_source: subagent`, depth 1 |
+| `--disable multi_agent` | spawned |
+| `-c agents.max_depth=0` | spawned |
+| `--disable multi_agent --disable multi_agent_v2` | `collaboration.spawn_agent` still listed; turn context `v2` |
+| `-c model_catalog_json=<copy without the key>` | no `collaboration.*` tools; turn context `v1` |
+| the above plus `--disable multi_agent` (the client) | no `collaboration.*` tools; turn context `disabled` |
+
+`gpt-5.6-sol` is `v2` too, so pinning an older model does not give depth 0. `--json` shows a `collab_tool_call` item for `wait` but never one for `spawn_agent`. The route is unsupported by the vendor. `depth0_catalog()` refuses when no model carries the key, and `test_live_cache_still_carries_the_depth0_key` is its canary.
+
+## 6. Sandbox and approvals
+
+- `exec` levels: `read-only` (the default), `workspace-write`, `danger-full-access`. `--dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) removes both the sandbox and approvals (help). The client exposes `read-only`, `workspace-write` and `bypass`.
+- `exec` has no `-a` and no `--full-auto` ("unexpected argument", local). Its approval policy is `never`, so a command needing escalation fails instead of asking.
+- `read-only` refused a file write with `operation not permitted`, and the run still exited 0 (measured 2026-09-30).
+- `workspace-write` keeps `.git`, `.agents`, `.codex` and `.aws` read-only at the OS level and turns network off (docs). `sandbox_workspace_write.network_access=true` turns it on, and with it push. `--add-dir` adds writable roots.
+- A path outside `-C` under a sandbox fails quietly. doc-roles-3 phase 5 went `blocked` on an external validator, and a report write outside the tree read as `protocol_violation` (TODO rows 30 and 31).
+
+## 7. Auth and what loads
+
+- `codex login status`: "Logged in using ChatGPT". No API key is stored (local).
+- HOME without `~/.codex` answers "Not logged in". HOME isolated with `CODEX_HOME` at the real directory is logged in (local, 2026-09-30).
+- Every run loads `~/.codex/config.toml`, `AGENTS.md` (global, then each directory from the repo root down to the cwd, capped at 32 KiB), hooks (only those trusted by hash; untrusted ones are skipped headlessly), rules, MCP servers and `~/.agents/skills` (docs). `--ignore-user-config` and `--ignore-rules` exist (help). An untrusted project's `.codex/` config, hooks and rules are skipped (docs).
+- Profiles are separate files, `$CODEX_HOME/<name>.config.toml`. `[profiles.X]` tables are ignored since 0.134 (docs).
+
+## 8. Rules
+
+`prefix_rule(pattern=[...], decision="allow"|"prompt"|"forbidden", justification=...)`, Starlark, in `~/.codex/rules/*.rules` or `<repo>/.codex/rules/` (docs, local). `decision="deny"` does not parse.
+
+- `forbidden` rejected `git commit` under `workspace-write` and under `bypass` alike (measured 2026-09-30).
+- Matching is on leading argv words. `git -c k=v commit`, `git -C dir commit`, `$(...)`, and git called from a script all pass. `zsh -lc '...'` is unwrapped before matching.
+- Never write `allow` for git: an allow rule skips the sandbox (docs).
+- `codex execpolicy check --rules <path> <cmd>...` prints the verdict as JSON and exits 0 even when the verdict is forbidden (local).
+- This repo installs no rules (d-ah-20260930-041326). This section is the prepared answer if a worker ever acts outside its brief.
+
+## 9. Plan limits
+
+The owner's plan is ChatGPT Pro $100, a usage level of 5x Plus in Codex (docs, OpenAI community announcement 2026-04-09). Everything else below is from docs on 2026-09-30.
+
+- Pro has no five-hour limit. Weekly limits may apply, and no numbers are published.
+- Local, cloud and interactive use, and ChatGPT Work, draw on one allowance. `codex exec` counts the same as interactive use.
+- Models are the same as on Plus. Only Astra Ultrafast is reserved for the $500 tier. No effort restriction by tier is documented.
+- When exhausted, the current turn finishes, then: "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at <time>." There is no automatic fallback to an API key.
+- `/status` and `/usage` in the TUI show the remaining allowance.
+- A secondary report of a 2026-09-29 plan change (Pro $200 cut from 20x to 10x, a new $500 tier at 25x) is unverified for the $100 tier. This repo tracks no allowance.
+
+## 10. Resume and compaction
+
+- `codex exec resume <id>` continues the same thread and does not fork (measured 2026-09-24). It takes neither `--sandbox`, `-C`, `-p` nor `--add-dir` (help, 0.156.1 and 0.159.0). It does take `-c`, `--enable/--disable` and the bypass flag.
+- `-c model_post_turn_compact_threshold_percent=90` is accepted, and 150 is refused as "must be between 0 and 100" (measured 2026-09-24).
+- `context_window` is 272000 for every model. 9 of 10 models list `max_context_window` 872000, which is not reachable. `effective_context_window_percent` is 95, putting the real ceiling at about 258400. 90% leaves headroom at about 244800 (local, 2026-09-24 and 2026-09-30).
+
+## 11. Workers in a herdr pane
+
+herdr-ops spawns codex as the interactive TUI, not `exec`, with `tui_args` after `agent start --`.
+
+2026-09-10, codex-cli 0.153.4, argv `-m gpt-5.6-sol -c model_reasoning_effort=high`, default sandbox and approval policy, cwd the orchestrator's, n=3 (measured, herdr 0.9.0 / protocol 22):
+
+| run | spawn attempts | start_s | deliver wait_s | report wait_s | tab closed |
+|---|---|---|---|---|---|
+| 1 | 1 | 4.80 | 0.539 | 20.6 | `w8T:tZ` |
+| 2 | 1 | 3.97 | 0.533 | 12.3 | `w8T:t0` |
+| 3 | 1 | 3.88 | 0.629 | 15.5 | `w8T:t11` |
+
+No `blocked` and no trust prompt in the repo cwd. `leftover_tabs` was `[]`. Each rollout recorded the pinned model and effort. Under that default policy a worker later stopped on approval prompts with nobody at the pane, which is why the bypass exists (d-ah-20260930-034248).
+
+2026-09-30, codex-cli 0.159.0, argv from `tui_args` (the pin, depth 0, the bypass), `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1` (measured): spawn, deliver, report and cleanup all passed, with deliver wait 0.84 s and report wait 9.3 s. The TUI rollout (`originator: codex-tui`) records `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, sandbox `danger-full-access` and approval `never`. So the TUI honours `model_catalog_json` as `exec` does.

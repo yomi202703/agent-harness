@@ -230,9 +230,9 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     cost = _cost_usd(envelope)
     tokens = _usage_from_envelope(envelope)
     # claude spells the receipt the same way grok does: modelUsage keyed by
-    # the model that answered (reference/opus-json.md). codex has no
-    # equivalent on any surface, measured 2026-08-13, so codex results carry
-    # None here and the ledger prints "-".
+    # the model that answered (reference/opus-json.md). The codex launcher's
+    # results carry None here (worker.parse_envelope says why) and the ledger
+    # prints "-".
     ran = _model_from_envelope(envelope)
     if envelope.get("is_error"):
         return WorkerResult(

@@ -111,6 +111,11 @@ class Skill:
     name: str
     source: Path
     targets: tuple[str, ...]
+    # Skills whose files this one runs, imports or links to at run time. A
+    # link out of the skill must land in one of them, and each must be
+    # installed on every target this one is, so a relative link resolves in
+    # an install root exactly as it does in the repo.
+    requires: tuple[str, ...] = ()
 
 
 class SkillError(RuntimeError):
@@ -143,6 +148,7 @@ class Manager:
                 name=name,
                 source=(self.repo / config["source"]).resolve(),
                 targets=tuple(config.get("targets", ())),
+                requires=tuple(config.get("requires", ())),
             )
             for name, config in self.registry.get("skills", {}).items()
         }
@@ -222,12 +228,61 @@ class Manager:
         for target in skill.targets:
             if target not in self.targets:
                 errors.append(f"unknown target {target!r}")
+        errors.extend(self._requires_errors(skill))
         for path in (self.repo, skill.source):
             info = path.stat()
             if info.st_uid != os.getuid():
                 errors.append(f"not owned by current user: {path}")
             if info.st_mode & stat.S_IWOTH:
                 errors.append(f"world-writable canonical path: {path}")
+        return errors
+
+    SKIP_DIRS = frozenset({"_dev", "__pycache__", ".pytest_cache", ".venv"})
+
+    def _requires_errors(self, skill: Skill) -> list[str]:
+        """`requires` names real skills that cover this one's targets, and
+        every symlink in the skill is relative and lands inside the skill or
+        inside a skill it requires."""
+        errors: list[str] = []
+        for name in skill.requires:
+            required = self.skills.get(name)
+            if required is None:
+                errors.append(f"requires unknown skill {name!r}")
+                continue
+            if name == skill.name:
+                errors.append("requires itself")
+                continue
+            uncovered = sorted(set(skill.targets) - set(required.targets))
+            if uncovered:
+                errors.append(
+                    f"requires {name!r}, which is not installed on target(s) "
+                    f"{', '.join(uncovered)}"
+                )
+        if not skill.source.is_dir():
+            return errors
+        allowed = [skill.source] + [
+            self.skills[name].source for name in skill.requires if name in self.skills
+        ]
+        for dirpath, dirnames, filenames in os.walk(skill.source):
+            dirnames[:] = [d for d in dirnames if d not in self.SKIP_DIRS]
+            for entry in dirnames + filenames:
+                path = Path(dirpath) / entry
+                if not path.is_symlink():
+                    continue
+                rel = path.relative_to(skill.source)
+                link = os.readlink(path)
+                if os.path.isabs(link):
+                    errors.append(f"symlink {rel} is absolute ({link}); make it relative")
+                    continue
+                if not path.exists():
+                    errors.append(f"symlink {rel} is dangling ({link})")
+                    continue
+                landed = path.resolve()
+                if not any(within(landed, root) for root in allowed):
+                    errors.append(
+                        f"symlink {rel} leaves the skill for {landed}; add that "
+                        "skill to requires"
+                    )
         return errors
 
     def validate(self, names: Iterable[str] | None = None) -> dict[str, list[str]]:
@@ -331,6 +386,17 @@ class Manager:
             raise SkillError(
                 "validation failed: " + json.dumps(errors, ensure_ascii=False)
             )
+        selected_names = {skill.name for skill in skills}
+        missing_required = [
+            f"{skill.name} requires {name} on {target_name}; install it first"
+            for skill in skills
+            for name in skill.requires
+            if name not in selected_names
+            for target_name in skill.targets
+            if not (self.targets[target_name] / name).exists()
+        ]
+        if missing_required:
+            raise SkillError("; ".join(missing_required))
         protected_errors: list[str] = []
         for skill in skills:
             for target_name in skill.targets:

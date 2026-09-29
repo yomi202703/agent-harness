@@ -357,7 +357,8 @@ def _cost_from_envelope(envelope):
     return None
 
 
-# The three usage spellings measured in reference/{grok,opus,codex}-json.md,
+# The three usage spellings measured in reference/{grok,opus}-json.md and
+# codex-ops' codex-manual.md §2,
 # mapped onto one vocabulary. cache_creation_input_tokens (opus only) has no
 # twin in the other two and is deliberately dropped rather than folded into
 # cached_input_tokens: summing unlike things to make a column line up is how a
@@ -387,18 +388,15 @@ def _model_from_envelope(envelope):
     rather than echoing what was asked (grok-manual.md §7).
 
     grok and claude both spell it as the keys of `modelUsage` (grok-json.md,
-    opus-json.md), so one reader serves both. codex has no equivalent, probed
-    2026-08-13 across the `--json` stream, stderr, the `-o` payload file and
-    the flag list: a successful `turn.completed` carries `usage` and nothing
-    that names a model. codex results report None here, and that is a measured
-    absence rather than an unimplemented one.
+    opus-json.md), so one reader serves both. The codex launcher's envelope
+    has no such block (codex-ops' codex-manual.md §3 says where the receipt
+    is instead), so its results report None here.
 
     None means the envelope carried no such block, the absent-instrument case
     `cost_usd` and `tokens` already handle the same way: absent is not the
     same as a run that used no model. It is deliberately not backfilled from
     the launcher's `model` argument, which would put a request where a receipt
-    belongs -- the one thing this field exists to prevent, and the failure
-    codex-json.md already records for its own runtime.
+    belongs -- the one thing this field exists to prevent.
     """
     if not isinstance(envelope, dict):
         return None

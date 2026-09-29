@@ -23,8 +23,8 @@ reviewer in dialogue; nothing enforced it. This script is the enforcement:
   never the whole transcript). Resume is not optional where the runtime table
   says a runtime can resume: a seat that landed last round on such a runtime
   and recorded no session id raises rather than falling back to the digest,
-  because that fallback is silent and expensive (codex seats re-read the whole
-  plan every round from 2026-08-06 until resume was wired on 2026-09-24).
+  because that fallback is silent and expensive (the standing runtime's seats
+  re-read the whole plan every round from 2026-08-06 until resume was wired on 2026-09-24).
   `--fresh` still forces the digest form for all seats, and now requires
   `--why <reason>`, which the ledger keeps; each round prints which seats were
   resumed and which went cold, with the reason;
@@ -573,7 +573,7 @@ def resume_plan(st: dict, round_n: int, resume: bool) -> dict:
     can resume, it is not optional: a seat that answered last round on a
     resumable runtime and recorded no session id is a plumbing fault, not a
     seat to quietly re-brief. The old code fell back to the digest brief in
-    that case, so codex seats re-read the whole plan every round from
+    that case, so the standing runtime's seats re-read the whole plan every round from
     2026-08-06 until resume was wired on 2026-09-24 and nothing in the output
     ever said so. This function raises instead, and every other non-resumed
     seat carries the reason it was not resumed so the caller can print it.
@@ -796,7 +796,7 @@ def cmd_run(a) -> int:
         raise SystemExit(
             "--fresh without --why: a cold round re-reads the whole plan in every "
             "seat, which is the cost resume exists to remove, and a loop that took "
-            "it silently is how 228 of 228 codex dispatches re-read one plan. Say "
+            "it silently is how 228 of 228 dispatches re-read one plan. Say "
             "why in one line (it goes in the ledger), or drop --fresh.")
     carried = carried_seats(st, n, state_dir, resume)
     briefs = build_briefs(st, n, state_dir=state_dir, resume=resume,
