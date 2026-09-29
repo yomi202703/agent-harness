@@ -2,16 +2,6 @@
 
 # Global working preferences
 
-## Language policy
-
-- Model-facing docs (SKILL.md, reference/, agent definitions, executor prompts), governance ledgers, and commit messages are English.
-- Forward-only: new docs and substantive rewrites only. Do not bulk-translate existing Japanese docs.
-
-## Documentation governance
-
-- Four roles: TODO = what is next, STATUS = where things stand and is rewritten each session, decisions = an append-only ledger of why, archive = frozen history. Rationale lives in decisions, never in TODO. Which form a repo is on is read off the repo: `~/harness/agent-harness/harness/global/reference/doc-governance-detail.md`.
-- Must-read-minimum state layer (optional, per-repo): two files opened at every session start — knowledge = durable domain facts, rulings = the owner's standing will. Their unit is the topic, never the date: a new finding merges into the line it updates instead of appending a dated entry, every line carries a pointer into decisions for the why, and there is no narrative role — background goes inside the decision entry it justifies. Hard line caps keep the layer a minimum, and the cap is the split trigger: a subject that outgrows its budget moves to a reference file, leaving a read-trigger line behind — the same two-tier pattern described in that reference file. Where the repo carries a write gate, pointer and cap rules are enforced mechanically, not by judgment. Detail: same reference file.
-
 ## Repository shape
 
 ```text
@@ -24,16 +14,11 @@
 │   ├── raw/                          immutable inputs from outside, when any exist
 │   └── received/                     originals and conversation history, when any exist
 ├── docs/                             the one governance directory
-│   ├── TODO.md                       what is next: Active, or Deferred with a named trigger
-│   ├── STATUS.md                     where things stand; rewritten each session
+│   ├── TODO.jsonl                    what is next: exactly body, p, and done
 │   ├── decisions/                    why; append-only
 │   │   ├── README.md                 freeze pointer, once the repo leaves the prose ledger
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
-│   ├── archive/                      frozen history
-│   ├── knowledge.md                  durable facts; only where the must-read layer is adopted
-│   ├── owner-rulings.md              owner's standing will; same adoption rule
-│   ├── reference/                    a subject that outgrew knowledge.md or owner-rulings.md
 │   └── sources.md                    origin index; only after a sweep of outside material
 ├── _dev/                             drafts, only when the repo has any; never gitignored wholesale
 │   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
@@ -41,3 +26,18 @@
 ├── tests/                            may be empty
 └── source/                           existing name: src/, scripts/, or module directories
 ```
+
+## Language policy
+
+- Model-facing docs (SKILL.md, reference/, agent definitions, executor prompts), governance ledgers, and commit messages are English. (d-ah-20260930-031815)
+- Forward-only: new docs and substantive rewrites only. Do not bulk-translate existing Japanese docs. (d-ah-20260930-031815)
+
+## Documentation governance
+
+| role | file | when it is read | when it is written | what it holds |
+| --- | --- | --- | --- | --- |
+| always-loaded knowledge | the repository root `AGENTS.md` | every time | when a fact from outside the tree is learned | facts no command in the tree can reproduce: who is inside the company, a form's printed variants, a client's convention, or an engine's quirk |
+| what is next | `docs/TODO.jsonl` | when needed | when the next work is decided | one JSON object per line with exactly `body`, `p`, and `done` |
+| why it was decided | `docs/decisions/units/` | when needed | when a decision is reached | the fixed-field record written by `scripts/new_decision.py` |
+
+- Read `harness/global/reference/doc-governance-detail.md` before writing or splitting the always-loaded layer or the TODO queue. (d-ah-20260930-031753)

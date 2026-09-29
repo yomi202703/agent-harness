@@ -1,6 +1,6 @@
 # Documentation governance: optional roles and finer rules
 
-Conditional detail from the global working preferences. The four core roles (TODO, STATUS, decisions, archive) stay in the global doc; read this when a repo needs an optional role, when a decisions ledger grows large enough to split, when writing or adopting the per-unit decision record form, when a repo adopts the must-read-minimum state layer, or when you need the "won't do" lookup rule.
+Conditional detail from the global working preferences. The three documentation roles stay in the global doc; read this when a repository needs the always-loaded layer or TODO queue rules, an optional role, a large decisions ledger split, the per-unit decision record form, or the "won't do" lookup rule.
 
 ## per-unit decision record (unit form)
 
@@ -83,29 +83,26 @@ One relation per file. If a decision both supersedes one prior decision and is c
 - Ledgers and archives never decay (see agent-harness `docs/traces.md`).
 - Topic split of a large pre-unit prose ledger remains available during transition (next section). Once a repo is on the unit form, split is unnecessary: each unit is already one file.
 
-## must-read-minimum state layer (knowledge + rulings, with why-pointers)
+## the always-loaded layer
 
-Adopted per-repo, read off the repo: the repo's CLAUDE.md startup section names the files and the gate. First adopter: MSprimary, 2026-08-29 (`report/decisions.md` 続14; files `report/knowledge.md`, `report/owner-rulings.md`; gate `report/scripts/decisions_gate.py`).
+The repository root `AGENTS.md` is the always-loaded knowledge layer. Put only facts that cannot be observed from the repository tree there: facts about people, printed forms, client conventions, and engine quirks. Do not copy facts that a command can reproduce, because only the copy can become stale.
 
-The decisions ledger stays the only home of why. On top of it sit two state files that are the *only* always-read layer:
+- The whole file may contain at most 32,768 UTF-8 bytes, and one bullet may contain at most 1,200 UTF-8 bytes. A value exactly at either cap is allowed; only a value over it fails.
+- One bullet begins at a top-level `- ` and continues through every wrapped or nested line up to the next top-level `- ` or the end of the file.
+- Every bullet carries a decision pointer in the single form `d-<repo>-<8 digits>-<digits>`. A bare date or a prose-ledger filename is not a pointer, and the pointed-at unit file must exist.
+- Reaching either cap triggers a split into a conditional-read reference file. Leave one trigger line in `AGENTS.md` that says when to read the split subject.
 
-- knowledge = durable domain facts (data semantics, physical layout variance, engine quirks, tool defaults). Things that cause an accident when forgotten.
-- rulings = the owner's standing will, quoted verbatim, current-state only.
+`scripts/check_always_loaded.py` enforces the two byte caps, the bullet boundary, the pointer form, and target existence.
 
-Boundary rule in one line: will → rulings, facts → knowledge, why and choices → decisions. There is no narrative or diary role; what happened in a session is recorded only insofar as it is the background of a decision entry.
+## the TODO queue's three keys
 
-Writing rules:
+`docs/TODO.jsonl` contains one work item per line. Each line is one JSON object with exactly `body`, `p`, and `done`; repository-specific keys are not allowed. `body` states the work, `p` is an integer from 1 through 3, and `done` is a runnable-shaped observation that would show the work is finished. A question, measurement prompt, or other non-work line that cannot supply that observation does not enter the queue.
 
-- Unit is the topic, never the date. A new finding overwrites or merges into the existing line; a date on a line is provenance, not structure. Appending dated entries is the defect this layer exists to remove — knowledge does not accumulate when the unit is the day it was learned.
-- Every bullet carries a provenance pointer (a decisions date or entry seq, a measurement, an archive path). The why is pulled from decisions through the pointer; a pointerless current-state line is rootless and is refused by the gate.
-- Hard line caps (80 per file at MSprimary) keep the layer a minimum, and the cap doubles as the split trigger: when a subject outgrows its budget, move it to a reference file in the repo and leave one read-trigger line behind ("read reference/engines/<model>.md before touching that engine's prompts") — the same two-tier pattern the global doc uses for the grok and herdr manuals. Reference files follow the same discipline (current-state, overwrite in place, why-pointers); only the must-read layer is capped. Conditional-read subjects (a specific engine's quirks when several engines exist) belong in reference files even before the cap forces them out.
+- A reader takes the lower `p` first.
+- Items with the same `p` stay in file order.
+- A finished item is deleted rather than marked complete.
 
-Mechanical enforcement — no tags, no controlled vocabulary, no judgment call; the text itself is the key:
-
-- On decisions: a new entry's body is compared against every existing entry body by character-2-gram coverage; writing a ≥0.40-coverage rediscovery without referencing the first occurrence's date is refused. A per-entry line cap (40 at MSprimary) forces one-finding-one-entry and pushes durable facts up into the state layer, leaving the entry body to the why.
-- On knowledge/rulings: the pointer requirement and the file cap above, checked as a PreToolUse hook on writes.
-
-Composes with either ledger form: under the prose ledger the pointer names a dated entry; under the unit form it names a unit id. A repo on this layer rarely needs the topic split below unless the ledger itself bloats on read.
+`scripts/check_todo.py` checks the record and command shape but never executes `done`; executing data would turn the queue into a script. The checker cannot enforce which item a reader takes or know when an item has finished, so the three reader-and-writer rules above bind the writer and reader directly.
 
 ## decisions ledger split (once large)
 
@@ -121,7 +118,7 @@ Composes with either ledger form: under the prose ledger the pointer names a dat
 
 ## what is not TODO
 
-TODO is work this repo can start (Active) or will start when a named trigger fires (Deferred). The same lookup that keeps won't-do off the queue keeps these off it too; they belong in decisions, in another repo's queue, or nowhere:
+The same lookup that keeps won't-do off the queue keeps these off it too; they belong in decisions, in another repo's queue, or nowhere:
 
 - A freeze ritual: draft an intent record, grill, "owner ratifies" a standing convention.
 - Other-session or other-repo work: "do not edit X from this repo", "lives in skill Y".
