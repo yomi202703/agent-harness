@@ -80,3 +80,4 @@ The rules are `Bash(...)` patterns, so they bind the accidental path and not a d
 3. `herdr --skill | shasum -a 256` against the pin in `contract-0.9.0.md`. A changed hash means the vendor card moved; re-run the skill-vs-report comparison.
 4. Copy `~/harness/agent-harness/_dev/plan/herdr-api-skill/brief-0.9.0.md` to a new `brief-<ver>.md`, update the pin and the questions the diff raised, spawn one grok worker with `spawn.py` and brief it as the orchestra per (a2) so its probe workers are tabs of their own, deliver the brief, and `wait_report.py` on `REPORT-<ver>.md`.
 5. Only then change `pin_check.py`'s defaults and write `contract-<ver>.md` from the new report. The pin moves after the measurement, never before.
+6. In the same change, re-read `model.md` against the new report: relabel every row the report re-measured, and correct or delete every row it contradicts. `model.md` has no upgrade of its own; this step is it.
