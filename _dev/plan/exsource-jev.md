@@ -238,14 +238,20 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `pointers/` line — passes through **one** function that **raises** on a forbidden source
   rather than returning, which is what makes it impossible rather than forbidden.
   **Forbidden is enumerable from what the package returns**, so no executor invents the
-  classification: the host is in `sns-hosts.json` — matched on the start URL, on every emitted
-  pointer and on `final_url` — **or** the return carries **no `final_url`**, the one
+  classification: the host is in `sns-hosts.json` — matched on the start URL, on every
+  emitted pointer, on `final_url`, and on each `console_events[].page`, which is the only
+  other URL a return carries when it has no `final_url` (`navigate.js:250-257` stamps every
+  event with `p.url()`, and `console_events` is in the catch return at `:467-478`) — **or**
+  the return carries **no `final_url`**, the one
   observable that says the package returned nothing it had loaded, needing no status list
   at all — **or**
   `status` is `stuck` and the body matches the login pattern `rows.md` already carries for
-  `measure.py`'s `login-wall` verdict (`rows.md:33-34`) — a case clause 2 already forbids,
-  kept as its own clause because it is what selects the drop record's `needs-login` reason,
-  not because it widens the predicate. Clause 2 tests `final_url` and **not a status**
+  `measure.py`'s `login-wall` verdict (`rows.md:33-34`). **Clause 3 is independent and
+  load-bearing**, not a reason-selector: `stuck` breaks the step loop at `:327` into the same
+  extraction as the others, so its return carries a `final_url` and clause 2 permits it. The
+  login wall is forbidden by clause 3 alone, and an executor reading that clause as merely
+  naming a reason would retain the wall's body, screenshot and pointers. Clause 2 tests
+  `final_url` and **not a status**
   because no status partitions the two cases: `dist/navigate.js` sets six (`done` 317,
   `goal_achieved` 322, `stuck` 327, `max_steps` 424, `timeout` 282, `error` 237/467), and
   five of them `break` the step loop into the one extraction at `:425-446` that returns
@@ -277,19 +283,30 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   browser, `true` where it invoked it at all. The error and timeout return carries no
   `final_url` and can carry an empty `steps` (`navigate.js:467-478`), so a page reached and
   then lost would otherwise record as a refusal. **There is no route class**: the reason
-  already carries what one would have said — `sns`, `needs-login`, `not-loaded` (clause 2)
-  or `blocked` — and a class nothing reads is a value an executor must derive for nobody.
+  already carries what one would have said, and the reasons are exactly the three the
+  clauses select — `sns`, `needs-login`, `not-loaded`. **There is no `blocked`**: a block
+  page returns a `final_url` and a body, so no clause forbids it, and a reason no clause can
+  select is a value the worker has no rule for writing; it gets one when a clause detects it,
+  which is the open question on **d-ah-20261001-014639**. `host` is **the host the predicate
+  matched** where it matched one, else `final_url`'s, else that of the URL the worker asked
+  for — so a clause-1 match on a `console_events[].page` puts that host in the record even
+  though the return named no `final_url`.
   `five_no_state_change` does not read this record at all, because a drop record is a
   refusal to retain and can never be the state change G14 forbids; what that check reads is
   the path of a URL the worker **did** load, which is not forbidden and so keeps its path.
   Phase 8's `four_no_sns_visited` fails the gate when a forbidden host appears in a
-  `final_url`, a visit record or a pointer file, and on a drop record whose `skipped` is
-  `sns` and whose `landed` is `true` — that reason only, a `needs-login` or `not-loaded`
-  drop being on no forbidden host and the designed outcome — so a stray landing
+  `final_url`, a visit record or a pointer file, and on **any** drop record whose `landed`
+  is `true` and whose `host` is in `sns-hosts.json` — **independent of the reason**, which
+  is what removes any need for a precedence between them: a permitted URL can land on an SNS
+  login wall and satisfy clauses 1 and 3 at once, and a reason-scoped gate would let
+  whichever reason the worker happened to write decide whether the run fails. What is left
+  over is a return with no `final_url` whose redirect target appears in no event either:
+  nothing of it is retained, clause 2 having forbidden it, but the run cannot name where it
+  went, and that residue stays on **d-ah-20261001-014639**. So a stray landing
   voids the run rather than passing quietly
   (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
-  **d-ah-20261001-025820**, the last two correcting the spellings this paragraph now
-  carries, said 73). The host list starts
+  **d-ah-20261001-025820** and **d-ah-20261001-030816**, the last three correcting the
+  spellings this paragraph now carries, said 73). The host list starts
   from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
@@ -1101,12 +1118,13 @@ driver and its contract.
   - `<run-dir>/visits/<source>.jsonl` — one line per navigation the driver can see,
     `{"url": <url>, "action": <str>, "ts": <iso>}`, or a drop record
     `{"skipped": <reason>, "host": <host>, "landed": <bool>, "ts": <iso>}` — **four keys
-    and no route class** — with `reason` one of `sns`, `needs-login`, `not-loaded` (G19's
-    clause 2, the return with no `final_url`) or `blocked`, and `landed` false where the
-    worker refused the URL before invoking the browser, true where it invoked it at all:
-    the worker's own action, never read off `final_url` (G19). A `skipped: sns` record with
-    `landed: true` is what Phase 8 fails the run on
-    (**d-ah-20261001-021725**, **d-ah-20261001-024648**). `action` is the browser
+    and no route class** — with `reason` exactly one of `sns`, `needs-login` or `not-loaded`
+    (G19's clause 2, the return with no `final_url`), `host` the host G19's predicate
+    matched, and `landed` false where the worker refused the URL before invoking the
+    browser, true where it invoked it at all: the worker's own action, never read off
+    `final_url` (G19). Any record with `landed: true` whose `host` is in `sns-hosts.json`
+    is what Phase 8 fails the run on, whatever its reason
+    (**d-ah-20261001-021725**, **d-ah-20261001-025820**). `action` is the browser
     operation, one of `goto`, `click`,
     `back` or `reload`. **No `method` and no `status`**: stock 0.4.1 reports neither
     (**d-ah-20260930-214916**, **d-ah-20261001-014639**); `worker.md` says what replaces them.
@@ -1140,20 +1158,19 @@ a pointer file and a visit record. A worker whose fixture page links to `x.com` 
 bash _dev/plan/exsource-jev/checks/phase4.sh   # → PHASE4-PASS
 ```
 It runs the fixture arm for three rows (`literature`, `chinese-csdn`, `code-github`) and
-asserts, **counting before it quantifies** — every assertion below is preceded by a
-non-emptiness one, because a worker returning nothing satisfies every "for all" test and an
-earlier draft of this check would have passed it: each of the three payloads carries the four
+asserts, **counting before it quantifies** — each assertion is preceded by a non-emptiness
+one, a worker returning nothing satisfying every "for all" test: the three payloads have the four
 `REQUIRED_KEYS`; the three hold at least 3, 3 and 1 docs (fixture properties, not the live
 web's); every doc's `material` path exists and lies outside
 `~/Projects/exsource-shelf`; no doc carries a `body`, `content` or `html` key; every path is
 in `~/...` form (G8); each row wrote at least one `visits/` line and **every line carrying a
 `url`** carries `action` too, with `action` in `{goto, click, back, reload}` — and **no
-`method`**, the Interfaces above having removed it because stock 0.4.1 reports none; the
-`--no-typing` argv assertion in Phase 8 is what replaced it as the field
-`five_no_state_change` reads. The drop record is the other line form and is exempt by
-construction: it carries no `url`, so no `action` is asserted of it, and it is asserted
-against its own four keys (`skipped`, `host`, `landed`, `ts`) instead, with `landed` false
-on the `sns` record the fixture produces. The URL-list form is run
+`method`**, which stock 0.4.1 does not report and whose replacement is Phase 8's
+`--no-typing` argv assertion. The drop record carries no `url`, so no `action` is asserted
+of it; it is asserted against its four keys (`skipped`, `host`, `landed`, `ts`), with
+`landed` false and `host` the SNS host on the `x.com` record, and **`landed: true` with an
+SNS `host` on a second fixture whose permitted start URL redirects to an SNS login wall** —
+G19's clauses 1 and 3 overlapping, which the gate must fail on. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1166,8 +1183,8 @@ and **that run's `api-calls.jsonl` holds no row at all** — the last fails a wo
 check guards the browser and lets a typed `jev` call start anyway, and the rest fail one
 returning a call-level `skip-reason`, fewer entries than input URLs, or nothing at all. `0`
 and not a small positive number: a clock-timed trip is not decidable, so a success beside a
-budget failure stays asserted nowhere (**d-ah-20260930-163609**, **d-ah-20260930-165923**). Then the `x.com` fixture produced
-exactly one `sns` drop, `landed: false`, and zero loads of that host; `pointers/` lines fit
+budget failure stays asserted nowhere (**d-ah-20260930-163609**, **d-ah-20260930-165923**).
+Then the `x.com` fixture produced one `sns` drop and no load of that host; `pointers/` lines fit
 the three-key shape above; `api-calls.jsonl` is non-empty and names only `jev`, `jev-browser`,
 `git` and `curl`. Every `code-github` doc carries `stars`, an `int` or `None`
 and never absent — G22 (a)'s field, produced nowhere else (**d-ah-20261001-015319**).
@@ -1673,11 +1690,11 @@ block of `phase7.sh` against a script that no longer contains one.
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no `final_url` in
     any `<n>.visit.json` under `<material>/<run-id>/`, no `pointers/*.jsonl` line's `to` and
     no `merge.json` member is on a host in `sns-hosts.json`, **and no drop record with
-    `skipped: "sns"` carries `landed: true`** — that reason only, a `needs-login` or
-    `not-loaded` drop being on no forbidden host, and `url` only, G19 mandating a drop
-    record that names a forbidden `host`. The `final_url` half catches a landing no pointer
-    declared and the `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
-    **d-ah-20261001-021725**). At least one `visits/` file **and** one `<n>.visit.json` must
+    `landed: true` carries a `host` that is** — whatever its reason, a permitted URL being
+    able to satisfy G19's clauses 1 and 3 at once with no precedence between them. The entry
+    test reads `url` only. The `final_url` half catches a landing no pointer declared and
+    the `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
+    **d-ah-20261001-025820**). At least one `visits/` file **and** one `<n>.visit.json` must
     exist, or the check passes over nothing — the material root sitting outside the run
     directory is exactly how a check scanning "under the run" passes vacuously.
   - **`five_no_state_change`** — G14. No visited URL's path matches a login, signup, checkout
