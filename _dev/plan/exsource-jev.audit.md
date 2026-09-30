@@ -1,7 +1,18 @@
 # exsource-jev — audit trail
 
-Plan: `_dev/plan/exsource-jev.md`. Rounds ledger (primary source):
-`~/.claude/seats-rounds/exsource-jev-a41e491b/`.
+Plan: `_dev/plan/exsource-jev.md`.
+
+**Two loops, one state directory.** The frame was revised on 2026-09-29 and the audit
+reopened from round 1 against a rewritten draft, so this file holds two records that share
+the slug `exsource-jev-a41e491b`:
+
+| loop | rounds | closed by | ledger on disk |
+| --- | --- | --- | --- |
+| first, pre-revision | 1 to 55, 2026-09-22 to 2026-09-29 | an owner decision, not a zero (`d-ah-20260929-215049`) | `~/.claude/seats-rounds/exsource-jev-a41e491b/prev-loop/` -- the round directories only; **its `rounds.json` did not survive the reopening**, so the sections below are the only record of its counts |
+| second, post-revision | 1 onward, 2026-09-29 to 2026-09-30 | see *The second loop* | `~/.claude/seats-rounds/exsource-jev-a41e491b/rounds.json`, live |
+
+Everything from *Input gate* down to *Round 55* is the **first** loop. The second loop's
+record is the last section of this file.
 
 ## Input gate
 
@@ -3738,3 +3749,285 @@ Acceptance block; everything after it is planner-side repair confirmed by four r
 never by a clean round.** Across the four rounds the plan went from 2,091 lines to 2,095: an
 Acceptance block added and six structural cuts inside Phase 8 to pay for it, the phase itself
 sitting at exactly the 200-line cap throughout.
+
+---
+
+# The second loop (2026-09-29 to 2026-09-30)
+
+## Why it reopened
+
+The first loop closed on an owner decision with the seats' last unanimous zero four rounds
+behind it. What reopened the audit was not that residue but the frame: four live questions
+went back to grill -- whether exsource's premise is "a search for primary sources" (q79),
+the 24 candidate rows (q78), where the API line falls (q77), and the wording of pass
+criterion (3) (q76) -- and the answers changed the outcome slot. The grill session bred
+questions q171 to q190 out of them; all are resolved or dropped, and `slots.py q list
+--live` prints no row.
+
+What the revision changed, in the owner's own decisions:
+
+- **SNS leaves the agent's field entirely.** `community-x`, `community-reddit`,
+  `chinese-zhihu`, `chinese-wechat-mp` and two chase partners move to `status: stub`
+  (q172, q173). Another row that meets an SNS URL while browsing does not open it and does
+  not record it as a chase target (q174). The owner's word: 「sns系はagent側から全く提案する
+  必要がない、考える必要がないという前提でOK. x, reddit, zhifu, weibo, wechatなどなど.」
+- **The `pointer-only` inversion narrows to three article sites** -- `chinese-csdn`,
+  `chinese-juejin`, `chinese-segmentfault` -- and not the six the first loop had settled on,
+  because three of the six were the SNS rows (q176).
+- **The owner's hand-off before a run disappears.** The good-page list moves after the run
+  and becomes the coverage complaint (q172), so nothing is handed to a worker.
+- **The API line is redrawn as declared-or-not.** `web-general` declares one keyless search
+  endpoint on its route and fetches it through Phase 1's `fetch_declared`; the prohibition's
+  predicate is a request needing a key, a token, a contract or a login state, and a keyless
+  search endpoint does not meet it (q181, q185, q186). This one answer refuted three seat
+  findings later in the loop.
+- **The plan carries no improvement cycle.** Rewriting a row in answer to a complaint is
+  outside the work; what the plan owes is the trace that makes a later diagnosis possible --
+  which stage each missed item fell at (no row covers it / a row covers it but returned
+  nothing / a filter dropped it) (q190, q187-189 dropped).
+
+The draft was rewritten against that frame and the loop restarted at round 1.
+
+## The instrument
+
+Four repository seats -- `coldread` (coverage), `assumption` (interfaces), `attacker`
+(validations), `citation` (quoted sources) -- on runtime **codex**, which is the change from
+the first loop's grok. `outside` joined at round 10 on runtime `chatgpt` through the owner's
+signed-in desktop app, effort pinned at 極高, `resolved_model` recording
+`chatgpt:最新/max`. `SEATS_DEFAULT_RUNTIME=codex`; every round printed its runtime line
+before a worker started.
+
+## The count
+
+33 rounds, 307 findings.
+
+| disposition | n | share |
+| --- | --- | --- |
+| folded | 293 | 95.4% |
+| refuted | 11 | 3.6% |
+| declined | 3 | 1.0% |
+| owner | 0 | -- |
+
+By seat:
+
+| seat | findings | folded | refuted | declined |
+| --- | --- | --- | --- | --- |
+| attacker | 107 | 102 | 2 | 3 |
+| assumption | 82 | 81 | 1 | 0 |
+| coldread | 66 | 61 | 5 | 0 |
+| citation | 44 | 44 | 0 | 0 |
+| outside | 8 | 5 | 3 | 0 |
+
+Two rates are worth naming. **`citation` was never wrong**: 44 findings, 44 folded, not one
+refuted -- the seat that only checks whether a quoted line says what the plan claims has
+nothing to be wrong about, and every time it spoke the plan had drifted. **`outside` was
+wrong most often**: 3 of 8, the highest rate on the panel, which is the shape its own
+contract predicts -- its rows are `url_resolves` assertions that `verify.py` fetches and
+judges, so a refuted there means the page did not say what the seat claimed.
+
+## The shape of the curve
+
+| rounds | findings | what they were |
+| --- | --- | --- |
+| 1-4 | 133 | the first read of a freshly reframed draft |
+| 5-9 | 62 | the interfaces between phases, and the checks that answered true too cheaply |
+| 10-15 | 24 | `outside` joins; the tail of the first pass |
+| 16-18 | **0, 0, 0** | three consecutive zeros -- the loop's first convergence in this chain |
+| 19 | 17 | the ADR extraction reopened it (below) |
+| 20-32 | 71 | the worker deadline, the budget, and the `jevjudge` surface it exposed |
+| 33 | **0** | every resumed repository seat returned nothing |
+
+**Rounds 16 to 18 were a real convergence and it did not hold.** The owner then read the
+plan and asked why it had grown so thick -- 「そもそもなんでこんなに厚くなってるんだ？余分な
+文章を入れていないか.」 -- and, after being shown that the weight was decision prose,
+「これ行数多いのadrだからやん」, then 「A」: extract it into the decisions ledger, every
+phase, now. Fifteen units landed (`8bdf1b54`) and the plan came back at 1667 lines
+(`b5a581d6`). Round 19 was the first round over that draft and returned 17 findings. That
+is the honest reading of the extraction: it removed weight the seats had already cleared and
+created 17 new edges where a sentence now pointed at a unit instead of carrying its own
+argument.
+
+**Rounds 20 to 32 were one subject.** The owner chose 「A. ワーカー自身に期限を持たせる」 --
+the worker holds its own deadline rather than trusting its caller -- and threading that one
+value through the plan exposed, in order: that no phase declared the `jevjudge` functions
+`worker.md` was calling; that the budget reached only the browser and not every blocking
+call; that `grade` was code where it had to be a typed call; that fence 3's suspension under
+`--no-filters` was optional where it could not be; that `grade` received no page content;
+and that `dispatch.py` holds no run id at all. Each of those was found by a seat reading the
+*previous* round's remedy. The last of them, at round 32, is the one to read if only one is
+read: `grade(ceiling, raise_, primacy, log_dir, budget)` returned one letter for every body
+a row ever fetched, because the ceiling is a maximum and not a grade.
+
+## The eleven refuted, in full
+
+A refuted finding is one where the seat asserted something false about a primary source.
+Each is named by its ledger id; the full text and disposition note are in
+`rounds.json`.
+
+**Three that one owner answer killed at once** -- `r3-coldread-0`, `r3-attacker-2` and
+`r23-outside-0`, all arguing that `https://html.duckduckgo.com/html/` is an HTML search page
+and not a declared public API, so fetching it with `curl` breaks the browser-only rule. The
+frame draws the line at declared-or-not and then lets jev read whatever body returns; arXiv
+answers Atom XML, the Hub answers JSON, DDG answers HTML, and all three are the declared
+endpoint's own response (q181). `r23-outside-0` went further and was refuted on a second
+ground as well: it reasoned from ordinals 25 and 30 of its own briefing material, which is
+finding history rather than the current draft -- `web-general` had lost its
+`api-endpoints` declaration two rounds earlier, so the plan emits no curl to that host at
+all.
+
+**Three on criterion (2), the same argument three times** -- `r5-coldread-0`,
+`r5-assumption-0` and, in its declined form, `r4-attacker-4`: nothing stops main opening a
+material path it read out of `new.json`, so the plan cannot mechanically confirm main never
+read a body. The frame does not ask for what they demand. `done_criteria` puts criteria (1)
+to (3) in one sentence -- 「ここまではrunのlogだけで機械的に決まる」 -- and states that
+instrument's limit in the owner's own words under criterion (3): 「logを取らない通信までは
+証明しない(logを読む検査の既知の限界)」. Criterion (2) is decided by the same instrument and
+inherits the same limit.
+
+**`r1-coldread-1`** -- persisting the secondary page contradicts the premise that only the
+reached primary survives. The owner settled it after the finding was raised, said#69:
+「解説記事のurlは残してもまあいいか」. The secondary page survives as `found-via` inside the
+primary's row, never as an adopted row of its own.
+
+**`r3-attacker-9`** -- handing an owner-list URL back to a worker after the run contradicts
+the out-of-scope rule. It does not: `out_of_scope` forbids building a mechanism that
+**hides** the list from workers, and says so because the list does not exist during the run.
+A post-freeze acquisition reaches nothing frozen -- `new.json` is never rewritten, the
+restored document goes to `restored.json`, and the second gate run covers the calls the
+restoration made.
+
+**`r5-coldread-1`** -- the premise was simply false. The seat said the report contract reads
+a top-level `verdict.json["pass"]` that the preservation rule would leave stale. There is no
+such key: `report.sh:70` names four checks, `:74` reads `v[c]["pass"]` -- one nested boolean
+per check -- and `:154` reads `v["four_picks"]`. Three of the four names are `gate.py`'s and
+are recomputed by the second run; the fourth is `verdict.py`'s and is exactly what the
+preservation rule protects.
+
+**`r6-coldread-0`** -- a failed re-acquisition lets the run pass while silently weakening
+the owner-override rule. It is not silent: the reconciliation block names each restored URL
+and whether acquisition succeeded, and a report fixture holds the failed case. It does not
+fail the criterion because `unassigned` stays empty and because the owner's sentence
+overrides the *filters*, not the outcome slot's primary-only premise -- an unread page has no
+asserted primacy. Failing on it would make the pass depend on a third party's uptime.
+
+**`r24-outside-0`** and **`r28-outside-0`** -- both were already folded. The first raised
+curl's proxy environment variables, which this same seat had raised at round 20 and which
+the plan answers in four places (`--noproxy` with a single asterisk in the fixed argv, the
+`man curl` ENVIRONMENT quote beside it, the Phase 8 predicate requiring rather than
+permitting that token, and a must-fail fixture with it removed). The second raised arXiv's
+one-request-every-three-seconds terms, which Phase 1 carries as a cited floor held under
+`flock` across the wait and the subprocess. Both are the cost of a seat whose runtime cannot
+resume: `outside` is dispatched cold every round and re-derives what it already found.
+
+## The three declined, for the owner to read
+
+Every one of these is **true**. Each was declined because the only remaining fix is a guard
+against this plan's own executor or its owner, which the skill says to decline outright, and
+each carries the two conditions that reopen it.
+
+The line numbers in `rounds.json` are where each finding was *raised*; the plan has moved
+since, so the locations below were re-derived against the current draft on 2026-09-30 and
+each is quoted, not just numbered.
+
+**`r2-attacker-12`** -- an owner list authored before the results were frozen but left
+untracked until a later commit passes the ordering test, so commit order does not establish
+authoring order. Now at **plan:1666-1668**, the three-line `git merge-base --is-ancestor`
+block. *Accepted risk*: the check establishes commit order, and the plan states the residue
+in its own sentence -- "Whether the owner read the results before writing is **not** checked"
+(plan:1673, citing **d-ah-20260930-154335**, which also records why mtime and an embedded
+sha were both rejected) -- rather than implying more. *Reopens if*: the owner asks for a
+contest criterion, or a run shows a list that actually predated the freeze.
+
+**`r4-attacker-4`** -- nothing enforces that main's declared inputs are its only inputs, so
+main could open a material path it read out of `new.json` and still pass criterion (2). Now
+at **plan:1344**, where the surface has grown from the two files the finding named to three
+-- `new.json`, `verdict.json` and `table-gaps.json`. *Accepted risk*: the path is in
+`new.json` by the owner's own word, so the only fix left is sandboxing the main session's
+file reads. What was done instead is visible in the current text: `two_main_unread` asserts
+three clauses, and (a) no document carries a body key and (b) no material file is referenced
+other than as an opaque path string **hold whatever any process did**, while (c) the
+`main-reads.jsonl` clause only corroborates. The residue is what (c) alone would have
+claimed. *Reopens if*: the owner asks for a sandboxed main, or the material path leaves
+`new.json`.
+
+**`r10-attacker-1`** -- the curl gate fails `curl -q --url=https://export.arxiv.org/api/query`
+(now at **plan:1577**),
+whose URL is unambiguous and matches a declaration, so the gate is stricter than the frame's
+URL-only criterion read on its own. *Accepted risk*: taken rather than carved around, because
+the fix is an exception list for option forms judged unambiguous and that list is the
+blacklist the clause already rejected for never terminating. What changed instead was the
+*reason*: argv must be complete (`-q`, or curl may have read `.curlrc`) and must be the
+destination (no `--request-target`, `--resolve`, `-x`), and only then does the frame's test
+mean anything. This plan emits no curl outside `fetch_declared`, so no legitimate line is
+refused. *Reopens if*: a phase needs curl outside `fetch_declared`, or the frame is revised
+to name invocation style.
+
+## `outside`, measured
+
+Dispatched 17 times across the loop; **11 landed, 6 died on a timeout** (rounds 17, 19, 26,
+29, 30, 33). Five of the six carry `exit 5: TIMEOUT after 900s` with `payload: null` -- zero
+bytes of output, not a truncated answer -- and round 17's is the subprocess-level
+`TimeoutExpired` of the same wait. The constant is `chatgpt.py:47 TIMEOUT = 900`.
+
+It has not been changed, and the recommendation on record is not to change it: a dispatch
+that returns nothing after 900 seconds when the successful ones return in a small fraction of
+that is a stall, not a budget shortfall, and a larger number buys a longer wait for the same
+nothing. The remedy used every time was to re-dispatch, and it landed on the retry each
+time. Recording the distribution beside the constant, or lowering it to 400, was offered to
+the owner and is **not** authorised.
+
+## What this loop has not proved
+
+- **The plan has never been read by a cold seat in its current form.** Round 33's zero came
+  from four seats resumed in their own sessions, which see the diff rather than the whole
+  draft. A cold full read is the stronger gate and it has not been run since the ADR
+  extraction.
+- **`outside` has not returned a clean zero in the same round as the panel.** Round 32 was
+  its first zero of the chain; round 33's panel zero came with `outside` a hole.
+- **Criterion (2)'s residue stands**, by the frame's own stated limit -- see the three
+  refuted above and `r4-attacker-4`.
+- **Three fixture oracles the plan's Targets name do not exist yet**:
+  `checks/judge-fixtures/expected.json` (Phase 3, added at round 32),
+  `checks/merge-fixtures/expected.json` (Phase 6) and `checks/jevterms-fixtures/` (Phase 7).
+  A Target a phase creates is a Target and not a placeholder, but the seats have audited the
+  plan's claims *about* these files rather than their contents, because there are none.
+- **The companions that do exist have been audited only through the plan.** Six are written
+  and substantial -- `wiring.md` (744 lines), `worker.md` (350), `verdict.md` (304),
+  `merge.md` (276), `local-jev.md` (274), `rows.md` -- plus `checks/report.sh` and eight
+  other check scripts. The seats' briefs name the plan as the contract, so a companion that
+  drifts from the plan is invisible to them. One such drift was found by hand after round 33
+  landed and is recorded below.
+
+## Found by hand after round 33, and not by any seat
+
+**`wiring.md` still says `dispatch.py` takes three edits.** Round 32 folded a finding that
+`dispatch.py` holds no run id and made Phase 7's dispatch edits **four** -- the `jev` bind,
+the worker invocation, the result normalisation, and `--run` (plan:1267). `wiring.md`, the
+companion that carries Phase 7's implementation detail, still heads that section
+`## dispatch.py: three edits, not one` (`wiring.md:377`) and enumerates three. An executor
+reading the companion for the detail the plan deliberately does not carry would make three
+edits and never add `--run`, and the plan's own Validation -- which asserts the dispatched
+worker's argv carries `--run` -- would then fail with nothing to point at.
+
+This is the fifth time in this loop that a fold moved the plan and left a neighbour behind,
+and the first time the neighbour was a companion rather than another phase. The seats cannot
+see it: their briefs name the plan as the contract, so the companion is outside the surface
+they are dispatched against. Naming the companion set in the briefs is the structural fix and
+it has not been made.
+
+**Also found: Phase 7's `--run` edit breaks a test no Target names.** `run_dispatch` has ten
+parameters (`run.py:562-601`) and all four call sites pass the nine required ones positionally
+(`run.py:1167`, `:1181`, `:1220`, `:1577`). `test_run.py:2412-2439`
+(`test_chase_dispatches_run_concurrently`) monkeypatches it with a `fake` that re-declares the
+same ten parameters and forwards all ten positionally, so it pins the signature by duplicating
+it: adding a parameter makes the wave call `fake` with one argument more than it declares,
+`TypeError` inside the thread, and the test fails at `assertEqual(code, 0)`. Phase 7's Targets
+name no file under `tests/`. (`test_intake.py:361 test_f6_run_dispatch_passes_timeout` is an
+`assertIn` over `run.py`'s source text plus `WAVE_TIMEOUT == 1200` and does **not** break.)
+
+**One question left open rather than settled alone.** `merge.md:69`'s fixture builds a cluster
+whose pointer doc is `"source": "community-reddit"`, a row G19 moves to `status: stub`. Whether
+that fixture is stale or correct turns on whether the merge's input set includes shelf history
+-- stage 1 cites `run.py:437 url_dup_of_known`, and the shelf keeps a stubbed row's past
+documents -- in which case a historical reddit document with a `terminal-url` is exactly the
+stage-2 pointer case and the fixture is right. It is not settled here; it goes to the seats.
