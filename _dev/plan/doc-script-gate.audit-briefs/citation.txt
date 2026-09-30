@@ -1,0 +1,36 @@
+Plan under review: _dev/plan/doc-script-gate.md (repository root is the cwd you
+are started in: ~/harness/agent-harness).
+
+The contract the plan must satisfy is ~/.claude/skills/grill-plan/SKILL.md.
+Read it. In particular: every phase carries Targets, Interfaces (Consumes and
+Produces), Acceptance, Validation, Escalation and "When it does not work"; a
+Validation is a machine-decidable command with its expected output and must
+test its expected value itself rather than printing it for a reader; no
+placeholders; no expected count that another session or the calendar can move
+unless the command derives it; alternation is `grep -E`; the plan carries
+decisions and a Target carries the implementation, so the absence of code
+listings is correct and is not a finding.
+
+The plan's "Input frame" section is the settled grill frame, copied verbatim
+from the owner's slot table. It is the authority. A phase that contradicts it
+is a finding; the frame itself is not yours to dispute.
+
+Output shape, exactly:
+{"findings": [{"assertion": {"type": "text_at", "path": "...", "line": N,
+"text": "..."}, "significance": "one sentence"}]}
+`{"findings": []}` is a complete and valid answer. One assertion per finding,
+quoting the exact text at that path and line. Keep each significance to one
+sentence. Do not propose rewrites; find.
+
+Your doubt is the quoted sources. Every file:line citation and every quoted
+sentence in the plan must be checked against the file in this tree. The plan
+cites, among others: scripts/check.py:15-23, scripts/check_doc_roles.py:37-48,
+README.md:49, tests/test_check_doc_roles.py:114 and 119,
+harness/global/CLAUDE.md:15 and :38,
+harness/global/reference/doc-governance-detail.md:90-93, :95, :99, :101-103,
+:105, scripts/check_decision_records.py:34-58, decision unit
+d-ah-20260930-031753, commits f321bd9c and ce2a36f7, and three measured
+numbers: 0.193s for the three checks, 0.082s for render --check, and 1.2s / 37M
+for a local clone. Check every line number, every quotation and every claim
+that a file does NOT contain something. A paraphrase presented as a quotation
+is a finding.

@@ -1,0 +1,223 @@
+You are checking a finished review panel's findings against the world.
+
+CONTEXT. A four-seat panel reviewed an implementation plan for a small
+governance change in a private repository: a check that refuses to let a rule
+live in a prose document when a script already enforces it, wired onto the
+repository's git pre-commit hook. The panel ran three rounds, returned 47
+findings across the first two, and returned zero in the third. Four seats
+produced the findings; no seat was a hole in any round. You are not shown which
+seat produced which finding, and you are not shown the repository.
+
+WHAT YOU ARE ASKED. For each finding below, say whether a live source
+confirms it, contradicts it, or cannot reach it. Many of these findings are
+about the repository's own structure and no outside source can reach them —
+say so plainly rather than straining. The ones that matter to you are the
+findings that rest on how a tool behaves: POSIX shell `set -e`, `git commit`
+and its exit codes, `git clone --local` and `--no-local`, `git worktree` and
+`.git/config` sharing, `core.hooksPath`, when git runs a pre-commit hook, and
+Python's `unittest` and `subprocess`. Those are documented behaviour, and a
+panel that got one of them wrong wrote a plan that cannot run.
+
+Look hardest for the opposite of what the panel said: a finding that asserts a
+tool behaves one way when the tool's own documentation says it behaves another,
+or that asserts a behaviour is universal when it is version-dependent or
+platform-dependent. A confirmation is worth less here than a contradiction.
+
+OUTPUT. `findings: []` when you have nothing. Otherwise one finding per row,
+each carrying one `url_resolves` assertion naming the page you read and the
+exact text on it that decides the matter, plus one sentence of significance
+saying which numbered item below it confirms or contradicts and what follows
+for the plan. A row with no URL is not a row.
+
+THE PANEL'S 47 FINDINGS FOLLOW. Each names a path and line in the plan, the
+text it quoted there, and the claim it made about that text.
+
+[1] _dev/plan/doc-script-gate.md:181
+    quoted: **The table the check holds.** One row per rule already turned into a script.
+    claim: Phase 2 checks enumerated existing rules, but no phase carries the outcome’s stage taking an incoming or substantively rewritten sentence and producing either prose or an enforcing script filename.
+
+[2] _dev/plan/doc-script-gate.md:199
+    quoted: And one row per enforcer, over the `--list` text: the enforcer's path must
+    claim: Phase 3 cannot satisfy its exit-0 Acceptance because Phase 2 requires the gate’s own route registration, which Phase 4 adds only after Phase 3 passes.
+
+[3] _dev/plan/doc-script-gate.md:265
+    quoted: the cell names `scripts/check_todo.py` as the enforcer. The cell holding
+    claim: Phase 3 leaves two TODO enforcer lines in CLAUDE.md and retains another in the detail document, contradicting the constraint and done observation (5) requiring only one trigger line.
+
+[4] _dev/plan/doc-script-gate.md:408
+    quoted: python3 scripts/hook_probe.py --stage scripts/check.py --stage scripts/git-hooks/pre-commit --stage scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-HOOK-CLEAN-OK
+    claim: Phase 4’s clean-hook Validation passes even if the three existing enforcers are omitted, leaving done observation (3) without an Acceptance or Validation that observes their invocation.
+
+[5] _dev/plan/doc-script-gate.md:391
+    quoted: 0 whenever the probe itself ran. The probe never commits, never writes
+    claim: Phase 5 relies exclusively on this noncommitting probe, so it does not carry done observation (6)’s requirement to observe an actual commit being blocked.
+
+[6] _dev/plan/doc-script-gate.md:399
+    quoted: **Acceptance**: the route lists four checks it did not list before, and the hook
+    claim: Phase 4 adds only one route registration because the other three already exist, so its requirement for four newly listed checks is unjustified by the frame and contradicts its Target.
+
+[7] _dev/plan/doc-script-gate.md:132
+    quoted: python3 -m unittest -q tests.test_check_route_list 2>&1 | tail -1
+    claim: This Validation prints the expected OK for a reader rather than testing it and masks unittest’s exit status through tail, with the same contract defect repeated in Phases 2 and 5.
+
+[8] _dev/plan/doc-script-gate.md:122
+    quoted: - `python3 scripts/check.py` with no argument keeps its present behaviour: it
+    claim: Phases 2 through 5 invoke the argument-less route and depend on its exit code, but none declares that interface in Consumes.
+
+[9] _dev/plan/doc-script-gate.md:166
+    quoted: - Consumes: `python3 scripts/check.py --list` from Phase 1, as the only
+    claim: Phase 2 parses registration lines without carrying Phase 1's exact `CHECK ` prefix, argv serialization, stdout channel, and successful exit code in its Consumes contract.
+
+[10] _dev/plan/doc-script-gate.md:174
+    quoted: - `check_docs(global_doc: Path, detail_doc: Path, list_output: str) -> Result`
+    claim: No later phase consumes `check_docs(...)` or `Result`; their only stated consumer is Phase 2's own fixture tests, leaving this cross-phase declaration unused.
+
+[11] _dev/plan/doc-script-gate.md:254
+    quoted: - Consumes: `scripts/check_doc_script_gate.py` from Phase 2, whose exit-1
+    claim: Phase 3's Consumes omits the no-argument invocation, diagnostic format and stream, and exit-0 `DOC-SCRIPT-GATE-OK` output that its acceptance and validation rely on.
+
+[12] _dev/plan/doc-script-gate.md:256
+    quoted: - Produces: both documents in the state the gate accepts, and the new unit id
+    claim: The new unit ID is declared as a cross-phase output, but neither Phase 4 nor Phase 5 consumes it.
+
+[13] _dev/plan/doc-script-gate.md:305
+    quoted: **Acceptance**: `scripts/check_doc_script_gate.py` exits 0, and the three checks
+    claim: Phase 2 requires registration of the gate itself, but registration occurs only in Phase 4, so Phase 3 cannot produce the passing gate that Phase 4 consumes.
+
+[14] _dev/plan/doc-script-gate.md:371
+    quoted: - Consumes: `route_commands()` and `--list` from Phase 1; the passing gate from
+    claim: Phase 4 replaces Phase 1's exact module, return type, command, and line format with bare names, and describes Phase 3's compliant-document output as a passing executable gate.
+
+[15] _dev/plan/doc-script-gate.md:374
+    quoted: - `scripts/check.py --list` naming `scripts/check_doc_script_gate.py` on a
+    claim: Phase 4 declares the updated `--list` output for later use, but the only later phase neither consumes nor invokes `--list`.
+
+[16] _dev/plan/doc-script-gate.md:399
+    quoted: **Acceptance**: the route lists four checks it did not list before, and the hook
+    claim: Phase 1 preserves the route's three existing documentation checks and Phase 4 adds only the gate, contradicting the required four previously unlisted checks.
+
+[17] _dev/plan/doc-script-gate.md:442
+    quoted: - Consumes: `python3 scripts/hook_probe.py` and the wired hook from Phase 4.
+    claim: Phase 5 omits the `--replace REPO_PATH=LOCAL_FILE` and `--keep` contracts, `HOOK-EXIT <n>` format and distinction from probe exit status, hook section numbering, Phase 3's compliant document, and Phase 2's gate diagnostics from Consumes despite relying on them.
+
+[18] _dev/plan/doc-script-gate.md:455
+    quoted: `scripts/check_doc_script_gate.py`'s message for that line.
+    claim: Phase 5 requires an assertion on the gate's message text, but Phase 2 declares only an unspecified `<message>` field and no exact diagnostic string.
+
+[19] _dev/plan/doc-script-gate.md:469
+    quoted: python3 -m unittest -q tests.test_pre_commit_gate 2>&1 | tail -1
+    claim: The unittest validations in Phases 1, 2 and 5 merely print the final line instead of testing the expected `OK`, while `tail` can return success after unittest fails.
+
+[20] _dev/plan/doc-script-gate.md:485
+    quoted: clone; the hook's own output names which section returned. Do not weaken the
+    claim: Phase 5 relies on output identifying the terminating hook section, but Phase 4 declares sections 4 through 7 without specifying section-identifying output strings.
+
+[21] _dev/plan/doc-script-gate.md:132
+    quoted: python3 -m unittest -q tests.test_check_route_list 2>&1 | tail -1
+    claim: This pipeline, repeated in Phases 2 and 5, returns tail's success without testing the expected OK value; against today's tree it prints FAILED (errors=1) and exits 0.
+
+[22] _dev/plan/doc-script-gate.md:311
+    quoted: python3 scripts/check_doc_script_gate.py && echo P3-GATE-OK
+    claim: The Phase 2 gate requires its own route registration, which Phase 4 alone adds, so this validation fails even after every Phase 3 edit succeeds.
+
+[23] _dev/plan/doc-script-gate.md:318
+    quoted: python3 scripts/check.py >/dev/null && echo P3-ROUTE-OK
+    claim: Without fail-fast behavior or an accumulated failure status, this successful final command makes the Phase 3 validation script exit 0 despite an earlier failed gate or missing relation.
+
+[24] _dev/plan/doc-script-gate.md:316
+    quoted: u=$(basename -s .md "$(grep -l 'check_doc_script_gate' docs/decisions/units/*.md | head -1)")
+    claim: An earlier unrelated unit mentioning the script anywhere can become the selected subject, causing a completed phase to fail or an existing unrelated relation to substitute for the newly required record.
+
+[25] _dev/plan/doc-script-gate.md:317
+    quoted: [ -n "$u" ] && grep -l "^- subject: $u$" docs/decisions/relations/*.md | xargs grep -l '^- object: d-ah-20260930-031753$' >/dev/null && echo P3-RELATION-OK
+    claim: A valid supersedes relation with these endpoints passes both this command and the ledger validator despite Phase 3 explicitly requiring constrained-by and rejecting supersedes.
+
+[26] _dev/plan/doc-script-gate.md:408
+    quoted: python3 scripts/hook_probe.py --stage scripts/check.py --stage scripts/git-hooks/pre-commit --stage scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-HOOK-CLEAN-OK
+    claim: The existing three-section hook already admits a clean tree, so this command can pass without adding any of the four required hook sections.
+
+[27] _dev/plan/doc-script-gate.md:408
+    quoted: python3 scripts/hook_probe.py --stage scripts/check.py --stage scripts/git-hooks/pre-commit --stage scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-HOOK-CLEAN-OK
+    claim: The clone receives only these three working-tree files, so correctly implemented but uncommitted earlier phases produce a missing gate script and stale governance documents because no phase requires committing them first.
+
+[28] _dev/plan/doc-script-gate.md:470
+    quoted: [ "$before" = "$(git status --porcelain --untracked-files=all | sort)" ] && echo P5-NO-RESIDUE
+    claim: Porcelain compares path statuses rather than contents and excludes system temporary directories, so overwriting an already-dirty file or leaking a probe clone can still print P5-NO-RESIDUE.
+
+[29] _dev/plan/doc-script-gate.md:350
+    quoted: every `test_*.py` in the tree, the only one carrying a cap number *as a cap*
+  is `tests/test_check_doc_roles.py:114`; the other files that match those
+    claim: This absence claim is false because tests/test_check_always_loaded.py:71 and :82 explicitly use 32_768 and 1_200 as cap boundaries.
+
+[30] _dev/plan/doc-script-gate.md:399
+    quoted: **Acceptance**: the route lists four checks it did not list before, and the hook
+    claim: scripts/check.py:19-21 already registers three of these four checks, so only check_doc_script_gate.py is a new registration.
+
+[31] _dev/plan/doc-script-gate.md:132
+    quoted: python3 -m unittest -q tests.test_check_route_list 2>&1 | tail -1
+    claim: This command merely prints the last line and returns tail’s status without testing the expected OK value, violating the validation contract in the same way as the unittest pipelines in Phases 2 and 5.
+
+[32] _dev/plan/doc-script-gate.md:475
+    quoted: session's uncommitted work does not make it fire; only a path the test itself
+added, changed or removed does. If `P5-NO-RESIDUE` does not print, run
+    claim: The git-status comparison cannot attribute changes to the test, can fail on another session’s writes, and can miss changes to an already-modified file whose porcelain status remains unchanged.
+
+[33] _dev/plan/doc-script-gate.md:505
+    quoted: python3 scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-CLEAN-OK
+    claim: The no-argument probe stages no changes and invokes git commit without --allow-empty, so its clean clone returns nonzero for nothing to commit and cannot satisfy Phase 4 or Phase 5’s clean-case Acceptance.
+
+[34] _dev/plan/doc-script-gate.md:520
+    quoted: | `always-loaded:` | `harness/global/CLAUDE.md` plus a top-level bullet carrying no decision pointer | `scripts/check_always_loaded.py` |
+    claim: This fixture and the roles fixture change CLAUDE.md without regenerating its derived AGENTS.md, so the existing render hook blocks both before their intended sections and narrowing the violating sentence cannot resolve that failure.
+
+[35] _dev/plan/doc-script-gate.md:156
+    quoted: python3 scripts/check.py --list | grep -qE '^CHECK .* scripts/check_todo\.py docs/TODO\.jsonl$' && echo P1-LIST-OK
+    claim: The set -e fold remains incomplete because a failed command on the left of && does not terminate the block, allowing later successful commands to return exit 0 while a reader must notice the missing expected token.
+
+[36] _dev/plan/doc-script-gate.md:59
+    quoted: - Every Validation block is run as a shell script under `set -e`, which the
+    claim: The fold remains incomplete because `set -e` ignores failures before `&&`, so an intermediate validation can fail while the block exits 0, as verified with `sh -c 'set -e; false && echo FAILED-CHECK-TOKEN; true && echo LAST-CHECK-TOKEN'`.
+
+[37] _dev/plan/doc-script-gate.md:475
+    quoted: `git commit -m "hook probe"` there. It prints the commit's combined output,
+    claim: The clean no-argument probe writes and stages nothing in its fresh clone, so this commit fails with nothing to commit instead of producing the `HOOK-EXIT 0` required by Phases 4 and 5.
+
+[38] _dev/plan/doc-script-gate.md:505
+    quoted: python3 scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-CLEAN-OK
+    claim: Phase 4's probes clone HEAD without staging its new hook, while only preceding phases are required to have committed before this phase runs, so its wiring tests can observe Phase 3's hook and fail without a declared commit-before-validation handoff.
+
+[39] _dev/plan/doc-script-gate.md:547
+    quoted: 60 seconds). Fall back to `git worktree add --detach <tmp> HEAD` from inside
+    claim: The worktree fallback shares repository configuration, so the probe's declared `core.hooksPath` configuration step can modify this working repository outside its temporary directory, contradicting the probe's isolation contract.
+
+[40] _dev/plan/doc-script-gate.md:157
+    quoted: python3 -m unittest -q tests.test_check_route_list >/dev/null 2>&1 && echo P1-TESTS-OK
+    claim: The set -e fold remains incomplete because failures on the left of && do not terminate the script, allowing a failed check followed by a successful route to return 0 without machine-testing the missing token.
+
+[41] _dev/plan/doc-script-gate.md:256
+    quoted: ! python3 scripts/check_doc_script_gate.py >/dev/null 2>&1 && echo P2-NONZERO-OK
+    claim: This replacement accepts exit 2 and any other failure status although Phase 2 acceptance requires exit 1, so the validation no longer distinguishes a violation result from a runtime error.
+
+[42] _dev/plan/doc-script-gate.md:505
+    quoted: python3 scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-CLEAN-OK
+    claim: The no-argument probe clones a clean HEAD and stages nothing, so its specified git commit without --allow-empty returns nonzero for nothing to commit even when the phase succeeds, also breaking Phase 5's clean case.
+
+[43] _dev/plan/doc-script-gate.md:506
+    quoted: python3 -m unittest -q tests.test_hook_wiring >/dev/null 2>&1 && echo P4-WIRED-OK
+    claim: The tests overlay only document fixtures onto HEAD, while the plan requires only earlier phases committed before Phase 4 starts, so validation before committing Phase 4 tests the old hook and cannot observe the new section tags.
+
+[44] _dev/plan/doc-script-gate.md:520
+    quoted: | `always-loaded:` | `harness/global/CLAUDE.md` plus a top-level bullet carrying no decision pointer | `scripts/check_always_loaded.py` |
+    claim: Both this fixture and the roles fixture change CLAUDE.md without regenerating AGENTS.md, so the existing render section blocks first and the required intended-section tag cannot appear.
+
+[45] _dev/plan/doc-script-gate.md:157
+    quoted: python3 -m unittest -q tests.test_check_route_list >/dev/null 2>&1 && echo P1-TESTS-OK
+    claim: The fold remains incomplete because set -e ignores failure on the left of &&, allowing this failed test and analogous validations in later phases to be masked by a successful final command.
+
+[46] _dev/plan/doc-script-gate.md:505
+    quoted: python3 scripts/hook_probe.py | grep -qx 'HOOK-EXIT 0' && echo P4-CLEAN-OK
+    claim: The no-argument probe clones HEAD and stages nothing, so its specified git commit exits non-zero for having no changes even when every hook passes.
+
+[47] _dev/plan/doc-script-gate.md:520
+    quoted: | `always-loaded:` | `harness/global/CLAUDE.md` plus a top-level bullet carrying no decision pointer | `scripts/check_always_loaded.py` |
+    claim: Changing CLAUDE.md without regenerating its embedded copy makes render_harness.py --check fail in existing hook section 2, so this fixture and the roles fixture cannot reach their intended sections merely by narrowing their document edits.
