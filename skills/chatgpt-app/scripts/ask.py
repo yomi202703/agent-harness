@@ -600,13 +600,27 @@ def wait_signed_in(ws, tries=40):
     sys.exit(1)
 
 
-def new_chat(ws):
-    ws.evaluate(r"""(() => {
-      const b = [...document.querySelectorAll('a,button')]
-        .find(e => /%s/.test((e.innerText || '').trim()));
-      if (b) b.click();
-    })()""" % NEW_CHAT_TEXT)
-    time.sleep(1.5)
+def new_chat(ws, tries=3):
+    """Click New chat, and verify a new chat is what we got.
+
+    The click is text-matched and the button may not be found (`if (b)`), so a
+    miss is silent and leaves whatever conversation was open. That is not
+    cosmetic: the prompt then joins the owner's own thread, and a run that
+    never draws an assistant turn used to be handed that thread's last message
+    instead of an answer (measured 2026-09-30, seats `outside` round 35).
+    A fresh chat carries no turns, which is the check.
+    """
+    for _ in range(tries):
+        ws.evaluate(r"""(() => {
+          const b = [...document.querySelectorAll('a,button')]
+            .find(e => /%s/.test((e.innerText || '').trim()));
+          if (b) b.click();
+        })()""" % NEW_CHAT_TEXT)
+        time.sleep(1.5)
+        st = read_state(ws)
+        if not st.get("user_turns") and not st.get("assistant_turns"):
+            return True
+    return False
 
 
 def ensure_temporary(ws, port=PORT, target=None):
@@ -780,7 +794,16 @@ def poll_reply(ws, base_assistant, timeout):
             stable = 0
         last = text
         time.sleep(2)
-    return (last or last_assistant_text(ws)).strip(), False
+    # Only text from a turn this send produced. `last` is empty whenever no
+    # new assistant turn ever appeared, and the old fallback then read the
+    # open conversation's existing last message and returned it as the reply --
+    # so a send that drew no answer came back as somebody else's, with
+    # `settled` false and nothing downstream reading that flag. No new turn is
+    # no reply: a hole stays a hole.
+    st = read_state(ws)
+    if st.get("assistant_turns", 0) >= base_assistant + 1:
+        return (last or last_assistant_text(ws)).strip(), False
+    return "", False
 
 
 def main(argv=None):
@@ -970,8 +993,11 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws)
-    if new:
-        new_chat(ws)
+    if new and not new_chat(ws):
+        print("ERROR: could not start a new chat; the open conversation still "
+              "carries turns, and sending here would put this prompt into it.",
+              file=sys.stderr)
+        return 1
     in_temporary = False
     if temporary:
         in_temporary = ensure_temporary(ws, target.get("port", port), target)

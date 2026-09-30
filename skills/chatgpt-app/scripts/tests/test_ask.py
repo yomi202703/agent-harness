@@ -181,3 +181,68 @@ def test_effort_never_steps_onto_the_locked_pro_stop():
 
 def test_effort_flag_rejects_an_unknown_level():
     assert ask.main(["--effort", "pro", "x"]) == 2
+
+
+# --- a reply is only ever a turn this send produced (2026-09-30) ---
+
+class _FakeWS:
+    """Enough of the ws surface for poll_reply and new_chat.
+
+    `states` is consumed one read_state at a time; the last one repeats.
+    `tail` is what last_assistant_text would return -- the open
+    conversation's last assistant message.
+    """
+
+    def __init__(self, states, tail="", clicks_clear_after=None):
+        self.states = list(states)
+        self.tail = tail
+        self.clicks = 0
+        self.clicks_clear_after = clicks_clear_after
+
+    def evaluate(self, js):
+        if "innerText" in js and "click()" in js:
+            self.clicks += 1
+            if (self.clicks_clear_after is not None
+                    and self.clicks >= self.clicks_clear_after):
+                self.states = [{"user_turns": 0, "assistant_turns": 0}]
+            return None
+        st = self.states[0] if len(self.states) == 1 else self.states.pop(0)
+        return json.dumps(st)
+
+
+def test_a_send_that_draws_no_turn_returns_no_reply(monkeypatch):
+    # The failure this guards: generating flickers, no assistant turn ever
+    # lands, and the conversation already held someone else's answer.
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ask, "last_assistant_text",
+                        lambda ws: "an unrelated conversation's last answer")
+    ws = _FakeWS([{"user_turns": 1, "assistant_turns": 3, "generating": False,
+                   "streaming": 0}])
+    text, settled = ask.poll_reply(ws, base_assistant=3, timeout=0.01)
+    assert text == ""
+    assert settled is False
+
+
+def test_a_partial_reply_from_a_real_new_turn_is_still_returned(monkeypatch):
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ask, "last_assistant_text", lambda ws: "half an answer")
+    ws = _FakeWS([{"user_turns": 1, "assistant_turns": 4, "generating": True,
+                   "streaming": 1}])
+    text, settled = ask.poll_reply(ws, base_assistant=3, timeout=0.01)
+    assert text == "half an answer"
+    assert settled is False
+
+
+def test_new_chat_reports_the_click_that_did_not_land(monkeypatch):
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    ws = _FakeWS([{"user_turns": 2, "assistant_turns": 2}])
+    assert ask.new_chat(ws, tries=3) is False
+    assert ws.clicks == 3
+
+
+def test_new_chat_is_satisfied_by_a_conversation_with_no_turns(monkeypatch):
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    ws = _FakeWS([{"user_turns": 1, "assistant_turns": 1}],
+                 clicks_clear_after=2)
+    assert ask.new_chat(ws, tries=3) is True
+    assert ws.clicks == 2
