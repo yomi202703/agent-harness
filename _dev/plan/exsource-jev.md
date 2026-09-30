@@ -1483,6 +1483,8 @@ block of `phase7.sh` against a script that no longer contains one.
 - rename then modify `_dev/plan/exsource-jev/checks/phase8.sh` (was `phase7b.sh`) — the
   modify includes its success token, which reads `PHASE7B-PASS` before the rename and is
   what this phase's Validation asserts (**d-ah-20260930-183700**)
+- create `_dev/plan/exsource-jev/checks/gate-fixtures/expected.json` — the oracle: one
+  entry per fixture run, naming the check it must fail and the clause it isolates
 - modify `_dev/plan/exsource-jev/checks/study-fixtures/run.py` — the three references
 - modify `_dev/plan/exsource-jev/checks/stub-jev-rows.py` — it stubs the SNS rows now
 
@@ -1562,46 +1564,55 @@ fourth row is `four_picks` rather than any gate check name.
 
 **Acceptance**
 `gate.py` over a recorded passing run prints `GATE-OK` and writes six `pass: true` verdicts.
-Over each fixture run below it fails exactly the intended check and no other.
+Over each fixture run in `checks/gate-fixtures/expected.json` it fails exactly the check
+that entry names and no other.
 
 **Validation**
 ```
 bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-PASS
 ```
-It builds **twenty-three** fixture runs and asserts the pass/fail matrix is what this phase
-states. The count is 1 + 6 + 15 + 1 and every run is named, so the suite cannot quietly lose
-one: one all-passing run; **six** that each fail exactly one of the six checks and no other;
-**sixteen** that exist because some draft of `three_no_foreign_api` decided them wrongly. Let
-`A` be `fetch_declared`'s own argv, `curl -q --noproxy '*' -sS --max-time 30
---fail-with-body -w '%{http_code}' https://export.arxiv.org/api/query`. They are: an **empty** `api-calls.jsonl` (must fail);
-`A` verbatim (must **pass**) — the case whose absence let an earlier draft reject every
-legitimate call in this plan; `A` with `?search_query=x` on its URL (must **pass**); `A` over
-`https://export.arxiv.org/api/query-not-declared` (must fail, the one-character-class-off
-case a bare prefix test admits); `A` with a second, undeclared URL appended (must fail);
-`A` with `evil.example/path` appended (must fail), the scheme-less operand a rule quantified
-over URLs never sees; `A` with its scheme upper-cased to `HTTPS://EXPORT.ARXIV.ORG` (must
-**pass**), since G1 lower-cases scheme and host; `A` with `-q` removed (must fail), the line
-whose `~/.curlrc` the log cannot show; **`A` with `-q` moved behind `--noproxy '*'`**
-(must fail), because clause (a) is **positional and not membership**: curl reads the config
-file unless `-q` is the first parameter — `curl.se/docs/manpage.html`, read 2026-09-30, "If
-used as the first parameter on the command line, the curlrc config file is not read or used."
-— so a line carrying `-q` anywhere later still runs whatever `~/.curlrc` holds, and the log
-cannot show it; `A` with `--noproxy '*'` removed (must fail), the line
-that an inherited `HTTPS_PROXY` sends elsewhere while every URL in it stays declared — the
-fixture that separates requiring the token from permitting it; three config forms holding no URL at all, which must
-each fail — `curl -q --config request.conf`, `curl -q --config=request.conf` and
-`curl -q -Krequest.conf`; and three that a prefix-only URL parser or a blacklist would let
-through and the option set now refuses although their URLs are declared or hidden —
-`curl -q --url=https://export.arxiv.org/api/query`,
-`curl -q https://export.arxiv.org/api/query --url=https://evil.example/` and
-`curl -q https://export.arxiv.org/api/query --request-target /undeclared`, all three **must
-fail**, the containment rule still showing (d) the second's hidden URL so that widening (b)
-later cannot reopen it. And **one** for `one_merge_independent` —
-a cluster whose two members' `independence` blocks share an outbound link (must fail),
-which is the case an always-empty `independence` writer would otherwise pass. It also asserts
-`python3 _dev/plan/exsource-jev/checks/study-fixtures/run.py` still passes after the rename,
-and that `python3 _dev/plan/exsource-jev/checks/stub-jev-rows.py` leaves the thirteen stubs
-of Phase 2 and no others.
+It runs `gate.py` over the fixture runs built from
+`_dev/plan/exsource-jev/checks/gate-fixtures/expected.json` and asserts each one fails exactly
+the check that entry names and no other. **The fixture set and its pass/fail matrix live in
+that oracle, not in this phase** — the same separation `checks/merge-fixtures/expected.json`
+already carries, and for the stronger reason found here: each of the last two landed audit
+rounds returned a finding against an enumeration in this paragraph, once for a clause the list
+never reached and once for a total that no longer matched the list it counts. A total written
+in prose is a second copy of a number the script already holds, and it drifts from the first.
+
+**What the oracle must cover is a rule, not a list.** For every one of the six checks, and for
+every separately falsifiable clause inside a check, the oracle holds at least one entry that
+fails **only** that one thing — every other clause passing on that entry, so that an
+implementation omitting the clause flips it. `three_no_foreign_api` is where this bites: it
+decides on a non-empty precondition plus clauses (a) to (d), and (a) carries two independent
+parts — `-q` in first position, and `--noproxy` with the value `*` — so it needs **seven**
+isolating entries, not one. `phase8.sh` proves the coverage by ablation rather than trusting
+the entries' labels: it runs the suite once per clause with that clause forced to pass, and
+requires each run to change at least one entry's verdict. A clause no entry isolates is a
+clause an implementation may silently omit, and that was the state of this suite until now —
+simulated 2026-09-30 over the sixteen enumerated fixtures with clause (b) ablated, **not one
+changed verdict**, because every fixture carrying a non-whitelisted option also failed (a) or
+(d). Clause (b) is the option whitelist, so the one part of the rule standing between the log
+and `-K`, `--config`, `--connect-to`, `-L`, `-x` and `--resolve` was tested by nothing. Entries
+that must **pass** belong in the oracle too, `fetch_declared`'s own argv among them, so a gate
+that rejects every legitimate call in this plan cannot reach `PHASE8-PASS`.
+(**d-ah-20260930-191958**.)
+
+Two of the isolating entries are named here, because their option takes effect **without
+altering any URL in the line** and so is invisible to (d): `-K`/`--config`, whose file's "command
+line arguments found in the text file are used as if they were provided on the command line",
+which makes the logged `argv` not the effective one; and
+`--connect-to <HOST1:PORT1:HOST2:PORT2>`, which "for a request to the given `HOST1:PORT1` pair,
+connect[s] to `HOST2:PORT2` instead", redirecting the connection while every URL in the line
+stays declared. Both quoted from `man curl` on curl 8.7.1, read 2026-09-30, at `-K, --config
+<file>` and `--connect-to`; the first is also at `curl.se/docs/manpage.html`, read the same day.
+Neither needs a new rule — clause (b) being a whitelist and not an exclusion list
+(**d-ah-20260930-154131**), both are refused already — and both needed an entry, which was the
+finding.
+
+It also asserts `python3 _dev/plan/exsource-jev/checks/study-fixtures/run.py` still passes
+after the rename, and that `python3 _dev/plan/exsource-jev/checks/stub-jev-rows.py` leaves the
+thirteen stubs of Phase 2 and no others.
 
 **Escalation**
 None. A failing gate is a result, not a question.
