@@ -1,0 +1,149 @@
+"""Fixture and CLI contract tests for the documentation/script gate."""
+
+from __future__ import annotations
+
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_doc_script_gate as checker
+
+
+class DocScriptGateTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name)
+        self.global_doc = base / "CLAUDE.md"
+        self.detail_doc = base / "detail.md"
+        self.names = "\n".join(f"`{rule.enforcer}` enforces this subject." for rule in checker.SCRIPT_RULES)
+        self.prose = (
+            "- A reader takes the lower `p` first.\n"
+            "- A finished item is deleted rather than marked complete.\n"
+            "The checker cannot enforce which item a reader takes or know when an item has finished.\n"
+        )
+        self.global_doc.write_text(self.names + "\n", encoding="utf-8")
+        self.detail_doc.write_text(self.names + "\n" + self.prose, encoding="utf-8")
+        self.list_output = "\n".join(f"CHECK /usr/bin/python3 {rule.enforcer}" for rule in checker.SCRIPT_RULES)
+
+    def check(self, output=None):
+        return checker.check_docs(self.global_doc, self.detail_doc, self.list_output if output is None else output)
+
+    def append(self, path, text):
+        path.write_text(path.read_text(encoding="utf-8") + text + "\n", encoding="utf-8")
+
+    def test_valid_pair(self):
+        self.assertEqual(self.check(), checker.Result())
+
+    def test_all_cap_spellings_and_pointer_template_in_both_documents(self):
+        for path in (self.global_doc, self.detail_doc):
+            original = path.read_text()
+            for literal in ("32768", "32,768", "32_768", "1200", "1,200", "1_200", "d-<repo>-<8 digits>-<digits>"):
+                with self.subTest(path=path, literal=literal):
+                    self.append(path, f"The rule uses {literal}.")
+                    result = self.check()
+                    number = len(path.read_text().splitlines())
+                    self.assertIn(f"{path}:{number}: rule content enforced by scripts/check_always_loaded.py must not appear here", result.violations)
+                    path.write_text(original)
+
+    def test_todo_shape_order_independent_and_range(self):
+        for text in ("Exactly `body`, `p`, and `done`.", "`done`, `body`, `p`.", "Priority is 1 through 3."):
+            with self.subTest(text=text):
+                original = self.detail_doc.read_text()
+                self.append(self.detail_doc, text)
+                self.assertTrue(any("enforced by scripts/check_todo.py" in v for v in self.check().violations))
+                self.detail_doc.write_text(original)
+
+    def test_split_key_mentions_and_larger_numbers_do_not_match(self):
+        self.append(self.detail_doc, "`body`\n`p`\n`done`\n132768 bytes and 12001 bytes")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_missing_name_for_each_enforcer(self):
+        for rule in checker.SCRIPT_RULES:
+            with self.subTest(enforcer=rule.enforcer):
+                originals = {p: p.read_text() for p in (self.global_doc, self.detail_doc)}
+                for path, text in originals.items():
+                    path.write_text(text.replace(rule.enforcer, "other.py"))
+                self.assertIn(f"{self.global_doc}:0: {rule.enforcer} is named in no document in scope", self.check().violations)
+                for path, text in originals.items():
+                    path.write_text(text)
+
+    def test_one_reference_per_document_that_names_enforcer(self):
+        self.global_doc.write_text("# Global\n")
+        self.assertEqual(self.check().returncode, 0)
+        self.append(self.detail_doc, "See scripts/check_todo.py again.")
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_every_enforcer_requires_runtime_registration(self):
+        for rule in checker.SCRIPT_RULES:
+            with self.subTest(enforcer=rule.enforcer):
+                output = self.list_output.replace(rule.enforcer, "other.py")
+                self.assertIn(f"{self.global_doc}:0: {rule.enforcer} is not registered in the route", self.check(output).violations)
+
+    def test_only_check_lines_and_exact_argv_register(self):
+        for output in (self.list_output.replace("CHECK ", "LOG "), self.list_output.replace(".py", ".py.extra")):
+            self.assertEqual(sum("not registered" in v for v in self.check(output).violations), 4)
+
+    def test_each_prose_rule_needs_same_document_explanation(self):
+        self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES))
+        self.append(self.global_doc, "The checker cannot enforce which item a reader takes or know when an item has finished.")
+        result = self.check()
+        self.assertEqual(sum("has no sentence" in v for v in result.violations), 2)
+
+    def test_prose_rules_cannot_disappear(self):
+        self.detail_doc.write_text(self.names)
+        self.assertEqual(sum("has no sentence" in v for v in self.check().violations), 2)
+
+    def test_separate_explanations_pass(self):
+        self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES) +
+            "\nThe checker cannot enforce which item a reader takes.\nThe checker cannot know when an item has finished.\n")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_read_errors_take_precedence(self):
+        self.detail_doc.unlink()
+        self.assertEqual(self.check().returncode, 2)
+        self.assertIn("could not read file", self.check().errors[0])
+        self.global_doc.write_bytes(b"\xff")
+        self.assertEqual(len(self.check().errors), 2)
+
+    def run_main(self, arguments=(), route=None):
+        out, err = io.StringIO(), io.StringIO()
+        route = route or subprocess.CompletedProcess([], 0, self.list_output, "")
+        with mock.patch.object(checker, "GLOBAL_DOC", self.global_doc), mock.patch.object(checker, "DETAIL_DOC", self.detail_doc), mock.patch.object(checker.subprocess, "run", return_value=route) as run, redirect_stdout(out), redirect_stderr(err):
+            code = checker.main(list(arguments))
+        return code, out.getvalue(), err.getvalue(), run
+
+    def test_cli_success_and_runtime_call(self):
+        code, out, err, run = self.run_main()
+        self.assertEqual((code, out, err), (0, "DOC-SCRIPT-GATE-OK\n", ""))
+        self.assertEqual(run.call_args.args[0], [sys.executable, "scripts/check.py", "--list"])
+
+    def test_cli_violations_on_stderr_only(self):
+        self.append(self.global_doc, "Exactly `body`, `p`, and `done`.")
+        code, out, err, _ = self.run_main()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("rule content enforced by scripts/check_todo.py", err)
+
+    def test_cli_argument_and_route_failure_exit_two(self):
+        code, out, err, run = self.run_main(["--list"])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("takes no arguments", err)
+        run.assert_not_called()
+        code, out, err, _ = self.run_main(route=subprocess.CompletedProcess([], 1, "", "broken"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("route --list exited 1", err)
+
+    def test_cli_route_spawn_error(self):
+        with mock.patch.object(checker.subprocess, "run", side_effect=OSError("unavailable")), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(checker.main([]), 2)
+        self.assertIn("could not run route --list", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

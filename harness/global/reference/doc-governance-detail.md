@@ -83,20 +83,25 @@ One relation per file. If a decision both supersedes one prior decision and is c
 - Ledgers and archives never decay (see agent-harness `docs/traces.md`).
 - Topic split of a large pre-unit prose ledger remains available during transition (next section). Once a repo is on the unit form, split is unnecessary: each unit is already one file.
 
+## authoring a governance rule
+
+Before adding or substantively rewriting a rule in either governance document, ask: does one command decide whether this rule holds? If it does, the answer is **script** together with the file name that will hold it. Otherwise, the answer is **prose**. No third answer exists, and nothing records the question having been asked.
+
+`scripts/check_doc_script_gate.py` enforces the consequence of this authoring gate.
+
+`scripts/check_doc_roles.py` enforces documentation roles.
+
 ## the always-loaded layer
 
 The repository root `AGENTS.md` is the always-loaded knowledge layer. Put only facts that cannot be observed from the repository tree there: facts about people, printed forms, client conventions, and engine quirks. Do not copy facts that a command can reproduce, because only the copy can become stale.
 
-- The whole file may contain at most 32,768 UTF-8 bytes, and one bullet may contain at most 1,200 UTF-8 bytes. A value exactly at either cap is allowed; only a value over it fails.
-- One bullet begins at a top-level `- ` and continues through every wrapped or nested line up to the next top-level `- ` or the end of the file.
-- Every bullet carries a decision pointer in the single form `d-<repo>-<8 digits>-<digits>`. A bare date or a prose-ledger filename is not a pointer, and the pointed-at unit file must exist.
 - Reaching either cap triggers a split into a conditional-read reference file. Leave one trigger line in `AGENTS.md` that says when to read the split subject.
 
 `scripts/check_always_loaded.py` enforces the two byte caps, the bullet boundary, the pointer form, and target existence.
 
 ## the TODO queue's three keys
 
-`docs/TODO.jsonl` contains one work item per line. Each line is one JSON object with exactly `body`, `p`, and `done`; repository-specific keys are not allowed. `body` states the work, `p` is an integer from 1 through 3, and `done` is a runnable-shaped observation that would show the work is finished. A question, measurement prompt, or other non-work line that cannot supply that observation does not enter the queue.
+`docs/TODO.jsonl` contains one work item per line. A question, measurement prompt, or other non-work line that cannot supply an observation showing the work is finished does not enter the queue.
 
 - A reader takes the lower `p` first.
 - Items with the same `p` stay in file order.

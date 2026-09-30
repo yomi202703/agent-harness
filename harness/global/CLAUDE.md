@@ -12,7 +12,7 @@
 │   ├── raw/                          immutable inputs from outside, when any exist
 │   └── received/                     originals and conversation history, when any exist
 ├── docs/                             the one governance directory
-│   ├── TODO.jsonl                    what is next: exactly body, p, and done
+│   ├── TODO.jsonl                    what is next
 │   ├── decisions/                    why; append-only
 │   │   ├── README.md                 freeze pointer, once the repo leaves the prose ledger
 │   │   ├── units/                    one file per decision
@@ -35,7 +35,7 @@
 | role | file | when it is read | when it is written | what it holds |
 | --- | --- | --- | --- | --- |
 | always-loaded knowledge | the repository root `AGENTS.md` | every time | when a fact from outside the tree is learned | facts no command in the tree can reproduce: who is inside the company, a form's printed variants, a client's convention, or an engine's quirk |
-| what is next | `docs/TODO.jsonl` | when needed | when the next work is decided | one JSON object per line with exactly `body`, `p`, and `done` |
+| what is next | `docs/TODO.jsonl` | when needed | when the next work is decided | `scripts/check_todo.py` enforces the queue |
 | why it was decided | `docs/decisions/units/` | when needed | when a decision is reached | the fixed-field record written by `scripts/new_decision.py` |
 
 - Read `harness/global/reference/doc-governance-detail.md` before writing or splitting the always-loaded layer or the TODO queue. (d-ah-20260930-031753)
