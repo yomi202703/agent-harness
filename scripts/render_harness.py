@@ -37,9 +37,17 @@ UI_OWNED_SETTINGS_KEYS = frozenset(
 # line here would erase the merged tree rather than add to it.
 HOOKS_SETTINGS_KEY = "hooks"
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
+# A claude agent's model tier maps onto codex-ops' one pin, read from its
+# client rather than restated here: a copy of the pair drifted to a model the
+# catalogue no longer lists. Both tiers get the same pair because the owner
+# settled one model and one effort for every codex dispatch
+# (d-ah-20260930-041326).
+sys.path.insert(0, str(ROOT / "skills" / "codex-ops" / "scripts"))
+import client as codex_client  # noqa: E402
+
 MODEL_MAP = {
-    "sonnet": ("gpt-5.6-terra", "medium"),
-    "opus": ("gpt-5.6", "high"),
+    "sonnet": (codex_client.MODEL, codex_client.EFFORT),
+    "opus": (codex_client.MODEL, codex_client.EFFORT),
 }
 
 

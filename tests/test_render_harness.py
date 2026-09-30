@@ -88,9 +88,9 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertIn('name = "researcher"', rendered)
         self.assertIn("developer_instructions = ", rendered)
         self.assertNotIn("Codex surface adapter", rendered)
-        self.assertIn('model = "gpt-5.6-terra"', rendered)
+        self.assertIn(f'model = "{render_harness.codex_client.MODEL}"', rendered)
 
-    def test_opus_agent_converts_to_high_reasoning_codex_model(self):
+    def test_opus_agent_converts_to_the_codex_ops_pin(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "reviewer.md"
             source.write_text(
@@ -98,8 +98,8 @@ class RenderHarnessTest(unittest.TestCase):
                 encoding="utf-8",
             )
             _, rendered = render_harness.render_agent(source)
-        self.assertIn('model = "gpt-5.6"', rendered)
-        self.assertIn('model_reasoning_effort = "high"', rendered)
+        self.assertIn(f'model = "{render_harness.codex_client.MODEL}"', rendered)
+        self.assertIn(f'model_reasoning_effort = "{render_harness.codex_client.EFFORT}"', rendered)
 
     def test_unknown_agent_model_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

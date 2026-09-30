@@ -81,6 +81,11 @@ re-run part of a plan, `--timeout-ms` to bound a single wait, and `--verify` for
 the substitution point above. Everything it writes lands under `--run-dir`: one
 brief, one report, one ledger and one receipt directory per phase, plus
 `state.json`, rewritten after every phase so an interrupted run is readable.
+Workers write their reports there, so keep `--run-dir` inside the work tree
+(`--cwd`) when a worker runs under a filesystem sandbox: a report it cannot
+write reads as `protocol_violation`, not as a refused path. `run` warns on
+stderr when the directory is outside `--cwd`, which the default under
+`$TMPDIR` always is.
 
 `phases.py` and `brief.py` are usable on their own and change nothing:
 

@@ -106,6 +106,64 @@ def frontmatter_keys(skill_file: Path) -> list[str] | None:
     return keys
 
 
+MAX_SKILL_NAME_LENGTH = 64
+MAX_DESCRIPTION_LENGTH = 1024
+
+
+def frontmatter_errors(skill_file: Path) -> list[str]:
+    """The checks codex's skill-creator `quick_validate.py` makes, done here.
+
+    validate used to run `/usr/bin/python3 ~/.codex/skills/.system/
+    skill-creator/scripts/quick_validate.py`, which is
+    outside the work tree. A sandboxed worker running `scripts/check.py` stopped on it for
+    approval (doc-roles-3 phase 5, 2026-09-30), and whether the check ran at
+    all depended on what was installed under ~/.codex. The same rules now run
+    in-tree: the frontmatter parses as a YAML mapping, the name is
+    hyphen-case and at most 64 characters, and the description is a string
+    of at most 1024 characters with no angle brackets and no `[TODO:`.
+    """
+    text = skill_file.read_text(encoding="utf-8")
+    match = re.match(r"^---\n(.*?)\n---", text, re.DOTALL)
+    if not match:
+        return [] if not text.startswith("---") else ["frontmatter: invalid format"]
+    try:
+        import yaml
+    except ImportError:
+        return []
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError as exc:
+        return [f"frontmatter: invalid YAML: {exc}".splitlines()[0]]
+    if not isinstance(data, dict):
+        return ["frontmatter: not a YAML mapping"]
+    errors: list[str] = []
+    name = data.get("name")
+    if name is not None:
+        if not isinstance(name, str):
+            errors.append("frontmatter name must be a string")
+        elif name.strip():
+            name = name.strip()
+            if (not re.fullmatch(r"[a-z0-9-]+", name) or name.startswith("-")
+                    or name.endswith("-") or "--" in name):
+                errors.append(f"frontmatter name {name!r} is not hyphen-case")
+            if len(name) > MAX_SKILL_NAME_LENGTH:
+                errors.append(f"frontmatter name is longer than {MAX_SKILL_NAME_LENGTH}")
+    description = data.get("description")
+    if description is not None:
+        if not isinstance(description, str):
+            errors.append("frontmatter description must be a string")
+        else:
+            description = description.strip()
+            if description.startswith("[TODO:"):
+                errors.append("frontmatter description is an unfinished TODO")
+            if "<" in description or ">" in description:
+                errors.append("frontmatter description contains angle brackets")
+            if len(description) > MAX_DESCRIPTION_LENGTH:
+                errors.append(
+                    f"frontmatter description is longer than {MAX_DESCRIPTION_LENGTH}")
+    return errors
+
+
 @dataclass(frozen=True)
 class Skill:
     name: str
@@ -193,20 +251,7 @@ class Manager:
                     errors.append(f"frontmatter key {key} not allowed (allowed: {allowed})")
             if "description" not in keys:
                 errors.append("frontmatter missing description")
-        validator = expand_path(
-            "~/.codex/skills/.system/skill-creator/scripts/quick_validate.py"
-        )
-        system_python = Path("/usr/bin/python3")
-        if validator.is_file() and system_python.is_file():
-            completed = subprocess.run(
-                [str(system_python), str(validator), str(skill.source)],
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            if completed.returncode:
-                message = (completed.stdout or completed.stderr).strip()
-                errors.append(f"skill-creator validation: {message}")
+        errors.extend(frontmatter_errors(skill_file))
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
         if (skill.source / "vendor").exists():

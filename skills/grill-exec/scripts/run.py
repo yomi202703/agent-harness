@@ -309,6 +309,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         Path(os.environ.get("TMPDIR", "/tmp")) / f"grill-exec-{time.strftime('%Y%m%dT%H%M%S')}-{os.getpid()}"
     )
     run_dir.mkdir(parents=True, exist_ok=True)
+    if not run_dir.is_relative_to(cwd):
+        # A worker under a filesystem sandbox cannot write its report here,
+        # and the wait reads the missing file as protocol_violation, not as
+        # a refused path. herdr's codex workers run bypassed and are fine.
+        print(f"run: --run-dir {run_dir} is outside --cwd {cwd}; a sandboxed "
+              "worker cannot write its report there", file=sys.stderr)
 
     pin = _json_call("pin_check.py")
     if "error" in pin:

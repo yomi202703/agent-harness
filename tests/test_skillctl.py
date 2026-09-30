@@ -165,7 +165,18 @@ targets = ["claude", "codex"]
             encoding="utf-8",
         )
         errors = self.manager.validate(["demo"])
-        self.assertIn("skill-creator validation", " ".join(errors["demo"]))
+        self.assertIn("invalid YAML", " ".join(errors["demo"]))
+
+    def test_frontmatter_rules_run_in_tree(self):
+        skill = self.repo / "skills" / "demo" / "SKILL.md"
+        for body, message in (
+            ("name: demo\ndescription: Uses <angle> brackets.\n", "angle brackets"),
+            ("name: demo\ndescription: '[TODO: write]'\n", "unfinished TODO"),
+            ("name: demo\ndescription: " + "x" * 1025 + "\n", "longer than 1024"),
+        ):
+            skill.write_text("---\n" + body + "---\n", encoding="utf-8")
+            errors = self.manager.validate(["demo"])
+            self.assertIn(message, " ".join(errors["demo"]))
 
     def test_allowed_frontmatter_keys_pass(self):
         skill = self.repo / "skills" / "demo" / "SKILL.md"
