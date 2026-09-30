@@ -8,7 +8,7 @@
 # is EXCLUSIVE. Once it is set, git stops reading each repo's own .git/hooks
 # entirely, so pointing it straight at one gate silently disables whatever hooks
 # a cloned repo brought with it. This script runs the machine-wide gate first and
-# then hands control to the repo's own .git/hooks/pre-commit, so both survive.
+# then runs opted-in docops and the tracked and untracked repository hooks.
 #
 # A repo that needs something different sets its own local core.hooksPath, which
 # overrides this global one (agent-harness itself does exactly that to keep its
@@ -23,7 +23,7 @@ set -e
 # pointing at skills/rika-chan/reference/ after leak-check moved out into its own
 # skill; the old copy treated "not found" as exit 0 and every commit went
 # unscanned with no message. Hence: not found means the commit stops.
-top="$(git rev-parse --show-toplevel 2>/dev/null)"
+top="$(git rev-parse --show-toplevel 2>/dev/null || :)"
 leak_hook=""
 for cand in \
   "$top/skills/leak-check/hooks/pre-commit" \
@@ -39,12 +39,44 @@ if [ -z "$leak_hook" ]; then
 fi
 sh "$leak_hook" || exit 1
 
-# --- 2. chain to the repo's own hook ------------------------------------------
+# --- 3. documentation roles: only repositories that opted in -----------------
+if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] || [ -d "$top/docs/decisions" ]; }; then
+  install="$(cd "$(dirname "$0")/../.." && pwd)"
+  docops=""
+  for cand in \
+    "$install/skills/docops/scripts/check_repo.py" \
+    "$HOME/harness/agent-harness/skills/docops/scripts/check_repo.py" \
+    "$HOME/.claude/skills/docops/scripts/check_repo.py"; do
+    [ -f "$cand" ] && { docops="$cand"; break; }
+  done
+  if [ -z "$docops" ]; then
+    echo "docops: $top: check_repo.py not found; check could not be evaluated; commit blocked."
+    exit 2
+  fi
+  docops_rc=0
+  python3 "$docops" --root "$top" || docops_rc=$?
+  case "$docops_rc" in
+    0) : ;;
+    1) exit 1 ;;
+    *) echo "docops: $top: check could not be evaluated (exit $docops_rc); commit blocked."
+       exit 2 ;;
+  esac
+fi
+
+# --- 2. chain to tracked, then untracked repository hooks ---------------------
 # Use --git-dir, never `git rev-parse --git-path hooks`: that resolves to
 # core.hooksPath when one is set, which is this very directory, so the hook would
 # re-invoke itself forever.
-gitdir="$(git rev-parse --git-dir 2>/dev/null)"
+gitdir="$(git rev-parse --git-dir 2>/dev/null || :)"
 repo_hook="$gitdir/hooks/pre-commit"
+tracked_hook="$top/scripts/git-hooks/pre-commit"
+if [ -n "$top" ] && [ -x "$tracked_hook" ]; then
+  if [ -x "$repo_hook" ]; then
+    sh "$tracked_hook" "$@" || exit $?
+  else
+    exec "$tracked_hook" "$@"
+  fi
+fi
 if [ -x "$repo_hook" ]; then
   exec "$repo_hook" "$@"
 fi
