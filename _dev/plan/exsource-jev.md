@@ -488,7 +488,7 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     `-K`, `--config` or `-L`, and with no `Authorization`, no `Cookie` and no `-u`, which is
     G1's forbidden clause enforced at the one call site. It raises `NotOK` on any response
     status but `200`. Phase 8's gate derives its permitted option set from this argv and
-    **requires** `-q` and `--noproxy '*'` rather than permitting them.
+    **requires** `-q` in first position and `--noproxy '*'` rather than permitting them.
     (**d-ah-20260930-153912**.)
   - `budget(deadline_epoch: float | None) -> Budget` — the one converter from a worker's
     deadline into a per-call wall cap, so no phase decides this twice. `Budget.cap(own: int)
@@ -1541,7 +1541,12 @@ block of `phase7.sh` against a script that no longer contains one.
     reader may not assume otherwise: a permitted public-API call **appears in the log and is
     not a violation**, and the declaration may belong to **any** row, because the log records
     no calling row. A request that never passed through the log is not proven absent — the
-    stated limit of reading a log (「ログを通らない通信までは証明しない」), not a hole here.
+    stated limit of reading a log (「ログを通らない通信までは証明しない」), not a hole here. `-q`'s
+    **position** is part of the rule and not a matter of style: it suppresses the default
+    config file only "if used as the first parameter on the command line" (`man curl` at
+    `-q, --disable`, curl 8.7.1, read 2026-09-30), so a `-q` accepted anywhere later in
+    `argv` would admit a call `.curlrc` had already altered — which is why (a) reads
+    **begins with** and the oracle isolates the two parts of (a) separately.
     (**d-ah-20260930-154131**: the whitelist-not-blacklist form, containment rather than
     prefix, every operand rather than every URL-looking token, and the residue it accepts.)
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry loaded a URL whose host is in
