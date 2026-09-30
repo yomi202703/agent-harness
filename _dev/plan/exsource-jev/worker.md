@@ -118,7 +118,7 @@ disagree, the phase is the contract and this is the elaboration.
    dt = jevjudge.dates(body, log_dir, budget)
    cl = jevjudge.claim_span(question, body, log_dir, budget)
    sh = jevjudge.shipped_span(body, log_dir, budget)   # None when nothing is shipped
-   gr = jevjudge.grade(row["ceiling"], row.get("raise"), pr, log_dir, budget)
+   gr = jevjudge.grade(row["ceiling"], row.get("raise"), pr, body, log_dir, budget)
 
    doc["title"]          = jevjudge.title_of(cand.get("anchor"), body,
                                              canon.key(cand["url"]))

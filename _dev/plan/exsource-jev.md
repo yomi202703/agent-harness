@@ -739,6 +739,8 @@ pages, with no browser and no network.
   abstracts, two GitHub repository READMEs, two Chinese explainer articles (one of which
   links out to the repository it explains), one Hugging Face model card, one round-up post
   that names four projects
+- create `_dev/plan/exsource-jev/checks/judge-fixtures/expected.json` — the oracle: one entry
+  per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
 
 **Interfaces**
@@ -791,17 +793,28 @@ pages, with no browser and no network.
     what `worker.md` used to reach through an umbrella named `judge`** — a function no phase
     ever declared, which also stood in for `claim_span` and for `primacy`'s `self_primary`;
     the umbrella is those two and this one (**d-ah-20260930-172658**).
-  - `grade(ceiling: str, raise_: str | None, primacy: Primacy, log_dir, budget) -> Grade`
-    with `letter: Literal["A","B","C"]` and `confidence: float`. **A typed call and not
-    code**, because nothing in exsource computes a grade today: `brief.py:284-291`'s
+  - `grade(ceiling: str, raise_: str | None, primacy: Primacy, body: str, log_dir, budget)
+    -> Grade` with `letter: Literal["A","B","C"]` and `confidence: float`. **A typed call and
+    not code**, because nothing in exsource computes a grade today: `brief.py:284-291`'s
     `format_grade` hands the worker the row's `ceiling` and `raise` **as prose** and the
     worker decides (read 2026-09-30), so a coded rule would need those two fields rewritten
     machine-readable across 24 rows — a table change the frame does not ask for. A letter
     from a fixed set is a typed answer, so G13 is satisfied without the value being sliced
-    from anything. **`facets` is not an input**: G24 gives the facet count `rank` and
-    nothing else, and `grade` is what `cmd_adopt` filters on (`run.py:2239`), so a count
-    that moved the letter would be exactly the adoption gate G24 refuses. G12's rows never
-    `raise` on a jev judgement alone (**d-ah-20260930-172658**).
+    from anything. **The body is an input because the ceiling is a maximum and not a
+    grade**: `SKILL.md:21` reads "Grade A/B/C by the row's ceiling and raise" and the output
+    contract calls `why` "the judgement and the fact it rests on" (both read 2026-09-30), so
+    what decides a letter *beneath* a ceiling is a fact on the page, and a call given only
+    the row's two prose fields and `primacy` returns one letter for every body that row ever
+    fetches. The body and **not `claim_span`'s or `shipped_span`'s spans**: those are slices
+    of it and carry no fact this call cannot see, and consuming them would make `grade` the
+    one entry point here that waits on two others. `raise_` is `null` on **all eleven active
+    rows** — the only three that set it, `community-reddit`, `community-x` and
+    `chinese-zhihu` (read 2026-09-30), are stubbed by G19 — and it stays in the signature so
+    a row that sets one later is not silently dropped. **`facets` is not an input**: G24
+    gives the facet count `rank` and nothing else, and `grade` is what `cmd_adopt` filters on
+    (`run.py:2239`), so a count that moved the letter would be exactly the adoption gate G24
+    refuses. G12's rows never `raise` on a jev judgement alone (**d-ah-20260930-174710**,
+    which replaces **d-ah-20260930-172658**'s sentence listing `grade` among the helpers).
 - Produces, in the same module, **three helpers that make no `jev` call and take no budget**,
   because every string they return is already sliced and G13 forbids a model writing one.
   Declared here because `worker.md` step 5 calls all three and no phase named them
@@ -821,14 +834,21 @@ transcripts: the two arXiv abstracts and the model card return `self_primary`; t
 READMEs return `primary`; the round-up returns `secondary` with four entries in `points_at`
 (the dataclass attribute — this phase returns objects, and the hyphenated doc key appears
 first in Phase 4); the explainer that links to its repository returns `secondary` with that
-repository in `points_at`; `grade` never returns a letter above the fixture row's `ceiling`
-and returns the same letter for two bodies differing only in how many facets they matched,
-which is G24's "gates nothing" asserted rather than stated; `same_artefact` returns `same` on the two pages describing one
+repository in `points_at`; **`grade` returns each fixture's letter by identity against
+`checks/judge-fixtures/expected.json`**, of which **at least two are `A` or `B`** — the
+ceiling-bound assertion on its own was satisfied by an implementation returning `C` for
+every body, which passes this phase and then suppresses every adoption, `cmd_adopt` keeping
+only `A` and `B` (`run.py:2239`). **What keeps the facet count out of the letter is the
+signature, not a fixture pair**: `grade` is declared with no facets parameter, so the count
+has no path into it — and now that the body is an input, two bodies differing in matched
+facets differ in text, so a fixture asserting they share a letter would assert the
+transcript rather than the code. G24's "gates nothing" is therefore checked in the
+Validation. `same_artefact` returns `same` on the two pages describing one
 release, `different` on two pages describing different releases, and `cannot_tell` on the
 pair where one body is truncated mid-sentence; every `claim_span` satisfies
 `text == body[start:end]` and so does every non-`None` `shipped_span`, which is `None` on the
 two arXiv abstracts and a URL-bearing span on both READMEs. For `facets`, over the fixture cut of the Phase 9 question, every
-`matched` **equals by set the index list `worker.md` tabulates for that fixture**, the
+`matched` **equals by set that fixture's index list in the same oracle file**, the
 transcripts being replayed. `confidence` has `len(spans)` entries on all eight. **Two
 fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8` is in
 `matched`, and one answered `yes` at `0.79` and one answered `unclear` at `0.99` are not.
@@ -845,7 +865,10 @@ replayed transcripts, then asserts the span identity on all eight fixtures by re
 fixture run produced **at least one** `api-calls.jsonl` line per judgement function. There
 are **seven** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`, `shipped_span`,
 `grade` — so the check asserts seven distinct calls and names which is missing when it is not
-seven, and asserts the three helpers produced **no** line at all. `facets` has
+seven, and asserts the three helpers produced **no** line at all. It asserts
+`inspect.signature(jevjudge.grade).parameters` is exactly `ceiling, raise_, primacy, body,
+log_dir, budget` — G24's "gates nothing" enforced at the one place the count would have to
+enter (**d-ah-20260930-174710**). `facets` has
 a floor of its own: the check counts its lines for a single judged body and asserts
 **exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
 asserts the positive half beside it. (**d-ah-20260930-155400**.)
@@ -1241,8 +1264,8 @@ line in `_dev/plan/exsource-jev/wiring.md`.
 
 **Targets**
 - modify `skills/exsource/scripts/run.py` — the wave order and the eight edits
-- modify `skills/exsource/scripts/dispatch.py` — three edits: the `jev` bind, the worker
-  invocation, and the result normalisation
+- modify `skills/exsource/scripts/dispatch.py` — four edits: the `jev` bind, the worker
+  invocation, the result normalisation, and `--run`
 - create `skills/exsource/scripts/jevterms.py` — the wave 00 → wave 01 term lift
 - modify `skills/exsource/SKILL.md` — the sentences that change
 - modify `skills/exsource/templates/study.md` — it still carries 「## SNS で話題の project」
@@ -1262,8 +1285,17 @@ line in `_dev/plan/exsource-jev/wiring.md`.
   - `BIND_TOOLS["jev"] = "jev_browser"` — the jev worker's only tool is the browser, so the
     declared-endpoint fetch is a `curl` subprocess under `fetch_declared` (G2), never a tool
     the model may reach for (**d-ah-20260930-153912**).
-  - **`dispatch.py`'s worker invocation passes `--question-file`** as the shelf run's
-    `question.json`, which it can name because it already holds `--shelf` and the run id,
+  - **`dispatch.py` gains `--run <id>`, and `run_dispatch` the matching parameter.** It holds
+    no run id today — its parser declares eleven options and not one of them is a run
+    (`dispatch.py:982-992`), and `run_dispatch` passes none (`run.py:562-601`, both read
+    2026-09-30) — so the worker's `--run` and the `--question-file` below both rested on a
+    value this process does not have. It is **carried, never sliced out of `--out` or
+    `--cwd`**, which is the rule Phase 4 already states for the worker: a run is named, not
+    derived from a path. One parameter reaches all three dispatch paths — the ordinary, the
+    chase and the probe (`run.py:1577`) — because each goes through `run_dispatch`
+    (**d-ah-20260930-174724**).
+  - **The worker invocation passes `--question-file`** as
+    `<shelf>/runs/<run-id>/question.json`, which it can now name,
     and **computes and passes `--deadline-seconds`**: the
     effective timeout it already resolves (`run.py:599-601` — `EXSOURCE_TIMEOUT` or
     `WAVE_TIMEOUT`, clamped to `WAVE_TIMEOUT` when under 1) **minus 240**. No caller is
@@ -1348,7 +1380,8 @@ bash _dev/plan/exsource-jev/checks/phase7.sh   # → PHASE7-OK
 It asserts: every line this phase adds to `SKILL.md` and to the scripts is English, with
 only `templates/explain.md`, `templates/qa.md` and `templates/study.md` keeping Japanese
 headings (G9), checked by scanning the diff's added lines for CJK outside those three paths;
-`BIND_TOOLS` maps `jev`; a fixture-arm full run reaches the end **with `code-github`,
+`BIND_TOOLS` maps `jev`; **the dispatched fixture worker's argv carries `--run` with that
+run's own id and `--question-file` with a path that exists**; a fixture-arm full run reaches the end **with `code-github`,
 `web-chase` and `api-probe` each invoked through the URL-list form at least once, each with a
 `--urls` file whose lines are exactly the URLs that row was owed — `chase_prep`'s
 `pointers/*.jsonl` entries for the two `partner` rows, `web-chase` and `api-probe`, and the
