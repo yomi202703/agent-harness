@@ -272,3 +272,29 @@ def test_decode_error_reports_a_reply_that_is_json_but_not_an_object():
     assert chatgpt._decode_error("[1, 2]").endswith("not an object")
     assert chatgpt._decode_error("") == "empty reply"
     assert chatgpt._decode_error('{"findings": []}') is None
+
+
+def test_a_timeout_records_how_much_reply_had_arrived():
+    """The five 900s holes of this loop cannot be read without this.
+
+    ask.py prints the partial text to stdout and "TIMEOUT after 900s" to
+    stderr; the worker kept only stderr, so whether the model was mid-answer
+    or had produced nothing at all was thrown away -- and that is the only
+    thing distinguishing a long think at max effort from a dead generation.
+    The length is recorded, not interpreted.
+    """
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "l", tools=["web"],
+        runner=runner_returning("half an answer so far",
+                                code=5, stderr="TIMEOUT after 900s"))
+    assert not res.ok
+    assert "TIMEOUT after 900s" in res.error
+    assert "partial reply 21 chars" in res.error
+    assert "half an answer so far" in res.error
+
+
+def test_a_timeout_with_nothing_generated_says_so():
+    res = chatgpt.run_chatgpt_worker(
+        "b", SCHEMA, "l", tools=["web"],
+        runner=runner_returning("", code=5, stderr="TIMEOUT after 900s"))
+    assert not res.ok and "no partial reply on stdout" in res.error

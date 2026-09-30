@@ -112,6 +112,23 @@ def extract_payload(reply, schema=None):
     return chatgpt_client.parse_reply(reply, repair="escape", missing=missing)
 
 
+def _partial_reply(stdout, limit=300):
+    """What had arrived when a non-zero exit discarded the reply.
+
+    ask.py prints the partial text to stdout and the TIMEOUT line to stderr,
+    so a hole that kept only stderr threw away the one measurement that
+    separates a reasoning model still working from a generation that stopped:
+    how much text existed when the deadline fired. poll_reply's own docstring
+    says a reasoning model can sit for minutes with the stop button visible
+    and no text, so an empty partial is not a stall either. The length is
+    evidence and not a verdict, which is why it is recorded and not read.
+    """
+    text = (stdout or "").strip()
+    if not text:
+        return " -- no partial reply on stdout"
+    return f" -- partial reply {len(text)} chars: {text[:limit]}"
+
+
 def _decode_error(reply):
     """Why the whole reply did not parse as one object, or None if it did.
 
@@ -209,8 +226,9 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     ran = f"{RUNTIME}:{label_}" if label_ else None
     if code != 0:
         return WorkerResult(
-            False, None, f"exit {code}: {clip_stderr(stderr)}", label,
-            invocations=1, resolved_model=ran,
+            False, None,
+            f"exit {code}: {clip_stderr(stderr)}{_partial_reply(stdout)}",
+            label, invocations=1, resolved_model=ran,
         )
     payload = extract_payload(stdout, schema)
     if payload is None:
