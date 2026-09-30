@@ -771,7 +771,8 @@ pages, with no browser and no network.
 - create `skills/exsource/scripts/tests/fixtures/judge/` — eight saved pages: two arXiv
   abstracts, two GitHub repository READMEs, two Chinese explainer articles (one of which
   links out to the repository it explains), one Hugging Face model card, one round-up post
-  that names four projects
+  that names four projects. Each is `jev-browser`'s whole export and the judged body is its
+  `page.content`, so `final_url` and `true_length` stay beside it (**d-ah-20261001-000809**).
 - create `_dev/plan/exsource-jev/checks/judge-fixtures/expected.json` — the oracle: one entry
   per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
@@ -943,6 +944,10 @@ finding for the alternatives below, not a question for a human.
   separate anything, which is a `facets.json` defect and not a judgement defect. Visible
   condition: `matched` has the same length as `spans` on all eight fixtures. Re-cut the
   boundaries; do not add a second model call to break the tie.
+- A Chinese explainer article refuses an anonymous direct fetch (`chinese-csdn` answers a
+  WAF page) → navigate the row's serving search page to a result, which is the production
+  chase; when that refuses too the article comes from `chinese-segmentfault`, which Phase 2
+  measured as serving (**d-ah-20261001-000809**).
 - A CJK body overruns the state cap at 16000 characters → halve the slice to 8000, which is
   the one lever left now that nothing windows (G12); visible condition: the call returns the
   provider's context error.
