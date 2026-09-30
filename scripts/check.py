@@ -20,6 +20,7 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
+        [sys.executable, "scripts/check_doc_script_gate.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
     ]
 
