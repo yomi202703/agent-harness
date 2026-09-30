@@ -109,6 +109,12 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   every recorded span valid, and none of the three carries judgement value. This binds the
   fixture corpora only — production retains material in a working directory outside the shelf
   repo and the doc carries a path to it (**d-ah-20261001-005645**).
+- G8b. **A pointer is a page, not an embedded asset.** A URL the page uses as an embedded
+  image is not offered as a link candidate, never enters `points-at`, a `pointers/` line or a
+  chase. The test is computed from the body: the URL is the target of a markdown image
+  construct, which `jev-browser`'s export writes with escaped brackets. Measured 2026-10-01
+  (n 8): the rule removes 58 star badges from one round-up's 121 pointers and removes nothing
+  on the other seven fixtures (**d-ah-20261001-012222**).
 - G9. English in SKILL.md, scripts, tests, templates and registry comments. Only
   `templates/explain.md`, `templates/qa.md` and `templates/study.md` keep Japanese headings.
 - G10. Node.js 20 or newer is required by `@jkudish/jev-browser`. Measured on this machine
@@ -814,9 +820,8 @@ pages, with no browser and no network.
     `choice: Literal["primary","secondary","self_primary"]`, `confidence: float`, and
     `points_at: list[str]` — the URLs the body offers as the thing it is *about*, empty
     for `primary`. **On the doc this field is the key `points-at`**, the hyphen form every
-    other phase and `DOC_KEYS` use; the underscore is only the Python attribute, because an
-    identifier cannot hold a hyphen. There is no other difference and no conversion beyond
-    the name. `self_primary` is the case Phase 5 owns: the page is on an aggregator
+    other phase and `DOC_KEYS` use; the underscore is only the Python attribute, an
+    identifier holding no hyphen. `self_primary` is the case Phase 5 owns: an aggregator
     the claimant publishes through, so it is the claimant's own venue even though the
     domain is not theirs (a Hugging Face model card, an arXiv abstract, a GitHub release).
   - `dates(body: str, log_dir, budget) -> Dates` with `published` and `updated`, each `str | None`,
@@ -888,8 +893,9 @@ pages, with no browser and no network.
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
 transcripts: the two arXiv abstracts and the model card return `self_primary`; the two
 READMEs return `primary`; the round-up returns `secondary` with **at least four** entries in
-`points_at` — an exact count is hostage to a page nobody controls
-(**d-ah-20261001-005709**); the explainer that links to its repository returns `secondary`
+`points_at` and **not one of them an image target** (G8b) — an exact count is hostage to a
+page nobody controls (**d-ah-20261001-005709**); the explainer that links to its repository
+returns `secondary`
 with that repository in `points_at`; **`grade` returns each fixture's letter by identity
 against `checks/judge-fixtures/expected.json`**, of which **at least two are `A` or `B`**,
 because the ceiling-bound assertion alone passed on an implementation returning `C` for every
