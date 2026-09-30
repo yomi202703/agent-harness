@@ -238,7 +238,8 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `pointers/` line — passes through **one** function that **raises** on a forbidden source
   rather than returning, which is what makes it impossible rather than forbidden.
   **Forbidden is enumerable from what the package returns**, so no executor invents the
-  classification: the host is in `sns-hosts.json` — matched on the start URL, on every
+  classification: `sns_host()` matches the host against `sns-hosts.json` — on the start URL,
+  on every
   emitted pointer, on `final_url`, on the URL inside each `steps[].outcome` of the package's
   own form `navigated to <url>` (`navigate.js:404`), and on each `console_events[].page`.
   Those last three are the fields of a return that name a page the browser **was on**, and
@@ -343,11 +344,16 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   voids the run rather than passing quietly
   (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
   **d-ah-20261001-025820**, **d-ah-20261001-030816**, **d-ah-20261001-031514** and
-  **d-ah-20261001-032150**, **d-ah-20261001-032904** and **d-ah-20261001-034124**, the last
-  seven correcting the spellings this paragraph now carries, said 73). The host list starts
-  from the one `canon._x_id` already
-  recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
-  `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
+  **d-ah-20261001-032150**, **d-ah-20261001-032904**, **d-ah-20261001-034124** and
+  **d-ah-20261001-034953**, the last eight correcting the spellings this paragraph now
+  carries, said 73). **Every one of these tests is `sns_host()` (Phase 1) and never an `in`** —
+  the clauses, the scrub, the drop record's `host` and both of Phase 8's host tests — because
+  the entries are suffixes matched at a label boundary, which is what makes `www.reddit.com`
+  match a `reddit.com` entry. The list starts from what `canon._x_id` already recognises —
+  `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
+  `www.twitter.com` (re-read 2026-09-30) — of which the **last two are dropped**, covered by
+  `twitter.com` under the rule; `_x_id` keeps all four because it matches exactly, reading an
+  id off a path, which is a different job. Extended to the other platforms, the list lives in
   one constant that Phase 2 writes.
 - G20. **Every worker runs headless.** `dist/navigate.js:260` reads
   `chromium.launch({ headless: process.env.JEV_BROWSER_HEADED !== "1" })` (measured
@@ -581,7 +587,7 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
 
 **Targets**:
 - create `skills/exsource/scripts/jevenv.py` — `worker_env()`, `STRIP_KEYS`,
-  `log_call()`, `fetch_declared()`
+  `log_call()`, `fetch_declared()`, `sns_host()`
 - create `skills/exsource/scripts/tests/test_jevenv.py`
 - modify `_dev/plan/exsource-jev/checks/install.sh` — the pinned install
 - modify `_dev/plan/exsource-jev/checks/phase1.sh` — the gate for this phase
@@ -628,6 +634,19 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     status but `200`. Phase 8's gate derives its permitted option set from this argv and
     **requires** `-q` in first position and `--noproxy '*'` rather than permitting them.
     (**d-ah-20260930-153912**.)
+  - `sns_host(host: str, hosts: list[str]) -> str | None` — G19's one host predicate,
+    returning the entry that matched or `None`. `host` is lower-cased with a trailing dot
+    stripped, and it matches an entry when it is **equal** to it or **ends with a dot plus**
+    it — the same label-boundary discipline `fetch_declared` applies to a URL, and never a
+    bare `str.endswith`, which matches `notreddit.com`, nor a substring test, which matches
+    `reddit.com.example.org`. **Membership alone is not enough**, and this tree measures why:
+    `sources.json` names `www.reddit.com` and `old.reddit.com` in `community-reddit`'s
+    `route`, `www.zhihu.com` in `chinese-zhihu`'s `failure-modes` and `mp.weixin.qq.com` in
+    `chinese-wechat-mp`'s `route` (read 2026-10-01), and a `reddit.com`, `zhihu.com` or
+    `weixin.qq.com` entry matches none of the four under `in` — so an `in` would leave the
+    fence, the scrub and the gate open on the ordinary spelling of three of the five
+    platforms said 73 names. Every G19 clause, the trace scrub, the drop record's `host` and
+    both of Phase 8's host tests call this and nothing else.
   - `budget(deadline_epoch: float | None) -> Budget` — the one converter from a worker's
     deadline into a per-call wall cap, so no phase decides this twice. `Budget.cap(own: int)
     -> int | None` returns `min(own, remaining - 60)` and `None` once that is not positive;
@@ -740,8 +759,7 @@ terms. G21 for these four rows is a table edit, not code.
   site once, as specified in `_dev/plan/exsource-jev/rows.md`
 - modify `_dev/plan/exsource-jev/rows.md` — `measure.py` in full, the per-row values, and the
   removal of `code-github`'s `query-url` (`rows.md:96`; line 95 is `literature`'s, whose
-  template Phase 2 must measure as serving), which the read role above leaves
-  without a search
+  template Phase 2 must measure as serving), which the read role above leaves without a search
 - modify `_dev/plan/exsource-jev/checks/phase2.sh`
 
 **The eleven firing rows, by role**
@@ -781,9 +799,8 @@ alternative below and its starting template becomes `https://www.bing.com/search
 and `microsoft.com` from the results it counts, so the row yields destinations rather than
 the engine (**d-ah-20260930-225652**). No alternative in this phase re-admits the DuckDuckGo
 endpoint; a later session that measures it serving `200` with results re-declares it as a
-table change.
-(**d-ah-20260930-154433**, which carries the three queries, the superseded single
-measurement, and why a fallback state was rejected.)
+table change (**d-ah-20260930-154433**, which carries the three queries, the superseded
+single measurement, and why a fallback state was rejected).
 
 `code-github` gets **no** declaration: the frame names the official github endpoint and the
 `gh` CLI as forbidden regardless of keylessness. Its route is rewritten to the read role: it consumes
@@ -803,9 +820,9 @@ becomes browser search, not nothing.
 - Produces:
   - `sources.json` rows carrying `api-endpoints: list[str]` (absent or `[]` means *no direct
     GET is permitted for this row*), `query-url: str | null` — a single `{q}` placeholder on
-    the six searching rows, `null` on the other five, so the type itself separates a row
-    that searches from one that is fed URLs — and
-    `bind: "jev"` on every firing row but `shelf` (`local`) and `web-chatgpt` (`chatgpt`).
+    the six searching rows, `null` on the other five, so the type itself separates a row that
+    searches from one that is fed URLs — and `bind: "jev"` on every firing row but `shelf`
+    (`local`) and `web-chatgpt` (`chatgpt`).
   - the **six other fields** an `active` row must carry, named here because Phase 4's worker
     and Phase 7's skill section read them by name and a field declared nowhere is a field an
     executor invents: `query-url-alt: str | null`, the second template step 3b tries once on
@@ -821,7 +838,9 @@ becomes browser search, not nothing.
     G16's `00` and `01` are the wave *directory* names, not this value, and a string here
     excludes `web-chatgpt` from the wave-0 predicate. Seven with `query-url`, which is the
     count `wiring.md:624` documents and the reason that line says seven rather than six.
-  - `sns-hosts.json`: `{"hosts": [...]}`, lower-cased registrable hosts. Phase 4 drops a
+  - `sns-hosts.json`: `{"hosts": [...]}`, lower-cased host **suffixes**, each the shortest
+    spelling covering its platform's subdomains, never a bare public suffix and **not
+    required to be registrable**; `sns_host()` (Phase 1) is the only reader. Phase 4 drops a
     pointer whose host matches, Phase 8 fails the gate on one that was visited.
   - `measure.py --out <file> [--rows <csv>] [--log-dir <dir>]` and
     `measure.py --apply <file>`, the two commands `rows.md:11-60` carries in full and the
@@ -840,7 +859,7 @@ becomes browser search, not nothing.
       `--max-chars` is not the remedy by itself; the levers are the export `--format` and the
       step budget, either satisfied when result links appear inside the cap.
     - The **count** decides `serves`, never the execution status; `login-wall` keeps
-      precedence over the count.
+      precedence.
   - **Up to three attempts per row, stopping at the first that serves.** One browser run is
     not a measurement — `rows.md`'s window rule already runs its pair twice. A void attempt
     is retried and `ROW-EMPTY` needs all three on-host, untruncated and empty; **any other
@@ -874,7 +893,7 @@ the other five (`shelf`, `web-chatgpt`, `code-github`, `web-chase`, `api-probe`)
 `null`; no firing row's `bind` is in `{web, x, shell, mixed}`; every
 `api-endpoints` entry begins `https://`; their `api-endpoints` union is exactly the three
 URLs above and **`web-general` is not among the rows carrying one**; and no row on
-an `sns-hosts.json` host carries `status: active` or `partner`. Then, with the network,
+a host `sns_host()` matches carries `status: active` or `partner`. Then, with the network,
 `mkdir -p ~/.local/state/exsource/measure && python3 skills/exsource/scripts/measure.py --out ~/.local/state/exsource/measure/phase2.json --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
 last, the query being the probe term `python` from the Acceptance above. The out path is
@@ -1159,7 +1178,7 @@ driver and its contract.
     (G19's clause 2, the return with no `final_url`), `host` the host G19's predicate
     matched, and `landed` false where the worker refused the URL before invoking the browser,
     true where it invoked it at all: the worker's own action, never read off `final_url`.
-    Any record with `landed: true` whose `host` is in `sns-hosts.json` fails the run in
+    Any record with `landed: true` whose `host` `sns_host()` matches fails the run in
     Phase 8, whatever its reason (**d-ah-20261001-021725**, **d-ah-20261001-025820**).
     `action` is the browser operation, one of `goto`, `click`, `back` or `reload`.
     **No `method` and no `status`**: stock 0.4.1 reports neither
@@ -1728,8 +1747,8 @@ block of `phase7.sh` against a script that no longer contains one.
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no
     `pointers/*.jsonl` line's `to`, no `merge.json` member, and **no `http(s)://` URL
     anywhere in any `<n>.visit.json` under `<material>/<run-id>/`** — every URL in the file
-    and not a field list — is on a host in `sns-hosts.json`, **and no drop record with
-    `landed: true` carries a `host` that is** — whatever its reason, clauses 1 and 3 being
+    and not a field list — has a host `sns_host()` matches, **and no drop record with
+    `landed: true` carries a `host` it matches** — whatever its reason, clauses 1 and 3 being
     able to hold at once with no precedence. The entry test reads `url` only. **The scrub
     does not make this vacuous**: G19 reduces a forbidden host to a bare host in
     `console_events[].text` and `steps[].detail` and nowhere else, so a forbidden `final_url`,
