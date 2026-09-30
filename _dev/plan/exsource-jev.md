@@ -639,11 +639,8 @@ each returned **HTTP 202, about 14.2 kB, zero `result__a` links**, over a body c
 `challenge` and `anomaly`. So the row carries **no `api-endpoints` entry** — no direct GET is
 permitted for it and its searching is browser work like every other searching row's. It
 stays one of the six rows measured below, but **its `query-url` does not survive**: the
-hypothesis that the browser would fare differently from `curl` on the same URL was
-**refuted on 2026-09-30 by three measurements**, each `stuck` with zero candidates
-(**d-ah-20260930-221447**). `html.duckduckgo.com/html/` is a scraping endpoint and not the
-site's own search form, so this row is the case the zero-result alternative below exists
-for: the template is re-derived from the form and recorded in `rows.md`. No alternative in this phase re-admits the endpoint; a later session that
+DuckDuckGo endpoint was refuted for the browser too, so the row takes the zero-result
+alternative below and its template is re-derived (**d-ah-20260930-225652**). No alternative in this phase re-admits the endpoint; a later session that
 measures it serving `200` with results re-declares it as a table change.
 (**d-ah-20260930-154433**, which carries the three queries, the superseded single
 measurement, and why a fallback state was rejected.)
@@ -673,41 +670,28 @@ becomes browser search, not nothing.
     pointer whose host matches, Phase 8 fails the gate on one that was visited.
   - `measure.py --row <id>` → prints `ROW-OK <id> <browser-status> <result-count>` and
     writes the measured values into `rows.md`'s table. The middle field is jev-browser's
-    **execution** status — one of `done`, `goal_achieved`, `stuck`, `timeout`, `max_steps`,
-    `error` — which is what `rows.md:31` already stores and branches on, and **not an HTTP
-    status code**: stock 0.4.1 discards the Playwright response at `dist/navigate.js:275`
-    and neither arm of its declared return type carries a response status
-    (`dist/navigate.d.ts:39-76`), so no numeric code is available to a browser measurement
-    at all (**d-ah-20260930-214916**).
+    **execution** status (`rows.md:31`), never an HTTP code: stock 0.4.1 has none to give
+    (**d-ah-20260930-214916**).
   - **Three ways a measurement is void rather than a verdict**, each a token the gate fails
-    on, because a probe that did not test the template must never be read as one
-    (**d-ah-20260930-223357**). `rows.md` carries the rule table; these are the decisions in it.
-    - `ROW-OFFSITE <id>` — `final_url`'s host is not the template's. `page.goto` loads the
-      template first and every step after it may leave: measured 2026-09-30, the
-      `chinese-segmentfault` probe ended on `www.bing.com/search?q=site%3Asegmentfault...`,
-      so the per-row host filter rejected every link and the row scored zero with its own
-      template never loaded. The filter behaved; the measurement did not.
-    - `ROW-INCONCLUSIVE <id>` — zero links inside a **truncated** export. jev-browser returns
-      `page.truncated` and `page.true_length` beside content it clips to `--max-chars`, and
-      that probe reported `truncated` over a `true_length` of **138732**, so its zero is a
-      fact about the prefix. A bigger `--max-chars` is not the remedy by itself: **16000 was
-      measured and also returned zero**. The levers are the export `--format` and the step
-      budget, and either is satisfied when result links appear inside the cap.
-    - The **count** decides `serves`, never the execution status: an on-host probe that
-      yielded at least one link serves its template whether it ended `done`, `stuck` or
-      `max_steps`, because stopping short of an agent's goal is not a fact about the
-      template. `login-wall` keeps precedence over the count.
+    on, because a probe that did not test the template must never be read as one. `rows.md`
+    carries the rule table (**d-ah-20260930-223357**, **d-ah-20260930-225652**).
+    - `ROW-OFFSITE <id>` — `final_url`'s host is not the template's.
+    - `ROW-INCONCLUSIVE <id>` — zero links inside a **truncated** export. A bigger
+      `--max-chars` is not the remedy by itself; the levers are the export `--format` and the
+      step budget, either satisfied when result links appear inside the cap.
+    - The **count** decides `serves`, never the execution status; `login-wall` keeps
+      precedence over the count.
+  - **Up to three attempts per row, stopping at the first that serves.** One browser run is
+    not a measurement — `rows.md`'s window rule already runs its pair twice. A void attempt
+    is retried and only **all three** void reports one; `ROW-EMPTY` needs all three on-host,
+    untruncated and empty. Three is a ceiling, not a target (**d-ah-20260930-225443**).
 
 **Acceptance**:
 `sources.json` parses, carries 24 rows, and the role table above is what it says. Each of
-the **six searching rows**' `query-url` returns results for the **probe term `python`**,
-measured once per row — not every firing row, because five of the eleven deliberately carry
-`null` and are fed URLs instead. The probe term is the measurement's whole point and it is
-**not** the run's subject: this gate tests that the template returns a result list, and
-asserts **nothing** about whether the row holds writing on jev or on anything else. A term
-each of these six venues cannot plausibly lack is what makes the count floor below mean
-something — measured with the run's own subject instead, a zero is unreadable, because a
-broken template and a site with no such writing produce the same zero
+the **six searching rows**' `query-url` returns results for the **probe term `python`** —
+not every firing row, because five of the eleven deliberately carry `null` and are fed URLs
+instead. The probe term is **not** the run's subject: this gate tests that the template
+returns a result list and asserts nothing about what the row holds
 (**d-ah-20260930-221447**, the owner's choice among four). No firing row has `bind` in `{web, x, shell, mixed}` (G15).
 
 **Validation**:
@@ -731,9 +715,7 @@ URLs above and **`web-general` is not among the rows carrying one**; and no row 
 an `sns-hosts.json` host carries `status: active` or `partner`. Then, with the network,
 `python3 skills/exsource/scripts/measure.py --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
-last, the query being the probe term `python` from the Acceptance above. The floor reads as
-evidence about the template **only** because the term is one the corpus certainly holds; a
-zero is then a broken template and not a quiet site. Six of the eleven, because only a row that searches has a `query-url` to measure:
+last, the query being the probe term `python` from the Acceptance above. Six of the eleven, because only a row that searches has a `query-url` to measure:
 `shelf` (`local`) and `web-chatgpt` (`chatgpt`) do not go through the browser, `code-github`
 no longer searches under the read role above, and `web-chase` and `api-probe` are partners
 whose `query-url` is null and which `--rows` refuses by contract (`rows.md`: exit 2
@@ -750,8 +732,9 @@ None. Every change here is a file edit under git and is revertable.
 **When it does not work**:
 - A `query-url` returns zero results → the template is wrong, not the site. The probe term
   satisfies "a query that plainly has answers" **by construction**, which is what makes this
-  alternative reachable rather than a judgment call: re-derive the template by loading the
-  site's own search form in a browser and reading the URL it produces, and record it in
+  alternative reachable rather than a judgment call: re-derive the template from **that
+  row's own search form, never a third-party engine** — `web-general` excepted, being a
+  general engine by definition (**d-ah-20260930-225652**) — and record it in
   `rows.md`. Visible condition: `measure.py` prints `ROW-EMPTY <id>` for that row **on the
   template's own host and out of an untruncated export** — the two void tokens above are
   not this case and do not select this remedy (**d-ah-20260930-223357**).
