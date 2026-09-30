@@ -42,6 +42,28 @@ class VerifyRunTest(unittest.TestCase):
             receipt = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(len(receipt["tree"]), 40)
 
+    def test_argv_with_a_newline_stays_one_element(self):
+        """改行を含む引数は一つのまま。分割されると別の命令が同じ受領証になる。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "r.json"
+            proc = subprocess.run(["bash", str(WRAPPER), "--out", str(out),
+                                   "--", "printf", "%s", "one\ntwo"],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0)
+            receipt = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["argv"], ["printf", "%s", "one\ntwo"])
+
+    def test_argv_keeps_an_empty_and_a_trailing_newline_argument(self):
+        """空文字列と末尾改行も落とさない。rstrip は本物の改行を消していた。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "r.json"
+            proc = subprocess.run(["bash", str(WRAPPER), "--out", str(out),
+                                   "--", "printf", "%s", "", "trailing\n"],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0)
+            receipt = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["argv"], ["printf", "%s", "", "trailing\n"])
+
     def test_missing_out_is_usage_error(self):
         proc = subprocess.run(["bash", str(WRAPPER), "--", "true"],
                               capture_output=True, text=True)
