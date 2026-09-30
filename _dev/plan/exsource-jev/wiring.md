@@ -120,7 +120,8 @@ does not state; it is the same text, at more length.
     what an owner-supplied lead needs. `load_json_optional` with `[]` is the default, so a run
     with no `x-leads.json` appends nothing and every wave behaves as it does today.
     A lead whose url is itself the primary artefact (the owner pasted a repository rather
-    than a post) needs no special case: Phase 4's `self-primary` path (Phase 5) marks it
+    than a post) needs no special case: Phase 4's `primacy: "self_primary"` path (Phase 5)
+    marks it
     `needs-chase: False` with `terminal-url` equal to its own url, and it is judged in place;
 
     `test_wiring.py` asserts both edits over a `tmp_path` run dir with no candidates at all,
@@ -252,9 +253,12 @@ does not state; it is the same text, at more length.
   - widen the `new.json` item whitelist at `run.py:1615-1631` — the `item: dict[str, Any]
     = {` literal at 1615 through its closing brace at 1631, read 2026-09-24 — which today copies a fixed
     set of keys off the payload doc and drops everything else. `source` is already there;
-    `claim`, `material`, `self-primary`, `jev` and `extraction_problems` must be added, or
-    every key Phase 4 produced is discarded at the wave boundary and `main_unread`,
-    `sources_fetchable` and `rank`'s `claim:` line all read nothing. **Phase 6's three
+    the four keys Phase 4 adds — `primacy`, `points-at`, `facets-matched` and `material` —
+    must be added, or every key Phase 4 produced is discarded at the wave boundary and
+    `main_unread`, `sources_fetchable` and `rank`'s claim line all read nothing. The names
+    are exactly Phase 4's four and not the older `claim`, `self-primary`, `jev`,
+    `extraction_problems` set: `claim` is carried in `why`, `self-primary` became `primacy`,
+    and the other two live in `<n>.visit.json`, never on a doc. **Phase 6's three
     merge keys go in the same widening** — `merged-from`, `merged-into` and
     `merge-evidence` — because `merge.cluster` runs at 1556, upstream of this copy, and a
     key this list omits is dropped: without them `new.json` carries no merge record at all,

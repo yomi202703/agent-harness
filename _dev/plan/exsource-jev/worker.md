@@ -101,26 +101,47 @@ disagree, the phase is the contract and this is the elaboration.
    (`(root / d['material']['shot']).is_file()`). The screenshot is page evidence for every
    candidate, video or not; it is **not** a thumbnail and this plan no longer calls it one
    — see the Rejected-alternatives entry 「The screenshot as the video's サムネ」.
-5. The body text, still in memory, goes through Phase 3's entry points, in
-   this order, and each doc key has exactly one producer:
+5. The body text, still in memory, goes through Phase 3, **in this order**, and every doc
+   key has exactly one producer. `question` and `spans` both come from `--facets`, and every
+   typed call takes the live `budget` and may raise `BudgetExhausted`, which 5b catches:
    ```python
-   doc["title"] = jevjudge.title_of(cand.get("anchor"), body,
-                                    canon.key(cand["url"]))  # code, no jev call
-   j       = jevjudge.judge(body, question, row, run_dir)
-   pub, up = jevjudge.dates(body, run_dir)  # published, updated
-   hits    = jevjudge.matched_tokens(body, queries)   # the "hits:" list, pure code
-   doc["claim"]        = j["claim"]
-   doc["why"]          = jevjudge.compose_why(hits, j["claim"])
-   doc["master"]       = {"shipped": j["shipped"]} if j["shipped"] else {}
-   doc["self-primary"] = j["self_primary"]
-   doc["grade"]        = jevjudge.grade(row, j, j["self_primary"])
-   doc["published"], doc["updated"] = pub, up
+   f = jevjudge.facets(question, spans, body, budget)   # len(spans) typed calls
+   if not f.matched:                                    # fence 3, before any further call
+       filtered.append({"url": cand["url"], "source": row["id"],
+                        "reason": "no-facet", "ts": now()})
+       continue
+   pr = jevjudge.primacy(cand["url"], body, budget)
+   dt = jevjudge.dates(body, budget)
+   cl = jevjudge.claim_span(question, body, budget)
+   sh = jevjudge.shipped_span(body, budget)            # None when nothing is shipped
+
+   doc["title"]          = jevjudge.title_of(cand.get("anchor"), body,
+                                             canon.key(cand["url"]))
+   doc["facets-matched"] = f.matched
+   doc["primacy"]        = pr.choice
+   doc["points-at"]      = pr.points_at
+   doc["why"]            = jevjudge.compose_why(
+                               jevjudge.matched_tokens(body, queries), cl.text)
+   doc["master"]         = {"shipped": sh.text} if sh else {}
+   doc["grade"]          = jevjudge.grade(row, f, pr)
+   doc["published"], doc["updated"] = dt.published, dt.updated
    ```
-   The third argument is `canon.key(cand["url"])` and **not** `canon.key(doc["url"])`:
-   step 6 is `url`'s only producer and runs after this block, so reading `doc["url"]`
-   here is a `KeyError` on the first document. The two strings are the same string —
-   step 6 sets `doc["url"]` from `cand["url"]` — so the fallback title is unchanged.
-   `master` is `{}` and not `{"shipped": null}` when there is no artefact:
+   **`facets` runs first and fence 3 is checked before the other four typed calls.** A
+   candidate matching no facet is not a doc, so asking `primacy`, `dates`, `claim_span` and
+   `shipped_span` about it spends four calls on something already dropped — and under a
+   budget those are four calls the next candidate needed.
+   Those five names are Phase 3's whole typed surface and there is no sixth. **An earlier
+   draft of this file called `jevjudge.judge` and set `doc["claim"]` and
+   `doc["self-primary"]`, and none of the three exists**: `judge` was an umbrella Phase 3
+   split into `claim_span`, `primacy` and `shipped_span`; the claim sentence is carried in
+   `why`; and the doc key is `primacy`, not `self-primary`. The four helpers on the right —
+   `title_of`, `matched_tokens`, `compose_why`, `grade` — make no jev call, take no budget
+   and are declared by Phase 3 beside the typed six (**d-ah-20260930-172658**).
+   `title_of`'s third argument is `canon.key(cand["url"])` and **not**
+   `canon.key(doc["url"])`: step 6 is `url`'s only producer and runs after this block, so
+   reading `doc["url"]` here is a `KeyError` on the first document. The two are the same
+   string, so the fallback title is unchanged.
+   `master` is `{}` and not `{"shipped": null}` when `shipped_span` returned `None`:
    `output-contract.json` types `master.shipped` as `string` and does not require it, so a
    null would fail the schema on the first payload that found nothing shipped.
    **The judgement reads the body in memory, while the worker is alive.** No human reader
@@ -128,6 +149,14 @@ disagree, the phase is the contract and this is the elaboration.
    7's `main_unread` leakage clause opens one to compare against what main wrote. Both are
    machines checking machines, which is what `残した材料を読むのは統合判定のjevだけ`
    protects — main is the reader it excludes.
+5b. **`BudgetExhausted` — from any call in step 5 or from step 4's browser call — ends the
+   row.** The candidate in flight is abandoned whole: no doc with some facets asked and the
+   rest not, and no field invented for one. Docs already finished are kept, the worker writes
+   and exits 0. Where the abandoned URL goes is the form's, and the two reasons are never the
+   same value: the **query** form has no doc for it and the row's `skip-reason` names the
+   budget; the **URL-list form with `--no-filters`** returns it as a failure doc carrying
+   `acquisition-failed: judgement-budget-exhausted` when it was read and then not judged, and
+   `step-budget-exhausted` when it was never reached at all.
 6. `doc["url"]` is `cand["url"]`; `terminal-url` is the visit's `final_url` when it
    differs under `canon.key`, else `null`.
 7. When `pointers` is given (a partner row), steps 1-3 are skipped — there is no list page
@@ -154,14 +183,19 @@ order the steps reach them:
 | 3b | the alt template's second `jev-browser run` | `--max-seconds 180` |
 | 4 | `jev-browser run` per candidate | `--max-seconds 180` |
 | 5 | `jevjudge.facets`, one typed `jev` call **per facet** | 120 each |
-| 5 | `jevjudge.judge`, `primacy`, `dates`, `same_artefact` | 120 each |
+| 5 | `primacy`, `dates`, `claim_span`, `shipped_span`, one call each | 120 each |
 | 4 (`code-github`) | `git clone` of a repository URL | 300 |
-| any | `fetch_declared`, and the `flock` wait before it | 30, and `cap(3)` for the wait |
+| any | `fetch_declared`, and the `flock` wait before it | 30, and `cap(33)` for the wait |
 
 Step 5 is the one worth reading twice: a single acquired body costs `len(spans)` typed calls
 before it becomes a doc, so it is the largest multiplier in the row and the reason the check
 cannot sit at the top of the candidate loop. A check between candidates admits a candidate
 and then spends every one of those calls inside it.
+
+`cap(33)` and not `cap(3)` for the lock: 3 is the **interval** between two starts, while the
+holder holds across its own `curl --max-time 30` as well, so a waiter capped at the interval
+would give up on a lock that is behaving correctly — and Phase 1's own pacing fixture holds
+it about four seconds on purpose.
 
 When `cap` returns `None` the worker stops starting work and writes, and **which field
 carries the budget is the form's, not the step's**:
@@ -221,6 +255,36 @@ nothing, so a worker that stops itself must keep everything it earned.
     the success spelling belongs to the package and not to this plan, every consumer tests
     the **failure** set — `status` in `{"error", "stuck", "timeout"}`, or `final_url`
     absent — and treats anything else as a visit that happened.
+
+## the four added doc keys, and what each empty value means
+
+| key | producer | empty value, and what it says |
+| --- | --- | --- |
+| `primacy` | `jevjudge.primacy().choice` | never empty; Phase 5 routes on it and Phase 6 elects representatives by it, so it is carried rather than recomputed |
+| `points-at` | `jevjudge.primacy().points_at` | `[]` on `primary` and `self_primary`; a `secondary` with `[]` is a page about something it never names |
+| `facets-matched` | `jevjudge.facets().matched` | `[]` only on a doc carrying `restored-from-filter`; `null` where no body was judged — a 404, a step-budget URL, a judgement-budget URL |
+| `material` | step 4, on disk before step 5 runs | never empty on an acquired doc; `null` on a failure doc, which has no body |
+
+`facets-matched` holds indices and never facet text: `facets.json` in the same run directory
+holds the text, and one copy of a string is one place it can go stale.
+
+## why the two forms of the URL-list differ
+
+The asymmetry is the caller's need, not an accident. Without `--no-filters` a URL that could
+not be acquired contributes nothing, because a dead chase pointer is nothing to report and
+Phase 5's `resolve()` should never meet a doc whose `primacy` is `null`. With `--no-filters`
+every input URL comes back, because **the owner named that URL** and a URL the owner named
+must be visible even when it could not be read.
+
+## what a suspended fence leaves behind
+
+`--no-filters` suspends fence 3 and G22's two filters. Phase 9's restoration is the only
+caller, and under it every input URL comes back as a doc: one that matched no facet carries
+`facets-matched: []` and the `restored-from-filter` reason Phase 9 attaches — which is why
+`[]` and `null` are different values and neither is a missing key. Fences 1 and 2 are **not**
+suspended, because they are constraints on where a worker may go rather than filters on what
+it returns. An owner URL on an SNS host is therefore refused, and copied into the 指摘 with
+that reason.
 
 ## why the visit record carries method and action
 

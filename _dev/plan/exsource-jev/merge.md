@@ -55,7 +55,8 @@ phase carrying them sits past grill-plan's 200-line cap (SKILL.md, "Task right-s
    source and use unlike wording are exactly the case it is written for, which is the
    owner's 「ソース言及なしだったり変な表現しているけど実際は同じことを言っている」.
 4. **Survivor selection, in code.** Within a cluster the survivor is, in order: the
-   `self-primary` doc; else the doc whose `url` another member points at; else the best
+   doc whose `primacy` is `self_primary`; else the doc whose `url` another member points
+   at; else the best
    grade; else the earliest `published`; else the lexically smallest canon key — a total
    order, so the result does not depend on input order and `test_merge.py` can assert it.
 
@@ -251,10 +252,10 @@ is why both are named in Produces and Phase 7 writes the pair.
     declared independent when it is not — the wrong direction for a test that must not answer
     `true` too easily. The third test reads the bodies,
     not a `source-urls` field: `source-urls` is a shelf-*row* key, the one
-    `sources_fetchable` joins on, and no document this plan produces carries one (Phase 4's
-    document keys are `source`, `claim`, `material`, `self-primary`, `jev`,
-    `extraction_problems`, plus `url`, `terminal-url`, `grade`, `published`, `title`, `why`
-    and `master.shipped`). A test written over doc `source-urls` would compare two empty sets
+    `sources_fetchable` joins on, and no document this plan produces carries one — Phase 4's
+    document keys are `DOC_KEYS` (`url`, `grade`, `why`, `master`, `terminal-url`,
+    `needs-chase`, `published`, `updated`) plus `api`, `title`, and the four Phase 4 adds:
+    `primacy`, `points-at`, `facets-matched`, `material`. A test written over doc `source-urls` would compare two empty sets
     and answer `true` for every pair, which is the single way done_criteria (1) could be
     satisfied by a run that never demonstrated it. That is 「互いにリンクも出典も無い」 as
     three tests over text this function has already loaded. A pair that fails any of them is

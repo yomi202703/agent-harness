@@ -473,9 +473,12 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     `ts - seconds`. `ended_at` comes from the caller, which captures the instant `wait()`
     returned; `log_call` reads no clock. (**d-ah-20260930-153849**, which also records that
     `worker.md:21` and `rows.md:13` are wrong against this signature today.)
-  - `fetch_declared(log_dir: Path, url: str, endpoints: list[str]) -> bytes` — the **only**
-    way this plan performs a direct GET, and `log_dir` is here because it calls `log_call`
-    above and reads no ambient path. It raises `UndeclaredEndpoint` unless `url` matches one
+  - `fetch_declared(log_dir: Path, url: str, endpoints: list[str], budget: Budget) -> bytes`
+    — the **only** way this plan performs a direct GET. `log_dir` is here because it calls
+    `log_call` above and reads no ambient path, and `budget` for the same reason: **a helper
+    that starts a subprocess is passed the live budget and never builds one**, because a
+    budget it constructed itself would start at the wrong instant
+    (**d-ah-20260930-172640**). It raises `UndeclaredEndpoint` unless `url` matches one
     of `endpoints` under **G1's boundary rule** — equal, or continuing with `?`, `#` or `/`,
     with scheme and host lower-cased and the path left case-sensitive, never a bare
     `str.startswith` (Phase 2 supplies the list from the row's declaration). On a match it
@@ -495,11 +498,16 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     deadline makes `cap` the identity, which is how `measure.py` and the tests reach the same
     code. The ceilings it clamps are declared where the calls are: `jev-browser`'s
     `--max-seconds 180` and `git clone`'s **300** (Phase 4), `curl`'s `--max-time 30` above,
-    and a typed `jev` call's **120** (Phase 3). The pacing wait below is bounded the same way,
-    by `flock` taken with `cap(3)`. The last two figures are ceilings this plan chooses, not
+    and a typed `jev` call's **120** (Phase 3). The pacing wait below is bounded the same way
+    but **not by its own interval**: `flock` is taken with `cap(33)`, because the holder holds
+    across its `curl --max-time 30` *and* its own wait of up to 3, so a waiter capped at the
+    3-second interval would time out against a lock that is behaving correctly. 33 is composed
+    from those two, not chosen. The other two new figures **are** chosen ceilings, not
     measurements: **the clamp is what makes a deadline hold**, and a ceiling only decides how
-    long a stalled call is waited out before the worker abandons it
-    (**d-ah-20260930-165923**).
+    long a stalled call is waited out before the worker abandons it. When `cap` returns `None`
+    or the `flock` wait expires, `fetch_declared` raises `BudgetExhausted` — declared here,
+    the one exception every budget-refused call raises, so no caller invents a second name
+    (**d-ah-20260930-165923**, **d-ah-20260930-172640**).
   - **Pacing, on the same function**: two calls to the same host **start** at least 3 seconds
     apart, the wait taken while holding `flock` on
     `~/.local/state/exsource/locks/<host>.lock`, held across the wait **and** the subprocess,
@@ -718,7 +726,7 @@ calls them is Phases 4, 5 and 6. Separating them is what lets the judgement be t
 pages, with no browser and no network.
 
 **Targets**
-- create `skills/exsource/scripts/jevjudge.py` — the five calls
+- create `skills/exsource/scripts/jevjudge.py` — the six typed calls and four helpers
 - create `skills/exsource/scripts/tests/test_jevjudge.py`
 - create `skills/exsource/scripts/tests/fixtures/judge/facets.json` — one cut of the Phase 9
   run's own question, so the facet arm runs against a real question and not a toy one
@@ -730,19 +738,26 @@ pages, with no browser and no network.
 
 **Interfaces**
 - Consumes: `worker_env()` and `log_call()` from Phase 1.
-- Produces, all in `jevjudge.py`, each logging its call, **each started through Phase 1's
-  `Budget.cap` with a ceiling of 120 seconds**, and each returning a dataclass:
-  - `facets(question: str, spans: list[list[int]], body: str) -> Facets` with
+- Produces, all in `jevjudge.py`, each logging its call and each returning a dataclass.
+  **Every one takes `budget: Budget` as its last parameter** and starts its `jev` subprocess
+  with `budget.cap(120)`; none constructs a budget, because one built inside the helper would
+  start at the wrong instant. When `cap` returns `None` the entry point raises Phase 1's
+  `BudgetExhausted` rather than returning a half-filled dataclass, which is what makes the
+  caller's rule below a single rule (**d-ah-20260930-172640**):
+  - `facets(question: str, spans: list[list[int]], body: str, budget) -> Facets` with
     `matched: list[int]` — the indices of the facets this body satisfies — and
     `confidence: list[float]`, one entry per facet in `spans` order. **One typed `jev` call
     per facet**, its text `question[start:end]` sliced by code, answered `yes|no|unclear`;
-    only `yes` at or above 0.8 enters `matched` (G24). One body therefore costs `len(spans)`
-    typed calls, the largest multiplier in this plan and the reason the worker's budget
-    clamps every call rather than the browser call alone (**d-ah-20260930-165923**).
-    The caller asserts each span is
+    only `yes` at or above 0.8 enters `matched` (G24). One body costs `len(spans)` typed
+    calls, the largest multiplier in this plan, so **`facets` checks `cap` before each of
+    them and not once for the loop** — an outer timeout cannot implement this contract, and a
+    check taken once admits the loop and then spends every call inside it. It raises on the
+    first refusal, having asked `k` of `len(spans)`, and **returns no partial `Facets`**: a
+    `matched` that has seen only part of the question is not a smaller answer, it is a
+    different one (**d-ah-20260930-172640**). The caller asserts each span is
     in range and that `spans` is ordered and disjoint, and raises otherwise — the offsets are
     the only thing standing between main's boundaries and the owner's words.
-  - `primacy(url: str, body: str) -> Primacy` with
+  - `primacy(url: str, body: str, budget) -> Primacy` with
     `choice: Literal["primary","secondary","self_primary"]`, `confidence: float`, and
     `points_at: list[str]` — the URLs the body offers as the thing it is *about*, empty
     for `primary`. **On the doc this field is the key `points-at`**, the hyphen form every
@@ -751,18 +766,38 @@ pages, with no browser and no network.
     the name. `self_primary` is the case Phase 5 owns: the page is on an aggregator
     the claimant publishes through, so it is the claimant's own venue even though the
     domain is not theirs (a Hugging Face model card, an arXiv abstract, a GitHub release).
-  - `dates(body: str) -> Dates` with `published: str | None` and `updated: str | None`,
+  - `dates(body: str, budget) -> Dates` with `published: str | None` and `updated: str | None`,
     each an ISO date **sliced from the page**, never inferred from a relative phrase.
-  - `same_artefact(a: str, b: str) -> Same` with
+  - `same_artefact(a: str, b: str, budget) -> Same` with
     `choice: Literal["same","different","cannot_tell"]` and `confidence: float`, given two
     bodies. This is the one question code cannot answer and it is what Phase 6's `jev` fold
     calls; it lives here with the other typed calls so it is tested against fixtures rather
     than against a live run.
-  - `claim_span(question: str, body: str) -> Span` with `start: int`, `end: int` and
+  - `claim_span(question: str, body: str, budget) -> Span` with `start: int`, `end: int` and
     `text: str`, where `text == body[start:end]` byte-for-byte. The caller asserts that
     equality and raises on mismatch, which is G13 enforced rather than trusted.
-- Every call caps its input at `--max-chars 16000` (G11's 32k state ceiling), and a CJK body
-  is windowed to at most three sentences per call (G12).
+  - `shipped_span(body: str, budget) -> Span | None` — the same shape, and here for the same
+    reason: `master.shipped` is one of the three strings G13 names, so jev chooses the span
+    and code slices it. `None` when the body names no artefact, which is the common case and
+    is why Phase 4 writes `master` as `{}` rather than `{"shipped": null}`. **This call is
+    what `worker.md` used to reach through an umbrella named `judge`** — a function no phase
+    ever declared, which also stood in for `claim_span` and for `primacy`'s `self_primary`;
+    the umbrella is those two and this one (**d-ah-20260930-172658**).
+- Produces, in the same module, **four helpers that make no `jev` call and take no budget**,
+  because every string they return is already sliced and G13 forbids a model writing one.
+  Declared here because `worker.md` step 5 calls all four and no phase named them
+  (**d-ah-20260930-172658**):
+  - `title_of(anchor: str | None, body: str, fallback: str) -> str` — the anchor step 3
+    scored, else the body's first heading, else the canon key handed in.
+  - `matched_tokens(body: str, queries: list[str]) -> list[str]` — the query tokens the body
+    contains, which is the `hits:` list.
+  - `compose_why(hits: list[str], claim: str) -> str` — the `why` string, at most 200
+    characters (the ceiling `wiring.md` reads), built from those two and nothing else.
+  - `grade(row, facets: Facets, primacy: Primacy) -> str` — the letter, from the row's
+    `ceiling`, how many facets matched, and whether the page is the claimant's own venue.
+    G12's rows never `raise` here on a jev judgement alone.
+- Every typed call caps its input at `--max-chars 16000` (G11's 32k state ceiling), and a CJK
+  body is windowed to at most three sentences per call (G12).
 
 **Acceptance**
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
@@ -772,8 +807,9 @@ READMEs return `primary`; the round-up returns `secondary` with four entries in 
 first in Phase 4); the explainer that links to its repository returns `secondary` with that
 repository in `points_at`; `same_artefact` returns `same` on the two pages describing one
 release, `different` on two pages describing different releases, and `cannot_tell` on the
-pair where one body is truncated mid-sentence; and every `claim_span` satisfies
-`text == body[start:end]`. For `facets`, over the fixture cut of the Phase 9 question, every
+pair where one body is truncated mid-sentence; every `claim_span` satisfies
+`text == body[start:end]` and so does every non-`None` `shipped_span`, which is `None` on the
+two arXiv abstracts and a URL-bearing span on both READMEs. For `facets`, over the fixture cut of the Phase 9 question, every
 `matched` **equals by set the index list `worker.md` tabulates for that fixture**, the
 transcripts being replayed. `confidence` has `len(spans)` entries on all eight. **Two
 fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8` is in
@@ -789,8 +825,9 @@ It runs `python3 -m pytest skills/exsource/scripts/tests/test_jevjudge.py -q` ag
 replayed transcripts, then asserts the span identity on all eight fixtures by recomputing
 `body[start:end]` in the check itself rather than trusting the returned `text`, then asserts that the
 fixture run produced **at least one** `api-calls.jsonl` line per judgement function. There
-are **five** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span` — so the check
-asserts five distinct calls and names which one is missing when it is not five. `facets` has
+are **six** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`, `shipped_span` —
+so the check asserts six distinct calls and names which is missing when it is not six, and
+asserts the four helpers produced **no** line at all. `facets` has
 a floor of its own: the check counts its lines for a single judged body and asserts
 **exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
 asserts the positive half beside it. (**d-ah-20260930-155400**.)
@@ -838,8 +875,10 @@ driver and its contract.
 
 **Interfaces**
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()` (Phase 1); the row's
-  `query-url`, `api-endpoints` and `pointer-only` (Phase 2); `facets`, `primacy`,
-  `dates`, `claim_span` (Phase 3); `sns-hosts.json` (Phase 2); `<run-dir>/facets.json`
+  `query-url`, `api-endpoints` and `pointer-only` (Phase 2); `facets`, `primacy`, `dates`,
+  `claim_span`, `shipped_span` and the four helpers (Phase 3, **d-ah-20260930-172658**);
+  `sns-hosts.json` (Phase 2);
+  `<run-dir>/facets.json`
   (Phase 7), passed as `--facets <file>` in both forms of the argv below — and, on the
   fixture arm, Phase 3's `tests/fixtures/judge/facets.json`, the same cut of the Phase 9
   question, so no arm of this phase needs a live run to have written one.
@@ -861,15 +900,28 @@ driver and its contract.
     whose `primacy` is `null`. **With `--no-filters`** — the restoration, and only it — `docs`
     holds **one entry per input URL**, an unacquirable one carrying `grade`, `material` and
     `primacy` all `null` plus `acquisition-failed: <reason>`: the same failure document Phase
-    9's rule 3 defines. The asymmetry is the caller's need, not an accident: a dead chase
-    pointer is nothing to report, while a URL the owner named must be visible even when it
-    could not be read. `skip-reason` stays for a whole-call skip, when the row could not start
+    9's rule 3 defines; `worker.md` records why the two forms differ.
+    `skip-reason` stays for a whole-call skip, when the row could not start
     at all, and is `null` otherwise — **including when the step budget runs out**: under
     `--no-filters` an exhausted **`--deadline-seconds`** is written per URL, every URL the
     worker never reached carrying `acquisition-failed: step-budget-exhausted`, so **one entry
     per input URL holds in the budget case too** and no caller has to reconstruct the missing
     items (**d-ah-20260930-154523**, which fixes what `--no-filters` guarantees and what it
     suspends).
+  - **A candidate whose judgement the budget refuses is abandoned whole.** `BudgetExhausted`
+    from any Phase 3 entry point is caught at the candidate loop, and **nothing partial is
+    emitted for that candidate** — no doc with some facets asked and the rest not, and no
+    field invented for one. Docs already finished are kept, which is the promise; the
+    candidate in flight is not one of them. Where it goes is the form's: the **query** form
+    simply has no doc for it, exactly as for a candidate that yielded nothing, and the row's
+    `skip-reason` names the budget; the **URL-list form with `--no-filters`** owes its caller
+    one entry per input URL, so that URL returns a failure doc carrying
+    **`acquisition-failed: judgement-budget-exhausted`** — a sibling of
+    `step-budget-exhausted` and never the same value, because that URL was never reached and
+    this one was read and then not judged. Both carry `facets-matched: null`, which the
+    Validation's classification already covers with no new case. The material is on disk
+    either way, and the record says nothing about a body it never judged
+    (**d-ah-20260930-172640**).
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
     the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
     never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
@@ -891,21 +943,13 @@ driver and its contract.
     payload** (`worker.md` keeps the draft that got this wrong).
   - each doc carries `DOC_KEYS` (`dispatch.py:63-72`) — `url`, `grade`, `why`, `master`,
     `terminal-url`, `needs-chase`, `published`, `updated` — plus `api` from
-    `DOC_OPTIONAL_DEFAULTS`, plus **four new keys this plan adds**, which Phase 7 must
-    admit by extending `DOC_KEYS` and `DOC_OPTIONAL_DEFAULTS`:
-    - `primacy`: `"primary" | "secondary" | "self_primary"`, the choice Phase 3 returned.
-      Phase 5 routes on it and Phase 6 elects representatives by it, so it is carried on the
-      doc rather than recomputed.
-    - `points-at`: `list[str]`, empty unless `primacy` is `secondary`.
-    - `facets-matched`: `list[int] | None`, the indices `facets` returned (G24), **never the
-      facet text** — `facets.json` in the same run directory holds the text. Non-empty where
-      the body was judged; `[]` only on a doc carrying `restored-from-filter`; `null` where
-      the acquisition failed and no body was judged (G24).
-    - `material`: **a path, never content** (G6) —
-      `~/.local/state/exsource/material/<run-id>/<source>/<slug>/` holding `body.txt`,
-      `page.png` and `transcript.txt` when the page had one.
-    The claim sentence Phase 3 sliced is carried in `why`, which is the existing key for it;
-    this plan adds no `claim`, `title` or `class` key to a doc.
+    `DOC_OPTIONAL_DEFAULTS`, plus **four keys this plan adds**, which Phase 7 admits by
+    extending both: `primacy` (`"primary" | "secondary" | "self_primary"`), `points-at`
+    (`list[str]`, empty unless `secondary`), `facets-matched` (`list[int] | None`, indices
+    and **never facet text** — G24) and `material` (**a path, never content** — G6,
+    `~/.local/state/exsource/material/<run-id>/<source>/<slug>/`). `worker.md` gives each
+    one's producer and what its empty value means; the claim sentence Phase 3 sliced is
+    carried in `why`, and no `claim`, `title` or `class` key is added.
   - `<run-dir>/pointers/<source>.jsonl` — one JSON object per line,
     `{"from": <url>, "to": <url>, "row": <source id>}`, written by the worker and read by
     `chase_prep` (Phase 7) and by `four_no_sns_visited` (Phase 8). This is the only pointer
@@ -932,13 +976,9 @@ driver and its contract.
    restoration reads a filtered line as a url, a source and a reason. G22's **two** filters
    are unchanged: this is a third reason in the same record, not a third filter.
    **`--no-filters` suspends this fence together with G22's two** (G24) — three suspensions,
-   and **not** fences 1 and 2, which are constraints on where a worker may go. Phase 9's
-   restoration is the only caller, and under it every input URL comes back as a doc; one that
-   matched no facet carries `facets-matched: []` and the `restored-from-filter` reason Phase 9
-   attaches. An owner URL on an SNS host is the case fence 2 still refuses, and it is copied
-   into the 指摘 with that reason.
-   (**d-ah-20260930-154523**: why the fence is the worker's and not Phase 5's, why the flag
-   stops where it does, and what an empty `facets-matched` on a restored doc says.)
+   and **not** fences 1 and 2, which are constraints on where a worker may go. `worker.md`
+   carries what a suspended fence leaves behind, and an owner URL on an SNS host is the case
+   fence 2 still refuses (**d-ah-20260930-154523**).
 
 **Acceptance**
 A single worker run against the fixture arm (no network) produces a payload carrying all
@@ -1001,17 +1041,14 @@ disposable by design.
 - A page renders its body only after an interaction jev-browser will not perform → record
   `skip-reason: body-requires-interaction` for that document and keep the URL as a pointer.
   Visible condition: `body.txt` under 200 characters while the page returned 200.
-- A worker runs out of `--deadline-seconds` → it steps down on its own and its partial
-  result is kept, which is what the flag exists for: the caller's timeout is a `SIGKILL` that
-  keeps nothing. Which field carries the budget depends on the form. In the **query** form the
-  docs it already judged are returned and `skip-reason` names the budget; a partial row is a
-  normal outcome, not an error. In the **URL-list form with `--no-filters`** the budget is per
-  URL instead — every unreached URL comes back as a failure doc carrying `acquisition-failed:
-  step-budget-exhausted`, and `skip-reason` stays `null` — because that form's caller counts
-  entries against the URLs it sent. Exhausting a single `jev-browser` call's `--max-steps` or
-  `--max-seconds` is **not** this case, nor is any call the budget clamped short of its own
-  ceiling: that is one call limited, the candidate yields what it yielded, and the worker
-  moves on. The ceiling bounds one call; the deadline bounds the row.
+- A worker runs out of `--deadline-seconds` → it steps down on its own and everything it
+  finished is kept, which is what the flag exists for: the caller's timeout is a `SIGKILL`
+  that keeps nothing. Where the budget is written is the two Interfaces bullets above, by
+  form and by where it died; a partial row is a normal outcome, not an error. **What is not
+  this case**: one `jev-browser` call exhausting `--max-steps` or `--max-seconds`, and any
+  call the budget clamped short of its ceiling. Those are one call limited — the candidate
+  yields what it yielded and the worker moves on. The ceiling bounds one call; the deadline
+  bounds the row.
 - `git clone` of a repository fails (private, removed, or over a size limit) → fall back to
   reading the repository's rendered file pages through jev-browser; visible condition: the
   clone exits non-zero. Do not reach for the GitHub API (G1).
