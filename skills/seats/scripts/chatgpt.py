@@ -112,6 +112,36 @@ def extract_payload(reply, schema=None):
     return chatgpt_client.parse_reply(reply, repair="escape", missing=missing)
 
 
+def _decode_error(reply):
+    """Why the whole reply did not parse as one object, or None if it did.
+
+    parse_reply falls back to the last balanced object when the reply itself is
+    not valid JSON, so a seat that answered correctly and then broke its own
+    envelope arrives here as a sub-object missing the required key. Measured
+    r43: the seat quoted a man-page sentence containing ("="), whose unescaped
+    double quotes ended the string early, and the fallback returned the last
+    finding on its own -- reported as "missing required keys: findings" over a
+    reply whose findings array was right there. The key alone sends the next
+    session to the wrong question; the decode position names the character that
+    did it.
+    """
+    text = (reply or "").strip()
+    if not text:
+        return "empty reply"
+    errs = []
+    for name, source in (("as printed", text),
+                         ("control-escaped", escape_raw_controls(text))):
+        try:
+            parsed = json.loads(source)
+        except json.JSONDecodeError as exc:
+            errs.append(f"{name}: {exc.msg} at line {exc.lineno} col {exc.colno}")
+            continue
+        if isinstance(parsed, dict):
+            return None
+        errs.append(f"{name}: parsed as {type(parsed).__name__}, not an object")
+    return "; ".join(errs)
+
+
 def _missing_required(payload, schema):
     if not isinstance(payload, dict):
         return ["(payload is not an object)"]
@@ -204,10 +234,12 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
             shape = repr(payload)[:300]
         keys = ', '.join(str(k) for k in payload)[:200] \
             if isinstance(payload, dict) else '(not an object)'
+        decode = _decode_error(stdout)
+        why = f" -- whole reply did not parse: {decode}" if decode else ""
         return WorkerResult(
             False, None,
             f"missing required keys: {', '.join(missing)}"
-            f" -- reply keys: {keys} -- reply: {shape}", label,
+            f" -- reply keys: {keys}{why} -- reply: {shape}", label,
             invocations=1, resolved_model=ran,
         )
     return WorkerResult(True, payload, None, label, invocations=1,

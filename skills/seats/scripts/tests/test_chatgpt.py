@@ -231,3 +231,44 @@ def test_resolved_model_carries_the_effort_when_meta_has_it(tmp_path):
             meta={"model": "最新", "effort": "max"}))
     assert res.ok
     assert res.resolved_model == "chatgpt:最新/max"
+
+
+def test_a_broken_envelope_says_why_the_reply_did_not_parse():
+    """r43: the seat answered, then broke its own JSON, and lost two findings.
+
+    It quoted a man-page sentence containing ("="), whose unescaped double
+    quotes closed the string early. Neither the raw nor the control-escaped
+    source parsed, so parse_reply fell back to the last balanced object -- one
+    finding on its own -- and the hole read "missing required keys: findings"
+    over a reply whose findings array was right there in the window. Naming the
+    absent key without naming the decode failure sends the next session to the
+    wrong question; it took a read of the live DOM to recover the findings.
+    """
+    reply = (
+        '{"findings":[{"assertion":{"type":"url_resolves","url":"u",'
+        '"text":"the long option name ends with an equals sign ("="),'
+        ' the argument is the text following"},"significance":"s1"},'
+        '{"assertion":{"type":"url_resolves","url":"u2","text":"plain"},'
+        '"significance":"s2"}]}'
+    )
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning(reply))
+    assert not res.ok
+    assert "findings" in res.error
+    assert "whole reply did not parse" in res.error
+    assert "as printed" in res.error and "col " in res.error
+
+
+def test_a_reply_that_parsed_is_not_reported_as_a_decode_failure():
+    # The clause exists to distinguish the two. An object that parsed and
+    # simply lacks the key must not be described as unparseable.
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning('{"other": 1}'))
+    assert not res.ok and "findings" in res.error
+    assert "did not parse" not in res.error
+
+
+def test_decode_error_reports_a_reply_that_is_json_but_not_an_object():
+    assert chatgpt._decode_error("[1, 2]").endswith("not an object")
+    assert chatgpt._decode_error("") == "empty reply"
+    assert chatgpt._decode_error('{"findings": []}') is None
