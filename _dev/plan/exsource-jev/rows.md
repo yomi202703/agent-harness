@@ -97,7 +97,7 @@ carrying them sits past grill-plan's 200-line cap (SKILL.md, "Task right-sizing"
   | `hf` | `https://huggingface.co/models?search={q}&sort=modified` |
   | `community-reddit` | `https://www.reddit.com/search/?q={q}&sort=new&t=year` |
   | `community-x` | `https://x.com/search?q={q}&f=live` |
-  | `web-general` | `https://html.duckduckgo.com/html/?q={q}` |
+  | `web-general` | `https://www.bing.com/search?q={q}` |
   | `itch-io` | `https://itch.io/search?q={q}` |
   | `chinese-csdn` | `https://so.csdn.net/so/search?q={q}&t=blog` |
   | `chinese-juejin` | `https://juejin.cn/search?query={q}` |
