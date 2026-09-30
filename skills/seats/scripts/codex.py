@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Launch one codex worker and return its schema-constrained payload.
 
-The command line, the model and effort pin, the strict schema, the depth-0
-catalogue and the event stream all come from codex-ops' client, reached
+The command line, the model and effort pin, the version check, the strict
+schema, depth 0 and the event stream all come from codex-ops' client, reached
 through `codex_client.py` (a link to ../../codex-ops/scripts/client.py).
 What stays here is what belongs to seats: mapping a seat's tools onto a
 sandbox, stating the over-grant, summing token usage, and the WorkerResult.
@@ -20,8 +20,8 @@ from the caller:
   tokens only. None means the instrument is absent, not that the run was free
   (worker.WorkerResult says the same), so a mixed panel has a partial total.
 
-Depth 0 is the client's route (d-ah-20260930-042117). When the client cannot
-build it, the seat is a hole and nothing is launched.
+Depth 0 is on every argv the client builds. When the client refuses the
+binary, the seat is a hole and nothing is launched.
 
 `resume=<thread_id>` continues an earlier seat in the same thread, which is
 what rounds.py uses from round 2 on.
@@ -54,14 +54,14 @@ MODEL = runtimes.get("codex").model
 EFFORT = runtimes.get("codex").effort
 
 
-def depth0_catalog(model=MODEL):
-    """Path of the depth-0 catalogue for model, from the client.
+def preflight():
+    """codex-ops' check of the codex binary before a dispatch.
 
     A module-level function so tests replace it instead of running the real
-    `codex debug models`. Raises codex_client.CodexOpsError when the route
-    cannot be built; run_codex_worker turns that into a hole.
+    binary. Raises codex_client.CodexOpsError when the client refuses;
+    run_codex_worker turns that into a hole.
     """
-    return cx.depth0_catalog(model=model)
+    return cx.check_version()
 
 
 def sandbox_for(tools):
@@ -93,7 +93,7 @@ def granted_note(tools):
     )
 
 
-def build_command(prompt, schema_path, last_message_path, *, catalog,
+def build_command(prompt, schema_path, last_message_path, *,
                   tools=None, model=MODEL, effort=EFFORT, cwd=None,
                   resume=None, compact_percent=COMPACT_PERCENT):
     """The argv for one seat, fresh or resumed.
@@ -108,7 +108,7 @@ def build_command(prompt, schema_path, last_message_path, *, catalog,
     path through this function.
     """
     return cx.exec_command(
-        prompt, sandbox=sandbox_for(tools), catalog=catalog, model=model,
+        prompt, sandbox=sandbox_for(tools), model=model,
         effort=effort, cwd=cwd, schema_path=schema_path,
         last_message_path=last_message_path, resume=resume,
         compact_percent=compact_percent,
@@ -207,14 +207,13 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
             f"schema must be JSON serialisable (argument 'schema'): {exc}"
         ) from exc
 
-    # No depth-0 catalogue, no dispatch: the seat is a hole, not a crash and
-    # not a run whose subagents nobody took away.
+    # A refused binary is a hole, not a crash and not a run on an untested CLI.
     try:
-        catalog = depth0_catalog(model)
+        preflight()
     except cx.CodexOpsError as exc:
-        return WorkerResult(False, None, f"depth-0 catalogue: {exc}", label)
+        return WorkerResult(False, None, f"codex-ops refused: {exc}", label)
 
-    cmd = build_command(prompt, schema_path, last_path, catalog=catalog,
+    cmd = build_command(prompt, schema_path, last_path,
                         tools=tools, model=model, effort=effort, cwd=cwd,
                         resume=resume, compact_percent=compact_percent)
     try:

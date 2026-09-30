@@ -84,11 +84,26 @@ Doc fixes in the same change: `grill-exec/SKILL.md:60` states that codex workers
 - Offline tests: codex-ops 15, seats 838 (was 835), exsource 259 plus 2 skipped (was 248), grill 88 (was 80), herdr-ops 43 (was 38), grill-exec 44 (was 42). `scripts/check.py` exit 0. `skillctl validate` passes for all six skills.
 - Live seats run and resume: `run_codex_worker` returned a schema payload. The rollout shows `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled` and `read-only`, and resume continued the same thread with the same settings.
 - Live exsource codex substitute (`code-github`): logged in and answered on `gpt-6.1-sol`/`medium`. The worker could not reach GitHub because of the read-only sandbox (TODO row).
-- Live herdr `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1`: spawn, deliver, report and cleanup all passed. The TUI rollout shows `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, `danger-full-access` and approval `never`, so `model_catalog_json` is honoured by the TUI too.
+- Live herdr `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1`: spawn, deliver, report and cleanup all passed. The TUI rollout shows `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, `danger-full-access` and approval `never`, so the depth-0 route of the time was honoured by the TUI too.
 
-## Depth 0 (settled)
+## Depth 0 (settled, then replaced)
 
-Enforced through the catalogue (d-ah-20260930-042117). `--disable multi_agent`, `-c agents.max_depth=0` and disabling both multi-agent features were each measured not to stop a spawn on `gpt-6.1-sol`: the catalogue's per-model `multi_agent_version` wins. The client writes a copy of the catalogue without that key and passes it as `model_catalog_json`, together with `--disable multi_agent`. The rollout then reads `multi_agent_version: disabled`, and no `collaboration.*` tool is listed. The catalogue is read with `codex debug models`, not from `~/.codex/models_cache.json`, because a 0.158.0 codex on the same machine rewrote that file without `gpt-6.1-sol` during the work.
+Replaced by `agents.enabled=false` after the review below. The original route: enforced through the catalogue (d-ah-20260930-042117). `--disable multi_agent`, `-c agents.max_depth=0` and disabling both multi-agent features were each measured not to stop a spawn on `gpt-6.1-sol`: the catalogue's per-model `multi_agent_version` wins. The client writes a copy of the catalogue without that key and passes it as `model_catalog_json`, together with `--disable multi_agent`. The rollout then reads `multi_agent_version: disabled`, and no `collaboration.*` tool is listed. The catalogue is read with `codex debug models`, not from `~/.codex/models_cache.json`, because a 0.158.0 codex on the same machine rewrote that file without `gpt-6.1-sol` during the work.
+
+## Review through chatgpt-app (2026-09-30)
+
+A max-effort ChatGPT review of the skill came back as sound-with-fixes, with 10 findings. Each was checked against the rust-v0.159.0 source and live runs before acting.
+
+- Applied:
+  - Depth 0 moved to the supported `-c agents.enabled=false --disable multi_agent_v2 --disable multi_agent` (d-ah-20260930-134221 supersedes d-ah-20260930-042117). The catalogue copy is gone. Fresh exec, resume of a `v2` thread and the herdr TUI all recorded `disabled`.
+  - `check_version()` replaces the dead `MIN_VERSION` and takes over the callers' refusal path.
+  - `strict_schema()` makes formerly optional properties nullable and walks `$defs`.
+  - The hot path reads `-o` only when `hole()` is None.
+  - FAQ entries were added for version mismatch, config start-up failure, and exit 0 without the work.
+- Not applied:
+  - "A top-level `error` is always fatal": the source emits retrying errors as top-level `error` too (manual §2).
+  - Restricting plugins and MCP inherited through `CODEX_HOME`: the owner declined. The manual records the fact in §7.
+  - Passing the prompt on stdin: prompts are far below `ARG_MAX`.
 
 ## Out of scope, queued separately
 

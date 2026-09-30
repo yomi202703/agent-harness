@@ -1,16 +1,17 @@
-import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 import codex_client
 import flags
 
-CATALOG = "/tmp/fake-depth0-catalog.json"
-
 
 class FlagsTests(unittest.TestCase):
+    def setUp(self):
+        # No test runs the real `codex --version`; a refusal test patches again.
+        patcher = mock.patch.object(codex_client, "check_version", return_value="0.159.0")
+        self.check = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_flags_grok_args_depth0(self):
         a = flags.grok_args("caller-model")
         for pair in (("-m", "caller-model"), ("--effort", "high"), ("--disallowed-tools", "Agent")):
@@ -35,7 +36,7 @@ class FlagsTests(unittest.TestCase):
     def test_flags_model_is_the_callers(self):
         self.assertEqual(flags.grok_args("other-model", effort="low")[0:4], ["-m", "other-model", "--effort", "low"])
         self.assertEqual(
-            flags.codex_args("other-model", effort="low", catalog=CATALOG)[0:4],
+            flags.codex_args("other-model", effort="low")[0:4],
             ["-m", "other-model", "-c", "model_reasoning_effort=low"],
         )
         with self.assertRaises(ValueError):
@@ -50,44 +51,27 @@ class FlagsTests(unittest.TestCase):
 
     def test_flags_codex_args_pinned(self):
         # The argv is codex-ops' tui_args, byte for byte; nothing is added here.
-        a = flags.codex_args(catalog=CATALOG)
-        self.assertEqual(a, codex_client.tui_args(CATALOG, codex_client.MODEL, codex_client.EFFORT))
+        a = flags.codex_args()
+        self.assertEqual(a, codex_client.tui_args(codex_client.MODEL, codex_client.EFFORT))
         self.assertEqual(a[a.index("-m") + 1], codex_client.MODEL)
         self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", a)
-        self.assertEqual(flags.args_for("codex", catalog=CATALOG), a)
+        self.assertEqual(flags.args_for("codex"), a)
         # Omitted effort is the codex pin, not grok's DEFAULT_EFFORT.
-        self.assertEqual(flags.args_for("codex", model="caller-model", catalog=CATALOG),
-                         flags.codex_args("caller-model", codex_client.EFFORT, CATALOG))
+        self.assertEqual(flags.args_for("codex", model="caller-model"),
+                         flags.codex_args("caller-model", codex_client.EFFORT))
 
     def test_flags_codex_args_depth0_and_bypass(self):
-        a = flags.codex_args(catalog=CATALOG)
-        # Depth 0: the stripped catalogue and the multi_agent switch.
-        i = a.index(f"model_catalog_json={json.dumps(CATALOG)}")
-        self.assertEqual(a[i - 1], "-c")
-        self.assertEqual(a[a.index("--disable") + 1], "multi_agent")
+        a = flags.codex_args()
+        at = a.index("agents.enabled=false") - 1
+        self.assertEqual(a[at:at + 6], list(codex_client.DEPTH0_ARGS))
         # Full bypass (d-ah-20260930-034248), and no deny flag: codex has none.
         self.assertIn("--dangerously-bypass-approvals-and-sandbox", a)
         self.assertNotIn("--deny", a)
         self.assertNotIn("--sandbox", a)
-
-    def test_flags_codex_builds_catalog_for_the_model(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            catalog = {"models": [{"slug": "caller-model", "multi_agent_version": "v2",
-                                   "multi_agent_reasoning_effort": "low"}]}
-            real = codex_client.depth0_catalog
-
-            def fake(model=codex_client.MODEL, **_):
-                return real(model=model, catalog=catalog, out_dir=tmp)
-
-            with mock.patch.object(codex_client, "depth0_catalog", side_effect=fake) as dc:
-                a = flags.codex_args("caller-model")
-            dc.assert_called_once_with(model="caller-model")
-            path = json.loads(a[a.index("--disable") - 1].split("=", 1)[1])
-            stripped = json.loads(Path(path).read_text(encoding="utf-8"))
-            self.assertNotIn("multi_agent_version", stripped["models"][0])
+        self.check.assert_called()
 
     def test_flags_codex_refusal_propagates(self):
-        with mock.patch.object(codex_client, "depth0_catalog",
-                               side_effect=codex_client.CodexOpsError("model 'x' is not in the catalogue")):
+        with mock.patch.object(codex_client, "check_version",
+                               side_effect=codex_client.CodexOpsError("codex 0.158.0 at codex is untested")):
             with self.assertRaises(flags.CodexOpsError):
                 flags.args_for("codex", model="x")

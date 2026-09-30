@@ -137,8 +137,8 @@ class SpawnTests(unittest.TestCase):
         self.assertNotIn("--focus", tab)
 
     def _fake_codex(self, fake, script):
-        # A stand-in `codex` on the fake's PATH: `codex debug models` is the
-        # only call depth0_catalog makes. No live codex is run.
+        # A stand-in `codex` on the fake's PATH: `codex --version` is the
+        # only call check_version makes. No live codex is run.
         path = os.path.join(fake.dir, "codex")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("#!/bin/sh\n" + script)
@@ -156,8 +156,7 @@ class SpawnTests(unittest.TestCase):
             {"match": ["tab", "create"], "stdout": F.tab_create()},
             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
         ])
-        catalog = json.dumps({"models": [{"slug": codex_client.MODEL, "multi_agent_version": "v2"}]})
-        self._fake_codex(fake, f"cat <<'JSON'\n{catalog}\nJSON\n")
+        self._fake_codex(fake, "echo 'codex-cli 0.159.0'\n")
         code, out, _, err = self._spawn_codex(fake)
         self.assertEqual(code, 0, (out, err))
         self.assertEqual((out["result"]["model"], out["result"]["effort"]), (codex_client.MODEL, codex_client.EFFORT))
@@ -165,19 +164,18 @@ class SpawnTests(unittest.TestCase):
         agent = start[start.index("--") + 1:]
         self.assertEqual(agent[agent.index("-m") + 1], codex_client.MODEL)
         self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", agent)
-        self.assertEqual(agent[agent.index("--disable") + 1], "multi_agent")
-        self.assertTrue(any(a.startswith("model_catalog_json=") for a in agent))
+        at = agent.index("agents.enabled=false") - 1
+        self.assertEqual(agent[at:at + 6], list(codex_client.DEPTH0_ARGS))
         self.assertEqual(agent[-1], codex_client.BYPASS_FLAG)
         self.assertNotIn("--deny", agent)
 
     def test_spawn_codex_refusal_is_clean(self):
         fake = self._fake([{"match": ["tab", "create"], "stdout": F.tab_create()}])
-        catalog = json.dumps({"models": [{"slug": "other-model", "multi_agent_version": "v2"}]})
-        self._fake_codex(fake, f"cat <<'JSON'\n{catalog}\nJSON\n")
+        self._fake_codex(fake, "echo 'codex-cli 0.158.0'\n")
         code, out, raw, err = self._spawn_codex(fake)
         self.assertEqual(code, 2, (raw, err))
         self.assertEqual(out["error"]["code"], "codex_refused")
-        self.assertIn("not in the catalogue", out["error"]["message"])
+        self.assertIn("untested", out["error"]["message"])
         self.assertNotIn("Traceback", err)
         self.assertEqual(fake.calls(), [])
         self.assertFalse(os.path.exists(self.ledger))

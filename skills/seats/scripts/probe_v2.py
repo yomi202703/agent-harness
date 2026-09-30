@@ -82,12 +82,12 @@ def probe_a_codex():
     with open(schema_path, "w", encoding="utf-8") as handle:
         json.dump(hardened, handle)
     try:
-        catalog = codex_client.depth0_catalog()
+        codex_client.check_version()
     except codex_client.CodexOpsError as exc:
-        print(f"  FAIL: no depth-0 catalogue: {exc}")
+        print(f"  FAIL: codex-ops refused: {exc}")
         return False
     cmd = codex_client.exec_command(
-        PROMPT, sandbox=codex_client.READ_ONLY, catalog=catalog,
+        PROMPT, sandbox=codex_client.READ_ONLY,
         schema_path=schema_path, last_message_path=last_path)
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300,
                           stdin=subprocess.DEVNULL)

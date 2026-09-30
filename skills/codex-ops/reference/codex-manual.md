@@ -20,7 +20,7 @@ The measurement ledger behind `../SKILL.md`. Each fact carries how it was learne
 
 ## 1. Versions
 
-- codex-cli 0.159.0, Homebrew cask, on darwin arm64. 0.160 and 0.161 were alpha only on 2026-09-30 (docs).
+- codex-cli 0.159.0, Homebrew cask, on darwin arm64. `client.TESTED_VERSION` is `(0, 159)`, and `check_version()` refuses any other minor. 0.160 and 0.161 were alpha only on 2026-09-30 (docs).
 - Another codex build on the machine (0.158.0) shares `~/.codex/` (local, 2026-09-30: it rewrote `models_cache.json`).
 - Changes from 0.156 to 0.159 that matter here (docs). 0.156 added `/usage`. 0.157 added GPT-6 Sol and Luna. 0.158 extended `.git` protection to every writable root. 0.159 protects `.aws`. None of these changed an `exec` flag this repo uses.
 
@@ -39,7 +39,7 @@ The measurement ledger behind `../SKILL.md`. Each fact carries how it was learne
 ```
 
 - `thread_id` is the session id and the resume handle.
-- `turn.failed` and `error` events carry failures (docs). `hole()` reads both.
+- `turn.failed` and `error` events carry failures (docs). `hole()` reads both. A top-level `error` is not always fatal. exec emits every server error notification as one, including those with `will_retry: true` (`exec/src/event_processor_with_jsonl_output.rs:456`), and itself treats only the non-retrying ones as failure (`exec/src/lib.rs:1264`) (source, rust-v0.159.0). So `parse_events` holds an `error` as pending and clears it when a later `turn.completed` arrives. A `turn.failed` always counts. Non-fatal errors also appear as `error` items, which `hole()` ignores.
 - `usage` is tokens only, with no dollar figure. Per-turn versus cumulative usage on a multi-turn run is unmeasured. seats sums it, because summing cannot understate.
 - A command blocked by the sandbox or by a rule produced no `command_execution` item (measured 2026-09-30).
 - Unknown `type` values are ignored rather than failed on, because the CLI adds event types.
@@ -50,7 +50,7 @@ The measurement ledger behind `../SKILL.md`. Each fact carries how it was learne
 
 - A bare `codex exec` inherits `~/.codex/config.toml`: `gpt-6-sol` at `medium` on 2026-09-30 (local). Hence the pin at every dispatch (d-ah-20260806-007, d-ah-20260930-041326).
 - Nothing in the stream, the stderr or the `-o` file names the model (probed 2026-08-13 and 2026-09-30). The rollout does. `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` has a `turn_context` line with `model`, `effort` and `multi_agent_version` (measured 2026-09-30).
-- An unknown model name is accepted at launch and fails later at the API with a 400 (measured 2026-08-06). `depth0_catalog()` now refuses it before launch.
+- An unknown model name is accepted at launch and fails later at the API with a 400 (measured 2026-08-06). Nothing in the client checks the name before launch; the pin moves only with a decision.
 - Catalogue on 2026-09-30 (`codex debug models`, local). `gpt-6.1-sol` (priority 1, default effort low), `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `codex-auto-review`. `gpt-5.5` retires 2026-10-14 (docs).
 - Effort values: `low, medium, high, xhigh, max`, and `ultra` on some models (not Luna). `ultra` runs subagents (docs).
 
@@ -63,22 +63,25 @@ The schema goes to the API with `strict: true`. An ordinary JSON Schema fails wi
  'additionalProperties' is required to be supplied and to be false."},"status":400}
 ```
 
-Every object needs `additionalProperties: false`, and `required` has to name every property. `strict_schema()` converts a copy. A caller that wants a field optional checks its own looser schema on the way back, as seats does. Confirmed working on `gpt-6.1-sol` 2026-09-30 (measured).
+Every object needs `additionalProperties: false`, and `required` has to name every property. Optional is spelled as a null union (docs). `strict_schema()` converts a copy. A property the original left out of `required` becomes nullable before it is required, so the model can answer null instead of inventing a value. It also walks `$defs`, `definitions`, the combinators and the conditionals, so an object reached through `$ref` is hardened. A caller reads null as absent and checks its own looser schema on the way back, as seats does. Confirmed working on `gpt-6.1-sol` 2026-09-30 (measured).
 
 ## 5. Depth 0
 
-Each catalogue entry carries `multi_agent_version` (`v1`, `v2`, or absent), and on 0.159.0 that value overrides the feature flags. Measured 2026-09-30 on `gpt-6.1-sol` with a prompt asking for one subagent:
+In rust-v0.159.0, `Config::multi_agent_version_override` (`core/src/config/mod.rs`) returns `v2` when the `multi_agent_v2` feature is on, else `disabled` when `agents.enabled` is false, else nothing. That override wins over each catalogue entry's `multi_agent_version` and over the version a resumed thread recorded (`core/src/session/mod.rs:733`) (source). Without it, the catalogue value decides, and on 0.159.0 `gpt-6.1-sol` and `gpt-5.6-sol` carry `v2`.
+
+Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 
 | dispatch | result |
 |---|---|
-| no flag | spawned, rollout `thread_source: subagent`, depth 1 |
-| `--disable multi_agent` | spawned |
-| `-c agents.max_depth=0` | spawned |
-| `--disable multi_agent --disable multi_agent_v2` | `collaboration.spawn_agent` still listed; turn context `v2` |
-| `-c model_catalog_json=<copy without the key>` | no `collaboration.*` tools; turn context `v1` |
-| the above plus `--disable multi_agent` (the client) | no `collaboration.*` tools; turn context `disabled` |
+| no flag | spawned, rollout `thread_source: subagent`, depth 1 (2026-09-30) |
+| `--disable multi_agent` | spawned (2026-09-30) |
+| `-c agents.max_depth=0` | spawned (2026-09-30); `max_depth` applies to v1 only |
+| `--disable multi_agent --disable multi_agent_v2` | `collaboration.spawn_agent` still listed; turn context `v2` (2026-09-30) |
+| `-c agents.enabled=false --disable multi_agent_v2 --disable multi_agent` (the client) | no agent tool listed; turn context `disabled`; `thread_source: user` (2026-09-30) |
+| the same on `exec resume` of a thread started as `v2` | no agent tool listed; turn context `disabled` (2026-09-30) |
+| the same through `tui_args` in a herdr pane | rollout `disabled` (2026-09-30, §11) |
 
-`gpt-5.6-sol` is `v2` too, so pinning an older model does not give depth 0. `--json` shows a `collab_tool_call` item for `wait` but never one for `spawn_agent`. The route is unsupported by the vendor. `depth0_catalog()` refuses when no model carries the key, and `test_live_cache_still_carries_the_depth0_key` is its canary.
+`--json` shows a `collab_tool_call` item for `wait` but never one for `spawn_agent`. The rollout is the only evidence of a spawn. `agents.enabled` is a supported config key. What can still break the route is a codex release that changes its meaning, and `check_version()` refuses any version other than 0.159.x until it is re-measured (d-ah-20260930-134221, superseding d-ah-20260930-042117, which used a rewritten catalogue).
 
 ## 6. Sandbox and approvals
 
@@ -92,6 +95,7 @@ Each catalogue entry carries `multi_agent_version` (`v1`, `v2`, or absent), and 
 
 - `codex login status`: "Logged in using ChatGPT". No API key is stored (local).
 - HOME without `~/.codex` answers "Not logged in". HOME isolated with `CODEX_HOME` at the real directory is logged in (local, 2026-09-30).
+- Plugin and MCP tools are not shell commands, so the `read-only` and `workspace-write` sandbox does not cover them (docs). On 2026-09-30 the owner's config enabled 12 plugins and the `node_repl` MCP server, and an exec rollout carried the plugin skill list and the `codex_apps` instructions (local). This repo does not restrict them.
 - Every run loads `~/.codex/config.toml`, `AGENTS.md` (global, then each directory from the repo root down to the cwd, capped at 32 KiB), hooks (only those trusted by hash; untrusted ones are skipped headlessly), rules, MCP servers and `~/.agents/skills` (docs). `--ignore-user-config` and `--ignore-rules` exist (help). An untrusted project's `.codex/` config, hooks and rules are skipped (docs).
 - Profiles are separate files, `$CODEX_HOME/<name>.config.toml`. `[profiles.X]` tables are ignored since 0.134 (docs).
 
@@ -136,4 +140,4 @@ herdr-ops spawns codex as the interactive TUI, not `exec`, with `tui_args` after
 
 No `blocked` and no trust prompt in the repo cwd. `leftover_tabs` was `[]`. Each rollout recorded the pinned model and effort. Under that default policy a worker later stopped on approval prompts with nobody at the pane, which is why the bypass exists (d-ah-20260930-034248).
 
-2026-09-30, codex-cli 0.159.0, argv from `tui_args` (the pin, depth 0, the bypass), `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1` (measured): spawn, deliver, report and cleanup all passed, with deliver wait 0.84 s and report wait 9.3 s. The TUI rollout (`originator: codex-tui`) records `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, sandbox `danger-full-access` and approval `never`. So the TUI honours `model_catalog_json` as `exec` does.
+2026-09-30, codex-cli 0.159.0, argv from `tui_args` (the pin, depth 0, the bypass), `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1` (measured, twice). The first run used the catalogue route and the second `DEPTH0_ARGS`. Both passed spawn, deliver, report and cleanup, with deliver waits of 0.84 s and 0.53 s and report waits of 9.3 s and 14.4 s. The second TUI rollout (`originator: codex-tui`) records `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, sandbox `danger-full-access` and approval `never`. So the TUI honours `agents.enabled` as `exec` does.

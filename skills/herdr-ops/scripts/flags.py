@@ -20,8 +20,6 @@ grok containment above applies to it.
 """
 from __future__ import annotations
 
-import os
-
 import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client.py
 
 CodexOpsError = codex_client.CodexOpsError
@@ -91,16 +89,12 @@ def grok_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
 def codex_args(
     model: str = codex_client.MODEL,
     effort: str = codex_client.EFFORT,
-    catalog: str | os.PathLike | None = None,
 ) -> list[str]:
     # The argv is codex-ops' `tui_args`, not built here (d-ah-20260930-041326,
-    # d-ah-20260930-042117, d-ah-20260930-034248); codex-ops says what it
-    # holds and what bounds the worker.
-    # `catalog` is injectable for tests; None builds it for `model` with
-    # `depth0_catalog`, which raises CodexOpsError when it refuses.
-    if catalog is None:
-        catalog = codex_client.depth0_catalog(model=model)
-    return codex_client.tui_args(catalog, model, effort)
+    # d-ah-20260930-034248); codex-ops says what it holds and what bounds the
+    # worker. `check_version` raises CodexOpsError when it refuses the binary.
+    codex_client.check_version()
+    return codex_client.tui_args(model, effort)
 
 
 def claude_args(model: str | None = None) -> list[str]:
@@ -117,7 +111,6 @@ def args_for(
     kind: str,
     model: str | None = None,
     effort: str | None = None,
-    catalog: str | os.PathLike | None = None,
 ) -> list[str]:
     if kind == "grok":
         if not model:
@@ -126,7 +119,7 @@ def args_for(
     if kind == "codex":
         # Omitted model and effort land on codex-ops' pin, not on grok's
         # DEFAULT_EFFORT.
-        return codex_args(model or codex_client.MODEL, effort or codex_client.EFFORT, catalog)
+        return codex_args(model or codex_client.MODEL, effort or codex_client.EFFORT)
     if kind == "claude":
         if effort:
             raise ValueError("effort")

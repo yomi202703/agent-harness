@@ -20,7 +20,6 @@ VALID_SCHEMA = {
     "required": ["findings"],
 }
 
-CAT = "/tmp/codex-ops/catalog-depth0-test.json"
 
 THREAD = "019fd4fa-3db0-7601-846e-cd90c17b574a"
 
@@ -52,7 +51,7 @@ def runner_writing(payload, stream=OK_STREAM, code=0, stderr=""):
 
 def test_command_runs_read_only_and_carries_the_schema_file():
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              catalog=CAT, tools=["read", "grep"])
+                              tools=["read", "grep"])
     assert cmd[:2] == ["codex", "exec"]
     assert cmd[cmd.index("--sandbox") + 1] == "read-only"
     assert cmd[cmd.index("--output-schema") + 1] == "/tmp/s.json"
@@ -279,7 +278,7 @@ def test_the_model_and_effort_are_pinned_on_every_command():
     and the transcript then reads as though the intended setting was used.
     grok.py and opus.py carry their model as a constant; this one must too."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              catalog=CAT, tools=["read"])
+                              tools=["read"])
     assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
     assert codex.EFFORT == "medium"
     assert f"model_reasoning_effort={codex.EFFORT}" in cmd
@@ -289,7 +288,7 @@ def test_the_model_and_effort_are_pinned_on_every_command():
 def test_an_explicit_model_and_effort_reach_the_command_line():
     """The client pins one pair, but an explicit argument still wins."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              catalog=CAT, model="gpt-6-sol", effort="high")
+                              model="gpt-6-sol", effort="high")
     assert cmd[cmd.index("-m") + 1] == "gpt-6-sol"
     assert "model_reasoning_effort=high" in cmd
 
@@ -301,7 +300,7 @@ def test_an_empty_model_or_effort_is_refused_rather_than_omitted():
                    {"effort": ""}):
         with pytest.raises(codex_client.CodexOpsError):
             codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                catalog=CAT, **kwargs)
+                                **kwargs)
 
 
 def test_the_pin_survives_the_whole_run_path():
@@ -406,7 +405,7 @@ def test_resume_continues_a_thread_and_drops_the_flags_resume_refuses():
     resumed form is built apart from the plain one rather than by appending a
     flag to it."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              catalog=CAT, tools=["read"], cwd="/somewhere",
+                              tools=["read"], cwd="/somewhere",
                               resume="01a0d2be-3c64-7430-8446-15e5ad23e5da")
     assert cmd[:4] == ["codex", "exec", "resume",
                        "01a0d2be-3c64-7430-8446-15e5ad23e5da"]
@@ -420,14 +419,14 @@ def test_resume_still_pins_the_sandbox_the_model_and_the_effort():
     host's config answer would be the d-ah-20260806-007 failure with an extra
     step. -c carries what the flag cannot."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              catalog=CAT, tools=["read"], resume="t1")
+                              tools=["read"], resume="t1")
     assert "sandbox_mode=read-only" in cmd
     assert cmd[cmd.index("sandbox_mode=read-only") - 1] == "-c"
     assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
     assert f"model_reasoning_effort={codex.EFFORT}" in cmd
 
     write = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                catalog=CAT, tools=["edit"], resume="t1")
+                                tools=["edit"], resume="t1")
     assert "sandbox_mode=workspace-write" in write
 
 
@@ -462,9 +461,9 @@ def test_both_forms_pin_the_compaction_threshold():
     the model and the effort are (d-ah-20260806-007)."""
     pin = f"model_post_turn_compact_threshold_percent={codex.COMPACT_PERCENT}"
     plain = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                catalog=CAT, tools=["read"])
+                                tools=["read"])
     resumed = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                  catalog=CAT, tools=["read"], resume="t1")
+                                  tools=["read"], resume="t1")
     for cmd in (plain, resumed):
         assert pin in cmd
         assert cmd[cmd.index(pin) - 1] == "-c"
@@ -477,7 +476,7 @@ def test_a_threshold_outside_the_range_is_a_caller_bug_not_a_dead_seat():
     for bad in (None, -1, 101, 150):
         with pytest.raises(codex_client.CodexOpsError):
             codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                catalog=CAT, compact_percent=bad)
+                                compact_percent=bad)
 
 
 def test_the_compaction_pin_survives_the_whole_run_path():
@@ -521,11 +520,9 @@ def test_compact_env_stays_none_for_codex_because_the_pin_is_a_flag():
     assert runtimes.get("codex").compact_var is None
 
 
-def test_the_depth0_catalogue_reaches_the_command_through_the_worker():
-    """d-ah-20260930-042117: codex exec has subagents, and the client's
-    catalogue route is what takes them away. The path depth0_catalog()
-    returns must land on the argv run_codex_worker launches, fresh or
-    resumed."""
+def test_depth0_reaches_the_command_through_the_worker():
+    """codex exec has subagents, and the client's switches take them away.
+    They must land on the argv run_codex_worker launches, fresh or resumed."""
     for resume in (None, "t9"):
         seen = {}
 
@@ -538,20 +535,19 @@ def test_the_depth0_catalogue_reaches_the_command_through_the_worker():
         res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy,
                                      resume=resume)
         assert res.ok
-        want = codex_client.depth0_args(CAT)
+        want = list(codex_client.DEPTH0_ARGS)
         cmd = seen["cmd"]
         at = cmd.index(want[1])
         assert cmd[at - 1:at - 1 + len(want)] == want
-        assert "multi_agent" in cmd and cmd[cmd.index("multi_agent") - 1] == "--disable"
 
 
-def test_a_depth0_catalogue_failure_is_a_hole_and_launches_nothing(monkeypatch):
-    """No catalogue, no dispatch: a seat run without depth 0 would read as a
-    seat that ran under it."""
-    def refuse(model=codex.MODEL):
-        raise codex_client.CodexOpsError("model 'x' is not in the catalogue")
+def test_a_refused_binary_is_a_hole_and_launches_nothing(monkeypatch):
+    """A seat run on a CLI codex-ops has not measured would read as one that
+    ran under the measured contract."""
+    def refuse():
+        raise codex_client.CodexOpsError("codex 0.158.0 at codex is untested")
 
-    monkeypatch.setattr(codex, "depth0_catalog", refuse)
+    monkeypatch.setattr(codex, "preflight", refuse)
     calls = []
 
     def run(cmd, timeout, cwd=None):
@@ -561,19 +557,5 @@ def test_a_depth0_catalogue_failure_is_a_hole_and_launches_nothing(monkeypatch):
     res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
     assert not res.ok
     assert res.payload is None
-    assert "depth-0" in res.error and "not in the catalogue" in res.error
+    assert "codex-ops refused" in res.error and "untested" in res.error
     assert calls == []
-
-
-def test_the_worker_asks_for_the_catalogue_of_the_model_it_pins(monkeypatch):
-    asked = []
-
-    def record(model=codex.MODEL):
-        asked.append(model)
-        return CAT
-
-    monkeypatch.setattr(codex, "depth0_catalog", record)
-    codex.run_codex_worker("b", VALID_SCHEMA, "seats:x",
-                           runner=runner_writing({"findings": []}),
-                           model="gpt-6-sol")
-    assert asked == ["gpt-6-sol"]

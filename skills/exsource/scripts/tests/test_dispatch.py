@@ -1054,7 +1054,7 @@ class CodexSubstituteTests(unittest.TestCase):
 
     SOURCE = "code-github"
 
-    def _dispatch(self, tmp: str, run_impl, catalog=None) -> tuple[int, dict[str, Any], list]:
+    def _dispatch(self, tmp: str, run_impl, check=None) -> tuple[int, dict[str, Any], list]:
         out = Path(tmp) / "out.json"
         calls: list = []
 
@@ -1062,11 +1062,11 @@ class CodexSubstituteTests(unittest.TestCase):
             calls.append((cmd, kwargs))
             return run_impl(cmd, **kwargs)
 
-        cat = catalog if catalog is not None else (lambda **kw: Path(tmp) / "catalog-depth0.json")
+        chk = check if check is not None else (lambda **kw: "0.159.0")
         with patch.object(dispatch, "codex_bin", return_value="codex"), patch.object(
             dispatch, "gh_token", return_value=None
         ), patch.object(
-            dispatch.codex_client, "depth0_catalog", side_effect=cat
+            dispatch.codex_client, "check_version", side_effect=chk
         ), patch.object(dispatch.subprocess, "run", side_effect=recording):
             code, _stdout, err = _run(
                 [
@@ -1084,7 +1084,7 @@ class CodexSubstituteTests(unittest.TestCase):
 
     def test_codex_argv_carries_client_pins_and_depth0(self) -> None:
         cx = dispatch.codex_client
-        argv = dispatch.codex_argv("codex", "prompt", "/work", Path("/tmp/cat.json"))
+        argv = dispatch.codex_argv("codex", "prompt", "/work")
         line = shlex.join(argv)
         self.assertEqual(argv[:2], ["codex", "exec"])
         self.assertIn("--sandbox read-only", line)
@@ -1092,17 +1092,16 @@ class CodexSubstituteTests(unittest.TestCase):
         self.assertIn(f"model_reasoning_effort={cx.EFFORT}", line)
         self.assertEqual(cx.MODEL, "gpt-6.1-sol")
         self.assertEqual(cx.EFFORT, "medium")
-        self.assertIn('model_catalog_json="/tmp/cat.json"', line)
-        self.assertIn("--disable multi_agent", line)
+        self.assertIn(shlex.join(cx.DEPTH0_ARGS), line)
         self.assertIn("-C /work", line)
         self.assertEqual(argv[-1], "prompt")
         self.assertNotIn("--output-schema", argv)
 
     def test_show_mode_needs_no_live_codex(self) -> None:
         def refuse(**kwargs):
-            raise AssertionError("show mode must not build the catalogue")
+            raise AssertionError("show mode must not run the binary check")
 
-        with patch.object(dispatch.codex_client, "depth0_catalog", side_effect=refuse), patch.object(
+        with patch.object(dispatch.codex_client, "check_version", side_effect=refuse), patch.object(
             dispatch.subprocess, "run", side_effect=AssertionError("no subprocess in show mode")
         ):
             code, out, err = _run(
@@ -1118,8 +1117,8 @@ class CodexSubstituteTests(unittest.TestCase):
         self.assertIn(" exec --sandbox read-only ", lines[0])
         self.assertIn("-m gpt-6.1-sol", lines[0])
         self.assertIn("model_reasoning_effort=medium", lines[0])
-        self.assertIn(dispatch.CODEX_CATALOG_PLACEHOLDER, lines[0])
-        self.assertIn("--disable multi_agent", lines[0])
+        self.assertIn("agents.enabled=false", lines[0])
+        self.assertIn("--disable multi_agent_v2", lines[0])
         self.assertIn("CODEX_HOME=", lines[1])
 
     def test_stream_payload_lands_with_pins_recorded(self) -> None:
@@ -1130,7 +1129,6 @@ class CodexSubstituteTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             code, data, calls = self._dispatch(tmp, run_impl)
-            cat_path = str(Path(tmp) / "catalog-depth0.json")
         self.assertEqual(code, 0, data)
         self.assertTrue(data["ok"], data)
         self.assertIsNone(data["hole"])
@@ -1141,7 +1139,7 @@ class CodexSubstituteTests(unittest.TestCase):
         self.assertEqual(data["envelope"]["effort"], "medium")
         self.assertEqual(len(calls), 1)
         argv = calls[0][0]
-        self.assertIn(f"model_catalog_json={json.dumps(cat_path)}", argv)
+        self.assertIn("agents.enabled=false", argv)
         self.assertEqual(calls[0][1]["stdin"], subprocess.DEVNULL)
 
     def test_run_env_pins_codex_home_and_keeps_home_isolated(self) -> None:
@@ -1157,31 +1155,31 @@ class CodexSubstituteTests(unittest.TestCase):
         self.assertIn("exsource-home-", env["HOME"])
         self.assertEqual(env["GROK_CLAUDE_SKILLS_ENABLED"], "false")
 
-    def test_depth0_catalog_gets_the_codex_env(self) -> None:
+    def test_version_check_gets_the_codex_env(self) -> None:
         seen: dict[str, Any] = {}
 
-        def cat(**kwargs):
+        def chk(**kwargs):
             seen.update(kwargs)
-            return Path("/tmp/cat.json")
+            return "0.159.0"
 
         with tempfile.TemporaryDirectory() as tmp:
-            self._dispatch(tmp, lambda cmd, **kw: Proc(0, _codex_stream(_payload()), ""), catalog=cat)
+            self._dispatch(tmp, lambda cmd, **kw: Proc(0, _codex_stream(_payload()), ""), check=chk)
         self.assertEqual(seen["bin"], "codex")
         self.assertIn("CODEX_HOME", seen["env"])
 
-    def test_depth0_refusal_is_a_named_hole(self) -> None:
-        def cat(**kwargs):
-            raise dispatch.codex_client.CodexOpsError("model 'gpt-6.1-sol' is not in the catalogue")
+    def test_refusal_is_a_named_hole(self) -> None:
+        def chk(**kwargs):
+            raise dispatch.codex_client.CodexOpsError("codex 0.158.0 at codex is untested")
 
         def run_impl(cmd, **kwargs):
-            raise AssertionError("codex must not run without depth 0")
+            raise AssertionError("codex must not run on a refused binary")
 
         with tempfile.TemporaryDirectory() as tmp:
-            code, data, calls = self._dispatch(tmp, run_impl, catalog=cat)
+            code, data, calls = self._dispatch(tmp, run_impl, check=chk)
         self.assertEqual(code, 1)
         self.assertFalse(data["ok"])
         self.assertEqual(
-            data["hole"], "codex-ops refused: model 'gpt-6.1-sol' is not in the catalogue"
+            data["hole"], "codex-ops refused: codex 0.158.0 at codex is untested"
         )
         self.assertIsNone(data["payload"])
         self.assertEqual(calls, [])

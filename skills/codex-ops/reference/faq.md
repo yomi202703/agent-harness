@@ -14,15 +14,26 @@ The run had a HOME without `~/.codex`. Use `client.auth_env()` to pin `CODEX_HOM
 
 The owner's ChatGPT plan allowance is spent. Local, cloud and interactive use share one pool. Wait for the time the message names. Do not switch to an API key unasked (§9).
 
-## `depth0_catalog()` refuses
+## `check_version()` refuses
 
-- "not in the catalogue": the pinned model is gone or renamed. Check `codex debug models` and move the pin with a decision.
-- "unverified on this catalogue format": no model carries `multi_agent_version` any more. The depth-0 route has to be re-measured before any dispatch (§5).
-- "`codex debug models` failed": the binary is missing or broken.
+- "untested": the codex on PATH, or the `bin` the caller passed, is not 0.159.x. It may be a new release or the other codex build on the machine. Re-measure §2, §5 and §10 on the new version before moving `TESTED_VERSION`, or point the caller at the tested binary.
+- "`--version` failed" or an exit code: the binary is missing or broken.
+
+## A 400 from the API naming the model
+
+The pin names a model that is gone or renamed. Check `codex debug models` and move the pin with a decision (§3).
+
+## The run fails or stalls before the first turn
+
+The owner's `CODEX_HOME` loads the plugins, MCP servers and hooks too (§7). A server that fails to start, or a hook that errors, hits every dispatch. Its message is in stderr. `--ignore-user-config` is the way to tell whether the config is the cause.
+
+## Exit 0, `hole()` is None, and the work is not there
+
+`hole()` only reports a failure of the stream. A command the sandbox refused leaves no `command_execution` item, and the run still exits 0 (§2, §6). Check the payload, and any file the task had to write, before counting the run as done.
 
 ## A subagent ran anyway
 
-`--json` never shows `spawn_agent`. Look for a rollout under `~/.codex/sessions/<date>/` whose first line has `thread_source: subagent`. If the dispatch was built by the client, record it: the depth-0 route has stopped working (§5).
+`--json` never shows `spawn_agent`. Look for a rollout under `~/.codex/sessions/<date>/` whose first line has `thread_source: subagent`. If the dispatch was built by the client, record it: `DEPTH0_ARGS` has stopped working on this version (§5).
 
 ## The worker stalled with `[ ! ] Action Required`, or a write failed silently
 

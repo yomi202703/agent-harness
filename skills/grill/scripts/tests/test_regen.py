@@ -153,8 +153,8 @@ class RegenEnv(unittest.TestCase):
         self.assertIn("model_reasoning_effort=medium", cargv)
         self.assertNotIn("model_reasoning_effort=high", cargv)
         self.assertEqual(cargv[cargv.index("--sandbox") + 1], "read-only")
-        self.assertEqual(cargv[cargv.index("--disable") + 1], "multi_agent")
-        self.assertTrue(any(a.startswith("model_catalog_json=") for a in cargv))
+        self.assertIn("agents.enabled=false", cargv)
+        self.assertEqual(cargv[cargv.index("--disable") + 1], "multi_agent_v2")
         self.assertEqual((codex["model"], codex["effort"]),
                          ("gpt-6.1-sol", "medium"))
         self.assertIn("GROK_CLAUDE_SKILLS_ENABLED", grok["env"])
@@ -519,7 +519,7 @@ class RegenEnv(unittest.TestCase):
 class CodexLeg(unittest.TestCase):
     """The codex engine through the codex-ops client, with no codex spawned.
 
-    depth0_catalog is mocked: the real one runs `codex debug models`.
+    check_version is mocked: the real one runs `codex --version`.
     """
 
     def setUp(self) -> None:
@@ -527,8 +527,6 @@ class CodexLeg(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.cwd = self.tmp / "cwd"
         self.cwd.mkdir()
-        self.catalog_src = self.tmp / "src-catalog.json"
-        self.catalog_src.write_text('{"models": []}', encoding="utf-8")
         self.engine = regen.engine_chain("codex")[0]
         self.engine.bins = (sys.executable,)
 
@@ -543,27 +541,23 @@ class CodexLeg(unittest.TestCase):
         self.assertFalse(hasattr(regen, "CODEX_EFFORT"))
         self.assertFalse(hasattr(regen, "CODEX_MODEL"))
 
-    def test_setup_writes_the_strict_schema_and_the_catalogue(self) -> None:
-        with mock.patch.object(regen.codex_client, "depth0_catalog",
-                               return_value=self.catalog_src) as d0:
+    def test_setup_checks_the_binary_and_writes_the_strict_schema(self) -> None:
+        with mock.patch.object(regen.codex_client, "check_version",
+                               return_value="0.159.0") as chk:
             regen.codex_setup(self.engine, self.tmp)
-        d0.assert_called_once()
-        self.assertEqual(d0.call_args.kwargs["model"], "gpt-6.1-sol")
+        chk.assert_called_once_with(bin=sys.executable)
         schema = json.loads((self.tmp / "schema.json").read_text("utf-8"))
         self.assertEqual(schema, regen.codex_client.strict_schema(regen.SCHEMA))
         # Already strict: the client leaves it as it was.
         self.assertEqual(schema, regen.SCHEMA)
-        self.assertEqual((self.tmp / regen.CODEX_CATALOG).read_text("utf-8"),
-                         '{"models": []}')
 
     def test_argv_carries_the_depth0_route(self) -> None:
         argv = regen.codex_argv(self.engine, "/bin/codex", "the prompt",
                                 self.tmp, self.cwd)
-        catalog = self.tmp / regen.CODEX_CATALOG
         self.assertEqual(argv[:2], ["/bin/codex", "exec"])
         self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
-        self.assertIn(f"model_catalog_json={json.dumps(str(catalog))}", argv)
-        self.assertEqual(argv[argv.index("--disable") + 1], "multi_agent")
+        at = argv.index("agents.enabled=false") - 1
+        self.assertEqual(argv[at:at + 6], list(regen.codex_client.DEPTH0_ARGS))
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
         self.assertIn("model_reasoning_effort=medium", argv)
         self.assertEqual(argv[argv.index("--output-schema") + 1],
@@ -590,7 +584,7 @@ class CodexLeg(unittest.TestCase):
         self.assertEqual(regen.codex_read(self.engine, None, self.tmp),
                          {"questions": []})
 
-    def test_depth0_failure_is_a_named_leg_failure_and_the_chain_moves_on(
+    def test_refusal_is_a_named_leg_failure_and_the_chain_moves_on(
             self) -> None:
         reply = {"questions": [{"text": "from the next leg",
                                 "born_from": "outcome"}],
@@ -601,9 +595,9 @@ class CodexLeg(unittest.TestCase):
                 b, "-c", f"print({json.dumps(json.dumps(reply))})"],
             read=lambda e, proc, t: json.loads(proc.stdout))
         refusal = regen.codex_client.CodexOpsError(
-            "no model carries 'multi_agent_version'")
+            "codex 0.158.0 at codex is untested")
         err = io.StringIO()
-        with mock.patch.object(regen.codex_client, "depth0_catalog",
+        with mock.patch.object(regen.codex_client, "check_version",
                                side_effect=refusal), \
                 mock.patch.dict(os.environ, {}, clear=False), \
                 redirect_stderr(err):
@@ -611,10 +605,10 @@ class CodexLeg(unittest.TestCase):
             questions, readings = regen.dispatch([self.engine, stub], "p")
         self.assertEqual(questions[0]["text"], "from the next leg")
         self.assertIn("codex-ops refused", err.getvalue())
-        self.assertIn("multi_agent_version", err.getvalue())
+        self.assertIn("untested", err.getvalue())
         self.assertIn("falling back to stub", err.getvalue())
         # Alone in the chain, the refusal is the error the caller reports.
-        with mock.patch.object(regen.codex_client, "depth0_catalog",
+        with mock.patch.object(regen.codex_client, "check_version",
                                side_effect=refusal), \
                 mock.patch.object(regen.subprocess, "run") as run:
             with self.assertRaises(RuntimeError) as ctx:
@@ -633,8 +627,8 @@ class CodexLeg(unittest.TestCase):
                     {"reading": "r", "instance": "i"}]}), "utf-8")
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        with mock.patch.object(regen.codex_client, "depth0_catalog",
-                               return_value=self.catalog_src), \
+        with mock.patch.object(regen.codex_client, "check_version",
+                               return_value="0.159.0"), \
                 mock.patch.object(regen.subprocess, "run", fake_run):
             regen.run_engine(self.engine, "p")
         self.assertIs(seen["stdin"], subprocess.DEVNULL)

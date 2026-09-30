@@ -26,10 +26,8 @@ MODEL = "grok-4.7"
 EFFORT = "high"
 # Everything about the codex substitute but its sandbox level lives in codex-ops,
 # through the codex_client.py symlink (registry `requires`):
-# client.MODEL / client.EFFORT pin every dispatch (d-ah-20260930-041326) and
-# depth 0 is its catalogue route (d-ah-20260930-042117). `--show` prints this
-# placeholder instead of running `codex debug models`.
-CODEX_CATALOG_PLACEHOLDER = "<depth0_catalog()>"
+# client.MODEL / client.EFFORT pin every dispatch (d-ah-20260930-041326), and
+# every argv it builds is depth 0. `--show` skips the client's binary check.
 DEFAULT_TIMEOUT = 1800
 # Wave workers are bounded below this by run.py (WAVE_TIMEOUT). Keep the CLI
 # default at 1800 so a direct dispatch.py call still matches SKILL.md.
@@ -471,22 +469,23 @@ def grok_argv(
     return cmd
 
 
-def codex_argv(bin_path: str, prompt: str, cwd: str, catalog: str | Path) -> list[str]:
+def codex_argv(bin_path: str, prompt: str, cwd: str) -> list[str]:
     """codex-ops builds the argv: read-only sandbox, the client's model and
-    effort pins, and the depth-0 catalogue. No `--output-schema`: the payload
-    is read from the stream's last agent message (see codex_payload)."""
+    effort pins, and depth 0. No `--output-schema`: the payload is read from
+    the stream's last agent message (see codex_payload)."""
     return codex_client.exec_command(
-        prompt, sandbox=codex_client.READ_ONLY, catalog=catalog, cwd=cwd, bin=bin_path,
+        prompt, sandbox=codex_client.READ_ONLY, cwd=cwd, bin=bin_path,
     )
 
 
-def codex_catalog(bin_path: str, env: dict[str, str] | None) -> tuple[Path | None, str | None]:
-    """(depth-0 catalogue path, None), or (None, hole) when codex-ops refuses.
-    A refusal is a named hole, and nothing is launched."""
+def codex_preflight(bin_path: str, env: dict[str, str] | None) -> str | None:
+    """None, or the hole when codex-ops refuses the binary. A refusal is a
+    named hole, and nothing is launched."""
     try:
-        return codex_client.depth0_catalog(bin=bin_path, env=env), None
+        codex_client.check_version(bin=bin_path, env=env)
     except codex_client.CodexOpsError as exc:
-        return None, f"codex-ops refused: {exc}"
+        return f"codex-ops refused: {exc}"
+    return None
 
 
 def chatgpt_argv(prompt: str, cwd: str, timeout: int) -> list[str]:
@@ -692,7 +691,7 @@ def dispatch(args: argparse.Namespace) -> int:
             Path(tempfile.gettempdir()) / f"exsource-shelf-{source_id}.json",
         )
     elif runtime == "codex":
-        argv = codex_argv(codex_bin() or "codex", brief_text, cwd, CODEX_CATALOG_PLACEHOLDER)
+        argv = codex_argv(codex_bin() or "codex", brief_text, cwd)
     elif runtime == "chatgpt":
         argv = chatgpt_argv(brief_text, cwd, args.timeout)
     else:
@@ -884,15 +883,15 @@ def dispatch(args: argparse.Namespace) -> int:
                 )
                 write_json(Path(args.out), out)
                 return 1
-            catalog, hole = codex_catalog(bin_path, env)
-            if catalog is None:
+            hole = codex_preflight(bin_path, env)
+            if hole is not None:
                 out = result_obj(
                     source_id, runtime, argv, started, time.monotonic() - t0,
                     None, False, hole, None, None, None, None,
                 )
                 write_json(Path(args.out), out)
                 return 1
-            argv = codex_argv(bin_path, brief_text, cwd, catalog)
+            argv = codex_argv(bin_path, brief_text, cwd)
             exit_code, stdout, stderr, err = run_subprocess(argv, args.timeout, env=env)
             seconds = time.monotonic() - t0
             if err:

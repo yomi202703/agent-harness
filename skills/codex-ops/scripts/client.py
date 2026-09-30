@@ -13,16 +13,15 @@ validate` checks.
 Running the process stays with the caller, as in chatgpt-app's client: seats
 injects a runner for its tests, exsource kills a process group on timeout,
 herdr-ops hands argv to `herdr agent start`. What lives here is what codex
-decides: the pins, the argv shape, the strict schema, the depth-0 catalogue,
-the auth home, and how the event stream reads. Measured facts and their
+decides: the pins, the tested version, the argv shape, the strict schema, the
+depth-0 switches, the auth home, and how the event stream reads. Measured facts and their
 dates are in ../reference/codex-manual.md.
 """
 import copy
-import hashlib
 import json
 import os
+import re
 import subprocess
-import tempfile
 from pathlib import Path
 
 # Pinned at every dispatch, never left to ~/.codex/config.toml: a bare run
@@ -42,7 +41,10 @@ BYPASS = "bypass"
 SANDBOXES = (READ_ONLY, WORKSPACE_WRITE, BYPASS)
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 
-MIN_VERSION = (0, 159, 0)
+# The (major, minor) every fact in ../reference/codex-manual.md was measured
+# on. Another codex build shares the machine (0.158.0 on 2026-09-30), so the
+# binary a caller resolves is checked, not assumed.
+TESTED_VERSION = (0, 159)
 
 EVENT_THREAD = "thread.started"
 EVENT_TURN_COMPLETED = "turn.completed"
@@ -53,15 +55,16 @@ ITEM_AGENT_MESSAGE = "agent_message"
 # The plan-allowance stop, as the CLI prints it on a ChatGPT sign-in.
 USAGE_LIMIT_MARK = "hit your usage limit"
 
-# Depth 0 (d-ah-20260930-042117). The catalogue marks each model with a
-# `multi_agent_version`, and that wins over `--disable multi_agent`,
-# `--disable multi_agent_v2` and `-c agents.max_depth=0`: all three still
-# spawned or listed `spawn_agent` on 2026-09-30. A catalogue copy with these
-# keys removed, passed as `model_catalog_json`, is the only route measured to
-# take the collaboration tools away. Unsupported by the vendor, so a missing
-# key is an error here rather than a silent end of enforcement.
-MULTI_AGENT_KEYS = ("multi_agent_version", "multi_agent_reasoning_effort")
-
+# Depth 0 (superseding d-ah-20260930-042117). In rust-v0.159.0
+# `Config::multi_agent_version_override` returns V2 when the multi_agent_v2
+# feature is on, else Disabled when `agents.enabled` is false, and that
+# override wins over the catalogue's per-model `multi_agent_version` and over
+# the version a resumed thread recorded. Measured 2026-09-30: an exec with
+# these switches ran `multi_agent_version: disabled` with no agent tools.
+# `--disable multi_agent` is kept too; it costs nothing.
+DEPTH0_ARGS = ("-c", "agents.enabled=false",
+               "--disable", "multi_agent_v2",
+               "--disable", "multi_agent")
 
 class CodexOpsError(RuntimeError):
     """A dispatch this module refuses to build."""
@@ -87,71 +90,37 @@ def auth_env(env, home=None):
     return out
 
 
-def load_catalog(bin="codex", env=None, timeout=60):
-    """The model catalogue as the running binary sees it: `codex debug models`.
+_VERSIONS = {}
 
-    Not ~/.codex/models_cache.json. That file is shared by every codex on the
-    machine, and on 2026-09-30 a 0.158.0 client rewrote it within minutes of
-    0.159.0 and dropped `gpt-6.1-sol` from it. `debug models` refreshes for
-    this binary's version and prints the whole catalogue as JSON, locally, in
-    well under a second.
+
+def check_version(bin="codex", env=None, timeout=30):
+    """Return `bin --version`'s version string, or raise CodexOpsError.
+
+    Refuses a binary whose (major, minor) is not TESTED_VERSION, one that
+    fails, and one that prints no version. Cached per binary for the life of
+    the process. Callers run this before building any dispatch.
     """
+    if bin in _VERSIONS:
+        return _VERSIONS[bin]
     try:
-        proc = subprocess.run([bin, "debug", "models"], capture_output=True,
-                              text=True, timeout=timeout, env=env,
-                              stdin=subprocess.DEVNULL, check=False)
+        proc = subprocess.run([bin, "--version"], capture_output=True, text=True,
+                              timeout=timeout, env=env, stdin=subprocess.DEVNULL,
+                              check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise CodexOpsError(f"`codex debug models` failed: {exc}") from exc
-    if proc.returncode != 0:
+        raise CodexOpsError(f"`{bin} --version` failed: {exc}") from exc
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", proc.stdout or "")
+    if proc.returncode != 0 or not match:
         raise CodexOpsError(
-            f"`codex debug models` exit {proc.returncode}: {proc.stderr.strip()[:300]}")
-    try:
-        return json.loads(proc.stdout)
-    except ValueError as exc:
-        raise CodexOpsError("`codex debug models` printed no JSON") from exc
-
-
-def depth0_catalog(model=MODEL, catalog=None, out_dir=None, bin="codex", env=None):
-    """Write the depth-0 catalogue and return its path.
-
-    `catalog` is a parsed catalogue; None loads it with load_catalog(). The
-    copy is content-addressed under a temp directory, so concurrent callers
-    share one file and nobody has to clean it up. Refuses when `model` is not
-    in the catalogue, or when no model carries `multi_agent_version` any more
-    (the format moved and the route is unverified).
-    """
-    data = catalog if catalog is not None else load_catalog(bin=bin, env=env)
-    models = data.get("models") if isinstance(data, dict) else None
-    if not isinstance(models, list):
-        raise CodexOpsError("model catalogue has no models list")
-    slugs = {m.get("slug") for m in models if isinstance(m, dict)}
-    if model not in slugs:
-        raise CodexOpsError(f"model {model!r} is not in the catalogue")
-    if not any(isinstance(m, dict) and MULTI_AGENT_KEYS[0] in m for m in models):
+            f"`{bin} --version` exit {proc.returncode}: "
+            f"{(proc.stdout or proc.stderr or '').strip()[:200]}")
+    found = tuple(int(g) for g in match.groups())
+    if found[:2] != TESTED_VERSION:
+        tested = ".".join(map(str, TESTED_VERSION))
         raise CodexOpsError(
-            f"no model carries {MULTI_AGENT_KEYS[0]!r}; the depth-0 route is "
-            "unverified on this catalogue format")
-    stripped = copy.deepcopy(data)
-    for entry in stripped["models"]:
-        if isinstance(entry, dict):
-            for key in MULTI_AGENT_KEYS:
-                entry.pop(key, None)
-    body = json.dumps(stripped, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
-    root = Path(out_dir) if out_dir else Path(tempfile.gettempdir()) / "codex-ops"
-    root.mkdir(parents=True, exist_ok=True)
-    path = root / f"catalog-depth0-{digest}.json"
-    if not path.is_file():
-        fd, tmp = tempfile.mkstemp(dir=root, prefix=".catalog-", suffix=".json")
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(body)
-        os.replace(tmp, path)
-    return path
-
-
-def depth0_args(catalog):
-    return ["-c", f"model_catalog_json={json.dumps(str(catalog))}",
-            "--disable", "multi_agent"]
+            f"codex {match.group(0)} at {bin} is untested; codex-ops is "
+            f"measured on {tested}.x (re-measure before moving TESTED_VERSION)")
+    _VERSIONS[bin] = match.group(0)
+    return _VERSIONS[bin]
 
 
 def _pins(model, effort, compact_percent):
@@ -167,13 +136,13 @@ def _pins(model, effort, compact_percent):
             "-c", f"model_post_turn_compact_threshold_percent={int(compact_percent)}"]
 
 
-def exec_command(prompt, *, sandbox, catalog, model=MODEL, effort=EFFORT,
+def exec_command(prompt, *, sandbox, model=MODEL, effort=EFFORT,
                  cwd=None, schema_path=None, last_message_path=None,
                  resume=None, compact_percent=COMPACT_PERCENT, bin="codex"):
     """argv for `codex exec`, or `codex exec resume <id>` when resume is set.
 
-    `catalog` is depth0_catalog()'s path and is required: there is no
-    dispatch here without depth 0. Close stdin when running it.
+    Depth 0 is always on: there is no dispatch here without DEPTH0_ARGS.
+    Run check_version() first, and close stdin when running it.
 
     The resume form is not the fresh one plus a flag: `exec resume` takes
     neither `--sandbox` nor `-C` (measured on 0.156.1 and 0.159.0), so the
@@ -182,8 +151,6 @@ def exec_command(prompt, *, sandbox, catalog, model=MODEL, effort=EFFORT,
     """
     if sandbox not in SANDBOXES:
         raise CodexOpsError(f"sandbox must be one of {SANDBOXES}, got {sandbox!r}")
-    if not catalog:
-        raise CodexOpsError("depth-0 catalogue is required (depth0_catalog())")
     cmd = [bin, "exec"]
     if resume:
         cmd += ["resume", str(resume)]
@@ -199,24 +166,21 @@ def exec_command(prompt, *, sandbox, catalog, model=MODEL, effort=EFFORT,
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
     cmd += _pins(model, effort, compact_percent)
-    cmd += depth0_args(catalog)
+    cmd += list(DEPTH0_ARGS)
     if cwd and not resume:
         cmd += ["-C", str(cwd)]
     cmd.append(prompt)
     return cmd
 
 
-def tui_args(catalog, model=MODEL, effort=EFFORT,
-             compact_percent=COMPACT_PERCENT):
+def tui_args(model=MODEL, effort=EFFORT, compact_percent=COMPACT_PERCENT):
     """Arguments after `codex` for an interactive worker (herdr's spawn).
 
     Approvals and sandbox bypassed: nobody sits at the pane
     (d-ah-20260930-034248). Nothing else contains it; codex has no deny
     flags and this repo installs no forbidden rules (d-ah-20260930-041326).
     """
-    if not catalog:
-        raise CodexOpsError("depth-0 catalogue is required (depth0_catalog())")
-    return _pins(model, effort, compact_percent) + depth0_args(catalog) + [BYPASS_FLAG]
+    return _pins(model, effort, compact_percent) + list(DEPTH0_ARGS) + [BYPASS_FLAG]
 
 
 def strict_schema(schema):
@@ -224,7 +188,11 @@ def strict_schema(schema):
 
     Every object needs `additionalProperties: false` and `required` naming
     every property, at every depth; otherwise the run fails with
-    `invalid_json_schema`. Never mutates the argument.
+    `invalid_json_schema`. A property the original left out of `required`
+    becomes nullable before it is made required, so the model answers null
+    instead of inventing a value; the caller reads null as absent. `$defs`,
+    `definitions`, combinators and conditionals are walked too, so an object
+    reached through `$ref` is hardened. Never mutates the argument.
     """
     node = copy.deepcopy(schema)
 
@@ -233,22 +201,49 @@ def strict_schema(schema):
             return
         props = obj.get("properties")
         if isinstance(props, dict):
+            had = set(obj.get("required") or ())
+            for name in list(props):
+                harden(props[name])
+                if name not in had:
+                    props[name] = _nullable(props[name])
             obj["additionalProperties"] = False
             obj["required"] = list(props)
-            for child in props.values():
-                harden(child)
-        items = obj.get("items")
-        if isinstance(items, dict):
-            harden(items)
-        elif isinstance(items, list):
-            for child in items:
-                harden(child)
-        for key in ("anyOf", "oneOf", "allOf"):
-            for child in obj.get(key) or ():
-                harden(child)
+        for key in ("items", "prefixItems", "anyOf", "oneOf", "allOf",
+                    "not", "if", "then", "else"):
+            child = obj.get(key)
+            for sub in child if isinstance(child, list) else [child]:
+                harden(sub)
+        for key in ("$defs", "definitions"):
+            for sub in (obj.get(key) or {}).values():
+                harden(sub)
 
     harden(node)
     return node
+
+
+def _nullable(schema):
+    """schema widened to also accept null."""
+    if not isinstance(schema, dict) or not schema:
+        return schema
+    for key in ("anyOf", "oneOf"):
+        if isinstance(schema.get(key), list):
+            if not any(isinstance(s, dict) and s.get("type") == "null" for s in schema[key]):
+                schema[key] = schema[key] + [{"type": "null"}]
+            return schema
+    kind = schema.get("type")
+    if isinstance(kind, str) and "$ref" not in schema:
+        if kind != "null":
+            schema["type"] = [kind, "null"]
+        if isinstance(schema.get("enum"), list) and None not in schema["enum"]:
+            schema["enum"] = schema["enum"] + [None]
+        return schema
+    if isinstance(kind, list) and "$ref" not in schema:
+        if "null" not in kind:
+            schema["type"] = kind + ["null"]
+        if isinstance(schema.get("enum"), list) and None not in schema["enum"]:
+            schema["enum"] = schema["enum"] + [None]
+        return schema
+    return {"anyOf": [schema, {"type": "null"}]}
 
 
 def iter_events(stdout):

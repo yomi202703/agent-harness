@@ -401,17 +401,13 @@ def grok_read(engine: Engine, proc: subprocess.CompletedProcess,
     return envelope
 
 
-# The codex leg's files, all under the per-run temp directory. codex_setup
-# copies codex-ops' depth-0 catalogue here so the argv names a fixed path, as
-# it does for the schema and the payload; REGEN_SHOW_DISPATCH shows that path
-# without resolving the catalogue, which would run a subprocess.
+# The codex leg's files, all under the per-run temp directory.
 CODEX_SCHEMA = "schema.json"
 CODEX_LAST_MESSAGE = "last-message.json"
-CODEX_CATALOG = "catalog-depth0.json"
 
 
 def codex_setup(engine: Engine, tmp: Path) -> None:
-    """Write the strict schema and the depth-0 catalogue before the spawn.
+    """Check the binary and write the strict schema before the spawn.
 
     SCHEMA goes through codex-ops' strict_schema even though it is already in
     that form, so a later loosening cannot reach the wire. When codex-ops
@@ -422,10 +418,8 @@ def codex_setup(engine: Engine, tmp: Path) -> None:
         json.dumps(codex_client.strict_schema(SCHEMA), separators=(",", ":")),
         encoding="utf-8")
     try:
-        catalog = codex_client.depth0_catalog(
-            model=engine.model, bin=resolve_bin(engine))
-        shutil.copyfile(catalog, tmp / CODEX_CATALOG)
-    except (codex_client.CodexOpsError, OSError) as e:
+        codex_client.check_version(bin=resolve_bin(engine))
+    except codex_client.CodexOpsError as e:
         raise RuntimeError(f"codex-ops refused: {e}") from e
 
 
@@ -433,7 +427,7 @@ def codex_argv(engine: Engine, bin_path: str, prompt: str,
                tmp: Path, cwd: Path) -> list[str]:
     try:
         return codex_client.exec_command(
-            prompt, sandbox=codex_client.READ_ONLY, catalog=tmp / CODEX_CATALOG,
+            prompt, sandbox=codex_client.READ_ONLY,
             cwd=cwd, schema_path=tmp / CODEX_SCHEMA,
             last_message_path=tmp / CODEX_LAST_MESSAGE,
             model=engine.model, effort=engine.effort, bin=bin_path)

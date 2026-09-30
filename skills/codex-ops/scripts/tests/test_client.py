@@ -9,63 +9,57 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import client  # noqa: E402
 
 
-def catalogue(models=None):
-    models = models if models is not None else [
-        {"slug": client.MODEL, "multi_agent_version": "v2",
-         "multi_agent_reasoning_effort": "xhigh", "context_window": 272000},
-        {"slug": "gpt-5.5", "context_window": 272000},
-    ]
-    return {"etag": "x", "models": models}
-
-
 def test_pins_are_one_pair():
     assert client.MODEL == "gpt-6.1-sol"
     assert client.EFFORT == "medium"
 
 
-def test_depth0_catalog_strips_multi_agent_and_is_content_addressed(tmp_path):
-    cat = catalogue()
-    one = client.depth0_catalog(catalog=cat, out_dir=tmp_path / "out")
-    two = client.depth0_catalog(catalog=cat, out_dir=tmp_path / "out")
-    assert one == two
-    data = json.loads(one.read_text(encoding="utf-8"))
-    for model in data["models"]:
-        for key in client.MULTI_AGENT_KEYS:
-            assert key not in model
-    assert data["models"][0]["context_window"] == 272000
-    assert cat["models"][0]["multi_agent_version"] == "v2"
+def fake_codex(tmp_path, out, code=0):
+    path = tmp_path / "codex"
+    path.write_text(f"#!/bin/sh\necho '{out}'\nexit {code}\n", encoding="utf-8")
+    path.chmod(0o755)
+    return str(path)
 
 
-def test_depth0_catalog_refuses_unknown_model_bad_binary_and_moved_format(tmp_path):
-    with pytest.raises(client.CodexOpsError, match="not in the catalogue"):
-        client.depth0_catalog(model="gpt-nope", catalog=catalogue(), out_dir=tmp_path)
-    with pytest.raises(client.CodexOpsError, match="debug models"):
-        client.depth0_catalog(bin=str(tmp_path / "no-codex"), out_dir=tmp_path)
-    moved = catalogue([{"slug": client.MODEL}])
-    with pytest.raises(client.CodexOpsError, match="unverified"):
-        client.depth0_catalog(catalog=moved, out_dir=tmp_path)
+def test_check_version_accepts_the_tested_minor_and_caches(tmp_path):
+    client._VERSIONS.clear()
+    bin = fake_codex(tmp_path, "codex-cli 0.159.4")
+    assert client.check_version(bin) == "0.159.4"
+    os.remove(bin)
+    assert client.check_version(bin) == "0.159.4"
 
 
-def test_live_cache_still_carries_the_depth0_key():
-    """The canary for d-ah-20260930-042117: skipped off this machine."""
+def test_check_version_refuses_other_versions_and_broken_binaries(tmp_path):
+    client._VERSIONS.clear()
+    with pytest.raises(client.CodexOpsError, match="untested"):
+        client.check_version(fake_codex(tmp_path, "codex-cli 0.158.0"))
+    client._VERSIONS.clear()
+    (tmp_path / "codex").unlink()
+    with pytest.raises(client.CodexOpsError, match="exit 3"):
+        client.check_version(fake_codex(tmp_path, "boom", code=3))
+    with pytest.raises(client.CodexOpsError, match="failed"):
+        client.check_version(str(tmp_path / "missing"))
+
+
+def test_live_codex_is_the_tested_version():
+    """The canary: skipped off this machine."""
     if shutil.which("codex") is None:
         pytest.skip("no codex on PATH")
-    models = client.load_catalog()["models"]
-    assert any(client.MULTI_AGENT_KEYS[0] in m for m in models)
-    assert client.MODEL in {m.get("slug") for m in models}
+    client._VERSIONS.clear()
+    assert client.check_version()
 
 
 def test_exec_command_fresh_form():
-    cmd = client.exec_command("p", sandbox=client.READ_ONLY, catalog="/c.json",
-                              cwd="/w", schema_path="/s.json",
+    cmd = client.exec_command("p", sandbox=client.READ_ONLY, cwd="/w", schema_path="/s.json",
                               last_message_path="/o.json")
     assert cmd[:4] == ["codex", "exec", "--sandbox", "read-only"]
     assert cmd[-1] == "p"
     assert ["-m", "gpt-6.1-sol"] == cmd[cmd.index("-m"):cmd.index("-m") + 2]
     assert "model_reasoning_effort=medium" in cmd
     assert "model_post_turn_compact_threshold_percent=90" in cmd
-    assert 'model_catalog_json="/c.json"' in cmd
-    assert cmd[cmd.index("--disable") + 1] == "multi_agent"
+    assert "agents.enabled=false" in cmd
+    i = cmd.index("agents.enabled=false")
+    assert cmd[i - 1:i + 5] == list(client.DEPTH0_ARGS)
     assert cmd[cmd.index("-C") + 1] == "/w"
     assert cmd[cmd.index("--output-schema") + 1] == "/s.json"
     assert cmd[cmd.index("-o") + 1] == "/o.json"
@@ -74,36 +68,35 @@ def test_exec_command_fresh_form():
 
 def test_exec_command_resume_form_has_no_sandbox_flag_and_no_cd():
     cmd = client.exec_command("p", sandbox=client.WORKSPACE_WRITE,
-                              catalog="/c.json", cwd="/w", resume="t-1")
+                              cwd="/w", resume="t-1")
     assert cmd[:4] == ["codex", "exec", "resume", "t-1"]
     assert "--sandbox" not in cmd and "-C" not in cmd
     assert "sandbox_mode=workspace-write" in cmd
+    # The override beats the version the resumed thread recorded.
+    assert "agents.enabled=false" in cmd
 
 
 def test_exec_command_bypass():
-    cmd = client.exec_command("p", sandbox=client.BYPASS, catalog="/c.json")
+    cmd = client.exec_command("p", sandbox=client.BYPASS)
     assert client.BYPASS_FLAG in cmd and "--sandbox" not in cmd
 
 
-def test_exec_command_refuses_missing_pins_catalog_and_bad_sandbox():
+def test_exec_command_refuses_missing_pins_and_bad_sandbox():
     with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, catalog="/c", model="")
+        client.exec_command("p", sandbox=client.READ_ONLY, model="")
     with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, catalog="/c", effort=None)
+        client.exec_command("p", sandbox=client.READ_ONLY, effort=None)
     with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, catalog=None)
+        client.exec_command("p", sandbox="danger-full-access")
     with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox="danger-full-access", catalog="/c")
-    with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, catalog="/c",
-                            compact_percent=150)
+        client.exec_command("p", sandbox=client.READ_ONLY, compact_percent=150)
 
 
 def test_tui_args_bypass_with_depth0():
-    args = client.tui_args("/c.json", model="gpt-6.1-sol")
+    args = client.tui_args(model="gpt-6.1-sol")
     assert args[:2] == ["-m", "gpt-6.1-sol"]
     assert args[-1] == client.BYPASS_FLAG
-    assert 'model_catalog_json="/c.json"' in args
+    assert "agents.enabled=false" in args and "multi_agent_v2" in args
     assert "exec" not in args
 
 
@@ -123,6 +116,27 @@ def test_strict_schema_hardens_every_object_without_mutating():
     assert hard["properties"]["a"]["items"]["required"] == ["x"]
     assert hard["properties"]["b"]["anyOf"][0]["additionalProperties"] is False
     assert "additionalProperties" not in schema
+    # b was optional: required now, but nullable, so the model may answer null.
+    assert {"type": "null"} in hard["properties"]["b"]["anyOf"]
+    assert hard["properties"]["a"]["type"] == "array"
+
+
+def test_strict_schema_makes_optional_fields_nullable_and_walks_defs():
+    schema = {"type": "object", "required": ["id"], "properties": {
+        "id": {"type": "string"},
+        "note": {"type": "string"},
+        "kind": {"type": "string", "enum": ["x", "y"]},
+        "ref": {"$ref": "#/$defs/thing"},
+    }, "$defs": {"thing": {"type": "object", "properties": {"z": {"type": "integer"}}}}}
+    hard = client.strict_schema(schema)
+    props = hard["properties"]
+    assert props["id"] == {"type": "string"}
+    assert props["note"]["type"] == ["string", "null"]
+    assert props["kind"]["enum"] == ["x", "y", None]
+    assert props["ref"] == {"anyOf": [{"$ref": "#/$defs/thing"}, {"type": "null"}]}
+    thing = hard["$defs"]["thing"]
+    assert thing["additionalProperties"] is False and thing["required"] == ["z"]
+    assert thing["properties"]["z"]["type"] == ["integer", "null"]
 
 
 STREAM = "\n".join([
