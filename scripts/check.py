@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -11,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main() -> int:
-    commands = [
+def route_commands() -> list[list[str]]:
+    return [
         [sys.executable, "scripts/render_harness.py", "--check"],
         [sys.executable, "scripts/skillctl.py", "validate", "--all"],
         [sys.executable, "scripts/check_decision_records.py"],
@@ -21,8 +22,16 @@ def main() -> int:
         [sys.executable, "scripts/check_doc_roles.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
     ]
-    for command in commands:
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--list", action="store_true", help="list registered commands without running them")
+    args = parser.parse_args(argv)
+    for command in route_commands():
         print("CHECK " + " ".join(command), flush=True)
+        if args.list:
+            continue
         completed = subprocess.run(command, cwd=ROOT, check=False)
         if completed.returncode:
             return completed.returncode
