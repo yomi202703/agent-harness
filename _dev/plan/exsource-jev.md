@@ -1571,7 +1571,7 @@ bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-PASS
 It builds **twenty-three** fixture runs and asserts the pass/fail matrix is what this phase
 states. The count is 1 + 6 + 15 + 1 and every run is named, so the suite cannot quietly lose
 one: one all-passing run; **six** that each fail exactly one of the six checks and no other;
-**fifteen** that exist because some draft of `three_no_foreign_api` decided them wrongly. Let
+**sixteen** that exist because some draft of `three_no_foreign_api` decided them wrongly. Let
 `A` be `fetch_declared`'s own argv, `curl -q --noproxy '*' -sS --max-time 30
 --fail-with-body -w '%{http_code}' https://export.arxiv.org/api/query`. They are: an **empty** `api-calls.jsonl` (must fail);
 `A` verbatim (must **pass**) — the case whose absence let an earlier draft reject every
@@ -1581,7 +1581,12 @@ case a bare prefix test admits); `A` with a second, undeclared URL appended (mus
 `A` with `evil.example/path` appended (must fail), the scheme-less operand a rule quantified
 over URLs never sees; `A` with its scheme upper-cased to `HTTPS://EXPORT.ARXIV.ORG` (must
 **pass**), since G1 lower-cases scheme and host; `A` with `-q` removed (must fail), the line
-whose `~/.curlrc` the log cannot show; `A` with `--noproxy '*'` removed (must fail), the line
+whose `~/.curlrc` the log cannot show; **`A` with `-q` moved behind `--noproxy '*'`**
+(must fail), because clause (a) is **positional and not membership**: curl reads the config
+file unless `-q` is the first parameter — `curl.se/docs/manpage.html`, read 2026-09-30, "If
+used as the first parameter on the command line, the curlrc config file is not read or used."
+— so a line carrying `-q` anywhere later still runs whatever `~/.curlrc` holds, and the log
+cannot show it; `A` with `--noproxy '*'` removed (must fail), the line
 that an inherited `HTTPS_PROXY` sends elsewhere while every URL in it stays declared — the
 fixture that separates requiring the token from permitting it; three config forms holding no URL at all, which must
 each fail — `curl -q --config request.conf`, `curl -q --config=request.conf` and
