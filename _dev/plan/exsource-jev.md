@@ -536,7 +536,7 @@ second process while the first two run, asserted against each.
 **Validation**
 ```
 bash _dev/plan/exsource-jev/checks/install.sh   # → INSTALL-OK
-bash _dev/plan/exsource-jev/checks/phase1.sh    # → PHASE1-OK
+bash _dev/plan/exsource-jev/checks/phase1.sh    # → PHASE1-PASS
 ```
 `phase1.sh` runs in two arms, and prints `PHASE1-OK` only when both pass. **Offline** it
 asserts: `STRIP_KEYS` covers every name G3 lists (the list
@@ -673,7 +673,7 @@ URLs instead. No firing row has `bind` in `{web, x, shell, mixed}` (G15).
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase2.sh   # → PHASE2-OK
+bash _dev/plan/exsource-jev/checks/phase2.sh   # → PHASE2-PASS
 ```
 It asserts, from the file and without the network, **by name rather than by total**, so
 that an unrelated row added later does not fail a phase that is still correct: the eleven
@@ -857,7 +857,7 @@ than structural, and the passing no-op that killed the weaker form.)
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase3.sh   # → PHASE3-OK
+bash _dev/plan/exsource-jev/checks/phase3.sh   # → PHASE3-PASS
 ```
 It runs `python3 -m pytest skills/exsource/scripts/tests/test_jevjudge.py -q` against the
 replayed transcripts, then asserts the span identity on all eight fixtures by recomputing
@@ -980,7 +980,7 @@ driver and its contract.
     the deadline, so 240 now covers the write alone and is left wide rather than retuned.
     `skip-reason` stays for a row that never started (**d-ah-20260930-163609**,
     **d-ah-20260930-165923**).
-  - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --question-file <file> --deadline-seconds <n> --out <file>`
+  - `python3 jevworker.py --row <id> --run <run-id> --queries <file> --facets <file> --question-file <file> --deadline-seconds <n> --out <file>` — the **query form** (**d-ah-20260930-183300**: why it carries no `--wave`)
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:56-62`) supplies `question`, `sent`, `rejected`, `skip-reason`;
@@ -1032,7 +1032,7 @@ a pointer file and a visit record. A worker whose fixture page links to `x.com` 
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase4.sh   # → PHASE4-OK
+bash _dev/plan/exsource-jev/checks/phase4.sh   # → PHASE4-PASS
 ```
 It runs the fixture arm for three rows (`literature`, `chinese-csdn`, `code-github`) and
 asserts, **counting before it quantifies** — every assertion below is preceded by a
@@ -1149,7 +1149,7 @@ repository is dropped with `filtered.jsonl` naming `star-0`.
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase5.sh   # → PHASE5-OK
+bash _dev/plan/exsource-jev/checks/phase5.sh   # → PHASE5-PASS
 ```
 It asserts: no output doc's URL is a page that `primacy` called `secondary` (the resolution
 is total, not advisory); every resolved doc carries either a `primacy` of
@@ -1230,7 +1230,7 @@ different releases by the same author stay apart.
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase6.sh   # → PHASE6-OK
+bash _dev/plan/exsource-jev/checks/phase6.sh   # → PHASE6-PASS
 ```
 It runs the merge over the fixture and asserts each cluster lands as expected — membership,
 `folded-by`, representative, and the `independence` block. Two clusters are asserted, not
@@ -1263,9 +1263,13 @@ terms are lifted into wave 01's queries. The edits are enumerated file by file a
 line in `_dev/plan/exsource-jev/wiring.md`.
 
 **Targets**
-- modify `skills/exsource/scripts/run.py` — the wave order and the eight edits
+- modify `skills/exsource/scripts/run.py` — the wave order and the nine edits, the ninth
+  being the `--urls` file `chase_prep` did not write (**d-ah-20260930-183300**)
 - modify `skills/exsource/scripts/dispatch.py` — four edits: the `jev` bind, the worker
   invocation, the result normalisation, and `--run`
+- modify `skills/exsource/scripts/tests/test_run.py` — `test_chase_dispatches_run_concurrently`
+  mirrors `run_dispatch`'s parameter list and forwards it positionally, so it gains `--run`'s
+  parameter with it
 - create `skills/exsource/scripts/jevterms.py` — the wave 00 → wave 01 term lift
 - modify `skills/exsource/SKILL.md` — the sentences that change
 - modify `skills/exsource/templates/study.md` — it still carries 「## SNS で話題の project」
@@ -1293,7 +1297,11 @@ line in `_dev/plan/exsource-jev/wiring.md`.
     `--cwd`**, which is the rule Phase 4 already states for the worker: a run is named, not
     derived from a path. One parameter reaches all three dispatch paths — the ordinary, the
     chase and the probe (`run.py:1577`) — because each goes through `run_dispatch`
-    (**d-ah-20260930-174724**).
+    (**d-ah-20260930-174724**). **One test pins that parameter list by duplicating it** and
+    is in Targets for it: `test_chase_dispatches_run_concurrently`
+    (`test_run.py:2412-2439`) monkeypatches `run_dispatch` with a stand-in that re-declares
+    all ten parameters and forwards them positionally, so a parameter added here and not
+    there fails the wave inside a thread (**d-ah-20260930-183300**).
   - **The worker invocation passes `--question-file`** as
     `<shelf>/runs/<run-id>/question.json`, which it can now name,
     and **computes and passes `--deadline-seconds`**: the
@@ -1375,7 +1383,7 @@ no grok or codex process is started at any point.
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase7.sh   # → PHASE7-OK
+bash _dev/plan/exsource-jev/checks/phase7.sh   # → PHASE7-PASS
 ```
 It asserts: every line this phase adds to `SKILL.md` and to the scripts is English, with
 only `templates/explain.md`, `templates/qa.md` and `templates/study.md` keeping Japanese
@@ -1469,7 +1477,9 @@ block of `phase7.sh` against a script that no longer contains one.
 - modify `skills/exsource/scripts/gate.py` — the six new checks
 - modify `skills/exsource/SKILL.md` — the criteria as the skill states them
 - modify `_dev/plan/exsource-jev/wiring.md` — the six checks in full
-- rename then modify `_dev/plan/exsource-jev/checks/phase8.sh` (was `phase7b.sh`)
+- rename then modify `_dev/plan/exsource-jev/checks/phase8.sh` (was `phase7b.sh`) — the
+  modify includes its success token, which reads `PHASE7B-PASS` before the rename and is
+  what this phase's Validation asserts (**d-ah-20260930-183700**)
 - modify `_dev/plan/exsource-jev/checks/study-fixtures/run.py` — the three references
 - modify `_dev/plan/exsource-jev/checks/stub-jev-rows.py` — it stubs the SNS rows now
 
@@ -1553,7 +1563,7 @@ Over each fixture run below it fails exactly the intended check and no other.
 
 **Validation**
 ```
-bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-OK
+bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-PASS
 ```
 It builds **twenty-three** fixture runs and asserts the pass/fail matrix is what this phase
 states. The count is 1 + 6 + 15 + 1 and every run is named, so the suite cannot quietly lose

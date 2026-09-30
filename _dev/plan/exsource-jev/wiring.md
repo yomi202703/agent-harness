@@ -9,7 +9,7 @@ line and not another live here, because a phase carrying them all sits past gril
 Read the section for the edit you are making. Nothing here adds a requirement the phase
 does not state; it is the same text, at more length.
 
-## run.py: the eight edits
+## run.py: the nine edits
 
 - modify `~/.claude/skills/exsource/scripts/run.py`:
   - replace the wave-0 `wanted` line at 1272-1273 with the `wave`-field read G16 spells
@@ -270,6 +270,23 @@ item constructor (`run.py:1624`, read 2026-09-24), and listing it again would be
 would also suggest the other eight were chosen the same way. They were not — each of the eight is
 a key nothing else writes into the item.
 
+  - **`chase_prep` writes the `--urls` file, and it is the ninth edit because nothing wrote
+    it before.** Phase 7's Validation asserts that `web-chase`, `api-probe` and
+    `code-github` are each invoked through the URL-list form with "a `--urls` file whose
+    lines are exactly the URLs that row was owed", and Phase 5 hands `code-github` its
+    repository URLs "by the URL-list form that `chase_prep` already uses" — but today
+    `chase_prep` writes `<dispatch dir>/<file stem>.pointers.json` (`run.py:1449`;
+    1448 only builds the path) and the chase reaches its worker as `--pointers`. There is no
+    `.urls` file anywhere in `run.py`, so the flag Phase 4 declares had no producer outside
+    Phase 9's restoration, which writes its own. The edit: beside that `write_json`,
+    `chase_prep` writes `<dispatch dir>/<file stem>.urls` — **one URL per line, no JSON** —
+    from the `to` field of the `<run-dir>/pointers/<source>.jsonl` lines the workers wrote
+    for the naming rows, and from `points-at` for `code-github`. Lines are deduplicated by
+    `canon.key` and keep first-seen order, so the assertion "exactly the URLs that row was
+    owed" is decidable by set against what the earlier rows recorded. The jev branch passes
+    that path as `--urls`; `.pointers.json` stays untouched for any row still on a grok
+    bind, which is what makes this an addition rather than a replacement.
+
 ## jevterms.py: the wave 0 to wave 1 lift
 
   - `jevterms.py --wave0 <waves/00 dir> --question <text> --base <the wave-01 base query
@@ -374,11 +391,12 @@ a key nothing else writes into the item.
     `wave: 0`, `cmd_wave`'s wave-0 `wanted` is `{"shelf", "web-chatgpt"}`; with
     `sources.legacy.json` it is `{"shelf"}`.
 
-## dispatch.py: three edits, not one
+## dispatch.py: four edits, not one
 
-  - `dispatch.py`: **three edits, not one.** The argv branch is the visible one; the
-    other two are in the six lines after it, and without them a `jev` worker launches with
-    an environment this plan's whole constraint argument says it must not have.
+  - `dispatch.py`: **four edits, not one.** The argv branch is the visible one; two more
+    are in the six lines after it, and without them a `jev` worker launches with an
+    environment this plan's whole constraint argument says it must not have. The fourth is
+    the run id, which this process does not hold at all.
       1. `BIND_TOOLS["jev"] = "jev_browser"`, and a new branch in the bind→runtime chain
          (713-756) that, for `bind == "jev"`, shells `jevworker.py` instead of building a
          `grok_argv`.
@@ -406,7 +424,20 @@ a key nothing else writes into the item.
          told not to download (`JEV_BROWSER_SKIP_BROWSER_DOWNLOAD` in `PIN_ENV`) and then
          fails at launch. Both lines are therefore skipped for `bind == "jev"`, which keeps
          the real `HOME`.
-    `test_wiring.py` asserts all three: with a `bind: jev` row it monkeypatches
+      4. **`--run <id>` on the parser, and the matching parameter on `run_dispatch`.**
+         `dispatch.py` holds no run id today: its parser declares eleven options and none is
+         a run (`dispatch.py:982-992`), and `run_dispatch` passes none (`run.py:562-601`,
+         both read 2026-09-30). Every flag in the argv below that names a run rests on this
+         edit. The id is **carried, never sliced out of `--out` or `--cwd`** — a run is
+         named, not derived from a path — and one parameter reaches the ordinary, chase and
+         probe paths because each goes through `run_dispatch` (`run.py:1167`, `:1220`,
+         `:1577`). All four call sites pass the nine required arguments **positionally**, and
+         one test mirrors that list: `test_chase_dispatches_run_concurrently`
+         (`test_run.py:2412-2439`) monkeypatches `run_dispatch` with a stand-in that
+         re-declares all ten parameters and forwards them positionally, so it gains the new
+         parameter in the same edit or the wave dies of `TypeError` inside a thread.
+         `test_intake.py:361` is an `assertIn` over `run.py`'s source text and needs nothing.
+    `test_wiring.py` asserts the first three: with a `bind: jev` row it monkeypatches
     `dispatch.gh_token` to raise and requires the dispatch to succeed anyway, requires the
     built env to carry **no `GH_TOKEN` and no `GITHUB_TOKEN` and none of
     `jevenv.STRIP_KEYS`**, and requires `env["HOME"]` to equal the real home. It is
@@ -419,30 +450,43 @@ a key nothing else writes into the item.
     test that only inspected the env would pass against an implementation that still ran
     `gh auth token` and then discarded its output. The argv is written out here, in the two forms it takes:
     ```
-    # an active row
+    # an active row: the query form
     python3 <skill>/scripts/jevworker.py
-      --source   <row id>
-      --question <question.json's "question">
-      --queries  <dispatch dir>/<row id>.queries.json     # already written by run.py
-      --run      <run id>
-      --run-dir  <shelf>/runs/<run id>
-      --out      <a mktemp file dispatch then reads as the payload>
-      [--since   <question.json's "since">]
+      --row              <row id>
+      --run              <run id>                              # edit 4 above
+      --queries          <dispatch dir>/<row id>.queries.json   # already written by run.py
+      --facets           <shelf>/runs/<run id>/facets.json
+      --question-file    <shelf>/runs/<run id>/question.json
+      --deadline-seconds <the effective timeout, minus 240>
+      --out              <a mktemp file dispatch then reads as the payload>
 
-    # a partner row, on a chase job
+    # a partner row on a chase job, and code-github: the URL-list form
     python3 <skill>/scripts/jevworker.py
-      --source <partner row id> --question ... --run ... --run-dir ... --out ...
-      --pointers <dispatch dir>/<file stem>.pointers.json    # already written by run.py
+      --row <partner row id> --run ... --facets ... --question-file ...
+      --deadline-seconds ... --out ...
+      --urls <dispatch dir>/<file stem>.urls    # written by chase_prep, one URL per line
     ```
-    **`--queries` and `--pointers` are alternatives, and exactly one is required.** A
+    Both forms are Phase 4's, verbatim, and three things an earlier draft of this section
+    had are gone: `--source` (the flag is `--row`), `--question` with the question text
+    inline (it is `--question-file`, because G24 gives the worker offsets and the text comes
+    from the shelf run's `question.json`), and `--since` (a `run.py new` option; the window
+    is applied to `new.json`, never by the worker). There is no `--run-dir`: every path the
+    worker needs is passed whole. There is no `--wave` either — no worker output is
+    wave-keyed, the material root is `<run-id>/<source>/<slug>/` and the pointers file is
+    `<run-dir>/pointers/<source>.jsonl`, and `run_dispatch` holds a wave no more than it
+    held a run, so the flag rested on a value nothing supplies and no consumer reads.
+    **`--queries` and `--urls` are alternatives, and exactly one is required.** A
     partner is never in `to_dispatch`, so `run.py` writes no `<partner>.queries.json` and
-    there is no file to pass; a partner is given pointer URLs instead, which is what
-    Phase 4 step 7 consumes. Like `--queries`, that file already exists and needs no new
-    code: `run.py:1449`, `write_json(ppath, pointers)`, writes `<dispatch dir>/<file stem>.pointers.json` before the
-    chase job is built, and the `file_stem` is the one the job's own `brief`, `out` and
-    `cwd` paths are named from (`run.py:1472-1482`). `dispatch.py` derives the pointers
-    path from that stem; it never receives a URL list, because the chase job carries none.
-    `jevworker.py` exits 2 `QUERIES-OR-POINTERS` when both flags are given or neither is.
+    there is no file to pass; a partner is given a URL list instead, which is what
+    Phase 4 step 7 consumes. The list is `chase_prep`'s, built from the
+    `<run-dir>/pointers/<source>.jsonl` lines the workers wrote — one object per line,
+    `{"from", "to", "row"}` — and for `code-github` from the repository URLs other rows
+    emitted. **Unlike `--queries`, that file does not exist yet**: it is the ninth `run.py`
+    edit above, written by `chase_prep` beside the `.pointers.json` it already writes, and
+    named from the same `file_stem` the job's own `brief`, `out` and `cwd` paths are named
+    from (`run.py:1472-1482`). `dispatch.py` derives that path from the stem like the others
+    and receives no URL list itself, because the chase job carries none.
+    `jevworker.py` exits 2 `QUERIES-OR-URLS` when both flags are given or neither is.
     `--queries` needs no new code and no import. `run.py:1314-1316` already writes
     `<dispatch dir>/<source id>.queries.json` as `{"queries": [{"text", "lang"}, ...]}` —
     the output of `source_queries(plan, sid)` after `apply_site_prefix` — and that file is
@@ -450,12 +494,12 @@ a key nothing else writes into the item.
     path** as `--queries`. `dispatch.py` must not import `source_queries` from `run.py`:
     `run.py:52` imports `dispatch` at module load, so the reverse import is circular and
     would break every `run.py` command. It must not pair strings with a language either —
-    `run.py:1106-1116` already writes `shared` as `{text, lang}` objects. `--pointers`
-    is written only for a `partner` row, and `run.py` has already written it:
-    `run.py:1449` (`write_json(ppath, pointers)`; 1448 only builds the path) dumps the resolved pointers to
-    `<dispatch dir>/<file stem>.pointers.json` before `_run_chase_jobs` is called
-    (`run.py:1472-1484`), and the chase job itself carries no URL list. That file is how a
-    partner reaches Phase 4 step 7 with URLs instead of a query. The branch reads `effective_bind()`
+    `run.py:1106-1116` already writes `shared` as `{text, lang}` objects. `--urls`
+    is passed only for a `partner` row and for `code-github`, and the write lands before
+    `_run_chase_jobs` is called (`run.py:1472-1484`), in the same place the existing
+    `write_json(ppath, pointers)` sits — so the file is on disk before any chase job is
+    built, and the chase job itself still carries no URL list. That file is how a partner
+    reaches Phase 4 step 7 with URLs instead of a query. The branch reads `effective_bind()`
     (446-450) like every other, so a row pinned to grok by `--bind` still reaches grok.
 
 ## Stubbing the jev rows, and why the partners are left alone
