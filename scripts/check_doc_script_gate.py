@@ -49,6 +49,9 @@ SCRIPT_RULES = (
 PROSE_RULES = (
     ("- A reader takes the lower `p` first.",
      re.compile(r"\b(?:checker|check)\b[^.!?]*\bcannot enforce which item a reader takes\b", re.I)),
+    ("- Items with the same `p` stay in file order.",
+     re.compile(r"\b(?:checker|check)\b[^.!?]*\bcannot observe the order in "
+                r"which a reader reads equal-priority items\b", re.I)),
     ("- A finished item is deleted rather than marked complete.",
      re.compile(r"\b(?:checker|check)\b[^.!?]*\bcannot\b[^.!?]*\bknow when an item has finished\b", re.I)),
 )

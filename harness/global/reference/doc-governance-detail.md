@@ -99,7 +99,7 @@ The repository root `AGENTS.md` is the always-loaded knowledge layer. Put only f
 
 `scripts/check_always_loaded.py` enforces the two byte caps, the bullet boundary, the pointer form, and target existence.
 
-## the TODO queue's three keys
+## the TODO queue's unobservable rules
 
 `docs/TODO.jsonl` contains one work item per line. A question, measurement prompt, or other non-work line that cannot supply an observation showing the work is finished does not enter the queue.
 
@@ -107,7 +107,7 @@ The repository root `AGENTS.md` is the always-loaded knowledge layer. Put only f
 - Items with the same `p` stay in file order.
 - A finished item is deleted rather than marked complete.
 
-`scripts/check_todo.py` checks the record and command shape but never executes `done`; executing data would turn the queue into a script. The checker cannot enforce which item a reader takes or know when an item has finished, so the three reader-and-writer rules above bind the writer and reader directly.
+`scripts/check_todo.py` checks the record and command shape but never executes `done`; executing data would turn the queue into a script. The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished, so the three reader-and-writer rules above bind the writer and reader directly.
 
 ## decisions ledger split (once large)
 

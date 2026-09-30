@@ -13,9 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DETAIL = Path("harness/global/reference/doc-governance-detail.md")
 UNOBSERVABLE = (
-    "The checker cannot enforce which item a reader takes or know when an item "
-    "has finished, so the three reader-and-writer rules above bind the writer "
-    "and reader directly."
+    "The checker cannot enforce which item a reader takes, cannot observe the "
+    "order in which a reader reads equal-priority items, and cannot know when "
+    "an item has finished, so the three reader-and-writer rules above bind the "
+    "writer and reader directly."
 )
 
 

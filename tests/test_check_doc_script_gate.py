@@ -25,8 +25,9 @@ class DocScriptGateTests(unittest.TestCase):
         self.names = "\n".join(f"`{rule.enforcer}` enforces this subject." for rule in checker.SCRIPT_RULES)
         self.prose = (
             "- A reader takes the lower `p` first.\n"
+            "- Items with the same `p` stay in file order.\n"
             "- A finished item is deleted rather than marked complete.\n"
-            "The checker cannot enforce which item a reader takes or know when an item has finished.\n"
+            "The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished.\n"
         )
         self.global_doc.write_text(self.names + "\n", encoding="utf-8")
         self.detail_doc.write_text(self.names + "\n" + self.prose, encoding="utf-8")
@@ -92,17 +93,21 @@ class DocScriptGateTests(unittest.TestCase):
 
     def test_each_prose_rule_needs_same_document_explanation(self):
         self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES))
-        self.append(self.global_doc, "The checker cannot enforce which item a reader takes or know when an item has finished.")
+        self.append(self.global_doc, "The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished.")
         result = self.check()
-        self.assertEqual(sum("has no sentence" in v for v in result.violations), 2)
+        self.assertEqual(sum("has no sentence" in v for v in result.violations),
+                         len(checker.PROSE_RULES))
 
     def test_prose_rules_cannot_disappear(self):
         self.detail_doc.write_text(self.names)
-        self.assertEqual(sum("has no sentence" in v for v in self.check().violations), 2)
+        self.assertEqual(sum("has no sentence" in v for v in self.check().violations),
+                         len(checker.PROSE_RULES))
 
     def test_separate_explanations_pass(self):
         self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES) +
-            "\nThe checker cannot enforce which item a reader takes.\nThe checker cannot know when an item has finished.\n")
+            "\nThe checker cannot enforce which item a reader takes."
+            "\nThe checker cannot observe the order in which a reader reads equal-priority items."
+            "\nThe checker cannot know when an item has finished.\n")
         self.assertEqual(self.check().returncode, 0)
 
     def test_read_errors_take_precedence(self):
