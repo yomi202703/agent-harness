@@ -538,7 +538,7 @@ second process while the first two run, asserted against each.
 bash _dev/plan/exsource-jev/checks/install.sh   # → INSTALL-OK
 bash _dev/plan/exsource-jev/checks/phase1.sh    # → PHASE1-PASS
 ```
-`phase1.sh` runs in two arms, and prints `PHASE1-OK` only when both pass. **Offline** it
+`phase1.sh` runs in two arms, and prints `PHASE1-PASS` only when both pass. **Offline** it
 asserts: `STRIP_KEYS` covers every name G3 lists (the list
 is read from this plan's G3 by the check, not retyped); `worker_env()` applied to a polluted
 environment containing every stripped name returns none of them; `JEV_PROVIDER` is
@@ -1264,7 +1264,10 @@ line in `_dev/plan/exsource-jev/wiring.md`.
 
 **Targets**
 - modify `skills/exsource/scripts/run.py` — the wave order and the nine edits, the ninth
-  being the `--urls` file `chase_prep` did not write (**d-ah-20260930-183300**)
+  being the `--urls` file nothing wrote, at **both** sites that feed a URL-fed row:
+  `chase_prep`'s, and the probe's own at `run.py:1573-1577`, which builds
+  `api-probe.pointers.json` and calls `run_dispatch` directly rather than through
+  `chase_prep` (**d-ah-20260930-184701**)
 - modify `skills/exsource/scripts/dispatch.py` — four edits: the `jev` bind, the worker
   invocation, the result normalisation, and `--run`
 - modify `skills/exsource/scripts/tests/test_run.py` — `test_chase_dispatches_run_concurrently`

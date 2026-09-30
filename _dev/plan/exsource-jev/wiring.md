@@ -278,10 +278,16 @@ a key nothing else writes into the item.
     `chase_prep` writes `<dispatch dir>/<file stem>.pointers.json` (`run.py:1449`;
     1448 only builds the path) and the chase reaches its worker as `--pointers`. There is no
     `.urls` file anywhere in `run.py`, so the flag Phase 4 declares had no producer outside
-    Phase 9's restoration, which writes its own. The edit: beside that `write_json`,
-    `chase_prep` writes `<dispatch dir>/<file stem>.urls` — **one URL per line, no JSON** —
-    from the `to` field of the `<run-dir>/pointers/<source>.jsonl` lines the workers wrote
-    for the naming rows, and from `points-at` for `code-github`. Lines are deduplicated by
+    Phase 9's restoration, which writes its own. The edit lands at **both** write sites, and
+    the second is easy to miss: `chase_prep`'s, and the probe's own at `run.py:1573-1577`,
+    which builds `api-probe.pointers.json`, renders its brief and calls `run_dispatch`
+    **directly** rather than through `chase_prep` — so a `site` or `probe-sites` domain would
+    otherwise dispatch the worker with a `--urls` path that does not exist. At each site,
+    beside the existing `write_json`, `<dispatch dir>/<file stem>.urls` is written — **one
+    URL per line, no JSON** — from the `to` field of the
+    `<run-dir>/pointers/<source>.jsonl` lines the workers wrote for the naming rows, from
+    `points-at` for `code-github`, and from the `url` field of the probe's own pointer list,
+    whose shape is `{"url", "from-post", "why"}` and not the workers' three keys. Lines are deduplicated by
     `canon.key` and keep first-seen order, so the assertion "exactly the URLs that row was
     owed" is decidable by set against what the earlier rows recorded. The jev branch passes
     that path as `--urls`; `.pointers.json` stays untouched for any row still on a grok
