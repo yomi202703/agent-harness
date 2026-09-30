@@ -305,6 +305,28 @@ suspended, because they are constraints on where a worker may go rather than fil
 it returns. An owner URL on an SNS host is therefore refused, and copied into the 指摘 with
 that reason.
 
+## the two drop fixtures, and what each one discriminates
+
+Both are recorded `jev-browser` returns in the fixture arm, and each exists because the
+other cannot fail in its place.
+
+- **The overlap fixture.** A permitted start URL whose page is an SNS login wall: `status`
+  `stuck`, an SNS `final_url`, and a body matching the login pattern. G19's clauses 1 and 3
+  both hold, and the plan declares no precedence between them, so the fixture pins the
+  reason the drop must carry — **`needs-login`**, with `landed: true` and an SNS `host`. A
+  fixture that let the worker write `sns` here would also pass a gate scoped to that reason,
+  and would prove nothing about the gate ignoring it.
+- **The redirect-then-throw fixture.** A permitted start URL, no `final_url` at all — the
+  catch return — empty `steps`, and the SNS host present **only** in a `console_events` entry
+  whose `step` is `0`, its `text` naming the redirect target while its `.page` still names
+  the pre-redirect page. This is the one shape that exercises clause 1's `text` match: the
+  overlap fixture returns an SNS `final_url`, so a worker that never reads `console_events`
+  passes it. The drop must carry that SNS `host` with `landed: true`, both captures must be
+  gone from `.pending/`, and Phase 8 must fail on it.
+
+Neither is the accepted residue, which is a return with no `final_url` and no event naming
+the target at all: nothing of it is retained, but the run cannot say where it went.
+
 ## why the visit record carries action, and what replaced method
 
 `action` is written because without it `five_no_state_change` (Phase 8) is left deciding

@@ -239,9 +239,18 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   rather than returning, which is what makes it impossible rather than forbidden.
   **Forbidden is enumerable from what the package returns**, so no executor invents the
   classification: the host is in `sns-hosts.json` — matched on the start URL, on every
-  emitted pointer, on `final_url`, and on each `console_events[].page`, which is the only
-  other URL a return carries when it has no `final_url` (`navigate.js:250-257` stamps every
-  event with `p.url()`, and `console_events` is in the catch return at `:467-478`) — **or**
+  emitted pointer, on `final_url`, on the URL inside each `steps[].outcome` of the package's
+  own form `navigated to <url>` (`navigate.js:404`), on each `console_events[].page`, and on
+  the URL inside a `console_events[].text` **whose event's `step` is `0`**. Those five are
+  every field of a return that can name a page the browser was on or was being sent to, and
+  the list has to be that long because `steps` is empty when the goto throws and
+  `console_events` is the only list the catch return at `:467-478` carries. **The `step: 0`
+  test is exact, not cautious**: `attachPageObservers` runs at `:269`, before `page.goto` at
+  `:275`, and `currentStep.n` stays `0` until the loop sets it at `:280` (`:234`, `:243`), so
+  a `request_failed` at step 0 names where the browser was being *sent* — the redirect target
+  of a goto that threw, carried in `text` as `${req.method()} ${req.url()}` (`:255`) while
+  `.page` still names the pre-redirect page — whereas the same event at step 1 or later names
+  a subresource of a page already loaded, which is not a destination and is not matched — **or**
   the return carries **no `final_url`**, the one
   observable that says the package returned nothing it had loaded, needing no status list
   at all — **or**
@@ -305,8 +314,9 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   went, and that residue stays on **d-ah-20261001-014639**. So a stray landing
   voids the run rather than passing quietly
   (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
-  **d-ah-20261001-025820** and **d-ah-20261001-030816**, the last three correcting the
-  spellings this paragraph now carries, said 73). The host list starts
+  **d-ah-20261001-025820**, **d-ah-20261001-030816** and **d-ah-20261001-031514**, the
+  last four correcting the spellings this paragraph now carries, said 73). The host list
+  starts
   from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
@@ -1167,10 +1177,11 @@ in `~/...` form (G8); each row wrote at least one `visits/` line and **every lin
 `url`** carries `action` too, with `action` in `{goto, click, back, reload}` — and **no
 `method`**, which stock 0.4.1 does not report and whose replacement is Phase 8's
 `--no-typing` argv assertion. The drop record carries no `url`, so no `action` is asserted
-of it; it is asserted against its four keys (`skipped`, `host`, `landed`, `ts`), with
-`landed` false and `host` the SNS host on the `x.com` record, and **`landed: true` with an
-SNS `host` on a second fixture whose permitted start URL redirects to an SNS login wall** —
-G19's clauses 1 and 3 overlapping, which the gate must fail on. The URL-list form is run
+of it; it is asserted against its four keys (`skipped`, `host`, `landed`, `ts`) on the
+`x.com` record and on **the two drop fixtures `worker.md` constructs**: the overlap fixture,
+whose drop must read `needs-login` with `landed: true` and an SNS `host`, and the
+redirect-then-throw fixture, whose return carries no `final_url` and names the SNS host only
+in a step-0 `console_events` entry. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1182,9 +1193,8 @@ step-budget-exhausted`, `skip-reason` still `null`, exit code **0**, the out fil
 and **that run's `api-calls.jsonl` holds no row at all** — the last fails a worker whose
 check guards the browser and lets a typed `jev` call start anyway, and the rest fail one
 returning a call-level `skip-reason`, fewer entries than input URLs, or nothing at all. `0`
-and not a small positive number: a clock-timed trip is not decidable, so a success beside a
-budget failure stays asserted nowhere (**d-ah-20260930-163609**, **d-ah-20260930-165923**).
-Then the `x.com` fixture produced one `sns` drop and no load of that host; `pointers/` lines fit
+and not a small positive number: a clock-timed trip is not decidable (**d-ah-20260930-163609**,
+**d-ah-20260930-165923**). The `x.com` fixture produced one `sns` drop; `pointers/` lines fit
 the three-key shape above; `api-calls.jsonl` is non-empty and names only `jev`, `jev-browser`,
 `git` and `curl`. Every `code-github` doc carries `stars`, an `int` or `None`
 and never absent — G22 (a)'s field, produced nowhere else (**d-ah-20261001-015319**).
@@ -1687,13 +1697,15 @@ block of `phase7.sh` against a script that no longer contains one.
     read 2026-09-30), so a later `-q` would admit a call `.curlrc` had already altered —
     which is why (a) reads **begins with**, the oracle isolating each falsifiable part apart.
     (**d-ah-20260930-154131**, **d-ah-20260930-201041**.)
-  - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no `final_url` in
-    any `<n>.visit.json` under `<material>/<run-id>/`, no `pointers/*.jsonl` line's `to` and
-    no `merge.json` member is on a host in `sns-hosts.json`, **and no drop record with
+  - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no
+    `pointers/*.jsonl` line's `to`, no `merge.json` member, and **no field of any
+    `<n>.visit.json` under `<material>/<run-id>/` that G19's clause 1 matches** — the trace
+    retains `steps` and `console_events` verbatim — is on a host in `sns-hosts.json`,
+    **and no drop record with
     `landed: true` carries a `host` that is** — whatever its reason, a permitted URL being
     able to satisfy G19's clauses 1 and 3 at once with no precedence between them. The entry
-    test reads `url` only. The `final_url` half catches a landing no pointer declared and
-    the `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
+    test reads `url` only. The trace half catches a landing no pointer declared and the
+    `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
     **d-ah-20261001-025820**). At least one `visits/` file **and** one `<n>.visit.json` must
     exist, or the check passes over nothing — the material root sitting outside the run
     directory is exactly how a check scanning "under the run" passes vacuously.
@@ -1763,12 +1775,10 @@ qualify: an option that takes no value, `-L` among them, and a short option with
 attached, `-Krequest.conf` among them, whose file's "command line arguments found in the text
 file are used as if they were provided on the command line" makes the logged `argv` not the
 effective one. Both are the case clause (b) exists for — the option takes effect **without
-altering any URL in the line**, so (d) sees nothing. The long attached form does not qualify and
-is not a fixture: curl 8.7.1 answers `--config=/nope/x.conf` with `option --config=/nope/x.conf:
-is unknown` (run 2026-09-30, no network), because the `=` separator is the config file's and not
-the command line's — "If the option is specified with one or two dashes, there can be no colon
-or equals character between the option and its parameter". `--connect-to`, having no short form,
-therefore cannot be an isolating entry in any form; it stays refused by (b), and by (d) besides.
+altering any URL in the line**, so (d) sees nothing. The long attached form does not qualify
+and is not a fixture: curl 8.7.1 answers `--config=/nope/x.conf` with `option
+--config=/nope/x.conf: is unknown` (run 2026-09-30, no network), the `=` being the config
+file's separator. `--connect-to` has no short form and stays refused by (b) and by (d).
 Quotations from `man curl` on curl 8.7.1, read 2026-09-30, at `-K, --config <file>`.
 (**d-ah-20260930-192850**.)
 
