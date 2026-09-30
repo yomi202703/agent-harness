@@ -1,0 +1,54 @@
+# exsource-jev writing run: convert exsource's search role to per-source
+# disposable jev workers, as `_dev/plan/exsource-jev.md` specifies it over nine
+# phases. The plan converged after 45 seats rounds (330 findings, 0 open) and
+# the owner accepted it. grill-exec drives the phases; this contract bounds
+# what they may touch.
+#
+# The plan file itself is read-only during execution (grill-exec's own
+# invariant: what a finished phase teaches goes to the decisions ledger, never
+# back into the plan), so it sits in forbidden_paths beside its audit trail.
+# Decision records are written from the main tree, which is why
+# `docs/decisions/**` is forbidden here rather than owned.
+lane = "exsource-jev-1"
+owned_paths = ["skills/exsource/**", "_dev/plan/exsource-jev/**"]
+forbidden_paths = [
+  "docs/decisions/**",
+  "docs/TODO.jsonl",
+  "contracts/**",
+  "harness/farm/lanes.jsonl",
+  "registry.toml",
+  "_dev/plan/exsource-jev.md",
+  "_dev/plan/exsource-jev.audit.md",
+  "skills/seats/**",
+  "skills/chatgpt-app/**",
+  "harness/global/**",
+  "harness/generated/**",
+  "scripts/**",
+]
+test_paths = ["skills/exsource/scripts/tests/**", "_dev/plan/exsource-jev/checks/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+# Every python body in the companion checks resolves every name it loads.
+# bash -n and py_compile both pass a heredoc that reads os.environ without
+# importing os; this is the pass that catches it (d-ah-20260930-210728).
+[[acceptance]]
+name = "checks-namecheck"
+command = ["python3", "_dev/plan/exsource-jev/checks/namecheck.py"]
+
+# The nine study-guide fixtures: the assertion block is duplicated in phase7.sh
+# and phase8.sh, and this runner is what holds the two copies identical.
+[[acceptance]]
+name = "study-fixtures"
+command = ["python3", "_dev/plan/exsource-jev/checks/study-fixtures/run.py"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
