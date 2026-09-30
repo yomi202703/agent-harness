@@ -123,25 +123,10 @@ PreToolUse = "Agent|Task"
 # described, and it carried file paths and commands from one session into the
 # next unasked. See docs/decisions/units/d-ah-20260930-191617.md.
 
-# lavish-axi's Codex SessionStart hook, adopted rather than dropped. It has
-# been live in ~/.codex/hooks.json since the 2026-07-25 render and was never
-# declared here: `git log --all -S lavish -- harness/` finds nothing, so
-# something outside this repo wrote it and the harness has carried it forward
-# unmanaged ever since. That made codex/hooks a standing drift, which stopped
-# every install with an unmanaged-collision error and would have taken the
-# whole transaction down with it. The owner chose to keep the behaviour, so
-# it is declared here. The rendered command is not byte-identical to the
-# installed one: it gains the AGENT_HARNESS_HOOK=lavish-axi prefix every
-# managed hook carries and loses an empty `matcher` field, which selects
-# every session either way. Same binary, same timeout, same event. Codex
-# only: lavish-axi reaches Claude Code through ~/.claude/settings.json,
-# which this repo does not own either.
-[[hooks]]
-id = "lavish-axi"
-external_script = "lavish-axi"
-claude_events = []
-codex_events = ["SessionStart"]
-default_timeout = 10
+# lavish-axi's Codex SessionStart hook was adopted here on 2026-08-02 and is
+# dropped on 2026-09-30: the binary was no longer installed, so every Codex
+# session start ran a command that did not exist, and the owner removed the
+# axi tools outright. Codex carries no hook from this repo now.
 
 # The house style is 459 measured lines that only loaded when the design skill
 # fired. A session on 2026-08-01 discussed design all day, never fired it, and
