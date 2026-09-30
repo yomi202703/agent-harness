@@ -23,8 +23,14 @@
 # `login-wall`, which is a planned outcome — so the `&&` chain is the whole of its control
 # flow and the last link in it has to be the gate.
 
-: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+# The tree under test is the one THIS SCRIPT lives in, not the installed skill.
+# $HOME/.claude/skills is a symlink into the main tree, so a $HOME default makes a
+# check run from a farm lane worktree validate a tree nobody changed -- measured
+# 2026-09-30, it cost the first grill-exec phase (d-ah-20260930-210728). An explicit
+# EXSOURCE_HOME still wins, for a run against a tree this script is not inside.
+: "${EXSOURCE_HOME:=$(cd "$(dirname "$0")/../../../.." && pwd)/skills/exsource}"
 export EXSOURCE_HOME
+[ -d "$EXSOURCE_HOME" ] || { echo "FAIL: no exsource tree at $EXSOURCE_HOME"; exit 1; }
 S=$EXSOURCE_HOME/scripts
 OUT=$(mktemp -t exsource-qurl)
 python3 -m pytest -q $S/tests/test_sources.py $S/tests/test_measure.py \
@@ -35,8 +41,7 @@ import json,sys
 for r in json.load(open('$OUT')): print(' ', r['id'], r['verdict'], r.get('status'))"; } \
   && python3 - "$OUT" <<'PY' | tee /dev/stderr | grep -qx ROWS-OK && echo PHASE2-PASS
 import json, os, pathlib, sys
-EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
-                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+EX = pathlib.Path(os.environ['EXSOURCE_HOME'])
 rows = json.load(open(sys.argv[1]))
 src = json.load(open(EX / 'reference/sources.json'))
 TAIL = 'Read only: do not log in, do not post, do not submit a form.'

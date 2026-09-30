@@ -13,15 +13,20 @@
 # Expected: the last line of output is `PHASE6-PASS`. The second `cluster` call over the
 # reversed input is what makes the survivor rule's totality checkable rather than asserted.
 
-: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+# The tree under test is the one THIS SCRIPT lives in, not the installed skill.
+# $HOME/.claude/skills is a symlink into the main tree, so a $HOME default makes a
+# check run from a farm lane worktree validate a tree nobody changed -- measured
+# 2026-09-30, it cost the first grill-exec phase (d-ah-20260930-210728). An explicit
+# EXSOURCE_HOME still wins, for a run against a tree this script is not inside.
+: "${EXSOURCE_HOME:=$(cd "$(dirname "$0")/../../../.." && pwd)/skills/exsource}"
 export EXSOURCE_HOME
+[ -d "$EXSOURCE_HOME" ] || { echo "FAIL: no exsource tree at $EXSOURCE_HOME"; exit 1; }
 set -e
 S=$EXSOURCE_HOME/scripts
 python3 -m pytest -q $S/tests/test_merge.py
 python3 - <<'PY' | tee /dev/stderr | grep -qx MERGE-OK && echo PHASE6-PASS
 import json, os, pathlib, sys, tempfile
-EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
-                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+EX = pathlib.Path(os.environ['EXSOURCE_HOME'])
 sys.path.insert(0, str(EX / 'scripts'))
 import merge
 docs = json.load(open(EX / 'scripts/tests/fixtures/merge-cluster.json'))['docs']

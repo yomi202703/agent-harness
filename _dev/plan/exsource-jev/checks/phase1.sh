@@ -13,8 +13,14 @@
 # Expected: the last line of output is `PHASE1-PASS`. Any other outcome, including a
 # `FENCE-FAIL` line, fails the phase.
 
-: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+# The tree under test is the one THIS SCRIPT lives in, not the installed skill.
+# $HOME/.claude/skills is a symlink into the main tree, so a $HOME default makes a
+# check run from a farm lane worktree validate a tree nobody changed -- measured
+# 2026-09-30, it cost the first grill-exec phase (d-ah-20260930-210728). An explicit
+# EXSOURCE_HOME still wins, for a run against a tree this script is not inside.
+: "${EXSOURCE_HOME:=$(cd "$(dirname "$0")/../../../.." && pwd)/skills/exsource}"
 export EXSOURCE_HOME
+[ -d "$EXSOURCE_HOME" ] || { echo "FAIL: no exsource tree at $EXSOURCE_HOME"; exit 1; }
 S=$EXSOURCE_HOME/scripts
 python3 -m pytest -q $S/tests/test_jevenv.py \
   && OPENROUTER_API_KEY=sk-or-x ANTHROPIC_API_KEY=sk-ant-x GH_TOKEN=x \

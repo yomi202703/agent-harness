@@ -522,9 +522,12 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
 
 **Acceptance**:
 `jev config` run under `worker_env()` reports provider `typesafe` and reports the key
-present; `jev-browser --version` prints `0.4.1`; a `fetch_declared` call against a URL
-outside the declaration list raises without a network call being made, and one inside it
-appends exactly one line to `api-calls.jsonl`. Pacing is asserted as **two** properties of
+present; the installed `@jkudish/jev-browser` is `0.4.1`, read from the `package.json` of
+the package that owns the `jev-browser` on PATH — **not** from `jev-browser --version`,
+which 0.4.1 does not implement: the argument falls through to the MCP stdio server and the
+command exits 0 having printed nothing (**d-ah-20260930-211740**); a `fetch_declared` call against
+a URL outside the declaration list raises without a network call being made, and one
+inside it appends exactly one line to `api-calls.jsonl`. Pacing is asserted as **two** properties of
 one host's lines, both computed from `ts` and `seconds` and nothing else: consecutive
 **starts** (`ts - seconds`) at least 3 seconds apart, **and no pair overlapping** — the later
 start at or after the earlier `ts`. Both are asserted, because neither implies the other

@@ -19,8 +19,12 @@ import subprocess
 import sys
 import tempfile
 
-EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
-                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+# The tree under test is the one this file lives in (<repo>/_dev/plan/exsource-jev/checks/study-fixtures/<this>), never the
+# installed skill: $HOME/.claude/skills symlinks into the main tree, so a $HOME
+# default makes a lane run validate a tree nobody changed (d-ah-20260930-210728).
+EX = pathlib.Path(os.environ.get(
+    'EXSOURCE_HOME',
+    str(pathlib.Path(__file__).resolve().parents[5] / 'skills/exsource')))
 HERE = pathlib.Path(__file__).resolve().parent
 CHECKS = HERE.parent
 SCRIPTS = EX / "scripts"

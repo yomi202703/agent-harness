@@ -16,8 +16,12 @@ Prints `STUBBED <ids>`, or dies `no active bind:jev row to stub`.
 """
 import datetime, json, os, pathlib
 
-EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
-                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+# The tree under test is the one this file lives in (<repo>/_dev/plan/exsource-jev/checks/<this>), never the
+# installed skill: $HOME/.claude/skills symlinks into the main tree, so a $HOME
+# default makes a lane run validate a tree nobody changed (d-ah-20260930-210728).
+EX = pathlib.Path(os.environ.get(
+    'EXSOURCE_HOME',
+    str(pathlib.Path(__file__).resolve().parents[4] / 'skills/exsource')))
 p = EX / 'reference/sources.json'
 src = json.loads(p.read_text())
 hit = [r for r in src if r.get('bind') == 'jev' and r.get('status') == 'active']

@@ -38,8 +38,14 @@
 # exists (`run.py:1079`), so a script that always called `new` could be run exactly once and
 # never resumed. The `[ -d ]` test is the stage selector, and `verdict.py --precheck` runs
 # before the first wave so a pick naming a stubbed row costs nothing to discover (Escalation 2).
-: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+# The tree under test is the one THIS SCRIPT lives in, not the installed skill.
+# $HOME/.claude/skills is a symlink into the main tree, so a $HOME default makes a
+# check run from a farm lane worktree validate a tree nobody changed -- measured
+# 2026-09-30, it cost the first grill-exec phase (d-ah-20260930-210728). An explicit
+# EXSOURCE_HOME still wins, for a run against a tree this script is not inside.
+: "${EXSOURCE_HOME:=$(cd "$(dirname "$0")/../../../.." && pwd)/skills/exsource}"
 export EXSOURCE_HOME
+[ -d "$EXSOURCE_HOME" ] || { echo "FAIL: no exsource tree at $EXSOURCE_HOME"; exit 1; }
 S=$EXSOURCE_HOME/scripts
 SHELF=~/Projects/exsource-shelf
 HERE=$(cd "$(dirname "$0")" && pwd)   # the fixture suites sit beside this script

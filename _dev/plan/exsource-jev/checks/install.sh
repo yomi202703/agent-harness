@@ -22,8 +22,14 @@
 # only ever read the global prefix would fail a correct fallback installation. The vendor
 # tree is preferred when it exists, because that is also the tree `worker_env()` prepends to
 # PATH on that arm, so the version this reads is the version that will run.
-: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+# The tree under test is the one THIS SCRIPT lives in, not the installed skill.
+# $HOME/.claude/skills is a symlink into the main tree, so a $HOME default makes a
+# check run from a farm lane worktree validate a tree nobody changed -- measured
+# 2026-09-30, it cost the first grill-exec phase (d-ah-20260930-210728). An explicit
+# EXSOURCE_HOME still wins, for a run against a tree this script is not inside.
+: "${EXSOURCE_HOME:=$(cd "$(dirname "$0")/../../../.." && pwd)/skills/exsource}"
 export EXSOURCE_HOME
+[ -d "$EXSOURCE_HOME" ] || { echo "FAIL: no exsource tree at $EXSOURCE_HOME"; exit 1; }
 VENDOR=$EXSOURCE_HOME/vendor/node_modules
 if [ -d "$VENDOR/@jkudish/jev-browser" ]; then
   ROOT=$VENDOR
