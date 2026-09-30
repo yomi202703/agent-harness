@@ -818,7 +818,12 @@ pages, with no browser and no network.
     than against a live run.
   - `claim_span(question: str, body: str, log_dir, budget) -> Span` with `start: int`, `end: int` and
     `text: str`, where `text == body[start:end]` byte-for-byte. The caller asserts that
-    equality and raises on mismatch, which is G13 enforced rather than trusted.
+    equality and raises on mismatch, which is G13 enforced rather than trusted. **Both span
+    calls offer sentence-scale candidates, never line-scale**, and a returned span ends at a
+    sentence terminator or at the body's end. `jev-browser`'s markdown export puts a whole
+    page body on one line, so splitting candidates on newlines offers one span that is the
+    page itself, and the identity assertion above passes on it unchanged
+    (**d-ah-20260930-234851**).
   - `shipped_span(body: str, log_dir, budget) -> Span | None` — the same shape, for the same
     reason: `master.shipped` is one of the three strings G13 names, so jev chooses the span
     and code slices it. `None` when the body names no artefact, which is the common case and
@@ -885,7 +890,10 @@ Validation. `same_artefact` returns `same` on the two pages describing one
 release, `different` on two pages describing different releases, and `cannot_tell` on the
 pair where one body is truncated mid-sentence; every `claim_span` satisfies
 `text == body[start:end]` and so does every non-`None` `shipped_span`, which is `None` on the
-two arXiv abstracts and a URL-bearing span on both READMEs. For `facets`, over the fixture cut of the Phase 9 question, every
+two arXiv abstracts and a URL-bearing span on both READMEs. Identity alone does not
+discriminate, because it holds for a span that is the whole page, so the check also asserts
+**no returned span exceeds 600 characters** and that each ends at a sentence terminator or at
+the body's end (**d-ah-20260930-234851**). For `facets`, over the fixture cut of the Phase 9 question, every
 `matched` **equals by set that fixture's index list in the same oracle file**, the
 transcripts being replayed. `confidence` has `len(spans)` entries on all eight. **Two
 fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8` is in
