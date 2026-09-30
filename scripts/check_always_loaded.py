@@ -2,7 +2,7 @@
 """Validate size and decision-pointer rules for always-loaded documents.
 
 Usage:
-    python3 scripts/check_always_loaded.py [--decisions-root PATH] FILE...
+    python3 scripts/check_always_loaded.py [--json] [--decisions-root PATH] FILE...
     python3 scripts/check_always_loaded.py --self-test
 
 Exit 0 means every named file passed, exit 1 means a repository rule fired,
@@ -12,6 +12,7 @@ and exit 2 means the requested files could not be evaluated.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import tempfile
@@ -32,6 +33,8 @@ UNIT_ID_RE = re.compile(
 class Result:
     violations: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    details: tuple[dict[str, str], ...] = ()
+    diagnostics: tuple[str, ...] = ()
 
     @property
     def returncode(self) -> int:
@@ -42,17 +45,65 @@ class Result:
         return 0
 
 
-def find_decisions_root(start: Path) -> Path | None:
-    """Find a decisions root using the repository ledger search order."""
+def _candidate_roots(start: Path) -> list[Path]:
     resolved = start.resolve()
     for base in (resolved, *resolved.parents):
-        for relative in LEDGER_DIRS:
-            candidate = base / relative
-            if (candidate / "units").is_dir() and (
-                candidate / "relations"
-            ).is_dir():
-                return candidate
+        candidates = [
+            base / relative for relative in LEDGER_DIRS
+            if _valid_root(base / relative)
+        ]
+        if candidates:
+            return candidates
+    return []
+
+
+def find_decisions_root(start: Path) -> Path | None:
+    """Find a decisions root using the repository ledger search order."""
+    candidates = _candidate_roots(start)
+    return candidates[0] if candidates else None
+
+
+def _frozen_ledger(root: Path) -> str | None:
+    """Read concrete Markdown ledger paths from the frozen-prose README section.
+
+    Repository-relative paths and README-relative paths are supported. Wildcard
+    ADR inventories do not designate a single frozen ledger.
+    """
+    readme = root / "README.md"
+    if not readme.exists():
+        return None
+    text = readme.read_text(encoding="utf-8")
+    section = re.search(
+        r"^## [^\n]*[Ff]rozen[^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S
+    )
+    if not section:
+        return None
+    names = re.findall(r"`([^`\n]+\.md)`|\[[^\]]*\]\(([^)]+\.md)\)", section[1])
+    repo = (root.parent if root.parent.name not in ("docs", "report")
+            else root.parent.parent)
+    for pair in names:
+        name = pair[0] or pair[1]
+        if any(char in name for char in "*?{}"):
+            continue
+        relative = Path(name)
+        if relative.is_absolute():
+            candidates = [relative]
+        elif name.startswith(("./", "../")):
+            candidates = [root / relative]
+        else:
+            candidates = [repo / relative, root / relative]
+        target = next((path for path in candidates if path.is_file()), candidates[0])
+        try:
+            return target.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            raise OSError(f"frozen ledger {target}: could not read: {error}") from error
     return None
+
+
+LEGACY_SEQUENCE_RE = re.compile(r"続[0-9]+")
+LEGACY_DATE_RE = re.compile(
+    r"(?<![A-Za-z0-9_])decisions\s*([0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])"
+)
 
 
 def _valid_root(path: Path) -> bool:
@@ -81,6 +132,12 @@ def check_files(
     """Check all paths without printing, so tests and self-test share the rules."""
     violations: list[str] = []
     errors: list[str] = []
+    details: list[dict[str, str]] = []
+    diagnostics: list[str] = []
+
+    def violation(message: str, path: Path, rule: str, bullet: str) -> None:
+        violations.append(message)
+        details.append({"path": str(path), "rule": rule, "bullet": bullet})
 
     override = decisions_root.resolve() if decisions_root is not None else None
     if override is not None and not _valid_root(override):
@@ -102,9 +159,10 @@ def check_files(
         file_size = len(raw)
         if file_size > FILE_CAP:
             file_preview = _preview(raw.decode("utf-8", errors="replace"))
-            violations.append(
+            violation(
                 f"{path}: file first 40 characters {file_preview!r} is "
-                f"{file_size} UTF-8 bytes (limit {FILE_CAP})"
+                f"{file_size} UTF-8 bytes (limit {FILE_CAP})",
+                path, "file-size", raw.decode("utf-8", errors="replace"),
             )
             # Size is deliberately checked before decoding. An over-cap binary
             # file is still a rule violation rather than an evaluation error.
@@ -116,7 +174,13 @@ def check_files(
             errors.append(f"{path}: could not decode UTF-8: {error}")
             continue
 
-        root = override or find_decisions_root(path.resolve().parent)
+        candidates = [] if override else _candidate_roots(path.resolve().parent)
+        root = override or (candidates[0] if candidates else None)
+        if len(candidates) > 1:
+            diagnostics.append(
+                f"{path}: multiple decisions roots: {', '.join(map(str, candidates))}; "
+                f"using {root} (LEDGER_DIRS order); --decisions-root overrides"
+            )
         if root is None:
             errors.append(
                 f"{path}: no decisions root found while walking upward "
@@ -125,20 +189,35 @@ def check_files(
             )
             continue
 
+        try:
+            frozen = _frozen_ledger(root)
+        except (OSError, UnicodeError) as error:
+            errors.append(f"{path}: {error}")
+            continue
+
         for bullet in _bullets(text):
             preview = _preview(bullet)
             bullet_size = len(bullet.encode("utf-8"))
             if bullet_size > BULLET_CAP:
-                violations.append(
+                violation(
                     f"{path}: bullet first 40 characters {preview!r} is "
-                    f"{bullet_size} UTF-8 bytes (limit {BULLET_CAP})"
+                    f"{bullet_size} UTF-8 bytes (limit {BULLET_CAP})",
+                    path, "bullet-size", bullet,
                 )
 
             unit_ids = sorted(set(UNIT_ID_RE.findall(bullet)))
-            if not unit_ids:
-                violations.append(
+            legacy = frozen is not None and (
+                any(token in frozen for token in LEGACY_SEQUENCE_RE.findall(bullet))
+                or any(
+                    re.search(rf"^## {re.escape(date)}(?:[^0-9]|$)", frozen, re.M)
+                    for date in LEGACY_DATE_RE.findall(bullet)
+                )
+            )
+            if not unit_ids and not legacy:
+                violation(
                     f"{path}: bullet first 40 characters {preview!r} has 0 "
-                    "decision unit pointers (minimum 1)"
+                    "decision unit pointers (minimum 1)",
+                    path, "no-pointer", bullet,
                 )
                 continue
 
@@ -146,12 +225,13 @@ def check_files(
                 target = root / "units" / f"{unit_id}.md"
                 measured = int(target.is_file())
                 if measured == 0:
-                    violations.append(
+                    violation(
                         f"{path}: bullet first 40 characters {preview!r} "
-                        f"pointer {unit_id} has {measured} target files at {target}"
+                        f"pointer {unit_id} has {measured} target files at {target}",
+                        path, "missing-target", bullet,
                     )
 
-    return Result(tuple(violations), tuple(errors))
+    return Result(tuple(violations), tuple(errors), tuple(details), tuple(diagnostics))
 
 
 def _exact_bullet(size: int, unit_id: str) -> str:
@@ -234,6 +314,9 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="run synthetic boundary and rule fixtures",
     )
+    parser.add_argument(
+        "--json", action="store_true", help="print full violation records as JSON"
+    )
     parser.add_argument("paths", nargs="*", type=Path, metavar="FILE")
     return parser
 
@@ -257,6 +340,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     result = check_files(args.paths, args.decisions_root)
+    if args.json:
+        print(json.dumps({"violations": result.details}, ensure_ascii=False))
+    for message in result.diagnostics:
+        print(message, file=sys.stderr)
     for message in result.violations:
         print(message, file=sys.stderr)
     for message in result.errors:

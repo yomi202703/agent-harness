@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -33,6 +34,95 @@ class CheckAlwaysLoadedTests(unittest.TestCase):
         path = self.base / name
         path.write_text(text, encoding="utf-8")
         return path
+
+    def freeze(self, text: str) -> Path:
+        ledger = self.base / "frozen.md"
+        ledger.write_text(text, encoding="utf-8")
+        (self.root / "README.md").write_text(
+            "# decisions\n\n## Frozen prose ledger\n`frozen.md` is frozen.\n"
+            "\n## Where new decisions go\n`docs/decisions/units/new.md`\n",
+            encoding="utf-8",
+        )
+        return ledger
+
+    def test_unit_pointer_resolves(self) -> None:
+        path = self.write("unit.md", f"- rule ({self.unit_id})\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_sequence_resolves_in_frozen_ledger(self) -> None:
+        self.freeze("## 2026-08-29 続21\nfixture\n")
+        path = self.write("sequence.md", "- rule (→decisions 続21)\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_missing_sequence_fails(self) -> None:
+        self.freeze("## 2026-08-29 続21\n")
+        path = self.write("sequence.md", "- rule (→decisions 続99)\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.details[0]["rule"], "no-pointer")
+
+    def test_date_resolves_in_frozen_ledger(self) -> None:
+        self.freeze("## 2026-08-29 fixture\n")
+        path = self.write("date.md", "- rule (→decisions 2026-08-29)\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_missing_date_heading_fails(self) -> None:
+        self.freeze("## 2026-08-28 fixture\nmentions 2026-08-29\n")
+        path = self.write("date.md", "- rule (→decisions 2026-08-29)\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 1)
+
+    def test_parenthesized_bare_date_fails_even_with_freeze(self) -> None:
+        self.freeze("## 2026-08-29 fixture\n")
+        path = self.write("date.md", "- rule （2026-08-29）\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 1)
+
+    def test_legacy_forms_require_freeze_pointer(self) -> None:
+        (self.base / "frozen.md").write_text("## 2026-08-29 続21\n", encoding="utf-8")
+        for token in ("続21", "decisions 2026-08-29"):
+            with self.subTest(token=token):
+                path = self.write("rule.md", f"- rule ({token})\n")
+                self.assertEqual(checker.check_files([path], self.root).returncode, 1)
+
+    def test_missing_frozen_ledger_exits_two_and_names_path(self) -> None:
+        ledger = self.freeze("fixture\n")
+        ledger.unlink()
+        path = self.write("rule.md", "- rule (続21)\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(str(ledger), "\n".join(result.errors))
+
+    def test_json_keeps_whole_long_bullet_and_stderr_preview(self) -> None:
+        missing = "d-fixture-20260101-999"
+        bullet = "- " + "x" * 60 + f" ({missing})\n"
+        path = self.write("long.md", bullet)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = checker.main(["--json", "--decisions-root", str(self.root), str(path)])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(stdout.getvalue())["violations"], [
+            {"path": str(path), "rule": "missing-target", "bullet": bullet}
+        ])
+        self.assertIn(repr(bullet[:40]), stderr.getvalue())
+        self.assertIn(f"pointer {missing} has 0 target files", stderr.getvalue())
+
+    def test_multiple_roots_use_order_and_override(self) -> None:
+        other = self.base / "report" / "decisions"
+        (other / "units").mkdir(parents=True)
+        (other / "relations").mkdir()
+        path = self.write("rule.md", f"- rule ({self.unit_id})\n")
+        result = checker.check_files([path])
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(f"using {self.root.resolve()}", "\n".join(result.diagnostics))
+        self.assertEqual(checker.check_files([path], other).returncode, 1)
+        self.assertFalse(checker.check_files([path], other).diagnostics)
+
+    def test_readme_relative_freeze_path(self) -> None:
+        self.freeze("## 2026-08-29 fixture\n")
+        (self.root / "README.md").write_text(
+            "## Frozen prose ledger\n`../../frozen.md` is frozen.\n", encoding="utf-8"
+        )
+        path = self.write("rule.md", "- rule (decisions2026-08-29)\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
 
     def test_file_size_rule_fires_and_reports_measured_number(self) -> None:
         path = self.base / "large.md"
