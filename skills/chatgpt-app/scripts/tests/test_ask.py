@@ -246,3 +246,103 @@ def test_new_chat_is_satisfied_by_a_conversation_with_no_turns(monkeypatch):
                  clicks_clear_after=2)
     assert ask.new_chat(ws, tries=3) is True
     assert ws.clicks == 2
+
+
+# --- --new is answered at the claim, not by a click (2026-09-30) ------------
+# Measured on the owner's app: the New chat button is found and clicked and the
+# conversation does not clear. A window open_window made is a clean chat, so
+# --new claims one of those instead.
+
+class _FakeLock:
+    def __init__(self, port, target_id):
+        self.target_id = target_id
+        self.released = False
+
+    def acquire(self):
+        return True
+
+    def release(self):
+        self.released = True
+
+
+def _stub_claim_world(monkeypatch, windows, states, opened=None):
+    """Wire claim()'s world: `windows` per port, `states` per target id."""
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [])
+    monkeypatch.setattr(ask, "chat_targets", lambda port: list(windows))
+    monkeypatch.setattr(ask, "WindowLock", _FakeLock)
+    monkeypatch.setattr(ask, "connect", lambda target: target["id"])
+    monkeypatch.setattr(ask, "read_state", lambda ws: dict(states[ws]))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
+
+    def _open(port=ask.PORT, wait_s=25):
+        if opened is None:
+            return None, "the app refused"
+        windows.append(opened)
+        states[opened["id"]] = {"composer": True, "picker": "max", "user_turns": 0,
+                                "assistant_turns": 0}
+        return opened, "ok"
+
+    monkeypatch.setattr(ask, "open_window", _open)
+
+
+def test_new_claims_a_clean_window_over_the_owners_conversation(monkeypatch):
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    clean = {"id": "BBBB2222", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4},
+              "BBBB2222": {"composer": True, "picker": "max", "user_turns": 0,
+                           "assistant_turns": 0}}
+    _stub_claim_world(monkeypatch, [busy, clean], states)
+    ws, target, lock = ask.claim(fresh=True, wait=0)
+    assert target["id"] == "BBBB2222"      # never the owner's live thread
+    assert lock.target_id == "BBBB2222"    # and the lock is on what we took
+
+
+def test_new_opens_a_window_when_every_one_carries_a_conversation(monkeypatch):
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4}}
+    fresh = {"id": "CCCC3333", "url": "app://-/index.html"}
+    _stub_claim_world(monkeypatch, [busy], states, opened=fresh)
+    ws, target, lock = ask.claim(fresh=True, wait=0)
+    assert target["id"] == "CCCC3333"
+
+
+def test_new_says_which_window_it_refused_when_it_cannot_open_one(monkeypatch):
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4}}
+    _stub_claim_world(monkeypatch, [busy], states, opened=None)
+    ws, reason, lock = ask.claim(fresh=True, wait=0)
+    assert ws is None and lock is None
+    assert "already carries a conversation" in reason
+    assert "could not open a new chat window" in reason
+
+
+def test_a_named_window_is_taken_as_named_even_with_turns_in_it(monkeypatch):
+    # --window is the caller saying which window; --new does not override it.
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4}}
+    _stub_claim_world(monkeypatch, [busy], states)
+    ws, target, lock = ask.claim(window="aaaa", fresh=True, wait=0)
+    assert target["id"] == "AAAA1111"
+
+
+def test_without_new_a_conversation_is_still_claimable(monkeypatch):
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4}}
+    _stub_claim_world(monkeypatch, [busy], states)
+    ws, target, lock = ask.claim(wait=0)
+    assert target["id"] == "AAAA1111"
+
+
+def test_new_chat_does_not_click_in_a_window_that_is_already_clean():
+    # claim(fresh=True) hands run_prompt an empty window; clicking the sidebar
+    # there is a DOM mutation with nothing to gain.
+    ws = _FakeWS([{"user_turns": 0, "assistant_turns": 0}])
+    assert ask.new_chat(ws) is True
+    assert ws.clicks == 0

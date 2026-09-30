@@ -1,6 +1,6 @@
 ---
 name: chatgpt-app
-description: Ask the signed-in ChatGPT desktop app and capture its reply; use for "ask ChatGPT", "chatgpt app に聞いて", or `/chatgpt-app`, not browser automation or tool-using agents.
+description: Ask the signed-in ChatGPT desktop app and capture its reply; not browser automation or tool-using agents.
 ---
 
 # chatgpt-app
@@ -23,6 +23,8 @@ Send a prompt to the ChatGPT desktop app and read the reply back, over the Chrom
 2. `ask.py --new --timeout N --meta /tmp/meta.json "<prompt>"`. Add `--temporary` to keep the run out of the account's history; it is entered over the DOM, headless and without focus. seats and exsource run `--new` alone, so their chats stay in the history (d-ah-20260915-009, d-ah-20260915-011). Size `--timeout` to the task: a reasoning model sits for minutes with no text before it answers.
 3. Read the exit code, not stdout alone: 0 reply printed, 1 app or window not reachable, 2 usage, 3 not signed in, 4 temporary chat could not be entered, 5 timed out with partial text printed, 6 every window was busy.
 4. `ask.py down` when a fan-out is over, if any run printed that it started an instance.
+
+`--new` is a claim, not a click: it takes a window that carries no turns and opens one when every window holds a conversation, so a prompt never lands in the owner's open thread (d-ah-20260930-190529). The sidebar's New chat button is not a route ── it is found and clicked and the conversation does not clear (measured 2026-09-30). When nothing clean can be had, the run exits 1 and names the window it refused rather than sending.
 
 Parallel callers need nothing extra: each run locks the window it takes and starts a headless instance of its own when every window is busy, so separate sessions get separate conversations.
 

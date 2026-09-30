@@ -8,6 +8,10 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 The only page targets are the mascot overlay and the detached side panel, or no headless instance could start. `ask.py status` says which. An owner's app open without a debug port is not this failure: `ask.py up` and every prompt leave it alone and start a headless instance on 9336-9339, so never ask the owner to quit it.
 
+## The reply is an answer to something nobody asked
+
+The prompt went into a conversation that was already open, and what came back was that conversation's last message. Two causes, both fixed 2026-09-30 and both worth knowing because the symptom is silent: `--new` used to click the sidebar's New chat button and carry on whether or not it landed, and the reply capture used to fall back to the page's last assistant message when the send drew no new turn. `--new` now claims a window with no turns and opens one when it must, and a send that draws no turn returns empty. If this is seen again, the window was named with `--window`, which means the caller chose it: `--new` does not override a named window.
+
 ## `status` says `alive: false`, but the app is plainly open and working
 
 Read the `alive_elsewhere` field before you believe the `reason`. `status` answers about **one** port — the default, or the one `--port` named — while a prompt claims a window on any live instance, including the headless ones this script starts on 9336-9339. A default port that is dead while 9336 is up is the normal state after any parallel run, and prompts keep working through it. `ask.py instances` lists every one. The failure this entry exists for is a caller who passed a `--port` copied out of a usage example, read one `alive: false`, and reported the app as down — or worse, asked the owner to quit it.

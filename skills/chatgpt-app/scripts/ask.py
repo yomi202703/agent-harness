@@ -366,7 +366,7 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
 
 
 def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
-          max_instances=DEFAULT_MAX_INSTANCES, pinned=False):
+          max_instances=DEFAULT_MAX_INSTANCES, pinned=False, fresh=False):
     """Take a free chat window and return (ws, target, lock).
 
     Without --window it walks every window it can reach - the owner's app and
@@ -376,10 +376,24 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     starts a headless instance of its own (up to `max_instances`) rather than
     queueing behind one composer. A pinned --port or --window turns both off:
     that caller asked for one window and waits for it.
+
+    `fresh` is for --new: take only a window that carries no turns, and open
+    one when none is free. The sidebar's New chat button is not a route --
+    measured 2026-09-30 on the owner's app, the selector finds exactly one
+    visible button and neither a bare .click() nor a full pointerdown /
+    mousedown / pointerup / mouseup / click sequence clears the conversation,
+    for ten seconds. A window opened by open_window is the bare index page,
+    which IS a new chat (user_turns 0, assistant_turns 0, composer present),
+    so a new conversation is taken rather than clicked into being. This also
+    keeps a prompt out of whatever the owner has open, which is how a brief
+    reached the owner's own thread in the first place. Only `--window` turns
+    it off, because that caller named the window it wants; a pinned `--port`
+    still gets a clean chat, opened on that port.
     """
     deadline = time.time() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
+    opened = False
     while True:
         ports = [port] if (pinned or window) else [port] + managed_ports()
         for scan in ports:
@@ -392,10 +406,17 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if not windows:
                     return None, (f"no chat window whose id starts with "
                                   f"{window!r}"), None
-            claimed = _claim_from(scan, windows, window)
+            claimed = _claim_from(scan, windows, window,
+                                  fresh=fresh and not window)
             if claimed:
                 return claimed
             reason = _claim_from.reason or reason
+        if fresh and not window and not opened and port_alive(port):
+            opened = True
+            _target, msg = open_window(port)
+            if _target:
+                continue
+            reason = f"{reason}; could not open a new chat window: {msg}"
         if not (pinned or window) and not grown:
             new_port, msg = grow(max_instances)
             grown = new_port is None
@@ -411,8 +432,12 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         time.sleep(2)
 
 
-def _claim_from(port, windows, window):
-    """Lock the first usable window of `windows`, or None. Reason on .reason."""
+def _claim_from(port, windows, window, fresh=False):
+    """Lock the first usable window of `windows`, or None. Reason on .reason.
+
+    With `fresh`, a window that already carries turns is somebody's
+    conversation and is skipped rather than typed into.
+    """
     _claim_from.reason = None
     for target in windows:
         lock = WindowLock(port, target["id"])
@@ -433,6 +458,11 @@ def _claim_from(port, windows, window):
             lock.release()
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
                                   "window's leftover page")
+            continue
+        if fresh and (state.get("user_turns") or state.get("assistant_turns")):
+            lock.release()
+            _claim_from.reason = (f"window {target['id'][:8]} already carries a "
+                                  "conversation, and --new asked for a clean one")
             continue
         # Which instance answered travels with the target: a claim may
         # land on a managed instance the caller never named.
@@ -608,8 +638,14 @@ def new_chat(ws, tries=3):
     cosmetic: the prompt then joins the owner's own thread, and a run that
     never draws an assistant turn used to be handed that thread's last message
     instead of an answer (measured 2026-09-30, seats `outside` round 35).
-    A fresh chat carries no turns, which is the check.
+    A fresh chat carries no turns, which is the check -- and it is also the
+    exit, checked before the first click: --new now claims a window that
+    carries no turns (see claim()), so the usual case is already a new chat
+    and there is nothing to click.
     """
+    st = read_state(ws)
+    if not st.get("user_turns") and not st.get("assistant_turns"):
+        return True
     for _ in range(tries):
         ws.evaluate(r"""(() => {
           const b = [...document.querySelectorAll('a,button')]
@@ -975,7 +1011,10 @@ def main(argv=None):
         return 2
     prompt = args[0]
 
-    ws, target, lock = claim(port, window, wait, max_instances, pinned)
+    # --new is answered at the claim, not by a click: see claim()'s
+    # docstring for what was measured on the sidebar button.
+    ws, target, lock = claim(port, window, wait, max_instances, pinned,
+                             fresh=new)
     if not ws:
         print(f"ERROR: {target}", file=sys.stderr)
         return 6 if "busy" in str(target) else 1
