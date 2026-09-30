@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-harness pre-commit: three gates at the commit boundary.
+# agent-harness pre-commit: seven gates at the commit boundary.
 #   1. leak-check  ── delegate to rika-chan's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
@@ -67,5 +67,65 @@ if git diff --cached --name-only --diff-filter=ACMRD \
     echo "  emergency bypass: git commit --no-verify"
     exit 1
   fi
+fi
+
+# 4. always-loaded gate (unconditional, fail-closed)
+if [ ! -f "$top/scripts/check_always_loaded.py" ]; then
+  echo "always-loaded: scripts/check_always_loaded.py not found ── the commit was blocked."
+  echo "  restore the validator and run 'python3 scripts/check_always_loaded.py harness/global/CLAUDE.md', then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+if ! python3 "$top/scripts/check_always_loaded.py" "$top/harness/global/CLAUDE.md"; then
+  echo ""
+  echo "always-loaded: validation failed ── the commit was blocked."
+  echo "  run 'python3 scripts/check_always_loaded.py harness/global/CLAUDE.md', fix the reported violations, then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+
+# 5. todo gate (unconditional, fail-closed)
+if [ ! -f "$top/scripts/check_todo.py" ]; then
+  echo "todo: scripts/check_todo.py not found ── the commit was blocked."
+  echo "  restore the validator and run 'python3 scripts/check_todo.py docs/TODO.jsonl', then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+if ! python3 "$top/scripts/check_todo.py" "$top/docs/TODO.jsonl"; then
+  echo ""
+  echo "todo: validation failed ── the commit was blocked."
+  echo "  run 'python3 scripts/check_todo.py docs/TODO.jsonl', fix the reported violations, then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+
+# 6. roles gate (unconditional, fail-closed)
+if [ ! -f "$top/scripts/check_doc_roles.py" ]; then
+  echo "roles: scripts/check_doc_roles.py not found ── the commit was blocked."
+  echo "  restore the validator and run 'python3 scripts/check_doc_roles.py', then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+if ! python3 "$top/scripts/check_doc_roles.py"; then
+  echo ""
+  echo "roles: validation failed ── the commit was blocked."
+  echo "  run 'python3 scripts/check_doc_roles.py', fix the reported violations, then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+
+# 7. doc-script-gate gate (unconditional, fail-closed)
+if [ ! -f "$top/scripts/check_doc_script_gate.py" ]; then
+  echo "doc-script-gate: scripts/check_doc_script_gate.py not found ── the commit was blocked."
+  echo "  restore the validator and run 'python3 scripts/check_doc_script_gate.py', then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+if ! python3 "$top/scripts/check_doc_script_gate.py"; then
+  echo ""
+  echo "doc-script-gate: validation failed ── the commit was blocked."
+  echo "  run 'python3 scripts/check_doc_script_gate.py', fix the reported violations, then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
 fi
 exit 0
