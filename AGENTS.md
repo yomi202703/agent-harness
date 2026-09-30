@@ -7,8 +7,8 @@ Facts about this machine that no command in this tree can reproduce.
 Two symlinks outside the tree point into it, so an edit here changes what every
 agent on this machine loads before it reads anything else:
 
-- `~/.claude/CLAUDE.md` -> `harness/global/CLAUDE.md` (relative link)
-- `~/.codex/AGENTS.md` -> `harness/generated/AGENTS.md` (absolute link)
+- `~/.claude/CLAUDE.md` -> `harness/global/CLAUDE.md` (relative link) (d-ah-20261001-023457)
+- `~/.codex/AGENTS.md` -> `harness/generated/AGENTS.md` (absolute link) (d-ah-20261001-023457)
 
 `harness/generated/AGENTS.md` is rendered from `harness/global/CLAUDE.md`, not
 hand-written; `scripts/render_harness.py --check` is the gate that keeps it
