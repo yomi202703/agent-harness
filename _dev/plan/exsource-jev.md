@@ -668,8 +668,14 @@ becomes browser search, not nothing.
     `bind: "jev"` on every firing row but `shelf` (`local`) and `web-chatgpt` (`chatgpt`).
   - `sns-hosts.json`: `{"hosts": [...]}`, lower-cased registrable hosts. Phase 4 drops a
     pointer whose host matches, Phase 8 fails the gate on one that was visited.
-  - `measure.py --row <id>` → prints `ROW-OK <id> <status-code> <result-count>` and writes
-    the measured values into `rows.md`'s table.
+  - `measure.py --row <id>` → prints `ROW-OK <id> <browser-status> <result-count>` and
+    writes the measured values into `rows.md`'s table. The middle field is jev-browser's
+    **execution** status — one of `done`, `goal_achieved`, `stuck`, `timeout`, `max_steps`,
+    `error` — which is what `rows.md:31` already stores and branches on, and **not an HTTP
+    status code**: stock 0.4.1 discards the Playwright response at `dist/navigate.js:275`
+    and neither arm of its declared return type carries a response status
+    (`dist/navigate.d.ts:39-76`), so no numeric code is available to a browser measurement
+    at all (**d-ah-20260930-214916**).
 
 **Acceptance**:
 `sources.json` parses, carries 24 rows, and the role table above is what it says. Each of
@@ -716,12 +722,15 @@ None. Every change here is a file edit under git and is revertable.
 - A `query-url` returns zero results for a query that plainly has answers → the template is
   wrong, not the site. Re-derive it by loading the site's own search form in a browser and
   reading the URL it produces; record the new template in `rows.md`. Visible condition:
-  `measure.py` prints `ROW-OK <id> 200 0`.
+  `measure.py` prints `ROW-OK <id> done 0` — a run that finished with zero candidates.
 - A declared endpoint answers **any status but `200`** — `403`, a `202` challenge page, or a
   `200` carrying zero extractable results — or demands a key that its own docs say is
   optional → **drop the declaration for that row** and leave it browser-only, which is always
   survivable because every row can reach its site through jev-browser. Visible condition:
-  `measure.py` prints a 401/403 for that row. Do not add a key (G1).
+  `fetch_declared` against that row's declared endpoint raises `NotOK`, whose message
+  carries the status `curl` reported under `-w '%{http_code}'`. `measure.py` cannot show
+  this and is not the condition: it drives jev-browser, which has no HTTP status to report
+  (**d-ah-20260930-214916**). Do not add a key (G1).
 - `so.csdn.net/api/v3/search` requires a signature parameter it did not require when the
   route was recorded → same remedy; `chinese-csdn` is `pointer-only` anyway, so losing its
   endpoint costs pointers' speed and not their existence.
