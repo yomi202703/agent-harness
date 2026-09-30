@@ -4090,3 +4090,66 @@ Round 35 is the first round in which this seat has been shown the plan it is aud
 does its zero at rounds 33 and 34. `outside`'s 8 findings and 5 folds were returned against
 material that stopped at round 19, so the second wave has not in fact run on the last
 fifteen rounds of work, and the loop cannot be called converged on the strength of round 33.
+
+## Rounds 41 to 43: three instrument failures in the seat that finds the world
+
+The four-seat panel returned **zero in round 41 and again in round 43**, and was carried
+unchanged through round 42. In the same three rounds the `outside` seat holed three times for
+three different reasons, none of them a judgement about the plan. The loop is therefore not
+converged on the strength of those zeros, and this section records what the holes were so no
+later reading mistakes them for a quiet seat.
+
+**Round 41 — a deadlock in `ask.py`, not a busy app.** `exit 1: ERROR: window 2AE8DED1
+already carries a conversation, and --new asked for a clean one`. `claim(fresh=True)` opens a
+clean window only when `port_alive(PORT)`, and the owner launches ChatGPT from the Dock, so
+`PORT` carries no debug port and every window that exists belongs to a managed
+`--headless=new` instance. Once each of the two had answered one prompt, `--new` had no route:
+no clean window, `grow()` already at `--max-instances 2`, and the new-window fallback gated on
+a port that is never alive. It waited out `--wait` and failed. This was guaranteed to repeat
+every round. Fixed in `804e7927`: the fallback walks every reachable port in the order
+`claim()` scans them, so the owner's app is still preferred when it does have a port. `File >
+New Window` reaches a headless instance too (measured 2026-09-30 on port 9336). Every existing
+`--new` test stubbed `port_alive` to always-true, which is why none of them saw it.
+
+**Round 42 — the seat landed and both its findings were `refuted` on quoting mechanics.** Both
+carried an embedded newline inside the asserted `text`, which cannot appear literally in a
+fetched body, so `verify.py` judged the assertion and not the claim. One was true and was
+folded (`d-ah-20260930-201041`, the every-occurrence rule); one was false of the plan as it
+stands and was refuted.
+
+**Round 43 — the seat answered, then broke its own envelope.** Its first finding quoted a
+man-page sentence containing `("=")`; the unescaped double quotes closed the JSON string at
+column 116, so neither the raw nor the control-escaped source parsed, `parse_reply` fell back
+to the last balanced object, and the round recorded `missing required keys: findings` over a
+reply whose `findings` array was intact. **Both findings were real and were recovered by a
+read-only DOM read of the still-open window**, because stdout is gone once the round lands.
+`1978da91` makes the failure legible: the hole now names the decode position as well as the
+absent key, and says nothing about parsing when the reply did parse. A repair that escapes
+stray quotes was **not** attempted — a closing quote and a literal one are not
+distinguishable after the fact.
+
+**The two round-43 findings, handled outside the ledger.** The round holed, so `rounds.json`
+carries no ids for them and no dispositions could be recorded against them.
+
+- *arXiv's rate limit reaches every machine under one operator's control, so a host-local
+  `flock` does not enforce it* — **refuted**: the plan already says exactly this, in the
+  Pacing bullet of Phase 4, and names the residue rather than implying the lock covers it
+  (`d-ah-20260930-153932`, whose `unknown-then` records the reach and whose `retrigger` names
+  the second machine).
+- *`curl --url=https://export.arxiv.org/api/query` is not a conforming curl call, so the
+  risk accepted in `r10-attacker-1` is not what its note claimed* — **true**, and the note
+  has been restated on the measurement. curl 8.7.1 answers that argv with `option --url=...:
+  is unknown` and exits non-zero before any request, and its own man page forbids the form at
+  `-K, --config`. Clause (b) rejects a string curl also rejects, so the accepted residue is
+  empty on this machine until curl here accepts `--long=value`. The decline stands;
+  `d-ah-20260930-202102` records the correction, keeps the superseded wording, and carries the
+  version `retrigger`. The seat's "(Added in 8.16.0)" attribution is recorded as the seat's
+  claim and not as this plan's: it comes from curl.se's current manpage, which the frame
+  forbids this session to fetch, and the two local facts settle the question without it.
+
+**What the outside seat's timing says.** Across every round in which it landed, its wall time
+is 119s to 318s, median 171s (derived from the dispatch directories' mtimes). The five
+`exit 5: TIMEOUT after 900s` holes are therefore not slow replies: 900 is roughly three times
+the slowest success, so a run that reaches it is stuck rather than thinking. Lowering
+`chatgpt.py`'s `TIMEOUT = 900` would surface a stuck run in a third of the time; it is left
+at 900 pending the owner, because it is a shared constant and not this plan's to set.
