@@ -1533,8 +1533,16 @@ block of `phase7.sh` against a script that no longer contains one.
     exclusion — (c) holds **at least one** operand, and (d) has **every** operand match a
     declaration under G1's boundary rule. Parsing: a token beginning with `-` is an option;
     `--max-time`, `--noproxy` and `-w` each consume the token after them as their value, and
-    **that value is checked, not skipped** — `--noproxy`'s must be `*` and `-w`'s must be
-    `%{http_code}`; every other token is an **operand**. An operand matches only if it
+    **that value is checked at every occurrence, not just the first** — `--noproxy`'s must be
+    `*` and `-w`'s must be `%{http_code}` each time either appears. curl settles a repeat by
+    the last one ("If --noproxy is provided several times, the last set value is used", and the
+    same sentence stands at `--max-time` and `--write-out`; `man curl` on curl 8.7.1, read
+    2026-09-30), so a clause met by one `--noproxy '*'` would admit an argv whose effective
+    setting is a later `--noproxy example.com`. Checking every occurrence is stricter than
+    curl's precedence and deliberately so: a gate that reimplemented that precedence could be
+    wrong about it, and `fetch_declared` emits each option once. `--max-time`'s value stays
+    unconstrained — criterion (3) is about where a request goes, not how long it may take.
+    Every other token is an **operand**. An operand matches only if it
     **contains** `http://` or `https://`, compared case-insensitively, the URL being that
     token from the first occurrence to its end; comparison lower-cases scheme and host and
     leaves the path case-sensitive. Two consequences of this wording are intended and a
@@ -1546,9 +1554,11 @@ block of `phase7.sh` against a script that no longer contains one.
     config file only "if used as the first parameter on the command line" (`man curl` at
     `-q, --disable`, curl 8.7.1, read 2026-09-30), so a `-q` accepted anywhere later in
     `argv` would admit a call `.curlrc` had already altered — which is why (a) reads
-    **begins with** and the oracle isolates the two parts of (a) separately.
+    **begins with** and the oracle isolates each falsifiable part of (a) separately.
     (**d-ah-20260930-154131**: the whitelist-not-blacklist form, containment rather than
-    prefix, every operand rather than every URL-looking token, and the residue it accepts.)
+    prefix, every operand rather than every URL-looking token, and the residue it accepts.
+    **d-ah-20260930-201041**: why the value is checked at every occurrence rather than at the
+    last one curl would honour.)
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry loaded a URL whose host is in
     `sns-hosts.json`, no `pointers/*.jsonl` line's `to` is on one, and no `merge.json` member
     is on one. At least one `visits/` file must exist, or the check fails rather than passing
@@ -1593,8 +1603,10 @@ every separately falsifiable clause inside a check, the oracle holds at least on
 fails **only** that one thing — every other clause passing on that entry, so that an
 implementation omitting the clause flips it. `three_no_foreign_api` is where this bites: it
 decides on a non-empty precondition plus clauses (a) to (d), and (a) carries two independent
-parts — `-q` in first position, and `--noproxy` with the value `*` — so it needs **seven**
-isolating entries, not one. `phase8.sh` proves the coverage by ablation rather than trusting
+parts — `-q` in first position, and `--noproxy` with the value `*`, which the every-occurrence
+rule above splits again into a presence part and a uniformity part — so it needs one isolating
+entry per falsifiable part rather than one for the check, a count this paragraph deliberately
+does not restate. `phase8.sh` proves the coverage by ablation rather than trusting
 the entries' labels: it runs the suite once per clause with that clause forced to pass, and
 requires each run to change at least one entry's verdict. A clause no entry isolates is a
 clause an implementation may silently omit, and that was the state of this suite until now —
