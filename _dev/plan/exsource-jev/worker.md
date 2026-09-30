@@ -317,24 +317,32 @@ others cannot fail in its place.
   correctness back inside the worker. What is asserted instead is that the gate fails **with
   the drop written `sns` and again with it written `needs-login`**, which is the only way to
   show the gate reads no reason. `landed` is `true` and `host` is the SNS host either way.
-- **The redirect-then-throw fixture.** A permitted start URL and the catch return: no
-  `final_url`, empty `steps`, and the SNS host present only in a `console_events` entry whose
-  `text` names the redirect target while its `.page` still names the pre-redirect page.
-  Clause 2 forbids this visit for having no `final_url`, so the assertion is that **nothing
-  is written** — no `<n>.md`, no `<n>.visit.json`, both captures gone from `.pending/` — and
-  the drop carries `landed: true`. Clause 1 never sees the SNS host here, and does not need
-  to; this fixture is what proves clause 2 alone is sufficient for the case.
+- **The redirect-then-throw fixture, in two arms.** A permitted start URL and the catch
+  return: no `final_url`, empty `steps`. Clause 2 forbids both arms for carrying no
+  `final_url`, so **nothing is written** in either — no `<n>.md`, no `<n>.visit.json`, both
+  captures gone from `.pending/` — and `landed` is `true`. The arms differ only in where the
+  SNS host appears, which is what decides the drop's `host`. In the **first** it is in a
+  `console_events` entry whose `text` names the redirect target while its `.page` still names
+  the pre-redirect page: clause 1 reads neither field, so the drop carries the permitted start
+  host and the gate passes it — and this arm **is** the accepted residue, a visit nothing
+  retained and nobody can place. In the **second** an event's `.page` names the SNS host:
+  clause 1 matches, G19's host rule puts that host in the drop, and the gate fails on it. Two
+  arms are needed because one shows clause 2 sufficient on its own while the other shows the
+  host rule is not short-circuited by a missing `final_url`.
 - **The failing-subresource fixture.** A permitted page that loads (`status` `done`, a
   permitted `final_url`, a real body) with a step-0 `request_failed` whose `text` names an
   SNS URL — an embedded widget that failed while `page.goto` waited. The page is **kept**:
   its doc, body and pointers all survive, its `<n>.visit.json` is written with that URL
-  replaced by the bare host, and Phase 8 passes. This is the fixture that fails if anyone
+  replaced by the bare host, and Phase 8 passes. Its trace also carries a `steps[0].detail`
+  of the clicked-link form `lib.js:57` writes — the href minus its scheme, 70 characters of
+  host and path — naming the same SNS host, reduced to that host alone: the one shape a URL
+  test cannot see. This is the fixture that fails if anyone
   reintroduces a `text` match into clause 1, and the reason `step` cannot carry that match
   is that this event and a redirect target's event are stamped identically.
 
-None of the three is the accepted residue, which is **any** return with no `final_url`:
-nothing of it is retained, but the run cannot say where the browser went, and since `text`
-is not matched that holds whether or not an event names the target.
+The accepted residue is the redirect-then-throw fixture's first arm and nothing else here: a
+return with no `final_url` that names no forbidden host in any field clause 1 still reads.
+Nothing of it is retained, and the run cannot say where the browser went.
 
 ## why the visit record carries action, and what replaced method
 
