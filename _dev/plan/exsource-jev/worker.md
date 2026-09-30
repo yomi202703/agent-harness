@@ -348,3 +348,53 @@ things read it and both degrade silently when it is empty:
   plan. Visible condition: the script printed that token. A `PHASE4-FAIL` is a different
   thing and is not this branch: it names which of `moved`, `listshot` and `material` failed,
   and every one of those is the worker's own defect.
+
+## Lifted from Phase 4's Interfaces block
+
+These three derivations sat in `_dev/plan/exsource-jev.md` until 2026-10-01, when
+Phase 4 reached grill-plan's 200-line cap. They are lifted unchanged; the phase keeps
+the rule and the ledger citation, and the reasoning lives here.
+
+### A candidate whose judgement the budget refuses
+
+- **A candidate whose judgement the budget refuses is abandoned whole.** `BudgetExhausted`
+  from any Phase 3 entry point is caught at the candidate loop, and **nothing partial is
+  emitted for that candidate** — no doc with some facets asked and the rest not, and no
+  field invented for one. Docs already finished are kept, which is the promise; the
+  candidate in flight is not one of them. Where it goes is the form's: the **query** form
+  simply has no doc for it, exactly as for a candidate that yielded nothing, and the row's
+  `skip-reason` names the budget; the **URL-list form with `--no-filters`** owes its caller
+  one entry per input URL, so that URL returns a failure doc carrying
+  **`acquisition-failed: judgement-budget-exhausted`** — a sibling of
+  `step-budget-exhausted` and never the same value, because that URL was never reached and
+  this one was read and then not judged. Both carry `facets-matched: null`, which the
+  Validation's classification already covers with no new case. The material is on disk
+  either way, and the record says nothing about a body it never judged
+  (**d-ah-20260930-172640**).
+
+### The deadline the worker owns
+
+- **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
+  the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
+  never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
+  keeps nothing. It starts **every** subprocess through Phase 1's `Budget.cap` and not the
+  browser calls alone — step 5's typed `jev` calls, one of them per facet, and
+  `code-github`'s clone are the two that carried no ceiling of their own — and when `cap`
+  returns `None` it makes no further call, writes what it judged and **exits 0**;
+  `worker.md` places the check in the eight steps. Callers pass the effective timeout
+  **minus 240**, which is **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`);
+  because the cap is clamped and not merely tested, nothing the worker starts can outlive
+  the deadline, so 240 now covers the write alone and is left wide rather than retuned.
+  `skip-reason` stays for a row that never started (**d-ah-20260930-163609**,
+  **d-ah-20260930-165923**).
+
+### Why the question text arrives by its own path
+
+- **`--question-file <file>`, required on both forms.** `facets` and `claim_span` take the
+  question text and `facets.json` does not carry it — it holds `question-sha256` and the
+  offsets and nothing else (G24) — so the text comes from the shelf run's `question.json`
+  by an explicit path, never derived from `--run` and a shelf root the argv does not name.
+  The worker exits non-zero before its first call unless that file's `question` hashes to
+  the `question-sha256` in `--facets`, which is what the digest is for
+  (**d-ah-20260930-172658**).
+

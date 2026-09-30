@@ -178,12 +178,14 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
 - G14. No jev-browser run may take a state-changing action. Three fences, in the order they
   are trusted, specified in `_dev/plan/exsource-jev/worker.md`:
   1. **Structural** — no worker is authenticated (G17), so a state-changing control either
-     is not rendered or leads to a login wall, which is a page the worker records and leaves.
+     is not rendered or leads to a login wall, which the worker leaves — recording it under
+     G19's drop shape, host and route class, never its URL.
   2. **Budget** — every jev-browser call carries `--max-steps`, so a worker that starts
      clicking cannot click indefinitely.
-  3. **Post-hoc** — the visit record names every URL the worker loaded, and Phase 8's
-     `five_no_state_change` check fails the gate on a login, signup, checkout or compose
-     path.
+  3. **Post-hoc** — the visit record names every URL the worker loaded **and could
+     legitimately open**; for a forbidden one it carries G19's host and route class instead,
+     and Phase 8's `five_no_state_change` check fails the gate on a `login`, `signup`,
+     `checkout` or `compose` route class as it would on such a path.
   `<button>` stays clickable by tag name, because pagination and load-more are buttons on
   every row; an allowlist over button text was rejected (see Rejected alternatives).
 - G15. When Phase 7 ends, no `active` or `partner` row in `sources.json` carries bind
@@ -231,17 +233,30 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   recorded skip-reason. (`chinese-xiaohongshu` is already `stub`; there is no weibo row.)
   Beyond not dispatching them: **nothing a forbidden source says can be retained, and the
   fence is the write path, not the load.** Stock `jev-browser` 0.4.1 offers no hook that could
-  refuse a destination before it loads and no URL per step to refuse, so every retention —
-  body, images, a video's URL and on-page transcript, every doc field, every `pointers/` line —
-  passes through **one** function that **raises** on a forbidden source rather than returning,
-  which is what makes it impossible rather than forbidden. **Forbidden** is an SNS host **or**
-  a page this run could not legitimately open: one demanding a key, a token, a contract or a
-  login, and one the site answered with a block page instead of its content. All that survives
-  is a drop record naming the **host and never the URL**. The start URL and every emitted
-  pointer are matched before use, which needs no hook; and Phase 8's `four_no_sns_visited`
-  fails the gate when a forbidden host appears in a `final_url`, a visit record or a pointer
-  file, so a stray landing voids the run rather than passing quietly
-  (**d-ah-20261001-014639**, said 73). The host list starts from the one `canon._x_id` already
+  refuse a destination before it loads and no URL per step to refuse, so every retention the
+  driver makes — body, images, a video's URL and on-page transcript, every doc field, every
+  `pointers/` line — passes through **one** function that **raises** on a forbidden source
+  rather than returning, which is what makes it impossible rather than forbidden.
+  **Forbidden is enumerable from what the package returns**, so no executor invents the
+  classification: the host is in `sns-hosts.json` — matched on the start URL, on every emitted
+  pointer and on `final_url` — **or** `status` is not the success spelling, **or** `status` is
+  `stuck` and the body matches the login pattern `rows.md` already carries for `measure.py`'s
+  `login-wall` verdict (`rows.md:33-34`). That is the whole predicate.
+  **The two files the package writes itself are fenced by quarantine, not by the function.**
+  `--screenshot` and `--record` are paths handed to `jev-browser`, which writes the image and
+  copies the recording *before* returning, so a start URL that redirects onto a forbidden host
+  is on disk before the driver has seen `final_url`. Both paths therefore point into
+  `<material>/<slug>/.pending/`, and the retention function either **promotes them by rename
+  or unlinks them**: nothing a forbidden source produced survives the visit, even though the
+  package wrote first. All that survives a forbidden source is a drop record naming the
+  **host and never the URL**, plus `landed` — `true` where the browser reached the page,
+  `false` where the URL was refused before any load — and a **route class** derived from the
+  path (`login`, `signup`, `checkout`, `compose`, `other`) rather than the path itself, which
+  is what leaves `five_no_state_change` its evidence while storing no forbidden URL. Phase 8's
+  `four_no_sns_visited` fails the gate when a forbidden host appears in a `final_url`, a visit
+  record or a pointer file, and on any drop record whose `landed` is `true`, so a stray landing
+  voids the run rather than passing quietly
+  (**d-ah-20261001-014639**, **d-ah-20261001-021725**, said 73). The host list starts from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
   one constant that Phase 2 writes.
@@ -709,17 +724,24 @@ becomes browser search, not nothing.
     `jev-task: str` and `jev-task-doc: str`, the two browser task texts, the search step's
     and the document step's (`worker.md:18`, `worker.md:63`); `record: bool`, whether a
     document visit also records a video; `candidates: int`, the counted result total
-    `--apply` writes from the measurement; and `wave: "00" | "01"`, G16's wave. Seven with
-    `query-url`, which is the count `wiring.md:624` documents and the reason that line says
-    seven rather than six.
+    `--apply` writes from the measurement; and `wave: 0 | 1`, G16's wave **as an int**,
+    which is what `checks/phase2.sh:68` asserts (`wave not in (0, 1)` fails the check) and
+    what every `active` and `partner` row carries today (measured 2026-10-01: nine rows `1`,
+    two rows `0`, every `stub` `null`).
+    G16's `00` and `01` are the wave *directory* names, not this value, and a string here
+    excludes `web-chatgpt` from the wave-0 predicate. Seven with `query-url`, which is the
+    count `wiring.md:624` documents and the reason that line says seven rather than six.
   - `sns-hosts.json`: `{"hosts": [...]}`, lower-cased registrable hosts. Phase 4 drops a
     pointer whose host matches, Phase 8 fails the gate on one that was visited.
-  - `measure.py --out <file> [--rows <csv>] [--log-dir <dir>]` and `measure.py --apply`, the
-    two commands `rows.md:11-40` carries in full and the **only** two: each measured row
-    prints `ROW-OK <id> <browser-status> <result-count>`, `--out` writes `sources.json` and
-    `--apply` writes the measured values into `rows.md`'s table. The middle field is
-    jev-browser's **execution** status (`rows.md:31`), never an HTTP code: stock 0.4.1 has
-    none to give (**d-ah-20260930-214916**).
+  - `measure.py --out <file> [--rows <csv>] [--log-dir <dir>]` and
+    `measure.py --apply <file>`, the two commands `rows.md:11-60` carries in full and the
+    **only** two: each measured row prints `ROW-OK <id> <browser-status> <result-count>`,
+    `--out` writes the JSON array of measurements to `<file>` (`rows.md:28`) and `--apply`
+    reads that file and writes each row's verdict into `sources.json` (`rows.md:51`). **That
+    direction and not its inverse**, which would put measurement records where the registry
+    lives; `--out` is required, so no invocation of either command omits its file. The middle
+    field is jev-browser's **execution** status (`rows.md:31`), never an HTTP code: stock
+    0.4.1 has none to give (**d-ah-20260930-214916**).
   - **Three ways a measurement is void rather than a verdict**, each a token the gate fails
     on, because a probe that did not test the template must never be read as one. `rows.md`
     carries the rule table (**d-ah-20260930-223357**, **d-ah-20260930-225652**).
@@ -763,15 +785,15 @@ the other five (`shelf`, `web-chatgpt`, `code-github`, `web-chase`, `api-probe`)
 `api-endpoints` entry begins `https://`; their `api-endpoints` union is exactly the three
 URLs above and **`web-general` is not among the rows carrying one**; and no row on
 an `sns-hosts.json` host carries `status: active` or `partner`. Then, with the network,
-`python3 skills/exsource/scripts/measure.py --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
+`python3 skills/exsource/scripts/measure.py --out runs/phase2-measure.json --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
 last, the query being the probe term `python` from the Acceptance above. Six of the eleven, because only a row that searches has a `query-url` to measure:
 `shelf` (`local`) and `web-chatgpt` (`chatgpt`) do not go through the browser, `code-github`
 no longer searches under the read role above, and `web-chase` and `api-probe` are partners
 whose `query-url` is null and which `--rows` refuses by contract (`rows.md`: exit 2
 `PARTNER-NOT-MEASURABLE`). Naming any of those five would make this validation unreachable
-rather than strict. The six are named rather than taken from `--all`, which measures every
-active row: a row added by a later phase or a later session would otherwise move the count
+rather than strict. The six are named rather than taken from the `--rows`-less form, which
+measures every active row: a row added by a later phase or a later session would otherwise move the count
 and fail a Phase 2 that is still correct. A zero-result row
 prints `ROW-EMPTY` and `MEASURE-OK` is not reached: without that, every template could be
 wrong and the phase would still pass, since a wrong template returns 200 with no results.
@@ -824,86 +846,29 @@ pages, with no browser and no network.
 - create `_dev/plan/exsource-jev/checks/judge-fixtures/expected.json` — the oracle: one entry
   per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
+- modify `_dev/plan/exsource-jev/judge.md` — the seven signatures in full, lifted out of the
+  Interfaces block below, and the dataclass fields every later phase reads by name
 
 **Interfaces**:
-- Consumes: `worker_env()`, `log_call()` and `budget()` from Phase 1.
+- Consumes: `worker_env()`, `log_call()` and `budget()` from Phase 1, and the admission
+  contract `checks/judge-fixtures/contract.json`, which this phase reads and never writes.
 - Produces, all in `jevjudge.py`, each returning a dataclass. **Every one ends with the same
-  two parameters, `log_dir: Path` and `budget: Budget`**, written out on each signature below
-  as `…, log_dir, budget`: `log_dir` because each call logs itself through `log_call`, which
-  takes it and reads no ambient path, and `budget` because each starts a subprocess with
-  `budget.cap(120)`. Neither is constructed here — a budget built inside the helper would
-  start its clock at the wrong instant, and a log path derived here would guess the run. When
-  `cap` returns `None` the entry point raises Phase 1's `BudgetExhausted` rather than
-  returning a half-filled dataclass, which is what makes the caller's rule a single rule
-  (**d-ah-20260930-172640**):
-  - `facets(question: str, spans: list[list[int]], body: str, log_dir, budget) -> Facets` with
-    `matched: list[int]` — the indices of the facets this body satisfies — and
-    `confidence: list[float]`, one entry per facet in `spans` order. **One typed `jev` call
-    per facet**, its text `question[start:end]` sliced by code, answered `yes|no|unclear`;
-    only `yes` at or above 0.8 enters `matched` (G24). One body costs `len(spans)` typed
-    calls, the largest multiplier in this plan, so **`facets` checks `cap` before each of them
-    and not once for the loop**, raises on the first refusal having asked `k` of `len(spans)`,
-    and **returns no partial `Facets`** (**d-ah-20260930-172640**). The caller asserts each span is
-    in range and that `spans` is ordered and disjoint, and raises otherwise — the offsets are
-    the only thing standing between main's boundaries and the owner's words.
-  - `primacy(url: str, body: str, log_dir, budget) -> Primacy` with
-    `choice: Literal["primary","secondary","self_primary"]`, `confidence: float`, and
-    `points_at: list[str]` — the URLs the body offers as the thing it is *about*, empty
-    for `primary`. **On the doc this field is the key `points-at`**, the hyphen form every
-    other phase and `DOC_KEYS` use; the underscore is only the Python attribute, an
-    identifier holding no hyphen. `self_primary` is the case Phase 5 owns: an aggregator
-    the claimant publishes through, so it is the claimant's own venue even though the
-    domain is not theirs (a Hugging Face model card, an arXiv abstract, a GitHub release).
-  - `dates(body: str, log_dir, budget) -> Dates` with `published` and `updated`, each `str | None`,
-    each an ISO date **sliced from the page**, never inferred from a relative phrase.
-  - `same_artefact(a: str, b: str, log_dir, budget) -> Same` with
-    `choice: Literal["same","different","cannot_tell"]` and `confidence: float`, given two
-    bodies. This is the one question code cannot answer and it is what Phase 6's `jev` fold
-    calls; it lives here with the other typed calls so it is tested against fixtures rather
-    than against a live run. **The pair shares the one 16000-character state cap and each
-    side's slice ends at a sentence boundary**, by the rule the span calls use: a slice taken
-    mid-sentence makes every long page a truncated fragment, and `cannot_tell` then reports
-    this function's own cut rather than the pages. **Each side is bounded at half the cap and
-    whatever one side leaves unused passes to the other**: a body under 8000 characters is
-    taken whole and the other receives the remainder, two long bodies get 8000 each, and the
-    rule is therefore total — three of the eight fixtures are longer than the whole cap
-    (**d-ah-20261001-005554**).
-  - `claim_span(question: str, body: str, log_dir, budget) -> Span` with `start: int`, `end: int` and
-    `text: str`, where `text == body[start:end]` byte-for-byte. The caller asserts that
-    equality and raises on mismatch, which is G13 enforced rather than trusted. **Both span
-    calls offer sentence-scale candidates, never line-scale**, and a returned span ends at a
-    sentence terminator or at the body's end, because `jev-browser`'s markdown export puts a
-    whole page body on one line and a newline split offers the page itself, which the identity
-    assertion passes unchanged (**d-ah-20260930-234851**).
-  - `shipped_span(body: str, log_dir, budget) -> Span | None` — the same shape, for the same
-    reason: `master.shipped` is one of the three strings G13 names, so jev chooses the span
-    and code slices it. `None` when the body names no artefact, which is the common case and
-    is why Phase 4 writes `master` as `{}` rather than `{"shipped": null}`. **This call is
-    what `worker.md` used to reach through an umbrella named `judge`** — a function no phase
-    ever declared, which also stood in for `claim_span` and for `primacy`'s `self_primary`;
-    the umbrella is those two and this one (**d-ah-20260930-172658**).
-  - `grade(ceiling: str, raise_: str | None, primacy: Primacy, body: str, log_dir, budget)
-    -> Grade` with `letter: Literal["A","B","C"]` and `confidence: float`. **A typed call and
-    not code**, because nothing in exsource computes a grade today: `brief.py:284-291`'s
-    `format_grade` hands the worker the row's `ceiling` and `raise` **as prose** and the
-    worker decides (read 2026-09-30), so a coded rule would need those two fields rewritten
-    machine-readable across 24 rows — a table change the frame does not ask for. A letter
-    from a fixed set is a typed answer, so G13 is satisfied without the value being sliced
-    from anything. **The body is an input because the ceiling is a maximum and not a
-    grade**: `SKILL.md:21` reads "Grade A/B/C by the row's ceiling and raise" and the output
-    contract calls `why` "the judgement and the fact it rests on" (both read 2026-09-30), so
-    what decides a letter *beneath* a ceiling is a fact on the page, and a call given only
-    the row's two prose fields and `primacy` returns one letter for every body that row ever
-    fetches. The body and **not `claim_span`'s or `shipped_span`'s spans**: those are slices
-    of it and carry no fact this call cannot see, and consuming them would make `grade` the
-    one entry point here that waits on two others. `raise_` is `null` on **all eleven active
-    rows** — the only three that set it, `community-reddit`, `community-x` and
-    `chinese-zhihu` (read 2026-09-30), are stubbed by G19 — and it stays in the signature so
-    a row that sets one later is not silently dropped. **`facets` is not an input**: G24
-    gives the facet count `rank` and nothing else, and `grade` is what `cmd_adopt` filters on
-    (`run.py:2239`), so a count that moved the letter would be exactly the adoption gate G24
-    refuses. G12's rows never `raise` on a jev judgement alone (**d-ah-20260930-174710**,
-    which replaces **d-ah-20260930-172658**'s sentence listing `grade` among the helpers).
+  two parameters, `log_dir: Path` and `budget: Budget`**: `log_dir` because each call logs
+  itself through `log_call`, which takes it and reads no ambient path, and `budget` because
+  each starts a subprocess with `budget.cap(120)`. Neither is constructed here — a budget
+  built inside the helper would start its clock at the wrong instant, and a log path derived
+  here would guess the run. When `cap` returns `None` the entry point raises Phase 1's
+  `BudgetExhausted` rather than returning a half-filled dataclass, which is what makes the
+  caller's rule a single rule (**d-ah-20260930-172640**). **Every signature in full, its
+  dataclass fields and the reasoning behind each one are in
+  `_dev/plan/exsource-jev/judge.md`, lifted unchanged**; the seven are:
+  - `facets(question, spans, body, log_dir, budget) -> Facets`
+  - `primacy(url, body, log_dir, budget) -> Primacy`
+  - `dates(body, log_dir, budget) -> Dates`
+  - `same_artefact(a, b, log_dir, budget) -> Same`
+  - `claim_span(question, body, log_dir, budget) -> Span`
+  - `shipped_span(body, log_dir, budget) -> Span | None`
+  - `grade(ceiling, raise_, primacy, body, log_dir, budget) -> Grade`
 - Produces, in the same module, **three helpers that make no `jev` call and take no budget**,
   because every string they return is already sliced and G13 forbids a model writing one.
   Declared here because `worker.md` step 5 calls all three and no phase named them
@@ -1015,13 +980,17 @@ driver and its contract.
 - create `skills/exsource/scripts/jevworker.py` — the driver `dispatch.py` will call
 - create `skills/exsource/scripts/tests/test_jevworker.py`
 - modify `_dev/plan/exsource-jev/worker.md` — the eight steps, the budget's placement, the
-  doc keys, `tools_list`, the slug and visit record, the output contract and the fixture arm
+  doc keys, `tools_list`, the slug and visit record, the output contract and the fixture arm;
+  also the `.pending/` quarantine both capture flags now write into, the promote-or-unlink
+  the retention function performs on them, and the `code-github` read role's pre-clone page
+  load that writes `stars` and the clone G22 (a) may then refuse
 - modify `_dev/plan/exsource-jev/checks/phase4.sh`
 
 **Interfaces**:
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` (Phase 1); the
   row's `query-url`, `api-endpoints`, `pointer-only`, `ceiling` and `raise` (Phase 2); all
-  seven typed calls and the three helpers (Phase 3, **d-ah-20260930-172658**);
+  seven typed calls and the three helpers (Phase 3, signatures in `judge.md`,
+  **d-ah-20260930-172658**);
   `sns-hosts.json` (Phase 2); `<run-dir>/facets.json` (Phase 7) as `--facets` — and, on the
   fixture arm, Phase 3's `tests/fixtures/judge/facets.json`, the same cut of the Phase 9
   question, so no arm of this phase needs a live run to have written one.
@@ -1034,56 +1003,41 @@ driver and its contract.
     `--no-filters` so G22 cannot drop the item the owner just named. Without it those three
     rows have no interface to call. **One call per row, not per URL** — the payload is per row,
     so a per-URL call would overwrite its own `--out`. It writes the same payload shape as
-    the query form, and **no `ok` key in either form**, because `ok` belongs to
-    `dispatch.py`'s outer envelope and this form is called directly, not through dispatch.
-    Without `--no-filters`, `docs` holds one entry per URL that resolved and a URL that could
-    not be acquired contributes **nothing** — the same behaviour as the query form, so the
-    chase and `code-github` hand nothing new to Phase 5 and `resolve()` never meets a doc
-    whose `primacy` is `null`. **With `--no-filters`** — the restoration, and only it — `docs`
+    the query form, and **no `ok` key**: that belongs to `dispatch.py`'s outer envelope.
+    Without `--no-filters`, `docs` holds one entry per URL that resolved and an unacquirable
+    URL contributes **nothing**, as in the query form, so `resolve()` never meets a doc whose
+    `primacy` is `null`. **With `--no-filters`** — the restoration, and only it — `docs`
     holds **one entry per input URL**, an unacquirable one carrying `grade`, `material` and
     `primacy` all `null` plus `acquisition-failed: <reason>`: the same failure document Phase
-    9's rule 3 defines; `worker.md` records why the two forms differ.
-    `skip-reason` stays for a whole-call skip, when the row could not start
-    at all, and is `null` otherwise — **including when the step budget runs out**: under
-    `--no-filters` an exhausted **`--deadline-seconds`** is written per URL, every URL the
-    worker never reached carrying `acquisition-failed: step-budget-exhausted`, so **one entry
-    per input URL holds in the budget case too** and no caller has to reconstruct the missing
-    items (**d-ah-20260930-154523**, which fixes what `--no-filters` guarantees and what it
-    suspends).
+    9's rule 3 defines; `worker.md` records why the two forms differ. **G19 does not collide
+    with this**: the input URL is one a row or the owner declared and is therefore not the
+    forbidden thing — what the fence refuses is retaining what the forbidden page said, so
+    the failure document carries the input URL and `acquisition-failed`, and no `final_url`,
+    body, pointer or `material` path (**d-ah-20261001-021725**).
+    `skip-reason` stays for a whole-call skip and is `null` otherwise — **including when the
+    step budget runs out**, every unreached URL carrying
+    `acquisition-failed: step-budget-exhausted`, so **one entry per input URL holds in the
+    budget case too**; `worker.md` carries what `--no-filters` guarantees and what it
+    suspends (**d-ah-20260930-154523**).
   - **A candidate whose judgement the budget refuses is abandoned whole.** `BudgetExhausted`
-    from any Phase 3 entry point is caught at the candidate loop, and **nothing partial is
-    emitted for that candidate** — no doc with some facets asked and the rest not, and no
-    field invented for one. Docs already finished are kept, which is the promise; the
-    candidate in flight is not one of them. Where it goes is the form's: the **query** form
-    simply has no doc for it, exactly as for a candidate that yielded nothing, and the row's
-    `skip-reason` names the budget; the **URL-list form with `--no-filters`** owes its caller
-    one entry per input URL, so that URL returns a failure doc carrying
-    **`acquisition-failed: judgement-budget-exhausted`** — a sibling of
-    `step-budget-exhausted` and never the same value, because that URL was never reached and
-    this one was read and then not judged. Both carry `facets-matched: null`, which the
-    Validation's classification already covers with no new case. The material is on disk
-    either way, and the record says nothing about a body it never judged
+    from any Phase 3 entry point is caught at the candidate loop and **nothing partial is
+    emitted for that candidate**. Under `--no-filters` that URL returns
+    `acquisition-failed: judgement-budget-exhausted`, never `step-budget-exhausted`: one URL
+    was read and not judged, the other never reached. `worker.md` carries the rest
     (**d-ah-20260930-172640**).
   - **`--question-file <file>`, required on both forms.** `facets` and `claim_span` take the
-    question text and `facets.json` does not carry it — it holds `question-sha256` and the
-    offsets and nothing else (G24) — so the text comes from the shelf run's `question.json`
-    by an explicit path, never derived from `--run` and a shelf root the argv does not name.
-    The worker exits non-zero before its first call unless that file's `question` hashes to
-    the `question-sha256` in `--facets`, which is what the digest is for
+    question text and `facets.json` holds only `question-sha256` and the offsets (G24), so
+    the text arrives by an explicit path. The worker exits non-zero before its first call
+    unless that file's `question` hashes to the `question-sha256` in `--facets`
     (**d-ah-20260930-172658**).
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
     the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
     never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
-    keeps nothing. It starts **every** subprocess through Phase 1's `Budget.cap` and not the
-    browser calls alone — step 5's typed `jev` calls, one of them per facet, and
-    `code-github`'s clone are the two that carried no ceiling of their own — and when `cap`
-    returns `None` it makes no further call, writes what it judged and **exits 0**;
-    `worker.md` places the check in the eight steps. Callers pass the effective timeout
-    **minus 240**, which is **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`);
-    because the cap is clamped and not merely tested, nothing the worker starts can outlive
-    the deadline, so 240 now covers the write alone and is left wide rather than retuned.
-    `skip-reason` stays for a row that never started (**d-ah-20260930-163609**,
-    **d-ah-20260930-165923**).
+    keeps nothing. **Every** subprocess goes through Phase 1's `Budget.cap`, the typed `jev`
+    calls and `code-github`'s clone included, and callers pass the effective timeout
+    **minus 240** — **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`).
+    `worker.md` places the check in the eight steps and carries the derivation
+    (**d-ah-20260930-163609**, **d-ah-20260930-165923**).
   - `python3 jevworker.py --row <id> --run <run-id> --queries <file> --facets <file> --question-file <file> --deadline-seconds <n> --out <file>` — the **query form** (**d-ah-20260930-183300**: why it carries no `--wave`)
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
@@ -1092,11 +1046,14 @@ driver and its contract.
     payload** (`worker.md` keeps the draft that got this wrong).
   - each doc carries `DOC_KEYS` (`dispatch.py:63-72`) — `url`, `grade`, `why`, `master`,
     `terminal-url`, `needs-chase`, `published`, `updated` — plus `api` from
-    `DOC_OPTIONAL_DEFAULTS`, plus **four keys this plan adds**, which Phase 7 admits by
+    `DOC_OPTIONAL_DEFAULTS`, plus **five keys this plan adds**, which Phase 7 admits by
     extending both: `primacy` (`"primary" | "secondary" | "self_primary"`), `points-at`
     (`list[str]`, empty unless `secondary`), `facets-matched` (`list[int] | None`, indices
-    and **never facet text** — G24) and `material` (**a path, never content** — G6,
-    `~/.local/state/exsource/material/<run-id>/<source>/<slug>/`). `worker.md` gives each
+    and **never facet text** — G24), `material` (**a path, never content** — G6,
+    `~/.local/state/exsource/material/<run-id>/<source>/<slug>/`) and `stars`
+    (`int | None`, written **only** by the `code-github` read role's pre-clone page load and
+    `None` everywhere else, including on a load that returned no count — the one key G22 (a)
+    reads, and absent from a doc no page load produced, **d-ah-20261001-015319**). `worker.md` gives each
     one's producer and what its empty value means; the claim sentence Phase 3 sliced is
     carried in `why`, and no `claim`, `title` or `class` key is added.
   - `<run-dir>/pointers/<source>.jsonl` — one JSON object per line,
@@ -1105,8 +1062,13 @@ driver and its contract.
     file this plan defines, and every later phase names this path.
   - `<run-dir>/visits/<source>.jsonl` — one line per navigation the driver can see,
     `{"url": <url>, "action": <str>, "ts": <iso>}`, or a drop record
-    `{"skipped": <reason>, "host": <host>, "ts": <iso>}` with `reason` one of `sns`,
-    `needs-login` or `blocked`. `action` is the browser operation, one of `goto`, `click`,
+    `{"skipped": <reason>, "host": <host>, "landed": <bool>, "route": <str>, "ts": <iso>}`
+    with `reason` one of `sns`, `needs-login` or `blocked`, `landed` false where the URL was
+    refused before any load and true where the browser reached the page, and `route` G19's
+    route class — `login`, `signup`, `checkout`, `compose` or `other` — derived from the path
+    and standing in for it, because G19 stores no forbidden URL. `landed: true` is what Phase
+    8 fails the run on and what distinguishes a landing from a refusal
+    (**d-ah-20261001-021725**). `action` is the browser operation, one of `goto`, `click`,
     `back` or `reload`. **No `method` and no `status`**: stock 0.4.1 reports neither for a
     successful navigation and the ledger already settled it has no HTTP code to give
     (**d-ah-20260930-214916**, **d-ah-20261001-014639**); `worker.md` records what replaces them.
@@ -1114,19 +1076,20 @@ driver and its contract.
 **The three fences this phase owns**
 
 1. **The declared-endpoint fence.** A worker calls `fetch_declared` only with its own row's
-   `api-endpoints`; everything else goes through jev-browser. A row with no declaration
-   never calls it at all. This is G1 at the only place a direct GET can happen.
-2. **The retention fence (G19).** Every retention passes through one function that raises on a
-   forbidden source, so nothing it said reaches `pointers/`, `points-at`, the retained material
-   or a doc; the drop record names the host and not the URL.
+   `api-endpoints`, all else going through jev-browser. G1, where a direct GET can happen.
+2. **The retention fence (G19).** Every retention the driver makes passes through one
+   function that raises on a forbidden source, so nothing it said reaches `pointers/`,
+   `points-at`, the retained material or a doc. The two files `jev-browser` writes itself are
+   fenced by quarantine instead: `--screenshot` and `--record` point into
+   `<material>/<slug>/.pending/` and that same function promotes them by rename or unlinks
+   them. The drop record names the host, `landed` and a route class, never the URL
+   (**d-ah-20261001-021725**).
 3. **The zero-facet fence (G24).** A candidate whose `facets-matched` is empty is not emitted
    as a doc; it is appended to `<run-dir>/filtered.jsonl` in the shape Phase 5's `filters`
-   writes, with `reason: "no-facet"` — that file and not a second one, because Phase 9's
-   restoration reads a filtered line as a url, a source and a reason. G22's **two** filters
+   writes, with `reason: "no-facet"` — that file and not a second one. G22's **two** filters
    are unchanged: this is a third reason in the same record, not a third filter.
    **`--no-filters` suspends this fence together with G22's two** (G24) and **not** fences 1
-   and 2, which are constraints on where a worker may go; `worker.md` carries what a
-   suspended fence leaves behind (**d-ah-20260930-154523**).
+   and 2, which are constraints on where a worker may go (**d-ah-20260930-154523**).
 
 **Acceptance**:
 A single worker run against the fixture arm (no network) produces a payload carrying all
@@ -1146,11 +1109,13 @@ earlier draft of this check would have passed it: each of the three payloads car
 web's); every doc's `material` path exists and lies outside
 `~/Projects/exsource-shelf`; no doc carries a `body`, `content` or `html` key; every path is
 in `~/...` form (G8); each row wrote at least one `visits/` line and **every line carrying a
-`url`** carries `method` and `action` too, with `action` in `{goto, click, back, reload}` —
-the fields `five_no_state_change` reads, which an implementation would otherwise be free to
-omit while this phase still passed. The `sns` drop record is the other line form and is
-exempt by construction: it loaded nothing, so it has no method and no action, and it is
-asserted against its own three keys (`skipped`, `host`, `ts`) instead. The URL-list form is run
+`url`** carries `action` too, with `action` in `{goto, click, back, reload}` — and **no
+`method`**, the Interfaces above having removed it because stock 0.4.1 reports none; the
+`--no-typing` argv assertion in Phase 8 is what replaced it as the field
+`five_no_state_change` reads. The drop record is the other line form and is exempt by
+construction: it loaded nothing, so it has no `action`, and it is asserted against its own
+five keys (`skipped`, `host`, `landed`, `route`, `ts`) instead, with `landed` false on the
+`sns` record the fixture produces and `route` in G19's five classes. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1161,20 +1126,20 @@ same two-line file with `--no-filters` and **`--deadline-seconds 0`**, and asser
 step-budget-exhausted`, `skip-reason` still `null`, exit code **0**, the out file written,
 and **that run's `api-calls.jsonl` holds no row at all** — the last fails a worker whose
 check guards the browser and lets a typed `jev` call start anyway, and the rest fail one
-returning a call-level `skip-reason`, fewer entries than input URLs, or nothing because it
-let itself be killed. `0` and not a small positive number because a clock-timed trip is not
-decidable, so the mix of a success beside a budget failure stays asserted nowhere
-(**d-ah-20260930-163609**, **d-ah-20260930-165923**). Then the `x.com` fixture
-produced exactly one `sns` drop and zero loads of that host; `pointers/` lines parse to the
-three-key shape above; and `api-calls.jsonl` is non-empty and names only `jev`,
-`jev-browser`, `git` and `curl`. `facets-matched` is asserted **by the three cases G24 defines
+returning a call-level `skip-reason`, fewer entries than input URLs, or nothing at all. `0`
+and not a small positive number: a clock-timed trip is not decidable, so a success beside a
+budget failure stays asserted nowhere (**d-ah-20260930-163609**, **d-ah-20260930-165923**). Then the `x.com` fixture produced
+exactly one `sns` drop, `landed: false`, and zero loads of that host; `pointers/` lines fit
+the three-key shape above; `api-calls.jsonl` is non-empty and names only `jev`, `jev-browser`,
+`git` and `curl`. Every `code-github` doc carries `stars`, an `int` or `None`
+and never absent — G22 (a)'s field, produced nowhere else (**d-ah-20261001-015319**).
+`facets-matched` is asserted **by the three cases G24 defines
 and never universally**, and the three are told apart **by a property of the doc, never by
 naming the fixture that produced it**: a doc carrying `acquisition-failed` carries `null`,
 since no body was judged — the 404 and the step-budget doc both; a doc acquired and matching
 nothing carries `[]` — the no-facet page; every other doc carries a **non-empty** list whose
-every index is a facet the fixture `facets.json` defines. A universal non-empty assertion
-rejects the `[]` doc, and one exempting two *named* docs rejects the third. The fence is
-checked from both sides with one added `chinese-csdn` fixture page matching no facet: without
+every index is a facet the fixture `facets.json` defines. The fence is checked from both
+sides with one added `chinese-csdn` fixture page matching no facet: without
 `--no-filters` it appears in **no** payload's `docs` and as exactly one `filtered.jsonl` line
 whose `reason` is `no-facet`, and with `--no-filters` as the `[]` doc just named. The three
 counts above are floors, so it does not move them.
@@ -1472,18 +1437,18 @@ line in `_dev/plan/exsource-jev/wiring.md`.
       (a) and (b) carry the criterion and hold whatever any process did; (c) corroborates.
       (**d-ah-20260930-154219**: why the path cannot be removed from `new.json`, why a
       sandbox is not built, and the one read none of the three decides.)
-    - `run.py new --print-id` — writes the minted run id to stdout and nothing else, so an
-      executor and a check can bind `$RID` instead of guessing at the newest directory (G7).
-    - `<run-dir>/frozen.json` — `{"run": <run-id>, "frozen-at": <iso>}`, written by
-      `run.py` as the last file of the run, **before** `git add runs/<run-id>`. It carries no
-      commit sha; the freeze commit is recovered from git instead, in Phase 9
-      (**d-ah-20260930-154335**).
-  - `DOC_KEYS` and `DOC_OPTIONAL_DEFAULTS` in `dispatch.py` are extended to admit **seven**
+    - `run.py new --print-id` — writes the minted run id to stdout and nothing else, so a
+      check can bind `$RID` instead of guessing at the newest directory (G7).
+    - `<run-dir>/frozen.json` — `{"run": <run-id>, "frozen-at": <iso>}`, written by `run.py`
+      as the last file of the run, **before** `git add runs/<run-id>`. It carries no commit
+      sha; Phase 9 recovers the freeze commit from git (**d-ah-20260930-154335**).
+  - `DOC_KEYS` and `DOC_OPTIONAL_DEFAULTS` in `dispatch.py` are extended to admit **eight**
     new keys — a missed one is rejected at validation with no other symptom:
-    `primacy`, `points-at`, `material` and `facets-matched` from
+    `primacy`, `points-at`, `material`, `facets-matched` and `stars` from
     Phase 4; `found-via` from Phase 5; and `restored-from-filter` and `acquisition-failed`
-    from Phase 9. The last three join `DOC_OPTIONAL_DEFAULTS` with a default of `None`,
-    because they are absent on almost every doc.
+    from Phase 9. The last four join `DOC_OPTIONAL_DEFAULTS` with a default of `None`,
+    because they are absent on almost every doc; `stars` on every row but `code-github`, so
+    Phase 5's `filters` keeps an item whose `stars` is missing (**d-ah-20261001-015319**).
   - **`run.py` no longer reads any owner-supplied lead file.** The `x-leads.json` path, the
     `LEAD-X-URL` host refusal at the top of `cmd_wave`, and every mention of an owner step
     before the first wave are removed — 「ownerがrun前に手を動かす工程は無くなる」. The host
@@ -1603,7 +1568,9 @@ block of `phase7.sh` against a script that no longer contains one.
 
 **Interfaces**:
 - Consumes: `api-calls.jsonl` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
-  `sns-hosts.json` (Phase 2), `visits/*.jsonl` and `pointers/*.jsonl` (Phase 4),
+  `sns-hosts.json` (Phase 2), `visits/*.jsonl`, `pointers/*.jsonl` and the per-page exports
+  `<material>/<run-id>/<source>/<slug>/<n>.visit.json`, which carry `final_url` and which G5
+  places **outside** the run directory (Phase 4, `worker.md:260-261`),
   `merge.json` (Phase 6), `<run-dir>/main-reads.jsonl` and `<run-dir>/waves/01/new.json`
   (Phase 7), and `<run-dir>/restored.json`, which `two_main_unread` reads **when the file is
   there** and which only a Phase 9 restoration ever writes. That is not a backwards
@@ -1618,23 +1585,21 @@ block of `phase7.sh` against a script that no longer contains one.
   in every other phase that refers to them — three criteria and three constraint gates.
   **`gate.py` writes only the six keys it authors** and preserves every other top-level key
   already in `verdict.json` byte-identical, because Phase 9 runs it a second time after
-  `verdict.py` has added `four_picks` and `reconciliation` to the same file, and a whole-file
-  rewrite would delete the criterion the report's fourth row reads. The checks:
+  `verdict.py` has added `four_picks` and `reconciliation` to the same file, so a
+  whole-file rewrite would delete the criterion the fourth report row reads. The checks:
   - **`one_merge_independent`** — criterion (1). At least one `merge.json` cluster has
     `folded-by: "jev"` and two members whose `independence` block (Phase 6) records an empty
     intersection of outbound links and an empty citation set in both directions. The check
-    reads that recorded evidence; it does not re-open pages to establish it. The `independence`
-    block must carry both lists **as measured**, not as omitted: a block missing either of
-    Phase 6's two keys — `shared-links` and `cites`, which are the names `merge.json` uses —
-    fails the check, because an implementation that writes empty lists
-    unconditionally would otherwise satisfy criterion (1) without ever comparing two pages.
-    Phase 8's fixtures include a cluster whose two members share a link, which must fail.
+    reads that recorded evidence; it does not re-open pages to establish it. A block missing
+    either of Phase 6's two keys — `shared-links` and `cites`, the names `merge.json` uses —
+    fails the check, because an implementation writing empty lists unconditionally would
+    otherwise satisfy criterion (1) without comparing two pages. Phase 8's fixtures include a
+    cluster whose two members share a link, which must fail.
   - **`two_main_unread`** — criterion (2). `<run-dir>/main-reads.jsonl` exists and names no
     path under `~/.local/state/exsource/material/`, and no doc in `new.json` — **nor in
     `restored.json`, when Phase 9 has written one** — carries a `body`, `content` or `html`
-    key. The second file is named here because the second gate run is the only one that sees
-    it, and a predicate scoped to `new.json` alone would pass a restored doc full of page
-    text. Phase 7's statement of the same criterion names both files for the same reason.
+    key. The second file is named because a predicate scoped to `new.json` alone would pass
+    a restored doc full of page text; Phase 7 names both files for the same reason.
   - **`three_no_foreign_api`** — criterion (3). `api-calls.jsonl` **exists and is non-empty**
     — an empty log satisfies every "for all" test — and **every** line satisfies one of two
     clauses: its `binary` is one of `jev-browser`, `jev`, `git`; or its `binary` is `curl` and
@@ -1651,37 +1616,37 @@ block of `phase7.sh` against a script that no longer contains one.
     same sentence stands at `--max-time` and `--write-out`; `man curl` on curl 8.7.1, read
     2026-09-30), so a clause met by one `--noproxy '*'` would admit an argv whose effective
     setting is a later `--noproxy example.com`. Checking every occurrence is stricter than
-    curl's precedence and deliberately so: a gate that reimplemented that precedence could be
-    wrong about it, and `fetch_declared` emits each option once. `--max-time`'s value stays
-    unconstrained — criterion (3) is about where a request goes, not how long it may take.
+    curl's precedence and deliberately so: a gate that reimplemented it could be wrong about
+    it, and `fetch_declared` emits each option once. `--max-time`'s value stays unconstrained
+    — criterion (3) is about where a request goes, not how long it may take.
     Every other token is an **operand**. An operand matches only if it
     **contains** `http://` or `https://`, compared case-insensitively, the URL being that
     token from the first occurrence to its end; comparison lower-cases scheme and host and
-    leaves the path case-sensitive. Two consequences of this wording are intended and a
-    reader may not assume otherwise: a permitted public-API call **appears in the log and is
-    not a violation**, and the declaration may belong to **any** row, because the log records
-    no calling row. A request that never passed through the log is not proven absent — the
-    stated limit of reading a log (「ログを通らない通信までは証明しない」), not a hole here. `-q`'s
+    leaves the path case-sensitive. Two consequences are intended: a permitted public-API
+    call **appears in the log and is not a violation**, and the declaration may belong to
+    **any** row, the log recording no calling row. A request that never passed through the log
+    is not proven absent (「ログを通らない通信までは証明しない」) — a log's limit, not a hole. `-q`'s
     **position** is part of the rule and not a matter of style: it suppresses the default
     config file only "if used as the first parameter on the command line" (`man curl` at
     `-q, --disable`, curl 8.7.1, read 2026-09-30), so a `-q` accepted anywhere later in
     `argv` would admit a call `.curlrc` had already altered — which is why (a) reads
     **begins with** and the oracle isolates each falsifiable part of (a) separately.
-    (**d-ah-20260930-154131**: the whitelist-not-blacklist form, containment rather than
-    prefix, every operand rather than every URL-looking token, and the residue it accepts.
-    **d-ah-20260930-201041**: why the value is checked at every occurrence rather than at the
-    last one curl would honour.)
-  - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry, no `final_url` any export
-    under the run reports, no `pointers/*.jsonl` line's `to` and no `merge.json` member is on
-    a host in `sns-hosts.json`. The `final_url` half is what catches a landing no pointer
-    declared, so a stray one voids the run instead of passing quietly
-    (**d-ah-20261001-014639**). At least one `visits/` file must exist, or the check fails
-    rather than passing over nothing.
+    (**d-ah-20260930-154131**, **d-ah-20260930-201041**.)
+  - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry, no `final_url` in any
+    `<n>.visit.json` under `<material>/<run-id>/`, no `pointers/*.jsonl` line's `to` and no
+    `merge.json` member is on a host in `sns-hosts.json`, **and no drop record carries
+    `landed: true`**. The `final_url` half catches a landing no pointer declared and the
+    `landed` half catches one whose export G19 discarded, so a stray one voids the run
+    instead of passing quietly (**d-ah-20261001-014639**, **d-ah-20261001-021725**). At least
+    one `visits/` file **and** one `<n>.visit.json` must exist, or the check fails rather
+    than passing over nothing — the material root being outside the run directory is exactly
+    how a check written to scan "under the run" passes vacuously.
   - **`five_no_state_change`** — G14. No visited URL's path matches a login, signup, checkout
-    or compose route, and **no `jev-browser` argv in `api-calls.jsonl` omits `--no-typing`**,
-    which is the CLI's own switch (`cli.js:24`). The non-GET half is gone with `method`: stock
-    0.4.1 reports no method for a successful navigation, so the typing switch is what is
-    actually observable (**d-ah-20261001-014639**).
+    or compose route, **no drop record's `route` is `login`, `signup`, `checkout` or
+    `compose`** — that class being what G19 stores in place of a forbidden URL — and **no
+    `jev-browser` argv in `api-calls.jsonl` omits `--no-typing`**, the CLI's own switch
+    (`cli.js:24`). The non-GET half is gone with `method`: stock 0.4.1 reports none for a
+    successful navigation (**d-ah-20261001-014639**, **d-ah-20261001-021725**).
   - **`wave0_unadopted`** — G13. The **sixth** check, written here with the other five and
     counted with them: the gate fails when any shelf row's `run`+`wave` pair names wave 00.
     It carries no criterion number because it is not one of the four; it is a constraint gate,
