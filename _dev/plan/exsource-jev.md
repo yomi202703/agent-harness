@@ -696,7 +696,7 @@ second process while the first two run, asserted against each.
 **Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/install.sh   # → INSTALL-OK
-bash _dev/plan/exsource-jev/checks/phase1.sh    # → PHASE1-PASS
+bash _dev/plan/exsource-jev/checks/phase1.sh "$(mktemp -d)"   # → PHASE1-PASS
 ```
 `phase1.sh` runs in two arms, and prints `PHASE1-PASS` only when both pass. **Offline** it
 asserts: `STRIP_KEYS` covers every name G3 lists (the list
