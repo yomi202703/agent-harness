@@ -231,7 +231,11 @@ done > "$flist"
 # 「走査対象なし」は scanner が明示的に印字する結果であって、hook が黙って作る結果ではない。
 rc=0
 if grep -q -- '--records-from' "$SCAN" 2>/dev/null; then
-  sh "$SCAN" --records-from "$flist" || rc=1
+  # pre-commit と同じく、GATE: pass の時だけ出力を捨てる。
+  scan_out="$(mktemp)"
+  sh "$SCAN" --records-from "$flist" >"$scan_out" 2>&1 || rc=1
+  [ "$rc" = 0 ] && [ -z "$LEAK_CHECK_VERBOSE" ] && grep -q '^GATE: pass' "$scan_out" || cat "$scan_out"
+  rm -f "$scan_out"
 else
   # blob を読めない世代の scanner。作業ツリーを読む古い経路に落として通すより止める。
   echo "leak-check(push): scanner が古い(--records-from 非対応)── push を中止"

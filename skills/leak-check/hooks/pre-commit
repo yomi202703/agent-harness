@@ -57,7 +57,15 @@ done
   exit 1
 }
 
-sh "$SCAN" --staged || {
+# 出力は GATE: pass の時だけ捨てる。pass の報告(走査件数・情報のみの STALE 候補)は
+# 毎 commit 同じ十数行で、読まれなくなった頃に本物の warn が埋もれる。warn / fail / error は
+# 全文を出す。黙るのは scanner が走って pass と言った時だけで、scanner 不在は上で止まる。
+# pass でも全文を見たい時(走査件数の確認・試験)は LEAK_CHECK_VERBOSE=1。
+scan_out="$(mktemp)"
+sh "$SCAN" --staged >"$scan_out" 2>&1; scan_rc=$?
+[ "$scan_rc" = 0 ] && [ -z "$LEAK_CHECK_VERBOSE" ] && grep -q '^GATE: pass' "$scan_out" || cat "$scan_out"
+rm -f "$scan_out"
+[ "$scan_rc" = 0 ] || {
   echo ""
   echo "leak-check: commit を中止 ── 上の hit を処置してから再 commit"
   echo '  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 `leak-ok`'

@@ -5,6 +5,8 @@
 # fail した時は本文走査件数も見る ── 0 件の fail は検出ではない。
 
 set -u
+# B 側の pass でも [SCAN-SET] と GATE 行を読むので、hook に pass の出力を捨てさせない。
+export LEAK_CHECK_VERBOSE=1
 HOOK="$(cd "$(dirname "$0")/../hooks" && pwd)/pre-push"
 ROOT="${TMPDIR:-/tmp}/ab-$(basename "$0" .sh)"
 TERM_A='ゼツエイ商事株式会社'
