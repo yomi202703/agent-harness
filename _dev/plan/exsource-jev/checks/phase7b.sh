@@ -13,8 +13,10 @@
 # planted negative: an always-PASS stub of any of them fails the phase. Every plant is made
 # in a `mktemp -d` copy, so the shelf's own run file and rows are never edited.
 #
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
 set -e
-S=~/.claude/skills/exsource/scripts
+S=$EXSOURCE_HOME/scripts
 SHELF=~/Projects/exsource-shelf
 SMOKE="${1:?usage: phase7b.sh <the run id phase7.sh printed as SMOKE-RUN>}"
 [ -d "$SHELF/runs/$SMOKE" ] || { echo "PHASE7B-FAIL: no run $SMOKE in $SHELF"; exit 1; }
@@ -102,7 +104,7 @@ shutil.copytree(src, dst)
 # a worker writes one visit per shortlist slot (candidates defaults to 30) and
 # sources_fetchable opens only the visits ADOPTED docs name, so plant on one of those.
 # adopt takes A/B only (run.py:2239) and leaves a seen-in-shelf hit on its prior run id
-sys.path.insert(0, os.path.expanduser('~/.claude/skills/exsource/scripts'))
+sys.path.insert(0, os.environ['EXSOURCE_HOME'] + '/scripts')
 import canon
 rows = [json.loads(f.read_text()) for f in (tmp / 'rows').glob('*.json')]
 # the same join sources_fetchable uses: row source-urls -> canon key -> wave doc url
@@ -131,9 +133,9 @@ python3 $S/gate.py check wave0_unadopted --shelf "$TMP" --run "$SMOKE" | grep -q
 # and the unplanted run must still PASS it, or the check BLOCKs everything
 python3 $S/gate.py check wave0_unadopted --shelf $SHELF --run "$SMOKE" | grep -q '^PASS'
 # SKILL.md line 17 already contains the words "talk material", so grep for the new sentence
-grep -q 'never opening a material path' $HOME/.claude/skills/exsource/SKILL.md
-! grep -q 'fill each `claim:` line' $HOME/.claude/skills/exsource/SKILL.md
+grep -q 'never opening a material path' $EXSOURCE_HOME/SKILL.md
+! grep -q 'fill each `claim:` line' $EXSOURCE_HOME/SKILL.md
 # the two wave-0 SKILL.md clauses, by their new text and the absence of their old
-grep -q 'never on wave 00' $HOME/.claude/skills/exsource/SKILL.md
-! grep -q 'Wave 00 dispatches shelf only' $HOME/.claude/skills/exsource/SKILL.md
+grep -q 'never on wave 00' $EXSOURCE_HOME/SKILL.md
+! grep -q 'Wave 00 dispatches shelf only' $EXSOURCE_HOME/SKILL.md
 echo PHASE7B-PASS

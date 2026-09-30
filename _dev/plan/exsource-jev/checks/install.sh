@@ -22,7 +22,9 @@
 # only ever read the global prefix would fail a correct fallback installation. The vendor
 # tree is preferred when it exists, because that is also the tree `worker_env()` prepends to
 # PATH on that arm, so the version this reads is the version that will run.
-VENDOR=~/.claude/skills/exsource/vendor/node_modules
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
+VENDOR=$EXSOURCE_HOME/vendor/node_modules
 if [ -d "$VENDOR/@jkudish/jev-browser" ]; then
   ROOT=$VENDOR
   # Choosing the vendor tree for the version read is not enough: `command -v` and
@@ -60,7 +62,7 @@ print(pathlib.Path(w).resolve() if w else "")' "$bin")
        exit 1 ;;
   esac
 done
-python3 -c 'import sys; sys.path.insert(0, "'"$HOME"'/.claude/skills/exsource/scripts"); \
+python3 -c 'import sys; sys.path.insert(0, "'"$EXSOURCE_HOME"'/scripts"); \
   import jevenv; sys.exit(0 if jevenv.jev_browser_is_pinned() else 1)' \
   || { echo "INSTALL-FAIL: jev_browser_is_pinned() is false"; exit 1; }
 echo INSTALL-OK

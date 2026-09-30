@@ -13,11 +13,13 @@
 # Expected: the last line of output is `PHASE1-PASS`. Any other outcome, including a
 # `FENCE-FAIL` line, fails the phase.
 
-S=~/.claude/skills/exsource/scripts
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
+S=$EXSOURCE_HOME/scripts
 python3 -m pytest -q $S/tests/test_jevenv.py \
   && OPENROUTER_API_KEY=sk-or-x ANTHROPIC_API_KEY=sk-ant-x GH_TOKEN=x \
      JEV_BROWSER_TYPE_API_KEY=x JEV_PASSWORD_X=x JEV_BROWSER_HEADED=1 python3 -c "
-import sys; sys.path.insert(0, '$HOME/.claude/skills/exsource/scripts')
+import sys; sys.path.insert(0, '$EXSOURCE_HOME/scripts')
 import jevenv
 e = jevenv.worker_env()
 bad = sorted([k for k in jevenv.STRIP_KEYS if k in e]

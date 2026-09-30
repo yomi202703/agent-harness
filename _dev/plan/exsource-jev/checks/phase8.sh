@@ -38,7 +38,9 @@
 # exists (`run.py:1079`), so a script that always called `new` could be run exactly once and
 # never resumed. The `[ -d ]` test is the stage selector, and `verdict.py --precheck` runs
 # before the first wave so a pick naming a stubbed row costs nothing to discover (Escalation 2).
-S=~/.claude/skills/exsource/scripts
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
+S=$EXSOURCE_HOME/scripts
 SHELF=~/Projects/exsource-shelf
 HERE=$(cd "$(dirname "$0")" && pwd)   # the fixture suites sit beside this script
 TARGET="${TARGET:-jev-proving}"        # overridable: the halfway recovery below needs a new one
@@ -122,7 +124,7 @@ if [ "$1" = "--recover" ]; then
   done
   [ -n "$Q" ] && [ -n "$GENRE" ] && [ -n "$SINCE" ] \
     || { echo "RECOVER-FAIL: Q, GENRE and SINCE are required"; exit 1; }
-  export EXSOURCE_SOURCES=~/.claude/skills/exsource/reference/sources.json
+  export EXSOURCE_SOURCES=$EXSOURCE_HOME/reference/sources.json
   # The suffix is the first one this process can CREATE, not the first that looks free: the glob
   # skips a suffix any dated run already sits under (`run.py new` would not refuse it -- the id
   # carries today's date, run.py:1076 -- and two dated runs under one target are exactly the
@@ -211,7 +213,7 @@ fi
 # and `new` requires the other two.
 [ -n "$Q" ] && [ -n "$GENRE" ] && [ -n "$SINCE" ] \
   || { echo "VERDICT-FAIL: Q, GENRE and SINCE are required"; exit 1; }
-export EXSOURCE_SOURCES=~/.claude/skills/exsource/reference/sources.json
+export EXSOURCE_SOURCES=$EXSOURCE_HOME/reference/sources.json
 set -e
 python3 -m pytest -q $S/tests/test_verdict.py
 

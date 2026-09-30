@@ -22,8 +22,10 @@
 # This smoke calls jevworker.py directly, so it produces material and a payload but no
 # new.json and no adopted row; Phase 7 builds its own wired run rather than reusing it.
 #
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
 set -e
-S=~/.claude/skills/exsource/scripts
+S=$EXSOURCE_HOME/scripts
 SHELF=~/Projects/exsource-shelf
 JW=$(mktemp -t exsource-jw); QF=$(mktemp -t exsource-qf); CHK=$(mktemp -t exsource-chk)
 python3 -m pytest -q $S/tests/test_jevworker.py

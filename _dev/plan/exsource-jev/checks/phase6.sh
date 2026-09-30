@@ -13,15 +13,18 @@
 # Expected: the last line of output is `PHASE6-PASS`. The second `cluster` call over the
 # reversed input is what makes the survivor rule's totality checkable rather than asserted.
 
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
 set -e
-S=~/.claude/skills/exsource/scripts
+S=$EXSOURCE_HOME/scripts
 python3 -m pytest -q $S/tests/test_merge.py
 python3 - <<'PY' | tee /dev/stderr | grep -qx MERGE-OK && echo PHASE6-PASS
-import json, sys, pathlib, tempfile
-sys.path.insert(0, str(pathlib.Path.home() / '.claude/skills/exsource/scripts'))
+import json, os, pathlib, sys, tempfile
+EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
+                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+sys.path.insert(0, str(EX / 'scripts'))
 import merge
-docs = json.load(open(pathlib.Path.home()
-    / '.claude/skills/exsource/scripts/tests/fixtures/merge-cluster.json'))['docs']
+docs = json.load(open(EX / 'scripts/tests/fixtures/merge-cluster.json'))['docs']
 import canon
 # a throwaway run dir: cluster logs its jev calls to <run_dir>/api-calls.jsonl and the
 # fixture run must not write into the shelf
@@ -31,8 +34,7 @@ rdir = pathlib.Path(tempfile.mkdtemp())
 # them is what makes `unclear` a covered branch here rather than an untested one, and the
 # run id is a fixture id, so nothing of a real run is touched.
 import jevenv, shutil
-FIXB = (pathlib.Path.home()
-        / '.claude/skills/exsource/scripts/tests/fixtures/merge-bodies')
+FIXB = (EX / 'scripts/tests/fixtures/merge-bodies')
 for d in docs:
     rel = (d.get('material') or {}).get('body')
     if not rel:
@@ -47,14 +49,12 @@ live = [d for d in out if not d.get('merged-into')]
 # handed, mutated in place (Phase 7 depends on exactly that), so re-clustering `docs`
 # would re-cluster documents that already carry `merged-into` and `merge-evidence` from
 # the call above, and the comparison would prove nothing about input order.
-rev_in = json.load(open(pathlib.Path.home()
-    / '.claude/skills/exsource/scripts/tests/fixtures/merge-cluster.json'))['docs']
+rev_in = json.load(open(EX / 'scripts/tests/fixtures/merge-cluster.json'))['docs']
 rev, _ = merge.cluster(list(reversed(rev_in)), 'r-fixture-jev', rdir)
 stable = sorted(d['url'] for d in live) == sorted(
     d['url'] for d in rev if not d.get('merged-into'))
 # the fixture names the three things Acceptance claims, so each is asserted by name
-e = json.load(open(pathlib.Path.home()
-    / '.claude/skills/exsource/scripts/tests/fixtures/merge-cluster.json'))['expect']
+e = json.load(open(EX / 'scripts/tests/fixtures/merge-cluster.json'))['expect']
 worded_a, worded_b = e['same-claim']
 cjk_a, cjk_b = e['cjk']
 rep_entries = merge.report(out)

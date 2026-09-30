@@ -11,6 +11,7 @@ a guide filled with arbitrary constants must not pass.
 
 Prints one line per fixture and `STUDY-FIXTURES-OK <n>` last, or the mismatches and exit 1.
 """
+import os
 import pathlib
 import re
 import shutil
@@ -18,9 +19,11 @@ import subprocess
 import sys
 import tempfile
 
+EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
+                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
 HERE = pathlib.Path(__file__).resolve().parent
 CHECKS = HERE.parent
-SCRIPTS = pathlib.Path.home() / ".claude/skills/exsource/scripts"
+SCRIPTS = EX / "scripts"
 
 # fixture -> a substring the block's output must contain. "STUDY-FILLED" means it must pass.
 EXPECT = {

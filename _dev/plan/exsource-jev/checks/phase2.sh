@@ -23,7 +23,9 @@
 # `login-wall`, which is a planned outcome — so the `&&` chain is the whole of its control
 # flow and the last link in it has to be the gate.
 
-S=~/.claude/skills/exsource/scripts
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
+S=$EXSOURCE_HOME/scripts
 OUT=$(mktemp -t exsource-qurl)
 python3 -m pytest -q $S/tests/test_sources.py $S/tests/test_measure.py \
   && python3 $S/measure.py --out "$OUT" \
@@ -32,9 +34,11 @@ python3 -m pytest -q $S/tests/test_sources.py $S/tests/test_measure.py \
 import json,sys
 for r in json.load(open('$OUT')): print(' ', r['id'], r['verdict'], r.get('status'))"; } \
   && python3 - "$OUT" <<'PY' | tee /dev/stderr | grep -qx ROWS-OK && echo PHASE2-PASS
-import json, sys, pathlib
+import json, os, pathlib, sys
+EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
+                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
 rows = json.load(open(sys.argv[1]))
-src = json.load(open(pathlib.Path.home()/'.claude/skills/exsource/reference/sources.json'))
+src = json.load(open(EX / 'reference/sources.json'))
 TAIL = 'Read only: do not log in, do not post, do not submit a form.'
 jev = [r for r in src if r.get('bind') == 'jev']
 active = [r for r in jev if r.get('status') == 'active']

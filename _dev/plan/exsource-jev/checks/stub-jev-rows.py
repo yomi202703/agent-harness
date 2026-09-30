@@ -14,8 +14,11 @@ rows are selected by their fields. The `partner` jev rows are left exactly as th
 
 Prints `STUBBED <ids>`, or dies `no active bind:jev row to stub`.
 """
-import json, pathlib, datetime
-p = pathlib.Path.home() / '.claude/skills/exsource/reference/sources.json'
+import datetime, json, os, pathlib
+
+EX = pathlib.Path(os.environ.get('EXSOURCE_HOME',
+                                 str(pathlib.Path.home() / '.claude/skills/exsource')))
+p = EX / 'reference/sources.json'
 src = json.loads(p.read_text())
 hit = [r for r in src if r.get('bind') == 'jev' and r.get('status') == 'active']
 if not hit:

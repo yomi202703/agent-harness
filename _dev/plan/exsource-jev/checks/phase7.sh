@@ -11,8 +11,10 @@
 # gate checks are asserted against this very run, and re-deriving the id from the date would
 # pick the wrong one on a day with two smokes.
 #
+: "${EXSOURCE_HOME:=$HOME/.claude/skills/exsource}"
+export EXSOURCE_HOME
 set -e
-S=~/.claude/skills/exsource/scripts
+S=$EXSOURCE_HOME/scripts
 SHELF=~/Projects/exsource-shelf
 HERE=$(cd "$(dirname "$0")" && pwd)   # the fixture suites sit beside this script
 # Q and CLASSES are overridable because Phase 7's two "When it does not work" entries are
