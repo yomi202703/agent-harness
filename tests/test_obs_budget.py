@@ -96,7 +96,7 @@ class UnderTheCeiling(ObsBudgetCase):
     """Below the ceiling the gate is invisible. This is half the contract."""
 
     def test_unbounded_bash_passes(self):
-        proc = self.bash("cat harness/hooks/cut_watch.py", UNDER)
+        proc = self.bash("cat harness/hooks/obs_budget.py", UNDER)
         self.assertEqual(proc.returncode, ALLOWED, proc.stderr)
 
     def test_read_without_limit_passes(self):
@@ -112,7 +112,7 @@ class UnderTheCeiling(ObsBudgetCase):
 
 class OverTheCeilingBash(ObsBudgetCase):
     def test_unbounded_cat_is_refused(self):
-        proc = self.bash("cat harness/hooks/cut_watch.py", OVER)
+        proc = self.bash("cat harness/hooks/obs_budget.py", OVER)
         self.assertEqual(proc.returncode, BLOCKED, proc.stdout)
 
     def test_the_refusal_names_the_bound_to_add(self):
@@ -124,7 +124,7 @@ class OverTheCeilingBash(ObsBudgetCase):
             self.assertNotIn(word, err.lower())
 
     def test_head_passes(self):
-        proc = self.bash("cat harness/hooks/cut_watch.py | head -50", OVER)
+        proc = self.bash("cat harness/hooks/obs_budget.py | head -50", OVER)
         self.assertEqual(proc.returncode, ALLOWED, proc.stderr)
 
     def test_the_other_bounded_shapes_pass(self):

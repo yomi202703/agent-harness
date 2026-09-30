@@ -6,8 +6,8 @@ edit SLOTS here, not SKILL.md. Values are single-line by construction so
 the hook can re-inject them every turn without flooding the context.
 
 State lives at ~/.local/state/agent-harness/grill/<slug>/state.json, one
-live table per working tree. The slug rule is the same as session-cut's
-cut_watch/cut_sense pair; hook_slots.py duplicates it rather than
+live table per working tree. The slug rule is the git toplevel's name plus
+a hash of its path; hook_slots.py duplicates it rather than
 importing this file, because hooks must run independently ── change the
 rule in both places at once or the hook goes blind.
 

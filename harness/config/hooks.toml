@@ -77,7 +77,7 @@ PreToolUse = "Bash"
 # ceiling. Unlike exec-guard it fails OPEN: an unreadable transcript exits 0,
 # because this hook only saves money. Claude only: codex was not verified to
 # carry PreToolUse. The timeout is 20 rather than the usual 5 because it does
-# the same tail read as cut_watch (4 MiB cap against a 93 MB transcript).
+# a tail read of the transcript (4 MiB cap against a 93 MB transcript).
 [[hooks]]
 id = "obs-budget"
 script = "harness/hooks/obs_budget.py"
@@ -117,27 +117,11 @@ PreToolUse = "Agent|Task"
 # to Tabby machines: there are none. The package itself was removed the same
 # day (d-ah-20260730-037); nothing under `packages/` carries a Tabby plugin now.
 
-# Session continuity. cut_watch deposits one marker per session on every Stop;
-# cut_sense reads it back at SessionStart. Neither carries a threshold: the
-# context-cost half of the original design went to CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
-# instead (docs/decisions/units/d-ah-20260730-021.md, held at 45 per cent by
-# d-ah-20260730-023). Claude only: codex was not verified to carry these events
-# in the shape these scripts read. The timeout is 20s rather than the usual 5
-# because the largest local transcript is 93.4 MB and a lost offset falls back
-# to a 4 MiB tail read.
-[[hooks]]
-id = "session-cut-watch"
-script = "harness/hooks/cut_watch.py"
-claude_events = ["Stop"]
-codex_events = []
-default_timeout = 20
-
-[[hooks]]
-id = "session-cut-sense"
-script = "harness/hooks/cut_sense.py"
-claude_events = ["SessionStart"]
-codex_events = []
-default_timeout = 20
+# Session continuity (session-cut-watch on Stop, session-cut-sense on
+# SessionStart) was registered here until 2026-09-30 and is removed, scripts
+# and all. Its marker reached sessions that had nothing to do with the work it
+# described, and it carried file paths and commands from one session into the
+# next unasked. See docs/decisions/units/d-ah-20260930-191617.md.
 
 # lavish-axi's Codex SessionStart hook, adopted rather than dropped. It has
 # been live in ~/.codex/hooks.json since the 2026-07-25 render and was never
@@ -185,7 +169,7 @@ PostToolUse = "Edit|Write"
 # any session whose working tree carries no live slot table, so the ordinary
 # cost is one stat per prompt. Binds an unbound table to the first session
 # that prompts over it and names, without showing, another session's table ──
-# session-cut's sibling rule, carried for the same reason. Fails OPEN: it
+# because another session's state read as your own is worse than none. Fails OPEN: it
 # aids memory and gates nothing; the gate is grill's scripts/gate.py at
 # handoff. Claude only: grill runs in owner-facing Claude sessions, and codex
 # was not verified to carry UserPromptSubmit.

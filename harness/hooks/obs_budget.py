@@ -15,9 +15,9 @@ two numbers are one number. Do not "tune" this in isolation ── if the overri
 moves, this moves with it, and if it does not, the gate either fires long
 after compaction already happened or fires while there is still ample room.
 
-Current context comes from the PreToolUse payload's `transcript_path`, read
-with the same tail machinery cut_watch.py uses (read_tail + extract), taking
-the last assistant `usage` row and summing input + cache_creation + cache_read.
+Current context comes from the PreToolUse payload's `transcript_path`: the
+last TAIL_CAP_BYTES of it are read, and the last main-loop `usage` row is
+summed as input + cache_creation + cache_read.
 That sum is what actually occupies the window; input_tokens alone is a small
 fraction of it once prompt caching is on.
 
@@ -31,7 +31,6 @@ would ever have bounded, so doubt resolves toward letting the work continue.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import sys
@@ -41,11 +40,8 @@ from pathlib import Path
 # (harness/config/settings.toml, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "30").
 CEILING = 300_000
 
-_cut_watch_path = Path(__file__).resolve().parent / "cut_watch.py"
-_spec = importlib.util.spec_from_file_location("obs_budget_cut_watch", _cut_watch_path)
-assert _spec and _spec.loader
-_cut_watch = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_cut_watch)
+# A 93 MB transcript exists locally; the last usage row is always near the end.
+TAIL_CAP_BYTES = 4 * 1024 * 1024
 
 # A Bash command counts as bounded if any of these appear. The set is
 # deliberately generous: a false "bounded" only forgoes a saving, while a
@@ -86,17 +82,42 @@ def context_tokens(transcript_path: object) -> int:
     if not isinstance(transcript_path, str) or not transcript_path:
         return 0
     try:
-        chunk, _ = _cut_watch.read_tail(Path(transcript_path), {})
+        path = Path(transcript_path)
+        size = path.stat().st_size
+        with path.open("rb") as fh:
+            fh.seek(max(0, size - TAIL_CAP_BYTES))
+            chunk = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return 0
-    if not chunk:
-        return 0
-    try:
-        facts = _cut_watch.extract(chunk)
-    except (ValueError, TypeError):
-        return 0
-    total = facts.get("context")
-    return total if isinstance(total, int) and total > 0 else 0
+    total = last_usage(chunk)
+    return total if total > 0 else 0
+
+
+def last_usage(chunk: str) -> int:
+    """Window occupancy from the last main-loop usage row; sidechains are skipped."""
+    context = 0
+    for line in chunk.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or rec.get("isSidechain"):
+            continue
+        msg = rec.get("message")
+        usage = msg.get("usage") if isinstance(msg, dict) else None
+        if isinstance(usage, dict):
+            try:
+                context = (
+                    (usage.get("input_tokens") or 0)
+                    + (usage.get("cache_creation_input_tokens") or 0)
+                    + (usage.get("cache_read_input_tokens") or 0)
+                )
+            except TypeError:
+                continue
+    return context if isinstance(context, int) else 0
 
 
 def refuse(used: int, what: str, advice: str) -> int:

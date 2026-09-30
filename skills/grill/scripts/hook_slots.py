@@ -6,15 +6,13 @@ grill's "scripts are the contract" rule. Silent for any session whose working
 tree carries no live slot table, so the ordinary cost is one stat per prompt.
 
 Does not import slots.py: hooks must run independently of the skill's
-install state, so the slug rule and the state layout are duplicated here in
-the same shape session-cut's cut_watch/cut_sense pair uses. Change them in
-slots.py and here at once, or the hook goes blind.
+install state, so the slug rule and the state layout are duplicated here.
+Change them in slots.py and here at once, or the hook goes blind.
 
 Binding: slots.py cannot see a session id (the model's Bash carries none),
 so the first session that prompts over an unbound table claims it here, and
-any other session is told the table exists without being shown it ── the same
-sibling rule session-cut carries, for the same reason: reading another
-session's state as your own is worse than a cold start.
+any other session is told the table exists without being shown it: reading
+another session's state as your own is worse than a cold start.
 
 Fails OPEN everywhere: this layer aids memory and gates nothing. The gate is
 scripts/gate.py at handoff. A table with an unreadable schema is reported
