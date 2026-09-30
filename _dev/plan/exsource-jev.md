@@ -279,7 +279,7 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   in-loop `timeout` are visits that happened** and their material is retained, the same
   call-limited outcome Phase 4's alternative "one `jev-browser` call exhausting
   `--max-steps` or `--max-seconds`" already keeps. This is deliberately **not**
-  `worker.md:266-268`'s failure set: that one answers whether a row was fetchable, this one
+  `worker.md:274-276`'s failure set: that one answers whether a row was fetchable, this one
   whether the package returned a page it opened, and they differ on `stuck`, `timeout` and
   `max_steps`.
   **The retained trace is scrubbed, not discarded.** `<n>.visit.json` keeps `steps` and
@@ -615,8 +615,8 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     exists; no caller reads an ambient path. `ts` is the instant the **subprocess exited**,
     `seconds` its wall duration **alone** — no wait before it started — so a call's start is
     `ts - seconds`. `ended_at` comes from the caller, which captures the instant `wait()`
-    returned; `log_call` reads no clock. (**d-ah-20260930-153849**, which also records that
-    `worker.md:21` and `rows.md:13` are wrong against this signature today.)
+    returned; `log_call` reads no clock (**d-ah-20260930-153849**, which also records the two
+    companion lines this signature corrected, both since brought into line).
   - `fetch_declared(log_dir: Path, url: str, endpoints: list[str], budget: Budget) -> bytes`
     — the **only** way this plan performs a direct GET. `log_dir` is here because it calls
     `log_call` above and reads no ambient path, and `budget` for the same reason: **a helper
@@ -837,8 +837,8 @@ becomes browser search, not nothing.
     twenty-four in this tree's `sources.json`, measured 2026-10-01, and this phase is where
     it first appears — nine `1`, two `0`, `stub` free, the check reading only live rows.
     G16's `00` and `01` are the wave *directory* names, not this value, and a string here
-    excludes `web-chatgpt` from the wave-0 predicate. Seven with `query-url`, which is the
-    count `wiring.md:624` documents and the reason that line says seven rather than six.
+    excludes `web-chatgpt` from the wave-0 predicate. **Seven fields in all**, `query-url`
+    among them — `wiring.md:623-624`'s count, and why that line says seven rather than six.
   - `sns-hosts.json`: `{"hosts": [...]}`, lower-cased host **suffixes**, each the shortest
     spelling covering its platform's subdomains, never a bare public suffix and **not
     required to be registrable**; `sns_host()` (Phase 1) is the only reader. Phase 4 drops a
@@ -1686,7 +1686,7 @@ block of `phase7.sh` against a script that no longer contains one.
   or `None` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
   `sns-hosts.json` (Phase 2), `visits/*.jsonl`, `pointers/*.jsonl` and the per-page exports
   `<material>/<run-id>/<source>/<slug>/<n>.visit.json`, which carry `final_url` and which G5
-  places **outside** the run directory (Phase 4, `worker.md:260-261`),
+  places **outside** the run directory (Phase 4, `worker.md:268-270`),
   `merge.json` (Phase 6), `<run-dir>/main-reads.jsonl` and `<run-dir>/waves/01/new.json`
   (Phase 7), and `<run-dir>/restored.json`, which `two_main_unread` reads **when the file is
   there** and which only a Phase 9 restoration ever writes. That is not a backwards
