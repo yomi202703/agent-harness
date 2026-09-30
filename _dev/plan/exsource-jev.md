@@ -637,10 +637,13 @@ q181). The candidate, `https://html.duckduckgo.com/html/?q=<terms>`, was **measu
 2026-09-30 with `fetch_declared`'s own argv and does not serve this client**: three queries
 each returned **HTTP 202, about 14.2 kB, zero `result__a` links**, over a body containing
 `challenge` and `anomaly`. So the row carries **no `api-endpoints` entry** — no direct GET is
-permitted for it and its searching is browser work like every other searching row's. Its
-`query-url` is unaffected, because `measure.py` drives `jev-browser` and not `curl`
-(`_dev/plan/exsource-jev/rows.md:26`, read 2026-09-30), and it stays one of the six rows
-measured below. No alternative in this phase re-admits the endpoint; a later session that
+permitted for it and its searching is browser work like every other searching row's. It
+stays one of the six rows measured below, but **its `query-url` does not survive**: the
+hypothesis that the browser would fare differently from `curl` on the same URL was
+**refuted on 2026-09-30 by three measurements**, each `stuck` with zero candidates
+(**d-ah-20260930-221447**). `html.duckduckgo.com/html/` is a scraping endpoint and not the
+site's own search form, so this row is the case the zero-result alternative below exists
+for: the template is re-derived from the form and recorded in `rows.md`. No alternative in this phase re-admits the endpoint; a later session that
 measures it serving `200` with results re-declares it as a table change.
 (**d-ah-20260930-154433**, which carries the three queries, the superseded single
 measurement, and why a fallback state was rejected.)
@@ -679,9 +682,15 @@ becomes browser search, not nothing.
 
 **Acceptance**:
 `sources.json` parses, carries 24 rows, and the role table above is what it says. Each of
-the **six searching rows**' `query-url` returns results for one real query, measured once per
-row — not every firing row, because five of the eleven deliberately carry `null` and are fed
-URLs instead. No firing row has `bind` in `{web, x, shell, mixed}` (G15).
+the **six searching rows**' `query-url` returns results for the **probe term `python`**,
+measured once per row — not every firing row, because five of the eleven deliberately carry
+`null` and are fed URLs instead. The probe term is the measurement's whole point and it is
+**not** the run's subject: this gate tests that the template returns a result list, and
+asserts **nothing** about whether the row holds writing on jev or on anything else. A term
+each of these six venues cannot plausibly lack is what makes the count floor below mean
+something — measured with the run's own subject instead, a zero is unreadable, because a
+broken template and a site with no such writing produce the same zero
+(**d-ah-20260930-221447**, the owner's choice among four). No firing row has `bind` in `{web, x, shell, mixed}` (G15).
 
 **Validation**:
 ```
@@ -704,7 +713,9 @@ URLs above and **`web-general` is not among the rows carrying one**; and no row 
 an `sns-hosts.json` host carries `status: active` or `partner`. Then, with the network,
 `python3 skills/exsource/scripts/measure.py --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
-last. Six of the eleven, because only a row that searches has a `query-url` to measure:
+last, the query being the probe term `python` from the Acceptance above. The floor reads as
+evidence about the template **only** because the term is one the corpus certainly holds; a
+zero is then a broken template and not a quiet site. Six of the eleven, because only a row that searches has a `query-url` to measure:
 `shelf` (`local`) and `web-chatgpt` (`chatgpt`) do not go through the browser, `code-github`
 no longer searches under the read role above, and `web-chase` and `api-probe` are partners
 whose `query-url` is null and which `--rows` refuses by contract (`rows.md`: exit 2
@@ -719,10 +730,13 @@ wrong and the phase would still pass, since a wrong template returns 200 with no
 None. Every change here is a file edit under git and is revertable.
 
 **When it does not work**:
-- A `query-url` returns zero results for a query that plainly has answers → the template is
-  wrong, not the site. Re-derive it by loading the site's own search form in a browser and
-  reading the URL it produces; record the new template in `rows.md`. Visible condition:
-  `measure.py` prints `ROW-OK <id> done 0` — a run that finished with zero candidates.
+- A `query-url` returns zero results → the template is wrong, not the site. The probe term
+  satisfies "a query that plainly has answers" **by construction**, which is what makes this
+  alternative reachable rather than a judgment call: re-derive the template by loading the
+  site's own search form in a browser and reading the URL it produces, and record it in
+  `rows.md`. Visible condition: `measure.py` prints `ROW-EMPTY <id>` for that row, under
+  either a `done` or a `stuck` status — `stuck` is not a separate case, because a form that
+  cannot be reached anonymously is a template that does not serve this client.
 - A declared endpoint answers **any status but `200`** — `403`, a `202` challenge page, or a
   `200` carrying zero extractable results — or demands a key that its own docs say is
   optional → **drop the declaration for that row** and leave it browser-only, which is always
