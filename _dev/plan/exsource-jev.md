@@ -179,13 +179,13 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   are trusted, specified in `_dev/plan/exsource-jev/worker.md`:
   1. **Structural** — no worker is authenticated (G17), so a state-changing control either
      is not rendered or leads to a login wall, which the worker leaves — recording it under
-     G19's drop shape, host and route class, never its URL.
+     G19's drop shape, host and `skipped: needs-login`, never its URL.
   2. **Budget** — every jev-browser call carries `--max-steps`, so a worker that starts
      clicking cannot click indefinitely.
   3. **Post-hoc** — the visit record names every URL the worker loaded **and could
-     legitimately open**; for a forbidden one it carries G19's host and route class instead,
-     and Phase 8's `five_no_state_change` check fails the gate on a `login`, `signup`,
-     `checkout` or `compose` route class as it would on such a path.
+     legitimately open**; for a forbidden one it carries G19's host and reason instead, and
+     Phase 8's `five_no_state_change` fails the gate on a login, signup, checkout or compose
+     path among the URLs the worker loaded — a drop record is a refusal and is not read there.
   `<button>` stays clickable by tag name, because pagination and load-more are buttons on
   every row; an allowlist over button text was rejected (see Rejected alternatives).
 - G15. When Phase 7 ends, no `active` or `partner` row in `sources.json` carries bind
@@ -239,21 +239,25 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   rather than returning, which is what makes it impossible rather than forbidden.
   **Forbidden is enumerable from what the package returns**, so no executor invents the
   classification: the host is in `sns-hosts.json` — matched on the start URL, on every emitted
-  pointer and on `final_url` — **or** `status` is in the failure set `{"error", "stuck",
-  "timeout"}` or `final_url` is absent, which is the failure test `worker.md:266-268` already
-  hands every consumer **because the success spelling belongs to the package** — **or**
+  pointer and on `final_url` — **or** the return carries **no `final_url`**, the one
+  observable that says the package returned nothing it had loaded, needing no status list
+  at all — **or**
   `status` is `stuck` and the body matches the login pattern `rows.md` already carries for
   `measure.py`'s `login-wall` verdict (`rows.md:33-34`) — a case clause 2 already forbids,
-  kept as its own clause because it is what selects the drop record's `needs-login` reason
-  and its `login` route, not because it widens the predicate. That is the whole predicate,
-  and it
-  is the failure set and not a negated success because `dist/navigate.js` sets six statuses
-  (`done` 317, `goal_achieved` 322, `stuck` 327, `max_steps` 424, `timeout` 282, `error`
-  237/467) and `cli.js:106` exits 0 on all but `error`: negating "success" would make the
-  ordinary `max_steps` of `--max-steps 24` forbidden, where the payload is extracted after
-  the step loop (`navigate.js:424`, then `:427`). **`max_steps` is a visit that happened**
-  and its material is retained — the same call-limited outcome Phase 4's alternative "one
-  `jev-browser` call exhausting `--max-steps`" already keeps.
+  kept as its own clause because it is what selects the drop record's `needs-login` reason,
+  not because it widens the predicate. Clause 2 tests `final_url` and **not a status**
+  because no status partitions the two cases: `dist/navigate.js` sets six (`done` 317,
+  `goal_achieved` 322, `stuck` 327, `max_steps` 424, `timeout` 282, `error` 237/467), and
+  five of them `break` the step loop into the one extraction at `:425-446` that returns
+  `final_url`, the page payload and the screenshot — `timeout` among them, set at `:281-283`
+  when `--max-seconds` runs out. Only the catch branch returns without a `final_url`
+  (`:467-478`), reached by `error` and by an aborted deadline. So **`max_steps` and an
+  in-loop `timeout` are visits that happened** and their material is retained, the same
+  call-limited outcome Phase 4's alternative "one `jev-browser` call exhausting
+  `--max-steps` or `--max-seconds`" already keeps. This is deliberately **not**
+  `worker.md:266-268`'s failure set: that one answers whether a row was fetchable, this one
+  whether the package returned a page it opened, and they differ on `stuck`, `timeout` and
+  `max_steps`.
   **The two files the package writes itself are fenced by quarantine, not by the function.**
   `--screenshot` and `--record` are paths handed to `jev-browser`, which writes the image and
   the recording *before* returning, so a start URL that redirects onto a forbidden host
@@ -272,14 +276,20 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   never read off `final_url`: `false` where the worker refused the URL before invoking the
   browser, `true` where it invoked it at all. The error and timeout return carries no
   `final_url` and can carry an empty `steps` (`navigate.js:467-478`), so a page reached and
-  then lost would otherwise record as a refusal — and a **route class** derived from the
-  path (`login`, `signup`, `checkout`, `compose`, `other`) rather than the path itself, which
-  is what leaves `five_no_state_change` its evidence while storing no forbidden URL. Phase 8's
-  `four_no_sns_visited` fails the gate when a forbidden host appears in a `final_url`, a visit
-  record or a pointer file, and on any drop record whose `landed` is `true`, so a stray landing
+  then lost would otherwise record as a refusal. **There is no route class**: the reason
+  already carries what one would have said — `sns`, `needs-login`, `not-loaded` (clause 2)
+  or `blocked` — and a class nothing reads is a value an executor must derive for nobody.
+  `five_no_state_change` does not read this record at all, because a drop record is a
+  refusal to retain and can never be the state change G14 forbids; what that check reads is
+  the path of a URL the worker **did** load, which is not forbidden and so keeps its path.
+  Phase 8's `four_no_sns_visited` fails the gate when a forbidden host appears in a
+  `final_url`, a visit record or a pointer file, and on a drop record whose `skipped` is
+  `sns` and whose `landed` is `true` — that reason only, a `needs-login` or `not-loaded`
+  drop being on no forbidden host and the designed outcome — so a stray landing
   voids the run rather than passing quietly
-  (**d-ah-20261001-014639**, **d-ah-20261001-021725** and **d-ah-20261001-024648**, which
-  corrects the three spellings this paragraph now carries, said 73). The host list starts
+  (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
+  **d-ah-20261001-025820**, the last two correcting the spellings this paragraph now
+  carries, said 73). The host list starts
   from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
@@ -812,10 +822,10 @@ URLs above and **`web-general` is not among the rows carrying one**; and no row 
 an `sns-hosts.json` host carries `status: active` or `partner`. Then, with the network,
 `mkdir -p ~/.local/state/exsource/measure && python3 skills/exsource/scripts/measure.py --out ~/.local/state/exsource/measure/phase2.json --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
-last. The out path is absolute because `runs/` here is another tool's gitignored directory
-(`.gitignore:15`) and in the shelf a **tracked** one (`!runs/**`): a relative one lands in
-whichever tree the executor stood in, or commits the measurement.
-last, the query being the probe term `python` from the Acceptance above. Six of the eleven, because only a row that searches has a `query-url` to measure:
+last, the query being the probe term `python` from the Acceptance above. The out path is
+absolute because `runs/` here is another tool's gitignored directory (`.gitignore:15`) and in
+the shelf a **tracked** one (`!runs/**`): a relative one lands in whichever tree the executor
+stood in, or commits it. Six of the eleven, because only a searching row has a `query-url`:
 `shelf` (`local`) and `web-chatgpt` (`chatgpt`) do not go through the browser, `code-github`
 no longer searches under the read role above, and `web-chase` and `api-probe` are partners
 whose `query-url` is null and which `--rows` refuses by contract (`rows.md`: exit 2
@@ -1090,14 +1100,14 @@ driver and its contract.
     file this plan defines, and every later phase names this path.
   - `<run-dir>/visits/<source>.jsonl` — one line per navigation the driver can see,
     `{"url": <url>, "action": <str>, "ts": <iso>}`, or a drop record
-    `{"skipped": <reason>, "host": <host>, "landed": <bool>, "route": <str>, "ts": <iso>}`
-    with `reason` one of `sns`, `needs-login` or `blocked`, `landed` false where the worker
-    refused the URL before invoking the browser and true where it invoked it at all — the
-    worker's own action and never read off `final_url` (G19) — and `route` G19's route
-    class — `login`, `signup`, `checkout`, `compose` or `other` — derived from the path
-    and standing in for it, because G19 stores no forbidden URL. `landed: true` is what Phase
-    8 fails the run on and what distinguishes a landing from a refusal
-    (**d-ah-20261001-021725**). `action` is the browser operation, one of `goto`, `click`,
+    `{"skipped": <reason>, "host": <host>, "landed": <bool>, "ts": <iso>}` — **four keys
+    and no route class** — with `reason` one of `sns`, `needs-login`, `not-loaded` (G19's
+    clause 2, the return with no `final_url`) or `blocked`, and `landed` false where the
+    worker refused the URL before invoking the browser, true where it invoked it at all:
+    the worker's own action, never read off `final_url` (G19). A `skipped: sns` record with
+    `landed: true` is what Phase 8 fails the run on
+    (**d-ah-20261001-021725**, **d-ah-20261001-024648**). `action` is the browser
+    operation, one of `goto`, `click`,
     `back` or `reload`. **No `method` and no `status`**: stock 0.4.1 reports neither
     (**d-ah-20260930-214916**, **d-ah-20261001-014639**); `worker.md` says what replaces them.
 
@@ -1110,7 +1120,7 @@ driver and its contract.
    `points-at`, the retained material or a doc. The two files `jev-browser` writes itself are
    fenced by quarantine instead: `--screenshot` and `--record` point into
    `<material>/<slug>/.pending/` and that same function promotes them by rename or unlinks
-   them. The drop record names the host, `landed` and a route class, never the URL
+   them. The drop record names the host, `landed` and the reason, never the URL
    (**d-ah-20261001-021725**).
 3. **The zero-facet fence (G24).** A candidate whose `facets-matched` is empty is not emitted
    as a doc; it is appended to `<run-dir>/filtered.jsonl` in the shape Phase 5's `filters`
@@ -1141,9 +1151,9 @@ in `~/...` form (G8); each row wrote at least one `visits/` line and **every lin
 `method`**, the Interfaces above having removed it because stock 0.4.1 reports none; the
 `--no-typing` argv assertion in Phase 8 is what replaced it as the field
 `five_no_state_change` reads. The drop record is the other line form and is exempt by
-construction: it loaded nothing, so it has no `action`, and it is asserted against its own
-five keys (`skipped`, `host`, `landed`, `route`, `ts`) instead, with `landed` false on the
-`sns` record the fixture produces and `route` in G19's five classes. The URL-list form is run
+construction: it carries no `url`, so no `action` is asserted of it, and it is asserted
+against its own four keys (`skipped`, `host`, `landed`, `ts`) instead, with `landed` false
+on the `sns` record the fixture produces. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1662,18 +1672,18 @@ block of `phase7.sh` against a script that no longer contains one.
     (**d-ah-20260930-154131**, **d-ah-20260930-201041**.)
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no `final_url` in
     any `<n>.visit.json` under `<material>/<run-id>/`, no `pointers/*.jsonl` line's `to` and
-    no `merge.json` member is on a host in `sns-hosts.json`, **and no drop record carries
-    `landed: true`**. The test reads `url` and not the whole line, because G19 mandates a
-    drop record naming a forbidden `host`. The `final_url` half catches a landing no pointer
+    no `merge.json` member is on a host in `sns-hosts.json`, **and no drop record with
+    `skipped: "sns"` carries `landed: true`** — that reason only, a `needs-login` or
+    `not-loaded` drop being on no forbidden host, and `url` only, G19 mandating a drop
+    record that names a forbidden `host`. The `final_url` half catches a landing no pointer
     declared and the `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
     **d-ah-20261001-021725**). At least one `visits/` file **and** one `<n>.visit.json` must
     exist, or the check passes over nothing — the material root sitting outside the run
     directory is exactly how a check scanning "under the run" passes vacuously.
   - **`five_no_state_change`** — G14. No visited URL's path matches a login, signup, checkout
-    or compose route, **no drop record with `landed: true` carries a `route` of `login`,
-    `signup`, `checkout` or `compose`** — that class standing in for a forbidden URL (G19),
-    while `landed: false` is the refusal G14 fence 1 requires and no browser loaded — and
-    **no `jev-browser` argv in `api-calls.jsonl` omits `--no-typing`**, the CLI's own switch
+    or compose route — **the drop record is not read here**: it is a refusal to retain and
+    never the action G14 forbids, and `skipped: needs-login` is the outcome fence 1 designs
+    for — and **no `jev-browser` argv in `api-calls.jsonl` omits `--no-typing`**, the switch
     (`cli.js:24`). The non-GET half is gone with `method`: stock 0.4.1 reports none for a
     successful navigation (**d-ah-20261001-014639**, **d-ah-20261001-021725**).
   - **`wave0_unadopted`** — G13. The **sixth** check, written here with the other five and

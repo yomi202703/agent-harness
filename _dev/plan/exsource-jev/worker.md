@@ -305,11 +305,15 @@ suspended, because they are constraints on where a worker may go rather than fil
 it returns. An owner URL on an SNS host is therefore refused, and copied into the 指摘 with
 that reason.
 
-## why the visit record carries method and action
+## why the visit record carries action, and what replaced method
 
-Both are written because without them `five_no_state_change` (Phase 8) has no evidence at
-all: a schema of url, status and timestamp cannot tell a read from a form submission, and
-the check would be deciding G14 from the URL string alone.
+`action` is written because without it `five_no_state_change` (Phase 8) is left deciding
+G14 from the URL string alone: a schema of url and timestamp cannot tell a read from a form
+submission. **`method` is not written** — stock 0.4.1 reports no HTTP method for a
+navigation, so the field could only be invented — and what replaced it is the `--no-typing`
+argv assertion Phase 8 makes over `api-calls.jsonl`, the CLI's own switch (`cli.js:24`) and
+the structural reason no form can be filled at all (**d-ah-20260930-214916**,
+**d-ah-20261001-014639**).
 
 ## the output contract
 
