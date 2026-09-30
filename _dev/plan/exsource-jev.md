@@ -832,8 +832,8 @@ becomes browser search, not nothing.
     and the document step's (`worker.md:18`, `worker.md:63`); `record: bool`, whether a
     document visit also records a video; `candidates: int`, the counted result total
     `--apply` writes from the measurement; and `wave: 0 | 1`, G16's wave **as an int**,
-    which is what `checks/phase2.sh:68` asserts of every `active` and `partner` row
-    (`wave not in (0, 1)` fails). **No row carries it yet**: `wave` is absent from all
+    which is what `checks/phase2.sh:43` asserts is an `int` on every `active` and `partner`
+    row, `:50` pinning the value (`shelf` and `web-chatgpt` `0`, the rest `1`). **No row carries it yet**: `wave` is absent from all
     twenty-four in this tree's `sources.json`, measured 2026-10-01, and this phase is where
     it first appears — nine `1`, two `0`, `stub` free, the check reading only live rows.
     G16's `00` and `01` are the wave *directory* names, not this value, and a string here
