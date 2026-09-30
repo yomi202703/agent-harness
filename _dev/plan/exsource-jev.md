@@ -827,7 +827,7 @@ driver and its contract.
   fixture arm, Phase 3's `tests/fixtures/judge/facets.json`, the same cut of the Phase 9
   question, so no arm of this phase needs a live run to have written one.
 - Produces:
-  - `python3 jevworker.py --row <id> --run <run-id> --urls <file> --facets <file> [--no-filters] --out <file>`
+  - `python3 jevworker.py --row <id> --run <run-id> --urls <file> --facets <file> [--no-filters] --deadline-seconds <n> --out <file>`
     — the **URL-list form**, the same driver taking a file of one URL per line instead of a
     query file. It has three callers and is not built for one: the two `partner` rows, which
     `chase_prep` feeds from `pointers/*.jsonl` (Phase 7); `code-github`, whose read role
@@ -848,11 +848,21 @@ driver and its contract.
     pointer is nothing to report, while a URL the owner named must be visible even when it
     could not be read. `skip-reason` stays for a whole-call skip, when the row could not start
     at all, and is `null` otherwise — **including when the step budget runs out**: under
-    `--no-filters` an exhausted `--max-steps` is written per URL, every URL the worker never
-    reached carrying `acquisition-failed: step-budget-exhausted`, so **one entry per input URL
-    holds in the budget case too** and no caller has to reconstruct the missing items
-    (**d-ah-20260930-154523**, which fixes what `--no-filters` guarantees and what it suspends).
-  - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --out <file>`
+    `--no-filters` an exhausted **`--deadline-seconds`** is written per URL, every URL the
+    worker never reached carrying `acquisition-failed: step-budget-exhausted`, so **one entry
+    per input URL holds in the budget case too** and no caller has to reconstruct the missing
+    items (**d-ah-20260930-154523**, which fixes what `--no-filters` guarantees and what it
+    suspends).
+  - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
+    the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
+    never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
+    keeps nothing. It checks the remainder **before every `jev-browser` call** and, when that
+    remainder is under `--max-seconds` plus 60, makes no further call, writes what it judged
+    and **exits 0**; `worker.md` places the check in the eight steps. Callers pass the
+    effective timeout **minus 240** — one `--max-seconds 180` call plus the write — which is
+    **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`). `skip-reason` stays for a
+    row that never started (**d-ah-20260930-163609**).
+  - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --deadline-seconds <n> --out <file>`
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:56-62`) supplies `question`, `sent`, `rejected`, `skip-reason`;
@@ -942,20 +952,23 @@ both arms of the asymmetry are asserted: **with** `--no-filters` it returns `doc
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
 `acquisition-failed` naming the 404 -- and **without** it, length one, the unacquirable URL
 contributing nothing; both with `skip-reason` null and no `ok` key. A **third** arm runs the
-same two-line file with `--no-filters` and `--max-steps` set to exhaust before the second URL,
-and asserts `docs` is still length two with the second carrying `acquisition-failed:
-step-budget-exhausted` and `skip-reason` still `null` — the must-fail fixture for the
-per-URL budget rule, which a worker that returns one doc and a call-level `skip-reason`
-fails. Then the `x.com` fixture
+same two-line file with `--no-filters` and **`--deadline-seconds 0`**, and asserts `docs` is
+**still length two** with **both** entries carrying `acquisition-failed:
+step-budget-exhausted`, `skip-reason` still `null`, exit code **0** and the out file written.
+It fails a worker that returns a call-level `skip-reason`, or fewer entries than input URLs,
+or nothing at all because it let itself be killed. `0` and not a small positive number because
+a clock-timed trip is not decidable; the success-beside-failure shape is the 404 arm's and the
+budget reason is this arm's, and the two are never asserted together
+(**d-ah-20260930-163609**, whose `unknown-then` records that gap). Then the `x.com` fixture
 produced exactly one `sns` drop and zero loads of that host; `pointers/` lines parse to the
 three-key shape above; and `api-calls.jsonl` is non-empty and names only `jev`,
-`jev-browser`, `git` and `curl`. `facets-matched` is asserted **by the three cases G24
-defines and never universally**, because the same check requires one doc of each: every doc
-other than the two named next carries a **non-empty** list whose every index is a facet the
-fixture `facets.json` defines; the `--no-filters` 404 doc above carries `null`, beside its
-three other nulls, since no body was judged; and the added no-facet page below carries `[]`,
-acquired successfully and matching nothing. A universal non-empty assertion, even one
-exempting failed acquisitions, rejects that third doc, which this phase requires. The fence
+`jev-browser`, `git` and `curl`. `facets-matched` is asserted **by the three cases G24 defines
+and never universally**, and the three are told apart **by a property of the doc, never by
+naming the fixture that produced it**: a doc carrying `acquisition-failed` carries `null`,
+since no body was judged — the 404 and the step-budget doc both; a doc acquired and matching
+nothing carries `[]` — the no-facet page; every other doc carries a **non-empty** list whose
+every index is a facet the fixture `facets.json` defines. A universal non-empty assertion
+rejects the `[]` doc, and one exempting two *named* docs rejects the third. The fence
 is checked from both sides with one added `chinese-csdn` fixture page that matches no facet:
 without `--no-filters` it appears in **no** payload's `docs` and as exactly one
 `filtered.jsonl` line whose `reason` is `no-facet`, and with `--no-filters` it appears as the
@@ -971,13 +984,16 @@ disposable by design.
 - A page renders its body only after an interaction jev-browser will not perform → record
   `skip-reason: body-requires-interaction` for that document and keep the URL as a pointer.
   Visible condition: `body.txt` under 200 characters while the page returned 200.
-- A worker exceeds `--max-steps` → its partial result is kept, not discarded, and which
-  field carries the budget depends on the form. In the **query** form the docs it already
-  judged are returned and `skip-reason` names the budget; a partial row is a normal outcome,
-  not an error. In the **URL-list form with `--no-filters`** the budget is per URL instead —
-  every unreached URL comes back as a failure doc carrying `acquisition-failed:
+- A worker runs out of `--deadline-seconds` → it steps down on its own and its partial
+  result is kept, which is what the flag exists for: the caller's timeout is a `SIGKILL` that
+  keeps nothing. Which field carries the budget depends on the form. In the **query** form the
+  docs it already judged are returned and `skip-reason` names the budget; a partial row is a
+  normal outcome, not an error. In the **URL-list form with `--no-filters`** the budget is per
+  URL instead — every unreached URL comes back as a failure doc carrying `acquisition-failed:
   step-budget-exhausted`, and `skip-reason` stays `null` — because that form's caller counts
-  entries against the URLs it sent.
+  entries against the URLs it sent. Exhausting a single `jev-browser` call's `--max-steps` or
+  `--max-seconds` is **not** this case: that is one page read as far as the cap allowed, the
+  candidate yields what it yielded, and the worker moves on.
 - `git clone` of a repository fails (private, removed, or over a size limit) → fall back to
   reading the repository's rendered file pages through jev-browser; visible condition: the
   clone exits non-zero. Do not reach for the GitHub API (G1).
@@ -1545,7 +1561,7 @@ were both rejected).
 **Interfaces**
 - Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6),
   `filtered.jsonl` (Phase 5), `verdict.json` (Phase 8); and three callables, each with the
-  argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --no-filters --out <run-dir>/restored/<id>.json`
+  argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
   (Phase 4's URL-list form, once per row named in the grouping above, and `restored.json` is
   those files' `docs` concatenated); `python3 merge.py --run <run-id> --also
   <run-dir>/restored.json --out <run-dir>/merge.json` (Phase 6; `--also` is new, and the
