@@ -125,8 +125,11 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   positionally and the label set as `-l/--labels`; `jev classify --help`, read 2026-09-30).
   `checks/phase1.sh`'s **network arm** -- which this phase writes; the file carries no `jev`
   call today (read 2026-09-30) -- runs exactly that argv and asserts three things rather than
-  printing them: the returned `model` is `jev-1.13.0`, `usage.input` is **above 200** for an
-  input of 54 characters, and `usage.output` is under 100. The floor is the assertion that
+  printing them: the returned `model` is `jev-1.13.0`, `usage.input_tokens` is **above 200**
+  for an input of 54 characters, and `usage.output_tokens` is under 100. Those two are the
+  pinned CLI's own field names, read from `dist/output.d.ts:26-29` and
+  `dist/core/classify.js:147` of the installed `jevctl@0.2.3`; there is no `usage.input`
+  anywhere in that package (**d-ah-20260930-213256**). The floor is the assertion that
   matters — it is the per-call state overhead this constraint is about, and a check that
   merely prints the numbers passes on a zero. The rest is from the vendor's own models page (shelf row
   `r-20260922-exsource-jev-web-general-003`, `docs.typesafe.ai/models`, adopted 2026-09-22):
