@@ -740,10 +740,10 @@ and stop. Everything else in this phase is reversible.
 ### Phase 2: the source table's new shape
 
 `sources.json` is rewritten once, permanently (G23). Eleven rows fire and thirteen are
-`stub`s that keep their definitions. Each firing row gains a `query-url` template so no
-worker types (G4), and the rows whose route already names a keyless public endpoint gain a
+`stub`s that keep their definitions. Each firing row gains a `query-url` template so no worker
+types (G4), and the rows whose route already names a keyless public endpoint gain a
 machine-readable `api-endpoints` declaration, which is what `fetch_declared` (Phase 1) and
-criterion (3) are decided against.
+criterion (3) decide against.
 
 **The one thing this phase does not have to build.** Marking a row `pointer-only: true` is
 already implemented: `run.py:1407` reads it, forces `needs-chase: true` on every document
@@ -816,7 +816,8 @@ becomes browser search, not nothing.
 
 **Interfaces**:
 - Consumes: `fetch_declared(log_dir, url, endpoints, budget)` from Phase 1, whose `budget`
-  here carries no deadline (`measure.py` has no caller timeout), so `cap` is the identity.
+  here carries no deadline (`measure.py` has no caller timeout), so `cap` is the identity,
+  and `sns_host(host, hosts) -> str | None` (Phase 1), the matched entry or `None`.
 - Produces:
   - `sources.json` rows carrying `api-endpoints: list[str]` (absent or `[]` means *no direct
     GET is permitted for this row*), `query-url: str | null` — a single `{q}` placeholder on
@@ -858,8 +859,7 @@ becomes browser search, not nothing.
     - `ROW-INCONCLUSIVE <id>` — zero links inside a **truncated** export. A bigger
       `--max-chars` is not the remedy by itself; the levers are the export `--format` and the
       step budget, either satisfied when result links appear inside the cap.
-    - The **count** decides `serves`, never the execution status; `login-wall` keeps
-      precedence.
+    - The **count** decides `serves`, never the execution status; `login-wall` keeps precedence.
   - **Up to three attempts per row, stopping at the first that serves.** One browser run is
     not a measurement — `rows.md`'s window rule already runs its pair twice. A void attempt
     is retried and `ROW-EMPTY` needs all three on-host, untruncated and empty; **any other
@@ -1084,9 +1084,8 @@ model differing from the recorded transcripts, is a finding for the alternatives
 
 One worker per firing row, all parallel, each browsing its own site and dying when its row
 is done. Because it dies, it takes everything it will ever need *while it is alive*: the
-body, the images, and the transcript text already rendered on the page (G5, G6). The eight
-steps a worker runs are specified in `_dev/plan/exsource-jev/worker.md`; this phase is the
-driver and its contract.
+body, the images, and the transcript text already rendered on the page (G5, G6). Its eight
+steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and its contract.
 
 **Targets**:
 - create `skills/exsource/scripts/jevworker.py` — the driver `dispatch.py` will call
@@ -1099,9 +1098,10 @@ driver and its contract.
 - modify `_dev/plan/exsource-jev/checks/phase4.sh`
 
 **Interfaces**:
-- Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` (Phase 1); the
-  row's `query-url`, `api-endpoints`, `pointer-only`, `ceiling` and `raise` (Phase 2); all
-  seven typed calls and the three helpers (Phase 3, signatures in `judge.md`,
+- Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` and
+  `sns_host(host, hosts) -> str | None`, the matched entry or `None` (Phase 1); the row's
+  `query-url`, `api-endpoints`, `pointer-only`, `ceiling` and `raise` (Phase 2); all seven
+  typed calls and the three helpers (Phase 3, signatures in `judge.md`,
   **d-ah-20260930-172658**); `sns-hosts.json` (Phase 2); `<run-dir>/facets.json` (Phase 7) as
   `--facets` — and, on the fixture arm, Phase 3's `tests/fixtures/judge/facets.json`, the same
   cut of the Phase 9 question, so no arm of this phase needs a live run to have written one.
@@ -1299,7 +1299,9 @@ is the resolved primary and not the page that mentioned it.
 - create `_dev/plan/exsource-jev/checks/phase5.sh`
 
 **Interfaces**:
-- Consumes: `primacy()` (Phase 3); a worker's docs (Phase 4); `sns-hosts.json` (Phase 2).
+- Consumes: `primacy()` (Phase 3); a worker's docs (Phase 4); `sns-hosts.json` (Phase 2);
+  and `sns_host(host, hosts) -> str | None` (Phase 1), the matched entry or `None`, which is
+  how this phase tests a pointer's host — never an `in`.
 - Produces:
   - `resolve(doc: dict) -> list[dict]` — zero or more candidate docs. For `primary` and
     `self_primary` it returns `[doc]` unchanged. For `secondary` it returns one doc per
@@ -1680,7 +1682,8 @@ block of `phase7.sh` against a script that no longer contains one.
 - modify `_dev/plan/exsource-jev/checks/stub-jev-rows.py` — it stubs the SNS rows now
 
 **Interfaces**:
-- Consumes: `api-calls.jsonl` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
+- Consumes: `api-calls.jsonl` and `sns_host(host, hosts) -> str | None`, the matched entry
+  or `None` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
   `sns-hosts.json` (Phase 2), `visits/*.jsonl`, `pointers/*.jsonl` and the per-page exports
   `<material>/<run-id>/<source>/<slug>/<n>.visit.json`, which carry `final_url` and which G5
   places **outside** the run directory (Phase 4, `worker.md:260-261`),
@@ -1693,8 +1696,7 @@ block of `phase7.sh` against a script that no longer contains one.
 - Produces: `python3 gate.py all --shelf <shelf> --run <run-id>` → `verdict.json` — the
   existing CLI unchanged (`gate.py all --shelf SHELF --run RUN`, `gate.py --help` read
   2026-09-30); this phase adds checks inside `all`, not a new entry point. One object per
-  check with
-  `pass: bool` and the evidence it read. **Six** objects, named exactly as written here and
+  check with `pass: bool` and the evidence it read. **Six** objects, named exactly as written here and
   in every other phase that refers to them — three criteria and three constraint gates.
   **`gate.py` writes only the six keys it authors** and preserves every other top-level key
   already in `verdict.json` byte-identical, because Phase 9 runs it a second time after
