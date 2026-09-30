@@ -17,7 +17,7 @@ disagree, the phase is the contract and this is the elaboration.
    Nothing is typed (G4).
 2. `jev-browser run "<row['jev-task']>" "<start_url>" --no-typing --format markdown
    --max-chars 16000 --max-steps 24 --max-seconds 180 --screenshot
-   <material>/<slug>/list.jpg` under `jevenv.worker_env()`, logged via
+   <material>/<slug>/.pending/list.jpg` under `jevenv.worker_env()`, logged via
    `jevenv.log_call(run_dir, 'jev-browser', argv, exit_code, seconds, ended_at)` — the
    signature Phase 1 declares, whose fourth and fifth parameters are `exit` then `seconds`
    and whose sixth is the instant `wait()` returned, because `log_call` reads no clock of its
@@ -61,9 +61,11 @@ disagree, the phase is the contract and this is the elaboration.
    a partner row, the same `{"url", "anchor"}` shape either way — a **second**
    jev-browser run with `cand["url"]` as
    `start_url` and `row["jev-task-doc"]` as the task, `--no-typing --format markdown
-   --max-chars 16000 --screenshot <material>/<slug>/<n>.jpg`, plus `--record
-   <material>/<slug>/<n>.webm` when `row["record"]` is true. The markdown payload is
-   written to `<material>/<slug>/<n>.md`, the result to `<n>.visit.json`, and the payload's
+   --max-chars 16000 --screenshot <material>/<slug>/.pending/<n>.jpg`, plus `--record
+   <material>/<slug>/.pending/<n>.rec/` — a **directory**, never a `.webm`, because
+   `cli.js:75` routes a `.webm` through a relative `fs.mkdtemp` and `:95` copies it out
+   without unlinking the original (G19) — when `row["record"]` is true. The markdown payload
+   is written to `<material>/<slug>/<n>.md`, the result to `<n>.visit.json`, and the payload's
    `truncated` / `true_length` to `<n>.meta.json`. This is the whole of 取得: the worker is
    disposable, so the material is on disk before it exits.
    `material["video-url"]` is produced **here and only here**, by pure code over the
@@ -256,7 +258,13 @@ nothing, so a worker that stops itself must keep everything it earned.
     suffixed with a digest so two queries that differ only in `lang`, in punctuation or
     past the 40th character cannot land in the same directory and overwrite each other's
     `list.jpg`. `<n>` beside it is the candidate's 0-based index in step 3's shortlist.
-    Both are used by five paths in this phase and by Phase 4's Validation.
+    Both are used by five paths in this phase and by Phase 4's Validation. **Both are the
+    promoted names**: `jev-browser` writes the image and the recording into
+    `<material>/<slug>/.pending/` while the visit is still unjudged, and the retention
+    function renames them here once the source passes G19's predicate — `list.jpg`,
+    `<n>.jpg` and the recording directory `<n>.rec/` — or unlinks them.
+    Nothing downstream — including step 4's `d['material']['shot']` file check — ever reads
+    a `.pending/` path, because a path that survived is no longer in it.
   - `<material>/<slug>/<n>.visit.json` — the jev-browser result for that page, verbatim
     minus its page payload (which is already the `.md`): `status`, `final_url`,
     `elapsed_ms`, `steps`, `usage`, `extraction_problems`, and `console_events` — the
