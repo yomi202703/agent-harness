@@ -19,6 +19,18 @@
 set -e
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
 
+# Run a validator and show its output only when it fails. The OK lines
+# (TODO-OK, ROLES-OK, ...) printed on every commit carried nothing and trained
+# the eye to skip the block a real failure lands in. HARNESS_HOOK_VERBOSE=1
+# shows them again.
+quiet() {
+  _out="$(mktemp)"
+  if "$@" >"$_out" 2>&1; then _rc=0; else _rc=$?; fi
+  if [ "$_rc" != 0 ] || [ -n "$HARNESS_HOOK_VERBOSE" ]; then cat "$_out"; fi
+  rm -f "$_out"
+  return "$_rc"
+}
+
 # 1. leak-check (reuse the leak-check skill's staged scan; no duplication of its logic)
 # FAIL-CLOSED on purpose. This step used to be wrapped in `if [ -f <hook> ]`, so
 # when the hook moved from skills/rika-chan/reference/hooks/ to skills/leak-check/
@@ -40,7 +52,7 @@ fi
 sh "$leak_hook" || exit 1
 
 # 2. render staleness gate (agent-harness specific)
-if ! python3 "$top/scripts/render_harness.py" --check; then
+if ! quiet python3 "$top/scripts/render_harness.py" --check; then
   echo ""
   echo "render: generated harness is stale ── the commit was blocked."
   echo "  run 'python3 scripts/render_harness.py' and stage the regenerated files, then re-commit."
@@ -58,7 +70,7 @@ if git diff --cached --name-only --diff-filter=ACMRD \
     echo "  emergency bypass: git commit --no-verify"
     exit 1
   fi
-  if ! python3 "$top/scripts/check_decision_records.py"; then
+  if ! quiet python3 "$top/scripts/check_decision_records.py"; then
     echo ""
     echo "decisions: the ledger did not validate ── the commit was blocked."
     echo "  a rewrite of an existing record is usually an id collision: restore it"
@@ -76,7 +88,7 @@ if [ ! -f "$top/scripts/check_always_loaded.py" ]; then
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi
-if ! python3 "$top/scripts/check_always_loaded.py" "$top/harness/global/CLAUDE.md"; then
+if ! quiet python3 "$top/scripts/check_always_loaded.py" "$top/harness/global/CLAUDE.md"; then
   echo ""
   echo "always-loaded: validation failed ── the commit was blocked."
   echo "  run 'python3 scripts/check_always_loaded.py harness/global/CLAUDE.md', fix the reported violations, then re-commit."
@@ -91,7 +103,7 @@ if [ ! -f "$top/scripts/check_todo.py" ]; then
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi
-if ! python3 "$top/scripts/check_todo.py" "$top/docs/TODO.jsonl"; then
+if ! quiet python3 "$top/scripts/check_todo.py" "$top/docs/TODO.jsonl"; then
   echo ""
   echo "todo: validation failed ── the commit was blocked."
   echo "  run 'python3 scripts/check_todo.py docs/TODO.jsonl', fix the reported violations, then re-commit."
@@ -106,7 +118,7 @@ if [ ! -f "$top/scripts/check_doc_roles.py" ]; then
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi
-if ! python3 "$top/scripts/check_doc_roles.py"; then
+if ! quiet python3 "$top/scripts/check_doc_roles.py"; then
   echo ""
   echo "roles: validation failed ── the commit was blocked."
   echo "  run 'python3 scripts/check_doc_roles.py', fix the reported violations, then re-commit."
@@ -121,7 +133,7 @@ if [ ! -f "$top/scripts/check_doc_script_gate.py" ]; then
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi
-if ! python3 "$top/scripts/check_doc_script_gate.py"; then
+if ! quiet python3 "$top/scripts/check_doc_script_gate.py"; then
   echo ""
   echo "doc-script-gate: validation failed ── the commit was blocked."
   echo "  run 'python3 scripts/check_doc_script_gate.py', fix the reported violations, then re-commit."
