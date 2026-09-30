@@ -411,12 +411,26 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             if claimed:
                 return claimed
             reason = _claim_from.reason or reason
-        if fresh and not window and not opened and port_alive(port):
-            opened = True
-            _target, msg = open_window(port)
-            if _target:
-                continue
-            reason = f"{reason}; could not open a new chat window: {msg}"
+        if fresh and not window and not opened:
+            live = [q for q in ports if port_alive(q)]
+            if live:
+                # Every reachable instance, not just `port`. The owner launches
+                # their app from the Dock, so PORT is normally dead and the
+                # windows that exist are on the managed instances -- gating this
+                # on port_alive(port) left --new with no route at all once each
+                # managed window had been used once, which is a deadlock and not
+                # a busy app. File > New Window reaches a --headless=new
+                # instance too (measured 2026-09-30 on port 9336).
+                opened = True
+                _target = None
+                for scan in live:
+                    _target, msg = open_window(scan)
+                    if _target:
+                        break
+                    reason = (f"{reason}; could not open a new chat window on "
+                              f"{scan}: {msg}")
+                if _target:
+                    continue
         if not (pinned or window) and not grown:
             new_port, msg = grow(max_instances)
             grown = new_port is None

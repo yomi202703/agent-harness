@@ -346,3 +346,43 @@ def test_new_chat_does_not_click_in_a_window_that_is_already_clean():
     ws = _FakeWS([{"user_turns": 0, "assistant_turns": 0}])
     assert ask.new_chat(ws) is True
     assert ws.clicks == 0
+
+
+def test_new_opens_a_window_on_a_managed_port_when_the_owners_port_is_dead(
+        monkeypatch):
+    # r41's outside seat holed here. The owner launches the app from the Dock,
+    # so PORT carries no debug port and every window that exists belongs to a
+    # managed instance. Once each of those had answered one prompt, --new found
+    # only conversations and had nowhere to open a clean chat: the fallback was
+    # gated on the owner's port being alive, which it never is. A hole, not a
+    # busy app -- and it would have repeated every round.
+    per_port = {
+        9336: [{"id": "2EB7B2FB", "url": "app://-/index.html"}],
+        9337: [{"id": "2AE8DED1", "url": "app://-/index.html"}],
+    }
+    states = {"2EB7B2FB": {"composer": True, "picker": "max", "user_turns": 1,
+                           "assistant_turns": 1},
+              "2AE8DED1": {"composer": True, "picker": "max", "user_turns": 1,
+                           "assistant_turns": 1}}
+    tried = []
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port in per_port)
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [9336, 9337])
+    monkeypatch.setattr(ask, "chat_targets", lambda port: list(per_port[port]))
+    monkeypatch.setattr(ask, "WindowLock", _FakeLock)
+    monkeypatch.setattr(ask, "connect", lambda target: target["id"])
+    monkeypatch.setattr(ask, "read_state", lambda ws: dict(states[ws]))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
+
+    def _open(port=ask.PORT, wait_s=25):
+        tried.append(port)
+        clean = {"id": f"CLEAN{port}", "url": "app://-/index.html"}
+        per_port[port].append(clean)
+        states[clean["id"]] = {"composer": True, "picker": "max",
+                               "user_turns": 0, "assistant_turns": 0}
+        return clean, "ok"
+
+    monkeypatch.setattr(ask, "open_window", _open)
+    ws, target, lock = ask.claim(fresh=True, wait=0)
+    assert target["id"] == "CLEAN9336"
+    assert tried == [9336]            # the dead owner port is not attempted
