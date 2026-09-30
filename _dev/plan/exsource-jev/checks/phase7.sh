@@ -14,6 +14,7 @@
 set -e
 S=~/.claude/skills/exsource/scripts
 SHELF=~/Projects/exsource-shelf
+HERE=$(cd "$(dirname "$0")" && pwd)   # the fixture suites sit beside this script
 # Q and CLASSES are overridable because Phase 7's two "When it does not work" entries are
 # re-runs with a different question or a wider class list. A script with them hardcoded would
 # have made both alternatives require editing the checker, which is not an alternative.
@@ -61,9 +62,14 @@ print('WAVE0-OK' if ('web-chatgpt' in disp
 # because the fold happens inside that `wave` call. Nothing else in the plan exercises this
 # path, and the draft it replaces put the condition inside `chase_prep`'s loop -- which
 # iterates `to_dispatch`, from which both `community-x` (a stub under G19) and
-# `community-x-chase` (a partner) are excluded, so the branch could never fire. The lead url is
-# a real primary artefact rather than an x post: the partner's job is to judge what a lead
-# points at, and this smoke must not depend on x being reachable.
+# `community-x-chase` (a partner) are excluded, so the branch could never fire.
+#
+# The real lead is a primary artefact, which is what the owner writes under option A: the
+# partner's job is to judge what a lead points at, and this smoke must not depend on x being
+# reachable -- it never opens x at all. The refusal of an x host is asserted further down,
+# AFTER wave 01's queries.json exists: `cmd_wave` dies `QUERIES-MISSING waves/01/queries.json`
+# at run.py:1259 before it reaches any fold, so a refusal arm placed here would have been
+# passing on the wrong exception.
 cat > "$SHELF/runs/$SMOKE/x-leads.json" <<'LEADS'
 [{"url": "https://github.com/python/cpython"}]
 LEADS
@@ -79,6 +85,43 @@ b = json.load(open('$BASEQ'))['shared']; c = json.load(open('$QF'))['shared']
 print('LIFT-OK' if c[:len(b)] == b and len(c) <= 3 * len(b) else 'LIFT-FAIL')
 " | tee /dev/stderr | grep -qx LIFT-OK
 python3 $S/run.py queries --shelf $SHELF --run "$SMOKE" --wave 01 --file "$QF" >/dev/null
+# G17, the negative arm, now that waves/01/queries.json exists and `wave` can reach the fold.
+# A lead whose host is x must DIE -- this is the one arm that makes out_of_scope's
+# "jevワーカーがxを閲覧すること" a property of the code (owner's ruling 2026-09-27, option A)
+# rather than of the owner's care. Three things are asserted per form, because each can fail
+# alone: run.py's EXIT STATUS is 2 (a command that merely printed the token and carried on
+# would satisfy a grep), the token is on stdout, and no pointer file was written (a build that
+# complained and folded anyway is the failure that matters most).
+#
+# Every host form the contract promises is exercised, not just x.com: three hostnames, a
+# www. prefix, an upper-case spelling, and a fully-qualified trailing dot. A guard written as
+# `host == "x.com"`, or one that lower-cases but does not strip `www.`, or one that compares
+# before stripping the FQDN dot, passes on x.com alone and fails here.
+for BAD in \
+  'https://x.com/someone/status/1234567890' \
+  'https://twitter.com/someone/status/1234567890' \
+  'https://mobile.twitter.com/someone' \
+  'https://www.twitter.com/someone/status/1' \
+  'https://X.CoM/someone/status/1' \
+  'https://x.com./someone/status/1'
+do
+  python3 - "$SHELF/runs/$SMOKE/x-leads.json" "$BAD" <<'PLANT'
+import json, pathlib, sys
+pathlib.Path(sys.argv[1]).write_text(json.dumps([{"url": sys.argv[2]}]) + "\n")
+PLANT
+  OUT=$(python3 $S/run.py wave --shelf $SHELF --run "$SMOKE" 2>&1) && RC=0 || RC=$?
+  printf '%s\n' "$OUT" >&2
+  [ "$RC" -eq 2 ] \
+    || { echo "PHASE7-FAIL: $BAD gave exit $RC, not the exit 2 die() gives"; exit 1; }
+  printf '%s\n' "$OUT" | grep -q '^LEAD-X-URL ' \
+    || { echo "PHASE7-FAIL: $BAD died without printing LEAD-X-URL"; exit 1; }
+  [ ! -f "$SHELF/runs/$SMOKE/waves/01/dispatch/community-x-chase.pointers.json" ] \
+    || { echo "PHASE7-FAIL: $BAD was refused but a pointer file was written anyway"; exit 1; }
+done
+# and back to the owner's real lead for the wave that is actually graded
+cat > "$SHELF/runs/$SMOKE/x-leads.json" <<'LEADS'
+[{"url": "https://github.com/python/cpython"}]
+LEADS
 python3 $S/run.py wave --shelf $SHELF --run "$SMOKE" >/dev/null
 python3 $S/runhelp.py write-order --shelf $SHELF --run "$SMOKE" --wave 01 --out "$ORD"
 python3 $S/run.py rank --shelf $SHELF --run "$SMOKE" --wave 01 --order "$ORD" >/dev/null
@@ -94,10 +137,98 @@ python3 $S/run.py rank --shelf $SHELF --run "$SMOKE" --wave 01 --order "$ORD" >/
 # of this script ran qa immediately after rank, so the unfilled guide came back as a
 # non-blocking decision every time and the phase passed without the work its SKILL edit
 # requires. Asserting it here, before qa, is what makes the contract bite.
+# The fixture suites, run before the assertions they guard. They read no shelf and no run: the
+# study suite extracts the STUDY heredoc below out of both phase scripts, asserts the two copies
+# are identical except for their TAG line, and runs it over nine hand-written guides; the report
+# suite does the same for report.sh over 27 hand-written reports. They are HERE rather than only
+# in the audit trail because a suite no command runs is a suite a regression walks past.
+python3 "$HERE/study-fixtures/run.py" >/dev/null \
+  || { echo "PHASE7-FAIL: the study-guide fixtures do not pass. Which one, and why:"
+       echo "  python3 $HERE/study-fixtures/run.py"
+       exit 1; }
 python3 $S/runhelp.py write-study --shelf $SHELF --run "$SMOKE" --wave 01
+# `PASS waves [1-9]`, never a bare `PASS`: the check returns `PASS, f"waves {checked}"`
+# (gate.py:774) over waves that are >= 1, hold non-word-only docs and are ranked
+# (gate.py:739-744). A smoke run whose one wave failed any of those prints `PASS waves 0`, and
+# that is a pass over nothing -- exactly the shape of assertion this plan keeps having to fix.
 python3 $S/gate.py check study_present --shelf $SHELF --run "$SMOKE" \
-  | tee /dev/stderr | grep -q '^PASS' \
-  || { echo "PHASE7-FAIL: study_present did not PASS before qa"; exit 1; }
+  | tee /dev/stderr | grep -qE '^PASS waves [1-9]' \
+  || { echo "PHASE7-FAIL: study_present did not PASS over at least one wave before qa"; exit 1; }
+# and the gate asks only for a `^## 節` section and 1..STUDY_MAX_QUESTIONS filled questions
+# (gate.py:765-769). Two weaker drafts of this block are worth naming, because the division of
+# labour here is not what either assumed. `run.py`'s own `write_study` already substitutes
+# `{{wave}}`, `{{n}}`, `{{question}}`, `{{sources}}`, `{{sns_items}}` and, per cluster,
+# `{{project}}`, `{{count}}`, `{{grades}}` and `{{keys}}` (run.py:912-943, read 2026-09-28). So
+# asserting that the keys and the question appear tests `rank`, not `runhelp.py write-study`. What
+# write-study actually fills is TEN: the nine `templates/study.md` still carries -- `{{criteria}}`,
+# `{{shipped}}`, `{{numbers}}`, `{{proposal}}`, `{{off_axis}}` and `{{q1}}`..`{{q4}}`, of which
+# q2..q4 are written empty -- plus `{{disposition}}`, which is in no template: run.py WRITES it
+# into each SNS line as a literal (:930-932) and leaves it standing. A check for a remaining `{{`
+# catches an unfilled one but passes an arbitrary constant, so three of the ten are read against
+# the wave they claim to describe.
+python3 - "$S" "$SHELF/runs/$SMOKE/waves/01" <<'STUDY'
+TAG = "PHASE7-FAIL"
+import pathlib, re, sys
+S, wave = sys.argv[1], pathlib.Path(sys.argv[2])
+sys.path.insert(0, S)
+import json, gate                                        # noqa: E402  (after the path insert)
+guides = sorted(wave.glob("study.*.md"))
+if len(guides) != 1:
+    print("%s one study.<lang>.md expected in %s, found %s"
+          % (TAG, wave, [g.name for g in guides]))
+    sys.exit(1)
+text = guides[0].read_text()
+live = [d for d in gate.study_docs(json.loads((wave / "new.json").read_text()).get("docs"))
+        if not d.get("merged-into")]
+claims = " ".join(str(d.get("claim") or "") for d in live)
+shipped = " ".join(str((d.get("master") or {}).get("shipped") or "") for d in live)
+bad = []
+
+left = [i + 1 for i, ln in enumerate(text.splitlines()) if "{{" in ln]
+if left:
+    bad.append("placeholders left at lines %s" % left)
+
+# rank's own substitutions must still be there: write-study may fill, never overwrite
+gone = [d["key"] for d in live if d.get("key") and d["key"] not in text]
+if gone:
+    bad.append("keys run.py rank wrote are no longer in the guide: %s" % gone)
+
+# {{proposal}}: one of the three words the template's own legend names, and nothing else
+props = re.findall(r"^planner 案: *([^(\n]*)", text, re.M)
+if not props:
+    bad.append("no 'planner 案:' line, so no proposal was written")
+off = [x for x in (p.strip() for p in props) if x not in ("採る", "落とす", "保留")]
+if off:
+    bad.append("proposals that are not one of 採る/落とす/保留: %r" % off)
+
+# {{numbers}}: every fragment must be a substring of some live document's claim -- this is the
+# one assertion that an arbitrary constant cannot satisfy
+nums = [f.strip() for line in re.findall(r"^数字: *(.*)$", text, re.M)
+        for f in re.split(r"[、,]", line) if f.strip()]
+stray = [f for f in nums if f not in claims]
+if stray:
+    bad.append("数字 fragments in no document's claim: %r" % stray)
+
+# {{shipped}}: same test against master.shipped, and empty is a legal answer
+ships = [f.strip() for line in re.findall(r"^何を出したか: *(.*)$", text, re.M)
+         for f in re.split(r"[、,\s]+", line) if f.strip()]
+strayed = [f for f in ships if f not in shipped]
+if strayed:
+    bad.append("何を出したか entries in no document's master.shipped: %r" % strayed)
+
+# at least Q1 answered, which is what _study_filled_questions counts (gate.py:699-713)
+if not re.search(r"^Q1: *\S", text, re.M):
+    bad.append("Q1 is empty, which gate.py:768 counts as zero filled questions")
+if re.search(r"^Q1: *Q1:", text, re.M):
+    # templates/study.md:28 is already `Q1: {{q1}}`, so a value carrying the label renders
+    # `Q1: Q1: ...` and the non-empty test above passes it.
+    bad.append("Q1 carries the label twice; the placeholder value must not repeat 'Q1: '")
+
+print("STUDY-FILLED %s over %d live documents, %d proposals, %d 数字 fragments"
+      % (guides[0].name, len(live), len(props), len(nums)) if not bad
+      else "%s %s: %s" % (TAG, guides[0].name, "; ".join(bad)))
+sys.exit(0 if not bad else 1)
+STUDY
 python3 $S/run.py qa --shelf $SHELF --run "$SMOKE" --wave 01 --stop --by planner \
   --reason "wiring smoke: one class, checks only" >/dev/null
 python3 $S/run.py adopt --shelf $SHELF --run "$SMOKE" --wave 01 >/dev/null

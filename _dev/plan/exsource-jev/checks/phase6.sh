@@ -72,6 +72,17 @@ checks = {
                                 and x.get('skipped') == 'cjk' for x in rep_entries)
                             for d in cjk_surv)),
     'pointer-folds': by_url[e['pointer']].get('merged-into') == canon.key(e['primary']),
+    # BOTH pointers, and the survivor's merged-from carrying both keys. The fixture has two
+    # documents whose terminal-url is the primary's url, so a fold that ASSIGNS merged-from
+    # per pointer instead of appending to it passes 'pointer-folds' above -- the last pointer
+    # wins and the first is silently forgotten. Phase 8's reach test (d) reads merged-from,
+    # so a lost key there is a pick the run reached and is scored as having missed.
+    'pointer-folds-both': (
+        lambda prim: sorted(prim.get('merged-from') or []) == sorted(
+            canon.key(d['url']) for d in out
+            if d.get('terminal-url') and canon.key(d['terminal-url']) == canon.key(e['primary'])
+        ) and len(prim.get('merged-from') or []) == 2
+    )(by_url[e['primary']]),
     'same-claim': (by_url[worded_b].get('merged-into') == canon.key(worded_a)
                    or by_url[worded_a].get('merged-into') == canon.key(worded_b)),
     # the fold is half of it. Acceptance also requires the survivor to record WHY, as a
@@ -97,11 +108,16 @@ checks = {
         and ev.get('key') in (canon.key(worded_a), canon.key(worded_b))
         for d in live
         for ev in (d.get('merge-evidence') or [])),
-    'independent-negative': all(
-        ev.get('independent') is False
-        for d in live
-        for ev in (d.get('merge-evidence') or [])
-        if ev.get('stage') in (1, 2)),
+    # `all` over an empty sequence is True, so this arm must first require that the rows
+    # EXIST. The fixture's pointer/primary cluster folds at stage 1 or 2 by construction
+    # (a url relation), so an implementation that wrote no evidence row for it at all, or
+    # wrote every row as stage 3, would otherwise satisfy a vacuous `all` and print
+    # MERGE-OK -- the same shape of too-easy test as the blanket-true case above, one
+    # step further in.
+    'independent-negative': (
+        lambda rows: bool(rows) and all(ev.get('independent') is False for ev in rows)
+    )([ev for d in live for ev in (d.get('merge-evidence') or [])
+       if ev.get('stage') in (1, 2)]),
     'unmerged': (not by_url[e['unmerged']].get('merged-into')
                  and by_url[e['unmerged']].get('merged-from') == []),
     # the run_dir argument is only worth having if the calls actually land in it: the
@@ -129,7 +145,8 @@ checks = {
 # and the whole point of the marker is that a cluster reaches this list having made no jev
 # call at all. A check computed and then left out of both tuples enforces nothing, which
 # is what an earlier draft did to it.
-CODE = ('pointer-folds', 'unmerged', 'logged', 'cjk-skipped', 'independent-negative')
+CODE = ('pointer-folds', 'pointer-folds-both', 'unmerged', 'logged', 'cjk-skipped',
+        'independent-negative')
 # independent-negative is CODE and not JUDGED: stages 1 and 2 fold on a url relation, so
 # `independent: false` there is decided by the code and not by a model answer. Left out of
 # both tuples it was computed and discarded, and a blanket `independent: true`

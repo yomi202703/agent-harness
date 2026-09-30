@@ -3076,3 +3076,665 @@ readings cannot both hold: reaching what it points at means opening the post.
 
 Per grill-plan's invariant this goes back to grill as readings and is not settled here. The plan
 meanwhile carries no x post url as an example.
+
+### The frame-level split, answered (2026-09-27)
+
+Put to the owner as three readings with the visible consequence of each. The owner chose **A**
+(`said#37`): `x-leads.json` carries **the primary source each post points at**, never the post
+url. `out_of_scope` is unchanged, and G17 becomes a property of the code rather than of the
+owner's care — `run.py` dies `LEAD-X-URL <url>` at the fold when a lead's host is `x.com`,
+`twitter.com` or `mobile.twitter.com` (leading `www.` removed, case-folded), the same hosts
+`canon._x_id` recognises (`canon.py:87`, read 2026-09-27).
+
+The host is tested and **not** `canon.key`, measured the same day:
+`canon.key("https://x.com/someone")` is `x.com/someone` and only a `/status/<id>` url keys as
+`x:<id>`, so a key test would have let a profile or search url through — the same shape of
+too-easy test as round 41's `source-urls` and round 42's `independent-negative`.
+
+What changed: G17's paragraph, Phase 7's Consumes and edit 3, Phase 8's `x-leads.json` bullet and
+its second escalation, `wiring.md`'s edit-3 snippet (which gains `_lead_host`, `X_HOSTS` and the
+`urlparse` import), and `verdict.md`'s shape and stub-row escalation. `phase7.sh` gained a
+**negative arm asserted before the positive one**: an x-host lead is planted, `wave` must print
+`LEAD-X-URL`, and the pointer file must then not exist — so a build that logged the complaint and
+folded anyway still fails. The cap holds: 200, 200, 171, 200, 62, 199, 200, 124, 200.
+
+Two consequences are now stated rather than left implicit: the owner does two things per post
+(read it, then open what it links), and the run keeps no record of which post a lead came from —
+`from-post` is the literal string `owner`, not a url.
+
+## Round 43 (2026-09-27) — the first round `outside` answered
+
+```
+seats-rounds exsource-jev-a41e491b round 43: 23 findings (coldread=6, assumption=4,
+attacker=7, citation=5, outside=1), 22 folded, 1 refuted
+```
+
+**The finding that would have failed on the first run.** `citation-0`: the x-host refusal arm I
+added to `phase7.sh` sat *before* `run.py queries --wave 01`, and `cmd_wave` dies
+`QUERIES-MISSING waves/01/queries.json` at `run.py:1259` before it reaches any fold — so the arm
+was passing on the wrong exception and the guard was never exercised. Two changes came out of it.
+The arm moved after `run.py queries`. And the **guard itself moved to the top of `cmd_wave`**,
+right after that same `QUERIES-MISSING` return, so a refused lead dies before `load_sources()` and
+before a wave of workers is dispatched — at the fold, the Validation's six planted forms would have
+meant six paid wave dispatches.
+
+**The handoff I invented in round 42 was not a handoff.** Four seats had asked for the `<run-dir>`
+placeholder to go; I replaced it with `phase8.sh` printing `VERDICT-RUN <path>` and the plan naming
+`"$RD"`. Round 43 pointed out that **a child script cannot assign a variable in its caller's
+shell**, so the second Validation command still had no runnable argument — and, separately, that
+printing the line after `VERDICT-OK` falsified the "last line" contract the plan and the script
+header both stated. Both are gone: the report stage is now **the same script**,
+`phase8.sh --report <path>`, which re-resolves the run directory and `exec`s `report.sh`. The
+resolver also closes a case no seat had reached: the run id is a function of the day `new` ran, so
+a report written the next day would have pointed at a directory that does not exist. It now prefers
+today's id, falls back to the single existing run for that target, and errors `VERDICT-AMBIGUOUS`
+naming the candidates when there are several.
+
+**The vacuous-`all` shape, third round running.** `attacker-4`: `independent-negative` used `all()`
+over a possibly-empty sequence, so an implementation writing no stage-1/2 evidence row satisfied it
+without evidence. The arm now requires the rows to exist first. This is the same defect as round
+41's `source-urls` and round 42's unenforced tuple, one step further in each time; it is worth
+naming as a pattern — **every assertion in this plan's checkers has to be read for what makes it
+answer `true` most cheaply.**
+
+**A real hole in the guard I had just written.** `citation-2`: `_lead_host` stripped a leading
+`www.` but not a trailing FQDN dot, so `https://x.com./p` passed straight through. It now reads
+`hostname` (not `netloc`, which carries `user@` and `:port`), lower-cases, strips the trailing dot,
+then strips `www.`, in that order. `phase7.sh` loops over six forms — three hostnames, a `www.`
+prefix, an upper-case spelling, a trailing dot — and per form asserts **exit status 2**, the token
+on stdout, and the pointer file's absence (`attacker-5`: the old arm grepped a pipeline and never
+looked at the status).
+
+**`report.sh` was measuring almost nothing.** Name presence let a report marking every verdict
+`FAIL` pass (`coldread-3`); bare numeric substrings let one incidental digit satisfy several counts,
+so a report stating neither `graded` nor `reached` passed (`coldread-4`, `attacker-3`). Each check
+must now be named on a line that also states its verdict, with the expected polarity read from
+`verdict.json`; each count must appear on a line that labels it.
+
+**The rest, folded.** The halfway branch offered two manual choices with no selecting condition and
+now prints one runnable recovery (`coldread-2`, `attacker-2`). `write-study`'s inputs were declared
+(`assumption-0`), and `phase8.sh` now fills and asserts the study guide on **wave 00 too**, which is
+what the plan claimed (`assumption-3`). `merge.md` still applied `canon.key` to raw regex hits after
+the plan's punctuation fix (`citation-1`).
+
+**The placeholder my own cap work created.** `coldread-5`: moving the fixture out of Phase 6 to fit
+the 200-line cap, I replaced a concrete shape with `<eight docs across four clusters>`. The eight
+documents are now written out in full in `merge.md`, JSON-valid, with `expect` naming every outcome
+by url and the eight body filenames listed. Extraction does not license a vaguer spec. Writing them
+out surfaced one more thing no seat had asked for: the fixture now carries **two** pointers at the
+same primary, and `phase6.sh` gained `pointer-folds-both`, because a fold that *assigns*
+`merged-from` per pointer instead of appending passes the single-pointer assertion while silently
+losing a key — and Phase 8's reach test (d) reads `merged-from`, so a lost key is a pick the run
+reached being scored as missed.
+
+**`outside`'s one row, refuted as a plan finding and kept as corroboration.** It cites a 2024
+Playwright-Python issue in which a Twitter storage state captured headed fails when loaded headless.
+The evidence is sound but there is nothing in this plan for it to apply to: G17 retired the login
+route on the owner's 2026-09-25 ruling, G20 retired headed mode with it, and no storage state or
+authenticated worker exists anywhere in the plan. Recorded as corroboration of that ruling, with no
+plan change.
+
+The cap holds: 200, 200, 171, 200, 62, 199, 197, 124, 201. Full sweep clean — `bash -n`, every
+heredoc and python fence compiling, the fixture JSON parsing, `§` pointers, named paths, placeholder
+scan, phase cap.
+
+## Round 44 (2026-09-27) — the assertions that answer true too cheaply, again
+
+```
+seats-rounds exsource-jev-a41e491b round 44: 18 findings (coldread=6, assumption=3, attacker=7,
+citation=2, outside=0), 18 without disposition — NOT ZERO. DO NOT STOP
+```
+
+All 18 folded, in eight groups. Round 43 fixed six assertions and round 44 found that four of the
+six were still satisfiable without the work they name. That is the third consecutive round with
+the same shape, and it is now the audit's standing lesson: **every assertion in this plan's
+checkers has to be read for what makes it answer `true` most cheaply**, not for what it says.
+
+**The inert wave-00 study block** (`coldread-1`, `attacker-2`, `citation-0`). Round 43 added
+`runhelp.py write-study --wave 00` and a `study_present` check after wave 00's rank, on the
+argument that the check is run-level and wave 00's skeleton would otherwise go unfilled. Both
+halves are contradicted by the source, read 2026-09-27: `write_study` begins `if wave_n == 0:
+return` (`run.py:883-884`), so there is no wave-00 skeleton at all, and `check_study_present`
+begins `if wave_int(wave) < 1: continue` (`gate.py:739-740`), so a wave-00 assertion checks
+nothing and prints `PASS waves 0`. The block is gone, a comment carrying both citations stands in
+its place, the plan's Validation says wave 01 only, and `verdict.md` gained "The study guide: wave
+01 only, and two assertions the gate does not make".
+
+**`PASS` read as `PASS waves [1-9]`** (`attacker-3`, and the same tightening in both scripts).
+`check_study_present` returns `PASS, f"waves {checked}"` (`gate.py:774`) and `checked` counts only
+waves that are at least 1, hold one non-word-only document and are ranked (`:739-744`) — so a bare
+`grep '^PASS'` calls a pass over zero waves a pass. Both `phase7.sh` and `phase8.sh` now require a
+non-zero count. `attacker-3` went further: the check reads only a `^## 節` line (`:765`) and the
+filled-question range (`:768`), so a guide can pass it with every other `{{...}}` untouched. Each
+script now globs the wave's one `study.*.md` — the suffix is `detect_lang(question)`
+(`run.py:896-897`) and cannot be recomputed — and fails on any remaining `{{`.
+
+**The run id, resolved twice and wrongly once** (`coldread-0`, `assumption-1`, `assumption-2`,
+`attacker-0`, `attacker-1`, `citation-1`). Round 43's resolver preferred today's
+`r-<date>-<TARGET>` in **both** modes, so a report run the day after a graded sweep would resolve
+an empty directory created that morning and validate the wrong run; and `TARGET` cannot separate
+two dated runs sharing a target, which is exactly what the halfway recovery creates. `phase8.sh`
+now resolves `--report` by which directory carries `verdict.json`, takes `RUN=<run-id>` as an
+outright override, names `RUN` in the failure message, and declares `TARGET` in Phase 8's Consumes
+with both Validation commands carrying it. The reasoning is `verdict.md` § "How the sweep script
+resolves the run id".
+
+**`report.sh`, three substring weaknesses** (`coldread-2`, `attacker-4`; `coldread-3`,
+`attacker-5`; `attacker-6`). `'PASS' in 'not PASS'` is true, `'ok'` sits inside `'broken'`, and
+Japanese negates after the verb, so 「達成していない」 contains 達成 — a verdict test that accepted
+any of those accepted the opposite verdict. Verdicts are now whole-token matches with an
+English negator window before and a Japanese one after, and a line carrying any token of the
+opposite verdict is rejected outright. Counts are matched with digit lookarounds, because `19`
+satisfied `9`. And each gap must appear as **one entry** — the block around its url's line,
+bounded by blank line, bullet, table row or heading, holding its own `site` and `why` and no
+other gap's url — because three fields found anywhere in the file passed a table whose reasons
+were rotated one row, which sends the owner to the wrong page. Verified against six fixtures:
+the negated English verdict, the negated Japanese verdict, the widened counts and the rotated
+table all fail; the all-English and all-Japanese faithful reports pass. Reading my own fix for
+what makes it answer `true` most cheaply turned up one more: `any` over the lines naming a check
+is satisfied by one right line beside one wrong one, so the opposite verdict is now refused on
+**every** line carrying the name, and a seventh fixture — the good report with one contradicting
+line appended — fails `verdict-contradicted`.
+
+**The `write-study` input set** (`assumption-0`). The plan said three inputs, `wiring.md`'s
+mapping reads nine document keys plus two `canon` functions. The plan's sentence was the narrow
+one and now names them all, with the reason `master.shipped` can be read there while `master` is
+kept off the wave-crossing whitelist: the whitelist governs the boundary, `write-study` reads the
+wave it describes.
+
+**The fixture** (`coldread-4`, `coldread-5`), fixed during round 43's own fixes and confirmed
+here: a `terminal-url` folding onto another document's `url` is stage **2**, not stage 1; and the
+same-claim pair failed all three of stage 3's blocking predicates (different rows, no shared title
+token, 18 days apart) so it never reached the stage the fixture exists to exercise. The pair is
+now nine days apart, and the blocking graph was re-run to confirm that exactly two pairs reach
+stage 3 — the same-claim pair and the CJK pair — which `merge.md` now states as a property of the
+fixture rather than leaving to a reader's inference.
+
+After the fixes: `rounds.oversized_phases(plan, 200)` is `[]` (Phase 7 and Phase 8 both went over
+and were brought back by moving specification into `verdict.md`, not by rewording); every
+`<file>.md § "<heading>"` pointer in the plan and the six companions resolves (23 checked); every
+companion `bash -n` is clean and every embedded python heredoc compiles; no placeholder pattern
+survives; every fenced JSON block parses.
+
+## Round 45 (2026-09-27) — nine, and the first round the fixes were attacked as code
+
+```
+seats-rounds exsource-jev-a41e491b round 45: 9 findings but holes ['outside'] — a hole is not
+zero. DO NOT STOP
+```
+
+Nine from four seats, down from eighteen, all nine folded, none a repeat of a round-44 item. The
+round's character changed: every finding but one is an attack on a **regex or a predicate** written
+the round before, read for the cheapest input that satisfies it. That is the loop working as
+intended, and it is also why the same-seat zero has not arrived — each round's remedy is new code,
+and new code is new surface.
+
+**The recovery that recomputed the date** (`coldread-0`). The resolver deliberately keeps
+yesterday's run when today has none; the printed recovery computed its `cp` destination as
+`r-$(date +%Y%m%d)-<target>`. A midnight between creating the recovery run and copying the owner's
+two files into it therefore named a directory that did not exist. `phase8.sh` gained
+`--print-run`, which echoes the resolved directory and exits 0, and the recovery now asks for the
+destination instead of computing it — and prints the report command under the derived target too.
+
+**The negation fence, and why it is gone** (`coldread-1`). `didn't PASS` and `cannot PASS` both
+read as a positive verdict, and no word list catches a contraction. The window of N characters
+before the token was an arbitrary line nothing justified. So the report's **form** became the
+contract, stated in Phase 8: the four verdicts go in a two-column table whose second column is
+exactly one vocabulary token, prose elsewhere free. `report.sh` cuts the verdict tokens out of the
+line and refuses any negation in what remains — which is what lets the FAIL token 未達 be a
+verdict while 未 anywhere else is a negation.
+
+**Two number tests** (`coldread-2`; `coldread-3`→`attacker-2`). Digit-only lookarounds accepted
+`9.5` and `-9` for an expected `9`; and "label and number somewhere on the same line" let
+`graded: 8; reached: 9` satisfy an expected `graded` of 9. Counts now refuse a neighbouring digit,
+dot or minus, and each must sit **adjacent to its own label** — at most four characters apart,
+none of them a letter, digit, kana or kanji, in either order so a table row and a parenthetical
+both work.
+
+**The report under the wrong target** (`attacker-0`, `assumption-0`). The documented report command
+carried a fixed `TARGET=jev-proving`, so after a halfway recovery succeeded under its derived
+target the report would resolve the failed original run, or find no verdict at all. The Validation
+now says the report runs under **the target the sweep ran under**, names the recovery's derived
+target as that case, and gives `RUN=<run-id>` as the replacement where two runs share a target.
+
+**The placeholder check that decided nothing** (`attacker-1`) — the round's strongest finding.
+Filling every placeholder with an arbitrary constant leaves no `{{` and satisfies `study_present`,
+so nothing established that the guide is about this wave. Both scripts now read the guide against
+the wave it describes, **importing `gate.study_docs`** rather than reimplementing the word-only
+filter: every live, non-`merged-into` document's `key` and the run's own question string must
+appear in it. `wiring.md`'s `test_wiring.py` gained mapping assertions on a two-document fixture
+for `{{keys}}`, `{{n}}`, `{{sources}}`, `{{proposal}}` and `{{numbers}}`.
+
+**Three placeholders with no stated derivation** (`assumption-1`), and a second error found while
+fixing it. `{{question}}`, `{{sources}}`, `{{wave}}` and `{{n}}` are each one expression now. And
+the order's source was wrong in both the plan and `wiring.md`: it is each document's `rank`, which
+`run.py rank` writes into `new.json` (`run.py:1742-1747`), **not** the run-level `ranking.json`
+(`run.py:1748-1779`), which is the shelf's cross-wave ledger and does not live under the wave at
+all. My own round-44 fix introduced that one.
+
+**`--precheck` had the grading run's exit contract** (`citation-0`). The plan gave the flag the
+write-and-four-check contract while `phase8.sh` calls it before either wave exists, when all four
+checks must be false for want of input; and `verdict.md`'s "full CLI" omitted the flag entirely.
+It is now documented as a separate mode — reads `owner-picks.json` and the table only, computes no
+check, writes no file, exits 0 with `PRECHECK-OK <n>`, 3 with one `STUB-ROW <id> <url>` per
+offending pick, 2 on malformed input, and **never 1**, there being no check to fail.
+
+**The hole: `outside`** (`outside#4`). The seat replied with a bare assertion object and no
+`findings` key, so nothing landed — its third format failure across three rounds. Its brief was
+also stale: it still asked whether x.com accepts a session replayed into a headless Chromium, a
+question the owner retired when x became a hand-read source (said#37) and the plan stopped opening
+x in any browser. The brief was replaced rather than re-sent: the format instruction now pins the
+reply's first five characters, and the question is the one external fact the current plan actually
+rests on — whether `@jkudish/jev-browser@0.4.1` exists as a published npm version, given G18's
+ruling that the package is used exactly as published with no fork and no patch.
+
+Sweep after the fixes: `rounds.oversized_phases(plan, 200)` is `[]` — Phase 8 went over three
+times and came back by folding the run-shape paragraph into its `verdict.md` pointer and cutting a
+corpse note duplicated in Rejected alternatives, never by rewording. 23 `§` pointers resolve;
+every `checks/*.sh` passes `bash -n`; every heredoc closes and every embedded python compiles;
+fixture JSON parses; no placeholder pattern survives. `report.sh` was re-run against eleven
+fixtures — two faithful reports (all-English, all-Japanese) pass, and nine adversarial ones fail
+with the right reason each: negated English verdict, negated Japanese verdict, contradicted
+verdict, contraction, `cannot`, widened count, decimal and negative counts, mispaired labels, and
+a gap table with its reasons rotated one row.
+
+## Round 46 (2026-09-28) — twelve, four of them on one line, and a hole that is a runtime
+
+```
+seats-rounds exsource-jev-a41e491b round 46: 12 findings but holes ['outside'] — a hole is not
+zero. DO NOT STOP
+```
+
+Twelve from four seats, all twelve folded. Four of them are the same line — a printed recovery
+command I added in round 45 — which is worth naming: the loop is now finding defects in the
+previous round's *remedies* faster than in the plan, and every remedy this round is code.
+
+**`<report path>`** (`coldread-0`, `assumption-0`, `attacker-0`, `citation-0`). Angle brackets are
+redirection in both shells, and the report path is fixed by Phase 8's Targets, so there was nothing
+for an executor to supply. `phase8.sh` declares `REPORT_PATH` once and the recovery prints the
+literal path. No angle bracket is left in anything the script prints.
+
+**The table I specified and did not enforce** (`coldread-1`, `attacker-3`, `citation-1`). Round 45
+put a two-column verdict table into the plan as the contract, then enforced only "a line containing
+the name and a token" — which accepts prose, and accepts a cell reading `PASS OK`: two verdicts and
+no decision. `report.sh` now parses rows. Per check it takes the second cell of every row whose
+first cell is exactly that name, and fails on no row, more than one row, a cell that is not exactly
+one vocabulary token, or the wrong verdict. The negation machinery went with it — a one-token cell
+cannot be negated — leaving one prohibition on prose: **a line naming a check may not carry a
+verdict token**, because a table saying `PASS` beside a sentence saying it failed would otherwise
+pass while the owner reads the sentence.
+
+**Two more boundaries** (`coldread-2`, `coldread-3`). `9e2` and `9items` satisfied an expected `9`;
+now no alphanumeric neighbour is allowed on either side. And the gap entry accepted headings and
+prose blocks although the plan promised one bullet or one table row; now the url's own line must be
+a bullet or a row, a bullet carrying its indented continuation lines.
+
+**A count is not a free suffix** (`attacker-1`). With a base run and a `-r2` run on disk, the count
+is 2 and names the occupied `-r2`. The block scans for the first unused suffix, capped at 99, and
+the residual race is **stated rather than engineered away**: `run.py new` already refuses loudly, so
+the printed block says a `RUN-EXISTS` means another session took the suffix and re-running picks
+the next.
+
+**「restated against」 was a judgement dressed as a rule** (`assumption-1`). `{{q1}}` now has a
+format string, and so do `{{criteria}}`, `{{disposition}}` and `{{off_axis}}`, which had the same
+defect.
+
+**The finding that turned up a worse error of mine** (`attacker-2`). The seat said the guide check
+proves too little. Reading `write_study` in full to answer it showed something worse: `run.py`'s own
+`write_study` substitutes `{{wave}}`, `{{n}}`, `{{question}}`, `{{sources}}`, `{{sns_items}}` and
+the per-cluster `{{project}}`, `{{count}}`, `{{grades}}` and `{{keys}}` (`run.py:901-944`, read
+2026-09-28). So round 45's assertion on the keys and the question tested `run.py rank`, not
+`runhelp.py write-study` — and `wiring.md` had been attributing nine of `run.py`'s own substitutions
+to `write-study` since it was written. `wiring.md` is rewritten around the true division:
+`write-study` fills the **seven** the template still carries. Both scripts now assert three of the
+seven **against the wave they describe** — every `数字` fragment must be a substring of some live
+document's `claim`, every `何を出したか` entry must appear in some `master.shipped`, and every
+`planner 案` must be exactly one of 採る/落とす/保留 — plus no remaining `{{`, a non-empty `Q1`, and
+`rank`'s own keys still present. Six adversarial guide fixtures fail with the right reason:
+arbitrary constants, a qualified proposal, an empty `Q1`, a surviving placeholder, dropped keys, an
+invented `shipped` url.
+
+**The hole, and why it is now a substitution** (`outside#4`). Third round, third reply with no
+`findings` key — this time the content was right (`github.com/jkudish/jev-browser` releases,
+`expect_contains: "@jkudish/jev-browser"`) and only the envelope was missing. Three rewrites of the
+format instruction, each blunter than the last, have not fixed it, and the reason is the runtime:
+the ChatGPT desktop app returns free-form text, so nothing constrains its shape. `grok` takes
+`--json-schema` and its schema-constrained object arrives under `structuredOutput` (seats
+`reference/grok-json.md`), so the envelope stops being something the seat has to remember. Round 47
+runs the seat with `--substitute-runtime chatgpt=grok`, which the owner permitted for this audit
+(「grokを使ってOK」), and the round is recorded as a fallback run. The question is unchanged: whether
+`@jkudish/jev-browser@0.4.1` exists as a published npm version, which is what G18 rests on.
+
+Sweep: `rounds.oversized_phases(plan, 200)` is `[]` — Phase 7 and Phase 8 each went over and came
+back, Phase 7 by folding the placeholder list into `wiring.md` and Phase 8 by one real line
+deletion. Every `checks/*.sh` passes `bash -n`, every heredoc closes and every embedded python
+compiles, and the new guide block was executed against a synthetic wave: one faithful guide passes,
+six adversarial ones fail.
+
+### Round 47 — 13 findings, all folded (2026-09-28)
+
+```
+seats-rounds exsource-jev-a41e491b round 47: 13 findings (coldread=4, assumption=2, attacker=4,
+citation=2, outside=1), 13 folded
+```
+
+Four seats resumed, `outside` dispatched cold on `grok` (`--substitute-runtime chatgpt=grok`,
+permitted by the owner for this audit) — a fallback run, and the run in which that seat's
+three-round hole closed. Count line 18 → 9 → 12 → 13 across rounds 44–47: not converging, and the
+reason is structural rather than accidental — three of these four seats found their defect in the
+*previous round's remedy*, so each fix is new surface.
+
+**Three seats on one printed recipe** (`coldread-0`, `attacker-1`, `attacker-2`). The
+`VERDICT-HALFWAY` branch printed a four-command recovery with `TARGET=<derived>` baked into it, and
+the three attacks compose into one verdict: re-running that printed command keeps the baked target
+and never re-derives a suffix, so the "if it dies RUN-EXISTS, run it again" instruction is false; at
+`-r99` the loop stops on an occupied suffix and leaves no executable alternative at all; and if
+another session creates the selected run first, `run.py new` is never reached, no `RUN-EXISTS`
+occurs, and matching question metadata makes the script **adopt the stranger's run** and copy the
+owner's hand-written files into it. A recipe cannot be made correct, so it stopped being a recipe:
+`phase8.sh --recover` is a mode the script **executes**. It advances `n=2..99` itself, skipping a
+suffix any dated run sits under and advancing only on `RUN-EXISTS`; it copies the owner's two files
+into the directory **this process created**, found by the glob that was empty one line earlier and
+required to match exactly one; and exhaustion is `RECOVER-EXHAUSTED` with a runnable alternative
+under a fresh suffix base. It hands over with `exec env -u RUN`, because the `RUN=` it is given
+names the halfway run. Exercised against a stub `run.py` over nine cases: the happy path, an older
+dated run under `-r2`, a `RUN-EXISTS` race, a non-`RUN-EXISTS` failure from `new`, all 98 suffixes
+taken, the printed alternative, a missing owner file, a non-halfway run, and a missing `Q`.
+
+**The seven that were ten** (`assumption-0`, `citation-0`, and the third correction of this one
+sentence in three rounds). Re-measured on 2026-09-28: `templates/study.md` carries 18 placeholder
+names, `run.py`'s own `write_study` substitutes nine of them, and `{{disposition}}` is in no
+template at all — `run.py` **writes** it into each SNS line as a literal (`:930-932`) and leaves it
+standing. So `write-study` fills **ten**: `{{criteria}}`, `{{shipped}}`, `{{numbers}}`,
+`{{proposal}}`, `{{disposition}}`, `{{off_axis}}` and `{{q1}}`–`{{q4}}`, of which `q2`–`q4` are
+written empty. Corrected in the plan, in `wiring.md`, and in both check scripts' comments. Round
+46's audit entry above says "seven"; it is wrong and this entry supersedes it.
+
+**Two rules that overlapped and one that was inverted** (`coldread-2`, `coldread-3`). `{{proposal}}`
+listed three conditions as if they were disjoint, but a grade-B group carrying an `unclear` merge
+row satisfies two of them; it is now an explicit precedence, 保留 first, because a recommendation
+made over a doubtful identity is the one that has to be withdrawn. `{{disposition}}` had the
+SKILL sentence 「落とすのは link だけの転載に限る」 backwards — keeping only a digit-bearing or
+grade-A/B claim drops a substantive non-numeric grade-C post, and 限る names an exception, not a
+threshold. 残す is now the default and 落とす the narrow case: an empty `claim`, or a `claim` that is
+a substring of its own `title`. `test_wiring.py` asserts both, including the both-at-once fixture.
+
+**And one of mine** (`attacker-0`). A `replace_block` of 12 lines with 9 had deleted Phase 7's
+`- Produces:` heading outright, leaving its bullets hanging under Consumes. Restored. The lesson is
+mechanical: assert on the **last** line of a slice, not only the first.
+
+**The hole closed** (`outside-0`, held). `https://registry.npmjs.org/@jkudish/jev-browser` lists
+0.4.1 as published (`2026-09-20T20:15:32.453Z`, tarball `jev-browser-0.4.1.tgz`) — so G18's pin
+names a real version — and its `latest` dist-tag is **0.8.0**. That second half is the finding: G18
+now says it, because an executor who installs `latest` silently invalidates every `dist/*.js` line
+number this plan cites.
+
+Also folded: `report.sh`'s `_entry` now returns the bullet that **encloses** a matched line (a gap
+spread over a bullet's continuation lines used to fail, and a line in no bullet used to pass);
+ASCII count labels are matched with non-alphanumeric boundaries, so a substring label cannot satisfy
+adjacency; the prose scan exempts only the genuine verdict row, so a decoy row no longer licenses a
+sentence contradicting it; and Phase 7's Consumes now declares **Live** as `gate.study_docs`
+(`gate.py:679-683`) dropping `seen-in-shelf-word-only` docs (`gate.py:674-676`).
+
+Sweep: `rounds.oversized_phases(plan, 200)` is `[]`. Phase 7 went over and came back by moving the
+jev-row stubbing command out to `checks/stub-jev-rows.py`; Phase 8 went over twice and came back by
+moving the report contract to `verdict.md` § "What the report must satisfy" — two reworded
+"compressions" in between netted exactly 0 lines, which is now the fifth time that has happened.
+Every `checks/*.sh` passes `bash -n`, all ten embedded python blocks compile and both embedded JSON
+blocks parse, all 25 `<file>.md § "<section>"` pointers resolve to a real heading, no fenced JSON
+fails, no plan placeholder pattern appears, and no absolute home path is written anywhere.
+`report.sh`'s 19 fixtures still behave: `good`, `jgood` and `multiline` print `REPORT-OK`, the other
+sixteen fail with the right reason each.
+
+### Round 48 — 9 findings, all folded; the `outside` seat is a hole again (2026-09-28/29)
+
+```
+seats-rounds exsource-jev-a41e491b round 48: 9 findings but holes ['outside'] — a hole is not zero
+```
+
+All five seats resumed for the first time, `outside` included — and it returned no findings for a
+new reason: `exit 1: You've reached your free Grok Build usage limit for now`. Not an envelope
+failure, not a stale brief: the runtime's balance. Recorded as a hole per grill-plan's rule that a
+dead runtime is a hole and not a clean answer, and the round is a fallback run.
+
+**Three measurements against `run.py` that the plan had guessed at** (`coldread-0`, `coldread-1`,
+`coldread-3`). `templates/study.md:28` is already `Q1: {{q1}}`, so `wiring.md`'s format string —
+which began `Q1: …` — renders `Q1: Q1: …`, and the guide check's non-empty test passes it; the
+prefix is gone and both check scripts now fail on a doubled label. `study_project_id`
+(`run.py:825-829`) groups by `canon.project_key(same-project)` when that field is a non-empty
+string and by `canon.project_key(key)` otherwise, so **`key` and `same-project` are inputs of
+`write-study`** and "grouped by `canon.project_key`" was the rule for only the documents that name
+no project. And `cluster_study_projects` gives **every** document a group id, falling back to its
+own key (`run.py:842`), so `{{off_axis}}` could never hold a document: the placeholder is now
+documented as the empty string every time, with the citation, instead of describing an unreachable
+branch. Cluster membership itself was already pinned — edit 7 builds `ranked_docs` from `live` and
+`write_study` is called with it (`run.py:1780`, `:1791`) — and `wiring.md` now says so.
+
+**A rule with no rule in it** (`coldread-2`). "The digit-bearing fragments of each member's
+`claim`" left the executor to invent whether a fragment is a number, a token, a clause or a
+sentence, all of which satisfy the substring check. It is now mechanical: split the `claim` on
+`、`, `。` and newlines, strip each piece, keep the pieces holding a character in `[0-9０-９]`,
+`、`-join them in `rank` order. Nothing is reformatted and no piece is split further, so every
+fragment is a substring of its own document's `claim` by construction.
+
+**The boundary fix that was only half a fix** (`attacker-1`). Round 47 gave the ASCII count labels
+whole-token boundaries and left the Japanese ones bare, on the reasoning that CJK has no word
+boundaries — and 到達 sits inside 未到達, so a report stating 「未到達: 8」 satisfied an expected
+`reached` of 8 and could print `REPORT-OK` while reporting the opposite quantity. A Japanese label
+now carries an asymmetric boundary: no kana or kanji may precede it, no kanji may follow. The
+label-number gap in exchange accepts up to four kana, because 「母数は 9 件」 and 「到達した 8 件」
+are how the count is actually written — and four is what keeps 「到達していない 8 件」 out, していない
+being five kana. What the rule still cannot read is a short kana negation (「到達せず 8 件」), which
+`verdict.md` now states rather than implies.
+
+**A mutation with no guard** (`attacker-2`). The recovery copy runs before `set -e` is in force,
+so a failed or partial `cp` continued into `RECOVER-INTO` and started the sweep. It is now guarded
+twice: on `cp`'s own status, and by a block that re-reads both files at the destination and
+compares them to the halfway run's. Exercised with an unwritable destination and with a truncated
+source; both stop before the sweep starts.
+
+**And the recovery command's own target** (`citation-0`). `TARGET=x bash $0` is an assignment for
+that command only, so `$TARGET` is not in the printed line's environment: recovering a run made
+under a non-default or already-derived target silently started a `jev-proving-r<n>` lineage. The
+printed command now carries `TARGET` as well as `RUN`, verified under a derived target — the print
+names `jev-proving-r2-r<n>`.
+
+Also folded: `assumption-0` — Phase 8's Consumes claimed both `TARGET` and `RUN` are carried by
+every Validation command, when `RUN` is an override neither carries and on a first sweep there is
+no id to name yet; and `attacker-0` — the claimed `test_wiring.py` mapping test never asserted
+`{{criteria}}` and tested `{{off_axis}}` only where its emptiness was an accident of the fixture,
+so it now covers `criteria` against the fixture's own question, `off_axis` on two separately
+clustering documents, the no-`Q1: `-prefix rule, and cluster membership in both directions.
+
+**Three things this round made durable rather than temporary.** The session's scratchpad was wiped
+between rounds, taking the 19 report fixtures and the sweep script with it, and the round-47 entry
+above cites both as evidence. They now live in the repo, and the sweep runs them:
+`checks/report-fixtures/run.py` (25 reports, 3 that must pass and 22 that must fail with a named
+reason) prints `FIXTURES-OK 25`; `checks/study-fixtures/run.py` (9 guides) extracts the `STUDY`
+heredoc from **both** phase scripts, asserts the two copies are identical except for their `TAG`
+line, and prints `STUDY-FIXTURES-OK 9`; and `checks/sweep.py` is the nine-group consistency sweep
+this trail has been describing in prose since round 39, ending in `SWEEP-OK`.
+
+Sweep: `SWEEP-OK` — no phase over 200 lines, every `checks/*.sh` passes `bash -n`, 16 embedded
+python blocks compile and 2 embedded JSON blocks parse, 25 `§` pointers resolve, no fence
+imbalance, no placeholder pattern, no absolute home path, and both fixture suites green.
+
+### Round 49 — 6 findings, 5 folded and 1 refuted; `assumption` returns its first zero (2026-09-29)
+
+```
+seats-rounds exsource-jev-a41e491b round 49: 6 findings (coldread=1, assumption=0, attacker=3,
+citation=1, outside=1), 5 folded
+```
+
+A fallback run: grok's free balance is still exhausted (probed directly, 2026-09-29), so the
+`outside` seat was substituted onto **codex** — the same vendor as the other four, which costs the
+panel its off-vendor contrast. The trade was taken because that seat's answer is a `url_resolves`
+assertion **`verify.py` fetches and judges itself**, so the runtime supplies the candidate page and
+not the verdict. `assumption` returned **zero findings** — the first same-seat zero of the audit.
+Counts: 13 → 9 → **6**.
+
+**The suites nothing ran** (`coldread-0`, `attacker-2`, one defect found twice). Round 48 moved the
+fixture suites into the repo and `wiring.md` claimed they guard the guide assertions — but no
+Validation command invoked either one, so "the claimed nine-fixture guard and cross-script
+identity check are unreachable". The remedy is to make the claim true: `checks/phase7.sh` and
+`checks/phase8.sh` now both run `study-fixtures/run.py` immediately before `runhelp.py
+write-study`, and the report stage of `phase8.sh` runs `report-fixtures/run.py` before it hands
+the real report to `report.sh`. Each stops its phase with a named message.
+
+**A fixture instruction that could fail a correct implementation** (`attacker-0`). The round-48
+mapping test said two documents with "distinct `key`s and no `same-project`" must yield two
+clusters — but `canon.project_key` reduces `gh:owner/repo/a` and `gh:owner/repo/b` to the same
+`gh:owner/repo` (`canon.py:275-290`), so two documents from one repository cluster together
+however their keys differ. The instruction now requires distinct `canon.project_key(key)` values.
+
+**The negation class, closed rather than patched** (`attacker-1`). Round 48 let the label-number
+gap hold up to four kana so 「母数は 9 件」 would read, and observed that していない is five kana —
+but 「到達せず 8 件」 is two and 「到達なし: 8」 is three, and both state the opposite quantity.
+No mechanical rule can read a negation, so the gap now admits **punctuation and whitespace only**:
+「到達: 8」 or 「8(到達)」, and 「母数は 9 件」 must be written 「母数: 9 件」, which `verdict.md`
+states. `jparticle` flipped from must-pass to must-fail on all four labels, `jnegzu` and `jnashi`
+joined it, and the suite is `FIXTURES-OK 27` (3 pass, 24 must fail).
+
+**Refuted** (`citation-0`). The seat said `phase8.sh:224` still prints the recovery command without
+`TARGET`. The file says otherwise: line 250 is `echo "    Q=… TARGET=$TARGET RUN=$RUN bash $0
+--recover"`, and the fix was round 48's fold of this seat's own previous finding. Verified by
+running the script against a halfway run under a derived target — the print names
+`jev-proving-r2-r<n>`. The seat was reading the line number it recorded before that fold.
+
+**Held** (`outside-0`). `https://registry.npmjs.org/jevctl` contains `0.2.3` and its `latest`
+dist-tag **is** 0.2.3, so unlike `@jkudish/jev-browser` — pinned at 0.4.1 while `latest` is 0.8.0 —
+the `jevctl` pin carries no drift risk today. G18 now records that asymmetry in one clause.
+
+Note on the verifier: five of the six `text_at` assertions came back `malformed:text_multiline`
+(the verifier takes one line, the seats quoted four to eight) and one `unverifiable:out_of_scope`
+(a `.sh` under `_dev/`). None of that makes a finding wrong — it means these six were judged by
+hand against the primary sources, which is what the notes above record.
+
+Sweep: `SWEEP-OK`, with both suites green inside it.
+
+### Round 50 — 1 finding, folded; four of five seats return zero (2026-09-29)
+
+```
+seats-rounds exsource-jev-a41e491b round 50: 1 findings (coldread=1, assumption=0, attacker=0,
+citation=0, outside=0), 1 folded
+```
+
+A fallback run again (`outside` on codex, grok's balance still exhausted), with no holes.
+`assumption`, `attacker`, `citation` and `outside` all returned **zero**; only `coldread` found
+anything. Counts: 9 → 6 → **1**.
+
+**The one finding** (`coldread-0`). Round 49 wired the fixture suites into both phase scripts, and
+all three failure messages said "run `study-fixtures/run.py`" or "run `report-fixtures/run.py`" —
+a relative, non-executable path that does not exist from the arbitrary working directory both
+scripts are documented to support, so an executor who hit the failure still had to guess the real
+command. Each message now prints it on its own line: `python3 $HERE/study-fixtures/run.py`, with
+`$HERE` from `cd "$(dirname "$0")" && pwd`, verified absolute when the script is invoked by a
+relative path from a different directory.
+
+Sweep: `SWEEP-OK`, both suites green.
+
+### Round 51 — 0 findings from all five seats; the audit closes (2026-09-29)
+
+```
+seats-rounds exsource-jev-a41e491b round 51: 0 findings from all 5 seats (coldread=0,
+assumption=carried, attacker=carried, citation=carried, outside=carried) — converged
+```
+
+`rounds.py count` exits 0 and `holes` is `[]`. This is the same-seat zero the skill's convergence
+line asks for: the seats that opened the loop worked until their doubts ran out.
+
+**What `carried` means here, exactly.** Round 50's only remedy touched the two phase scripts
+(`checks/phase7.sh:146`, `checks/phase8.sh:201`, `:307` — the three fixture-failure messages), not
+`exsource-jev.md`. `rounds.py` diffs the plan file against the previous round's
+`plan.snapshot.md`, found it byte-identical, and carried the four seats that had landed `ok` with
+zero on those exact bytes (`rounds.py:484-524`; the docstring states the reason — a resumed seat
+sent an empty diff answers in one turn, which a tooled runtime's guard reports as a hole, so a
+round over an unchanged plan converts clean zeros into holes and the loop cannot close). Only
+`coldread` was dispatched, because it was the seat that raised the finding and its disposition is
+new information. It returned zero.
+
+So the honest statement of what this zero covers: five seats' zeros over the plan text, and
+`coldread`'s zero over the corrected companion scripts as well. The three changed lines were
+failure-message text inside the scripts; the seat that reads the plan as an executor running its
+commands is the one that saw them.
+
+**Runtime, recorded as a fallback run once more.** `outside` ran on codex, not grok: grok's free
+balance is exhausted (`You've reached your free Grok Build usage limit`, probed directly
+2026-09-29), so `--substitute-runtime chatgpt=codex` carried that seat. The panel therefore has no
+off-vendor seat, which is the audit's one standing weakness. It was taken because that seat's
+output is a `url_resolves` assertion `verify.py` fetches and judges itself, so the seat's runtime
+does not decide whether its finding holds.
+
+**The shape of the convergence.** Counts across the last eight rounds: 18 → 9 → 12 → 13 → 9 → 6 →
+1 → 0. Two changes produced it. First, claims became *executed* checks rather than described ones:
+`--recover` is a mode of `checks/phase8.sh` rather than a printed recipe, and the two fixture
+suites (`report-fixtures/`, 27 reports, 3 pass / 24 fail; `study-fixtures/`, 9 guides, 1 pass /
+8 fail) are invoked by the phase scripts, so a future remedy that loosens a check fails the phase.
+Second, the audit's own evidence was moved into the repo after the scratchpad wipe, so an entry
+citing a fixture can be re-run by anyone reading this file.
+
+Final state of the draft at the closing zero: `exsource-jev.md` 2091 lines, `oversized_phases` →
+`[]`, `checks/sweep.py` → `SWEEP-OK` with both suites green.
+
+**Not accepted yet.** Convergence is the audit's end, not the owner's. The plan and this trail go
+to the owner; execution is outside this stage.
+
+### Rounds 52-55 — the four rounds that audited the audit's own repairs (2026-09-29)
+
+```
+round 52: 5 findings (coldread=1, assumption=1, attacker=2, citation=1, outside=0), 5 folded
+round 53: 5 findings (coldread=1, assumption=1, attacker=1, citation=1, outside=1), 5 folded
+round 54: 5 findings (coldread=1, assumption=1, attacker=2, citation=1, outside=0), 5 folded
+round 55: 9 findings (coldread=2, assumption=2, attacker=2, citation=2, outside=1), 9 folded
+```
+
+These four rounds exist because of an edit made **after** round 51's zero, by the planner and not by
+a seat: Phase 8 had no `**Acceptance**` block, which the skill requires of every phase and which
+five seats had not caught in 51 rounds. Adding it re-opened the loop, and what followed is worth
+recording in full, because it is the loop's own failure mode rather than the plan's.
+
+Of the findings in these four rounds, **4/5, 5/5, 5/5 and 9/9** stood on text the round before had
+added. Each round found real defects — none of the twenty-four was refuted — and each round's
+defects were in the previous round's remedy:
+
+- **52** — the Acceptance sentence routed every failed check to "escalation 1 or 2", but escalation
+  1 is check (4) alone and escalation 2 is not a check at all (it fires on `--precheck`, before the
+  sweep). Checks (1) and (3) had their own bullets; **check (2) had no branch anywhere in the
+  phase**. Separately, `attacker` found that `phase8.sh` asserted three of the four checks and never
+  `four_picks['pass']`, so an inconsistent `verdict.json` printed `VERDICT-OK` while a faithful
+  report stated that fourth verdict FAIL and printed `REPORT-OK`.
+- **53** — the check-(2) bullet written in 52 assumed `main_unread` always names a path main opened;
+  it has three clauses (`wiring.md:506`). It also sent the executor to `--recover`, which was
+  documented for a run that died mid-sweep.
+- **54** — the replacement prose invented a fresh-`TARGET` path with no derivation rule, no command
+  and no step carrying the owner's two files, so the fresh run would stop at `VERDICT-PENDING`.
+  `citation` found the defect worth the whole stretch: `phase8.sh` sets `set -e` (`:212`) and runs
+  `gate.py all` (`:398`) before `verdict.py` (`:399`), so a gate BLOCK ends the run with **no
+  `verdict.json`** — while the plan claimed the offending binary was recorded in it. The remedy
+  went back to the mechanism that already existed: `--recover`'s guard asks only that
+  `waves/00/new.json` exist, which a finished run also satisfies, so only its wording was
+  halfway-only.
+- **55** — five seats on one defect: the plan's prose carried `bash $0 --recover`, and `$0` in the
+  executor's shell is the shell, not `phase8.sh`. Four more on "the two JSON files", a pronoun with
+  no antecedent in a paragraph that had just said `verdict.json` does not exist — and `coldread`
+  went further: `--recover` copies only the owner's two files and starts a fresh sweep, so the
+  second terminal action that 54 invented (main rewrites its own text) is discarded by the recovery
+  it points at. That action was removed rather than repaired.
+
+The remedy for 55 is the shape that has ended every previous cycle in this audit: it moved work out
+of prose and into something that executes. `phase8.sh` now wraps `gate.py all` so a BLOCK prints
+`VERDICT-GATE-BLOCK` and the runnable recovery line with `Q`, `GENRE`, `SINCE`, `TARGET` and `RUN`
+filled in — from inside the script, where `$0` resolves and the four values are in hand. The plan
+carries no command for this case at all; it points at that output.
+
+**Why the loop stops here, and it is not a zero.** The owner asked mid-round whether the loop was
+still paying for itself. Measured over 55 rounds: 631 findings, 613 folded, 6 refuted, 12 owner;
+4.9M characters of briefs; and, of the 466 findings that quoted the plan, half stood on text a
+previous remedy had added. The owner's decision was one confirming round and then a stop regardless
+of its count (`d-ah-20260929-215049`). Round 55 was that round, its nine findings are folded, and
+the loop is closed by that decision rather than by a zero. What that means for a reader of this
+plan, stated plainly: **the seats' last unanimous zero was round 51, on a draft without Phase 8's
+Acceptance block; everything after it is planner-side repair confirmed by four rounds of seats but
+never by a clean round.** Across the four rounds the plan went from 2,091 lines to 2,095: an
+Acceptance block added and six structural cuts inside Phase 8 to pay for it, the phase itself
+sitting at exactly the 200-line cap throughout.

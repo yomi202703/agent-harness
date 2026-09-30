@@ -64,24 +64,108 @@ phase carrying them sits past grill-plan's 200-line cap (SKILL.md, "Task right-s
 `tests/fixtures/merge-cluster.json`:
 
 ```json
-{"docs": [<eight docs across four clusters>],
- "expect": {"pointer": "<the X post's url>",
-            "primary": "<the paper's url it points at>",
-            "same-claim": ["<two urls whose wording differs and whose claim does not>"],
-            "unmerged": "<the url that merges with nothing>",
-            "cjk": ["<two urls on a `chinese-` row whose claims are the same fact in Chinese>"]}}
+{"docs": [
+  {"source": "community-reddit", "url": "https://reddit.com/r/ml/comments/aa/typed_decisions",
+   "terminal-url": "https://arxiv.org/abs/2601.00001", "title": "someone links a paper",
+   "claim": "a thread pointing at arXiv 2601.00001", "why": "reddit thread",
+   "grade": "C", "published": "2026-01-05", "material": {"body": "reddit-aa.md"}},
+  {"source": "literature-arxiv", "url": "https://arxiv.org/abs/2601.00001",
+   "terminal-url": null, "title": "Typed Decisions for Agent Pipelines",
+   "claim": "a typed decision pipeline cut planner retries by 40% on the authors' benchmark",
+   "why": "the paper itself", "grade": "A", "published": "2026-01-02",
+   "material": {"body": "arxiv-2601.00001.md"}},
+  {"source": "literature-openreview", "url": "https://arxiv.org/abs/2601.00002",
+   "terminal-url": null, "title": "Schema-Constrained Judgement",
+   "claim": "constraining the answer to an enum lifted inter-run agreement to 0.91",
+   "why": "independent group, same finding", "grade": "A", "published": "2026-02-11",
+   "material": {"body": "arxiv-2601.00002.md"}},
+  {"source": "blog-eng", "url": "https://acme.dev/blog/enum-judgement",
+   "terminal-url": null, "title": "We switched our judge to an enum",
+   "claim": "enum-constrained judging reached 0.91 agreement between runs",
+   "why": "same claim, different wording, no shared citation", "grade": "B",
+   "published": "2026-02-20", "material": {"body": "acme-enum.md"}},
+  {"source": "code-github", "url": "https://github.com/acme/solo", "terminal-url": null,
+   "title": "solo", "claim": "a tool nothing else in this fixture mentions",
+   "why": "the lone document", "grade": "B", "published": "2026-06-15",
+   "material": {"body": "solo.md"}},
+  {"source": "chinese-zhihu", "url": "https://zhihu.com/question/1001",
+   "terminal-url": null, "title": "\u6709\u5173\u7c7b\u578b\u5316\u5224\u65ad\u7684\u8ba8\u8bba",
+   "claim": "\u679a\u4e3e\u7ea6\u675f\u628a\u4e00\u81f4\u7387\u63d0\u5230 0.91",
+   "why": "same fact, Chinese", "grade": "B", "published": "2026-05-04",
+   "material": {"body": "zhihu-1001.md"}},
+  {"source": "chinese-csdn", "url": "https://blog.csdn.net/x/article/details/2002",
+   "terminal-url": null, "title": "\u7c7b\u578b\u5316\u5224\u65ad\u7684\u4e00\u81f4\u7387",
+   "claim": "\u7ed3\u6784\u5316\u8f93\u51fa\u540e\u4e00\u81f4\u7387\u4e3a 0.91",
+   "why": "same fact, Chinese, second row", "grade": "B", "published": "2026-05-06",
+   "material": {"body": "csdn-2002.md"}},
+  {"source": "community-lobsters", "url": "https://acme.dev/notes/typed-decisions",
+   "terminal-url": "https://arxiv.org/abs/2601.00001", "title": "second pointer, same primary",
+   "claim": "a note pointing at arXiv 2601.00001", "why": "second pointer, same primary",
+   "grade": "C", "published": "2026-01-09", "material": {"body": "acme-notes.md"}}],
+ "expect": {"pointer": "https://reddit.com/r/ml/comments/aa/typed_decisions",
+            "primary": "https://arxiv.org/abs/2601.00001",
+            "same-claim": ["https://arxiv.org/abs/2601.00002",
+                           "https://acme.dev/blog/enum-judgement"],
+            "unmerged": "https://github.com/acme/solo",
+            "cjk": ["https://zhihu.com/question/1001",
+                    "https://blog.csdn.net/x/article/details/2002"]}}
 ```
 
 Every doc carries a `source` and a `material.body`, because a body path is resolved as
 `jevenv.material_dir(run_id, doc["source"]) / doc["material"]["body"]` and a cluster routinely
-spans two rows. The four clusters cover one stage each plus the skip: `pointer`/`primary` is a
-stage-1 fold on a url relation, `same-claim` is the stage-3 fold the criterion is about,
-`unmerged` is the document that must survive alone, and `cjk` is G12's skip. Naming each outcome
-by url is what lets `phase6.sh` assert the Acceptance by name; counting survivors would pass
-against an implementation that folded the wrong pair.
+spans two rows. The four clusters cover one stage each plus the skip:
+
+- **`pointer`/`primary`** — a **stage-2** fold on a url relation (stage 2 is the
+  `terminal-url`-to-`url` case; stage 1 is shared-key identity): the reddit doc's `terminal-url`
+  is the arXiv doc's `url`. The eighth doc is a **second** pointer at the same paper, so the
+  cluster is three documents folding to one. Two pointers and not one on purpose: a fold written
+  to *replace* the survivor's `merged-from` rather than append to it passes with a single pointer
+  and loses a key here — and Phase 8's reach test (d) reads `merged-from`, so a lost key is a pick
+  the run reached being scored as missed.
+- **`same-claim`** — the stage-3 fold the criterion is about: `arxiv/2601.00002` and
+  `acme.dev/blog/enum-judgement` word the same 0.91 finding differently, neither body cites the
+  other or a url the other cites, and their `canon.project_key`s differ. **The dates are nine days
+  apart on purpose.** Stage 3 only sees pairs code blocked in — same row, overlapping title tokens,
+  or published within 14 days — and this pair is on two different rows and shares no title token
+  *by construction*, because unlike wording is the whole case the criterion is about. Date
+  proximity is therefore the only predicate that can admit them, and an earlier draft had them
+  eighteen days apart, which meant the fixture's central pair never reached a `jev match` call at
+  all. Their bodies must also share **no** url: this is the one pair whose `independent: true` the
+  whole of done_criteria (1) rests on.
+- **`unmerged`** — `github.com/acme/solo`, a claim nothing else in the fixture makes, **dated
+  2026-06-15 and titled so that it shares no token with anything**. That is deliberate: if it were
+  blocked with another document it would reach a stage-3 call, and `unmerged` — a CODE-group check
+  — would then depend on the live model answering `different`. Placed outside every block, it is
+  decided in code.
+- **`cjk`** — two `chinese-` rows stating the same fact in Chinese. G12 skips the body call, the
+  two documents stay separate, the survivor carries `merge-skipped: "cjk"`, and **no jev call is
+  made for that cluster at all**.
+
+**Exactly two pairs reach the blocking stage, and that is a property of the fixture, not an
+accident.** Every date and every `source` above is chosen so that the code block admits the
+`same-claim` pair and the `cjk` pair and nothing else: no two documents outside those pairs share a
+row, share a title token, or fall within 14 days of each other, once the stage-2 cluster has
+folded. So the fixture costs **one** `jev match` call — the `same-claim` pair — with the `cjk` pair
+reaching the block and being skipped there. An earlier draft had four extra pairs blocked in, which
+made `count` and `unmerged` depend on the live model answering `different` four times: both are
+CODE-group checks and neither may turn on a model answer. When editing this fixture, re-derive the
+block before trusting it — same row, overlapping title token, or 14 days.
+
+A related detail the stage-3 description leaves loose and this fixture cannot: **a title token is
+casefolded and at least four characters**. Without a floor, `to` and `a` are tokens, and two
+unrelated documents block on an article. That is not a signal, and the blocking rule is there to
+bound the call count, not to widen it.
+
+Naming each outcome by url is what lets `phase6.sh` assert the Acceptance by name; counting
+survivors would pass against an implementation that folded the wrong pair.
 
 `tests/fixtures/merge-bodies/` holds one `.md` per `material.body` the fixture names,
-basename-matched to the path on the doc.
+basename-matched to the path on the doc: `reddit-aa.md`, `arxiv-2601.00001.md`,
+`arxiv-2601.00002.md`, `acme-enum.md`, `solo.md`, `zhihu-1001.md`, `csdn-2002.md`,
+`acme-notes.md`. Two constraints on their contents, and no others: the `same-claim` pair's two
+bodies cite no url in common (else the pair is not independent and the fixture cannot prove the
+criterion), and the `pointer` bodies do carry the url their `terminal-url` names (else stage 1
+has nothing to fold on).
 
 ## merge.json, in full
 
@@ -160,7 +244,12 @@ is why both are named in Produces and Phase 7 writes the pair.
     `true` when **all three** hold between the two documents: neither body contains the
     other's `canon.key` or its bare url, `canon.project_key` differs or is `None` on both,
     and **the two bodies cite no url in common** — `re.findall(r'https?://\S+')` over each
-    body, `canon.key` on every hit, the two sets disjoint. The third test reads the bodies,
+    body, **each hit stripped of trailing `.,;:)]>"'` before `canon.key`**, the two key sets
+    disjoint. The strip is not cosmetic: `canon.key` does not remove sentence or Markdown
+    punctuation, so the same citation written bare in one body and parenthesised or
+    sentence-final in the other keys differently, the sets look disjoint, and the pair is
+    declared independent when it is not — the wrong direction for a test that must not answer
+    `true` too easily. The third test reads the bodies,
     not a `source-urls` field: `source-urls` is a shelf-*row* key, the one
     `sources_fetchable` joins on, and no document this plan produces carries one (Phase 4's
     document keys are `source`, `claim`, `material`, `self-primary`, `jev`,

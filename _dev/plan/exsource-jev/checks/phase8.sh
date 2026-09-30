@@ -7,7 +7,11 @@
 # out inside the plan is attack surface (grill-plan SKILL.md, the 200-line phase
 # cap). Run it from any directory.
 #
-# Expected: the last line printed is `VERDICT-OK` and the exit status is 0.
+# Expected: the last line printed is `VERDICT-OK` and the exit status is 0. Called with
+# `--report <path>` it instead runs report.sh against the same run and its last line is
+# `REPORT-OK`; that second form exists so the plan's second Validation command needs no captured
+# variable -- a child script cannot assign one in its caller's shell, and an earlier draft's
+# `"$RD"` was therefore never assigned by anything.
 #
 # Why it is shaped this way:
 # Expected: `VERDICT-OK` is the **last line printed and the block's exit status is that
@@ -36,8 +40,172 @@
 # before the first wave so a pick naming a stubbed row costs nothing to discover (Escalation 2).
 S=~/.claude/skills/exsource/scripts
 SHELF=~/Projects/exsource-shelf
-TARGET=jev-proving
-RUN="r-$(date +%Y%m%d)-$TARGET"        # run.py:1076, local date, from --target
+HERE=$(cd "$(dirname "$0")" && pwd)   # the fixture suites sit beside this script
+TARGET="${TARGET:-jev-proving}"        # overridable: the halfway recovery below needs a new one
+# The Validation's report path, named once so the halfway recovery can print a command with no
+# angle brackets in it. Phase 8's Targets fix this path; it is not a choice.
+REPORT_PATH="_dev/plan/exsource-jev.verdict.md"
+# `run.py new` derives `r-<local date>-<target>` (run.py:1076) and takes no --run, so the id is
+# a function of the day it was created on. Both stages of this script, and the report stage
+# possibly run the next day, must land on the SAME directory, so the id is RESOLVED rather than
+# recomputed. `RUN=<run-id>` in the environment overrides the resolution outright and is the one
+# answer that always works: TARGET cannot separate two runs that share it, and the halfway
+# recovery below creates exactly that -- a second dated directory under a derived target, then a
+# third. The ambiguity message names RUN for that reason.
+#
+# The two modes resolve DIFFERENTLY, and this is the round-43 draft's bug. The sweep wants the
+# directory it is about to create or resume, so today's wins. The report wants the run that was
+# GRADED, which is the one carrying verdict.json -- a sweep finished yesterday and a directory
+# created today are both candidates for `r-<date>-<target>`, and only one of them has a verdict.
+MODE=sweep
+if [ "$1" = "--report" ]; then MODE=report; fi
+# `--recover` resolves like the sweep on purpose: the run it must read the owner's two files out
+# of is the halfway run under TARGET, not a graded one. It creates its own destination and never
+# resolves it.
+RUN=$(python3 - "$HOME/Projects/exsource-shelf" "$TARGET" "$MODE" "${RUN:-}" <<'RESOLVE'
+import datetime, pathlib, sys
+shelf, target, mode, override = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+if override:
+    print(override)
+    sys.exit(0)
+runs = sorted(d.name for d in (shelf / "runs").glob("r-*-" + target) if d.is_dir())
+if mode == "report":
+    graded = [r for r in runs if (shelf / "runs" / r / "verdict.json").is_file()]
+    if len(graded) == 1:
+        print(graded[0])
+        sys.exit(0)
+    what = "no run" if not graded else "several runs"
+    print("RESOLVE-%s %s under target %s carries verdict.json: %s"
+          % ("NONE" if not graded else "AMBIGUOUS", what, target, " ".join(graded) or "(none)"),
+          file=sys.stderr)
+    sys.exit(1)
+today = "r-%s-%s" % (datetime.date.today().strftime("%Y%m%d"), target)
+if today in runs or not runs:
+    print(today)
+    sys.exit(0)
+if len(runs) == 1:
+    print(runs[0])
+    sys.exit(0)
+print("RESOLVE-AMBIGUOUS " + " ".join(runs), file=sys.stderr)
+sys.exit(1)
+RESOLVE
+) || { echo "VERDICT-FAIL: could not pick one run under target $TARGET (see the RESOLVE- line above); name it with RUN=<run-id>"; exit 1; }
+# ---- `phase8.sh --print-run`: the resolved directory, and nothing else ----------------------
+# It exists so no other command has to recompute the run id. The halfway recovery below used to
+# print a `cp` whose destination was `r-$(date +%Y%m%d)-<target>`, and if midnight fell between
+# creating the recovery run and copying the owner's two files into it, that path named a directory
+# that did not exist while the resolver was still correctly holding yesterday's.
+if [ "$1" = "--print-run" ]; then echo "$SHELF/runs/$RUN"; exit 0; fi
+
+# ---- `phase8.sh --recover`: carry a spent run's owner files into a fresh run -----------------
+# The one recovery from a run this script cannot continue: a sweep that died after wave 00, or one
+# that finished and failed a gate, which `set -e` ends before `verdict.py` writes anything. Both
+# leave the owner's two hand-written files in a directory `run.py new` will refuse. It is a MODE
+# this script executes, not a
+# recipe it prints, and that is the whole point of it: three separate defects live in a printed
+# recipe. A printed `TARGET=<derived>` is baked, so re-running the printed command re-selects the
+# suffix already found occupied instead of advancing; at `-r99` a loop that stops on an occupied
+# suffix makes "run it again" false with no executable alternative left; and a printed command that
+# reaches `run.py new` only to find another session already created that run takes the resume
+# branch instead, so it copies the owner's files into a stranger's directory. Here the suffix is
+# advanced in a loop by this process, the destination is the directory THIS process created, and
+# exhaustion is a named failure with an alternative.
+if [ "$1" = "--recover" ]; then
+  SRC=$SHELF/runs/$RUN
+  [ -f "$SRC/waves/00/new.json" ] \
+    || { echo "RECOVER-FAIL: $SRC has no waves/00/new.json, so it holds no owner files to carry; run this script with no argument"; exit 1; }
+  # the owner's two files are hand-written evidence and are COPIED, never re-authored. A halfway
+  # run that never reached them has nothing to carry over, and the ordinary pause already covers it.
+  for f in owner-picks.json x-leads.json; do
+    [ -f "$SRC/$f" ] \
+      || { echo "RECOVER-FAIL: $SRC/$f is missing; there is nothing to carry over, so start a fresh run under a fresh TARGET instead"; exit 1; }
+  done
+  [ -n "$Q" ] && [ -n "$GENRE" ] && [ -n "$SINCE" ] \
+    || { echo "RECOVER-FAIL: Q, GENRE and SINCE are required"; exit 1; }
+  export EXSOURCE_SOURCES=~/.claude/skills/exsource/reference/sources.json
+  # The suffix is the first one this process can CREATE, not the first that looks free: the glob
+  # skips a suffix any dated run already sits under (`run.py new` would not refuse it -- the id
+  # carries today's date, run.py:1076 -- and two dated runs under one target are exactly the
+  # ambiguity the resolver above cannot break), and `RUN-EXISTS` (run.py:1079) advances past a
+  # suffix another session took between the glob and the call. Any other failure from `new` stops
+  # here rather than being read as an occupied suffix.
+  NEXT=""
+  n=2
+  while [ "$n" -le 99 ]; do
+    T="$TARGET-r$n"
+    if [ -n "$(ls -d "$SHELF"/runs/r-*-"$T" 2>/dev/null)" ]; then n=$((n + 1)); continue; fi
+    if out=$(python3 $S/run.py new --shelf "$SHELF" --question "$Q" --target "$T" \
+                     --genre "$GENRE" --since "$SINCE" 2>&1); then
+      echo "$out"; NEXT=$T; break
+    fi
+    echo "$out"
+    case "$out" in
+      *RUN-EXISTS*) n=$((n + 1)); continue ;;
+      *) echo "RECOVER-FAIL: run.py new failed under target $T for a reason other than RUN-EXISTS"
+         exit 1 ;;
+    esac
+  done
+  if [ -z "$NEXT" ]; then
+    echo "RECOVER-EXHAUSTED: every target from $TARGET-r2 to $TARGET-r99 is occupied under"
+    echo "  $SHELF/runs, so this mode has no free name left. Recover under a fresh suffix base,"
+    echo "  naming the halfway run outright so nothing has to be resolved:"
+    echo ""
+    echo "    Q=\"\$Q\" GENRE=\"\$GENRE\" SINCE=\"\$SINCE\" RUN=$RUN TARGET=$TARGET-b2 bash $0 --recover"
+    echo ""
+    echo "  Ninety-eight abandoned recovery runs is not a race; read one of them before spending"
+    echo "  a ninety-ninth."
+    exit 1
+  fi
+  # the destination is the directory this process just created, found by the glob that was empty
+  # one line earlier -- not `r-$(date +%Y%m%d)-$NEXT`, which a midnight between the two would
+  # point at nothing.
+  DEST=$(ls -d "$SHELF"/runs/r-*-"$NEXT" 2>/dev/null)
+  [ "$(printf '%s\n' "$DEST" | grep -c .)" = 1 ] && [ -d "$DEST" ] \
+    || { echo "RECOVER-FAIL: run.py new reported success under $NEXT but runs/r-*-$NEXT does not name exactly one directory: $DEST"; exit 1; }
+  # `set -e` is not in force yet (it is set further down, for the sweep), and this copy is the
+  # whole point of the mode, so it is guarded twice: on cp's own status, and on both files being
+  # readable JSON at the destination afterwards -- a partial copy that cp reported as success
+  # would otherwise reach the sweep as a run whose owner files are truncated.
+  cp "$SRC/owner-picks.json" "$SRC/x-leads.json" "$DEST"/ \
+    || { echo "RECOVER-FAIL: could not copy the owner files into $DEST; it stays empty and no sweep was started"; exit 1; }
+  if ! python3 - "$SRC" "$DEST" <<'CARRIED'
+import json, pathlib, sys
+src, dest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+bad = []
+for name in ("owner-picks.json", "x-leads.json"):
+    a, b = src / name, dest / name
+    try:
+        if json.loads(a.read_text()) != json.loads(b.read_text()):
+            bad.append("%s differs from the halfway run's copy" % name)
+    except Exception as exc:                      # unreadable, truncated, or not JSON any more
+        bad.append("%s: %s" % (name, exc))
+print("CARRIED-OK" if not bad else "CARRIED-FAIL " + "; ".join(bad))
+sys.exit(0 if not bad else 1)
+CARRIED
+  then
+    echo "RECOVER-FAIL: the owner files did not arrive intact in $DEST"
+    exit 1
+  fi
+  echo "RECOVER-INTO $DEST (owner files carried over from $SRC)"
+  echo "RECOVER-REPORT after VERDICT-OK: TARGET=$NEXT bash $0 --report $REPORT_PATH"
+  # `env -u RUN` because a RUN= override in this invocation names the HALFWAY run; left in place
+  # it would send the sweep straight back into the directory this mode exists to leave behind.
+  exec env -u RUN TARGET="$NEXT" Q="$Q" GENRE="$GENRE" SINCE="$SINCE" bash "$0"
+fi
+
+# ---- the report stage: `phase8.sh --report <path>` ------------------------------------------
+# Run after main has written the report. It resolves the same RUN as the sweep did and hands
+# report.sh the directory, so nothing has to survive between two shells.
+if [ "$1" = "--report" ]; then
+  [ -n "$2" ] || { echo "REPORT-FAIL: usage: phase8.sh --report <report path>"; exit 1; }
+  [ -f "$SHELF/runs/$RUN/verdict.json" ] \
+    || { echo "REPORT-FAIL: $SHELF/runs/$RUN has no verdict.json; run the sweep first"; exit 1; }
+  python3 "$HERE/report-fixtures/run.py" >/dev/null \
+    || { echo "REPORT-FAIL: the report fixtures do not pass, so report.sh is not trustworthy here."
+         echo "  python3 $HERE/report-fixtures/run.py"
+         exit 1; }
+  exec bash "$HERE/report.sh" "$SHELF/runs/$RUN" "$2"
+fi
 # Q, GENRE and SINCE are the owner's, handed over when this phase starts. All three must be
 # present: a run made under a question the picks were not assembled under proves nothing,
 # and `new` requires the other two.
@@ -81,10 +249,20 @@ OWN
   # new.json was interrupted inside stage 2, and this script has no defined recovery for that:
   # report and stop, rather than advance a wave.
   if [ -f "$SHELF/runs/$RUN/waves/00/new.json" ]; then
-    echo "VERDICT-HALFWAY: $RUN already ran wave 00. This script resumes only from the"
-    echo "  owner-file pause. Inspect $SHELF/runs/$RUN, then either finish the remaining"
-    echo "  run.py steps by hand from the sequence below, or start a fresh run with a new"
-    echo "  --target. Do not re-issue run.py wave against this one: it advances the wave."
+    echo "VERDICT-HALFWAY: $RUN already has waves/00/new.json, so it is part-way through the"
+    echo "  sweep and this script resumes only from the owner-file pause. Recover with:"
+    echo ""
+    # TARGET as well as RUN: `TARGET=x bash $0` is an assignment for THAT command only, so it
+    # is not in this shell's environment for the printed line to inherit, and a recovery printed
+    # without it would silently start a $TARGET-r<n> lineage under the default jev-proving.
+    echo "    Q=\"\$Q\" GENRE=\"\$GENRE\" SINCE=\"\$SINCE\" TARGET=$TARGET RUN=$RUN bash $0 --recover"
+    echo ""
+    echo "  That mode creates the first free $TARGET-r<n> run itself, copies this run's"
+    echo "  owner-picks.json and x-leads.json into the directory it created, and continues the"
+    echo "  sweep in place; it prints the matching --report command before it does. RUN is named"
+    echo "  outright so the recovery reads THIS run, whatever else lands under $TARGET meanwhile."
+    echo "  Do not re-issue run.py wave against $RUN: it advances the wave rather than"
+    echo "  retrying the step that failed. Keep $RUN on disk; it is the record of the failure."
     exit 1
   fi
 fi
@@ -95,6 +273,11 @@ if [ ! -f "$SHELF/runs/$RUN/owner-picks.json" ] || [ ! -f "$SHELF/runs/$RUN/x-le
 fi
 
 # ---- stage 2: the sweep -----------------------------------------------------------------
+# named before anything is spent, so a reader of the log knows which directory was graded even
+# if the sweep dies half-way. VERDICT-OK stays the last line printed, which is what the plan's
+# Validation names; report.sh is reached through `phase8.sh --report <path>`, not through a
+# variable this script would have to set in its caller's shell.
+echo "VERDICT-RUN $SHELF/runs/$RUN"
 python3 $S/verdict.py --shelf "$SHELF" --run "$RUN" --precheck
 ORD=$(mktemp -t exsource-order); BASEQ=$(mktemp -t exsource-baseq); QF=$(mktemp -t exsource-queries)
 W0=$SHELF/runs/$RUN/waves/00
@@ -102,6 +285,10 @@ W0=$SHELF/runs/$RUN/waves/00
 python3 $S/run.py wave --shelf "$SHELF" --run "$RUN" >/dev/null
 python3 $S/runhelp.py write-order --shelf "$SHELF" --run "$RUN" --wave 00 --out "$ORD"
 python3 $S/run.py rank --shelf "$SHELF" --run "$RUN" --wave 00 --order "$ORD" >/dev/null
+# No study guide for wave 00, and not an omission: `write_study` returns before writing
+# anything when `wave_n == 0` (run.py:883-884, read 2026-09-27) and `check_study_present` skips
+# every wave below 1 (gate.py:739-740), so a wave-00 write-study has no skeleton to fill and a
+# wave-00 assertion would print `PASS waves 0` -- a pass over nothing. The contract is wave 01's.
 python3 $S/run.py qa --shelf "$SHELF" --run "$RUN" --wave 00 --continue >/dev/null
 
 # wave 01's queries.json, without which the second `wave` dies QUERIES-MISSING (run.py:1259)
@@ -116,14 +303,109 @@ python3 $S/run.py rank --shelf "$SHELF" --run "$RUN" --wave 01 --order "$ORD" >/
 # registered gate check (gate.py:52, :839) whose complaints become non-blocking decisions once
 # qa.md exists (gate.py:748-753), so `gate.py all` below would report an unfilled guide rather
 # than fail on it. The proving run must not be the one place that contract goes unasserted.
+# The fixture suites, run before the assertions they guard. They read no shelf and no run: the
+# study suite extracts the STUDY heredoc below out of both phase scripts, asserts the two copies
+# are identical except for their TAG line, and runs it over nine hand-written guides; the report
+# suite does the same for report.sh over 27 hand-written reports. They are HERE rather than only
+# in the audit trail because a suite no command runs is a suite a regression walks past.
+python3 "$HERE/study-fixtures/run.py" >/dev/null \
+  || { echo "VERDICT-FAIL: the study-guide fixtures do not pass. Which one, and why:"
+       echo "  python3 $HERE/study-fixtures/run.py"
+       exit 1; }
 python3 $S/runhelp.py write-study --shelf "$SHELF" --run "$RUN" --wave 01
+# `PASS waves [1-9]`, never a bare `PASS`. `check_study_present` returns `PASS, f"waves
+# {checked}"` (gate.py:774) and `checked` counts only waves that are >= 1, carry non-word-only
+# docs and are ranked (gate.py:739-744), so a run whose one graded wave was skipped for any of
+# those reasons prints `PASS waves 0` and a bare grep calls that a pass.
 python3 $S/gate.py check study_present --shelf "$SHELF" --run "$RUN" \
-  | tee /dev/stderr | grep -q '^PASS' \
-  || { echo "VERDICT-FAIL: study_present did not PASS before qa"; exit 1; }
+  | tee /dev/stderr | grep -qE '^PASS waves [1-9]' \
+  || { echo "VERDICT-FAIL: study_present did not PASS over at least one wave before qa"; exit 1; }
+# and the gate asks only for a `^## 節` section and 1..STUDY_MAX_QUESTIONS filled questions
+# (gate.py:765-769). Two weaker drafts of this block are worth naming, because the division of
+# labour here is not what either assumed. `run.py`'s own `write_study` already substitutes
+# `{{wave}}`, `{{n}}`, `{{question}}`, `{{sources}}`, `{{sns_items}}` and, per cluster,
+# `{{project}}`, `{{count}}`, `{{grades}}` and `{{keys}}` (run.py:912-943, read 2026-09-28). So
+# asserting that the keys and the question appear tests `rank`, not `runhelp.py write-study`. What
+# write-study actually fills is TEN: the nine `templates/study.md` still carries -- `{{criteria}}`,
+# `{{shipped}}`, `{{numbers}}`, `{{proposal}}`, `{{off_axis}}` and `{{q1}}`..`{{q4}}`, of which
+# q2..q4 are written empty -- plus `{{disposition}}`, which is in no template: run.py WRITES it
+# into each SNS line as a literal (:930-932) and leaves it standing. A check for a remaining `{{`
+# catches an unfilled one but passes an arbitrary constant, so three of the ten are read against
+# the wave they claim to describe.
+python3 - "$S" "$SHELF/runs/$RUN/waves/01" <<'STUDY'
+TAG = "VERDICT-FAIL"
+import pathlib, re, sys
+S, wave = sys.argv[1], pathlib.Path(sys.argv[2])
+sys.path.insert(0, S)
+import json, gate                                        # noqa: E402  (after the path insert)
+guides = sorted(wave.glob("study.*.md"))
+if len(guides) != 1:
+    print("%s one study.<lang>.md expected in %s, found %s"
+          % (TAG, wave, [g.name for g in guides]))
+    sys.exit(1)
+text = guides[0].read_text()
+live = [d for d in gate.study_docs(json.loads((wave / "new.json").read_text()).get("docs"))
+        if not d.get("merged-into")]
+claims = " ".join(str(d.get("claim") or "") for d in live)
+shipped = " ".join(str((d.get("master") or {}).get("shipped") or "") for d in live)
+bad = []
+
+left = [i + 1 for i, ln in enumerate(text.splitlines()) if "{{" in ln]
+if left:
+    bad.append("placeholders left at lines %s" % left)
+
+# rank's own substitutions must still be there: write-study may fill, never overwrite
+gone = [d["key"] for d in live if d.get("key") and d["key"] not in text]
+if gone:
+    bad.append("keys run.py rank wrote are no longer in the guide: %s" % gone)
+
+# {{proposal}}: one of the three words the template's own legend names, and nothing else
+props = re.findall(r"^planner 案: *([^(\n]*)", text, re.M)
+if not props:
+    bad.append("no 'planner 案:' line, so no proposal was written")
+off = [x for x in (p.strip() for p in props) if x not in ("採る", "落とす", "保留")]
+if off:
+    bad.append("proposals that are not one of 採る/落とす/保留: %r" % off)
+
+# {{numbers}}: every fragment must be a substring of some live document's claim -- this is the
+# one assertion that an arbitrary constant cannot satisfy
+nums = [f.strip() for line in re.findall(r"^数字: *(.*)$", text, re.M)
+        for f in re.split(r"[、,]", line) if f.strip()]
+stray = [f for f in nums if f not in claims]
+if stray:
+    bad.append("数字 fragments in no document's claim: %r" % stray)
+
+# {{shipped}}: same test against master.shipped, and empty is a legal answer
+ships = [f.strip() for line in re.findall(r"^何を出したか: *(.*)$", text, re.M)
+         for f in re.split(r"[、,\s]+", line) if f.strip()]
+strayed = [f for f in ships if f not in shipped]
+if strayed:
+    bad.append("何を出したか entries in no document's master.shipped: %r" % strayed)
+
+# at least Q1 answered, which is what _study_filled_questions counts (gate.py:699-713)
+if not re.search(r"^Q1: *\S", text, re.M):
+    bad.append("Q1 is empty, which gate.py:768 counts as zero filled questions")
+if re.search(r"^Q1: *Q1:", text, re.M):
+    # templates/study.md:28 is already `Q1: {{q1}}`, so a value carrying the label renders
+    # `Q1: Q1: ...` and the non-empty test above passes it.
+    bad.append("Q1 carries the label twice; the placeholder value must not repeat 'Q1: '")
+
+print("STUDY-FILLED %s over %d live documents, %d proposals, %d 数字 fragments"
+      % (guides[0].name, len(live), len(props), len(nums)) if not bad
+      else "%s %s: %s" % (TAG, guides[0].name, "; ".join(bad)))
+sys.exit(0 if not bad else 1)
+STUDY
 python3 $S/run.py qa --shelf "$SHELF" --run "$RUN" --wave 01 --stop --by planner \
   --reason "proving run: the four checks only" >/dev/null
 python3 $S/run.py adopt --shelf "$SHELF" --run "$RUN" --wave 01 >/dev/null
-python3 $S/gate.py all --shelf "$SHELF" --run "$RUN"
+# A BLOCK here ends the sweep before verdict.py runs, so this run gets no verdict.json at all.
+# Printing the recovery command from inside the script is the point: `$0` resolves here and the
+# four values are in hand, where the plan can only describe them.
+python3 $S/gate.py all --shelf "$SHELF" --run "$RUN" || {
+  echo "VERDICT-GATE-BLOCK: a gate check BLOCKed above, so this run has no verdict.json."
+  echo "  Fix the code path that wrote what the gate named, then start the replacement run:"
+  echo "  Q=\"$Q\" GENRE=\"$GENRE\" SINCE=\"$SINCE\" TARGET=$TARGET RUN=$RUN bash $0 --recover"
+  exit 1; }
 python3 $S/verdict.py --shelf "$SHELF" --run "$RUN"
 python3 - "$SHELF/runs/$RUN" <<'PY'
 import json, sys, pathlib
@@ -143,20 +425,21 @@ copied = (all(sorted(g) == ['site', 'url', 'why'] for g in gaps)
                   and g['why'] == by_url[g['url']]['why'] for g in gaps)
           and len(gaps) == v['four_picks']['gaps'])
 four = v['four_picks']
+# All FOUR checks, `four_picks` included. Asserting only the first three plus `missed == []`
+# let an inconsistent verdict.json through: top-level pass true, no misses, and
+# `four_picks.pass` false still printed VERDICT-OK, while a faithful report stated that fourth
+# verdict as FAIL and still printed REPORT-OK -- the two commands disagreeing in silence.
 ok = (v['pass'] is True
       and all(v[k]['pass'] is True for k in
-              ('one_merge_independent', 'two_main_unread', 'three_no_foreign_api'))
+              ('one_merge_independent', 'two_main_unread', 'three_no_foreign_api', 'four_picks'))
       and four['active'] is True and four['missed'] == []
       and four['reached'] == four['graded'] and four['graded'] > 0
       and copied)
 print('VERDICT-OK' if ok else 'VERDICT-FAIL'
-      + ' pass=%s' % v['pass']
+      + ' pass=%s four_picks.pass=%s' % (v['pass'], four.get('pass'))
       + ' missed=%s' % [m['url'] for m in four['missed']]
       + ' graded=%s reached=%s' % (four['graded'], four['reached'])
       + ' gaps-copied=%s' % copied)
 sys.exit(0 if ok else 1)
 PY
-# The run directory report.sh needs, printed rather than left for the executor to rebuild: an
-# earlier draft wrote the second Validation command with a literal <run-dir>, which is both a
-# placeholder and shell redirection syntax. Same handoff shape as Phase 7's SMOKE-RUN line.
-echo "VERDICT-RUN $SHELF/runs/$RUN"
+

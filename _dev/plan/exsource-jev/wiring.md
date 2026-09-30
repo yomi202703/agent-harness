@@ -28,7 +28,38 @@ does not state; it is the same text, at more length.
     never be true — the owner's leads had no path into a run. The owner ruled on 2026-09-25
     (option A) that G19 stands and `run.py` gains the arm instead.
 
-    The fold is a **synthetic prep appended to `chase_prep`** after the loop, so the job
+    Edit 3 is **two insertions**, in two different places, and the order matters.
+
+    **3a, the guard, at the top of `cmd_wave`** — immediately after the `QUERIES-MISSING`
+    return at `run.py:1259`, and therefore **before `load_sources()` and before any dispatch**:
+    ```python
+    X_HOSTS = ("x.com", "twitter.com", "mobile.twitter.com")   # module level
+
+    def _lead_host(url: str) -> str:                           # module level
+        h = (urlparse(url).hostname or "").lower().rstrip(".")
+        return h[4:] if h.startswith("www.") else h
+
+    # in cmd_wave, right after the QUERIES-MISSING return
+    for lead in load_json_optional(rd / "x-leads.json", []):
+        if _lead_host(lead.get("url", "")) in X_HOSTS:
+            return die(2, f"LEAD-X-URL {lead['url']}")
+    ```
+    This is what makes G17 a property of the code: a lead whose host is x never becomes a
+    pointer, so no worker can be handed an x page even if the owner pastes one by mistake. It
+    sits at the **top** and not beside the fold because the fold runs after the wave's rows have
+    been dispatched — a guard down there would refuse the lead only once a wave of workers had
+    already been paid for, six times over in the Validation's loop.
+
+    `run.py` gains `from urllib.parse import urlparse` at its import block. Four properties of
+    `_lead_host`, each closing a way an equivalent url gets through: `hostname` rather than
+    `netloc` (which carries `user@` and `:port`), `.lower()` (a url may be written `X.CoM`),
+    `.rstrip(".")` (`https://x.com./p` is the same host fully qualified), and the `www.` strip
+    applied **after** both. `canon.key` is deliberately **not** used for the test — measured
+    2026-09-27, `canon.key("https://x.com/someone")` is `x.com/someone` and only a
+    `/status/<id>` url keys as `x:<id>`, so a key test lets a profile or search url through.
+    The host set is the one `canon._x_id` recognises (`canon.py:87`, read 2026-09-27).
+
+    **3b, the fold**, a **synthetic prep appended to `chase_prep`** after the loop, so the job
     builder at 1469 and the absorber at 1488 both handle it with no third loop:
     ```python
     if wave_n == 1:
@@ -47,6 +78,11 @@ does not state; it is the same text, at more length.
                                "pointers": pointers, "brief": brief,
                                "held_skips": [], "lead_only": True})
     ```
+    The owner's ruling of 2026-09-27 (option A, said#37) is what the refusal implements: the
+    file carries **the primary source each post points at**, not the post, so the lead a worker
+    opens is already the artefact the outcome slot says it must judge, and out_of_scope's
+    「jevワーカーがxを閲覧すること」 holds without anyone having to remember it.
+
     `sid` is `community-x-chase` and **not** `community-x`: the documents this returns were
     fetched by the partner, and attributing them to a row that dispatched nothing would put a
     stub's id on every one of them in `new.json`. `shared` is `False` because `file_stem` is
@@ -418,6 +454,26 @@ a key nothing else writes into the item.
     partner reaches Phase 4 step 7 with URLs instead of a query. The branch reads `effective_bind()`
     (446-450) like every other, so a row pinned to grok by `--bind` still reaches grok.
 
+## Stubbing the jev rows, and why the partners are left alone
+
+Phase 7's alternative for "the `bind: jev` rows must ship before `jevworker.py` is ready" stubs
+every **active** `bind: jev` row and leaves every **partner** one untouched. That asymmetry is
+measured, not an omission.
+
+`chase_prep` walks `to_dispatch` and reads the **naming** row's `chase` field
+(`run.py:1397-1402`, read 2026-09-24), never the partner's own `status`. So setting a partner to
+`stub` would not stop a single chase: the chase fires because an active row names it. Detaching
+the link instead — clearing the naming row's `chase` — is barred as well, because
+`test_sources.py:63-64` asserts every `active` row carries a truthy `chase`.
+
+Nothing therefore needs doing to the partners, and nothing breaks. A chase that cannot run is
+recorded rather than fatal: `run_dispatch` calls `subprocess.run(cmd, check=False, …)` and
+returns `{"ok": False, "hole": "dispatch wrote no output for <id>", …}` (`run.py:603-618`).
+
+Stubbing the **actives** is still worth doing even though the same hole would be recorded for
+them: it turns a row that would have produced a hole into a row the run skipped **on purpose**,
+with a dated `skip-reason` a later reader can act on.
+
 ## gate.py: the four checks
 
   - `gate.py`:
@@ -566,33 +622,119 @@ therefore reports an unfilled guide as a non-blocking decision, which is what th
 of `checks/phase7.sh` and `checks/phase8.sh` did, and both phases passed without the work the
 SKILL.md edit requires.
 
-Every placeholder is filled **from the ranked survivors' own spans**, opening no material path
-(G6) — which is exactly what the edited SKILL.md sentence means by "main writes only the
-commentary and the study guide's placeholders from the ranked survivors, never opening a
-material path". The mapping, each value coming from a document key Phase 4 or Phase 3 already
-produced:
+**Half the template is already filled when `write-study` runs**, and getting that division wrong
+was two drafts of this section. `run.py`'s own `write_study` substitutes `{{wave}}`, `{{n}}`,
+`{{question}}`, `{{sources}}` and `{{sns_items}}` once, and `{{project}}`, `{{count}}`,
+`{{grades}}` and `{{keys}}` per cluster, emitting one `## 節 <k>:` block per
+`cluster_study_projects` group (`run.py:901-944`, read 2026-09-28). `{{sources}}` there is
+`csv_join(dispatched_source_ids(wp))` — the ids this wave **dispatched**, not the sources its
+documents happened to come from — and `{{n}}` is `len(docs)` after `gate.study_docs`.
+`runhelp.py write-study` fills the **ten that are left**, and nothing else. Nine of them are
+placeholders `templates/study.md` still carries after that pass; the tenth, `{{disposition}}`, is
+not in the template at all — `run.py` **writes** it as a literal into each SNS line (`:930-932`)
+and leaves it standing, so a guide is unfilled until it is replaced too.
 
-- `{{project}}` / `{{count}}` / `{{grades}}` / `{{keys}}` — per `canon.project_key` group over
-  the wave's live (non-`merged-into`) documents, in `write-order`'s order.
 - `{{shipped}}` — the group's `master.shipped` spans, deduplicated by `canon.key`; the empty
   string when no member has one.
-- `{{numbers}}` — the digit-bearing fragments of each member's `claim`, which is the span
-  Phase 3 typed and capped, never a re-reading.
-- `{{proposal}}` — `採る` when the group holds a grade A or B document, `落とす` when every
-  member is C, `保留` when the group carries a `merge-evidence` row scored `unclear`. A rule,
-  so two runs differ in what they found and not in how they were proposed.
-- `{{criteria}}` — the run's `question.json` question plus the grade legend the template
-  already carries; `{{question}}`, `{{sources}}`, `{{wave}}`, `{{n}}` — read off
-  `question.json` and the wave's `new.json`.
-- `{{sns_items}}` / `{{off_axis}}` — the live documents whose `source` starts `community-` and
-  the rest, one `title` + `url` line each.
+- `{{numbers}}` — the digit-bearing fragments of each member's `claim`, `、`-joined, in the
+  members' `rank` order. **A fragment is defined mechanically**, because "the numbers in the
+  claim" is not: split each `claim` on `、`, `。` and newlines, strip each piece's surrounding
+  whitespace, and keep the pieces that contain a character in `[0-9０-９]`. Nothing is
+  reformatted, no number is lifted out of its piece and no piece is split further — so every
+  fragment is a **substring of that document's own `claim`** by construction, which is the one
+  property `checks/phase7.sh` and `checks/phase8.sh` can assert an arbitrary constant out of. The
+  empty string when no member's claim carries a digit. `claim` is the span Phase 3 typed and
+  capped, never a re-reading.
+- `{{proposal}}` — exactly one of three words, no qualifier, so the same check can read it, and
+  the three are a **precedence** rather than three independent tests, because a group can satisfy
+  two of them at once: `保留` first, when any member carries a `merge-evidence` row scored
+  `unclear` — an unclear merge means the group's identity is in doubt, and a recommendation made
+  over a doubtful identity is the recommendation that has to be withdrawn; then `採る` when the
+  group holds a grade A or B document; otherwise `落とす`, which is reached only when every member
+  is C and no merge is unclear.
+- `{{criteria}}` — one line, a format string: `<question.json's question> に数字か一次資料で
+  答えている文書を採る`. Not the grade legend, which the template already carries on its own line.
+- `{{disposition}}` — one per `{{sns_items}}` line, `run.py:930-932` having written the line and
+  left this word. The SKILL sentence is 「落とすのは link だけの転載に限る」, so **`残す` is the
+  default and `落とす` is the narrow case**: `落とす` when the document's `claim` is empty, or when
+  its stripped `claim` is a substring of its own `title` — a repost that says nothing its own
+  headline did not. `残す` otherwise. An earlier draft had this inverted, keeping only a
+  digit-bearing or grade-A/B claim and dropping everything else, which drops a substantive
+  non-numeric grade-C post and is the opposite of what the sentence says: 限る names an exception,
+  not a threshold.
+- `{{off_axis}}` — **the empty string, every time**, and this is measured rather than chosen:
+  `cluster_study_projects` gives every document a group id, falling back to the document's own
+  `key` when it names no project (`run.py:842`, `study_project_id` at `:825-829`), and
+  `write_study` emits one `## 節` block per group. So the set of documents 主軸外 could hold —
+  documents in no `## 節` block — is empty for every wave, and an earlier draft of this line
+  ("the live documents in no cluster, one `- <title> — <url>` line each") described a branch that
+  cannot be reached. The placeholder is still **filled**, with the empty string, because the
+  guide checks fail on any remaining `{{`. A wave whose 主軸外 should say something is a change to
+  `cluster_study_projects`, not to this helper.
+- `{{q1}}` — **one** question, and its text is a format string, not a judgement:
+  `<question.json's question> ── <the rank-1 document's project id> は採るべきか(grade
+  <that group's grades>、<that group's count> 件)`. **No `Q1: ` prefix**: `templates/study.md:28`
+  is already `Q1: {{q1}}`, so a value carrying the label renders `Q1: Q1: …` and the guide check
+  (`^Q1: *\S`) passes it. `{{q2}}`..`{{q4}}` are filled with the empty string.
+  `_study_filled_questions` must return between 1 and `STUDY_MAX_QUESTIONS` (`gate.py:699-713`,
+  range test at `:768`), so zero is a BLOCK and a second question buys nothing the check measures.
 
-It also writes **one** filled question under `## 質問`, because `_study_filled_questions` must
-return between 1 and `STUDY_MAX_QUESTIONS` (`gate.py:699-713`, and the range test at `:768`):
-the question is the run's own question restated against the top-ranked group, in code. Zero
-filled questions is a BLOCK, and more than one buys nothing the check measures.
+**Live** means, once, for every bullet above: in the wave's own `new.json`, not carrying
+`merged-into`, and not word-only by `gate.study_docs` (`gate.py:679-683`) — the same filter
+`check_study_present` skips a wave by (`gate.py:696`, `:741`), so the two cannot disagree about
+which documents owe a guide. Edit 7 is what makes the first clause true of `write_study` as well:
+`ranked_docs` is built from `live`, and `write_study` is called with it (`run.py:1780`, `:1791`).
+The order is each document's `rank`, which `run.py rank` writes into
+`new.json` (`run.py:1742-1747`); the run-level `ranking.json` (`run.py:1748-1779`) is not read,
+its `entries` being the shelf's cross-wave ledger rather than this wave's order.
+
+**Which group a document is in is `run.py`'s decision, not this helper's**, and the helper must
+reproduce it exactly or its per-節 values describe the wrong members: `study_project_id`
+(`run.py:825-829`) is `canon.project_key(doc["same-project"])` when `same-project` is a non-empty
+string and `canon.project_key(doc["key"])` otherwise, and `cluster_study_projects`
+(`run.py:832-847`) groups by that id in first-appearance order over documents sorted by `rank`
+then `key`. So `key` and `same-project` are inputs of `write-study` as much as `claim` is, and
+"grouped by `canon.project_key`" — which an earlier draft of this section and of the plan both
+said — is the rule for only the documents that name no project.
+
+Every value above is a span or a field of a document Phase 3 or Phase 4 already produced, so
+`write-study` opens **no material path** (G6) — which is what the edited SKILL.md sentence means
+by "main writes only the commentary and the study guide's placeholders from the ranked survivors,
+never opening a material path".
 
 `test_wiring.py` asserts `gate.py check study_present` returns `PASS` on a `tmp_path` wave
 after `write-study` and `BLOCK` on the same wave before it — the pair, because a `write-study`
 that wrote nothing and a `study_present` that never blocks are indistinguishable from one
-assertion.
+assertion. It also asserts the **mapping** of the ten, on a two-document fixture: `{{proposal}}`
+renders 採る for a fixture holding a grade B document, 落とす when both are C, and **保留 for a
+fixture that is both** — a grade B document and an `unclear` merge row, which is the precedence
+above and the one case three independent tests would get wrong; `{{numbers}}`
+renders only fragments that are substrings of the fixture's own `claim`s, `{{shipped}}` only urls
+present in a fixture `master.shipped`, `{{disposition}}` 落とす for the bare repost whose `claim`
+sits inside its own `title` and **残す for a substantive grade-C claim carrying no digit**,
+`{{criteria}}` the format string above carrying the fixture's own question verbatim (an
+arbitrary sentence there passes every other check in the suite), `{{off_axis}}` the empty string
+**on a fixture whose two documents name no `same-project` and therefore cluster separately** —
+which is the unconditional rule above, not the accident of their clustering together —
+`{{q2}}`..`{{q4}}` empty, `{{q1}}` the format string above with the fixture's own question and
+project id and **no `Q1: ` prefix**, and the cluster membership itself: a fixture whose two
+documents share a `same-project` string yields one group, and the same two with **distinct
+`canon.project_key(key)` values** and no `same-project` yield two. Distinct `key`s are not
+enough for that second fixture: `project_key` reduces `gh:owner/repo/a` and `gh:owner/repo/b`
+to the same `gh:owner/repo` (`canon.py:275-290`), so two documents from one repository cluster
+together however their keys differ. Without this,
+filling every placeholder with an arbitrary constant satisfies `study_present` and the
+no-`{{`-left check both, and nothing decides that the guide is about this wave.
+
+The live assertions those two scripts make on a real guide are exercised the same way, and on
+fixtures rather than on a run — **and each script runs its own suite before the assertions it
+guards**, `checks/phase7.sh` and `checks/phase8.sh` both calling
+`study-fixtures/run.py` immediately before `runhelp.py write-study`, because a suite no command
+runs is a suite a regression walks past: `checks/study-fixtures/run.py` extracts the `STUDY`
+heredoc from
+`checks/phase7.sh` and `checks/phase8.sh`, **asserts the two copies are identical except for
+their `TAG` line** — they are the same contract asserted in two phases, and a fix applied to one
+of them only is the failure that guards against — and runs it over one faithful guide and eight
+that each break one requirement (an arbitrary 数字 constant, a qualified 案, an empty `Q1`, a
+doubled `Q1: ` label, a surviving `{{criteria}}`, a dropped key, an invented `何を出したか` url,
+and no `planner 案:` line at all). It prints `STUDY-FIXTURES-OK 9`.
