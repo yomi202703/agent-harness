@@ -3998,7 +3998,7 @@ the owner and is **not** authorised.
   drifts from the plan is invisible to them. One such drift was found by hand after round 33
   landed and is recorded below.
 
-## Found by hand after round 33, and not by any seat
+## Found by hand between rounds 33 and 35, and not by any seat
 
 **`wiring.md` still says `dispatch.py` takes three edits.** Round 32 folded a finding that
 `dispatch.py` holds no run id and made Phase 7's dispatch edits **four** -- the `jev` bind,
@@ -4031,3 +4031,62 @@ that fixture is stale or correct turns on whether the merge's input set includes
 -- stage 1 cites `run.py:437 url_dup_of_known`, and the shelf keeps a stubbed row's past
 documents -- in which case a historical reddit document with a `terminal-url` is exactly the
 stage-2 pointer case and the fixture is right. It is not settled here; it goes to the seats.
+
+**The Validation tokens: six of eleven were unsatisfiable.** Every phase's Validation is
+that phase's enforcement -- a command and the token it must print -- and six named a token no
+script emits. Five phase gates expected `PHASE1-OK` through `PHASE7-OK` while the scripts
+print `PHASE1-PASS` through `PHASE7-PASS`; `PHASE8-OK` could not be printed by any file at
+all, because the script that becomes `phase8.sh` is today's `phase7b.sh` and it prints
+`PHASE7B-PASS`. An executor running any of those six would have had to decide for itself
+whether the phase passed. Corrected to what each script emits, with the two gates whose
+scripts this plan still creates following the same convention, and Phase 8's Targets now
+stating that the rename carries the token with it (**d-ah-20260930-183700**).
+
+This is the self-audit checklist's own item 5 -- *every expected value is tested by the
+command itself* -- and it was run against the plan rather than against the scripts. The
+sweep that would have caught it is three lines and is now written into the unit's
+`confirmation`: extract each declared token and the script it names, then require the token
+to appear in that script or the script to be one this plan still creates.
+
+**The dispatch-to-worker CLI: `wiring.md` described a version six flags out of date.** The
+three-versus-four edit count was the smallest part. The same section had `--source` for
+`--row`, `--question` with the question text inline for `--question-file`, a `--run-dir` and
+a `--since` the worker does not take, `--pointers` where Phase 4 declares `--urls`, and
+neither `--facets` nor `--deadline-seconds`. Rewritten against Phase 4's two forms verbatim.
+
+Grounding that rewrite surfaced two holes the plan itself carried
+(**d-ah-20260930-183300**). `--wave` is **removed** from the query form rather than carried
+the way `--run` was: no worker output is wave-keyed -- the material root is
+`<run-id>/<source>/<slug>/` and the pointers file is `<run-dir>/pointers/<source>.jsonl` --
+`worker.md` reads the wave only as the queries file it is handed, and `run_dispatch` holds a
+wave no more than it held a run. And `chase_prep` gains the write of the `--urls` file as
+`run.py`'s ninth edit, because Phase 7's Validation asserts that file's contents while
+nothing in `run.py` writes one: the plan's phrase that `chase_prep` "already uses the
+URL-list form" was doing a declaration's work without being one, which is the placeholder
+class this skill forbids outright.
+
+## The instrument defect that makes rounds 20 to 34 weaker than their counts suggest
+
+`outside`'s base brief is a text the session writes once, through `rounds.py add-seat`, and
+`rounds.py` appends only that seat's own history to it each round. It was authored at about
+round 19 and never refreshed, so its MATERIAL block described the loop as **"70 of the 236
+findings a four-seat panel returned over 19 rounds"** -- and 236 over 19 rounds is exactly
+this loop through round 19. For every dispatch from round 20 to round 34, `outside` was
+triaging fifteen-round-old material, and the 63 panel findings of the worker-deadline,
+budget, `jevjudge` and `grade` work were never put to it at all. Its rows 47 to 70 were
+almost entirely curl-gate findings, which is why the only world-facing claims it ever saw
+were the curl and arXiv ones, and why two of its three refutations were re-raises of items
+already folded.
+
+The fix is not in `rounds.py`: there is no command that replaces a base brief, because
+`add-seat` refuses a seat already in the loop. The brief was rebuilt from `rounds.json` --
+the 63 panel findings of rounds 20 to 34, plus the three still-open `declined` as a separate
+block -- with the true dispatch statistics in its budget line, and written into the state
+directly; the previous text is kept beside the ledger as
+`outside-base-brief.r19-material.md` and the replacement is recorded in the state's own log.
+Round 35 is the first round in which this seat has been shown the plan it is auditing.
+
+**What this means for the counts above, stated plainly**: the panel's 293 folds stand, and so
+does its zero at rounds 33 and 34. `outside`'s 8 findings and 5 folds were returned against
+material that stopped at round 19, so the second wave has not in fact run on the last
+fifteen rounds of work, and the loop cannot be called converged on the strength of round 33.
