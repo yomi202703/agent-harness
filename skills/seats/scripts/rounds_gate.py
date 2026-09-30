@@ -14,8 +14,9 @@ session's hands:
   - the loop is open and no round has run yet             → "run round 1"
 
 It stays silent (exit 0, no JSON) when: no loop is registered for this cwd,
-the loop is paused / closed / converged, or a round is in flight (waiting on
-a background dispatch is legitimate).
+the loop was opened by a different pane than the one stopping, the loop is
+paused / closed / converged, or a round is in flight (waiting on a background
+dispatch is legitimate).
 
 Stall guard: a block is only useful if the session can act on it. The gate
 fingerprints the state it blocked on; after RELEASE_AFTER consecutive blocks
@@ -89,6 +90,16 @@ def main() -> int:
     try:
         st = rounds.load_state(state_dir)
     except SystemExit:
+        return 0
+    # A loop another session opened is not this session's to be held by. The
+    # registry is keyed by cwd, so two plans audited at once in one repo both
+    # resolve here; a pane recorded on the state says whose hands the loop
+    # wants. Silence only when both panes are known and differ -- a loop opened
+    # before panes were recorded has none, and stays everybody's business
+    # rather than nobody's.
+    theirs = st.get("pane")
+    mine = rounds.pane_id()
+    if theirs and mine and theirs != mine:
         return 0
     reason, fp = decide(st)
     gate = st.setdefault("gate", {"blocks": 0, "fingerprint": None, "released": 0})

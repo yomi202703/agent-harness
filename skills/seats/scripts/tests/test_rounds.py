@@ -538,18 +538,21 @@ def test_an_owner_item_stops_the_loop_even_on_a_round_that_folded_something():
 
 
 def _reg(tmp_path, rows):
-    """A registry with `rows` = {state_dir_name: (cwd, status or None)}.
+    """A registry with `rows` = {state_dir_name: (cwd, status or None[, pane])}.
 
     status None writes no rounds.json at all, which is the unreadable case."""
     reg = {}
-    for name, (cwd, status) in rows.items():
+    for name, row in rows.items():
+        cwd, status = row[0], row[1]
+        pane = row[2] if len(row) > 2 else None
         d = tmp_path / name
         d.mkdir()
         if status is not None:
             (d / rounds.STATE_FILE).write_text(
-                json.dumps({"slug": name, "status": status, "seats": [], "rounds": [], "log": []}),
+                json.dumps({"slug": name, "status": status, "pane": pane,
+                            "seats": [], "rounds": [], "log": []}),
                 encoding="utf-8")
-        reg[str(d)] = {"cwd": str(cwd), "plan": str(cwd / f"{name}.md")}
+        reg[str(d)] = {"cwd": str(cwd), "plan": str(cwd / f"{name}.md"), "pane": pane}
     return reg
 
 
@@ -689,3 +692,103 @@ def test_an_unknown_seat_keeps_its_diff_rather_than_losing_it_silently(loop):
     state_dir, repo = loop
     rounds._SEAT_ROWS = None
     assert rounds.reads_tree("no-such-seat-in-the-catalogue") is True
+
+
+# --- two plans audited at once in one repo (2026-09-30) --------------------
+# The registry is keyed by cwd, so both rows name the repo root and cwd cannot
+# separate them: what differs is the session. Measured in ~/harness/agent-harness
+# with exsource-jev converged and a sibling session's loop open on the same root
+# -- the converged loop's own session was blocked by rounds_gate on the sibling's
+# round 1, every stop, because the sole-open-loop tie-break resolved to the
+# stranger. grill already keys its slot table on HERDR_PANE_ID; seats now does too.
+
+def test_this_panes_loop_wins_over_a_sibling_sessions_open_one(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"mine": (repo, "converged", "pane-A"),
+                          "theirs": (repo, "open", "pane-B")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    assert rounds.resolve_state_dir(None, str(repo)).name == "mine"
+
+
+def test_a_pane_with_no_loop_of_its_own_still_gets_the_open_one(tmp_path, monkeypatch):
+    # The fallback must not become "no loop here": a session that did not open
+    # anything is still working in this repo.
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"mine": (repo, "converged", "pane-A"),
+                          "theirs": (repo, "open", "pane-B")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-C")
+    assert rounds.resolve_state_dir(None, str(repo)).name == "theirs"
+
+
+def test_rows_without_a_pane_resolve_exactly_as_before(tmp_path, monkeypatch):
+    # Every loop opened before this change has no pane. None of them may move.
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"done": (repo, "closed"), "live": (repo, "open")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    assert rounds.resolve_state_dir(None, str(repo)).name == "live"
+
+
+def test_two_open_loops_from_one_pane_are_still_refused(tmp_path, monkeypatch):
+    # The ambiguity the refusal exists for is unchanged when both are this
+    # pane's: a session with two open loops on one root must name which.
+    repo = tmp_path / "repo"; repo.mkdir()
+    reg = _reg(tmp_path, {"alpha": (repo, "open", "pane-A"),
+                          "beta": (repo, "open", "pane-A")})
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    with pytest.raises(SystemExit) as e:
+        rounds.resolve_state_dir(None, str(repo))
+    assert "2 open loops" in str(e.value)
+
+
+def test_pane_id_is_none_outside_herdr(monkeypatch):
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    assert rounds.pane_id() is None
+    monkeypatch.setenv("HERDR_PANE_ID", "")
+    assert rounds.pane_id() is None
+
+
+def test_gate_does_not_hold_a_session_for_another_panes_loop(tmp_path, monkeypatch):
+    """The block that produced this test.
+
+    exsource-jev had converged and its own session could not stop: a sibling
+    session had opened a second loop on the same repo root minutes earlier, the
+    sole-open-loop tie-break resolved to that one, and every stop came back
+    "round 1 not run" about a plan this session must not touch. Driving it would
+    have spent the owner's budget on another session's audit.
+    """
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo = tmp_path / "repo"; repo.mkdir()
+    theirs = tmp_path / "theirs"; theirs.mkdir()
+    (theirs / rounds.STATE_FILE).write_text(json.dumps({
+        "slug": "theirs", "status": "open", "pane": "pane-B", "seats": [],
+        "rounds": [], "log": [], "in_flight": None}), encoding="utf-8")
+    reg = {str(theirs): {"cwd": str(repo), "plan": str(repo / "theirs.md"),
+                         "pane": "pane-B"}}
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-B")          # its own session
+    rc, out, _ = gate_run(monkeypatch, str(repo))
+    assert rc == 0 and "round 1 not run" in out            # still held, correctly
+
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")          # the bystander
+    rc, out, err = gate_run(monkeypatch, str(repo))
+    assert rc == 0 and out == "" and err == ""
+
+
+def test_gate_still_holds_a_loop_that_records_no_pane(tmp_path, monkeypatch):
+    # Loops opened before panes were recorded must not become unenforceable.
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo = tmp_path / "repo"; repo.mkdir()
+    old = tmp_path / "old"; old.mkdir()
+    (old / rounds.STATE_FILE).write_text(json.dumps({
+        "slug": "old", "status": "open", "seats": [], "rounds": [], "log": [],
+        "in_flight": None}), encoding="utf-8")
+    reg = {str(old): {"cwd": str(repo), "plan": str(repo / "old.md")}}
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    rc, out, _ = gate_run(monkeypatch, str(repo))
+    assert rc == 0 and "round 1 not run" in out

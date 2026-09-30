@@ -96,6 +96,18 @@ def save_registry(reg: dict) -> None:
     registry_path().write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def pane_id() -> str | None:
+    """This session's terminal pane, or None outside herdr.
+
+    The registry is keyed by cwd, and a repo that audits two plans at once has
+    two open rows naming the same root. cwd cannot separate them because it is
+    not what differs -- the session is. grill already keys its slot table on
+    this variable for the same reason, so seats uses the same one rather than
+    inventing a second notion of "which session".
+    """
+    return os.environ.get("HERDR_PANE_ID") or None
+
+
 def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
     """Explicit --state wins; otherwise the registry entry whose cwd is this
     directory or an ancestor of it. No match is an error, never a default.
@@ -128,6 +140,16 @@ def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
         raise SystemExit(f"no open seats-rounds loop registered for {here} (registry {registry_path()})")
     deepest = max(d for d, _ in matches)
     tied = [s for d, s in matches if d == deepest]
+    # This session's own loop wins outright, whatever its status: a converged
+    # loop this pane opened is what a bare call here is asking about, and the
+    # sibling session's open loop is not. Rows carry no pane until they are
+    # opened by a build that records one, so an unmatched pane falls through to
+    # the status tie-break below and nothing about older loops changes.
+    mine = pane_id()
+    if mine:
+        owned = [s for s in tied if (reg.get(s) or {}).get("pane") == mine]
+        if owned:
+            tied = owned
     if len(tied) == 1:
         return Path(tied[0])
 
@@ -716,10 +738,12 @@ def cmd_open(a) -> int:
     cwd = str(Path(a.cwd or plan.parent).resolve())
     st = {"slug": slug, "plan": str(plan), "cwd": cwd, "seats": seats, "briefs": briefs,
           "status": "open", "opened": now(), "rounds": [], "in_flight": None,
+          "pane": pane_id(),
           "gate": {"blocks": 0, "fingerprint": None, "released": 0}, "log": []}
     save_state(state_dir, st)
     reg = load_registry()
-    reg[str(state_dir)] = {"cwd": cwd, "plan": str(plan), "opened": st["opened"]}
+    reg[str(state_dir)] = {"cwd": cwd, "plan": str(plan), "opened": st["opened"],
+                           "pane": pane_id()}
     save_registry(reg)
     print(f"opened {state_dir} for {plan} seats={seats}")
     print(count_line(st)[0])
