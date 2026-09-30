@@ -99,7 +99,7 @@ def _rule_two(path: Path, section: list[tuple[int, str]]) -> list[str]:
 
 def _rule_three(path: Path, section: list[tuple[int, str]]) -> list[str]:
     return [
-        f"{path}:{number}: rule 3: cap number belongs in the detail document"
+        f"{path}:{number}: rule 3: cap number belongs in scripts/check_always_loaded.py"
         for number, line in section
         if "32768" in line or "1200" in line
     ]
