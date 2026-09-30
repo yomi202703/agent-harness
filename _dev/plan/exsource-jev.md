@@ -101,7 +101,14 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `git clean`, `git stash`, or `git checkout` of paths this session did not write. Select a
   run by its id, never by "the newest dir under runs/". Another session's run may be live.
 - G8. Every record stores home paths in `~/...` form; the shelf's leak-check hook rejects
-  absolute home paths.
+  absolute home paths. **A retained page body that enters a git repository is stored
+  redacted**: before it is judged and before any transcript records it, every email address,
+  every absolute `/home/<name>` or `/Users/<name>` path and every key-shaped token run in
+  `page.content` is replaced by a **same-length** placeholder fill, and the manifest beside it
+  records the substitution count per class. Same-length is what keeps every oracle offset and
+  every recorded span valid, and none of the three carries judgement value. This binds the
+  fixture corpora only — production retains material in a working directory outside the shelf
+  repo and the doc carries a path to it (**d-ah-20261001-005645**).
 - G9. English in SKILL.md, scripts, tests, templates and registry comments. Only
   `templates/explain.md`, `templates/qa.md` and `templates/study.md` keep Japanese headings.
 - G10. Node.js 20 or newer is required by `@jkudish/jev-browser`. Measured on this machine
@@ -771,7 +778,9 @@ pages, with no browser and no network.
 - create `skills/exsource/scripts/tests/fixtures/judge/` — eight saved pages: two arXiv
   abstracts, two GitHub repository READMEs, two Chinese explainer articles (one of which
   links out to the repository it explains), one Hugging Face model card, one round-up post
-  that names four projects. Each is `jev-browser`'s whole export and the judged body is its
+  **naming at least four projects by repository URL** — the property that excludes a
+  bibliography of papers, which nothing checked when the first corpus was accepted
+  (**d-ah-20261001-005709**). Each is `jev-browser`'s whole export and the judged body is its
   `page.content`, so `final_url` and `true_length` stay beside it (**d-ah-20261001-000809**).
 - create `_dev/plan/exsource-jev/checks/judge-fixtures/expected.json` — the oracle: one entry
   per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
@@ -816,15 +825,18 @@ pages, with no browser and no network.
     `choice: Literal["same","different","cannot_tell"]` and `confidence: float`, given two
     bodies. This is the one question code cannot answer and it is what Phase 6's `jev` fold
     calls; it lives here with the other typed calls so it is tested against fixtures rather
-    than against a live run.
+    than against a live run. **The pair shares the one 16000-character state cap and each
+    side's slice ends at a sentence boundary**, by the rule the span calls use: a slice taken
+    mid-sentence makes every long page a truncated fragment, and `cannot_tell` then reports
+    this function's own cut rather than the pages. The shorter body is taken whole and the
+    longer gets what the cap leaves (**d-ah-20261001-005554**).
   - `claim_span(question: str, body: str, log_dir, budget) -> Span` with `start: int`, `end: int` and
     `text: str`, where `text == body[start:end]` byte-for-byte. The caller asserts that
     equality and raises on mismatch, which is G13 enforced rather than trusted. **Both span
     calls offer sentence-scale candidates, never line-scale**, and a returned span ends at a
-    sentence terminator or at the body's end. `jev-browser`'s markdown export puts a whole
-    page body on one line, so splitting candidates on newlines offers one span that is the
-    page itself, and the identity assertion above passes on it unchanged
-    (**d-ah-20260930-234851**).
+    sentence terminator or at the body's end, because `jev-browser`'s markdown export puts a
+    whole page body on one line and a newline split offers the page itself, which the identity
+    assertion passes unchanged (**d-ah-20260930-234851**).
   - `shipped_span(body: str, log_dir, budget) -> Span | None` — the same shape, for the same
     reason: `master.shipped` is one of the three strings G13 names, so jev chooses the span
     and code slices it. `None` when the body names no artefact, which is the common case and
@@ -875,32 +887,27 @@ pages, with no browser and no network.
 **Acceptance**:
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
 transcripts: the two arXiv abstracts and the model card return `self_primary`; the two
-READMEs return `primary`; the round-up returns `secondary` with four entries in `points_at`
-(the dataclass attribute — this phase returns objects, and the hyphenated doc key appears
-first in Phase 4); the explainer that links to its repository returns `secondary` with that
-repository in `points_at`; **`grade` returns each fixture's letter by identity against
-`checks/judge-fixtures/expected.json`**, of which **at least two are `A` or `B`** — the
-ceiling-bound assertion on its own was satisfied by an implementation returning `C` for
-every body, which passes this phase and then suppresses every adoption, `cmd_adopt` keeping
-only `A` and `B` (`run.py:2239`). **What keeps the facet count out of the letter is the
-signature, not a fixture pair**: `grade` is declared with no facets parameter, so the count
-has no path into it — and now that the body is an input, two bodies differing in matched
-facets differ in text, so a fixture asserting they share a letter would assert the
-transcript rather than the code. G24's "gates nothing" is therefore checked in the
-Validation. `same_artefact` returns `same` on the two pages describing one
+READMEs return `primary`; the round-up returns `secondary` with **at least four** entries in
+`points_at` — an exact count is hostage to a page nobody controls
+(**d-ah-20261001-005709**); the explainer that links to its repository returns `secondary`
+with that repository in `points_at`; **`grade` returns each fixture's letter by identity
+against `checks/judge-fixtures/expected.json`**, of which **at least two are `A` or `B`**,
+because the ceiling-bound assertion alone passed on an implementation returning `C` for every
+body, which then suppresses every adoption (`run.py:2239`). **The facet count is kept out of
+the letter by `grade`'s signature, not by a fixture pair**, which the Validation asserts
+(**d-ah-20260930-174710**). `same_artefact` returns `same` on the two pages describing one
 release, `different` on two pages describing different releases, and `cannot_tell` on the
 pair where one body is truncated mid-sentence; every `claim_span` satisfies
 `text == body[start:end]` and so does every non-`None` `shipped_span`, which is `None` on the
 two arXiv abstracts and a URL-bearing span on both READMEs. Identity alone does not
 discriminate, because it holds for a span that is the whole page, so the check also asserts
 **no returned span exceeds 600 characters** and that each ends at a sentence terminator or at
-the body's end (**d-ah-20260930-234851**). For `facets`, over the fixture cut of the Phase 9 question, every
-`matched` **equals by set that fixture's index list in the same oracle file**, the
-transcripts being replayed. `confidence` has `len(spans)` entries on all eight. **Two
-fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8` is in
-`matched`, and one answered `yes` at `0.79` and one answered `unclear` at `0.99` are not.
-(**d-ah-20260930-155400**, which records why each of these four assertions is exact rather
-than structural, and the passing no-op that killed the weaker form.)
+the body's end (**d-ah-20260930-234851**). For `facets`, over the fixture cut of the Phase 9
+question, every `matched` **equals by set that fixture's index list in the same oracle
+file**, the transcripts being replayed. `confidence` has `len(spans)` entries on all eight.
+**Two fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8` is in
+`matched`, and one answered `yes` at `0.79` and one answered `unclear` at `0.99` are not
+(**d-ah-20260930-155400**).
 
 **Validation**:
 ```
@@ -908,21 +915,20 @@ bash _dev/plan/exsource-jev/checks/phase3.sh   # → PHASE3-PASS
 ```
 It runs `python3 -m pytest skills/exsource/scripts/tests/test_jevjudge.py -q` against the
 replayed transcripts, then asserts the span identity on all eight fixtures by recomputing
-`body[start:end]` in the check itself rather than trusting the returned `text`, then asserts that the
-fixture run produced **at least one** `api-calls.jsonl` line per judgement function. There
-are **seven** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`, `shipped_span`,
-`grade` — so the check asserts seven distinct calls and names which is missing when it is not
-seven, and asserts the three helpers produced **no** line at all. It asserts
-`inspect.signature(jevjudge.grade).parameters` is exactly `ceiling, raise_, primacy, body,
-log_dir, budget` — G24's "gates nothing" enforced at the one place the count would have to
-enter (**d-ah-20260930-174710**). `facets` has
-a floor of its own: the check counts its lines for a single judged body and asserts
-**exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
-asserts the positive half beside it. (**d-ah-20260930-155400**.) Two assertions ride the
-replay, which already sees every submitted text: for the longest fixture the text handed to
-`jev` is at most **16000** characters, and **no `argv` element of any line exceeds 200
-characters** — the visible sign a body reached the command line instead of stdin
-(**d-ah-20260930-231708**).
+`body[start:end]` in the check itself rather than trusting the returned `text`, then asserts
+that the fixture run produced **at least one** `api-calls.jsonl` line per judgement function.
+There are **seven** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`,
+`shipped_span`, `grade` — so the check asserts seven distinct calls and names which is
+missing when it is not seven, and asserts the three helpers produced **no** line at all. It
+asserts `inspect.signature(jevjudge.grade).parameters` is exactly `ceiling, raise_, primacy,
+body, log_dir, budget` — G24's "gates nothing" enforced at the one place the count would have
+to enter (**d-ah-20260930-174710**). `facets` has a floor of its own: the check counts its
+lines for a single judged body and asserts **exactly `len(spans)`**. It also asserts no
+line's `binary` is anything but `jev`, and asserts the positive half beside it
+(**d-ah-20260930-155400**). From the replay, which sees every submitted text: for the longest
+fixture the text handed to `jev` is at most **16000** characters, and **no `argv` element of
+any line exceeds 200 characters**, the visible sign a body reached the command line instead
+of stdin (**d-ah-20260930-231708**).
 
 **Escalation**:
 None. If the live model's behaviour differs from the recorded transcripts, that is a
@@ -944,6 +950,8 @@ finding for the alternatives below, not a question for a human.
   separate anything, which is a `facets.json` defect and not a judgement defect. Visible
   condition: `matched` has the same length as `spans` on all eight fixtures. Re-cut the
   boundaries; do not add a second model call to break the tie.
+- The round-up's `points_at` comes back empty → the page is a bibliography, not a round-up of
+  projects; re-acquire one naming projects by repository URL (**d-ah-20261001-005709**).
 - A Chinese explainer article refuses an anonymous direct fetch (`chinese-csdn` answers a
   WAF page) → navigate the row's serving search page to a result, which is the production
   chase; when that refuses too the article comes from `chinese-segmentfault`, which Phase 2
