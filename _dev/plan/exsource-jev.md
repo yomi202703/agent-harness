@@ -135,8 +135,9 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `r-20260922-exsource-jev-web-general-003`, `docs.typesafe.ai/models`, adopted 2026-09-22):
   jev-1.13.0 is aliased `jev-latest` / `jev-preview`; input $0.042/MTok, output free;
   250k tok/s and **1200 rpm**; **64k per request and 32k for state plus the longest
-  question**. Every jev call this plan makes stays under the 32k state cap — the
-  `--max-chars 16000` body cap in Phase 4 is the mechanism — and the worker pool stays
+  question**. Every jev call this plan makes stays under the 32k state cap — Phase 3 slices
+  each body to 16000 characters in code, the pinned CLI having no flag for it
+  (**d-ah-20260930-231521**) — and the worker pool stays
   under 1200 rpm. When that ceiling binds, Phase 1's local-weights alternative applies.
 - G12. The same row states CJK is **not** handled equally well. The `chinese-*` rows and
   any Japanese body therefore keep their existing `ceiling` and never `raise` on a jev
@@ -756,7 +757,7 @@ None. Every change here is a file edit under git and is revertable.
 ### Phase 3: the typed judgement — facets, primacy, dates, the claim span
 
 Every decision a worker makes is one typed `jev` call returning a choice or a span, never
-generated prose (G13). This phase builds the **five** calls below and nothing else; who
+generated prose (G13). This phase builds the **seven** calls below and nothing else; who
 calls them is Phases 4, 5 and 6. Separating them is what lets the judgement be tested offline against fixed
 pages, with no browser and no network.
 
@@ -855,8 +856,12 @@ pages, with no browser and no network.
     contains, which is the `hits:` list.
   - `compose_why(hits: list[str], claim: str) -> str` — the `why` string, at most 200
     characters (the ceiling `wiring.md` reads), built from those two and nothing else.
-- Every typed call caps its input at `--max-chars 16000` (G11's 32k state ceiling), and a CJK
-  body is windowed to at most three sentences per call (G12).
+- Every typed call **writes its text to the subprocess's stdin, never on argv**, and slices
+  it to **16000 characters** in code first. The pinned `jev` has no input-cap flag, and
+  `buildClassifyRequest` returns the text as `state`, so the slice is G11's 32k state
+  ceiling; stdin is what keeps a judged body out of `api-calls.jsonl`, whose argv field
+  Phase 1 writes whole (**d-ah-20260930-231521**, **d-ah-20260930-231708**). A CJK body is
+  windowed to at most three sentences per call, which caps those calls further (G12).
 
 **Acceptance**:
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
@@ -901,7 +906,11 @@ log_dir, budget` — G24's "gates nothing" enforced at the one place the count w
 enter (**d-ah-20260930-174710**). `facets` has
 a floor of its own: the check counts its lines for a single judged body and asserts
 **exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
-asserts the positive half beside it. (**d-ah-20260930-155400**.)
+asserts the positive half beside it. (**d-ah-20260930-155400**.) Two assertions ride the
+replay, which already sees every submitted text: for the longest fixture the text handed to
+`jev` is at most **16000** characters, and **no `argv` element of any line exceeds 200
+characters** — the visible sign a body reached the command line instead of stdin
+(**d-ah-20260930-231708**).
 
 **Escalation**:
 None. If the live model's behaviour differs from the recorded transcripts, that is a
