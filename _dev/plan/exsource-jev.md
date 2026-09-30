@@ -679,6 +679,24 @@ becomes browser search, not nothing.
     and neither arm of its declared return type carries a response status
     (`dist/navigate.d.ts:39-76`), so no numeric code is available to a browser measurement
     at all (**d-ah-20260930-214916**).
+  - **Three ways a measurement is void rather than a verdict**, each a token the gate fails
+    on, because a probe that did not test the template must never be read as one
+    (**d-ah-20260930-223357**). `rows.md` carries the rule table; these are the decisions in it.
+    - `ROW-OFFSITE <id>` — `final_url`'s host is not the template's. `page.goto` loads the
+      template first and every step after it may leave: measured 2026-09-30, the
+      `chinese-segmentfault` probe ended on `www.bing.com/search?q=site%3Asegmentfault...`,
+      so the per-row host filter rejected every link and the row scored zero with its own
+      template never loaded. The filter behaved; the measurement did not.
+    - `ROW-INCONCLUSIVE <id>` — zero links inside a **truncated** export. jev-browser returns
+      `page.truncated` and `page.true_length` beside content it clips to `--max-chars`, and
+      that probe reported `truncated` over a `true_length` of **138732**, so its zero is a
+      fact about the prefix. A bigger `--max-chars` is not the remedy by itself: **16000 was
+      measured and also returned zero**. The levers are the export `--format` and the step
+      budget, and either is satisfied when result links appear inside the cap.
+    - The **count** decides `serves`, never the execution status: an on-host probe that
+      yielded at least one link serves its template whether it ended `done`, `stuck` or
+      `max_steps`, because stopping short of an agent's goal is not a fact about the
+      template. `login-wall` keeps precedence over the count.
 
 **Acceptance**:
 `sources.json` parses, carries 24 rows, and the role table above is what it says. Each of
@@ -734,9 +752,9 @@ None. Every change here is a file edit under git and is revertable.
   satisfies "a query that plainly has answers" **by construction**, which is what makes this
   alternative reachable rather than a judgment call: re-derive the template by loading the
   site's own search form in a browser and reading the URL it produces, and record it in
-  `rows.md`. Visible condition: `measure.py` prints `ROW-EMPTY <id>` for that row, under
-  either a `done` or a `stuck` status — `stuck` is not a separate case, because a form that
-  cannot be reached anonymously is a template that does not serve this client.
+  `rows.md`. Visible condition: `measure.py` prints `ROW-EMPTY <id>` for that row **on the
+  template's own host and out of an untruncated export** — the two void tokens above are
+  not this case and do not select this remedy (**d-ah-20260930-223357**).
 - A declared endpoint answers **any status but `200`** — `403`, a `202` challenge page, or a
   `200` carrying zero extractable results — or demands a key that its own docs say is
   optional → **drop the declaration for that row** and leave it browser-only, which is always
