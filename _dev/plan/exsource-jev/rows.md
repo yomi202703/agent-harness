@@ -10,8 +10,9 @@ carrying them sits past grill-plan's 200-line cap (SKILL.md, "Task right-sizing"
 
 - Produces `measure.py`:
   - `measure.py --out <file> [--rows <csv>] [--log-dir <dir>]` — `--log-dir` exists
-    because `jevenv.log_call`'s first parameter is a **run** directory and at Phase 2 time
-    there is no run: `measure.py` is what decides whether the table can support one. It
+    because `jevenv.log_call`'s first parameter is a **log** directory — the run directory
+    for a run's calls, and at Phase 2 time there is no run: `measure.py` is what decides
+    whether the table can support one (**d-ah-20260930-153849**). It
     defaults to `~/.local/state/exsource/measure/<YYYYMMDD>/`, created if absent, and
     `log_call` appends that directory's own `api-calls.jsonl` exactly as it would a run's.
     G2 asks that every jev-browser invocation be recorded, not that every record live in a

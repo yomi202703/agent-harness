@@ -18,7 +18,10 @@ disagree, the phase is the contract and this is the elaboration.
 2. `jev-browser run "<row['jev-task']>" "<start_url>" --no-typing --format markdown
    --max-chars 16000 --max-steps 24 --max-seconds 180 --screenshot
    <material>/<slug>/list.jpg` under `jevenv.worker_env()`, logged via
-   `jevenv.log_call(run_dir, 'jev-browser', argv, seconds, exit_code)`. There is no session
+   `jevenv.log_call(run_dir, 'jev-browser', argv, exit_code, seconds, ended_at)` — the
+   signature Phase 1 declares, whose fourth and fifth parameters are `exit` then `seconds`
+   and whose sixth is the instant `wait()` returned, because `log_call` reads no clock of its
+   own (**d-ah-20260930-153849**). There is no session
    flag and no window flag at this call or at any other: every worker in this plan runs the
    same anonymous headless browser (G17, G20), so nothing has to be kept consistent between
    a row's list page and its documents, and there is no auth state that can expire
@@ -137,6 +140,42 @@ disagree, the phase is the contract and this is the elaboration.
    failing that, its canon key — never from `p["why"]`, which is `run.py`'s prose about
    why the pointer was chased and not the document's own name.
 
+## the budget, in the eight steps
+
+`--deadline-seconds <n>` is turned into an absolute instant once, at startup, and handed to
+Phase 1's `budget()`. The worker then owns exactly one rule and applies it at every place it
+starts a subprocess: **call `Budget.cap(<that call's ceiling>)`, pass what it returns as the
+subprocess timeout, and when it returns `None` start nothing more.** The call sites, in the
+order the steps reach them:
+
+| step | call | ceiling |
+| --- | --- | --- |
+| 2 | `jev-browser run` over the list page | `--max-seconds 180` |
+| 3b | the alt template's second `jev-browser run` | `--max-seconds 180` |
+| 4 | `jev-browser run` per candidate | `--max-seconds 180` |
+| 5 | `jevjudge.facets`, one typed `jev` call **per facet** | 120 each |
+| 5 | `jevjudge.judge`, `primacy`, `dates`, `same_artefact` | 120 each |
+| 4 (`code-github`) | `git clone` of a repository URL | 300 |
+| any | `fetch_declared`, and the `flock` wait before it | 30, and `cap(3)` for the wait |
+
+Step 5 is the one worth reading twice: a single acquired body costs `len(spans)` typed calls
+before it becomes a doc, so it is the largest multiplier in the row and the reason the check
+cannot sit at the top of the candidate loop. A check between candidates admits a candidate
+and then spends every one of those calls inside it.
+
+When `cap` returns `None` the worker stops starting work and writes, and **which field
+carries the budget is the form's, not the step's**:
+
+- **query form** — the docs already judged are returned and `skip-reason` names the budget.
+  A partial row is a normal outcome.
+- **URL-list form with `--no-filters`** — every input URL the worker never reached is written
+  as its own failure doc carrying `acquisition-failed: step-budget-exhausted`, and
+  `skip-reason` stays `null`, because that caller counts entries against the URLs it sent.
+
+Exit is **0** in both. A document already written to `<material>/` and already judged is
+never discarded to make the budget fit: the whole point is that a killed worker keeps
+nothing, so a worker that stops itself must keep everything it earned.
+
 ## tools_list
 
     A jev-browser result carries no
@@ -183,6 +222,12 @@ disagree, the phase is the contract and this is the elaboration.
     the **failure** set — `status` in `{"error", "stuck", "timeout"}`, or `final_url`
     absent — and treats anything else as a visit that happened.
 
+## why the visit record carries method and action
+
+Both are written because without them `five_no_state_change` (Phase 8) has no evidence at
+all: a schema of url, status and timestamp cannot tell a read from a form submission, and
+the check would be deciding G14 from the URL string alone.
+
 ## the output contract
 
 Phase 4's payload keys are `required, not exhaustive`. That decision's own words, from
@@ -194,6 +239,12 @@ paraphrase presented as a quotation):
 > the top … and `url, grade, why, master, terminal-url, needs-chase, published, updated` on
 > each document. `question`, `sent`, `rejected` (items need only `url`), **`skip-reason`**,
 > `title`, `class`, `fetched`, `lang` and `api` stay in the schema as optional
+
+**The draft that got this wrong** put `ok` in the payload and omitted the four required
+keys. `ok` belongs to the outer result envelope `dispatch.py` itself writes; a payload
+carrying it and missing `source`, `docs`, `tools_count` and `tools_list` would have been
+rejected at validation, and the URL-list form — called directly rather than through
+dispatch — has no `ok` to write in the first place.
 
 ## why title is filled
 

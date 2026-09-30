@@ -487,6 +487,19 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     status but `200`. Phase 8's gate derives its permitted option set from this argv and
     **requires** `-q` and `--noproxy '*'` rather than permitting them.
     (**d-ah-20260930-153912**.)
+  - `budget(deadline_epoch: float | None) -> Budget` — the one converter from a worker's
+    deadline into a per-call wall cap, so no phase decides this twice. `Budget.cap(own: int)
+    -> int | None` returns `min(own, remaining - 60)` and `None` once that is not positive;
+    **every subprocess a worker starts is started with the number it returns, and skipped
+    when it returns `None`**, the 60 being the reserve that writes the payload. A `None`
+    deadline makes `cap` the identity, which is how `measure.py` and the tests reach the same
+    code. The ceilings it clamps are declared where the calls are: `jev-browser`'s
+    `--max-seconds 180` and `git clone`'s **300** (Phase 4), `curl`'s `--max-time 30` above,
+    and a typed `jev` call's **120** (Phase 3). The pacing wait below is bounded the same way,
+    by `flock` taken with `cap(3)`. The last two figures are ceilings this plan chooses, not
+    measurements: **the clamp is what makes a deadline hold**, and a ceiling only decides how
+    long a stalled call is waited out before the worker abandons it
+    (**d-ah-20260930-165923**).
   - **Pacing, on the same function**: two calls to the same host **start** at least 3 seconds
     apart, the wait taken while holding `flock` on
     `~/.local/state/exsource/locks/<host>.lock`, held across the wait **and** the subprocess,
@@ -717,12 +730,16 @@ pages, with no browser and no network.
 
 **Interfaces**
 - Consumes: `worker_env()` and `log_call()` from Phase 1.
-- Produces, all in `jevjudge.py`, each logging its call and each returning a dataclass:
+- Produces, all in `jevjudge.py`, each logging its call, **each started through Phase 1's
+  `Budget.cap` with a ceiling of 120 seconds**, and each returning a dataclass:
   - `facets(question: str, spans: list[list[int]], body: str) -> Facets` with
     `matched: list[int]` — the indices of the facets this body satisfies — and
     `confidence: list[float]`, one entry per facet in `spans` order. **One typed `jev` call
     per facet**, its text `question[start:end]` sliced by code, answered `yes|no|unclear`;
-    only `yes` at or above 0.8 enters `matched` (G24). The caller asserts each span is
+    only `yes` at or above 0.8 enters `matched` (G24). One body therefore costs `len(spans)`
+    typed calls, the largest multiplier in this plan and the reason the worker's budget
+    clamps every call rather than the browser call alone (**d-ah-20260930-165923**).
+    The caller asserts each span is
     in range and that `spans` is ordered and disjoint, and raises otherwise — the offsets are
     the only thing standing between main's boundaries and the owner's words.
   - `primacy(url: str, body: str) -> Primacy` with
@@ -856,19 +873,22 @@ driver and its contract.
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
     the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
     never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
-    keeps nothing. It checks the remainder **before every `jev-browser` call** and, when that
-    remainder is under `--max-seconds` plus 60, makes no further call, writes what it judged
-    and **exits 0**; `worker.md` places the check in the eight steps. Callers pass the
-    effective timeout **minus 240** — one `--max-seconds 180` call plus the write — which is
-    **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`). `skip-reason` stays for a
-    row that never started (**d-ah-20260930-163609**).
+    keeps nothing. It starts **every** subprocess through Phase 1's `Budget.cap` and not the
+    browser calls alone — step 5's typed `jev` calls, one of them per facet, and
+    `code-github`'s clone are the two that carried no ceiling of their own — and when `cap`
+    returns `None` it makes no further call, writes what it judged and **exits 0**;
+    `worker.md` places the check in the eight steps. Callers pass the effective timeout
+    **minus 240**, which is **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`);
+    because the cap is clamped and not merely tested, nothing the worker starts can outlive
+    the deadline, so 240 now covers the write alone and is left wide rather than retuned.
+    `skip-reason` stays for a row that never started (**d-ah-20260930-163609**,
+    **d-ah-20260930-165923**).
   - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --deadline-seconds <n> --out <file>`
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:56-62`) supplies `question`, `sent`, `rejected`, `skip-reason`;
     and **`ok` belongs to the outer result envelope `dispatch.py` itself writes, not to the
-    payload** — an earlier draft of this phase put `ok` in the payload and omitted the four
-    required keys, which would have been rejected at validation.
+    payload** (`worker.md` keeps the draft that got this wrong).
   - each doc carries `DOC_KEYS` (`dispatch.py:63-72`) — `url`, `grade`, `why`, `master`,
     `terminal-url`, `needs-chase`, `published`, `updated` — plus `api` from
     `DOC_OPTIONAL_DEFAULTS`, plus **four new keys this plan adds**, which Phase 7 must
@@ -893,11 +913,8 @@ driver and its contract.
   - `<run-dir>/visits/<source>.jsonl` — one line per URL loaded,
     `{"url": <url>, "method": <str>, "action": <str>, "status": <int>, "ts": <iso>}`, or a
     drop record `{"skipped": "sns", "host": <host>, "ts": <iso>}`. `method` is the HTTP
-    method the navigation issued and `action` is the browser operation that issued it, one
-    of `goto`, `click`, `back` or `reload`. Both are written because without them
-    `five_no_state_change` (Phase 8) has no evidence at all: a schema of url, status and
-    timestamp cannot tell a read from a form submission, and the check would be deciding
-    G14 from the URL string alone.
+    method the navigation issued, `action` the browser operation that issued it, one of
+    `goto`, `click`, `back` or `reload`; `worker.md` records why both are written.
 
 **The three fences this phase owns**
 
@@ -954,12 +971,13 @@ two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `n
 contributing nothing; both with `skip-reason` null and no `ok` key. A **third** arm runs the
 same two-line file with `--no-filters` and **`--deadline-seconds 0`**, and asserts `docs` is
 **still length two** with **both** entries carrying `acquisition-failed:
-step-budget-exhausted`, `skip-reason` still `null`, exit code **0** and the out file written.
-It fails a worker that returns a call-level `skip-reason`, or fewer entries than input URLs,
-or nothing at all because it let itself be killed. `0` and not a small positive number because
-a clock-timed trip is not decidable; the success-beside-failure shape is the 404 arm's and the
-budget reason is this arm's, and the two are never asserted together
-(**d-ah-20260930-163609**, whose `unknown-then` records that gap). Then the `x.com` fixture
+step-budget-exhausted`, `skip-reason` still `null`, exit code **0**, the out file written,
+and **that run's `api-calls.jsonl` holds no row at all** — the last fails a worker whose
+check guards the browser and lets a typed `jev` call start anyway, and the rest fail one
+returning a call-level `skip-reason`, fewer entries than input URLs, or nothing because it
+let itself be killed. `0` and not a small positive number because a clock-timed trip is not
+decidable, so the mix of a success beside a budget failure stays asserted nowhere
+(**d-ah-20260930-163609**, **d-ah-20260930-165923**). Then the `x.com` fixture
 produced exactly one `sns` drop and zero loads of that host; `pointers/` lines parse to the
 three-key shape above; and `api-calls.jsonl` is non-empty and names only `jev`,
 `jev-browser`, `git` and `curl`. `facets-matched` is asserted **by the three cases G24 defines
@@ -968,12 +986,11 @@ naming the fixture that produced it**: a doc carrying `acquisition-failed` carri
 since no body was judged — the 404 and the step-budget doc both; a doc acquired and matching
 nothing carries `[]` — the no-facet page; every other doc carries a **non-empty** list whose
 every index is a facet the fixture `facets.json` defines. A universal non-empty assertion
-rejects the `[]` doc, and one exempting two *named* docs rejects the third. The fence
-is checked from both sides with one added `chinese-csdn` fixture page that matches no facet:
-without `--no-filters` it appears in **no** payload's `docs` and as exactly one
-`filtered.jsonl` line whose `reason` is `no-facet`, and with `--no-filters` it appears as the
-`[]` doc just named. The three doc counts above are unaffected, because the dropped page is
-not a doc and the counts are floors.
+rejects the `[]` doc, and one exempting two *named* docs rejects the third. The fence is
+checked from both sides with one added `chinese-csdn` fixture page matching no facet: without
+`--no-filters` it appears in **no** payload's `docs` and as exactly one `filtered.jsonl` line
+whose `reason` is `no-facet`, and with `--no-filters` as the `[]` doc just named. The three
+counts above are floors, so it does not move them.
 
 **Escalation**
 Only a `git clone` that would write outside the run's material root — the one irreversible
@@ -992,8 +1009,9 @@ disposable by design.
   URL instead — every unreached URL comes back as a failure doc carrying `acquisition-failed:
   step-budget-exhausted`, and `skip-reason` stays `null` — because that form's caller counts
   entries against the URLs it sent. Exhausting a single `jev-browser` call's `--max-steps` or
-  `--max-seconds` is **not** this case: that is one page read as far as the cap allowed, the
-  candidate yields what it yielded, and the worker moves on.
+  `--max-seconds` is **not** this case, nor is any call the budget clamped short of its own
+  ceiling: that is one call limited, the candidate yields what it yielded, and the worker
+  moves on. The ceiling bounds one call; the deadline bounds the row.
 - `git clone` of a repository fails (private, removed, or over a size limit) → fall back to
   reading the repository's rendered file pages through jev-browser; visible condition: the
   clone exits non-zero. Do not reach for the GitHub API (G1).
@@ -1189,6 +1207,14 @@ line in `_dev/plan/exsource-jev/wiring.md`.
   - `BIND_TOOLS["jev"] = "jev_browser"` — the jev worker's only tool is the browser, so the
     declared-endpoint fetch is a `curl` subprocess under `fetch_declared` (G2), never a tool
     the model may reach for (**d-ah-20260930-153912**).
+  - **`dispatch.py`'s worker invocation computes and passes `--deadline-seconds`**: the
+    effective timeout it already resolves (`run.py:599-601` — `EXSOURCE_TIMEOUT` or
+    `WAVE_TIMEOUT`, clamped to `WAVE_TIMEOUT` when under 1) **minus 240**. No caller is
+    trusted to derive it, because the timeout is dispatch's own number. An
+    `EXSOURCE_TIMEOUT` at or below 300 therefore yields a worker that starts nothing, writes
+    an empty payload and exits 0 — the honest reading of a caller that left it no room, and
+    visible as `docs: []` with the budget named in `skip-reason`
+    (**d-ah-20260930-165923**).
   - `run.py new` writes wave 00's `queries.json`; **`run.py wave --shelf <s> --run <id>`
     takes no wave number** — `next_wave_to_run` picks it from which waves already hold a
     `new.json` (`run.py:1045-1053`, read 2026-09-30), so the first call is wave 00 and the
