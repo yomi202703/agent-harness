@@ -522,6 +522,24 @@ def _subprocess_runner(cmd, timeout):
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def clip_stderr(text, limit=400):
+    """Clip a failing process's stderr without dropping the exception line.
+
+    A head-only clip is the wrong end for a Python traceback: the frames come
+    first and the exception type and message come last, so a 400-character head
+    of ask.py's crash reports the call that raised and never what was raised.
+    Over the limit, keep the head for the first line (which is often the runtime
+    saying where it started) and the tail for the diagnosis, with the drop
+    marked so nobody reads the join as contiguous output.
+    """
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    head = max(limit // 4, 1)
+    tail = limit - head
+    return f"{text[:head]}\n[... {len(text) - limit} chars dropped ...]\n{text[-tail:]}"
+
+
 def _evaluate_run(code, stdout, stderr, schema):
     """Classify one subprocess result.
 
@@ -530,7 +548,7 @@ def _evaluate_run(code, stdout, stderr, schema):
     without a session id so it is not resumed as if the turn merely truncated.
     """
     if code != 0:
-        return False, None, f"exit {code}: {stderr.strip()[:400]}", None
+        return False, None, f"exit {code}: {clip_stderr(stderr)}", None
     envelope = _parse_envelope(stdout)
     session_id = _session_id_from_envelope(envelope)
     if envelope is not None:

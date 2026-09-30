@@ -71,6 +71,7 @@ from worker import (
     _cost_from_envelope,
     _usage_from_envelope,
     _model_from_envelope,
+    clip_stderr,
 )
 
 # Declared once, in the table beside the rest of this plan's row, so
@@ -337,7 +338,7 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
                             deny_rules=denied)
     if code != 0:
         return WorkerResult(
-            False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
+            False, None, f"exit {code}: {clip_stderr(stderr)}", label,
             deny_rules=denied,
         )
     envelope = _parse_envelope(stdout)
@@ -528,7 +529,7 @@ def inspect_environment(cwd=None, timeout=INSPECT_TIMEOUT, runner=None):
         record["error"] = f"{type(exc).__name__}: {exc}"
         return record
     if code != 0:
-        record["error"] = f"exit {code}: {(stderr or '').strip()[:200]}"
+        record["error"] = f"exit {code}: {clip_stderr(stderr, 200)}"
         return record
     try:
         data = json.loads(stdout)

@@ -821,3 +821,34 @@ def test_merge_models_keeps_both_when_a_resume_lands_elsewhere():
 def test_worker_result_carries_resolved_model_default_none():
     res = WorkerResult(True, {}, None, "probe")
     assert res.resolved_model is None
+
+
+def test_clip_stderr_keeps_the_exception_line_a_head_clip_dropped():
+    # r39's outside seat holed and the hole string held only ask.py's first
+    # 400 characters: the frames, never the exception. The tail is the
+    # diagnosis, so it is the end that must survive.
+    trace = ("chatgpt-app: started a headless instance on port 9336\n"
+             "Traceback (most recent call last):\n"
+             + '  File "ask.py", line 1, in f\n    g()\n' * 40
+             + "RuntimeError: the actual cause\n")
+    out = worker.clip_stderr(trace)
+    assert len(out) <= 400 + 40            # plus the drop marker
+    assert out.startswith("chatgpt-app: started a headless instance")
+    assert out.rstrip().endswith("RuntimeError: the actual cause")
+    assert "chars dropped" in out
+
+
+def test_clip_stderr_passes_short_text_through_unchanged():
+    assert worker.clip_stderr("  boom  ") == "boom"
+    assert worker.clip_stderr("") == ""
+    assert worker.clip_stderr(None) == ""
+    exact = "x" * 400
+    assert worker.clip_stderr(exact) == exact
+    assert "dropped" not in worker.clip_stderr(exact)
+
+
+def test_clip_stderr_honours_a_smaller_limit():
+    out = worker.clip_stderr("y" * 900, 200)
+    assert len(out) <= 200 + 40
+    assert out.endswith("y")
+    assert "chars dropped" in out

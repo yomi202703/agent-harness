@@ -42,7 +42,7 @@ import tempfile
 import chatgpt_client
 from chatgpt_client import last_balanced_object  # noqa: F401  (tests read it here)
 from chatgpt_client import escape_controls as escape_raw_controls
-from worker import WorkerResult, _validate_schema
+from worker import WorkerResult, _validate_schema, clip_stderr
 
 TIMEOUT = 900
 RUNTIME = "chatgpt"
@@ -179,7 +179,7 @@ def run_chatgpt_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     ran = f"{RUNTIME}:{label_}" if label_ else None
     if code != 0:
         return WorkerResult(
-            False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
+            False, None, f"exit {code}: {clip_stderr(stderr)}", label,
             invocations=1, resolved_model=ran,
         )
     payload = extract_payload(stdout, schema)

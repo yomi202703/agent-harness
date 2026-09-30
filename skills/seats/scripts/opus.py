@@ -42,7 +42,7 @@ import subprocess
 # this import by re-copying the function into this module.
 import runtimes
 from worker import (WorkerResult, _validate_schema, _usage_from_envelope,
-                    _model_from_envelope)
+                    _model_from_envelope, clip_stderr)
 
 # Declared once, in this plan's row in the table.
 MODEL = runtimes.get("opus").model
@@ -215,7 +215,7 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
     if code != 0:
         return WorkerResult(
-            False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
+            False, None, f"exit {code}: {clip_stderr(stderr)}", label,
         )
     try:
         envelope = json.loads(stdout)
