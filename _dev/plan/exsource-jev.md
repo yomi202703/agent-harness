@@ -441,7 +441,7 @@ The two binaries are installed at pinned versions, the worker environment is bui
 no key but jev's can reach a worker, and every network call any of the four binaries makes
 is logged. Nothing searches yet: this phase exists so that criterion (3) is decidable.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/jevenv.py` — `worker_env()`, `STRIP_KEYS`,
   `log_call()`, `fetch_declared()`
 - create `skills/exsource/scripts/tests/test_jevenv.py`
@@ -450,7 +450,7 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
 - modify `_dev/plan/exsource-jev/local-jev.md` — the alternative, when the hosted model is
   unavailable or the rpm ceiling binds
 
-**Interfaces**
+**Interfaces**:
 - Consumes: nothing from an earlier phase. From the machine: `node` ≥ 20 (G10), and the jev
   key under `TYPESAFE_API_KEY` or `JEV_API_KEY` (G3).
 - Produces:
@@ -520,7 +520,7 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     pretends to (**d-ah-20260930-153932**, whose `unknown-then` records this reach and whose
     `retrigger` names the second machine).
 
-**Acceptance**
+**Acceptance**:
 `jev config` run under `worker_env()` reports provider `typesafe` and reports the key
 present; `jev-browser --version` prints `0.4.1`; a `fetch_declared` call against a URL
 outside the declaration list raises without a network call being made, and one inside it
@@ -533,7 +533,7 @@ than the interval** — a local endpoint sleeping about 4 seconds, so it is stil
 next one's 3 seconds are up and the overlap inequality can fail — plus one issued from a
 second process while the first two run, asserted against each.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/install.sh   # → INSTALL-OK
 bash _dev/plan/exsource-jev/checks/phase1.sh    # → PHASE1-PASS
@@ -554,12 +554,12 @@ environment containing every stripped name returns none of them; `JEV_PROVIDER` 
 as G11 states them. The two arms are one script because the phase is one deliverable; the
 offline arm never touches the network and the network arm never re-asserts an offline fact.
 
-**Escalation**
+**Escalation**:
 Only if the jev key is absent from both env names — the executor must not create, request
 or guess a credential, and must not print a key's value anywhere. Report the *names* checked
 and stop. Everything else in this phase is reversible.
 
-**When it does not work**
+**When it does not work**:
 - `node` is below 20 → install Node 20+ via the machine's existing version manager before
   the npm install; visible condition: `node -v` prints `v1x` or lower.
 - `npm i -g` cannot write its prefix → install into `~/.local` with
@@ -592,7 +592,7 @@ while `cmd_adopt` filters on `grade in AB` (verified 2026-09-30). So a pointer-o
 own page **cannot** be adopted, and what its chase partner reaches is graded on its own
 terms. G21 for these four rows is a table edit, not code.
 
-**Targets**
+**Targets**:
 - modify `skills/exsource/reference/sources.json` — the 24 rows
 - create `skills/exsource/reference/sns-hosts.json` — G19's host list, one constant
 - create `skills/exsource/scripts/measure.py` — measures each `query-url` against the live
@@ -651,7 +651,7 @@ are the two searching rows that end this phase with no declaration, for two diff
 — one forbidden by the frame, one measured dead — and `web-general`'s old `web_search` route
 becomes browser search, not nothing.
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `fetch_declared(log_dir, url, endpoints, budget)` from Phase 1, whose `budget`
   here carries no deadline (`measure.py` has no caller timeout), so `cap` is the identity.
 - Produces:
@@ -665,13 +665,13 @@ becomes browser search, not nothing.
   - `measure.py --row <id>` → prints `ROW-OK <id> <status-code> <result-count>` and writes
     the measured values into `rows.md`'s table.
 
-**Acceptance**
+**Acceptance**:
 `sources.json` parses, carries 24 rows, and the role table above is what it says. Each of
 the **six searching rows**' `query-url` returns results for one real query, measured once per
 row — not every firing row, because five of the eleven deliberately carry `null` and are fed
 URLs instead. No firing row has `bind` in `{web, x, shell, mixed}` (G15).
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase2.sh   # → PHASE2-PASS
 ```
@@ -703,10 +703,10 @@ and fail a Phase 2 that is still correct. A zero-result row
 prints `ROW-EMPTY` and `MEASURE-OK` is not reached: without that, every template could be
 wrong and the phase would still pass, since a wrong template returns 200 with no results.
 
-**Escalation**
+**Escalation**:
 None. Every change here is a file edit under git and is revertable.
 
-**When it does not work**
+**When it does not work**:
 - A `query-url` returns zero results for a query that plainly has answers → the template is
   wrong, not the site. Re-derive it by loading the site's own search form in a browser and
   reading the URL it produces; record the new template in `rows.md`. Visible condition:
@@ -730,7 +730,7 @@ generated prose (G13). This phase builds the **five** calls below and nothing el
 calls them is Phases 4, 5 and 6. Separating them is what lets the judgement be tested offline against fixed
 pages, with no browser and no network.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/jevjudge.py` — the seven typed calls and three helpers
 - create `skills/exsource/scripts/tests/test_jevjudge.py`
 - create `skills/exsource/scripts/tests/fixtures/judge/facets.json` — one cut of the Phase 9
@@ -743,7 +743,7 @@ pages, with no browser and no network.
   per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `worker_env()`, `log_call()` and `budget()` from Phase 1.
 - Produces, all in `jevjudge.py`, each returning a dataclass. **Every one ends with the same
   two parameters, `log_dir: Path` and `budget: Budget`**, written out on each signature below
@@ -828,7 +828,7 @@ pages, with no browser and no network.
 - Every typed call caps its input at `--max-chars 16000` (G11's 32k state ceiling), and a CJK
   body is windowed to at most three sentences per call (G12).
 
-**Acceptance**
+**Acceptance**:
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
 transcripts: the two arXiv abstracts and the model card return `self_primary`; the two
 READMEs return `primary`; the round-up returns `secondary` with four entries in `points_at`
@@ -855,7 +855,7 @@ fixtures exist for the 0.8 gate alone**: a facet answered `yes` at exactly `0.8`
 (**d-ah-20260930-155400**, which records why each of these four assertions is exact rather
 than structural, and the passing no-op that killed the weaker form.)
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase3.sh   # → PHASE3-PASS
 ```
@@ -873,11 +873,11 @@ a floor of its own: the check counts its lines for a single judged body and asse
 **exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
 asserts the positive half beside it. (**d-ah-20260930-155400**.)
 
-**Escalation**
+**Escalation**:
 None. If the live model's behaviour differs from the recorded transcripts, that is a
 finding for the alternatives below, not a question for a human.
 
-**When it does not work**
+**When it does not work**:
 - `primacy` returns `secondary` for a page that is plainly the claimant's own (a personal
   blog on a custom domain) → **accept it and add nothing.** A false `secondary` costs a
   chase that finds the same page again and folds to it in Phase 6.
@@ -907,14 +907,14 @@ body, the images, and the transcript text already rendered on the page (G5, G6).
 steps a worker runs are specified in `_dev/plan/exsource-jev/worker.md`; this phase is the
 driver and its contract.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/jevworker.py` — the driver `dispatch.py` will call
 - create `skills/exsource/scripts/tests/test_jevworker.py`
 - modify `_dev/plan/exsource-jev/worker.md` — the eight steps, the budget's placement, the
   doc keys, `tools_list`, the slug and visit record, the output contract and the fixture arm
 - modify `_dev/plan/exsource-jev/checks/phase4.sh`
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` (Phase 1); the
   row's `query-url`, `api-endpoints`, `pointer-only`, `ceiling` and `raise` (Phase 2); all
   seven typed calls and the three helpers (Phase 3, **d-ah-20260930-172658**);
@@ -1024,13 +1024,13 @@ driver and its contract.
    and 2, which are constraints on where a worker may go; `worker.md` carries what a
    suspended fence leaves behind (**d-ah-20260930-154523**).
 
-**Acceptance**
+**Acceptance**:
 A single worker run against the fixture arm (no network) produces a payload carrying all
 four `REQUIRED_KEYS`, at least one doc, a material directory whose `body.txt` is non-empty,
 a pointer file and a visit record. A worker whose fixture page links to `x.com` records the
 `sns` skip and does not load it.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase4.sh   # → PHASE4-PASS
 ```
@@ -1075,11 +1075,11 @@ checked from both sides with one added `chinese-csdn` fixture page matching no f
 whose `reason` is `no-facet`, and with `--no-filters` as the `[]` doc just named. The three
 counts above are floors, so it does not move them.
 
-**Escalation**
+**Escalation**:
 Only a `git clone` that would write outside the run's material root — the one irreversible
 operation here. Everything else is a file under that root, disposable by design.
 
-**When it does not work**
+**When it does not work**:
 - A page renders its body only after an interaction jev-browser will not perform → record
   `skip-reason: body-requires-interaction` and keep the URL as a pointer. Visible condition:
   `body.txt` under 200 characters while the page returned 200.
@@ -1108,7 +1108,7 @@ claimant themselves published in — the domain belongs to the platform, the pag
 the author. This phase also applies G22's two filters, because the thing a filter must judge
 is the resolved primary and not the page that mentioned it.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/primary.py` — `resolve()` and `filters()`
 - create `skills/exsource/scripts/tests/test_primary.py`
 - modify `skills/exsource/scripts/run.py` — one call site, between the worker's return and
@@ -1117,7 +1117,7 @@ is the resolved primary and not the page that mentioned it.
   host list, in full
 - create `_dev/plan/exsource-jev/checks/phase5.sh`
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `primacy()` (Phase 3); a worker's docs (Phase 4); `sns-hosts.json` (Phase 2).
 - Produces:
   - `resolve(doc: dict) -> list[dict]` — zero or more candidate docs. For `primary` and
@@ -1141,13 +1141,13 @@ is the resolved primary and not the page that mentioned it.
   (Phase 4) that `chase_prep` already uses for the two `partner` rows — `code-github` is fed
   the same way they are, and no second hand-off interface exists.
 
-**Acceptance**
+**Acceptance**:
 Over the Phase 3 fixtures: the round-up resolves to four candidates and itself disappears;
 the explainer resolves to its repository with `found-via` naming the explainer; the model
 card and the arXiv abstracts survive untouched; and a `code-github` doc for a 0-star
 repository is dropped with `filtered.jsonl` naming `star-0`.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase5.sh   # → PHASE5-PASS
 ```
@@ -1162,11 +1162,11 @@ expansions, computed by the check rather than asserted as a constant; no `points
 survives on an `sns-hosts.json` host (G19 again, at the second place a pointer can be born);
 and the two G22 drops fire on their fixtures and on nothing else.
 
-**Escalation**
+**Escalation**:
 None. Every drop is recorded in `filtered.jsonl`, so nothing this phase discards is
 unrecoverable within the run.
 
-**When it does not work**
+**When it does not work**:
 - A `secondary` page's `points-at` names the aggregator's own search page rather than an
   artefact → drop that entry; visible condition: the URL matches the row's own `query-url`
   host and path prefix. This is the common failure on round-ups and it costs nothing.
@@ -1189,7 +1189,7 @@ same artefact — which is criterion (1), and the one thing the frame asks the m
 The four stages, the fixture and the two record shapes are specified in full in
 `_dev/plan/exsource-jev/merge.md`.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/merge.py` — the run-level stage
 - create `skills/exsource/scripts/tests/test_merge.py`
 - modify `_dev/plan/exsource-jev/merge.md` — the four stages, the fixture and what each
@@ -1198,7 +1198,7 @@ The four stages, the fixture and the two record shapes are specified in full in
   outside any file this phase rewrites
 - modify `_dev/plan/exsource-jev/checks/phase6.sh`
 
-**Interfaces**
+**Interfaces**:
 - Consumes: the resolved docs of every row (Phase 5); `canon.key()` and `project_key()`,
   unchanged; `jevjudge.same_artefact` (Phase 3) for the one question code cannot answer. **This stage is the only
   reader of the material Phase 4 left on disk** — 「残した材料を読むのは統合判定のjevだけ」 — so
@@ -1222,13 +1222,13 @@ The four stages, the fixture and the two record shapes are specified in full in
   content signal computed by code (a shipped-artefact name, a repository owner, an author
   surname). Asking about every pair is quadratic and was never affordable at G11's rates.
 
-**Acceptance**
+**Acceptance**:
 On the fixture: two documents with no shared URL, no citation of one another and different
 titles, both describing the same release, land in one cluster with `folded-by: "jev"`, and
 the representative is the one whose primacy is highest. Two documents about genuinely
 different releases by the same author stay apart.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase6.sh   # → PHASE6-PASS
 ```
@@ -1242,10 +1242,10 @@ which this phase modifies; they are changed only with a stated reason.
 (**d-ah-20260930-155506**, which records both the must-fail second cluster and why the oracle
 sits outside a file the phase rewrites.)
 
-**Escalation**
+**Escalation**:
 None.
 
-**When it does not work**
+**When it does not work**:
 - The `jev` fold merges two distinct releases → tighten the gate, not the model: require
   **two** code-computed content signals rather than one before the pair is asked. Visible
   condition: a fixture cluster with more members than `merge.md` states.
@@ -1262,7 +1262,7 @@ bind becomes a thing `dispatch.py` can dispatch, the waves run in G16's order, a
 terms are lifted into wave 01's queries. The edits are enumerated file by file and line by
 line in `_dev/plan/exsource-jev/wiring.md`.
 
-**Targets**
+**Targets**:
 - modify `skills/exsource/scripts/run.py` — the wave order and the nine edits, the ninth
   being the `--urls` file nothing wrote, at **both** sites that feed a URL-fed row:
   `chase_prep`'s, and the probe's own at `run.py:1573-1577`, which builds
@@ -1285,7 +1285,7 @@ line in `_dev/plan/exsource-jev/wiring.md`.
 - modify `_dev/plan/exsource-jev/checks/phase7.sh`
 - create `_dev/plan/exsource-jev/checks/jevterms-fixtures/` — the lift's own `--wave0`
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `jevworker.py` (Phase 4), `primary.resolve` and `primary.filters` (Phase 5),
   `merge.py` (Phase 6).
 - Produces:
@@ -1377,14 +1377,14 @@ line in `_dev/plan/exsource-jev/wiring.md`.
     before the first wave are removed — 「ownerがrun前に手を動かす工程は無くなる」. The host
     list they used survives as `sns-hosts.json` (Phase 2), consumed by Phases 4 and 5.
 
-**Acceptance**
+**Acceptance**:
 `python3 run.py new --shelf <s> --question <q> --target <t> --genre <g> --since <d>` —
 all four required arguments, as `run.py new --help` gives them (read 2026-09-30) — followed
 by both waves completes on the
 fixture arm with no network, producing `new.json`, `merge.json` and `api-calls.jsonl`, and
 no grok or codex process is started at any point.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase7.sh   # → PHASE7-PASS
 ```
@@ -1438,11 +1438,11 @@ two surviving terms.)
 Every run also asserts `wave` is `1` and that `site`, `probe-sites` and `since` are absent,
 the three shapes `cmd_queries` dies on (`run.py:1126-1142`).
 
-**Escalation**
+**Escalation**:
 Only `run.py adopt`, which writes to the shared shelf — that is the irreversible operation,
 and the executor runs it only as Phase 9 directs, staging by pathspec (G7).
 
-**When it does not work**
+**When it does not work**:
 - Wave 00 returns no terms → wave 01 runs with `main`'s original queries alone. This is the
   designed degradation, not an error: the lift is additive.
 - A jev row throws inside the pool → the pool records that row's `skip-reason` and the other
@@ -1476,7 +1476,7 @@ from `phase7.sh` and `phase8.sh`, line 50 compares the two, line 52 reads `phase
 in the same commit as the rename. A rename without that edit leaves it comparing the STUDY
 block of `phase7.sh` against a script that no longer contains one.
 
-**Targets**
+**Targets**:
 - modify `skills/exsource/scripts/gate.py` — the six new checks
 - modify `skills/exsource/SKILL.md` — the criteria as the skill states them
 - modify `_dev/plan/exsource-jev/wiring.md` — the six checks in full
@@ -1489,7 +1489,7 @@ block of `phase7.sh` against a script that no longer contains one.
 - modify `_dev/plan/exsource-jev/checks/study-fixtures/run.py` — the three references
 - modify `_dev/plan/exsource-jev/checks/stub-jev-rows.py` — it stubs the SNS rows now
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `api-calls.jsonl` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
   `sns-hosts.json` (Phase 2), `visits/*.jsonl` and `pointers/*.jsonl` (Phase 4),
   `merge.json` (Phase 6), `<run-dir>/main-reads.jsonl` and `<run-dir>/waves/01/new.json`
@@ -1578,13 +1578,13 @@ decide whether the run is valid at all. Criterion (4) is not a gate check: it is
 is why the report's table has four rows and the gate has six checks, and why the report's
 fourth row is `four_picks` rather than any gate check name.
 
-**Acceptance**
+**Acceptance**:
 `gate.py` over a recorded passing run prints `GATE-OK` and writes six `pass: true` verdicts.
 Over each fixture run in `checks/gate-fixtures/expected.json` its six verdicts equal what
 that entry declares — the named check failing and the other five passing, or all six passing
 where the entry names none.
 
-**Validation**
+**Validation**:
 ```
 bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-PASS
 ```
@@ -1638,10 +1638,10 @@ It also asserts `python3 _dev/plan/exsource-jev/checks/study-fixtures/run.py` st
 after the rename, and that `python3 _dev/plan/exsource-jev/checks/stub-jev-rows.py` leaves the
 thirteen stubs of Phase 2 and no others.
 
-**Escalation**
+**Escalation**:
 None. A failing gate is a result, not a question.
 
-**When it does not work**
+**When it does not work**:
 - A declared endpoint issues a redirect to a host with no declaration → the check reads the
   **requested** URL from `argv`, because `argv` is all the log holds. A redirect chain is
   invisible here and is not claimed to be covered; `curl` is invoked without `-L` so that a
@@ -1659,7 +1659,7 @@ in neither means the process dropped information — 「振り分け漏れがあ
 なく工程が情報を落としたので不合格」. The owner's file, the reach tests, the run shape and the
 report contract are in `_dev/plan/exsource-jev/verdict.md`.
 
-**Targets**
+**Targets**:
 - create `skills/exsource/scripts/verdict.py` — the reconciliation. It does not exist yet:
   `verdict.md` specified it and no file was ever written
 - modify `_dev/plan/exsource-jev/verdict.md` — the owner's file, the reach tests, the run
@@ -1727,7 +1727,7 @@ and is rejected with that reason named. Whether the owner read the results befor
 **not** checked (**d-ah-20260930-154335**, which also records why mtime and an embedded sha
 were both rejected).
 
-**Interfaces**
+**Interfaces**:
 - Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6),
   `filtered.jsonl` (Phase 5), `verdict.json` (Phase 8); and three callables, each with the
   argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --question-file $S/runs/$RID/question.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
@@ -1763,12 +1763,12 @@ were both rejected).
     denominator), `reached` (`matched`), `handed` (`restored`) and `gaps`, and the 指摘 is **one
     artefact, not split by cause**.
 
-**Acceptance**
+**Acceptance**:
 The run completes; `gate.py` passes all six checks; the owner commits `owner-picks.json`;
 `verdict.py` assigns every item, leaving `unassigned` empty; and `gate.py` passes all six again
 over the files as restoration left them. A run with no `owner-picks.json`, or an empty `items`, finishes as runs finish today, unreconciled.
 
-**Validation**
+**Validation**:
 ```
 Q=~/Projects/exsource-shelf/runs/r-20260917-attack-guards/question.json
 eval "$(python3 -c 'import json,shlex,sys
@@ -1837,11 +1837,11 @@ check passing. The partial-acquisition shape is **not** among them: it is a prop
 producer, and Phase 4's third URL-list arm is the fixture that fails an implementation which
 loses an acquired document to the step budget.
 
-**Escalation**
+**Escalation**:
 Two irreversible operations: `run.py adopt`, which writes to the shared shelf, and the
 commit; stage by pathspec only (G7). Everything before them is the executor's.
 
-**When it does not work**
+**When it does not work**:
 - `unassigned` is non-empty → the run **fails** and the report names each unassigned item;
   the designed failure, not routed around.
 - The owner's `row` value names a row that does not exist → record it verbatim in the 指摘
