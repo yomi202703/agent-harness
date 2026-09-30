@@ -255,7 +255,10 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   the one case where `text` is the only evidence of a destination is a goto that threw, which
   clause 2 forbids anyway for carrying no `final_url`, so that visit is discarded and its
   trace is never written. What a `text` can still leave behind on a *permitted* page is
-  handled by the scrub below, not by dropping the page — **or**
+  handled by the scrub below, not by dropping the page. The cost is stated where it falls:
+  **every** return with no `final_url` is now residue, whether or not an event happens to
+  name where it went, because clause 1 matches nothing in it and the drop record carries the
+  permitted start URL's host — **or**
   the return carries **no `final_url`**, the one
   observable that says the package returned nothing it had loaded, needing no status list
   at all — **or**
@@ -281,12 +284,16 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   **The retained trace is scrubbed, not discarded.** `<n>.visit.json` keeps `steps` and
   `console_events` verbatim (`worker.md`), so a permitted page whose trace names an SNS URL
   would put it on disk in a file G5 places outside the run directory. Before that file is
-  written, every `http://` or `https://` URL in it whose host is in `sns-hosts.json` is
-  replaced by that **bare host**: a host alone is not a page, a medium or a pointer, and it
-  is strictly less than the full URLs `api-calls.jsonl` already keeps as G14's own evidence.
-  Phase 8 then tests **every URL anywhere in the file** rather than a list of fields — a
-  field list kept in two places is how this fence drifted before, and a bare host is not a
-  URL.
+  written, every `http://` or `https://` URL **in `console_events[].text`** whose host is in
+  `sns-hosts.json` is replaced by that **bare host**: a host alone is not a page, a medium or
+  a pointer, and it is strictly less than the full URLs `api-calls.jsonl` already keeps as
+  G14's own evidence. **The scrub reaches that one field and no other.** `final_url`, a
+  navigation `outcome` and an event's `page` are left exactly as the package returned them,
+  because a forbidden value in any of the three means clause 1 held and the visit should
+  never have been written at all — scrubbing them would erase the evidence and leave Phase
+  8's check unable to fail, which is the whole point of its being a separate check. Phase 8
+  therefore tests **every URL anywhere in the file** rather than a list of fields — a field
+  list kept in two places is how this fence drifted before, and a bare host is not a URL.
   **The two files the package writes itself are fenced by quarantine, not by the function.**
   `--screenshot` and `--record` are paths handed to `jev-browser`, which writes the image and
   the recording *before* returning, so a start URL that redirects onto a forbidden host
@@ -323,14 +330,15 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   is what removes any need for a precedence between them: a permitted URL can land on an SNS
   login wall and satisfy clauses 1 and 3 at once, and a reason-scoped gate would let
   whichever reason the worker happened to write decide whether the run fails. What is left
-  over is a return with no `final_url` whose redirect target appears in no event either:
-  nothing of it is retained, clause 2 having forbidden it, but the run cannot name where it
-  went, and that residue stays on **d-ah-20261001-014639**. So a stray landing
+  over is any return with no `final_url`: nothing of it is retained, clause 2 having
+  forbidden it, but the run cannot name where it went — and since `text` is no longer
+  matched, that holds whether or not an event names the target. The residue stays on
+  **d-ah-20261001-014639**. So a stray landing
   voids the run rather than passing quietly
   (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
   **d-ah-20261001-025820**, **d-ah-20261001-030816**, **d-ah-20261001-031514** and
-  **d-ah-20261001-032150**, the last five correcting the spellings this paragraph now
-  carries, said 73). The host list starts
+  **d-ah-20261001-032150** and **d-ah-20261001-032904**, the last six correcting the
+  spellings this paragraph now carries, said 73). The host list starts
   from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
@@ -1059,10 +1067,10 @@ driver and its contract.
 - create `skills/exsource/scripts/jevworker.py` — the driver `dispatch.py` will call
 - create `skills/exsource/scripts/tests/test_jevworker.py`
 - modify `_dev/plan/exsource-jev/worker.md` — the eight steps, the budget's placement, the
-  doc keys, `tools_list`, the slug and visit record, the output contract and the fixture arm;
-  also the `.pending/` quarantine both capture flags write into (`--record` a directory,
-  never a `.webm`, G19), the promote-or-unlink on them, and the `code-github` read role's
-  pre-clone page load that writes `stars` and the clone G22 (a) may then refuse
+  doc keys, `tools_list`, the slug and visit record, the output contract, the fixture arm,
+  **the three SNS fixtures and the trace scrub**, the `.pending/` quarantine both capture
+  flags write into (`--record` a directory, never a `.webm`) and the promote-or-unlink on
+  them, and the `code-github` read role's pre-clone page load that writes `stars` (G19, G22a)
 - modify `_dev/plan/exsource-jev/checks/phase4.sh`
 
 **Interfaces**:
@@ -1144,11 +1152,11 @@ driver and its contract.
     `{"skipped": <reason>, "host": <host>, "landed": <bool>, "ts": <iso>}` — **four keys
     and no route class** — with `reason` exactly one of `sns`, `needs-login` or `not-loaded`
     (G19's clause 2, the return with no `final_url`), `host` the host G19's predicate
-    matched, and `landed` false where the worker refused the URL before invoking the
-    browser, true where it invoked it at all: the worker's own action, never read off
-    `final_url` (G19). Any record with `landed: true` whose `host` is in `sns-hosts.json`
-    is what Phase 8 fails the run on, whatever its reason
-    (**d-ah-20261001-021725**, **d-ah-20261001-025820**). `action` is the browser
+    matched, and `landed` false where the worker refused the URL before invoking the browser,
+    true where it invoked it at all: the worker's own action, never read off `final_url`.
+    Any record with `landed: true` whose `host` is in `sns-hosts.json` fails the run in
+    Phase 8, whatever its reason (**d-ah-20261001-021725**, **d-ah-20261001-025820**).
+    `action` is the browser
     operation, one of `goto`, `click`,
     `back` or `reload`. **No `method` and no `status`**: stock 0.4.1 reports neither
     (**d-ah-20260930-214916**, **d-ah-20261001-014639**); `worker.md` says what replaces them.
@@ -1191,11 +1199,11 @@ in `~/...` form (G8); each row wrote at least one `visits/` line and **every lin
 `url`** carries `action` too, with `action` in `{goto, click, back, reload}` — and **no
 `method`**, which stock 0.4.1 does not report and whose replacement is Phase 8's
 `--no-typing` argv assertion. The drop record carries no `url`, so no `action` is asserted
-of it; it is asserted against its four keys (`skipped`, `host`, `landed`, `ts`) on the
-`x.com` record and on **the three fixtures `worker.md` constructs**: the overlap fixture's
-gate failure with its drop written `sns` and again `needs-login`; the redirect-then-throw
-fixture discarded by clause 2 with no trace written; and the failing-subresource fixture
-**kept**, its trace scrubbed to a bare host and the gate passing. The URL-list form is run
+of it; it is asserted against its four keys on the `x.com` record and on **the three
+fixtures `worker.md` constructs**, in this phase's terms and not the gate's (Phase 8's):
+the overlap fixture's drop carries `landed: true` and an SNS `host` under either reason;
+the redirect-then-throw fixture writes neither `<n>.md` nor `<n>.visit.json`; and the
+failing-subresource fixture keeps its doc and body, its trace's SNS URL a bare host. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1707,19 +1715,22 @@ block of `phase7.sh` against a script that no longer contains one.
     **any** row, the log recording no calling row. A request that never passed through the log
     is not proven absent (「ログを通らない通信までは証明しない」) — a log's limit, not a hole. `-q`'s
     **position** is part of the rule: it suppresses the default config file only "if used as
-    the first parameter on the command line" (`man curl` at `-q, --disable`, curl 8.7.1,
-    read 2026-09-30), so a later `-q` would admit a call `.curlrc` had already altered —
-    which is why (a) reads **begins with**, the oracle isolating each falsifiable part apart.
-    (**d-ah-20260930-154131**, **d-ah-20260930-201041**.)
+    the first parameter on the command line" (`man curl` at `-q, --disable`, curl 8.7.1, read
+    2026-09-30), so a later `-q` would admit a call `.curlrc` had altered — which is why (a)
+    reads **begins with**, the oracle isolating each falsifiable part of it separately
+    (**d-ah-20260930-154131**, **d-ah-20260930-201041**).
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no
     `pointers/*.jsonl` line's `to`, no `merge.json` member, and **no `http(s)://` URL
-    anywhere in any `<n>.visit.json` under `<material>/<run-id>/`** — every URL in the file,
-    not a field list, G19 having scrubbed the trace to bare hosts — is on a host in
-    `sns-hosts.json`, **and no drop record with
-    `landed: true` carries a `host` that is** — whatever its reason, a permitted URL being
-    able to satisfy G19's clauses 1 and 3 at once with no precedence between them. The entry
-    test reads `url` only. The trace half catches a landing no pointer declared and the
-    `landed` half one whose export G19 discarded (**d-ah-20261001-014639**,
+    anywhere in any `<n>.visit.json` under `<material>/<run-id>/`** — every URL in the file
+    and not a field list — is on a host in `sns-hosts.json`, **and no drop record with
+    `landed: true` carries a `host` that is** — whatever its reason, clauses 1 and 3 being
+    able to hold at once with no precedence. The entry test reads `url` only. **The scrub
+    does not make this vacuous**: G19 reduces an SNS URL
+    to a bare host in `console_events[].text` and nowhere else, so a forbidden `final_url`, a
+    navigation `outcome` or an event's `page` reaching disk is exactly what this catches in a
+    worker that wrote a visit clause 1 forbade. Over Phase 4's three fixtures it fails on the
+    overlap fixture's drop under either reason and on the redirect-then-throw fixture's, and
+    passes on the failing-subresource fixture (**d-ah-20261001-014639**,
     **d-ah-20261001-025820**). At least one `visits/` file **and** one `<n>.visit.json` must
     exist, or the check passes over nothing — the material root sitting outside the run
     directory is exactly how a check scanning "under the run" passes vacuously.
@@ -1731,16 +1742,13 @@ block of `phase7.sh` against a script that no longer contains one.
     successful navigation (**d-ah-20261001-014639**, **d-ah-20261001-021725**).
   - **`wave0_unadopted`** — G13. The **sixth** check, written here with the other five and
     counted with them: the gate fails when any shelf row's `run`+`wave` pair names wave 00.
-    It carries no criterion number because it is not one of the four; it is a constraint gate,
-    as are `four_no_sns_visited` and `five_no_state_change`.
+    It carries no criterion number, being a constraint gate like the two above.
 
 **The four criteria and the six checks are not the same list.** `verdict.json` holds all six
-check objects and `GATE-OK` requires all six `pass: true`. Of the six, three are criteria (1)
-to (3) and carry those numbers in their names; the other three are constraint gates that
-decide whether the run is valid at all. Criterion (4) is not a gate check: it is written into
-`verdict.json` by Phase 9's `verdict.py` as `four_picks`, after the owner's list exists. That
-is why the report's table has four rows and the gate has six checks, and why the report's
-fourth row is `four_picks` rather than any gate check name.
+check objects and `GATE-OK` requires all six `pass: true`. Three are criteria (1) to (3) and
+carry those numbers; the other three are constraint gates deciding whether the run is valid
+at all. Criterion (4) is not a gate check: Phase 9's `verdict.py` writes it as `four_picks`
+after the owner's list exists, which is why the report's fourth row is not a check name.
 
 **Acceptance**:
 `gate.py` over a recorded passing run prints `GATE-OK` and writes six `pass: true` verdicts.

@@ -332,8 +332,9 @@ others cannot fail in its place.
   reintroduces a `text` match into clause 1, and the reason `step` cannot carry that match
   is that this event and a redirect target's event are stamped identically.
 
-None of the three is the accepted residue, which is a return with no `final_url` whose target
-appears in no field at all: nothing of it is retained, but the run cannot say where it went.
+None of the three is the accepted residue, which is **any** return with no `final_url`:
+nothing of it is retained, but the run cannot say where the browser went, and since `text`
+is not matched that holds whether or not an event names the target.
 
 ## why the visit record carries action, and what replaced method
 
