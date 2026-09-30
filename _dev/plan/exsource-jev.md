@@ -240,17 +240,22 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   **Forbidden is enumerable from what the package returns**, so no executor invents the
   classification: the host is in `sns-hosts.json` — matched on the start URL, on every
   emitted pointer, on `final_url`, on the URL inside each `steps[].outcome` of the package's
-  own form `navigated to <url>` (`navigate.js:404`), on each `console_events[].page`, and on
-  the URL inside a `console_events[].text` **whose event's `step` is `0`**. Those five are
-  every field of a return that can name a page the browser was on or was being sent to, and
-  the list has to be that long because `steps` is empty when the goto throws and
-  `console_events` is the only list the catch return at `:467-478` carries. **The `step: 0`
-  test is exact, not cautious**: `attachPageObservers` runs at `:269`, before `page.goto` at
-  `:275`, and `currentStep.n` stays `0` until the loop sets it at `:280` (`:234`, `:243`), so
-  a `request_failed` at step 0 names where the browser was being *sent* — the redirect target
-  of a goto that threw, carried in `text` as `${req.method()} ${req.url()}` (`:255`) while
-  `.page` still names the pre-redirect page — whereas the same event at step 1 or later names
-  a subresource of a page already loaded, which is not a destination and is not matched — **or**
+  own form `navigated to <url>` (`navigate.js:404`), and on each `console_events[].page`.
+  Those last three are the fields of a return that name a page the browser **was on**, and
+  `steps[].outcome` is among them because an in-loop landing the agent then left is a page
+  `final_url` no longer shows. **A `console_events[].text` is deliberately not matched.** A
+  `request_failed`'s `text` does carry `${req.method()} ${req.url()}` (`:255`) and so can
+  name a redirect target `.page` does not, but nothing in the trace says whether a failed
+  request was a navigation or a subresource: `navigate.js` records neither
+  `isNavigationRequest` nor `resourceType` anywhere in `dist/` (grepped 2026-10-01), and
+  `step` is **timing, not type** — every subresource that fails while `page.goto` waits for
+  `domcontentloaded` is stamped `0` as well, and a click at a later step can begin a document
+  navigation that fails. Matching `text` would therefore drop a permitted page for a failing
+  embedded SNS widget, losing a primary source to protect nothing. **And it is not needed**:
+  the one case where `text` is the only evidence of a destination is a goto that threw, which
+  clause 2 forbids anyway for carrying no `final_url`, so that visit is discarded and its
+  trace is never written. What a `text` can still leave behind on a *permitted* page is
+  handled by the scrub below, not by dropping the page — **or**
   the return carries **no `final_url`**, the one
   observable that says the package returned nothing it had loaded, needing no status list
   at all — **or**
@@ -273,6 +278,15 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `worker.md:266-268`'s failure set: that one answers whether a row was fetchable, this one
   whether the package returned a page it opened, and they differ on `stuck`, `timeout` and
   `max_steps`.
+  **The retained trace is scrubbed, not discarded.** `<n>.visit.json` keeps `steps` and
+  `console_events` verbatim (`worker.md`), so a permitted page whose trace names an SNS URL
+  would put it on disk in a file G5 places outside the run directory. Before that file is
+  written, every `http://` or `https://` URL in it whose host is in `sns-hosts.json` is
+  replaced by that **bare host**: a host alone is not a page, a medium or a pointer, and it
+  is strictly less than the full URLs `api-calls.jsonl` already keeps as G14's own evidence.
+  Phase 8 then tests **every URL anywhere in the file** rather than a list of fields — a
+  field list kept in two places is how this fence drifted before, and a bare host is not a
+  URL.
   **The two files the package writes itself are fenced by quarantine, not by the function.**
   `--screenshot` and `--record` are paths handed to `jev-browser`, which writes the image and
   the recording *before* returning, so a start URL that redirects onto a forbidden host
@@ -314,9 +328,9 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   went, and that residue stays on **d-ah-20261001-014639**. So a stray landing
   voids the run rather than passing quietly
   (**d-ah-20261001-014639**, **d-ah-20261001-021725**, **d-ah-20261001-024648** and
-  **d-ah-20261001-025820**, **d-ah-20261001-030816** and **d-ah-20261001-031514**, the
-  last four correcting the spellings this paragraph now carries, said 73). The host list
-  starts
+  **d-ah-20261001-025820**, **d-ah-20261001-030816**, **d-ah-20261001-031514** and
+  **d-ah-20261001-032150**, the last five correcting the spellings this paragraph now
+  carries, said 73). The host list starts
   from the one `canon._x_id` already
   recognises — `canon.py:86-87`, four hosts: `x.com`, `twitter.com`, `mobile.twitter.com`,
   `www.twitter.com` (re-read 2026-09-30) — extended to the other platforms, and it lives in
@@ -1178,10 +1192,10 @@ in `~/...` form (G8); each row wrote at least one `visits/` line and **every lin
 `method`**, which stock 0.4.1 does not report and whose replacement is Phase 8's
 `--no-typing` argv assertion. The drop record carries no `url`, so no `action` is asserted
 of it; it is asserted against its four keys (`skipped`, `host`, `landed`, `ts`) on the
-`x.com` record and on **the two drop fixtures `worker.md` constructs**: the overlap fixture,
-whose drop must read `needs-login` with `landed: true` and an SNS `host`, and the
-redirect-then-throw fixture, whose return carries no `final_url` and names the SNS host only
-in a step-0 `console_events` entry. The URL-list form is run
+`x.com` record and on **the three fixtures `worker.md` constructs**: the overlap fixture's
+gate failure with its drop written `sns` and again `needs-login`; the redirect-then-throw
+fixture discarded by clause 2 with no trace written; and the failing-subresource fixture
+**kept**, its trace scrubbed to a bare host and the gate passing. The URL-list form is run
 **twice** over a two-line file whose first URL is the fixture page and whose second 404s, and
 both arms of the asymmetry are asserted: **with** `--no-filters` it returns `docs` of length
 two -- the fixture's doc, then one with `grade`, `material` and `primacy` all `null` and
@@ -1698,10 +1712,10 @@ block of `phase7.sh` against a script that no longer contains one.
     which is why (a) reads **begins with**, the oracle isolating each falsifiable part apart.
     (**d-ah-20260930-154131**, **d-ah-20260930-201041**.)
   - **`four_no_sns_visited`** — G19. No `visits/*.jsonl` entry's **`url`**, no
-    `pointers/*.jsonl` line's `to`, no `merge.json` member, and **no field of any
-    `<n>.visit.json` under `<material>/<run-id>/` that G19's clause 1 matches** — the trace
-    retains `steps` and `console_events` verbatim — is on a host in `sns-hosts.json`,
-    **and no drop record with
+    `pointers/*.jsonl` line's `to`, no `merge.json` member, and **no `http(s)://` URL
+    anywhere in any `<n>.visit.json` under `<material>/<run-id>/`** — every URL in the file,
+    not a field list, G19 having scrubbed the trace to bare hosts — is on a host in
+    `sns-hosts.json`, **and no drop record with
     `landed: true` carries a `host` that is** — whatever its reason, a permitted URL being
     able to satisfy G19's clauses 1 and 3 at once with no precedence between them. The entry
     test reads `url` only. The trace half catches a landing no pointer declared and the
