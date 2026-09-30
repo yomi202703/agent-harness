@@ -1,0 +1,42 @@
+# Writing run for _dev/plan/doc-script-gate.md (grill-exec).
+lane = "doc-script-gate-1"
+owned_paths = [
+  "scripts/check.py",
+  "scripts/check_doc_script_gate.py",
+  "scripts/check_doc_roles.py",
+  "scripts/hook_probe.py",
+  "scripts/git-hooks/pre-commit",
+  "tests/test_check_route_list.py",
+  "tests/test_check_doc_script_gate.py",
+  "tests/test_hook_wiring.py",
+  "tests/test_pre_commit_gate.py",
+  "harness/global/CLAUDE.md",
+  "harness/global/reference/doc-governance-detail.md",
+  "harness/generated/AGENTS.md",
+  "docs/decisions/units/*.md",
+  "docs/decisions/relations/*.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/doc-script-gate-1.toml",
+  "registry.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "route"
+command = ["python3", "scripts/check.py"]
+
+[[acceptance]]
+name = "gate"
+command = ["python3", "scripts/check_doc_script_gate.py"]
+
+[[acceptance]]
+name = "hook-wiring"
+command = ["python3", "-m", "unittest", "-q", "tests.test_hook_wiring"]
+
+[[acceptance]]
+name = "pre-commit-gate"
+command = ["python3", "-m", "unittest", "-q", "tests.test_pre_commit_gate"]
