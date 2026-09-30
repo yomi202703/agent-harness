@@ -1484,7 +1484,8 @@ block of `phase7.sh` against a script that no longer contains one.
   modify includes its success token, which reads `PHASE7B-PASS` before the rename and is
   what this phase's Validation asserts (**d-ah-20260930-183700**)
 - create `_dev/plan/exsource-jev/checks/gate-fixtures/expected.json` — the oracle: one
-  entry per fixture run, naming the check it must fail and the clause it isolates
+  entry per fixture run, naming the check it must fail and the clause it isolates, or
+  naming none where the run must pass all six
 - modify `_dev/plan/exsource-jev/checks/study-fixtures/run.py` — the three references
 - modify `_dev/plan/exsource-jev/checks/stub-jev-rows.py` — it stubs the SNS rows now
 
@@ -1564,17 +1565,19 @@ fourth row is `four_picks` rather than any gate check name.
 
 **Acceptance**
 `gate.py` over a recorded passing run prints `GATE-OK` and writes six `pass: true` verdicts.
-Over each fixture run in `checks/gate-fixtures/expected.json` it fails exactly the check
-that entry names and no other.
+Over each fixture run in `checks/gate-fixtures/expected.json` its six verdicts equal what
+that entry declares — the named check failing and the other five passing, or all six passing
+where the entry names none.
 
 **Validation**
 ```
 bash _dev/plan/exsource-jev/checks/phase8.sh   # → PHASE8-PASS
 ```
 It runs `gate.py` over the fixture runs built from
-`_dev/plan/exsource-jev/checks/gate-fixtures/expected.json` and asserts each one fails exactly
-the check that entry names and no other. **The fixture set and its pass/fail matrix live in
-that oracle, not in this phase** — the same separation `checks/merge-fixtures/expected.json`
+`_dev/plan/exsource-jev/checks/gate-fixtures/expected.json` and asserts each run's six verdicts
+equal what its entry declares — the named check failing and the other five passing, or all six
+passing where the entry names none, which is how an entry that must pass is written.
+**The fixture set and its pass/fail matrix live in that oracle, not in this phase** — the same separation `checks/merge-fixtures/expected.json`
 already carries, and for the stronger reason found here: each of the last two landed audit
 rounds returned a finding against an enumeration in this paragraph, once for a clause the list
 never reached and once for a total that no longer matched the list it counts. A total written
@@ -1598,17 +1601,21 @@ that must **pass** belong in the oracle too, `fetch_declared`'s own argv among t
 that rejects every legitimate call in this plan cannot reach `PHASE8-PASS`.
 (**d-ah-20260930-191958**.)
 
-Two of the isolating entries are named here, because their option takes effect **without
-altering any URL in the line** and so is invisible to (d): `-K`/`--config`, whose file's "command
-line arguments found in the text file are used as if they were provided on the command line",
-which makes the logged `argv` not the effective one; and
-`--connect-to <HOST1:PORT1:HOST2:PORT2>`, which "for a request to the given `HOST1:PORT1` pair,
-connect[s] to `HOST2:PORT2` instead", redirecting the connection while every URL in the line
-stays declared. Both quoted from `man curl` on curl 8.7.1, read 2026-09-30, at `-K, --config
-<file>` and `--connect-to`; the first is also at `curl.se/docs/manpage.html`, read the same day.
-Neither needs a new rule — clause (b) being a whitelist and not an exclusion list
-(**d-ah-20260930-154131**), both are refused already — and both needed an entry, which was the
-finding.
+**An isolating entry for (b) carries its option as a single token.** The declared parser gives a separate value to `--max-time`,
+`--noproxy` and `-w` alone, so any other option's value stands as its own token, is therefore an
+operand, and fails (d) as well — two clauses, and ablating (b) would not flip it. Two forms
+qualify: an option that takes no value, `-L` among them, and a short option with its value
+attached, `-Krequest.conf` among them, whose file's "command line arguments found in the text
+file are used as if they were provided on the command line" makes the logged `argv` not the
+effective one. Both are the case clause (b) exists for — the option takes effect **without
+altering any URL in the line**, so (d) sees nothing. The long attached form does not qualify and
+is not a fixture: curl 8.7.1 answers `--config=/nope/x.conf` with `option --config=/nope/x.conf:
+is unknown` (run 2026-09-30, no network), because the `=` separator is the config file's and not
+the command line's — "If the option is specified with one or two dashes, there can be no colon
+or equals character between the option and its parameter". `--connect-to`, having no short form,
+therefore cannot be an isolating entry in any form; it stays refused by (b), and by (d) besides.
+Quotations from `man curl` on curl 8.7.1, read 2026-09-30, at `-K, --config <file>`.
+(**d-ah-20260930-192850**.)
 
 It also asserts `python3 _dev/plan/exsource-jev/checks/study-fixtures/run.py` still passes
 after the rename, and that `python3 _dev/plan/exsource-jev/checks/stub-jev-rows.py` leaves the
