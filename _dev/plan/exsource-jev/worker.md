@@ -102,18 +102,23 @@ disagree, the phase is the contract and this is the elaboration.
    candidate, video or not; it is **not** a thumbnail and this plan no longer calls it one
    — see the Rejected-alternatives entry 「The screenshot as the video's サムネ」.
 5. The body text, still in memory, goes through Phase 3, **in this order**, and every doc
-   key has exactly one producer. `question` and `spans` both come from `--facets`, and every
-   typed call takes the live `budget` and may raise `BudgetExhausted`, which 5b catches:
+   key has exactly one producer. **`spans` is `--facets`'s `facets` array; `question` is
+   not in that file** — `facets.json` holds `question-sha256` and the offsets and no text
+   (G24) — so the worker reads the text from the run's `question.json` and refuses to start
+   unless its sha256 equals the one in `--facets`, which is what that digest is for. Every
+   typed call takes `log_dir` and the live `budget` and may raise `BudgetExhausted`, which 5b
+   catches:
    ```python
-   f = jevjudge.facets(question, spans, body, budget)   # len(spans) typed calls
-   if not f.matched:                                    # fence 3, before any further call
+   f = jevjudge.facets(question, spans, body, log_dir, budget)   # len(spans) typed calls
+   if not f.matched and filters_on:        # fence 3 — suspended by --no-filters (G24)
        filtered.append({"url": cand["url"], "source": row["id"],
                         "reason": "no-facet", "ts": now()})
        continue
-   pr = jevjudge.primacy(cand["url"], body, budget)
-   dt = jevjudge.dates(body, budget)
-   cl = jevjudge.claim_span(question, body, budget)
-   sh = jevjudge.shipped_span(body, budget)            # None when nothing is shipped
+   pr = jevjudge.primacy(cand["url"], body, log_dir, budget)
+   dt = jevjudge.dates(body, log_dir, budget)
+   cl = jevjudge.claim_span(question, body, log_dir, budget)
+   sh = jevjudge.shipped_span(body, log_dir, budget)   # None when nothing is shipped
+   gr = jevjudge.grade(row["ceiling"], row.get("raise"), pr, log_dir, budget)
 
    doc["title"]          = jevjudge.title_of(cand.get("anchor"), body,
                                              canon.key(cand["url"]))
@@ -123,20 +128,26 @@ disagree, the phase is the contract and this is the elaboration.
    doc["why"]            = jevjudge.compose_why(
                                jevjudge.matched_tokens(body, queries), cl.text)
    doc["master"]         = {"shipped": sh.text} if sh else {}
-   doc["grade"]          = jevjudge.grade(row, f, pr)
+   doc["grade"]          = gr.letter
    doc["published"], doc["updated"] = dt.published, dt.updated
    ```
-   **`facets` runs first and fence 3 is checked before the other four typed calls.** A
-   candidate matching no facet is not a doc, so asking `primacy`, `dates`, `claim_span` and
-   `shipped_span` about it spends four calls on something already dropped — and under a
-   budget those are four calls the next candidate needed.
-   Those five names are Phase 3's whole typed surface and there is no sixth. **An earlier
+   **`and filters_on` is the whole of fence 3's suspension and it is not optional.**
+   `--no-filters` is Phase 9's restoration, where an owner URL that matches no facet must
+   come back as a doc carrying `facets-matched: []` — the finding G24 asks for. An
+   unconditional drop here deletes exactly the item the restoration exists to surface, and
+   it would also break the one-entry-per-input-URL guarantee that form owes its caller. With
+   filters on, `f.matched` empty ends the candidate before the five further typed calls,
+   which under a budget are five the next candidate needed.
+   `grade` is a **typed** call and takes `ceiling` and `raise` because those row fields are
+   prose today (`brief.py:284-291`) and nothing in exsource computes a letter; it is **not**
+   handed `f`, since G24 gives the facet count `rank` and nothing else.
+   Those seven names are Phase 3's whole typed surface and there is no eighth. **An earlier
    draft of this file called `jevjudge.judge` and set `doc["claim"]` and
    `doc["self-primary"]`, and none of the three exists**: `judge` was an umbrella Phase 3
    split into `claim_span`, `primacy` and `shipped_span`; the claim sentence is carried in
-   `why`; and the doc key is `primacy`, not `self-primary`. The four helpers on the right —
-   `title_of`, `matched_tokens`, `compose_why`, `grade` — make no jev call, take no budget
-   and are declared by Phase 3 beside the typed six (**d-ah-20260930-172658**).
+   `why`; and the doc key is `primacy`, not `self-primary`. The three helpers on the right —
+   `title_of`, `matched_tokens`, `compose_why` — make no jev call, take no budget and are
+   declared by Phase 3 beside the typed seven (**d-ah-20260930-172658**).
    `title_of`'s third argument is `canon.key(cand["url"])` and **not**
    `canon.key(doc["url"])`: step 6 is `url`'s only producer and runs after this block, so
    reading `doc["url"]` here is a `KeyError` on the first document. The two are the same
@@ -183,7 +194,7 @@ order the steps reach them:
 | 3b | the alt template's second `jev-browser run` | `--max-seconds 180` |
 | 4 | `jev-browser run` per candidate | `--max-seconds 180` |
 | 5 | `jevjudge.facets`, one typed `jev` call **per facet** | 120 each |
-| 5 | `primacy`, `dates`, `claim_span`, `shipped_span`, one call each | 120 each |
+| 5 | `primacy`, `dates`, `claim_span`, `shipped_span`, `grade`, one call each | 120 each |
 | 4 (`code-github`) | `git clone` of a repository URL | 300 |
 | any | `fetch_declared`, and the `flock` wait before it | 30, and `cap(33)` for the wait |
 

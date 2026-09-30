@@ -514,7 +514,11 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     with the previous call's start written inside the lock file. 3 seconds is one floor for
     all three declared endpoints. The figure is **cited, not measured here**: it is arXiv's
     published limit, and the frame forbids this session the fetch of `info.arxiv.org`.
-    (**d-ah-20260930-153932**, which records what the lock does and does not reach.)
+    **What the lock reaches is this machine**, and arXiv states its limit over every machine
+    under one person's control, so two machines running exsource for the same person break it
+    however well each paces itself. No file in this repository can enforce that, and none
+    pretends to (**d-ah-20260930-153932**, whose `unknown-then` records this reach and whose
+    `retrigger` names the second machine).
 
 **Acceptance**
 `jev config` run under `worker_env()` reports provider `typesafe` and reports the key
@@ -648,7 +652,8 @@ are the two searching rows that end this phase with no declaration, for two diff
 becomes browser search, not nothing.
 
 **Interfaces**
-- Consumes: `fetch_declared(log_dir, url, endpoints)` from Phase 1.
+- Consumes: `fetch_declared(log_dir, url, endpoints, budget)` from Phase 1, whose `budget`
+  here carries no deadline (`measure.py` has no caller timeout), so `cap` is the identity.
 - Produces:
   - `sources.json` rows carrying `api-endpoints: list[str]` (absent or `[]` means *no direct
     GET is permitted for this row*), `query-url: str | null` — a single `{q}` placeholder on
@@ -726,7 +731,7 @@ calls them is Phases 4, 5 and 6. Separating them is what lets the judgement be t
 pages, with no browser and no network.
 
 **Targets**
-- create `skills/exsource/scripts/jevjudge.py` — the six typed calls and four helpers
+- create `skills/exsource/scripts/jevjudge.py` — the seven typed calls and three helpers
 - create `skills/exsource/scripts/tests/test_jevjudge.py`
 - create `skills/exsource/scripts/tests/fixtures/judge/facets.json` — one cut of the Phase 9
   run's own question, so the facet arm runs against a real question and not a toy one
@@ -737,14 +742,17 @@ pages, with no browser and no network.
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
 
 **Interfaces**
-- Consumes: `worker_env()` and `log_call()` from Phase 1.
-- Produces, all in `jevjudge.py`, each logging its call and each returning a dataclass.
-  **Every one takes `budget: Budget` as its last parameter** and starts its `jev` subprocess
-  with `budget.cap(120)`; none constructs a budget, because one built inside the helper would
-  start at the wrong instant. When `cap` returns `None` the entry point raises Phase 1's
-  `BudgetExhausted` rather than returning a half-filled dataclass, which is what makes the
-  caller's rule below a single rule (**d-ah-20260930-172640**):
-  - `facets(question: str, spans: list[list[int]], body: str, budget) -> Facets` with
+- Consumes: `worker_env()`, `log_call()` and `budget()` from Phase 1.
+- Produces, all in `jevjudge.py`, each returning a dataclass. **Every one ends with the same
+  two parameters, `log_dir: Path` and `budget: Budget`**, written out on each signature below
+  as `…, log_dir, budget`: `log_dir` because each call logs itself through `log_call`, which
+  takes it and reads no ambient path, and `budget` because each starts a subprocess with
+  `budget.cap(120)`. Neither is constructed here — a budget built inside the helper would
+  start its clock at the wrong instant, and a log path derived here would guess the run. When
+  `cap` returns `None` the entry point raises Phase 1's `BudgetExhausted` rather than
+  returning a half-filled dataclass, which is what makes the caller's rule a single rule
+  (**d-ah-20260930-172640**):
+  - `facets(question: str, spans: list[list[int]], body: str, log_dir, budget) -> Facets` with
     `matched: list[int]` — the indices of the facets this body satisfies — and
     `confidence: list[float]`, one entry per facet in `spans` order. **One typed `jev` call
     per facet**, its text `question[start:end]` sliced by code, answered `yes|no|unclear`;
@@ -757,7 +765,7 @@ pages, with no browser and no network.
     different one (**d-ah-20260930-172640**). The caller asserts each span is
     in range and that `spans` is ordered and disjoint, and raises otherwise — the offsets are
     the only thing standing between main's boundaries and the owner's words.
-  - `primacy(url: str, body: str, budget) -> Primacy` with
+  - `primacy(url: str, body: str, log_dir, budget) -> Primacy` with
     `choice: Literal["primary","secondary","self_primary"]`, `confidence: float`, and
     `points_at: list[str]` — the URLs the body offers as the thing it is *about*, empty
     for `primary`. **On the doc this field is the key `points-at`**, the hyphen form every
@@ -766,26 +774,37 @@ pages, with no browser and no network.
     the name. `self_primary` is the case Phase 5 owns: the page is on an aggregator
     the claimant publishes through, so it is the claimant's own venue even though the
     domain is not theirs (a Hugging Face model card, an arXiv abstract, a GitHub release).
-  - `dates(body: str, budget) -> Dates` with `published: str | None` and `updated: str | None`,
+  - `dates(body: str, log_dir, budget) -> Dates` with `published` and `updated`, each `str | None`,
     each an ISO date **sliced from the page**, never inferred from a relative phrase.
-  - `same_artefact(a: str, b: str, budget) -> Same` with
+  - `same_artefact(a: str, b: str, log_dir, budget) -> Same` with
     `choice: Literal["same","different","cannot_tell"]` and `confidence: float`, given two
     bodies. This is the one question code cannot answer and it is what Phase 6's `jev` fold
     calls; it lives here with the other typed calls so it is tested against fixtures rather
     than against a live run.
-  - `claim_span(question: str, body: str, budget) -> Span` with `start: int`, `end: int` and
+  - `claim_span(question: str, body: str, log_dir, budget) -> Span` with `start: int`, `end: int` and
     `text: str`, where `text == body[start:end]` byte-for-byte. The caller asserts that
     equality and raises on mismatch, which is G13 enforced rather than trusted.
-  - `shipped_span(body: str, budget) -> Span | None` — the same shape, and here for the same
+  - `shipped_span(body: str, log_dir, budget) -> Span | None` — the same shape, for the same
     reason: `master.shipped` is one of the three strings G13 names, so jev chooses the span
     and code slices it. `None` when the body names no artefact, which is the common case and
     is why Phase 4 writes `master` as `{}` rather than `{"shipped": null}`. **This call is
     what `worker.md` used to reach through an umbrella named `judge`** — a function no phase
     ever declared, which also stood in for `claim_span` and for `primacy`'s `self_primary`;
     the umbrella is those two and this one (**d-ah-20260930-172658**).
-- Produces, in the same module, **four helpers that make no `jev` call and take no budget**,
+  - `grade(ceiling: str, raise_: str | None, primacy: Primacy, log_dir, budget) -> Grade`
+    with `letter: Literal["A","B","C"]` and `confidence: float`. **A typed call and not
+    code**, because nothing in exsource computes a grade today: `brief.py:284-291`'s
+    `format_grade` hands the worker the row's `ceiling` and `raise` **as prose** and the
+    worker decides (read 2026-09-30), so a coded rule would need those two fields rewritten
+    machine-readable across 24 rows — a table change the frame does not ask for. A letter
+    from a fixed set is a typed answer, so G13 is satisfied without the value being sliced
+    from anything. **`facets` is not an input**: G24 gives the facet count `rank` and
+    nothing else, and `grade` is what `cmd_adopt` filters on (`run.py:2239`), so a count
+    that moved the letter would be exactly the adoption gate G24 refuses. G12's rows never
+    `raise` on a jev judgement alone (**d-ah-20260930-172658**).
+- Produces, in the same module, **three helpers that make no `jev` call and take no budget**,
   because every string they return is already sliced and G13 forbids a model writing one.
-  Declared here because `worker.md` step 5 calls all four and no phase named them
+  Declared here because `worker.md` step 5 calls all three and no phase named them
   (**d-ah-20260930-172658**):
   - `title_of(anchor: str | None, body: str, fallback: str) -> str` — the anchor step 3
     scored, else the body's first heading, else the canon key handed in.
@@ -793,9 +812,6 @@ pages, with no browser and no network.
     contains, which is the `hits:` list.
   - `compose_why(hits: list[str], claim: str) -> str` — the `why` string, at most 200
     characters (the ceiling `wiring.md` reads), built from those two and nothing else.
-  - `grade(row, facets: Facets, primacy: Primacy) -> str` — the letter, from the row's
-    `ceiling`, how many facets matched, and whether the page is the claimant's own venue.
-    G12's rows never `raise` here on a jev judgement alone.
 - Every typed call caps its input at `--max-chars 16000` (G11's 32k state ceiling), and a CJK
   body is windowed to at most three sentences per call (G12).
 
@@ -805,7 +821,9 @@ transcripts: the two arXiv abstracts and the model card return `self_primary`; t
 READMEs return `primary`; the round-up returns `secondary` with four entries in `points_at`
 (the dataclass attribute — this phase returns objects, and the hyphenated doc key appears
 first in Phase 4); the explainer that links to its repository returns `secondary` with that
-repository in `points_at`; `same_artefact` returns `same` on the two pages describing one
+repository in `points_at`; `grade` never returns a letter above the fixture row's `ceiling`
+and returns the same letter for two bodies differing only in how many facets they matched,
+which is G24's "gates nothing" asserted rather than stated; `same_artefact` returns `same` on the two pages describing one
 release, `different` on two pages describing different releases, and `cannot_tell` on the
 pair where one body is truncated mid-sentence; every `claim_span` satisfies
 `text == body[start:end]` and so does every non-`None` `shipped_span`, which is `None` on the
@@ -825,9 +843,9 @@ It runs `python3 -m pytest skills/exsource/scripts/tests/test_jevjudge.py -q` ag
 replayed transcripts, then asserts the span identity on all eight fixtures by recomputing
 `body[start:end]` in the check itself rather than trusting the returned `text`, then asserts that the
 fixture run produced **at least one** `api-calls.jsonl` line per judgement function. There
-are **six** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`, `shipped_span` —
-so the check asserts six distinct calls and names which is missing when it is not six, and
-asserts the four helpers produced **no** line at all. `facets` has
+are **seven** — `facets`, `primacy`, `dates`, `same_artefact`, `claim_span`, `shipped_span`,
+`grade` — so the check asserts seven distinct calls and names which is missing when it is not
+seven, and asserts the three helpers produced **no** line at all. `facets` has
 a floor of its own: the check counts its lines for a single judged body and asserts
 **exactly `len(spans)`**. It also asserts no line's `binary` is anything but `jev`, and it
 asserts the positive half beside it. (**d-ah-20260930-155400**.)
@@ -869,28 +887,25 @@ driver and its contract.
 **Targets**
 - create `skills/exsource/scripts/jevworker.py` — the driver `dispatch.py` will call
 - create `skills/exsource/scripts/tests/test_jevworker.py`
-- modify `_dev/plan/exsource-jev/worker.md` — the eight steps, `tools_list`, the slug and
-  visit record, the output contract, and the fixture arm, in full
+- modify `_dev/plan/exsource-jev/worker.md` — the eight steps, the budget's placement, the
+  doc keys, `tools_list`, the slug and visit record, the output contract and the fixture arm
 - modify `_dev/plan/exsource-jev/checks/phase4.sh`
 
 **Interfaces**
-- Consumes: `worker_env()`, `log_call()`, `fetch_declared()` (Phase 1); the row's
-  `query-url`, `api-endpoints` and `pointer-only` (Phase 2); `facets`, `primacy`, `dates`,
-  `claim_span`, `shipped_span` and the four helpers (Phase 3, **d-ah-20260930-172658**);
-  `sns-hosts.json` (Phase 2);
-  `<run-dir>/facets.json`
-  (Phase 7), passed as `--facets <file>` in both forms of the argv below — and, on the
+- Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` (Phase 1); the
+  row's `query-url`, `api-endpoints`, `pointer-only`, `ceiling` and `raise` (Phase 2); all
+  seven typed calls and the three helpers (Phase 3, **d-ah-20260930-172658**);
+  `sns-hosts.json` (Phase 2); `<run-dir>/facets.json` (Phase 7) as `--facets` — and, on the
   fixture arm, Phase 3's `tests/fixtures/judge/facets.json`, the same cut of the Phase 9
   question, so no arm of this phase needs a live run to have written one.
 - Produces:
-  - `python3 jevworker.py --row <id> --run <run-id> --urls <file> --facets <file> [--no-filters] --deadline-seconds <n> --out <file>`
+  - `python3 jevworker.py --row <id> --run <run-id> --urls <file> --facets <file> --question-file <file> [--no-filters] --deadline-seconds <n> --out <file>`
     — the **URL-list form**, the same driver taking a file of one URL per line instead of a
-    query file. It has three callers and is not built for one: the two `partner` rows, which
-    `chase_prep` feeds from `pointers/*.jsonl` (Phase 7); `code-github`, whose read role
-    (Phase 5) hands it repository URLs other rows found rather than queries; and Phase 9's
-    restoration, which adds `--no-filters` so G22 cannot drop the item the owner just named.
-    Without it those three rows have no interface to call, and both the chase and the
-    restoration rule stay words. **One call per row, not per URL** — the payload is per row,
+    query file. It has three callers and is not built for one: the two `partner` rows, fed
+    by `chase_prep` from `pointers/*.jsonl` (Phase 7); `code-github`, whose read role (Phase
+    5) hands it repository URLs other rows found; and Phase 9's restoration, which adds
+    `--no-filters` so G22 cannot drop the item the owner just named. Without it those three
+    rows have no interface to call. **One call per row, not per URL** — the payload is per row,
     so a per-URL call would overwrite its own `--out`. It writes the same payload shape as
     the query form, and **no `ok` key in either form**, because `ok` belongs to
     `dispatch.py`'s outer envelope and this form is called directly, not through dispatch.
@@ -922,6 +937,13 @@ driver and its contract.
     Validation's classification already covers with no new case. The material is on disk
     either way, and the record says nothing about a body it never judged
     (**d-ah-20260930-172640**).
+  - **`--question-file <file>`, required on both forms.** `facets` and `claim_span` take the
+    question text and `facets.json` does not carry it — it holds `question-sha256` and the
+    offsets and nothing else (G24) — so the text comes from the shelf run's `question.json`
+    by an explicit path, never derived from `--run` and a shelf root the argv does not name.
+    The worker exits non-zero before its first call unless that file's `question` hashes to
+    the `question-sha256` in `--facets`, which is what the digest is for
+    (**d-ah-20260930-172658**).
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
     the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
     never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
@@ -935,7 +957,7 @@ driver and its contract.
     the deadline, so 240 now covers the write alone and is left wide rather than retuned.
     `skip-reason` stays for a row that never started (**d-ah-20260930-163609**,
     **d-ah-20260930-165923**).
-  - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --deadline-seconds <n> --out <file>`
+  - `python3 jevworker.py --row <id> --run <run-id> --wave <n> --queries <file> --facets <file> --question-file <file> --deadline-seconds <n> --out <file>`
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:56-62`) supplies `question`, `sent`, `rejected`, `skip-reason`;
@@ -975,10 +997,9 @@ driver and its contract.
    writes, with `reason: "no-facet"` — that file and not a second one, because Phase 9's
    restoration reads a filtered line as a url, a source and a reason. G22's **two** filters
    are unchanged: this is a third reason in the same record, not a third filter.
-   **`--no-filters` suspends this fence together with G22's two** (G24) — three suspensions,
-   and **not** fences 1 and 2, which are constraints on where a worker may go. `worker.md`
-   carries what a suspended fence leaves behind, and an owner URL on an SNS host is the case
-   fence 2 still refuses (**d-ah-20260930-154523**).
+   **`--no-filters` suspends this fence together with G22's two** (G24) and **not** fences 1
+   and 2, which are constraints on where a worker may go; `worker.md` carries what a
+   suspended fence leaves behind (**d-ah-20260930-154523**).
 
 **Acceptance**
 A single worker run against the fixture arm (no network) produces a payload carrying all
@@ -992,11 +1013,10 @@ bash _dev/plan/exsource-jev/checks/phase4.sh   # → PHASE4-OK
 ```
 It runs the fixture arm for three rows (`literature`, `chinese-csdn`, `code-github`) and
 asserts, **counting before it quantifies** — every assertion below is preceded by a
-non-emptiness assertion, because a worker that returns nothing satisfies every "for all"
-test and an earlier draft of this check would have passed it: each of the three payloads
-carries the four `REQUIRED_KEYS`; the three payloads hold at least 3, 3 and 1 docs
-respectively (the fixture arm's pages are fixed, so these are properties of the fixtures and
-not of the live web); every doc's `material` path exists and lies outside
+non-emptiness one, because a worker returning nothing satisfies every "for all" test and an
+earlier draft of this check would have passed it: each of the three payloads carries the four
+`REQUIRED_KEYS`; the three hold at least 3, 3 and 1 docs (fixture properties, not the live
+web's); every doc's `material` path exists and lies outside
 `~/Projects/exsource-shelf`; no doc carries a `body`, `content` or `html` key; every path is
 in `~/...` form (G8); each row wrote at least one `visits/` line and **every line carrying a
 `url`** carries `method` and `action` too, with `action` in `{goto, click, back, reload}` —
@@ -1034,13 +1054,12 @@ counts above are floors, so it does not move them.
 
 **Escalation**
 Only a `git clone` that would write outside the run's material root — the one irreversible
-operation in this phase. Everything else is a file under the material root, which is
-disposable by design.
+operation here. Everything else is a file under that root, disposable by design.
 
 **When it does not work**
 - A page renders its body only after an interaction jev-browser will not perform → record
-  `skip-reason: body-requires-interaction` for that document and keep the URL as a pointer.
-  Visible condition: `body.txt` under 200 characters while the page returned 200.
+  `skip-reason: body-requires-interaction` and keep the URL as a pointer. Visible condition:
+  `body.txt` under 200 characters while the page returned 200.
 - A worker runs out of `--deadline-seconds` → it steps down on its own and everything it
   finished is kept, which is what the flag exists for: the caller's timeout is a `SIGKILL`
   that keeps nothing. Where the budget is written is the two Interfaces bullets above, by
@@ -1052,11 +1071,10 @@ disposable by design.
 - `git clone` of a repository fails (private, removed, or over a size limit) → fall back to
   reading the repository's rendered file pages through jev-browser; visible condition: the
   clone exits non-zero. Do not reach for the GitHub API (G1).
-- The transcript element is present but empty → keep the video URL, drop the transcript, and
-  do not attempt playback (`out_of_scope`). Visible condition: the element matched and its
-  text is empty.
-- Two workers collide on one material slug → the slug already includes the source id; append
-  a short hash of the URL. Visible condition: the directory exists before the worker writes.
+- The transcript element is present but empty → keep the video URL, drop the transcript, do
+  not attempt playback (`out_of_scope`). Visible condition: the element matched, text empty.
+- Two workers collide on one material slug → the slug already carries the source id; append a
+  short hash of the URL. Visible condition: the directory exists before the worker writes.
 
 ### Phase 5: the primary resolution — from a secondary page to the claimant's venue
 
@@ -1244,7 +1262,9 @@ line in `_dev/plan/exsource-jev/wiring.md`.
   - `BIND_TOOLS["jev"] = "jev_browser"` — the jev worker's only tool is the browser, so the
     declared-endpoint fetch is a `curl` subprocess under `fetch_declared` (G2), never a tool
     the model may reach for (**d-ah-20260930-153912**).
-  - **`dispatch.py`'s worker invocation computes and passes `--deadline-seconds`**: the
+  - **`dispatch.py`'s worker invocation passes `--question-file`** as the shelf run's
+    `question.json`, which it can name because it already holds `--shelf` and the run id,
+    and **computes and passes `--deadline-seconds`**: the
     effective timeout it already resolves (`run.py:599-601` — `EXSOURCE_TIMEOUT` or
     `WAVE_TIMEOUT`, clamped to `WAVE_TIMEOUT` when under 1) **minus 240**. No caller is
     trusted to derive it, because the timeout is dispatch's own number. An
@@ -1624,7 +1644,7 @@ were both rejected).
 **Interfaces**
 - Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6),
   `filtered.jsonl` (Phase 5), `verdict.json` (Phase 8); and three callables, each with the
-  argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
+  argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --question-file $S/runs/$RID/question.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
   (Phase 4's URL-list form, once per row named in the grouping above, and `restored.json` is
   those files' `docs` concatenated); `python3 merge.py --run <run-id> --also
   <run-dir>/restored.json --out <run-dir>/merge.json` (Phase 6; `--also` is new, and the
