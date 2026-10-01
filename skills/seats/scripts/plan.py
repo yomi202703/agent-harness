@@ -429,13 +429,19 @@ def check_external(chosen, without_external=None):
     `external` reads the world and withholds this repository's implementation.
     Every other readonly seat is reasoning about the same bytes, so a panel
     without it can only establish that the tree agrees with itself. Measured
-    2026-10-01 over every loop ever opened on this machine, n=16: `external`
-    appears in none of them, while the same four -- coldread, assumption,
-    attacker, citation -- appear in 11, which is the reflexive default the
-    skill warns about in prose and nothing refused. Its one recorded run
-    returned 16 findings, all unique and all resting on sources outside the
-    tree, and they contradicted the mechanism's premises rather than its
-    spelling.
+    2026-10-01 over every loop directory under ~/.claude/seats-rounds, n=20
+    loops and 281 rounds: `external` appears in none of them, while all four
+    of coldread, assumption, attacker and citation appear together in 17, which
+    is the reflexive default the skill warns about in prose and nothing
+    refused. Ten of the seventeen seats have never been dispatched at all. Its
+    one recorded run returned 16 findings, all unique and all resting on
+    sources outside the tree, and they contradicted the mechanism's premises
+    rather than its spelling.
+
+    Count the directories, not registry.json: `rounds.py close` pops the
+    closed loop's row, so the registry holds the live loops and is not the
+    record of what this machine has run. An earlier reading of this same
+    question off the registry reported n=16 and 11, both understated.
 
     Second-wave seats are exempt because they cannot run in a first wave at
     all: `outside` and `completeness` take `findings` as material, so a
@@ -456,7 +462,7 @@ def check_external(chosen, without_external=None):
         raise PlanError(
             "no `external` seat. A readonly panel reads the bytes this "
             "repository already has; `external` is the only seat that reads "
-            "the world instead, and it appears in none of the 16 loops this "
+            "the world instead, and it appears in none of the 20 loops this "
             "machine has ever run. Add it, or pass --without-external with "
             "the reason, which the run then records in its own command line"
         )

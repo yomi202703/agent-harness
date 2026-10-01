@@ -190,19 +190,81 @@ def seat_base(seat_id: str) -> str:
     return seat_id.split("#", 1)[0]
 
 
+def read_verdicts(dest: Path) -> dict:
+    """The verdicts verify.py wrote beside the seat files, keyed `instance|n`.
+
+    dispatch.py verifies every assertion it can -- it reads the file, runs the
+    search, GETs the URL -- and writes the answer into ledger.json next to the
+    per-seat files, keyed by the instance id and the finding's index within
+    that instance. The audit loop then read `payload.findings` out of the seat
+    files and never opened the ledger, so the verdicts were computed, written,
+    and not read by the one consumer that decides what happens to a finding.
+
+    Measured 2026-10-01 over the whole exsource-jev record, n=66 rounds: 135
+    findings that the verifier had scored `refuted` -- its assertion checked
+    against the tree and found false -- were folded into the plan anyway. The
+    loop could not see the verdict, so each one cost a change to the document
+    on the strength of a claim the machine had already disproved.
+
+    A missing or unreadable ledger returns {} and nothing downstream blocks:
+    a dispatch that ran before this existed, or a hand-landed directory, must
+    still be landable.
+    """
+    try:
+        rec = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    verdicts = rec.get("verdicts") if isinstance(rec, dict) else None
+    return verdicts if isinstance(verdicts, dict) else {}
+
+
+def _instance_row(row: dict) -> dict:
+    return {k: row[k] for k in ("seat_id", "file", "ok", "error", "findings")}
+
+
 def read_dest(dest: Path) -> dict:
     """Read every per-seat JSON dispatch wrote into dest. A seat whose file is
-    missing or not ok is a hole; a hole is never a zero."""
+    missing or not ok is a hole; a hole is never a zero.
+
+    Keyed by role, because that is what the loop is about: the roster, the
+    briefs, the resume and the carrying all key on the role, and dispatch's
+    instance numbering is per-run and does not survive to the next round.
+
+    Two instances of one role therefore land in one key, and the merge is
+    hole-wins: `ok` is the conjunction, `findings` the sum, and every instance
+    is kept in `instances`. It used to be a plain assignment, so the last file
+    read won and the others vanished -- a dead instance beside a live one left
+    no trace at all, which turns a hole into a seat that looked and found
+    nothing. That is the single misreading this skill names as its reason for
+    existing. It is reachable without any rule being broken: `plan.py` refuses
+    a duplicate readonly seat except in the `independence` group, where a panel
+    of 3 is allowed so a majority exists, and the exsource-jev loop added
+    `refuter` at round 46 (measured 2026-10-01, n=66 rounds, the log's
+    add-seat events).
+
+    Each finding is wrapped with its instance id and the verifier's verdict,
+    which `items_from` unwraps onto the item. The wrapper is where the join
+    happens: the ledger keys on the instance, the round keys on the role.
+    """
+    verdicts = read_verdicts(dest)
     seats: dict[str, dict] = {}
     for f in sorted(dest.glob("[0-9][0-9]-*.json")):
         j = json.loads(f.read_text(encoding="utf-8"))
-        base = seat_base(str(j.get("seat") or f.stem.split("-", 1)[1]))
+        instance = str(j.get("seat") or f.stem.split("-", 1)[1])
+        base = seat_base(instance)
         payload = j.get("payload") if isinstance(j.get("payload"), dict) else None
         ok = bool(j.get("ok")) and payload is not None and isinstance(payload.get("findings"), list)
         findings = payload.get("findings", []) if ok else []
-        seats[base] = {
+        wrapped = []
+        for i, x in enumerate(findings):
+            v = verdicts.get(f"{instance}|{i}")
+            v = v if isinstance(v, dict) else {}
+            wrapped.append({"_finding": x, "_instance": instance,
+                            "_verdict": v.get("verdict"),
+                            "_verdict_detail": v.get("detail")})
+        row = {
             "file": f.name,
-            "seat_id": j.get("seat"),
+            "seat_id": instance,
             "ok": ok,
             "error": None if ok else (j.get("error") or "no findings list"),
             "findings": len(findings),
@@ -210,20 +272,37 @@ def read_dest(dest: Path) -> dict:
             "runtime": j.get("runtime"),
             "session_id": j.get("session_id"),
             "resumed_from": j.get("resumed_from"),
-            "_items": findings,
+            "verdicts_read": bool(verdicts),
         }
+        prev = seats.get(base)
+        if prev is None:
+            row["instances"] = [_instance_row(row)]
+            row["_items"] = wrapped
+            seats[base] = row
+            continue
+        prev["instances"].append(_instance_row(row))
+        prev["ok"] = bool(prev["ok"]) and ok
+        prev["findings"] += len(findings)
+        prev["error"] = prev["error"] or row["error"]
+        if isinstance(prev["cost_usd"], (int, float)) and isinstance(row["cost_usd"], (int, float)):
+            prev["cost_usd"] += row["cost_usd"]
+        prev["_items"].extend(wrapped)
     return seats
 
 
 def items_from(round_n: int, seats: dict) -> list[dict]:
     items = []
     for base, info in seats.items():
-        for i, x in enumerate(info.pop("_items", [])):
+        for i, w in enumerate(info.pop("_items", [])):
+            boxed = isinstance(w, dict) and "_finding" in w
+            x = w["_finding"] if boxed else w
             a = x.get("assertion") if isinstance(x, dict) else None
             a = a if isinstance(a, dict) else {}
             items.append({
                 "id": f"r{round_n}-{base}-{i}",
                 "seat": base,
+                "instance": w["_instance"] if boxed else None,
+                "verdict": w["_verdict"] if boxed else None,
                 "path": a.get("path"),
                 "line": a.get("line"),
                 "text": a.get("text"),
@@ -233,18 +312,58 @@ def items_from(round_n: int, seats: dict) -> list[dict]:
     return items
 
 
+def verdict_family(verdict: str | None) -> str | None:
+    """`malformed:text_multiline` -> `malformed`. None stays None.
+
+    verify.py's five families are held, refuted, interpretive (a finding with
+    no assertion), malformed:<why> and unverifiable:<why>. Only the family is
+    actionable at the loop's level; the reason belongs in the item's detail.
+    """
+    if not isinstance(verdict, str) or not verdict:
+        return None
+    return verdict.split(":", 1)[0]
+
+
 def summarize(rnd: dict) -> dict:
     seats = rnd["seats"]
     holes = [s for s, v in seats.items() if not v["ok"]]
     total = sum(v["findings"] for v in seats.values())
     open_items = [it["id"] for it in rnd["items"] if it["disposition"] is None]
     by = {k: 0 for k in DISPOSITIONS}
+    verdicts: dict[str, int] = {}
+    folded_over_refuted = 0
     for it in rnd["items"]:
         d = it["disposition"]
         if d:
             by[d["as"]] = by.get(d["as"], 0) + 1
+        fam = verdict_family(it.get("verdict"))
+        if fam:
+            verdicts[fam] = verdicts.get(fam, 0) + 1
+        if fam == "refuted" and d and d["as"] == "folded":
+            folded_over_refuted += 1
     return {"total": total, "holes": holes, "open": len(open_items),
-            "open_ids": open_items, "by": by}
+            "open_ids": open_items, "by": by, "verdicts": verdicts,
+            "folded_over_refuted": folded_over_refuted}
+
+
+def self_audit_share(st: dict) -> tuple[int, int] | None:
+    """(findings on text the previous round did not have, findings quoting text).
+
+    None when it cannot be measured: no previous round, no kept snapshot, or no
+    finding quoting anything. A finding whose quoted text is absent from the
+    previous round's snapshot is a finding about this loop's own repair work,
+    not about the draft the loop was opened to audit.
+    """
+    rnds = st.get("rounds") or []
+    if len(rnds) < 2:
+        return None
+    prev = _round_snapshot(rnds[-2])
+    if prev is None:
+        return None
+    quoting = [i for i in (rnds[-1].get("items") or []) if i.get("text")]
+    if not quoting:
+        return None
+    return sum(1 for i in quoting if i["text"] not in prev), len(quoting)
 
 
 def count_line(st: dict) -> tuple[str, bool]:
@@ -298,10 +417,38 @@ def count_line(st: dict) -> tuple[str, bool]:
     missing = sorted(expected - set(rnd["seats"]))
     if s["holes"] or missing:
         return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings but holes {s['holes'] + missing} — a hole is not zero. DO NOT STOP", False)
+    # A round that found nothing about the draft it was opened to audit is a
+    # stop condition, not a count. Every finding quoting text the previous
+    # round did not contain means the panel is reading this loop's own repairs,
+    # and the next fold writes repairs on top of those. It is reported rather
+    # than acted on, because whether a draft that only generates findings about
+    # its own patches should keep being patched is the owner's call.
+    #
+    # The boundary is `all`, which needs no calibrated threshold, and the
+    # record puts a real cliff there: measured 2026-10-01 over every loop
+    # directory under ~/.claude/seats-rounds, n=210 rounds that had a previous
+    # snapshot and at least one quoting finding, 50 (23%) were entirely on
+    # self-added text while only 6 more sat between 90% and 100%. The mass is
+    # at exactly 1.0, not spread near it, so this fires often enough to matter
+    # and rarely enough not to be noise. The median round is 57%, which is why
+    # no percentage rule is written here: a cut anywhere in that range is
+    # calibrated on nothing.
+    share = self_audit_share(st)
+    if share and share[0] == share[1]:
+        own, quoting = share
+        return (f"seats-rounds {slug} round {rnd['n']}: all {own} of {quoting} "
+                f"findings that quote the plan stand on text round "
+                f"{st['rounds'][-2]['n']} did not have — the loop is auditing "
+                f"its own repairs. STOP AND ASK THE OWNER", True)
     if s["total"] == 0:
         return f"seats-rounds {slug} round {rnd['n']}: 0 findings from all {len(rnd['seats'])} seats ({per}) — converged", True
     if s["open"]:
-        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), "
+        # The verifier already judged these. Say so here, where the session is
+        # about to choose a disposition, rather than only in the ledger nobody
+        # opened.
+        v = s["verdicts"]
+        judged = (", verifier: " + ", ".join(f"{k} {v[k]}" for k in sorted(v))) if v else ""
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}){judged}, "
                 f"{s['open']} without disposition — NOT ZERO. DO NOT STOP", False)
     d = s["by"]
     if d["owner"]:
@@ -766,7 +913,30 @@ def _land(st: dict, state_dir: Path, dest: Path, round_n: int | None,
     items = items_from(n, seats)
     rnd["seats"] = seats
     rnd["items"] = items
-    # replace an in-flight placeholder for the same round, else append
+    # Append-only, with one narrow replacement. A round that already landed and
+    # whose findings carry dispositions is a record of work, and overwriting it
+    # loses both the findings and the answers given to them. The comment that
+    # used to sit here said this line replaced "an in-flight placeholder", but
+    # `in_flight` is a separate field on the state and has never been a round
+    # entry, so the filter only ever deleted a landed round. Measured
+    # 2026-10-01 in the doc-ops loop: n=2 rounds landed twice (44 and 46), and
+    # the first landing of each is gone. A re-land over an untouched round is
+    # still allowed -- that is a dispatch being imported again after a crash --
+    # and the superseded round is kept under `relanded` so the count is readable
+    # afterwards.
+    prior = [r for r in st["rounds"] if r["n"] == n]
+    if prior:
+        answered = [it["id"] for it in prior[0].get("items", [])
+                    if it.get("disposition")]
+        if answered:
+            raise SystemExit(
+                f"round {n} already landed on {prior[0].get('landed')} and "
+                f"{len(answered)} of its findings carry a disposition "
+                f"({', '.join(answered[:3])}{'...' if len(answered) > 3 else ''}). "
+                "Landing over it would delete those answers. Land this dispatch "
+                "as the next round, or name an unanswered round with --round.")
+        rnd["relanded"] = [{k: v for k, v in prior[0].items() if k != "relanded"}]
+        rnd["relanded"].extend(prior[0].get("relanded") or [])
     st["rounds"] = [r for r in st["rounds"] if r["n"] != n] + [rnd]
     st["rounds"].sort(key=lambda r: r["n"])
     st["in_flight"] = None
@@ -940,16 +1110,65 @@ def cmd_disposition(a) -> int:
             "costs more than the risk -- this is the one disposition that closes a true finding "
             "without changing anything, and it is read back by the owner at final review and by "
             "the seat that raised it. Under 40 characters is a verdict, not a reason.")
-    found = 0
-    for r in st["rounds"]:
-        for it in r["items"]:
-            if it["id"] in ids:
-                it["disposition"] = {"as": a.as_, "note": a.note.strip(), "at": now()}
-                found += 1
     missing = set(ids) - {it["id"] for r in st["rounds"] for it in r["items"]}
     if missing:
         raise SystemExit(f"unknown finding ids: {sorted(missing)}")
-    st["log"].append({"at": now(), "event": "disposition", "ids": ids, "as": a.as_})
+    targets = [it for r in st["rounds"] for it in r["items"] if it["id"] in ids]
+    # A finding the verifier refuted may not be folded on the quiet. `refuted`
+    # means verify.py read the file, ran the search or fetched the URL and the
+    # assertion was false against the tree at a recorded rev. Folding it writes
+    # a change into the plan on the strength of a claim the machine disproved.
+    # Measured 2026-10-01 over the exsource-jev record, n=66 rounds: 135 such
+    # findings were folded, because the loop never read the ledger and nothing
+    # here could tell. The override is a flag with a reason, not a default: the
+    # verifier can be wrong about a true finding -- an out-of-date rev, a quote
+    # the seat spelled loosely -- and when it is, the run says so in its own
+    # command line.
+    if a.as_ == "folded":
+        refuted = [it for it in targets
+                   if verdict_family(it.get("verdict")) == "refuted"]
+        if refuted and not (a.despite_verdict or "").strip():
+            lines = "\n".join(
+                f"  {it['id']}: {it.get('verdict')} — {it.get('path')}:{it.get('line')}"
+                for it in refuted)
+            raise SystemExit(
+                f"{len(refuted)} of these findings were refuted by the verifier, "
+                f"which checked the assertion against the tree:\n{lines}\n"
+                "Folding one changes the plan on a claim the machine disproved. "
+                "Record it as refuted, or pass --despite-verdict with the reason "
+                "the verdict is wrong about this finding.")
+    # A fold onto a phase already at the cap has nowhere to put the repair
+    # except inside a phase the cap says is full, so the fold is paid for by
+    # compressing reasoning out and packing facts in. Measured 2026-10-01 on
+    # _dev/plan/exsource-jev.md, n=10 phases: six sat at exactly 200 lines
+    # while the per-phase cap was satisfied the whole way. Warned rather than
+    # refused: moving detail to a Target is the fix, and that is a judgment
+    # about this phase, not something the ledger can make.
+    if a.as_ == "folded":
+        at_cap = oversized_phases(Path(st["plan"]), cap=PHASE_CAP - 1)
+        if at_cap:
+            names = ", ".join(f"{n} ({ln} lines)" for n, ln in at_cap)
+            print(f"warning: {len(at_cap)} phase(s) are at or over the "
+                  f"{PHASE_CAP}-line cap: {names}. A fold here is paid for by "
+                  "packing the phase tighter; moving detail to a Target is the "
+                  "move the cap is asking for.", file=sys.stderr)
+    found = 0
+    for it in targets:
+        entry = {"as": a.as_, "note": a.note.strip(), "at": now()}
+        if (a.despite_verdict or "").strip():
+            entry["despite_verdict"] = a.despite_verdict.strip()
+            entry["verdict_was"] = it.get("verdict")
+        # Append-only: the previous disposition is kept rather than replaced, so
+        # a re-disposition leaves a trail. `disposition` stays the current one,
+        # which is what every reader already expects. Measured 2026-10-01: the
+        # overwrite was silent, so a finding re-dispositioned after a session
+        # changed its mind read as though it had only ever had one answer.
+        if it.get("disposition"):
+            it.setdefault("superseded", []).append(it["disposition"])
+        it["disposition"] = entry
+        found += 1
+    st["log"].append({"at": now(), "event": "disposition", "ids": ids, "as": a.as_,
+                      "despite_verdict": (a.despite_verdict or "").strip() or None})
     save_state(state_dir, st)
     print(f"recorded {found} × {a.as_}; still open: {len(open_ids(st))}")
     print(count_line(st)[0])
@@ -1025,6 +1244,8 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("land"); p.add_argument("--state"); p.add_argument("--dest", required=True); p.add_argument("--round", type=int); p.set_defaults(fn=cmd_land)
     p = sub.add_parser("disposition"); p.add_argument("--state"); p.add_argument("--ids", required=True)
+    p.add_argument("--despite-verdict", default=None,
+                   help="fold a finding the verifier refuted; the reason the verdict is wrong")
     p.add_argument("--as", dest="as_", required=True); p.add_argument("--note", required=True); p.set_defaults(fn=cmd_disposition)
     p = sub.add_parser("add-seat"); p.add_argument("--state"); p.add_argument("--seat", required=True); p.add_argument("--brief-file", required=True); p.set_defaults(fn=cmd_add_seat)
     p = sub.add_parser("count"); p.add_argument("--state"); p.set_defaults(fn=cmd_count)

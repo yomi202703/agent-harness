@@ -107,9 +107,13 @@ to the merge and to the rules the session already follows there, not to seats.
   this repository already has, so a panel without `external` can establish only
   that the tree agrees with itself. It was the reflexive default this file has
   warned about in prose since the beginning and nothing refused: measured
-  2026-10-01 over every loop ever opened on this machine, n=16, `external`
-  appears in none of them while `coldread, assumption, attacker, citation`
-  appear in 11. A run may omit it with `--without-external "<reason>"`, which
+  2026-10-01 over every loop directory under `~/.claude/seats-rounds`, n=20
+  loops and 281 rounds, `external` appears in none of them while all four of
+  `coldread, assumption, attacker, citation` appear together in 17, and ten of
+  the seventeen seats have never been dispatched at all. Count the directories,
+  not `registry.json`: `close` pops the row, so the registry holds the live
+  loops and not the record. A run may omit it with `--without-external
+  "<reason>"`, which
   the run then carries in its own command line the way `--substitute-runtime`
   does; a bare flag with no reason is refused too. A second-wave dispatch is
   exempt, because `outside` and `completeness` take `findings` as material and

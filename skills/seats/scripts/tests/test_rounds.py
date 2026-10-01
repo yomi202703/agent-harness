@@ -843,3 +843,308 @@ def test_surface_line_is_silent_rather_than_measuring_the_wrong_document(loop, t
     seat_file(d1, 0, "refuter", [finding(1, "alpha")]); seat_file(d1, 1, "coldread", [])
     rounds.main(["land", "--state", str(state_dir), "--dest", str(d1)])
     assert rounds.surface_line(rounds.load_state(state_dir)) is None
+
+
+# --- the verifier's verdicts reach the loop ---------------------------------
+
+
+def ledger_file(dest: Path, verdicts: dict):
+    """The ledger dispatch writes beside the seat files, keyed instance|index."""
+    (dest / "ledger.json").write_text(
+        json.dumps({"run": "t", "verdicts": {
+            k: {"verdict": v, "root": "/r", "rev": "abc", "detail": {}, "ms": 1}
+            for k, v in verdicts.items()}}),
+        encoding="utf-8")
+
+
+def test_read_verdicts_joins_the_ledger_and_tolerates_its_absence(tmp_path):
+    dest = tmp_path / "g1"; dest.mkdir()
+    assert rounds.read_verdicts(dest) == {}
+    ledger_file(dest, {"refuter#0|0": "refuted"})
+    assert rounds.read_verdicts(dest)["refuter#0|0"]["verdict"] == "refuted"
+    (dest / "ledger.json").write_text("not json", encoding="utf-8")
+    assert rounds.read_verdicts(dest) == {}
+
+
+def test_a_landed_finding_carries_the_verdict_the_verifier_gave_it(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a"), finding(5, "b")])
+    seat_file(dest, 1, "coldread", [finding(7, "c")])
+    ledger_file(dest, {"refuter#0|0": "refuted",
+                       "refuter#0|1": "held",
+                       "coldread#1|0": "malformed:text_multiline"})
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    st = rounds.load_state(state_dir)
+    got = {it["id"]: it["verdict"] for it in st["rounds"][0]["items"]}
+    assert got == {"r1-refuter-0": "refuted", "r1-refuter-1": "held",
+                   "r1-coldread-0": "malformed:text_multiline"}
+    # The families are on the count line, where the session chooses what to do.
+    line, _ = rounds.count_line(st)
+    assert "verifier:" in line
+    assert "refuted 1" in line and "held 1" in line and "malformed 1" in line
+
+
+def test_folding_a_refuted_finding_is_refused_and_names_it(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "coldread", [])
+    ledger_file(dest, {"refuter#0|0": "refuted"})
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    with pytest.raises(SystemExit) as exc:
+        rounds.main(["disposition", "--state", str(state_dir),
+                     "--ids", "r1-refuter-0", "--as", "folded",
+                     "--note", "applied the correction"])
+    msg = str(exc.value)
+    assert "r1-refuter-0" in msg
+    assert "refuted" in msg and "--despite-verdict" in msg
+    # Nothing was written: the item is still open.
+    assert rounds.open_ids(rounds.load_state(state_dir)) == ["r1-refuter-0"]
+
+
+def test_a_refuted_finding_folds_with_a_stated_reason_that_is_recorded(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "coldread", [])
+    ledger_file(dest, {"refuter#0|0": "refuted"})
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    rc = rounds.main(["disposition", "--state", str(state_dir),
+                      "--ids", "r1-refuter-0", "--as", "folded",
+                      "--note", "applied the correction",
+                      "--despite-verdict", "the seat quoted the line loosely; "
+                      "the defect it names is real at plan.md:3"])
+    assert rc == 0
+    it = rounds.load_state(state_dir)["rounds"][0]["items"][0]
+    assert it["disposition"]["as"] == "folded"
+    assert "quoted the line loosely" in it["disposition"]["despite_verdict"]
+    assert it["disposition"]["verdict_was"] == "refuted"
+
+
+def test_a_held_finding_folds_with_no_flag_at_all(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "coldread", [])
+    ledger_file(dest, {"refuter#0|0": "held"})
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    assert rounds.main(["disposition", "--state", str(state_dir),
+                        "--ids", "r1-refuter-0", "--as", "folded",
+                        "--note", "applied the correction"]) == 0
+
+
+def test_a_dispatch_with_no_ledger_still_lands_and_folds(loop, tmp_path):
+    """A directory from before the ledger join, or one landed by hand."""
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    st = rounds.load_state(state_dir)
+    assert st["rounds"][0]["items"][0]["verdict"] is None
+    assert "verifier:" not in rounds.count_line(st)[0]
+    assert rounds.main(["disposition", "--state", str(state_dir),
+                        "--ids", "r1-refuter-0", "--as", "folded",
+                        "--note", "applied the correction"]) == 0
+
+
+# --- a repeated seat's hole no longer becomes a zero ------------------------
+
+
+def test_two_instances_of_one_role_merge_instead_of_overwriting(loop, tmp_path):
+    """An independence panel: three refuters, one of them dead.
+
+    The role used to be a plain dict assignment, so the last file read won.
+    Here instance 2 died, and the role must read as a hole with every
+    instance kept, not as a seat that looked and found nothing.
+    """
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "refuter", [finding(5, "b"), finding(9, "c")])
+    seat_file(dest, 2, "refuter", [], ok=False)
+    seat_file(dest, 3, "coldread", [])
+    got = rounds.read_dest(dest)
+    assert set(got) == {"refuter", "coldread"}
+    assert got["refuter"]["ok"] is False
+    assert got["refuter"]["findings"] == 3
+    assert got["refuter"]["cost_usd"] == 3.0
+    assert [i["seat_id"] for i in got["refuter"]["instances"]] == [
+        "refuter#0", "refuter#1", "refuter#2"]
+    assert [i["ok"] for i in got["refuter"]["instances"]] == [True, True, False]
+
+
+def test_every_instances_findings_are_landed_under_unique_ids(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "refuter", [finding(5, "b")])
+    seat_file(dest, 2, "coldread", [])
+    ledger_file(dest, {"refuter#0|0": "held", "refuter#1|0": "refuted"})
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    items = rounds.load_state(state_dir)["rounds"][0]["items"]
+    assert [it["id"] for it in items] == ["r1-refuter-0", "r1-refuter-1"]
+    assert len({it["id"] for it in items}) == 2
+    # Each one keeps the instance it came from, which is how the verdict joined.
+    assert [it["instance"] for it in items] == ["refuter#0", "refuter#1"]
+    assert [it["verdict"] for it in items] == ["held", "refuted"]
+    # The hole wins over the live instance beside it.
+    line, converged = rounds.count_line(rounds.load_state(state_dir))
+    assert not converged
+
+
+# --- the round log is append-only ------------------------------------------
+
+
+def test_landing_over_an_answered_round_is_refused_naming_the_answers(loop, tmp_path):
+    state_dir, repo = loop
+    d1 = tmp_path / "g1"; d1.mkdir()
+    seat_file(d1, 0, "refuter", [finding(3, "a")])
+    seat_file(d1, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d1)])
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "refuted", "--note", "plan.md:3 does not say that"])
+    d2 = tmp_path / "g1b"; d2.mkdir()
+    seat_file(d2, 0, "refuter", [finding(8, "z")])
+    seat_file(d2, 1, "coldread", [])
+    with pytest.raises(SystemExit) as exc:
+        rounds.main(["land", "--state", str(state_dir), "--dest", str(d2),
+                     "--round", "1"])
+    msg = str(exc.value)
+    assert "already landed" in msg and "r1-refuter-0" in msg
+    st = rounds.load_state(state_dir)
+    assert len(st["rounds"]) == 1
+    assert st["rounds"][0]["items"][0]["disposition"]["as"] == "refuted"
+
+
+def test_relanding_an_unanswered_round_keeps_the_first_landing(loop, tmp_path):
+    state_dir, repo = loop
+    d1 = tmp_path / "g1"; d1.mkdir()
+    seat_file(d1, 0, "refuter", [finding(3, "a")])
+    seat_file(d1, 1, "coldread", [], ok=False)
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d1)])
+    d2 = tmp_path / "g1b"; d2.mkdir()
+    seat_file(d2, 0, "refuter", [finding(3, "a")])
+    seat_file(d2, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d2), "--round", "1"])
+    st = rounds.load_state(state_dir)
+    assert len(st["rounds"]) == 1
+    rnd = st["rounds"][0]
+    assert rnd["dest"] == str(d2)
+    assert len(rnd["relanded"]) == 1
+    assert rnd["relanded"][0]["dest"] == str(d1)
+    assert rnd["relanded"][0]["seats"]["coldread"]["ok"] is False
+
+
+def test_a_second_disposition_keeps_the_first_rather_than_erasing_it(loop, tmp_path):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"; dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")])
+    seat_file(dest, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "declined", "--note",
+                 "the risk accepted is a stale quote in one phase; the fix costs a "
+                 "re-audit of every phase for no change in behaviour"])
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "folded", "--note", "on reflection the quote was wrong"])
+    it = rounds.load_state(state_dir)["rounds"][0]["items"][0]
+    assert it["disposition"]["as"] == "folded"
+    assert [d["as"] for d in it["superseded"]] == ["declined"]
+    assert "risk accepted" in it["superseded"][0]["note"]
+
+
+# --- a round that only audits its own repairs is a stop condition -----------
+
+
+def _land_round(state_dir, dest, seats_findings, snapshot=None):
+    """Land a dispatch, keeping the plan snapshot `run` would have kept.
+
+    `land` imports a directory that ran elsewhere and writes no snapshot, so a
+    test that compares one round against the previous one has to put it there
+    the way `run` does.
+    """
+    for idx, (seat, fs) in enumerate(seats_findings):
+        seat_file(dest, idx, seat, fs)
+    if snapshot is not None:
+        (dest / "plan.snapshot.md").write_text(snapshot, encoding="utf-8")
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+
+
+def test_a_round_entirely_on_text_the_last_round_added_stops_and_asks(loop, tmp_path):
+    """Every quoting finding stands on the previous round's repair.
+
+    Measured 2026-10-01 over every loop directory, n=210 rounds with a previous
+    snapshot and a quoting finding: 50 were entirely on self-added text. The
+    boundary is `all`, so no percentage is calibrated here.
+    """
+    state_dir, repo = loop
+    plan = repo / "plan.md"
+    plan.write_text(padded("line1", "line2"), encoding="utf-8")
+    d1 = tmp_path / "g1"; d1.mkdir()
+    _land_round(state_dir, d1, [("refuter", [finding(1, "line1")]), ("coldread", [])],
+                snapshot=plan.read_text(encoding="utf-8"))
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "folded", "--note", "added the clarifying sentence"])
+    # The fold: the plan now carries text round 1 never saw.
+    plan.write_text(padded("line1", "line2", "REPAIR added by the fold"),
+                    encoding="utf-8")
+    d2 = tmp_path / "g2"; d2.mkdir()
+    _land_round(state_dir, d2, [("refuter", [finding(3, "REPAIR added by the fold")]),
+                                ("coldread", [])])
+    st = rounds.load_state(state_dir)
+    assert rounds.self_audit_share(st) == (1, 1)
+    line, converged = rounds.count_line(st)
+    assert converged is True
+    assert "auditing its own repairs" in line
+    assert "STOP AND ASK THE OWNER" in line
+
+
+def test_a_round_still_quoting_the_original_draft_is_not_that_stop(loop, tmp_path):
+    state_dir, repo = loop
+    plan = repo / "plan.md"
+    plan.write_text(padded("line1", "line2"), encoding="utf-8")
+    d1 = tmp_path / "g1"; d1.mkdir()
+    _land_round(state_dir, d1, [("refuter", [finding(1, "line1")]), ("coldread", [])],
+                snapshot=plan.read_text(encoding="utf-8"))
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "folded", "--note", "added the clarifying sentence"])
+    plan.write_text(padded("line1", "line2", "REPAIR added by the fold"),
+                    encoding="utf-8")
+    d2 = tmp_path / "g2"; d2.mkdir()
+    _land_round(state_dir, d2, [
+        ("refuter", [finding(3, "REPAIR added by the fold"), finding(2, "line2")]),
+        ("coldread", [])])
+    st = rounds.load_state(state_dir)
+    assert rounds.self_audit_share(st) == (1, 2)
+    line, converged = rounds.count_line(st)
+    assert "auditing its own repairs" not in line
+    assert converged is False
+
+
+def test_the_share_is_unmeasurable_rather_than_zero_without_a_snapshot(loop, tmp_path):
+    state_dir, repo = loop
+    d1 = tmp_path / "g1"; d1.mkdir()
+    _land_round(state_dir, d1, [("refuter", [finding(1, "line1")]), ("coldread", [])])
+    st = rounds.load_state(state_dir)
+    # One round only: there is no previous round to compare against.
+    assert rounds.self_audit_share(st) is None
+    assert "auditing its own repairs" not in rounds.count_line(st)[0]
+
+
+def test_folding_warns_when_a_phase_already_sits_at_the_cap(loop, tmp_path, capsys):
+    state_dir, repo = loop
+    plan = repo / "plan.md"
+    body = "\n".join(f"content line {i}" for i in range(rounds.PHASE_CAP))
+    plan.write_text(f"### Phase 1: big\n{body}\n", encoding="utf-8")
+    d1 = tmp_path / "g1"; d1.mkdir()
+    _land_round(state_dir, d1, [("refuter", [finding(1, "content line 1")]),
+                                ("coldread", [])])
+    capsys.readouterr()
+    rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
+                 "--as", "folded", "--note", "added the clarifying sentence"])
+    err = capsys.readouterr().err
+    assert "at or over the 200-line cap" in err
+    assert "Phase 1: big" in err
+    assert "moving detail to a Target" in err
