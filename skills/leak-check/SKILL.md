@@ -61,7 +61,9 @@ repo に `core.quotePath=false` を設定して回避してはいけない。設
 
 hit 行は file:line + 種別 + fingerprint(len / head の先頭数文字 / 伏せ字)で示し、マッチした生の値(secret 本文・email 全体・実ユーザ名・denylist 語)は印字しない。scan 出力は scrollback や session transcript に落ちるので、印字自体が再漏洩になる。処置は file:line から対象を開いて行う。
 
-stale 監査: `leak-ok` を含む行を suppress 無効で再検査し、どの検出器にも当たらない行を [STALE-SUPPRESSION] として情報表示だけで報告する(fail にしない・自動除去しない)。引用符/backtick 内の `leak-ok`(定義や doc の言及)は対象外。候補は grep と読みで判断し、不要な marker は手で外す。
+印と言及の別: 抑制するのは引用符や backtick に直接包まれていない `leak-ok` だけ。包まれた形は印ではなく言及として扱い、何も抑制せず全検出器に通す([SCAN-SET] に件数を出す)。以前は「その文字列を含む行」が全てだったので、規則そのものを書いた文 ──「hit は直す、`leak-ok` で抑制しない」── がその行の検出器を全部黙らせていた。印を名指しする文書、つまり統治文書ほど確実に gate が外れる形で、しかも下の stale 監査が引用符内を除外していたせいで「何も抑制していない抑制」としても報告されなかった。実測 2026-10-01、4 repo の印 208 行のうち 55 行が言及だけで、ivy では数えられた抑制 4 件中 3 件がそれだった(1 行は planted secret を実際に素通りさせる形で A/B 済み: `tests/ab_detectors.sh` の「backtick 内の言及は抑制しない」)。誤る向きは意図的に逆へ倒してある ── 包まれた印は抑制されずに走査されるので、ここの誤りは直すべき誤検出になり、素通りにはならない。
+
+stale 監査: 抑制印の行を suppress 無効で再検査し、どの検出器にも当たらない行を [STALE-SUPPRESSION] として情報表示だけで報告する(fail にしない・自動除去しない)。言及はそもそも抑制されないので除外規則を持たない。候補は grep と読みで判断し、不要な marker は手で外す。
 
 ## hit が出たときの処置
 
@@ -70,7 +72,7 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 1. redact / placeholder 化: email→noreply、絶対パス→`~`、実名/会社→placeholder(実値は追跡しないローカル config へ)。
 2. gitignore: 実データ・秘密は「ローカル退避先」を作って gitignore する(例 `_dev/corpus-private/`・`local_defaults.json`)。ファイルは disk に残し追跡だけ外す(`git rm --cached`)。
 3. denylist に追加: 自分固有の語(実名・顧客名)は `.leak-denylist` に足し、以後 DENY で自動検出させる。その repo だけの語・ID の形は repo 直下の `.leak-denylist` へ(global に入れると他 repo を巻き込む)。
-4. 既知 FP は明示抑制: どうしても残す行(テスト用の "SECRET" 定数など)は行末に `leak-ok` を書く。安易に使わない ── 抑制した理由が自明な時だけ。
+4. 既知 FP は明示抑制: どうしても残す行(テスト用の "SECRET" 定数など)は行末に leak-ok を書く。引用符や backtick で囲んではいけない ── 囲んだ形は言及として扱われ抑制しない。安易に使わない ── 抑制した理由が自明な時だけ。
 
 ## denylist(自分固有語の登録)
 
@@ -138,7 +140,7 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 pass はこれらを検査した証明ではない。何が開いていて何が裁定済みかは、文章ではなく cell が持つ。
 
 - 穴(実証済み・未修正)は `tests/ab_detectors.sh` と `tests/ab_prepush.sh` の GAP cell。理想の結末と今の結末を並べて走り、最終行の `GAP g` が開いている数、顔ぶれは `sh tests/run_all.sh` の GAP 行。穴が閉じると cell は CLOSED で赤くなり、その commit で通常の cell へ昇格する ── 一覧をここに写さない(写した一覧は閉じても残る)。
-- 境界(撃たない / 撃つと裁定で決めた片側の形)は同 suite の「境界」cell。HOMEPATH の path-shape 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。`<placeholder>` 直後の tail・根に直結した記号・分類の知らない記号は fail 側に倒す ── 局所の判別子が無く、静かな見逃しより騒がしい誤爆を取る。式への代入は secret ではない(d-ah-20260730-044)。`leak-ok` は行全体・全検出器を抑制する。境界を動かすのは修正ではなく裁定なので、cell を変えるなら unit を書く。
+- 境界(撃たない / 撃つと裁定で決めた片側の形)は同 suite の「境界」cell。HOMEPATH の path-shape 5 形は honest residual FN で knob ではない(decisions/2026-07-26-leak-homepath-path-shape.md)。`<placeholder>` 直後の tail・根に直結した記号・分類の知らない記号は fail 側に倒す ── 局所の判別子が無く、静かな見逃しより騒がしい誤爆を取る。式への代入は secret ではない(d-ah-20260730-044)。抑制印の leak-ok は行全体・全検出器を抑制し、引用符や backtick に包まれた `leak-ok` は言及として抑制しない(d-ah-20261001-*、上「印と言及の別」)。境界を動かすのは修正ではなく裁定なので、cell を変えるなら unit を書く。
 - 機構の外(cell にならない): hook が走らない経路 ── `--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入。clone には hook が付いてこない。zip 容器でない binary(pdf/xls/db)の中身と、checkout されていない submodule の中身は読めず、名指し(`[DATAFILE]`・`[UNSCANNED submodule]`)で残る。
 
 ## 反肥大 gate

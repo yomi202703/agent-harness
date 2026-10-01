@@ -67,8 +67,14 @@
 #   作業ツリーだけを見る gate は、commit 後に手元で消した secret を pass と報告する(監査 F3/D4)。
 #   --tracked は作業ツリーを読み、disk に無い時だけ object へ落ちる(sparse checkout)。明示ファイル群と
 #   --files-from は oid を持たないので作業ツリーだけ ── 読めなければ未走査として計上・名指しする。
-# [STALE-SUPPRESSION](情報のみ・fail にしない): `leak-ok` 行を suppress 無効で再検査し、どの検出器にも
-#   当たらない行を候補として報告する。引用符/backtick 内の `leak-ok`(定義・doc の言及)は対象外。
+# 抑制印と言及の区別: 抑制するのは引用符/backtick に直接包まれていない `leak-ok` だけ。
+#   包まれた形は印ではなく言及として扱い、何も抑制せず全検出器に通す([SCAN-SET] に数を出す)。
+#   以前は `SUPPRESS in line` が全てだったので、規則そのものを書いた文 ── 「hit は直す、
+#   `leak-ok` で抑制しない」── がその行の検出器を全部黙らせていた。実測 2026-10-01、4 repo の
+#   印 208 行のうち 55 行が言及だけで、ivy の数えられた抑制 4 件中 3 件が規則についての文だった。
+# [STALE-SUPPRESSION](情報のみ・fail にしない): 抑制印の行を suppress 無効で再検査し、どの検出器にも
+#   当たらない行を候補として報告する。言及はそもそも抑制枝に来ないので除外規則は持たない ──
+#   その除外が抑制側ではなく報告側に付いていたことが上の defect の見えなさの正体だった。
 #
 # 反肥大 gate: 判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わず「実際に漏れた種別」を確実に殺す。
 
@@ -1322,6 +1328,41 @@ stale = []
 prose_skips = []
 QUOTED_SUPPRESS = re.compile(r"['\"`]" + SUPPRESS + r"['\"`]")
 
+def suppression_marker(line):
+    """True when the line carries a suppression MARKER, not a mention of one.
+
+    `SUPPRESS in line` used to be the whole test, so a sentence that merely
+    named the marker switched every detector off for that line. The documents
+    where such sentences live are the governance ones -- the rule itself is
+    written as "a hit is fixed, never suppressed with `leak-ok`" -- which made
+    writing the rule down the most reliable way to disable the instrument that
+    enforces it. QUOTED_SUPPRESS already existed and was used only to keep
+    those same lines OUT of [STALE-SUPPRESSION], so the one check that notices
+    a suppression doing nothing was specifically blind to this case: the
+    suppression fired and nothing reported it. Measured 2026-10-01 over four
+    repositories, 55 of 208 marker lines were mentions only, and 3 of ivy's
+    4 counted suppressions were sentences about the rule.
+
+    A marker is an occurrence that is not immediately wrapped in a quote or a
+    backtick. Narrow on purpose: the trailing-comment form (`# leak-ok`,
+    `<!-- leak-ok -->`) is how 153 of the 208 are written and keeps working,
+    while prose cites the marker the way prose always does. The error
+    direction is deliberate -- a wrapped marker now gets scanned instead of
+    skipped, so a mistake here costs a false hit to reword, never a leak that
+    passes.
+    """
+    spans = [m.span() for m in QUOTED_SUPPRESS.finditer(line)]
+    start = 0
+    while True:
+        at = line.find(SUPPRESS, start)
+        if at < 0:
+            return False
+        end = at + len(SUPPRESS)
+        if not any(qs <= at and end <= qe for qs, qe in spans):
+            return True
+        start = end
+
+
 def matches_any(line):
     for _, rx in SECRET:
         m = rx.search(line)
@@ -1351,6 +1392,7 @@ n_binary = 0        # 未知拡張子で NUL 混じり = binary としてスキ�
 n_submodule = 0     # gitlink ── 親 repo から中身が見えない
 n_unread = 0        # 中身を1バイトも取れなかった
 n_suppressed = 0    # `leak-ok` で全検出器を通さなかった行
+n_mentioned = 0     # `leak-ok` に言及しただけの行(抑制せず全検出器に通した)
 n_dataok = 0        # .leak-dataok で warn を抑制した csv/tsv(中身の走査は行う)
 # 「対象を見ていない record」の実数。理由別カウンタは1 record で2つ立ちうる(blob を読めず
 # 作業ツリーへ落ちた binary 等)ので、合算ではなくループ内で record ごとに1だけ上げる。
@@ -1365,14 +1407,19 @@ obj_fallback_paths = []
 
 def scan_lines(f, lines):
     """1 本文を全検出器に通す。f は報告に出る名前(zip の member は `<path>!<member>`)。"""
-    global n_suppressed
+    global n_suppressed, n_mentioned
     for i, line in enumerate(lines, 1):
-        if SUPPRESS in line:
+        if suppression_marker(line):
             n_suppressed += 1
-            # stale 監査: 抑制が何も抑制していない行は候補として報告(引用符/backtick 内の言及は対象外)
-            if not QUOTED_SUPPRESS.search(line) and not matches_any(line):
+            # stale 監査: 抑制が何も抑制していない行は候補として報告。引用符/backtick 内の言及は
+            # もうこの枝へ来ないので除外は要らない ── その除外が抑制側ではなく報告側に付いていた
+            # のが defect で、言及による抑制だけが数にも stale にも出ないまま効いていた。
+            if not matches_any(line):
                 stale.append(f'{f}:{i}')
             continue
+        if SUPPRESS in line:
+            # 言及であって印ではない。何も抑制せず全検出器に通し、数だけ面に出す。
+            n_mentioned += 1
         # 出力は fingerprint のみ(生の値を印字しない ── 出力自体が transcript へ落ちて再漏洩するため)
         for label, rx in SECRET:
             m = rx.search(line)
@@ -1730,6 +1777,8 @@ if n_obj_fallback:
         print(f'    … 他 {len(obj_fallback_paths) - 10} 件')
 if n_suppressed:
     print(f'  `leak-ok` で全検出器を通さなかった行: {n_suppressed}')
+if n_mentioned:
+    print(f'  `leak-ok` に言及しただけで抑制しなかった行: {n_mentioned}(引用符/backtick 内 ── 印ではない)')
 if n_dataok:
     print(f'  .leak-dataok で DATAFILE warn を抑制した csv/tsv: {n_dataok}(中身の走査は実施)')
 if prose_skips:

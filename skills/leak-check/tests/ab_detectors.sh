@@ -262,6 +262,15 @@ boundary "根に直結した - は撃つ"                  'echo "-/home/realuse
 boundary "未知の記号は fail 側"                   '!/home/realuser/x'         doc.md fail  # leak-ok: 合成 HOMEPATH 検体
 # leak-ok は行全体・全検出器を抑制する(同じ行の本物も黙る)。行単位の印である限りこの形。
 boundary "leak-ok は行全体を抑制する"            'key = "sk-0123456789abcdefghij"  # leak-ok' conf.py pass
+# 引用符/backtick に直接包まれた leak-ok は印ではなく言及 ── 抑制せず全検出器に通す。
+# 以前は `SUPPRESS in line` が全てだったので、規則そのものを書いた文 ──「hit は直す、
+# leak-ok で抑制しない」── がその行の検出器を全部黙らせた。印を名指しする文書ほど
+# 確実に gate が外れる形で、しかも [STALE-SUPPRESSION] 側が引用符内を除外していたので
+# 「何も抑制していない抑制」としても報告されなかった。実測 2026-10-01、4 repo の印 208 行の
+# うち 55 行が言及だけ、ivy は数えられた抑制 4 件中 3 件がそれだった。
+boundary "backtick 内の言及は抑制しない"         'never suppress with `leak-ok`: key = "sk-0123456789abcdefghij"' conf.py fail  # leak-ok: 合成 SECRET 検体
+boundary "二重引用符内の言及は抑制しない"        'SUPPRESS = "leak-ok" and key = "sk-0123456789abcdefghij"' conf.py fail  # leak-ok: 合成 SECRET 検体
+boundary "言及と印が同居したら印が勝つ"          'cites `leak-ok` then marks: key = "sk-0123456789abcdefghij"  # leak-ok' conf.py pass
 
 echo ""
 echo "OK $pass / MISS $fail / GAP $gap"
