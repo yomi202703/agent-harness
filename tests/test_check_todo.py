@@ -117,6 +117,63 @@ class CheckTodoTests(unittest.TestCase):
         row["done"] = "python3 $(which tool)"
         self.assert_invalid_row(row, "$(")
 
+    def test_done_with_pipeline_fails_and_names_the_status_it_hides(self) -> None:
+        """The form that was accepted and read as satisfied while failing.
+
+        Measured 2026-10-01: ``test -f definitely-absent-file | cat`` passed
+        this validator and ``scripts/run_todo_done.py`` returned "satisfied",
+        because a pipeline returns only its last command's status.
+        """
+        row = self.valid_row()
+        row["done"] = "test -f definitely-absent-file | cat"
+        self.assert_invalid_row(row, "last command's status")
+
+    def test_done_with_output_redirect_fails(self) -> None:
+        row = self.valid_row()
+        row["done"] = "grep -q X README.md > /tmp/canary"
+        self.assert_invalid_row(row, "writes outside itself")
+
+    def test_done_with_input_redirect_fails(self) -> None:
+        row = self.valid_row()
+        row["done"] = "test -f result < README.md"
+        self.assert_invalid_row(row, "reads what it was not handed")
+
+    def test_done_with_background_fails(self) -> None:
+        row = self.valid_row()
+        row["done"] = "test -f result &"
+        self.assert_invalid_row(row, "backgrounds the command")
+
+    def test_compound_is_named_as_a_chain_not_as_its_single_character(self) -> None:
+        """``&&`` contains ``&`` and ``||`` contains ``|``; order decides which
+        token the message names, and the chain is the more useful answer."""
+        for done, token in (
+            ("test -f result && touch canary", "'&&'"),
+            ("test -f result || touch canary", "'||'"),
+        ):
+            with self.subTest(done=done):
+                row = self.valid_row()
+                row["done"] = done
+                self.assert_invalid_row(row, token)
+
+    def test_every_forbidden_token_carries_a_reason(self) -> None:
+        self.assertEqual(
+            checker.DONE_FORBIDDEN,
+            tuple(token for token, _reason in checker.DONE_FORBIDDEN_REASONS),
+        )
+        for token, reason in checker.DONE_FORBIDDEN_REASONS:
+            with self.subTest(token=token):
+                self.assertTrue(token)
+                self.assertGreater(len(reason), 20)
+
+    def test_glob_stays_allowed_because_live_rows_depend_on_it(self) -> None:
+        """Seven of the 25 live rows on 2026-10-01 used a glob."""
+        row = self.valid_row()
+        row["done"] = "grep -q 'a sentinel phrase' docs/decisions/units/*.md"
+        returncode, stdout, stderr = self.run_main(self.write_rows(row))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "TODO-OK 1\n")
+        self.assertEqual(stderr, "")
+
     def test_negated_grep_shape_passes(self) -> None:
         row = self.valid_row()
         row["done"] = "! grep -q X path"

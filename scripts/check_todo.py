@@ -6,7 +6,13 @@ Usage:
 
 Exit 0 means every row passed, exit 1 means a row rule fired, and exit 2
 means the requested file could not be evaluated.  The ``done`` value is
-validated as data and is never executed.
+validated as data and is never executed here.
+
+A ``done`` is read for its exit status alone, so this validator rejects every
+shell form that would report a status other than the check's own -- a chain, a
+pipeline, a background job -- and every form that would let the check write or
+read outside itself.  A glob is allowed: it is the only shell feature the live
+rows depend on.
 """
 
 from __future__ import annotations
@@ -21,7 +27,27 @@ from pathlib import Path
 KEYS = ("body", "p", "done")
 KEY_SET = frozenset(KEYS)
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
-DONE_FORBIDDEN = (";", "&&", "||", "$(", "`", "\n")
+# Each token here either moves the exit status away from the check itself or
+# lets the check touch something it was not handed.  A ``done`` is read for one
+# thing -- its exit status -- so either defect makes the row unreadable.
+# Measured 2026-10-01, n=25 live rows and n=5 probe forms: with ``|`` accepted,
+# ``test -f absent-file | cat`` passed this validator and
+# ``scripts/run_todo_done.py`` reported the row satisfied, because a pipeline
+# returns only its last command's status.  No live row used any of these, and
+# seven use a glob, which stays allowed.
+DONE_FORBIDDEN_REASONS = (
+    ("\n", "holds more than one line"),
+    ("&&", "chains a second command, so the status is not this check's"),
+    ("||", "chains a second command, so the status is not this check's"),
+    (";", "chains a second command, so the status is not this check's"),
+    ("$(", "substitutes another command's output"),
+    ("`", "substitutes another command's output"),
+    ("|", "is a pipeline, which returns only its last command's status"),
+    ("&", "backgrounds the command, so the status is not this check's"),
+    (">", "redirects output, so the check writes outside itself"),
+    ("<", "redirects input, so the check reads what it was not handed"),
+)
+DONE_FORBIDDEN = tuple(token for token, _reason in DONE_FORBIDDEN_REASONS)
 
 
 @dataclass(frozen=True)
@@ -95,13 +121,18 @@ def _check_row(path: Path, line_number: int, line: str) -> list[str]:
                         "'test ', '[ ', 'grep -q ', or 'python3 '",
                     )
                 )
-            forbidden = next((token for token in DONE_FORBIDDEN if token in done), None)
+            forbidden = next(
+                (pair for pair in DONE_FORBIDDEN_REASONS if pair[0] in done),
+                None,
+            )
             if forbidden is not None:
+                token, reason = forbidden
                 issues.append(
                     _line_issue(
                         path,
                         line_number,
-                        f"key 'done' contains forbidden token {forbidden!r}",
+                        f"key 'done' contains forbidden token {token!r}: it "
+                        f"{reason}",
                     )
                 )
 
