@@ -440,16 +440,29 @@ sha256 is frozen into the ledger at dispatch time so it cannot be edited after
 the results are read.
 
 `--cwd` is the verification root, and it silently decides how much of the run
-is verifiable at all. An assertion naming an absolute path outside that tree
-verifies as `unverifiable:out_of_scope`, and a `path` that is a URL resolves as
-a root-relative filename and comes back **`refuted` / "file not found"** -- the
-most alarming verdict the ledger prints, for a seat that did nothing but cite
-the web. An external source is asserted as `url_resolves`, and only by the
-seats whose sole tool is `web` (`external`, `outside`; verify.py URL_SEATS):
-the verifier GETs a public URL once, follows redirects, and holds on the
-expected status and the `text` needle. `primary` (read, web) is refused on
-purpose, since a seat that can read the tree could carry what it read out in
-a URL. Before dispatching, check that
+is verifiable at all. A `path` is judged by where it lands, not by how it is
+spelled: relative or absolute, what counts is whether its realpath is inside
+that tree, so an absolute path naming a file in the root resolves and one
+naming anything else is `unverifiable:out_of_scope`. It was the spelling until
+2026-10-01, and that cost half the mechanism's output -- 1601 of 3159 scored
+findings out of scope, 1552 of them naming a file inside the root the verdict
+itself recorded (d-ah-20261001-135440). Two spellings are still refused before
+anything is resolved: a leading `~`, because nothing here expands it, and a
+`path` that is a URL, which resolves as a root-relative filename and comes
+back **`refuted` / "file not found"** -- the most alarming verdict the ledger
+prints, for a seat that did nothing but cite the web. An external source is
+asserted as `url_resolves`, and only by the seats whose sole tool is `web`
+(`external`, `outside`; verify.py URL_SEATS): the verifier GETs a public URL
+once, follows up to `URL_MAX_REDIRECTS` redirects, and holds on the expected
+status and the `text` needle. A redirect leaving the public internet is
+refused before the request is made (`unverifiable:out_of_scope`, detail
+`redirect_to`), because the host check judges the URL the seat wrote and a
+redirect is a destination it did not write. The needle is matched ignoring how
+either side wraps -- literally first, then with the whitespace on both sides
+collapsed -- so a quote carrying the line break of its own output is not
+`refuted` for it; `detail.needle_match` says which form hit. `primary` (read,
+web) is refused on purpose, since a seat that can read the tree could carry
+what it read out in a URL. Before dispatching, check that
 every seat's material lies inside `--cwd`; stage copies there if it does not.
 Every assertion is judged against that tree,
 and seats with no explicit `cwd` in their briefs entry also launch there. The

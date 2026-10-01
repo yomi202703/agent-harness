@@ -1,6 +1,7 @@
 import ast
 import os
 import pathlib
+import urllib.request
 
 import pytest
 
@@ -257,14 +258,71 @@ def test_text_padded_with_spaces_is_still_too_short(tmp_path):
     assert v.detail["nonspace"] == 3
 
 
-def test_absolute_path_inside_root_is_still_out_of_scope(tmp_path):
+def test_absolute_path_inside_root_resolves(tmp_path):
+    # An absolute path is judged by where it lands, not by its spelling. This
+    # test used to assert the opposite (as
+    # test_absolute_path_inside_root_is_still_out_of_scope, added 5f9cd1e0 as
+    # one of five "untested guards"), which pinned the behaviour without
+    # stating a reason for it. The reason to change it is measured: 1601 of
+    # 3159 scored findings in the whole seats-rounds record were
+    # unverifiable:out_of_scope, all 1601 named an absolute path, and 1552 of
+    # those named a file inside the root the verdict itself recorded
+    # (d-ah-20261001-135440).
     write(tmp_path, "plan.py", "MAX_INSPECT = 12\n")
     inside = str(tmp_path / "plan.py")
     assert os.path.isabs(inside)
     v = verify.verify_one(
         a(type="text_at", path=inside, line=1, text="MAX_INSPECT = 12"),
         str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_absolute_path_outside_the_root_is_still_out_of_scope(tmp_path):
+    outside = tmp_path.parent / "not-in-the-root.txt"
+    outside.write_text("secret content here\n", encoding="utf-8")
+    v = verify.verify_one(
+        a(type="text_at", path=str(outside), line=1,
+          text="secret content here"),
+        str(tmp_path))
     assert v.verdict == "unverifiable:out_of_scope"
+
+
+def test_absolute_path_that_is_a_symlink_out_of_the_root_is_out_of_scope(
+        tmp_path):
+    # The containment test is the boundary, and it runs on the realpath, so
+    # accepting the spelling does not accept a link that leaves the tree.
+    outside = tmp_path.parent / "linked-away.txt"
+    outside.write_text("secret content here\n", encoding="utf-8")
+    link = tmp_path / "link.txt"
+    os.symlink(str(outside), str(link))
+    v = verify.verify_one(
+        a(type="text_at", path=str(link), line=1, text="secret content here"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:out_of_scope"
+
+
+def test_tilde_path_is_out_of_scope_not_a_missing_file(tmp_path):
+    # Nothing here expands ~, so `~/a/b` used to join into `<root>/~/a/b`,
+    # which realpaths inside the root and then fails to open: a spelling
+    # charged to the seat as `refuted: file not found`, the one verdict a
+    # panel is read for.
+    for bad in ("~/plan.py", "~", "~root/x"):
+        v = verify.verify_one(
+            a(type="text_at", path=bad, line=1, text="MAX_INSPECT = 12"),
+            str(tmp_path))
+        assert v.verdict == "unverifiable:out_of_scope", bad
+
+
+def test_resolve_in_root_accepts_inside_and_refuses_outside(tmp_path):
+    root = str(tmp_path)
+    write(tmp_path, "f.py", "x\n")
+    assert verify.resolve_in_root(root, "f.py")
+    assert verify.resolve_in_root(root, str(tmp_path / "f.py"))
+    assert verify.resolve_in_root(root, root) == os.path.realpath(root)
+    assert verify.resolve_in_root(root, "/etc/passwd") is None
+    assert verify.resolve_in_root(root, "~/f.py") is None
+    assert verify.resolve_in_root(root, "") is None
+    assert verify.resolve_in_root(root, None) is None
 
 
 def test_non_object_assertion_is_malformed_not_an_object(tmp_path):
@@ -3797,3 +3855,156 @@ def test_host_is_public_judges_the_literal_host_only():
     assert not verify._host_is_public("")
     assert not verify._host_is_public("LOCALHOST")
     assert not verify._host_is_public("fe80::1")
+
+
+def test_url_needle_held_across_a_line_break_in_the_needle():
+    # A seat whose only tool is `web` can assert nothing but url_resolves, so
+    # the one form it has must not fail on a line break. Measured 2026-10-01:
+    # the outside seat's first recorded run returned 8 url_resolves and all 8
+    # scored refuted -- "expected text not in body" -- because every needle
+    # carried the newline the seat's own output wrapped at, and all 8 matched
+    # once both sides were collapsed.
+    body = "The 200 (OK) status code indicates that the request has succeeded."
+    needle = "The\n 200 (OK) status code indicates that the request has"
+    assert verify._url_needle_found(needle, body) == "whitespace"
+    assert verify._url_needle_found("The 200 (OK)", body) == "literal"
+    assert verify._url_needle_found("the 200 (OK)", body) is None
+
+
+def test_url_needle_held_across_a_line_break_in_the_body(tmp_path):
+    # The same wrap in the other direction: the page breaks the sentence, the
+    # seat quotes it whole.
+    body = "Show\n  changes between commits, commit and working tree"
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL,
+          text="Show changes between commits, commit and working tree"),
+        str(tmp_path), seat_id="outside", fetcher=_fetch(body=body))
+    assert v.verdict == "held"
+    assert v.detail["needle_match"] == "whitespace"
+
+
+def test_url_needle_match_is_recorded_on_a_literal_hit(tmp_path):
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="rust-v0.154.0"),
+        str(tmp_path), seat_id="outside", fetcher=_fetch())
+    assert v.verdict == "held"
+    assert v.detail["needle_match"] == "literal"
+
+
+def test_url_needle_collapsing_does_not_hold_on_absent_text(tmp_path):
+    # Collapsing whitespace must not turn a wrong quote into a right one.
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="release\n rust-v9.9.9"),
+        str(tmp_path), seat_id="outside", fetcher=_fetch())
+    assert v.verdict == "refuted"
+    assert v.detail["reason"] == "expected text not in body"
+
+
+def test_redirect_to_a_private_host_is_refused_before_the_request():
+    # _host_is_public judges the URL the seat wrote, once, before the GET. A
+    # redirect is a second destination the seat did not write.
+    handler = verify._GuardedRedirectHandler()
+    for bad in ("http://127.0.0.1:8080/", "http://localhost/x",
+                "http://[::1]/x", "http://thing.internal/x"):
+        with pytest.raises(verify._PrivateRedirect):
+            handler.redirect_request(None, None, 302, "Found", {}, bad)
+
+
+def test_redirect_to_a_public_host_is_followed(monkeypatch):
+    seen = {}
+
+    def fake_super(self, req, fp, code, msg, headers, newurl):
+        seen["url"] = newurl
+        return "a request"
+
+    monkeypatch.setattr(urllib.request.HTTPRedirectHandler,
+                        "redirect_request", fake_super)
+    handler = verify._GuardedRedirectHandler()
+    out = handler.redirect_request(None, None, 302, "Found", {},
+                                   "https://example.com/moved")
+    assert out == "a request"
+    assert seen["url"] == "https://example.com/moved"
+
+
+def test_a_refused_redirect_is_out_of_scope_not_a_refutation(tmp_path):
+    def fetcher(url, timeout):
+        raise verify._PrivateRedirect("http://127.0.0.1:8080/")
+
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="anything"),
+        str(tmp_path), seat_id="outside", fetcher=fetcher)
+    assert v.verdict == "unverifiable:out_of_scope"
+    assert v.detail["redirect_to"] == "http://127.0.0.1:8080/"
+    assert v.detail["reason"] == "private redirect"
+
+
+def test_the_redirect_ceiling_is_named_in_this_file():
+    # primary#9/#8, 2026-10-01: the documented per-run URL ceiling bounded
+    # assertions, not requests, because every followed redirect is another
+    # request and the limit was urllib's default rather than one this file
+    # states.
+    assert verify.URL_MAX_REDIRECTS == 5
+    assert verify._GuardedRedirectHandler.max_redirections == 5
+
+
+def test_a_pdf_body_makes_a_needle_undecidable_not_false(tmp_path):
+    # A `text` needle is matched against the bytes the GET returned, so a
+    # correct quote from a PDF can never match. Measured 2026-10-01: 6 of the
+    # external seat's 9 refutations named a PDF.
+    pdf = b"%PDF-1.7\n1 0 obj\n<< /Length 9 >>\nstream\n\x00\x01\x02"
+    def fetcher(url, timeout):
+        return 200, url, pdf
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="Contextual Information Management"),
+        str(tmp_path), seat_id="external", fetcher=fetcher)
+    assert v.verdict == "unverifiable:url_body_not_text"
+    assert v.detail["body"] == "pdf"
+
+
+def test_a_binary_body_makes_a_needle_undecidable(tmp_path):
+    def fetcher(url, timeout):
+        return 200, url, b"GIF89a\x00\x00\x01\x00binary payload"
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="binary payload"),
+        str(tmp_path), seat_id="external", fetcher=fetcher)
+    assert v.verdict == "unverifiable:url_body_not_text"
+    assert v.detail["body"] == "binary"
+
+
+def test_a_pdf_with_no_needle_still_holds(tmp_path):
+    # url_resolves with no text asserts only that the URL resolves, and a PDF
+    # resolving is exactly that.
+    def fetcher(url, timeout):
+        return 200, url, b"%PDF-1.7\nstream\n\x00"
+    v = verify.verify_one(a(type="url_resolves", url=URL), str(tmp_path),
+                          seat_id="external", fetcher=fetcher)
+    assert v.verdict == "held"
+
+
+def test_access_denied_with_a_needle_is_unverifiable(tmp_path):
+    for code in (401, 403, 407, 429):
+        v = verify.verify_one(
+            a(type="url_resolves", url=URL, text="Inquiry of company personnel"),
+            str(tmp_path), seat_id="external",
+            fetcher=_fetch(status=code, body=""))
+        assert v.verdict == "unverifiable:url_access_denied", code
+        assert v.detail["reason"] == "access denied to the verifier"
+
+
+def test_access_denied_is_still_refuted_when_the_seat_named_the_status(
+        tmp_path):
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, expect_status=200, text="anything"),
+        str(tmp_path), seat_id="external", fetcher=_fetch(status=403, body=""))
+    assert v.verdict == "refuted"
+    assert v.detail["reason"] == "status 403"
+
+
+def test_a_404_with_a_needle_is_still_refuted(tmp_path):
+    # Only a denial is the verifier's problem. A page that is not there is the
+    # seat's claim being wrong.
+    v = verify.verify_one(
+        a(type="url_resolves", url=URL, text="anything"),
+        str(tmp_path), seat_id="external", fetcher=_fetch(status=404, body=""))
+    assert v.verdict == "refuted"
+    assert v.detail["reason"] == "status 404"

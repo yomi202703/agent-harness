@@ -59,11 +59,15 @@ PER_COMMAND_S = 30
 PER_SEAT_S = 120
 PER_RUN_S = 600
 MAX_COMMANDS_PER_RUN = 30
-# url_resolves: one GET per assertion, followed redirects included, and the
-# same per-run ceiling as commands so a seat cannot turn the verifier into a
-# crawler.
+# url_resolves: one assertion is one fetch, and the same per-run ceiling as
+# commands so a seat cannot turn the verifier into a crawler. A fetch is not
+# one request: every redirect followed is another, so the real request ceiling
+# is MAX_URLS_PER_RUN * (1 + URL_MAX_REDIRECTS). The redirect limit is named
+# here rather than left at urllib's default 10 so that ceiling is a number
+# this file states instead of one a library decides.
 PER_URL_S = 10
 MAX_URLS_PER_RUN = 30
+URL_MAX_REDIRECTS = 5
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_SCOPE_FILES = 20_000
 # Captured command stdout/stderr (combined after stream select). Same ceiling
@@ -187,14 +191,40 @@ def resolve_in_root(root, rel):
     ValueError it raises) return None the same way an escaping path does:
     the caller turns that into unverifiable:out_of_scope. A crash here would
     take the whole verification pass with one hostile assertion.
+
+    An absolute path is judged by where it lands, not by its spelling. The
+    rule here used to be `if os.path.isabs(rel): return None`, tested before
+    anything was resolved, and it cost the mechanism half of its own output:
+    measured 2026-10-01 across the whole seats-rounds record, 1601 of 3159
+    scored findings were unverifiable:out_of_scope and all 1601 named an
+    absolute path, of which 1552 named a file inside the root the verdict
+    itself recorded (d-ah-20261001-135440). The containment test below is the
+    boundary; the spelling never was. The old behaviour had a lock
+    (test_absolute_path_inside_root_is_still_out_of_scope, added 5f9cd1e0 as
+    one of five "untested guards") which pinned the status quo and stated no
+    reason for it.
+
+    A leading ~ is refused outright. Nothing here expands it, so `~/a/b` used
+    to join into `<root>/~/a/b`, which realpaths inside the root, resolves,
+    and then fails to open -- charging a spelling to the seat as
+    `refuted: file not found`, the one verdict a panel is read for. Refusing
+    it keeps that an environment boundary instead. No assertion in the record
+    has ever used the form; this closes it before one does.
+
+    A caller that must refuse an absolute path for its own reasons tests
+    os.path.isabs itself. _command_path_escape does, and after this change
+    that test is load-bearing there rather than a restatement of this one.
     """
     if not isinstance(rel, str) or not rel:
         return None
-    if os.path.isabs(rel):
+    if rel.startswith("~"):
         return None
     try:
         root_real = os.path.realpath(root)
-        target = os.path.realpath(os.path.join(root_real, rel))
+        if os.path.isabs(rel):
+            target = os.path.realpath(rel)
+        else:
+            target = os.path.realpath(os.path.join(root_real, rel))
     except ValueError:
         return None
     if target == root_real:
@@ -1020,8 +1050,12 @@ def _command_path_escape(argv, root):
                 continue
             path_parts.append(part)
     for part in path_parts:
-        # Absolute paths are always out of scope (resolve_in_root refuses
-        # them). Relative names go through the same realpath join.
+        # Absolute paths are always out of scope HERE, whatever
+        # resolve_in_root makes of them: this isabs test is the guard, not a
+        # restatement of one. resolve_in_root judges an absolute path by where
+        # it lands, so `cat /Users/.../.aws/credentials` would resolve for a
+        # root that happens to enclose it; a command seat does not get to name
+        # one at all. Relative names go through the same realpath join.
         if os.path.isabs(part) or resolve_in_root(root, part) is None:
             return {"argv": argv, "path": part}
     return None
@@ -1174,6 +1208,80 @@ def _host_is_public(host):
     return addr.is_global
 
 
+class _PrivateRedirect(Exception):
+    """A redirect whose next hop is not a public host."""
+
+    def __init__(self, url):
+        super().__init__(url)
+        self.url = url
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect whose next hop leaves the public internet.
+
+    _host_is_public judges the URL the seat wrote, once, before the GET. A
+    redirect is a second destination the seat did not write, and urlopen
+    follows it without asking, so `http://public.example/r` answering 302 with
+    `Location: http://127.0.0.1:8080/` reached a local service through a guard
+    that had already passed. Refusing here stops the next request being made
+    at all, rather than noticing afterwards from final_url.
+    """
+
+    max_redirections = URL_MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _host_is_public(urllib.parse.urlsplit(newurl).hostname):
+            raise _PrivateRedirect(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_URL_OPENER = urllib.request.build_opener(_GuardedRedirectHandler)
+
+
+def _url_needle_found(needle, text):
+    """"literal", "whitespace", or None: how needle appears in text.
+
+    Tried literally first, then with every run of whitespace on both sides
+    collapsed to one space. A seat whose only tool is `web` can assert
+    nothing but url_resolves, so the one form it has must not fail on a line
+    break: measured 2026-10-01, the outside seat's first recorded run returned
+    8 url_resolves and all 8 scored `refuted` -- "expected text not in body"
+    -- because every needle carried the newline the seat's own output wrapped
+    at, and all 8 matched once both sides were collapsed. text_at already
+    refuses a multi-line needle as malformed:text_multiline rather than
+    calling the seat a liar for it (d-ah-20260812-002: same shape, 59 of 60
+    held when retried); that fix never reached the only type this seat can
+    use. Collapsed rather than refused, because a quote from a rendered page
+    wraps where the page wrapped and the seat cannot know where that was.
+    """
+    if needle in text:
+        return "literal"
+    if " ".join(needle.split()) in " ".join(text.split()):
+        return "whitespace"
+    return None
+
+
+def _body_is_not_text(raw):
+    """"pdf", "binary", or None: whether a needle can be decided against raw.
+
+    A `text` needle is matched against the bytes the GET returned, and a PDF
+    returns compressed streams, so a correct quote from a PDF cannot match and
+    the seat was scored `refuted` for quoting one. Measured 2026-10-01, the
+    external seat's first recorded run: 9 of its 16 url_resolves scored
+    refuted, and 6 of those 9 named a PDF (NIST.IR.8503, the IIA standards,
+    testingstandards.net, cs.umd.edu/~mvz). Extracting PDF text would be a new
+    dependency and a new decision; saying the assertion is undecidable here
+    costs nothing and stops charging it to the seat.
+    """
+    if raw[:5] == b"%PDF-":
+        return "pdf"
+    # A compressed or otherwise binary body: NUL never appears in text a seat
+    # could have quoted, and a sample is enough -- the whole body may be 8MB.
+    if b"\x00" in raw[:8192]:
+        return "binary"
+    return None
+
+
 def _http_fetch(url, timeout=PER_URL_S):
     """GET url, following redirects. Return (status, final_url, text).
 
@@ -1182,7 +1290,7 @@ def _http_fetch(url, timeout=PER_URL_S):
     """
     req = urllib.request.Request(url, headers={"User-Agent": _URL_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _URL_OPENER.open(req, timeout=timeout) as resp:
             raw = resp.read(MAX_OUTPUT_BYTES + 1)
             return resp.status, resp.geturl(), raw
     except urllib.error.HTTPError as exc:
@@ -1238,6 +1346,12 @@ def _verify_url_resolves(assertion, root, seat_id=None, fetcher=None):
     fetch = fetcher or _http_fetch
     try:
         status, final_url, raw = fetch(url, PER_URL_S)
+    except _PrivateRedirect as exc:
+        # Same verdict as a private host written into the assertion: the
+        # destination is outside what this verifier reaches, and the seat is
+        # not accused of anything for a redirect it did not write.
+        return "unverifiable:out_of_scope", {
+            "url": url, "redirect_to": exc.url, "reason": "private redirect"}
     except TimeoutError:
         return "unverifiable:url_timeout", {"url": url}
     except _FetchError as exc:
@@ -1258,11 +1372,31 @@ def _verify_url_resolves(assertion, root, seat_id=None, fetcher=None):
         status_ok = status == expect_status
         detail["expected"] = expect_status
     if not status_ok:
+        # A denial is the verifier being refused, not the seat being wrong, so
+        # long as the seat did not name the status itself: one that passed
+        # expect_status is asserting it and is judged on it, and one that gave
+        # no needle asserted only that the URL resolves. Measured 2026-10-01:
+        # the external seat's AS1105 assertion scored `refuted: status 403`,
+        # the same URL returned 200 with the needle present minutes later, and
+        # the outside seat quoted that same source successfully through a
+        # browser in the same wave.
+        if (needle is not None and expect_status is None
+                and status in (401, 403, 407, 429)):
+            detail["reason"] = "access denied to the verifier"
+            return "unverifiable:url_access_denied", detail
         detail["reason"] = f"status {status}"
         return "refuted", detail
-    if needle is not None and needle not in text:
-        detail["reason"] = "expected text not in body"
-        return "refuted", detail
+    if needle is not None:
+        shape = _body_is_not_text(raw)
+        if shape is not None:
+            detail["reason"] = "body is not text"
+            detail["body"] = shape
+            return "unverifiable:url_body_not_text", detail
+        how = _url_needle_found(needle, text)
+        if how is None:
+            detail["reason"] = "expected text not in body"
+            return "refuted", detail
+        detail["needle_match"] = how
     return "held", detail
 
 
