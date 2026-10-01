@@ -4252,3 +4252,70 @@ instead of constraining it.
 54-id red baseline is intact. Four `declined` findings await the owner's read
 (`r2-attacker-12`, `r4-attacker-4`, `r10-attacker-1`, `r59-attacker-2`), and
 `chatgpt.py`'s `TIMEOUT = 900` is still the owner's to change and recommended unchanged.
+
+## Round 65, the reduction pass, and the condition that was removed
+
+Round 65 was the seventh cold round: eight seats, `--fresh`, **18 findings over 9 distinct
+issues**, 16 folded and 2 refuted. The distinct count fell below ten for the first time and
+refutations went above one for the first time since round 59.
+
+| round | findings | distinct | refuted |
+|---|---|---|---|
+| 60 | 29 | 19 | 1 |
+| 61 | 33 | 11 | 0 |
+| 62 | 21 | 12 | 1 |
+| 63 | 20 | 14 | 0 |
+| 64 | 20 | 15 | 1 |
+| **65** | **18** | **9** | **2** |
+
+Five seats found the same thing and they were right about the quantity, not the number.
+Rounds 63 and 64 bounded `jevjudge`'s option lists at 255 — the ceiling a `Choice` can
+carry — and gave `dates` a trim to the first 254 candidates. The bound that actually fires
+is `_ask`'s own: it raises a plain `ValueError` when `len(body) + len(json.dumps(questions))`
+exceeds 32000, which is G11's state-plus-question cap. Reproduced on a 16000-character body
+of 300 repeated ISO dates: **40558 untrimmed, 36786 after the option trim**, because `dates`
+hands one choices dict to both of its questions. One shared character-driven trim replaced
+three site-specific option ceilings, and the third site — `primacy`, measured at **29205 of
+32000** on the `round-up` fixture with 64 link questions — had been named by nobody.
+
+One seat found the fence's own constant missing. G19 closed with "the list lives in one
+constant that Phase 2 writes" and never said what is in it, so an executor would have
+invented the SNS host set and every declared check would still have passed. The list is now
+in G19: twelve suffixes, nine derived from `canon.py:86-87`, the four sns rows' `route`, and
+a scan of the shelf's 1398 rows, and **three — weibo and xiaohongshu — stated as coming from
+said 73 and not from measurement**, because nothing in this tree spells them. The cost is
+stated where it falls: six shelf rows are x's and wechat's own documentation and the suffix
+rule drops those too.
+
+**The reduction pass, measured in lines removed.** 2275 → 2148, **−127**, all of it from the
+header and `## Global Constraints`, which went **431 lines for 24 constraints to 304** —
+G19 alone 128 to 45, G21 20 to 7, G11 29 to 17, G24 42 to 34, G13 17 to 12, G1 17 to 12.
+grill-plan's format spec for that section is "**One line each**". The ten phases came out at
+**1681, exactly where they went in**: every phase was already at or near the 200-line cap, so
+each of round 65's folds had to be paid for by a compression inside the same phase. That is
+the growth the owner asked about, seen from the inside — the cap bounds a phase and bounds
+nothing about the document, and the one section it never touched was the one that had grown
+26% of the plan. `## Rejected alternatives` was left at 131 lines: one corpse per entry, what
+it was and the sentence that killed it, which is the section's whole job.
+
+**And the condition this loop was being held to was removed while round 65 ran.** A peer
+session measured the whole record (`d-ah-20261001-161357`): `rounds.py count` **reported
+converged ten times** — rounds 16, 17, 18, 33, 34, 36, 41, 43, 45 and 58 — and the loop was
+re-opened every time, because grill-plan's convergence bullet carried a second, verb-less
+sentence about a freshly started reviewer returning zero, readable as an extra requirement.
+It was also unimplementable: `rounds.py` records whether a round resumed and `count_line`
+never reads it, so a cold zero and a resumed zero are one verdict to the mechanism. The
+fragment is gone; `rounds.py count` is the sole arbiter. Implementing the strict reading
+instead was rejected on measurement: of 171 findings from the cold rounds 59–65, **98 quote
+text that did not exist when the loop last converged at round 58**, so a cold panel on a
+growing document keeps finding things and the only move the loop rewards is the one that
+grows it. Over 65 rounds the dispositions are **587 folded against 16 refuted and 4
+declined — 96.7%** answered by making the document bigger, and before this one only two
+rounds ever reduced it (26 by 159 lines, 48 by 35).
+
+`rounds.py` now prints `surface_line` beside the count: the plan's length, its delta since
+the previous round, and how many of the round's findings quote text the previous round did
+not have. For round 65 that was **plan 2274 lines | +20 since round 64 | 8 of 18 findings
+quote text round 64 did not have (44%)**. The amended bullet says what to do with it: take a
+plan that is growing while the panel audits its own repairs **to the owner as a report, not
+as a round**. That is why round 66 was not dispatched.
