@@ -834,9 +834,9 @@ are the two searching rows that end this phase with no declaration, for two diff
 becomes browser search, not nothing.
 
 **Interfaces**:
-- Consumes: `fetch_declared(log_dir, url, endpoints, budget)` from Phase 1, whose `budget`
-  here carries no deadline (`measure.py` has no caller timeout), so `cap` is the identity,
-  and `sns_host(host, hosts) -> str | None` (Phase 1), the matched entry or `None`.
+- Consumes, all from Phase 1: `fetch_declared(log_dir, url, endpoints, budget)`;
+  `budget(deadline_epoch) -> Budget`, called here with `None` so `cap` is the identity
+  (`measure.py` has no caller timeout); and `sns_host(host, hosts) -> str | None`.
 - Produces:
   - `sources.json` rows carrying `api-endpoints: list[str]` (absent or `[]` means *no direct
     GET is permitted for this row*), `query-url: str | null` — a single `{q}` placeholder on
@@ -978,13 +978,18 @@ pages, with no browser and no network.
 - create `_dev/plan/exsource-jev/checks/red-baseline.txt` — the exsource suite's 54 failing
   ids, measured before phases 4 to 9 run, with the command that measured them; Phase 10
   compares against it
+- create `skills/exsource/scripts/jevredact.py` — G8's same-length fill for the three classes
+  and the one key-token definition the fixture build and this phase's check both import; no
+  committed code performs the redaction today (**d-ah-20261001-145102**)
+- modify `_dev/plan/exsource-jev/checks/judge-fixtures/contract.json` — `cut_at` alone
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
 - modify `_dev/plan/exsource-jev/judge.md` — the seven signatures in full, lifted out of the
   Interfaces block below, and the dataclass fields every later phase reads by name
 
 **Interfaces**:
 - Consumes: `worker_env()`, `log_call()` and `budget()` from Phase 1, and the admission
-  contract `checks/judge-fixtures/contract.json`, which this phase reads and never writes.
+  contract `checks/judge-fixtures/contract.json`, of which this phase writes **one field** —
+  `cut_at`, below — and never another; the check asserts the rest (**d-ah-20261001-145102**).
 - Produces, all in `jevjudge.py`, each returning a dataclass. **Every one ends with the same
   two parameters, `log_dir: Path` and `budget: Budget`**: `log_dir` because each call logs
   itself through `log_call`, which takes it and reads no ambient path, and `budget` because
@@ -1021,23 +1026,28 @@ pages, with no browser and no network.
   a second copy of the slice and **state plus question is what G11's 32k ceiling bounds**,
   which the Validation asserts on the longest fixture rather than the slice alone. **A second
   ceiling is the option count**: TypeSafe Choice takes at most **255** options and **nothing
-  in the path enforces it** — `jevctl@0.2.3`'s `MAX_CANDIDATES` of 250 is read only by
-  `dist/core/find.js:8` and `dist/core/rerank.js:12`, its own comment at `dist/lib.js:3`
-  saying "Max candidates in one `find` call", and `dist/core/ask.js` types a choice's
-  `criteria` as `z.record(z.string(), entry)` with no maximum, while
+  in the path enforces it** — `jevctl@0.2.3`'s `MAX_CANDIDATES` of 250 is read at **four**
+  sites and every one of them is `find` or `rerank` (`dist/core/find.js:8`,
+  `dist/core/rerank.js:12`, `dist/commands/find.js:36`, and a `--help` string at `:80`), its
+  own comment at `dist/lib.js:3` saying "Max candidates in one `find` call", and
+  `dist/core/ask.js` types a choice's `criteria` as `z.record(z.string(), entry)` with no
+  maximum — only a non-empty refinement at `:26` — while
   `@jkudish/jev-browser@0.4.1` `README.md:185`'s 240 bounds page elements per step in a tool
-  that makes no span call. So 255 is this plan's to hold (**d-ah-20261001-141212**).
-  **Nothing windows** (G12, **d-ah-20260930-233002**). Both ceilings are held by the one loop
-  `_pick_span` already runs: it pops the **last** span, drops its option and reslices the
-  state to the new last span's end until state plus question is at or under 32000 **and** the
-  option count — **`none` counted, since it is added before the loop runs** — is at or under
-  255. So a tail candidate becomes unselectable and the judgement is made over exactly the
-  body the surviving options cover, written down here because it already happens unwritten:
-  `chinese-juejin` yields **190** candidates and the loop keeps **175** for `claim_span` and
-  **176** for `shipped_span`, whose shorter instruction buys one more span and whose `none`
-  makes 177 options, the largest key in any recorded transcript being `s175`. The two
-  ceilings are independent: a 3600-character body of 300 twelve-character sentences offers
-  all 300 at 17504 of the 32000 budget, 46 past the vendor's limit.
+  that makes no span call. So 255 is this plan's to hold (**d-ah-20261001-145036**).
+  **Nothing windows** (G12, **d-ah-20260930-233002**). Both ceilings are held by the **one**
+  loop in `_pick_span`, which pops the **last** span, drops its option and reslices the state
+  to the new last span's end. That loop exists and today carries the state term **alone** —
+  `jevjudge.py:250` reads `... json.dumps(questions, ensure_ascii=False)) > 32000 and spans:`
+  with no option term — so **the option count is a second condition this phase adds to it**:
+  it runs until state plus question is at or under 32000 **and** the option count — **`none`
+  counted, since it is added before the loop runs** — is at or under 255. A tail candidate
+  thereby becomes unselectable and the judgement is made over exactly the body the surviving
+  options cover, which the state term already does unwritten: `chinese-juejin` yields **190**
+  candidates and the loop keeps **175** for `claim_span` and **176** for `shipped_span`,
+  whose shorter instruction buys one more span and whose `none` makes 177 options, the
+  largest key in any recorded transcript being `s175`. The two ceilings are independent: 300
+  twelve-character sentences offer 300 options at 17504 of the budget for `claim_span` and
+  301 at 17475 for `shipped_span`, 45 and 46 past the vendor's limit.
 
 **Acceptance**:
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
@@ -1054,10 +1064,12 @@ excludes a hyphen-separated word run so a heading anchor is not read as a secret
 mid-sentence side is built**, since every committed export records `"truncated": false` and
 nothing saved is a fragment: the cut falls inside the abstract's **own first sentence**, so
 the fragment is asserted to **name the artefact** and to **carry no sentence terminator**,
-leaving the completion as the only thing absent. Cutting at 100 lands inside arXiv's
-navigation chrome, which the call declines for a second reason entirely, and moving the cut
-re-records that one transcript (**d-ah-20261001-141450**). **At least two letters are `A` or `B`**, the ceiling-bound
-assertion alone having passed on an implementation returning `C` for every body
+leaving the completion as the only thing absent. The committed `cut_at` of 100 lands inside
+arXiv's navigation chrome, which the call declines for a second reason entirely, so this
+phase moves it to **380** — inside the abstract, past "garak" at 120 and short of the first
+terminator at 442 — and **re-records that one transcript**, the only state the move
+invalidates (**d-ah-20261001-141450**). **At least two letters are `A` or `B`**, the
+ceiling-bound assertion alone having passed on an implementation returning `C` for every body
 (`run.py:2239`). **The facet count is kept out of the letter by `grade`'s signature**, which
 the Validation asserts (**d-ah-20260930-174710**). Every `claim_span` and every non-`None`
 `shipped_span` satisfies `text == body[start:end]`; because identity holds for a whole-page
@@ -1096,14 +1108,17 @@ class admitted — **none ends at the 16000-character boundary** while its body 
 which is what offered a page that does not exist; and the image rule's yield is recomputed
 rather than printed, by a second normalization written independently of the one under test,
 so the rule cannot silently stop finding the 225 targets it finds today. Two assertions no
-fixture reaches use a **synthetic body** of 300 twelve-character sentences: **each** span
-call offers exactly **255** options with the state ending at its last surviving span's end —
-255 spans for `claim_span`, 254 plus `none` for `shipped_span`; and the
-key-token matcher, **one definition imported by both the redactor and this check**, leaves
-neither of `model-card`'s two 50-character heading anchors blanked while every key-shaped
-fixture token still is — narrowing the redactor alone leaves the check's own
-`[A-Za-z0-9_-]{48,}` branch failing on the anchor it just restored
-(**d-ah-20261001-141212**, **d-ah-20261001-130642**).
+fixture reaches use **synthetic** input. First, a body of 300 twelve-character sentences:
+**each** span call offers exactly **255** options with the state ending at its last surviving
+span's end — 255 spans for `claim_span`, 254 plus `none` for `shipped_span`. Second, the
+key-token class **imported from `jevredact.py` by both the fixture build and this check**,
+asserted **on strings and not on a fixture**: it leaves a 50-character hyphen-separated word
+run unblanked — `model-card`'s heading anchor is the real one — while every key shape still
+is. The committed fixtures are **not** re-redacted: those two anchors stay blanked, so
+`model-card`'s `body-sha256` and all of its recorded states are unchanged and the manifest's
+counts stay provenance (G8). Narrowing one copy of the class leaves this check's own
+`[A-Za-z0-9_-]{48,}` branch disagreeing with the redactor, which is why there is one
+definition (**d-ah-20261001-145036**, **d-ah-20261001-145102**).
 
 **Escalation**:
 One. If `same_artefact` answers `cannot_tell` on the same-release pair when **both sides are
@@ -1112,9 +1127,9 @@ question, not a fixture's (**d-ah-20261001-005554**). Everything else, including
 model differing from the recorded transcripts, is a finding for the alternatives below.
 
 **When it does not work**:
-- `primacy` returns `secondary` for a page that is plainly the claimant's own (a personal
-  blog on a custom domain) → **accept it and add nothing.** A false `secondary` costs a
-  chase that finds the same page again and folds to it in Phase 6.
+- `primacy` returns `secondary` for a page plainly the claimant's own (a personal blog on a
+  custom domain) → **accept it and add nothing**: a false `secondary` costs one chase that
+  finds the same page again and folds to it in Phase 6.
 - `primacy` returns `primary` for a round-up → re-ask **once**, with the round-up example in
   the prompt, when the body's outbound-link count exceeds 12 **and** its longest paragraph is
   under 400 characters. Both numbers are computed by code from the body.
@@ -1162,7 +1177,8 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` and
   `sns_host(host, hosts) -> str | None`, the matched entry or `None` (Phase 1); the row's
   `query-url`, `query-url-alt`, `api-endpoints`, `jev-task`, `jev-task-doc`, `record`,
-  `pointer-only`, `ceiling` and `raise`, plus `sns-hosts.json` (Phase 2); all seven typed
+  `candidates` (`worker.md:42`'s shortlist bound, G24's per-row multiplier), `pointer-only`,
+  `ceiling` and `raise`, plus `sns-hosts.json` (Phase 2); all seven typed
   calls and the three helpers (Phase 3, signatures in `judge.md`, **d-ah-20260930-172658**);
   `<run-dir>/facets.json` (Phase 7) as `--facets` — and, on the fixture arm, Phase 3's
   `tests/fixtures/judge/facets.json`, so no arm needs a live run to have written one.
@@ -1312,11 +1328,10 @@ and never universally**, and the three are told apart **by a property of the doc
 naming the fixture that produced it**: a doc carrying `acquisition-failed` carries `null`,
 since no body was judged — the 404 and the step-budget doc both; a doc acquired and matching
 nothing carries `[]` — the no-facet page; every other doc carries a **non-empty** list whose
-every index is a facet the fixture `facets.json` defines. The fence is checked from both
-sides with one added `chinese-csdn` fixture page matching no facet: without
-`--no-filters` it appears in **no** payload's `docs` and as exactly one `filtered.jsonl` line
-whose `reason` is `no-facet`, and with `--no-filters` as the `[]` doc just named. The three
-counts above are floors, so it does not move them.
+every index is a facet the fixture `facets.json` defines. One added `chinese-csdn` fixture page
+matching no facet checks the fence from both sides: without `--no-filters` it appears in **no**
+payload's `docs` and as exactly one `filtered.jsonl` line whose `reason` is `no-facet`, and
+with `--no-filters` as the `[]` doc just named — no floor above moves.
 
 **Escalation**:
 Only a `git clone` that would write outside the run's material root — the one irreversible
@@ -1464,10 +1479,13 @@ The four stages, the fixture and the two record shapes are specified in full in
   - `merge.json`: `{"clusters": [{"members": [url, ...], "representative": url,
     "folded-by": "key"|"project"|"jev", "found-via": [url, ...], "independence":
     {"shared-links": [url, ...], "cites": [[from, to], ...]}}], "unmerged": [url, ...]}`.
-    The `independence` block is what criterion (1) is decided from: `shared-links` is the
-    intersection of the members' outbound links and `cites` lists every direction in which
-    one member's body names another's URL. Phase 8 reads those two lists and never re-opens
-    a page.
+    The `independence` block is what criterion (1) is decided from. `shared-links` is every
+    URL that **at least two members** link out to — the **union of the pairwise
+    intersections**, never the whole cluster's intersection, which is empty wherever the
+    sharing is pairwise: a three-member cluster linking out to `{p,q}`, `{p,r}` and `{q,r}`
+    shares a source in every pair and intersects in nothing (**d-ah-20261001-145205**). `cites`
+    lists every direction in which one member's body names another's URL. Phase 8 reads those
+    two lists and never re-opens a page.
   - the representative is always the member with the strongest primacy — `primary` or
     `self_primary` over anything else — so a cluster never elects a route as its result.
     `found-via` is the union of the members' routes, which is how a discovery path survives
@@ -1540,8 +1558,10 @@ line in `_dev/plan/exsource-jev/wiring.md`.
 - create `_dev/plan/exsource-jev/checks/jevterms-fixtures/` — the lift's own `--wave0`
 
 **Interfaces**:
-- Consumes: `jevworker.py` (Phase 4), `primary.resolve` and `primary.filters` (Phase 5),
-  `merge.py` (Phase 6).
+- Consumes: `worker_env()` (Phase 1), the environment `dispatch.py` hands every jev worker;
+  the row's `bind` and its `wave: 0 | 1` **as an int** (Phase 2), which is what the wave-0
+  predicate here reads; `jevworker.py` (Phase 4), `primary.resolve` and `primary.filters`
+  (Phase 5), `merge.py` (Phase 6).
 - Produces:
   - `BIND_TOOLS["jev"] = "jev_browser"` — the jev worker's only tool is the browser, so the
     declared-endpoint fetch is a `curl` subprocess under `fetch_declared` (G2), never a tool
@@ -1616,9 +1636,10 @@ line in `_dev/plan/exsource-jev/wiring.md`.
       sandbox is not built, and the one read none of the three decides.)
     - `run.py new --print-id` — writes the minted run id to stdout and nothing else, so a
       check can bind `$RID` instead of guessing at the newest directory (G7).
-    - `<run-dir>/frozen.json` — `{"run": <run-id>, "frozen-at": <iso>}`, written by `run.py`
-      as the last file of the run, **before** `git add runs/<run-id>`. It carries no commit
-      sha; Phase 9 recovers the freeze commit from git (**d-ah-20260930-154335**).
+    - `<run-dir>/frozen.json` — `{"run": <run-id>, "frozen-at": <iso>}`, written by **one new
+      run-level subcommand, `run.py freeze --shelf <s> --run <id>`**, which writes that file
+      and nothing else; Phase 9's Validation calls it **before** `git add runs/<run-id>`. It
+      carries no commit sha; Phase 9 recovers it from git (**d-ah-20261001-145145**).
   - `DOC_KEYS` and `DOC_OPTIONAL_DEFAULTS` in `dispatch.py` are extended to admit **eight**
     new keys — a missed one is rejected at validation with no other symptom:
     `primacy`, `points-at`, `material`, `facets-matched` and `stars` from
@@ -1632,11 +1653,10 @@ line in `_dev/plan/exsource-jev/wiring.md`.
     list they used survives as `sns-hosts.json` (Phase 2), consumed by Phases 4 and 5.
 
 **Acceptance**:
-`python3 run.py new --shelf <s> --question <q> --target <t> --genre <g> --since <d>` —
-all four required arguments, as `run.py new --help` gives them (read 2026-09-30) — followed
-by both waves completes on the
-fixture arm with no network, producing `new.json`, `merge.json` and `api-calls.jsonl`, and
-no grok or codex process is started at any point.
+`python3 run.py new --shelf <s> --question <q> --target <t> --genre <g> --since <d>` — all
+four required arguments, as `run.py new --help` gives them (read 2026-09-30) — followed by
+both waves completes on the fixture arm with no network, producing `new.json`, `merge.json`
+and `api-calls.jsonl`, and no grok or codex process is started at any point.
 
 **Validation**:
 ```
@@ -1659,16 +1679,14 @@ question's characters uncovered — and zero on the good one, and every doc in `
 carries a non-empty `facets-matched` whose every index is a facet `facets.json` defines
 (G24); `write-order` puts **descending `len(facets-matched)` immediately after grade** (G24),
 asserted on two equally graded docs whose facet counts and publication dates disagree;
-**every** wave-01 row that
-carries a query list holds every one of that row's original queries — all **six** searching
-rows, not one, because the lift is applied per row (the comparison is set containment, not
-equality, since the lift appends), **and at least one term that occurs only in wave 00's
-documents appears in the wave-01 list**; the three URL-fed rows have no query list to check;
+**every** wave-01 row carrying a query list holds every one of that row's original queries —
+all **six** searching rows, because the lift is applied per row (the comparison is set
+containment, not equality, since the lift appends) — **and at least one term occurring only in
+wave 00's documents appears in the wave-01 list**; the three URL-fed rows have none to check;
 after `runhelp.py write-study` the wave-01 guide contains **no `{{`** and
 `gate.py check study_present` prints a **non-zero** wave count, the check passing vacuously
 as `PASS waves 0` when no wave qualified; `grep -rn "x-leads" skills/exsource/` returns
-nothing; and the
-process table recorded during the run names no `grok` and no `codex`.
+nothing; and the process table recorded during the run names no `grok` and no `codex`.
 
 `phase7.sh` also runs `jevterms.py` alone, because the arm above checks the lift is
 **wired**, not what it lifts. **Sixteen fixture runs**, each over its own `--wave0`, each
@@ -1929,6 +1947,7 @@ The owner's file, the reach tests, the run shape and the report contract are in 
   (a separate function from Phase 7's wave-order edit to the same file)
 - modify `skills/exsource/scripts/merge.py` — `--also <file>` reclusters a second result file
   with `new.json` (Phase 6 creates it)
+- modify `skills/exsource/scripts/gate.py` — `check_published_in_window` alone (rule 3)
 
 **The three rules the frame fixes, which the plan carries rather than delegates**
 
@@ -1956,16 +1975,18 @@ The owner's file, the reach tests, the run shape and the report contract are in 
    form a second time** over those `needs-chase` entries' `terminal-url`s, **with the `--row`
    the first pass used**, and stops: the routed entry is **replaced** in `restored.json` by
    that acquisition or its failure rather than kept beside it, so the file holds the primary
-   or the failure and never the route, and a secondary resolved out of one is not chased
-   again. `run.py adopt` reads
-   `restored.json` beside `new.json` and `merge.py --also` reclusters the two together; a
-   `null` grade marks an entry unread and an unread entry is **not adopted**, needing no code
-   (`cmd_adopt` already skips a doc whose `grade` is not in `AB`, `run.py:2239`), and
-   `merge.py` gains one behaviour: a null-grade entry is never a cluster's `representative`.
-   **Admission** does need code (**d-ah-20261001-141320**): `cmd_adopt` skips a doc with no
-   live `ranking.json` entry before any grade (`:2231-2235`), and both that entry and its
-   `status` record the frozen verdict being overridden, so the edit admits a doc past both. The owner's `site` lives in `table-gaps.json`, where `report.sh` reads
-   it. The item is *also* written into the 指摘, the one case deliberately in both places.
+   or the failure and never the route. `run.py adopt` reads `restored.json` beside `new.json`
+   and `merge.py --also` reclusters the two; a `null` grade marks an entry unread and an unread
+   entry is **not adopted**, needing no code (`cmd_adopt` already skips a doc whose `grade` is
+   not in `AB`, `run.py:2239`), and `merge.py` gains one behaviour: a null-grade entry is never
+   a cluster's `representative`. **Admission** does need code (**d-ah-20261001-141320**):
+   `cmd_adopt` skips a doc with no live `ranking.json` entry before any grade (`:2231-2235`),
+   and both that entry and its `status` record the frozen verdict being overridden, so the edit
+   admits a doc past both. The owner's `site` lives in `table-gaps.json`, where `report.sh`
+   reads it; the item is *also* written into the 指摘, deliberately in both places.
+   `gate.py`'s `published_in_window` returns **`REQUIRES_DECISION`** — its own signal status,
+   already exit 0 — rather than `BLOCK` for a before-window row named in
+   `reconciliation.restored`, or the second gate exits 1 on a signal (**d-ah-20261001-145121**).
    (**d-ah-20260930-154323**: per-row, the separate file, the unadopted unread override.)
 
 **The gate runs twice, and the report reads the second.** Restoration makes network calls
@@ -1983,17 +2004,23 @@ FZ=$(git -C ~/Projects/exsource-shelf log --format=%H -- runs/<run-id>/frozen.js
 NJ=$(git -C ~/Projects/exsource-shelf log --format=%H -- runs/<run-id>/waves/01/new.json | head -1)
 PK=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/owner-picks.json | tail -1)
 for C in "$FZ" "$NJ"; do [ -n "$C" ] && [ -n "$PK" ] && [ "$C" != "$PK" ] && git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$C" "$PK" || exit 1; done
+[ -z "$(git -C ~/Projects/exsource-shelf status --porcelain -- runs/<run-id>/frozen.json runs/<run-id>/waves/01/new.json)" ] || exit 1
 ```
 `$FZ` is the **last** commit that touched the freeze marker, `$NJ` the last that touched the
 results — `waves/01/new.json`, the only wave that adopts — and `$PK` the **first** that added
 the owner's list; the list is in order when **both** are **strict** ancestors of it. Last
 touch and not first add, because a results file amended after the list would otherwise pass
-(**d-ah-20261001-141420**); the loop exits non-zero on its first failure, and an empty `$FZ`,
-`$NJ` or `$PK` fails with that reason named (**d-ah-20260930-154335**).
+(**d-ah-20261001-141420**). The `status --porcelain` line is there because this proof reads
+**git** while `verdict.py` reads the **working tree**: an uncommitted edit to either file
+after the freeze leaves the proof about a different object than the one being reconciled. The
+loop exits non-zero on its first failure, and an empty `$FZ`, `$NJ` or `$PK` fails with that
+reason named (**d-ah-20260930-154335**, **d-ah-20261001-145145**).
 
 **Interfaces**:
-- Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6),
-  `filtered.jsonl` (Phase 5), `verdict.json` (Phase 8); and three callables, each with the
+- Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6), `filtered.jsonl`
+  and `primary.resolve(doc) -> list[dict]`, whose secondary case hands restoration the
+  `needs-chase` entries and their `terminal-url`s (Phase 5), and `verdict.json` (Phase 8);
+  and three callables, each with the
   argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --question-file $S/runs/$RID/question.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
   (Phase 4's URL-list form, once per row in the grouping above and once more per row over the
   resolved `terminal-url`s, each routed entry replaced by its second-pass result); `python3
@@ -2005,24 +2032,22 @@ touch and not first add, because a results file amended after the list would oth
 - Produces:
   - `<shelf>/runs/<run-id>/owner-picks.json`, written by the owner: `{"items": [{"url": str,
     "site": str, "why": str, "row": str}]}`.
-  - `python3 verdict.py --run <run-id>` → `<run-dir>/table-gaps.json`,
+  - `python3 verdict.py --run <run-id>` → `<run-dir>/table-gaps.json` and
     `<run-dir>/restored.json` (rule 3's docs; `verdict.md` fixes the entry shape — a
     `new.json` entry's keys plus `restored-from-filter`, `acquisition-failed` naming why, and
     `facets-matched` **`null` on a failure** but `[]` only where a body was judged and the
-    run's cut matched none of it, the one legal `[]`, G24), and a `reconciliation`
-    block inside `verdict.json`: every item in `matched`, in `gaps` or in both, plus
-    `unassigned` (must be empty) and `restored`, each restored URL named with whether it was
-    acquired and, **only where it was**, whether it matched no facet, so a failed fetch is
-    never reported as a miss by the run's cut (G24).
+    run's cut matched none of it, the one legal `[]`, G24), plus a `reconciliation` block in
+    `verdict.json`: every item in `matched`, in `gaps` or in both, plus `unassigned` (must be
+    empty) and `restored`, each restored URL named with whether it was acquired and, **only
+    where it was**, whether it matched no facet, so a failed fetch is never a miss (G24).
   - `<shelf>/runs/<run-id>/exsource-jev.verdict.md` — the report `main` writes, moving strings
     and opening no page (G6). Its four-verdict table has **one row per pass criterion**, not
     per gate check (Phase 8 has six), keyed by the four names `report.sh` already reads from
     `verdict.json`: `one_merge_independent`, `two_main_unread`, `three_no_foreign_api` and
     `four_picks`, the last written there by this phase. The three constraint gates
-    (`four_no_sns_visited`, `five_no_state_change`, `wave0_unadopted`) get no row: a run that
-    failed one never reached `GATE-OK` and has no report. The four labelled counts are
-    `graded` (owner items in the denominator), `reached` (`matched`), `handed` (`restored`)
-    and `gaps`, and the 指摘 is **one artefact, not split by cause**.
+    (`four_no_sns_visited`, `five_no_state_change`, `wave0_unadopted`) get no row: a run
+    failing one never reached `GATE-OK` and has no report. The four counts are `graded` (owner
+    items in the denominator), `reached`, `handed` and `gaps`; the 指摘 is **one artefact**.
 
 **Acceptance**:
 The run completes; `gate.py` passes all six checks; the owner commits `owner-picks.json`;
@@ -2031,7 +2056,7 @@ over the files as restoration left them. A run with no `owner-picks.json`, or an
 
 **Validation**:
 ```
-Q=~/Projects/exsource-shelf/runs/r-20260917-attack-guards/question.json
+set -e; Q=~/Projects/exsource-shelf/runs/r-20260917-attack-guards/question.json
 eval "$(python3 -c 'import json,shlex,sys
 q=json.load(open(sys.argv[1]))
 for k in ("question","target","since"): print("%s=%s"%(k.upper(),shlex.quote(q[k])))
@@ -2056,7 +2081,7 @@ python3 $E/gate.py check --shelf $S --run $RID study_present >$RD/sp.txt && grep
 python3 $E/run.py qa --shelf $S --run $RID --wave 1 --stop --by planner --reason "proving run"
 python3 $E/run.py adopt --shelf $S --run $RID --wave 1
 python3 $E/gate.py all --shelf $S --run $RID
-git -C $S add runs/$RID && git -C $S commit -m "freeze $RID"   # G7: pathspec only
+python3 $E/run.py freeze --shelf $S --run $RID && git -C $S add runs/$RID && git -C $S commit -m "freeze $RID"   # G7: pathspec only
 # OWNER writes and commits owner-picks.json; then:
 bash $C/phase9.sh "$RD"                                        # → VERDICT-OK
 # MAIN writes exsource-jev.verdict.md from table-gaps.json and verdict.json; then:
@@ -2064,36 +2089,30 @@ bash $C/report.sh "$RD" "$RD/exsource-jev.verdict.md"          # → REPORT-OK
 ```
 `rank`, `qa` and `adopt` are in the block because `gate.py all` also runs its existing thirteen
 checks, three of which — `ranking_consistent`, `wave_records`, `adopt_min` — read files only
-those stages write (`gate.py` `CHECK_NAMES`, read 2026-09-30). **Nothing in the run is main's
-to invent**: the order file and the study guide are `runhelp.py write-order` and `write-study`
-(Phase 7), the second *after* `rank`, which renders the skeleton it fills (`run.py:882-897`),
-with `gate.py check study_present` between them and `qa`, the only point an unfilled guide
-still blocks (`gate.py:748-753`). The `grep` is anchored on `^PASS study_present waves [1-9]`,
-not a bare wave count, which also accepts `BLOCK study_present waves 1` and the `waves 0` the
-check prints over nothing (`gate.py:284`); beside it, **exactly one** wave-01 guide and no
-`{{`. The stop is `--by planner`, `qa --stop` defaulting to `by: owner` where no owner acts.
-The three lines that are **not** the executor's are marked `OWNER` and
-`MAIN`: `write-facets` takes the cut G24 makes main's, `phase9.sh` exits 2 `NO-OWNER-PICKS`
-until the owner commits the list, and `report.sh` reads a report main must have written. The
-fixture suite comes first because it needs neither, and `--require <ids>` exits non-zero
-unless every named case ran and matched — a bare `FIXTURES-OK <n>` passes an empty runner.
+those stages write (`CHECK_NAMES`, read 2026-09-30). **Nothing in the run is main's to
+invent**, and `verdict.md`'s run-shape section carries why each line sits where it does: the
+study guide after `rank`, which renders the skeleton it fills; `gate.py check study_present`
+between it and `qa`, the only point an unfilled guide still blocks; the `grep` anchored on
+`^PASS study_present waves [1-9]` rather than counting waves; and `--by planner` over `qa
+--stop`'s owner default. The three lines **not** the executor's are marked `OWNER` and `MAIN`:
+`write-facets` takes the cut G24 makes main's, `phase9.sh` exits 2 `NO-OWNER-PICKS` until the
+owner commits the list, and `report.sh` reads a report main wrote; the fixture suite comes
+first because it needs neither. `--require <ids>` exits non-zero unless every named case ran
+and matched — a bare `FIXTURES-OK <n>` passes an empty runner.
 The question and the period are not free: the frame fixes the proving run as the same
 question and the same `--since` as the shelf's `r-20260917-attack-guards` (「棚の既存run
 r-20260917-attack-guards と同じ問い・同じ期間指定でjev構成で回し」), so the block reads all four out of that run's
-own `question.json` — `run.py new` requires `--question`, `--target`, `--genre`, `--shelf` and
-takes `--since` (`--help`, read 2026-09-30), and that file carries every one but `shelf`, the
-destination, which is `$S` (its keys, read 2026-09-30: `classes genre question since started
-target`). `--print-id`, which Phase 7 adds, writes the minted id and nothing else, so `$RID` is
-never the newest directory (G7). **Eleven new fixtures**, each named and tabulated with its
-verdict in `verdict.md`, extending `report.sh`'s contract. `report-fixtures/run.py` gains the
-four `--require` names above — `both`, `restored-failed`, `unassigned`, `gap-kept` — and
-`phase9.sh` builds the other seven, which need a run directory and a git history: **three
-over the ordering** — a list committed before the freeze, before the results, or a results
-file amended after it — and **four over the override**, each dropping one with every other
-check passing: an `adopt` reading only `new.json`, one skipping a doc with no `ranking.json`
-entry, a `merge.py` without `--also`, and one call per item to a shared `--out`. The partial-acquisition shape is **not** among them: it is a property of the
-producer, and Phase 4's third URL-list arm is the fixture that fails an implementation which
-loses an acquired document to the step budget.
+own `question.json`, which carries every argument `run.py new` requires but `--shelf`, the
+destination (its keys, read 2026-09-30: `classes genre question since started target`). `$RID` is
+never the newest directory (G7). **Eleven new fixtures**, each named, tabulated with its
+verdict and given its mechanism in `verdict.md`, extending `report.sh`'s contract: the four
+`--require` names above — `both`, `restored-failed`, `unassigned`, `gap-kept` — go to
+`report-fixtures/run.py`, and `phase9.sh` builds the seven needing a run directory and a git
+history, **three over the ordering** and **four over the override**, each dropping one guard
+while every other check passes. **Mid-list retention is not among them**: Phase 4's third
+URL-list arm runs at `--deadline-seconds 0` and so acquires nothing, which proves the count
+contract and not that a finished doc survives a budget expiring between URLs — a clock-timed
+trip is not decidable (**d-ah-20260930-163609**, **d-ah-20261001-145145**).
 
 **Escalation**:
 Two irreversible operations: `run.py adopt`, which writes to the shared shelf, and the
@@ -2106,8 +2125,7 @@ commit; stage by pathspec only (G7). Everything before them is the executor's.
   and do not correct it; the machine never infers coverage (see Rejected alternatives).
 - The run died halfway → `verdict.md`'s "one recovery from a halfway run" applies: resume by
   run id (G7), never by picking the newest directory.
-- `owner-picks.json` is malformed → report the parse error and stop before adopting; never
-  repair the owner's file.
+- `owner-picks.json` is malformed → report the parse error, stop before adopting, never repair.
 
 ### Phase 10: retiring the grok binds and the tests that pin them
 
