@@ -1,6 +1,6 @@
 # The TODO queue
 
-Read this when writing to `docs/TODO.jsonl`, or when judging whether a line belongs on the queue at all. The row shape is settled by running the queue validator named below; what is here is what no command decides.
+Read this when reading `docs/TODO.jsonl` to pick the next item, when writing to it, or when judging whether a line belongs on the queue at all. Reading comes first because three of the rules below bind the reader. The row shape is settled by running the queue validator named below; what is here is what no command decides.
 
 ## the TODO queue's unobservable rules
 
