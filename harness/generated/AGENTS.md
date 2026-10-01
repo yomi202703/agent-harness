@@ -27,7 +27,7 @@
 └── source/                           existing name: src/, scripts/, or module directories
 ```
 
-- Seven lines of that shape are decided by one git command each and are checked by `scripts/check_repo_shape.py`, which takes `--root` to aim at any tree. What it does not check, and why each was left out after measurement, is in its own docstring. (d-ah-20261001-234802, d-ah-20261001-234831)
+- Seven lines of that shape are decided by one git command each and are checked by `scripts/check_repo_shape.py`, which takes `--root` to aim at any tree. An eighth, the client engagement's data directory, needs `--client` because nothing inside a tree says it is one. What the checker does not decide, and why, is in its own docstring. (d-ah-20261001-234802, d-ah-20261001-234831, superseded by d-ah-20261002-001045 and d-ah-20261002-001017)
 
 ## Language policy
 

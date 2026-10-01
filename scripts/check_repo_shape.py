@@ -6,7 +6,8 @@ on each line. Most of those annotations are prose a reader applies. Some are
 not: they name a file that is there or is not, a path that is ignored or is
 not, a change that is staged or is not. A five-seat panel inventoried n=143
 governance rules on 2026-10-01 and found n=21 that one command decides and no
-script did (d-ah-20261001-214241). The ones about THIS tree were scripted that
+script did (d-ah-20261001-214241, superseded by d-ah-20261001-222844
+and d-ah-20261001-223631). The ones about THIS tree were scripted that
 day. The ones here are about an arbitrary repository's shape, which is why they
 take `--root` and live in no repository's own route by default.
 
@@ -17,20 +18,17 @@ then be a real break rather than the normal state of every tree.
 
 What is deliberately NOT a rule, and why:
 
-  - `data/ required; gitignored`. Measured 2026-10-01: eight of nine trees have
-    no `data/` at all, and the one that does -- MSprimary -- carries `!/data/`
-    in its .gitignore and tracks 16 files under it while ignoring five named
-    subdirectories that hold the heavy and the sensitive ones. So the single
-    implementation of this rule is selective by design, and the simple form
-    ("the directory is ignored") would report the only tree that implements the
-    rule as the only tree that breaks it. The rule as drawn is also
-    self-defeating under git: a wholly ignored directory does not survive a
-    clone, so "required" and "gitignored" cannot both hold on a fresh checkout
-    without a negation pattern the shape does not mention.
   - `docs/TODO.jsonl`, `docs/decisions/units/`. The governance table says when
     each role is read and written, not that every tree holds one. Three of the
     nine have no `docs/` and two of those three -- a document shelf and the
     owner's self-analysis -- are not trees a queue would help.
+
+The data directory is the one rule that is not applied unless asked for, with
+`--client`. It was left out entirely at first, because measured across all nine
+trees "required" described none of them; the owner then ruled that it binds
+client engagements only and that the directory is ignored as a whole
+(d-ah-20261001-234831, superseded by d-ah-20261002-001017). Nothing inside a tree says whether it
+is a client engagement, so the flag says it and the caller owns that.
 """
 from __future__ import annotations
 
@@ -45,9 +43,20 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV = ".env"
 ENV_EXAMPLE = ".env.example"
 GITIGNORE = ".gitignore"
-README = "README.md"
+ORIENTATION = ("README.md", "AGENTS.md")
+# The ledger and the queue are what the drafts directory used to carry.
+GOVERNANCE = ("docs/TODO.jsonl", "docs/decisions")
 DEV = "_dev"
 FROZEN = "_dev/archive/"
+# `_data/` first: it is the name the owner ruled on 2026-07-10, recorded in
+# lab_akatsuki_pipeline's AGENTS.md and followed by TDF. `data/` is accepted
+# because MSprimary uses it and the drawn shape names it.
+CLIENT_DATA = ("_data", "data")
+# One tracked file is allowed at the top of it, and only this name. An ignored
+# directory does not survive a clone, so a marker that says what belongs there
+# is how a recipient learns the directory exists at all; lab_akatsuki tracks
+# exactly this file and nothing else.
+DATA_MARKER = "README.md"
 
 
 @dataclass(frozen=True)
@@ -81,6 +90,31 @@ def is_ignored(root: Path, relative: str) -> bool:
         raise RuntimeError(
             f"git check-ignore {relative}: {result.stderr.strip() or 'failed'}")
     return result.returncode == 0
+
+
+def ignores_contents(root: Path, directory: str) -> bool:
+    """Whether a path placed inside `directory` would be ignored.
+
+    Asking about the directory by its own name answers a different question.
+    `check-ignore` will not call a path ignored while the index holds anything
+    there, so a directory that is wholly ignored except for one deliberately
+    tracked marker file reads as not ignored at all -- and that is precisely
+    the arrangement that lets an ignored directory survive a clone. Isolated
+    2026-10-01: with `_data/` in .gitignore and nothing tracked, `check-ignore
+    _data` matches; add one tracked `_data/README.md` and the same command
+    reports no match, while a probe inside still matches.
+
+    A probe path is a name git has never seen, so the index cannot speak for
+    it, and a directory-only pattern matches it through its parent.
+    """
+    return is_ignored(root, f"{directory}/.repo-shape-probe")
+
+
+def tracked_under(root: Path, directory: str) -> list[str]:
+    result = git(root, "ls-files", "--", directory)
+    if result.returncode != 0:
+        return []
+    return [line for line in result.stdout.splitlines() if line.strip()]
 
 
 def in_history(root: Path, relative: str) -> bool:
@@ -129,7 +163,38 @@ def staged_rewrites(root: Path, prefix: str) -> list[str]:
     return out
 
 
-def check_root(root: Path) -> Result:
+def client_data_violations(root: Path) -> list[str]:
+    """A client engagement keeps its received material in one ignored place.
+
+    Measured 2026-10-01 across the three client trees. TDF holds `_data/` with
+    nothing tracked under it; lab_akatsuki_pipeline holds `_data/` with one
+    tracked `README.md` and ignores the rest; MSprimary holds `data/` with 16
+    tracked files beneath it, which is the divergence.
+    """
+    present = [name for name in CLIENT_DATA if (root / name).is_dir()]
+    if not present:
+        return [f"{root}: a client engagement and no {CLIENT_DATA[0]}/. "
+                "Material received from a client needs one place that git "
+                "never takes, and every reader needs to know which place"]
+    out: list[str] = []
+    for name in present:
+        if not ignores_contents(root, name):
+            out.append(
+                f"{root}: {name}/ is not gitignored, so what a client sent is "
+                "one `git add` away from the remote")
+        stray = [p for p in tracked_under(root, name)
+                 if p != f"{name}/{DATA_MARKER}"]
+        if stray:
+            shown = ", ".join(stray[:3]) + (f" and {len(stray) - 3} more"
+                                            if len(stray) > 3 else "")
+            out.append(
+                f"{root}: {len(stray)} tracked file(s) under {name}/ "
+                f"({shown}). Only {name}/{DATA_MARKER} may be tracked, as the "
+                "marker that makes the directory survive a clone")
+    return out
+
+
+def check_root(root: Path, client: bool = False) -> Result:
     if not root.is_dir():
         return Result(errors=(f"{root}: not a directory",))
     toplevel = git(root, "rev-parse", "--show-toplevel")
@@ -154,12 +219,16 @@ def check_root(root: Path) -> Result:
                 f"{root}: no {GITIGNORE}. Every rule below about what a tree "
                 "keeps out of git is unanswerable without one")
 
-        # Measured 8 of 9. The one tree without a README is the owner's
-        # self-analysis vault, which has no remote and still needs orientation.
-        if not (root / README).is_file():
+        # Measured 9 of 9 once the rule was written as its purpose. It asked
+        # for README.md alone at first and fired on the owner's self-analysis
+        # vault, whose AGENTS.md opens "Two things live here and they answer
+        # different questions" -- orientation under the other name. A rule
+        # that names a filename where it means a job finds the trees that did
+        # the job differently (d-ah-20261001-234802 retrigger, superseded by d-ah-20261002-001045).
+        if not any((root / name).is_file() for name in ORIENTATION):
             violations.append(
-                f"{root}: no {README}. A tree with no orientation file makes "
-                "its first reader guess what it is")
+                f"{root}: none of {' or '.join(ORIENTATION)}. A tree with no "
+                "orientation file makes its first reader guess what it is")
 
         env = root / ENV
         if env.exists():
@@ -182,13 +251,25 @@ def check_root(root: Path) -> Result:
                 "now does not remove what is already committed; treat every "
                 "secret it held as disclosed")
 
-        # Measured 8 of 9. `ivy` ignores `_dev/` at .gitignore:6 and tracks
-        # none of the architecture note, the plans or the archive beneath it.
-        if (root / DEV).is_dir() and is_ignored(root, DEV):
-            violations.append(
-                f"{root}: {DEV}/ is ignored wholesale, so the drafts and the "
-                "frozen archive under it are in no history at all. Ignore the "
-                "paths inside it that must not be kept, not the directory")
+        # What the rule is for is that the writing which needs history has
+        # history. `ivy` ignores `_dev/` at .gitignore:6 and says why in the
+        # five comment lines above it: the governance moved out of `_dev/` into
+        # `docs/decisions/` and `docs/TODO.jsonl`, both tracked, on an owner
+        # ruling that day (d-ah-20261001-121754), leaving drafts run on disk.
+        # So the exception is not "ivy" but the condition ivy satisfies, and a
+        # tree that ignores its drafts while keeping no ledger still fails.
+        if (root / DEV).is_dir() and ignores_contents(root, DEV):
+            if not any(tracked_under(root, path) for path in GOVERNANCE):
+                violations.append(
+                    f"{root}: {DEV}/ is ignored wholesale and no ledger is "
+                    f"tracked either ({' or '.join(GOVERNANCE)}), so nothing "
+                    "this repository decided is in any history")
+
+        # Client engagements only, and only when asked: a repository that
+        # takes no material from a client needs no place to keep it, and
+        # nothing in a tree says which kind it is (d-ah-20261001-234831, superseded by d-ah-20261002-001017).
+        if client:
+            violations.extend(client_data_violations(root))
 
         # A staged-state rule rather than a tree-state one: it has nothing to
         # say until something is staged, which is also when it can say it.
@@ -209,6 +290,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"the tree to check (default: {ROOT})")
     parser.add_argument("--roots", nargs="+", default=None,
                         help="several trees, each checked and reported by path")
+    parser.add_argument("--client", action="store_true",
+                        help="also apply the client-engagement data rule")
     args = parser.parse_args(argv)
     if args.root and args.roots:
         print("repo-shape: pass --root or --roots, not both", file=sys.stderr)
@@ -219,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     violations: list[str] = []
     errors: list[str] = []
     for root in roots:
-        result = check_root(root)
+        result = check_root(root, client=args.client)
         violations.extend(result.violations)
         errors.extend(result.errors)
     for error in errors:

@@ -24,13 +24,17 @@ import new_decision
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "new_decision.py"
 
+# The confirmation carries a runnable command because one test allocates
+# from the real clock, and from 2026-10-02 the validator requires one of
+# any record dated on or after that day. A prose confirmation here made
+# that test fail the moment the clock crossed midnight.
 UNIT_BODY = """- question: Should ids come from the clock?
 - choice: Yes, allocated at write time.
 - rejected:
   - Directory scan plus one ── races every concurrent session
 - unknown-then: Whether one second is granular enough.
 - retrigger: When a record is about to be written.
-- confirmation: Two sessions writing at once keep both records.
+- confirmation: `python3 -m pytest tests/test_new_decision.py` passes, and two sessions writing at once keep both records.
 - provenance: date=2026-09-20; actor=test; model=UNKNOWN; basis=fixture; kind=code
 """
 

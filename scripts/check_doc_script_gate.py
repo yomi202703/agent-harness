@@ -65,7 +65,7 @@ SCRIPT_RULES = (
     # draws, and that drawing has to stay: a reader creating a repository needs
     # the shape, while the script can only measure one that exists. So the
     # prose and the script state the same seven rules on purpose, which is the
-    # one case this gate must not treat as a duplicate (d-ah-20261001-234802).
+    # one case this gate must not treat as a duplicate (d-ah-20261001-234802, superseded in part by d-ah-20261002-001045).
     ScriptRule("scripts/check_repo_shape.py"),
 )
 PROSE_RULES = (

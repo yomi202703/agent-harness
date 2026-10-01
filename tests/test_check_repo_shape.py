@@ -69,9 +69,15 @@ class ShapeTests(RepoFixture):
         (self.root / ".gitignore").unlink()
         self.assertOneViolation("no .gitignore")
 
-    def test_a_missing_readme_is_a_violation(self) -> None:
+    def test_a_tree_with_neither_orientation_file_is_a_violation(self) -> None:
         (self.root / "README.md").unlink()
-        self.assertOneViolation("no README.md")
+        self.assertOneViolation("none of README.md or AGENTS.md")
+
+    def test_agents_md_alone_is_orientation(self) -> None:
+        """The vault's shape: AGENTS.md opens by saying what lives here."""
+        (self.root / "README.md").unlink()
+        self.write("AGENTS.md", "# vault - repository instructions\n")
+        self.assertEqual(self.check().returncode, 0)
 
 
 class EnvTests(RepoFixture):
@@ -123,10 +129,30 @@ class DevTests(RepoFixture):
         self.write("_dev/plan/x.md", "draft\n")
         self.assertEqual(self.check().returncode, 0)
 
-    def test_a_wholesale_ignored_dev_is_a_violation(self) -> None:
+    def test_a_wholesale_ignored_dev_with_no_ledger_is_a_violation(self) -> None:
         self.write("_dev/plan/x.md", "draft\n")
         self.write(".gitignore", "*.pyc\n_dev/\n")
-        self.assertOneViolation("ignored wholesale")
+        self.assertOneViolation("no ledger is tracked either")
+
+    def test_a_wholesale_ignored_dev_passes_when_the_ledger_is_tracked(self) -> None:
+        """ivy's shape, by an owner ruling of 2026-10-01 (d-ah-20261001-121754).
+
+        The governance left `_dev/` for `docs/`, so the writing that needs
+        history has it and the drafts are deliberately run on disk.
+        """
+        self.write("_dev/plan/x.md", "draft\n")
+        self.write(".gitignore", "*.pyc\n_dev/\n")
+        self.write("docs/TODO.jsonl", '{"body": "x", "p": 1, "done": "test -f x"}\n')
+        self.git("add", "docs/TODO.jsonl")
+        self.git("commit", "-qm", "queue")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_an_untracked_ledger_does_not_excuse_the_ignored_drafts(self) -> None:
+        """On disk is not in history, which is the whole distinction."""
+        self.write("_dev/plan/x.md", "draft\n")
+        self.write(".gitignore", "*.pyc\n_dev/\n")
+        self.write("docs/TODO.jsonl", '{"body": "x", "p": 1, "done": "test -f x"}\n')
+        self.assertOneViolation("no ledger is tracked either")
 
     def test_ignoring_a_path_inside_dev_is_not_a_violation(self) -> None:
         """The rule is about the directory, not about everything under it."""
@@ -177,6 +203,99 @@ class FrozenArchiveTests(RepoFixture):
         self.write("README.md", "# changed\n")
         self.git("add", "README.md")
         self.assertEqual(self.check().returncode, 0)
+
+
+class IgnoreProbeTests(RepoFixture):
+    """Both reasons asking git about a bare directory name answers wrongly."""
+
+    def test_with_nothing_tracked_both_forms_agree(self) -> None:
+        """The case that hid the defect: git does stat, so the bare name works."""
+        self.write("_data/x.txt", "content\n")
+        self.write(".gitignore", "*.pyc\n_data/\n")
+        self.assertTrue(checker.is_ignored(self.root, "_data"))
+        self.assertTrue(checker.ignores_contents(self.root, "_data"))
+
+    def test_one_tracked_marker_does_not_make_the_directory_unignored(self) -> None:
+        """The arrangement that lets an ignored directory survive a clone.
+
+        check-ignore will not call a path ignored while the index holds it, so
+        the bare name reads as not ignored for exactly the trees that got this
+        right. Measured on lab_akatsuki_pipeline 2026-10-01.
+        """
+        self.write(".gitignore", "*.pyc\n_data/\n")
+        self.write("_data/README.md", "what belongs here\n")
+        self.git("add", "-f", "_data/README.md")
+        self.git("commit", "-qm", "marker")
+        self.assertFalse(checker.is_ignored(self.root, "_data"))
+        self.assertTrue(checker.ignores_contents(self.root, "_data"))
+
+    def test_a_blanket_root_deny_also_ignores_the_directory(self) -> None:
+        """TDF ignores `_data` through `/*`, not through a named pattern."""
+        self.write(".gitignore", "/*\n!/.gitignore\n!/README.md\n")
+        self.write("_data/x.txt", "content\n")
+        self.assertTrue(checker.ignores_contents(self.root, "_data"))
+
+
+class ClientDataTests(RepoFixture):
+    """--client only. Measured against the three client trees 2026-10-01."""
+
+    def arrange(self, name: str, *, ignored: bool = True) -> None:
+        self.write(f"{name}/received.xlsx", "client material\n")
+        if ignored:
+            self.write(".gitignore", f"*.pyc\n{name}/\n")
+
+    def client(self):
+        return checker.check_root(self.root, client=True)
+
+    def test_the_rule_is_off_without_the_flag(self) -> None:
+        self.assertFalse((self.root / "_data").exists())
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_an_ignored_data_directory_with_nothing_tracked_passes(self) -> None:
+        """TDF's shape."""
+        self.arrange("_data")
+        self.assertEqual(self.client().returncode, 0)
+
+    def test_one_tracked_readme_marker_is_allowed(self) -> None:
+        """lab_akatsuki_pipeline's shape."""
+        self.arrange("_data")
+        self.write("_data/README.md", "what belongs here\n")
+        self.git("add", "-f", "_data/README.md")
+        self.assertEqual(self.client().returncode, 0)
+
+    def test_the_legacy_name_is_accepted(self) -> None:
+        self.arrange("data")
+        self.assertEqual(self.client().returncode, 0)
+
+    def test_no_data_directory_at_all_is_a_violation(self) -> None:
+        result = self.client()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("a client engagement and no _data/", result.violations[0])
+
+    def test_an_unignored_data_directory_is_a_violation(self) -> None:
+        self.arrange("_data", ignored=False)
+        result = self.client()
+        self.assertTrue(any("is not gitignored" in v for v in result.violations))
+
+    def test_tracked_content_beneath_it_is_a_violation(self) -> None:
+        """MSprimary's shape: 16 tracked files under the data directory."""
+        self.arrange("data")
+        self.write("data/transcripts/call.md", "a meeting\n")
+        self.git("add", "-f", "data/transcripts/call.md")
+        result = self.client()
+        self.assertEqual(result.returncode, 1)
+        violation = next(v for v in result.violations if "tracked file" in v)
+        self.assertIn("1 tracked file(s) under data/", violation)
+        self.assertIn("data/transcripts/call.md", violation)
+
+    def test_the_count_is_named_and_the_list_is_cut_at_three(self) -> None:
+        self.arrange("data")
+        for index in range(5):
+            self.write(f"data/f{index}.md", "x\n")
+            self.git("add", "-f", f"data/f{index}.md")
+        violation = next(v for v in self.client().violations if "tracked" in v)
+        self.assertIn("5 tracked file(s)", violation)
+        self.assertIn("and 2 more", violation)
 
 
 class EdgeTests(RepoFixture):
@@ -231,6 +350,13 @@ class CommandLineTests(RepoFixture):
             code = checker.main(["--roots", str(self.root), str(ROOT)])
         self.assertEqual(code, 1)
         self.assertIn(str(self.root), stderr.getvalue())
+
+    def test_the_client_flag_reaches_the_rule(self) -> None:
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), redirect_stdout(io.StringIO()):
+            code = checker.main(["--root", str(self.root), "--client"])
+        self.assertEqual(code, 1)
+        self.assertIn("a client engagement and no _data/", stderr.getvalue())
 
     def test_this_repository_passes_and_prints_its_token(self) -> None:
         out = io.StringIO()
