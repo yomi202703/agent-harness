@@ -1155,7 +1155,11 @@ def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
     # body count so a "refuted 1" over "(none)" cannot pass.
     lines = screen.splitlines()
     start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
-    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    # To the NEXT banner, not to `─ seats`: the screen grows blocks between
+    # the two, and a parse pinned to the seats banner counts one of them as a
+    # refuted row.
+    end = next(i for i, ln in enumerate(lines[start + 1:], start + 1)
+               if ln.startswith("─"))
     refuted_rows = [ln for ln in lines[start + 1:end] if ln.startswith("  ")]
     assert len(refuted_rows) == refuted_count == 1
     row = refuted_rows[0]

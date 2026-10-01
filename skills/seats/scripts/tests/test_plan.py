@@ -2183,3 +2183,54 @@ def test_main_accepts_the_same_four_with_a_reason(monkeypatch, capsys):
     ])
     assert code == 0
     assert capsys.readouterr().err == ""
+
+
+def _mix(*ids, reason=None):
+    by_id = {s.id: s for s in SEATS}
+    plan.check_evidence_kinds([by_id[i] for i in ids], reason)
+
+
+def test_a_panel_that_can_only_quote_a_line_is_refused():
+    # Four seats whose every tool is `read`. They differ in what they are not
+    # shown and in nothing else, which is the panel that scored what one
+    # unwithheld worker scored.
+    with pytest.raises(plan.PlanError) as exc:
+        _mix("coldread", "assumption", "citation", "backward")
+    assert "only quote a line" in str(exc.value)
+
+
+def test_one_seat_is_exempt_because_it_duplicates_nothing():
+    # grill-plan's frame-doubt gate dispatches exactly one seat.
+    _mix("coldread")
+
+
+def test_a_grep_seat_satisfies_the_rule_at_plan_time():
+    # Measured and deliberate: the rule can only read the catalogue, and
+    # whether the capability is used is the ledger's question, not this one.
+    _mix("coldread", "assumption", "citation", "attacker")
+
+
+def test_a_web_seat_satisfies_the_rule():
+    _mix("coldread", "assumption", "citation", "external")
+
+
+def test_a_stated_reason_lets_a_single_kind_panel_through():
+    _mix("coldread", "assumption", reason="docs only: nothing here to search")
+
+
+def test_a_blank_reason_is_the_same_panel_with_a_flag_in_front():
+    with pytest.raises(plan.PlanError) as exc:
+        _mix("coldread", "assumption", reason="   ")
+    assert "needs the reason" in str(exc.value)
+
+
+def test_second_wave_is_exempt():
+    by_id = {s.id: s for s in SEATS}
+    second = [by_id["completeness"]]
+    assert "findings" in by_id["completeness"].material
+    plan.check_evidence_kinds(second)
+
+
+def test_a_writing_only_set_has_no_inspection_dimension():
+    by_id = {s.id: s for s in SEATS}
+    plan.check_evidence_kinds([by_id["implement"]])

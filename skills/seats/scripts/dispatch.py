@@ -842,8 +842,19 @@ def main(argv=None):
             "dispatch a first-wave panel carrying no `external` seat, for "
             "this reason. Without it such a panel is refused: `external` is "
             "the only readonly seat that reads the world rather than the same "
-            "bytes as everyone else, and it appeared in none of the 16 loops "
-            "this machine had run."
+            "bytes as everyone else, and it appeared in none of the 20 loops "
+            "this machine has run."
+        ),
+    )
+    ap.add_argument(
+        "--without-evidence-mix", metavar="REASON",
+        help=(
+            "dispatch a first-wave panel of two or more seats that can only "
+            "assert `text_at`, for this reason. Without it such a panel is "
+            "refused: `text_at` is 97 percent of the 3228 findings this "
+            "machine has "
+            "recorded, and the four-seat default scored exactly what one "
+            "unwithheld worker scored on the only run that measured it."
         ),
     )
     ap.add_argument(
@@ -939,6 +950,7 @@ def main(argv=None):
             picks, seats, in_git, cwds=cwds, run_root=run_root,
         )
         plan.check_external(chosen, args.without_external)
+        plan.check_evidence_kinds(chosen, args.without_evidence_mix)
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1

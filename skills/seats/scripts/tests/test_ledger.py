@@ -882,29 +882,51 @@ def _screen(rows, verdicts, mode="judgment", holes=(), seats=None, **kw):
     return ledger.render("run1", mode, rows, verdicts, m, p, holes, **kw)
 
 
+def _seat_table_rows(text):
+    """The rows of the seats table, to the next banner.
+
+    The screen grows blocks keyed by the same instance ids -- uniq-by-type,
+    unused capability -- so picking rows by an id prefix catches whatever
+    block was added last. Delimit by the banners, the way the refuted
+    helpers do, and the next block costs these tests nothing.
+    """
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    end = next((i for i, ln in enumerate(lines[start + 1:], start + 1)
+                if ln.startswith("─")), len(lines))
+    # Drop the column header; rows are the indented lines after it.
+    return [ln for ln in lines[start + 2:end] if ln.startswith("  ")]
+
+
 def _refuted_rows(text):
-    """The rows between the refuted banner and the seats banner.
+    """The rows of the refuted block, to the next banner.
 
     Rows are the lines indented by two spaces; the banners themselves start
     with a box-drawing dash. Splitting on a substring of the banner would
-    leave the banner's own tail in the block and count it as a row.
+    leave the banner's own tail in the block and count it as a row. The end
+    is the NEXT banner, not the seats banner specifically: the screen grows
+    blocks between the two, and a helper pinned to `─ seats` silently
+    swallowed one of them into the refuted count.
     """
     lines = text.splitlines()
     start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
-    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    end = next(i for i, ln in enumerate(lines[start + 1:], start + 1)
+               if ln.startswith("─"))
     return [ln for ln in lines[start + 1:end] if ln.startswith("  ")]
 
 
 def _refuted_block_lines(text):
-    """Every line between the refuted banner and the seats banner.
+    """Every line of the refuted block, to the next banner.
 
     Unlike _refuted_rows, does not filter on indent. A reason that spilled onto
     a second printed line is visible here even when that line has no leading
-    spaces (the unindented-control-char case).
+    spaces (the unindented-control-char case). The end is the next banner,
+    for the reason _refuted_rows gives.
     """
     lines = text.splitlines()
     start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
-    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    end = next(i for i, ln in enumerate(lines[start + 1:], start + 1)
+               if ln.startswith("─"))
     return lines[start + 1:end]
 
 
@@ -1049,8 +1071,7 @@ def test_screen_seat_table_uses_instance_ids():
     text = _screen(rows, verdicts)
     # Seat table rows only (exclude the unique-by-type block, which also
     # starts with the instance id).
-    seat_lines = [ln for ln in text.splitlines()
-                  if ln.startswith("  refuter#") and "uniq-by-type" not in ln]
+    seat_lines = _seat_table_rows(text)
     assert len(seat_lines) == 2
     assert any("refuter#0" in ln for ln in seat_lines)
     assert any("refuter#1" in ln for ln in seat_lines)
@@ -1182,8 +1203,8 @@ def test_screen_baseline_row_has_the_same_columns_as_a_seat():
     text = _screen(rows, verdicts, baseline=baseline,
                    baseline_metrics=base_metrics)
     assert "seats 1/1" in text  # baseline not counted
-    base_line = next(ln for ln in text.splitlines() if "baseline" in ln
-                     and ln.startswith("  "))
+    base_line = next(ln for ln in _seat_table_rows(text)
+                     if "baseline" in ln)
     # Same shape as a seat row: findings count present, runtime present.
     assert "2" in base_line
     assert "grok" in base_line
@@ -1561,9 +1582,8 @@ def test_screen_findings_column_is_the_findings_count_not_a_substring():
     rows[0]["runtime"] = "opus"
     verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held")}
     text = _screen(rows, verdicts)
-    seat_line = next(ln for ln in text.splitlines()
-                     if ln.startswith("  refuter#0")
-                     and "uniq-by-type" not in ln)
+    seat_line = next(ln for ln in _seat_table_rows(text)
+                     if ln.startswith("  refuter#0"))
     parsed = _parse_seat_row(seat_line)
     assert parsed["findings"] == 2
     assert parsed["runtime"] == "opus"
@@ -1586,9 +1606,8 @@ def test_screen_findings_column_is_the_findings_count_not_a_substring():
         others_subjects={"text_at:a.py"})
     text2 = _screen(rows, verdicts, baseline=baseline,
                     baseline_metrics=base_metrics)
-    base_line = next(ln for ln in text2.splitlines()
-                     if ln.startswith("  baseline")
-                     and "uniq-by-type" not in ln)
+    base_line = next(ln for ln in _seat_table_rows(text2)
+                     if ln.startswith("  baseline"))
     parsed_b = _parse_seat_row(base_line)
     assert parsed_b["findings"] == 2
     assert parsed_b["runtime"] == "grok"
@@ -1610,9 +1629,8 @@ def test_seat_id_width_fits_completeness_eleven():
                                 text="x")])]
         rows[0]["runtime"] = "grok"
         text = _screen(rows, {(seat_id, 0): V("held")})
-        return next(ln for ln in text.splitlines()
-                    if ln.startswith(f"  {seat_id}")
-                    and "uniq-by-type" not in ln)
+        return next(ln for ln in _seat_table_rows(text)
+                    if ln.startswith(f"  {seat_id}"))
 
     short = seat_line_for("refuter#0")
     long = seat_line_for(sid)
@@ -1662,8 +1680,7 @@ def test_screen_seat_table_prints_the_model_that_answered():
         ("refuter#1", 0): V("held"),
     }
     text = _screen(rows, verdicts)
-    seat_lines = [ln for ln in text.splitlines()
-                  if ln.startswith("  refuter#") and "uniq-by-type" not in ln]
+    seat_lines = _seat_table_rows(text)
     line0 = next(ln for ln in seat_lines if "refuter#0" in ln)
     line1 = next(ln for ln in seat_lines if "refuter#1" in ln)
     assert "grok-4.7-build" in line0
@@ -1838,3 +1855,47 @@ def test_the_biggest_prompt_wins_not_the_biggest_fresh_count():
     assert "170k" in text
     assert "primary#0" in [ln for ln in text.splitlines()
                            if "prompt_tokens" in ln][0]
+
+
+def test_a_seat_that_never_searched_with_its_grep_is_named():
+    seat = catalog.Seat(id="attacker", group="breadth", runtime="default",
+                        permission="read", tools=("read", "grep"),
+                        withhold=("what the design intended",), material=())
+    types = {"text_at": 1004, "symbol": 0, "count_relation": 0,
+             "command_result": 0, "url_resolves": 0}
+    assert ledger.unused_capability(seat, types) == ["symbol"]
+
+
+def test_a_seat_that_used_its_capability_is_not_named():
+    seat = catalog.Seat(id="outside", group="corroboration", runtime="chatgpt",
+                        permission="read", tools=("web",),
+                        withhold=("which seat produced which finding",),
+                        material=("findings",))
+    types = {"text_at": 2, "symbol": 0, "count_relation": 0,
+             "command_result": 0, "url_resolves": 72}
+    assert ledger.unused_capability(seat, types) == []
+
+
+def test_text_at_is_never_reported_as_unused():
+    # Every seat has it, so naming it would name every seat on every run.
+    seat = catalog.Seat(id="coldread", group="breadth", runtime="default",
+                        permission="read", tools=("read",),
+                        withhold=("how this came about",), material=())
+    assert ledger.unused_capability(seat, {"text_at": 0}) == []
+
+
+def test_a_command_seat_that_ran_nothing_is_named():
+    seat = catalog.Seat(id="execute", group="evidence", runtime="default",
+                        permission="read", tools=("read", "shell"),
+                        withhold=("the author's account",), material=())
+    assert ledger.unused_capability(
+        seat, {"text_at": 46, "command_result": 0}) == ["command_result"]
+
+
+def test_count_relation_counts_as_using_grep():
+    seat = catalog.Seat(id="reach", group="gap", runtime="default",
+                        permission="read", tools=("read", "grep", "list"),
+                        withhold=("the entry points already known",),
+                        material=())
+    assert ledger.unused_capability(
+        seat, {"text_at": 3, "symbol": 0, "count_relation": 2}) == []

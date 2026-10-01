@@ -96,6 +96,71 @@ def _findings_of(row):
     return findings if isinstance(findings, list) else []
 
 
+def evidence_kinds(seat):
+    """The assertion types this seat's tools can support, as capability names.
+
+    `text_at` needs nothing but the file, so every seat has it and it never
+    distinguishes one seat from another. The other three each rest on a tool:
+    the searches (`symbol_present`, `symbol_absent`, `count_relation`) need
+    `grep`, `command_result` is refused by verify.py for any seat outside
+    COMMAND_SEATS, and `url_resolves` needs `web`.
+
+    Named here rather than in plan.py because it is a statement about
+    assertion types, which is this module's subject, and both the pre-run
+    check and the post-run report have to read the same one.
+    """
+    tools = set(getattr(seat, "tools", ()) or ())
+    kinds = {"text_at"}
+    if "grep" in tools:
+        kinds.add("symbol")
+    if getattr(seat, "id", None) in verify.COMMAND_SEATS:
+        kinds.add("command_result")
+    if "web" in tools:
+        kinds.add("url_resolves")
+    return kinds
+
+
+# What a capability name counts, in the `types` tally.
+_CAPABILITY_COUNTS = {
+    "symbol": ("symbol", "count_relation"),
+    "command_result": ("command_result",),
+    "url_resolves": ("url_resolves",),
+}
+
+
+def unused_capability(seat, types):
+    """Capability names this seat was given and returned nothing from.
+
+    A seat is handed `grep`, `web` or `shell` so it can settle a question the
+    way a quoted line cannot -- by searching, by fetching, by running the
+    thing. Whether it did was never looked at, and the record says it mostly
+    did not. Measured 2026-10-01 over every ledger under
+    ~/.claude/seats-rounds, n=3228 findings: 3137 are `text_at`, 97 percent.
+    The four seats that carry `grep` produced n=1198 findings between them
+    and not one search assertion. `execute`, whose entire reason to exist is
+    running a command, produced 46 findings and no `command_result`. Only
+    `outside` used what it was given, 72 of its 74.
+
+    This is not a hole: the seat ran and its findings are real. It is the
+    narrower fact that the panel paid for a capability and got a reading it
+    could have had from a `read`-only seat, which is why four seats scored
+    what one unwithheld worker scored on the only run that ever measured it
+    (d-ah-20261001-181856). Reported so the next panel's composition is
+    chosen against what seats do rather than what their catalogue row says
+    they can do.
+
+    `text_at` is never reported: every seat has it and a seat that used only
+    it is exactly the case this names.
+    """
+    counts = types or {}
+    out = []
+    for kind in sorted(evidence_kinds(seat) - {"text_at"}):
+        fields = _CAPABILITY_COUNTS.get(kind, ())
+        if not any(counts.get(f) or 0 for f in fields):
+            out.append(kind)
+    return out
+
+
 def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     """Return {seat_id: metrics} for every seat that landed.
 
@@ -201,6 +266,9 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
             "subjects": data["subjects"],
             "types": data["types"],
             "assertion_capable": capable,
+            "unused_capability": (
+                unused_capability(seat, data["types"])
+                if seat is not None else []),
             "refuted_rate": _rate(counts["refuted"], decidable),
             "decidable_rate": _rate(decidable, total),
             "malformed_rate": _rate(counts["malformed"], total),
@@ -762,6 +830,11 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     else:
         lines.extend(refuted_rows)
 
+    unused_lines = _unused_capability_block(metrics, baseline_metrics)
+    if unused_lines:
+        lines.append("")
+        lines.extend(unused_lines)
+
     lines.append("")
     lines.append("─ seats ───────────────────────────────────────────────")
     # Header width matches SEAT_ID_WIDTH so columns line up with the rows.
@@ -791,6 +864,30 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
         lines.extend(type_lines)
 
     return "\n".join(lines)
+
+
+def _unused_capability_block(metrics, baseline_metrics=None):
+    """One line per seat that was given a capability and returned nothing from it.
+
+    Prints nothing when every seat used what it carried, so a healthy panel
+    costs no screen. It sits directly under the refuted section because it
+    answers the next question that section raises: a panel whose findings are
+    all quoted lines has nothing to be refuted about, and that reads as a
+    clean run rather than as four readers doing one reader's job.
+    """
+    combined = dict(metrics or {})
+    for seat_id, data in (baseline_metrics or {}).items():
+        combined.setdefault("baseline", data)
+    rows = []
+    for seat_id in sorted(combined):
+        unused = (combined[seat_id] or {}).get("unused_capability") or []
+        if unused:
+            rows.append(f"  {seat_id:<{SEAT_ID_WIDTH}} carried but never "
+                        f"asserted: {', '.join(unused)}")
+    if not rows:
+        return []
+    return ["─ unused capability ── 道具を渡したのに使わなかった席 ──────",
+            *rows]
 
 
 def _unique_by_type_block(metrics, baseline_metrics=None):

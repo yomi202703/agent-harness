@@ -118,6 +118,31 @@ to the merge and to the rules the session already follows there, not to seats.
   does; a bare flag with no reason is refused too. A second-wave dispatch is
   exempt, because `outside` and `completeness` take `findings` as material and
   there is no first wave there to be one-sided.
+- A withhold is not the only axis, and it is the weaker one. A first-wave
+  panel of two or more inspection seats must be able to assert something other
+  than a quoted line, and `plan.py` and `dispatch.py` both refuse one that
+  cannot; `--without-evidence-mix "<reason>"` states the narrowing in the run's
+  own command line, and a bare flag is refused the same way. Measured
+  2026-10-01 over every ledger under `~/.claude/seats-rounds`, n=3228
+  findings: 3137 are `text_at`, 97 percent, against 72 `url_resolves`, 12
+  `command_result`, 5 `count_relation` and 2 `symbol`. Of n=915 seat
+  instances, 751 reached no subject another seat on their panel did not also
+  reach, median exactly 0.000. The first verifiable-mode run ever made on this
+  machine scored the default four at 4 of 5 key defects and one unwithheld
+  worker at the same 4 of 5, same hits, same miss (d-ah-20261001-181856).
+  Seats that differ only in stance return one seat's answer at N times the
+  price.
+- The catalogue check is the weak half, and the ledger holds the other. Having
+  a tool is not using it: the four seats carrying `grep` produced n=1198
+  findings between them and not one search assertion, and `execute`, whose
+  whole reason to exist is running a command, produced 46 findings and no
+  `command_result`. Only `outside` used what it was given, 72 of its 74. So
+  every run now prints an `unused capability` block naming each seat that
+  carried `grep`, `shell` or `web` and asserted nothing from it. It is not a
+  hole -- the seat ran and its findings are real -- it is the narrower fact
+  that the panel paid for a capability and got a reading a `read`-only seat
+  would have given. Choose the next panel against that block, not against the
+  catalogue's `tools` line.
 - Merging is yours. Seats never co-edit one file, and no seat merges another's
   work.
 

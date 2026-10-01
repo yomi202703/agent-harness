@@ -23,6 +23,7 @@ import subprocess
 import sys
 
 import catalog
+import ledger
 from verify import FIXED_ENV as FIXED_ENV
 
 MAX_INSPECT = 12
@@ -473,6 +474,74 @@ def check_external(chosen, without_external=None):
         )
 
 
+def check_evidence_kinds(chosen, without_evidence_mix=None):
+    """Raise PlanError unless a first-wave panel can produce two kinds of evidence.
+
+    Beside check_external and for the same reason: this is a question about a
+    run, not about whether the set is structurally legal, so it is called from
+    the two entry points that start one rather than from validate.
+
+    A withhold changes what a seat believes going in. It does not change what
+    the seat can do, and the record says that is the binding constraint.
+    Measured 2026-10-01 over every ledger under ~/.claude/seats-rounds,
+    n=3228 findings: 3137 are `text_at`, 97 percent, against 72
+    `url_resolves`, 12 `command_result`, 5 `count_relation` and 2 `symbol`.
+    Nobody ran a command to settle a question twelve times in the whole
+    history of the tool. The catalogue explains it: of the 17 seats, all 17
+    can assert `text_at`, 4 carry `grep`, 3 carry `web`, and 2 are allowed
+    `command_result`. The reflexive default four are three `read`-only seats
+    and one with `grep`.
+
+    What that costs was measured the same day, n=915 seat instances: 751 of
+    them, 82 percent, reached no subject the other seats on their panel did
+    not also reach, and the median unique-subject rate is exactly 0.000. The
+    first verifiable-mode run ever made on this machine scored the four-seat
+    default panel at 4 of 5 key defects and a single unwithheld worker at the
+    same 4 of 5, the same hits and the same miss (d-ah-20261001-181856). Four
+    readers of one tree, differing only in stance, return one reader's answer
+    at four times the price.
+
+    So the rule is about capability and not about count: a first-wave panel of
+    two or more inspection seats must be able to assert something other than a
+    quoted line. One seat is exempt because there is nothing for it to
+    duplicate -- grill-plan's frame-doubt gate dispatches exactly one -- and a
+    writing-only set is exempt because it has no inspection dimension.
+
+    A panel that satisfies check_external satisfies this one too: `external`
+    carries `web`. The two rules were derived from different measurements and
+    happen to agree, which is worth saying rather than collapsing them.
+
+    without_evidence_mix is the reason the panel is single-kind, or None. A
+    blank reason is refused on the same ground as --without-external: the flag
+    exists so the run states the narrowing in its own command line.
+    """
+    inspects = [s for s in chosen if s.permission != "write"]
+    first_wave = [s for s in inspects if "findings" not in (s.material or [])]
+    if len(first_wave) < 2:
+        return
+    kinds = set()
+    for seat in first_wave:
+        kinds |= ledger.evidence_kinds(seat)
+    if len(kinds) > 1:
+        return
+    if without_evidence_mix is None:
+        raise PlanError(
+            "every seat on this panel can only quote a line. `text_at` is "
+            "97% of the 3228 findings this machine has ever recorded, and "
+            "the four-seat default scored exactly what one unwithheld worker "
+            "scored on the only run that measured it. Add a seat that carries "
+            "`grep`, `web` or `shell` -- enumerate, reach, refuter, external, "
+            "primary, outside, execute, repro -- or pass "
+            "--without-evidence-mix with the reason, which the run then "
+            "records in its own command line"
+        )
+    if not without_evidence_mix.strip():
+        raise PlanError(
+            "--without-evidence-mix needs the reason. A bare opt-out is the "
+            "same panel with a flag in front of it"
+        )
+
+
 def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     """Return the picked seats in order, or raise PlanError.
 
@@ -702,6 +771,11 @@ def main(argv=None):
         "--without-external", metavar="REASON", default=None,
         help="run a first-wave panel with no `external` seat, for this reason",
     )
+    ap.add_argument(
+        "--without-evidence-mix", metavar="REASON", default=None,
+        help=("run a first-wave panel whose seats can only quote a line, "
+              "for this reason"),
+    )
     args = ap.parse_args(argv)
     try:
         seats = catalog.load()
@@ -722,6 +796,7 @@ def main(argv=None):
             cwds=cwds, run_root=os.path.abspath(args.cwd),
         )
         check_external(chosen, args.without_external)
+        check_evidence_kinds(chosen, args.without_evidence_mix)
     except PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
