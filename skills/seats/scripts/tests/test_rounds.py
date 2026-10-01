@@ -1398,3 +1398,105 @@ def test_a_plan_inside_the_cap_warns_about_nothing(tmp_path, monkeypatch, capsys
     monkeypatch.chdir(repo)
     rounds.main(["open", "--plan", str(plan), "--seats", "refuter", "--brief-file", str(brief)])
     assert "phase cap" not in capsys.readouterr().err
+
+
+# --- the plan is a surface, not a file (d-ah-20260929-215049 retrigger) -----
+#
+# grill-plan lets a plan keep `<topic>/` beside `<topic>.md`. Until 2026-10-02
+# the snapshot, the diff and the self-audit share all read the .md alone, so on
+# the exsource-jev loop 79 of 143 findings from round 41 on stood on companion
+# files that no comparison could see.
+
+def _surface(tmp_path):
+    """A plan with a companion directory, as grill-plan writes one."""
+    repo = tmp_path / "surface"
+    (repo / "plan" / "checks").mkdir(parents=True)
+    plan = repo / "plan.md"
+    plan.write_text("# plan\nphase 1\n", encoding="utf-8")
+    (repo / "plan" / "verdict.md").write_text("the verdict\n", encoding="utf-8")
+    (repo / "plan" / "checks" / "phase8.sh").write_text("set -e\n", encoding="utf-8")
+    return plan
+
+
+def test_surface_files_lists_the_plan_then_its_companions(tmp_path):
+    plan = _surface(tmp_path)
+    assert [label for label, _ in rounds.surface_files(plan)] == [
+        "plan.md", "plan/checks/phase8.sh", "plan/verdict.md"]
+
+
+def test_a_plan_with_no_companion_directory_is_just_itself(tmp_path):
+    plan = tmp_path / "solo.md"
+    plan.write_text("alone\n", encoding="utf-8")
+    assert [label for label, _ in rounds.surface_files(plan)] == ["solo.md"]
+    assert rounds.surface_text(plan) == "alone\n"
+
+
+def test_the_snapshot_keeps_the_companion_directory(tmp_path):
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    assert (dest / "plan.snapshot.md").read_text() == "# plan\nphase 1\n"
+    assert (dest / rounds.COMPANION_SNAPSHOT / "checks" / "phase8.sh").exists()
+
+
+def test_a_change_to_a_companion_file_shows_in_the_diff(tmp_path):
+    """The whole defect in one test: the .md is untouched and the loop moved."""
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    (plan.parent / "plan" / "checks" / "phase8.sh").write_text(
+        "set -e\ngate.py all\n", encoding="utf-8")
+    diff = rounds.plan_diff(dest / "plan.snapshot.md", plan)
+    assert not diff.startswith(rounds.NO_DIFF)
+    assert "gate.py all" in diff
+    assert "checks/phase8.sh" in diff
+
+
+def test_an_untouched_surface_still_reports_no_diff(tmp_path):
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    assert rounds.plan_diff(dest / "plan.snapshot.md", plan).startswith(rounds.NO_DIFF)
+
+
+def test_a_companion_file_added_or_removed_is_not_silently_dropped(tmp_path):
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    (plan.parent / "plan" / "wiring.md").write_text("new file\n", encoding="utf-8")
+    (plan.parent / "plan" / "verdict.md").unlink()
+    diff = rounds.plan_diff(dest / "plan.snapshot.md", plan)
+    assert "wiring.md" in diff and "new file" in diff
+    assert "verdict.md" in diff and "the verdict" in diff
+
+
+def test_the_plan_file_itself_is_still_diffed_against_the_snapshot(tmp_path):
+    """The snapshot names it plan.snapshot.md and the tree names it plan.md."""
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    plan.write_text("# plan\nphase 1\nphase 2\n", encoding="utf-8")
+    diff = rounds.plan_diff(dest / "plan.snapshot.md", plan)
+    assert "phase 2" in diff
+    assert diff.count("--- ") == 1, "one file changed, one header"
+
+
+def test_a_stale_companion_snapshot_is_replaced_not_merged(tmp_path):
+    plan = _surface(tmp_path)
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    (plan.parent / "plan" / "verdict.md").unlink()
+    rounds.snapshot_surface(plan, dest)
+    assert not (dest / rounds.COMPANION_SNAPSHOT / "verdict.md").exists()
+
+
+def test_the_rewritten_bound_is_the_surface_not_the_plan_file(tmp_path):
+    """A tiny .md with large companions must not trip REWRITTEN_HEAD."""
+    plan = _surface(tmp_path)
+    (plan.parent / "plan" / "verdict.md").write_text("x\n" * 400, encoding="utf-8")
+    dest = tmp_path / "r1"; dest.mkdir()
+    rounds.snapshot_surface(plan, dest)
+    (plan.parent / "plan" / "verdict.md").write_text("y\n" * 400, encoding="utf-8")
+    out = rounds.diff_for_brief(dest / "plan.snapshot.md", plan)
+    assert not out.startswith(rounds.REWRITTEN_HEAD.strip()[:20])
+    assert len(rounds.surface_text(plan)) > len(plan.read_text())

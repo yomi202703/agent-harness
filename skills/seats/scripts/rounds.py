@@ -702,10 +702,111 @@ EMPTY_DIFF_TAIL = (
 )
 
 
+# A plan is a surface, not a file. grill-plan lets a plan keep a companion
+# directory beside it -- `<topic>.md` with `<topic>/` holding the validation
+# scripts and the per-phase documents -- and until 2026-10-02 everything here
+# snapshotted and diffed the .md alone. Measured on the exsource-jev loop
+# (d-ah-20260929-215049): from round 41 on, 79 of 143 findings landed on
+# `checks/*.sh`, `verdict.md` and `wiring.md`, so every seat re-read them blind
+# each round while the diff said nothing had moved and `carried_seats` carried
+# seats whose surface had in fact changed under them.
+COMPANION_SNAPSHOT = "plan.snapshot.d"
+
+
+def companion_dir(plan: Path) -> Path | None:
+    """`<topic>/` beside `<topic>.md`, when the plan has one."""
+    candidate = plan.with_suffix("")
+    return candidate if candidate.is_dir() else None
+
+
+def surface_files(plan: Path) -> list[tuple[str, Path]]:
+    """Every file a seat is expected to read, labelled as the brief names it.
+
+    The plan first, then the companion files in path order, so two renderings
+    of the same surface compare line for line.
+    """
+    out = [(plan.name, plan)]
+    directory = companion_dir(plan)
+    if directory:
+        for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+            out.append((f"{directory.name}/{path.relative_to(directory)}", path))
+    return out
+
+
+def _read(path: Path) -> str:
+    # errors="replace" rather than a skip: a file that stopped decoding is a
+    # change to the surface, and dropping it would read as "nothing moved".
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _snapshot_surface(snap: Path, plan: Path | None = None
+                      ) -> list[tuple[str, Path]]:
+    """The same listing, read back out of a round's snapshot.
+
+    `plan` supplies the labels, because the snapshot does not carry them: the
+    plan is stored as `plan.snapshot.md` whatever it is called, and the
+    companion tree as `plan.snapshot.d/` whatever the directory is called. Pass
+    the plan and both sides of a diff get the same name for the same file;
+    leave it out and the labels are the snapshot's own, which is enough for
+    concatenating the text but not for pairing it.
+    """
+    plan_label = plan.name if plan else snap.name.replace(".snapshot", "")
+    prefix = f"{plan.with_suffix('').name}/" if plan else ""
+    out = [(plan_label, snap)] if snap.exists() else []
+    directory = snap.parent / COMPANION_SNAPSHOT
+    if directory.is_dir():
+        for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+            out.append((prefix + str(path.relative_to(directory)), path))
+    return out
+
+
+def _joined(parts: list[str]) -> str:
+    """Concatenate file contents with nothing of our own added.
+
+    No `=== label ===` headers: this string is measured in lines and searched
+    for a finding's quoted text, so a header would be a line the surface does
+    not have and, for a one-file plan, would make the count disagree with the
+    plan itself. The only thing added is a trailing newline where a file lacks
+    one, so the last line of one file and the first of the next stay two lines.
+    """
+    return "".join(part if part.endswith("\n") else part + "\n"
+                   for part in parts if part)
+
+
+def surface_text(plan: Path) -> str:
+    """The whole surface as one string, for measuring what a round could read."""
+    return _joined([_read(path) for _, path in surface_files(plan)])
+
+
+def snapshot_surface(plan: Path, dest: Path) -> None:
+    """Keep the plan AND its companion directory as this round read them."""
+    shutil.copyfile(plan, dest / "plan.snapshot.md")
+    directory = companion_dir(plan)
+    target = dest / COMPANION_SNAPSHOT
+    if target.exists():
+        shutil.rmtree(target)
+    if directory:
+        shutil.copytree(directory, target)
+
+
 def plan_diff(prev_snapshot: Path, plan: Path) -> str:
-    a = prev_snapshot.read_text(encoding="utf-8").splitlines(keepends=True)
-    b = plan.read_text(encoding="utf-8").splitlines(keepends=True)
-    d = "".join(difflib.unified_diff(a, b, fromfile="plan (your last read)", tofile="plan (now)", n=2))
+    """The diff across the whole surface, companion files included.
+
+    Keyed by label so a file added or removed between rounds shows up as one
+    side being empty, rather than silently falling out of the comparison.
+    """
+    before = dict(_snapshot_surface(prev_snapshot, plan))
+    after = {label: path for label, path in surface_files(plan)}
+    chunks = []
+    for label in sorted(before | after):
+        a = _read(before[label]).splitlines(keepends=True) if label in before else []
+        b = _read(after[label]).splitlines(keepends=True) if label in after else []
+        chunks.append("".join(difflib.unified_diff(
+            a, b, fromfile=f"{label} (your last read)", tofile=f"{label} (now)", n=2)))
+    d = "".join(chunks)
     return d or (NO_DIFF + " to the plan)\n")
 
 
@@ -735,7 +836,10 @@ def diff_for_brief(snap: Path, plan: Path) -> str:
     d = plan_diff(snap, plan)
     if d.startswith(NO_DIFF):
         return d
-    return REWRITTEN_HEAD if len(d) > len(plan.read_text(encoding="utf-8")) else d
+    # The bound is the whole surface, because the diff now covers the whole
+    # surface; measuring a companion-file diff against the .md alone would
+    # send REWRITTEN_HEAD for any plan whose companions outweigh it.
+    return REWRITTEN_HEAD if len(d) > len(surface_text(plan)) else d
 
 
 def seat_history(st: dict, seat: str, round_n: int) -> str:
@@ -1219,9 +1323,9 @@ def cmd_run(a) -> int:
     sizes = brief_bytes(briefs)
     previous = previous_brief_bytes(st)
     (dest / "briefs.json").write_text(json.dumps(briefs, ensure_ascii=False, indent=1), encoding="utf-8")
-    # Snapshot of the plan as this round's seats read it: the next resumed
+    # Snapshot of the surface as this round's seats read it: the next resumed
     # round diffs against it instead of re-reading the whole plan.
-    shutil.copyfile(st["plan"], dest / "plan.snapshot.md")
+    snapshot_surface(Path(st["plan"]), dest)
     cmd = [sys.executable, str(DISPATCH), "--briefs", str(dest / "briefs.json"), "--dest", str(dest), "--cwd", st["cwd"]]
     cmd += a.dispatch_arg or []
     st["in_flight"] = {"round": n, "pid": os.getpid(), "started": now(), "dest": str(dest)}
@@ -1261,11 +1365,21 @@ def cmd_run(a) -> int:
 
 
 def _round_snapshot(rnd: dict) -> str | None:
-    """The plan as that round's seats read it, or None when it was not kept."""
+    """The surface as that round's seats read it, or None when not kept.
+
+    The self-audit share asks whether a finding stands on text the previous
+    round did not have. Reading the plan file alone answered that question
+    about a fraction of what the seats were looking at: a finding quoting
+    `checks/phase8.sh` counted as standing on new text every round, because
+    the snapshot it was compared against never contained that file.
+    """
     try:
-        return (Path(rnd["dest"]) / "plan.snapshot.md").read_text(encoding="utf-8", errors="replace")
-    except (OSError, KeyError, TypeError):
+        snap = Path(rnd["dest"]) / "plan.snapshot.md"
+    except (KeyError, TypeError):
         return None
+    if not snap.exists():
+        return None
+    return _joined([_read(path) for _, path in _snapshot_surface(snap)]) or None
 
 
 def _line_count(text: str) -> int:
