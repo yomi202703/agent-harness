@@ -699,11 +699,15 @@ def carried_seats(st: dict, round_n: int, state_dir: Path | None,
     return out
 
 
-PHASE_CAP = 200
+PHASE_BYTE_CAP = 16_000
+# Close enough to the cap that a fold has nowhere to go but inward. The line
+# cap could say "at the cap" exactly, because a phase lands on a whole number
+# of lines; bytes never land on a round number, so the band is explicit.
+PHASE_BYTE_NEAR = PHASE_BYTE_CAP * 19 // 20
 
 
-def oversized_phases(plan: Path, cap: int = PHASE_CAP) -> list[tuple[str, int]]:
-    """Phases past the cap, which is grill-plan's split trigger.
+def oversized_phases(plan: Path, cap: int = PHASE_BYTE_CAP) -> list[tuple[str, int]]:
+    """Phases past the cap, in UTF-8 bytes. grill-plan's split trigger.
 
     A cap nothing enforces is the cap that was missing. The loop's only actor
     is the one that folds findings in; nothing ever took anything out, so the
@@ -712,9 +716,35 @@ def oversized_phases(plan: Path, cap: int = PHASE_CAP) -> list[tuple[str, int]]:
     the loop rather than something the session might remember to do: measured
     on the doc-ops loop, 54 rounds folded 420 findings and removed nothing.
 
-    Derived 2026-09-24 from every plan in `_dev/plan/`: the twelve that
-    converged without pathology top out at a 172-line phase, and the three
-    that did not start at 325. 200 sits in that gap.
+    Bytes, not lines, by owner ruling 2026-10-01: 行数制限じゃなくてバイト数
+    制限をかけた方が良い. A line count was a cap on a quantity that varies
+    tenfold for the same number. Measured 2026-10-01 over n=21 plans carrying
+    `### Phase` headings under `_dev/plan/` and `_dev/archive/plan/`, each
+    plan's largest phase runs from 52 to 500 bytes per line, so the old cap
+    admitted a 74-line phase of 36,987 bytes (grill-question-ledger.md) with
+    126 lines to spare, and admitted doc-ops-skill.md -- one of the three
+    plans the cap was derived to catch -- whose longest phase is 194 lines
+    and whose heaviest is 165 lines holding 57,961 bytes.
+
+    16,000 is where 200 lines sat for a plan written in English: the two
+    phases that ended the old regime exactly at the cap measure 15,920 and
+    15,851 bytes (doc-roles-3.md, exsource-jev.md), both about 79.5 bytes a
+    line. The same number is also the widest gap in the corpus near that
+    point: 15,920 below it, 17,653 above.
+
+    Bytes rather than characters because the reviewer is a model and what it
+    pays is tokens. Japanese is about one token a character and three UTF-8
+    bytes; English is about four characters a token and four bytes. Bytes
+    track tokens to within about a third across both; `chars/4`, which
+    plan.py still uses for its prompt warning, is out by four on Japanese.
+
+    What this does NOT reproduce is the old derivation's clean separation.
+    By bytes the healthy and pathological sets overlap: exsource.md, recorded
+    as converged, holds 35,732 bytes in its largest phase, more than
+    rika-chan-retirement.md's 25,500, which is one of the three. So this cap
+    is not a re-expression of the old one and is not claimed to be. It is
+    stricter, and the plans it newly refuses include the one the line cap was
+    built for and let through.
 
     Inert on anything that is not a grill-plan draft -- no `### Phase` heading
     means no opinion, because this ledger audits whatever it is pointed at.
@@ -730,9 +760,12 @@ def oversized_phases(plan: Path, cap: int = PHASE_CAP) -> list[tuple[str, int]]:
     if not heads:
         return []
     bounds = [i for i, _ in heads] + [len(lines)]
-    return [(heads[k][1].strip(), bounds[k + 1] - bounds[k])
-            for k in range(len(heads))
-            if bounds[k + 1] - bounds[k] > cap]
+    out = []
+    for k in range(len(heads)):
+        size = len("\n".join(lines[bounds[k]:bounds[k + 1]]).encode("utf-8"))
+        if size > cap:
+            out.append((heads[k][1].strip(), size))
+    return out
 
 
 def resume_plan(st: dict, round_n: int, resume: bool) -> dict:
@@ -975,8 +1008,8 @@ def cmd_run(a) -> int:
     if over:
         raise SystemExit(
             "cannot dispatch: "
-            + "; ".join(f"{h} is {n} lines" for h, n in over)
-            + f"\nthe cap is {PHASE_CAP} and it is a split trigger, not a style note. Split the "
+            + "; ".join(f"{h} is {n} bytes" for h, n in over)
+            + f"\nthe cap is {PHASE_BYTE_CAP} bytes and it is a split trigger, not a style note. Split the "
               "phase, or move the detail to a Target file and leave behind the command that runs "
               "it -- a validation written out in full is attack surface that buys findings which "
               "are answered with more of it. Dispatching over this spends a round widening the "
@@ -1061,7 +1094,8 @@ def surface_line(st: dict) -> str | None:
     Measured 2026-10-01 over the whole exsource-jev loop, 65 rounds: the plan
     went from 1049 lines to 2274, +117%, entirely from folds -- 587 folded
     against 16 refuted and 4 declined, so 96.7% of every finding was answered
-    by making the document bigger. The per-phase 200-line cap held the entire
+    by making the document bigger. The per-phase cap, 200 lines at the time,
+    held the entire
     way, which is why nothing objected: the cap bounds each phase's shape and
     says nothing about the surface a reviewer reads. Of the 171 findings the
     cold rounds 59 to 65 returned, 98 quote text that did not exist when the
@@ -1145,11 +1179,11 @@ def cmd_disposition(a) -> int:
     # refused: moving detail to a Target is the fix, and that is a judgment
     # about this phase, not something the ledger can make.
     if a.as_ == "folded":
-        at_cap = oversized_phases(Path(st["plan"]), cap=PHASE_CAP - 1)
+        at_cap = oversized_phases(Path(st["plan"]), cap=PHASE_BYTE_NEAR)
         if at_cap:
-            names = ", ".join(f"{n} ({ln} lines)" for n, ln in at_cap)
-            print(f"warning: {len(at_cap)} phase(s) are at or over the "
-                  f"{PHASE_CAP}-line cap: {names}. A fold here is paid for by "
+            names = ", ".join(f"{n} ({ln} bytes)" for n, ln in at_cap)
+            print(f"warning: {len(at_cap)} phase(s) are within reach of the "
+                  f"{PHASE_BYTE_CAP}-byte cap: {names}. A fold here is paid for by "
                   "packing the phase tighter; moving detail to a Target is the "
                   "move the cap is asking for.", file=sys.stderr)
     found = 0

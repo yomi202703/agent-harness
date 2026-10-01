@@ -490,15 +490,49 @@ def test_run_refuses_over_a_phase_past_the_cap_so_shrinking_is_a_step_not_a_habi
     missing for 54 rounds and 420 folds."""
     state_dir, repo = loop
     plan = repo / "plan.md"
+    head = "### Phase 2: enormous\n"
+    big = "y" * 79 + "\n"                    # 80 bytes a line, the corpus density
     plan.write_text("### Phase 1: fine\n" + "x\n" * 10
-                    + "### Phase 2: enormous\n" + "y\n" * 400, encoding="utf-8")
+                    + head + big * 400, encoding="utf-8")
     with pytest.raises(SystemExit) as e:
         rounds.main(["run", "--state", str(state_dir)])
     msg = str(e.value)
-    assert "Phase 2: enormous" in msg and "401 lines" in msg   # heading + 400, not 402:
-    # the file's trailing newline is not a line of the last phase
+    # heading + 400 lines of 80 bytes, less the file's trailing newline, which
+    # is not part of the last phase.
+    size = len((head + big * 400).rstrip("\n").encode("utf-8"))
+    assert "Phase 2: enormous" in msg and f"{size} bytes" in msg
+    assert size > rounds.PHASE_BYTE_CAP
     assert "Phase 1" not in msg                      # only what is over the cap
     assert "split" in msg
+
+
+def test_the_cap_counts_bytes_so_a_short_phase_of_long_lines_is_caught(tmp_path):
+    """The reason the cap is bytes (owner ruling 2026-10-01). Measured the
+    same day over n=21 plans carrying phases, each plan's largest ran from 52
+    to 500 bytes a line, and grill-question-ledger.md held 36,987 bytes in a
+    74-line phase -- 126 lines inside the old cap and bigger than every phase
+    the old cap ever refused but two."""
+    p = tmp_path / "plan.md"
+    p.write_text("### Phase 1: dense\n" + ("z" * 2000 + "\n") * 20,
+                 encoding="utf-8")
+    over = rounds.oversized_phases(p)
+    assert [h for h, _ in over] == ["### Phase 1: dense"]
+    assert over[0][1] > rounds.PHASE_BYTE_CAP
+    # 21 lines: the old 200-line cap had no opinion on this file at all.
+    assert p.read_text(encoding="utf-8").count("\n") == 21
+
+
+def test_the_cap_counts_utf8_bytes_not_characters(tmp_path):
+    """Bytes rather than characters because the reviewer is a model and what
+    it pays is tokens: Japanese is about one token a character and three
+    UTF-8 bytes, English about four characters a token and four bytes, so
+    bytes track tokens across both and characters do not."""
+    p = tmp_path / "plan.md"
+    body = "日本語" * 2000                  # 6,000 characters, 18,000 bytes
+    p.write_text(f"### Phase 1: 日本語\n{body}\n", encoding="utf-8")
+    over = rounds.oversized_phases(p)
+    assert len(over) == 1
+    assert over[0][1] > rounds.PHASE_BYTE_CAP > len(body)
 
 
 def test_the_cap_has_no_opinion_about_a_document_that_is_not_a_phased_plan(tmp_path):
@@ -803,7 +837,7 @@ def test_gate_still_holds_a_loop_that_records_no_pane(tmp_path, monkeypatch):
 
 def test_surface_line_reports_growth_and_whose_text_the_findings_quote(loop, tmp_path):
     """Measured 2026-10-01 on the exsource-jev loop, 65 rounds: the plan went
-    from 1049 lines to 2274 with the per-phase 200-line cap satisfied the whole
+    from 1049 lines to 2274 with the per-phase cap, 200 lines then, satisfied the whole
     way, because the cap bounds each phase's shape and says nothing about the
     surface a reviewer reads. Of the 171 findings its cold rounds 59-65 returned,
     98 quote text that did not exist when it last converged at round 58."""
@@ -1136,7 +1170,7 @@ def test_the_share_is_unmeasurable_rather_than_zero_without_a_snapshot(loop, tmp
 def test_folding_warns_when_a_phase_already_sits_at_the_cap(loop, tmp_path, capsys):
     state_dir, repo = loop
     plan = repo / "plan.md"
-    body = "\n".join(f"content line {i}" for i in range(rounds.PHASE_CAP))
+    body = "x" * (rounds.PHASE_BYTE_NEAR + 1)
     plan.write_text(f"### Phase 1: big\n{body}\n", encoding="utf-8")
     d1 = tmp_path / "g1"; d1.mkdir()
     _land_round(state_dir, d1, [("refuter", [finding(1, "content line 1")]),
@@ -1145,6 +1179,6 @@ def test_folding_warns_when_a_phase_already_sits_at_the_cap(loop, tmp_path, caps
     rounds.main(["disposition", "--state", str(state_dir), "--ids", "r1-refuter-0",
                  "--as", "folded", "--note", "added the clarifying sentence"])
     err = capsys.readouterr().err
-    assert "at or over the 200-line cap" in err
+    assert "within reach of the 16000-byte cap" in err
     assert "Phase 1: big" in err
     assert "moving detail to a Target" in err
