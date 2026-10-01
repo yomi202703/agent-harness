@@ -2,9 +2,12 @@
 
 Canonical source for the user's Claude Code and Codex harness.
 
-This repository intentionally has no repo-local `AGENTS.md` or `CLAUDE.md`.
-Operational facts live here; safety-critical rules are enforced by the scripts
-and the single validation route below instead of being injected every session.
+This repository keeps a root `AGENTS.md`, with `CLAUDE.md` as a symlink to it
+(d-ah-20261001-124002). It holds only facts about this machine that no command in
+this tree can reproduce -- chiefly that two symlinks outside the tree point into
+it, so an edit here changes what every agent on this machine loads. Rules do not
+go there: they are enforced by the scripts and the single validation route below
+rather than injected into every session as prose.
 
 ## Owned surfaces
 
