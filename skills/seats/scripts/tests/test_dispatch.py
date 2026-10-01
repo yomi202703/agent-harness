@@ -28,6 +28,14 @@ os.environ[runtimes.DEFAULT_ENV] = "codex"
 SEATS = {s.id: s for s in
          dispatch.resolve_roles(catalog.load(catalog.DEFAULT_PATH))[0]}
 
+# Every dispatch below is a panel with no `external` seat, which the
+# shipped check refuses. These fixtures are about the launcher, the
+# ledger and the verdict plumbing, so each one states the omission the
+# way a real run would, rather than carrying a seat it never reads.
+_MECHANICS_REASON = (
+    "launcher mechanics fixture: this file tests dispatch, not the panel"
+)
+
 
 class FakeResult:
     def __init__(self, ok, payload, error, label):
@@ -173,7 +181,7 @@ def test_main_distinguishes_catalogue_and_plan_errors(tmp_path, monkeypatch, cap
         raise ValueError("seat fence has repeated key 'id'")
 
     monkeypatch.setattr(dispatch.catalog, "load", boom)
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("catalogue error:")
@@ -184,7 +192,7 @@ def test_main_distinguishes_catalogue_and_plan_errors(tmp_path, monkeypatch, cap
         json.dumps([{"seat": "nosuchseat", "brief": "b"}]),
         encoding="utf-8",
     )
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("plan error:")
@@ -506,7 +514,7 @@ def test_main_briefs_object_exits_1_with_prefix(tmp_path, capsys):
     briefs.write_text(
         json.dumps({"seat": "enumerate", "brief": "b"}), encoding="utf-8",
     )
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -516,7 +524,7 @@ def test_main_briefs_null_exits_1_with_prefix(tmp_path, capsys):
     briefs = tmp_path / "briefs.json"
     dest = tmp_path / "out"
     briefs.write_text("null", encoding="utf-8")
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -526,7 +534,7 @@ def test_main_briefs_missing_seat_exits_1_with_prefix(tmp_path, capsys):
     briefs = tmp_path / "briefs.json"
     dest = tmp_path / "out"
     briefs.write_text(json.dumps([{"brief": "b"}]), encoding="utf-8")
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -537,7 +545,7 @@ def test_main_briefs_missing_brief_exits_1_with_prefix(tmp_path, capsys):
     briefs = tmp_path / "briefs.json"
     dest = tmp_path / "out"
     briefs.write_text(json.dumps([{"seat": "enumerate"}]), encoding="utf-8")
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -550,7 +558,7 @@ def test_main_briefs_non_string_brief_exits_1_with_prefix(tmp_path, capsys):
     briefs.write_text(
         json.dumps([{"seat": "enumerate", "brief": 1}]), encoding="utf-8",
     )
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -579,7 +587,7 @@ def test_main_exits_nonzero_when_a_seat_died(tmp_path, monkeypatch, capsys):
         }]
 
     monkeypatch.setattr(dispatch, "run", fake_run)
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code != 0
     assert "holes" in err
@@ -830,7 +838,7 @@ def test_main_reads_cwd_from_briefs_and_rejects_non_string(tmp_path, monkeypatch
         json.dumps([{"seat": "enumerate", "brief": "b", "cwd": 1}]),
         encoding="utf-8",
     )
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("briefs error:")
@@ -847,7 +855,7 @@ def test_main_reads_cwd_from_briefs_and_rejects_non_string(tmp_path, monkeypatch
         }]),
         encoding="utf-8",
     )
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("plan error:")
@@ -931,7 +939,7 @@ def test_main_reports_a_bad_substitution_before_running_anything(tmp_path, capsy
     briefs.write_text(json.dumps([{"seat": "enumerate", "brief": "b"}]),
                       encoding="utf-8")
     dest = tmp_path / "out"
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest),
         "--substitute-runtime", "grok=gemini",
     ])
@@ -1124,7 +1132,7 @@ def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
     monkeypatch.setattr(
         dispatch, "run",
         lambda sb, d, runner_for=None: real_run(sb, d, fake_runner_for))
-    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest),
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest),
                           "--cwd", str(tree)])
     assert code == 0
     record = json.loads((dest / "ledger.json").read_text())
@@ -1257,7 +1265,7 @@ def test_main_keys_cwd_by_seat_by_instance_id(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
     ])
     assert code == 0
@@ -1296,7 +1304,7 @@ def test_main_inspection_seat_falls_back_to_run_root(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
     ])
     assert code == 0
@@ -1359,7 +1367,7 @@ def test_main_header_counts_panel_verdicts_only(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline),
     ])
@@ -1401,7 +1409,7 @@ def test_main_dead_baseline_is_a_hole_and_run_not_green(
         lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline),
     ])
@@ -1442,7 +1450,7 @@ def test_main_ledger_records_baseline_instance_id(tmp_path, monkeypatch):
         lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline),
     ])
@@ -1457,7 +1465,7 @@ def test_main_ledger_records_baseline_instance_id(tmp_path, monkeypatch):
         return [_ok_row("refuter#0", runtime="opus")]
 
     monkeypatch.setattr(dispatch, "run", fake_run_panel_only)
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest2), "--cwd", str(tree),
     ])
     assert code == 0
@@ -1509,7 +1517,7 @@ def test_main_baseline_verdicts_hold_only_baseline_keys(
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline),
     ])
@@ -1562,7 +1570,7 @@ def test_main_no_sandbox_flag_is_not_inverted(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
     ])
     assert code == 0
@@ -1570,7 +1578,7 @@ def test_main_no_sandbox_flag_is_not_inverted(tmp_path, monkeypatch):
 
     dest2 = tmp_path / "dest2"
     captured.clear()
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest2), "--cwd", str(tree),
         "--no-sandbox",
     ])
@@ -1623,7 +1631,7 @@ def test_main_answer_key_digest_is_taken_before_run(tmp_path, monkeypatch):
         lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--answer-key", str(key),
     ])
@@ -1675,7 +1683,7 @@ def test_main_answer_key_sets_verifiable_mode_and_accuracy(
         lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--answer-key", str(key),
     ])
@@ -1721,7 +1729,7 @@ def test_main_bad_answer_key_ends_the_run_before_workers(
         dispatch.verify, "run_verification", lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--answer-key", str(tmp_path / "no-such-key.json"),
     ])
@@ -1750,7 +1758,7 @@ def test_main_bad_answer_key_json_ends_the_run(
 
     monkeypatch.setattr(dispatch, "run", fake_run)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--answer-key", str(key),
     ])
@@ -1780,7 +1788,7 @@ def test_main_inspection_seat_launcher_cwd_is_run_root(
         dispatch.verify, "run_verification", lambda *a, **k: {},
     )
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
     ])
     assert code == 0
@@ -1865,7 +1873,7 @@ def test_main_writing_seat_false_claim_is_refuted_after_it_wrote(
 
     monkeypatch.setattr(dispatch, "run", fake_run)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
         "--no-sandbox",
     ])
@@ -1905,7 +1913,7 @@ def test_main_run_root_edited_mid_run_is_tree_moved(tmp_path, monkeypatch):
 
     monkeypatch.setattr(dispatch, "run", fake_run)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
         "--no-sandbox",
     ])
@@ -1959,7 +1967,7 @@ def test_main_dispatch_revs_split_capture_run_root_before_worktree_after(
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
     ])
     assert code == 0
@@ -2029,7 +2037,7 @@ def test_main_dead_baseline_verifiable_comparison_is_na(
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline), "--answer-key", str(key),
     ])
@@ -2108,7 +2116,7 @@ def test_main_verifiable_baseline_computes_wilson_and_metrics(
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline), "--answer-key", str(key),
     ])
@@ -2152,7 +2160,7 @@ def test_main_writing_seat_cwd_equal_run_root_is_refused(
         return []
 
     monkeypatch.setattr(dispatch, "run", fake_run)
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
     ])
     assert code == 1
@@ -2203,7 +2211,7 @@ def test_ledger_records_baseline_metrics_section(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline), "--answer-key", str(key),
     ])
@@ -2277,7 +2285,7 @@ def test_main_baseline_unique_subj_counts_non_capable_panel_subjects(
     monkeypatch.setattr(dispatch, "run", fake_run)
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
-    code = dispatch.main([
+    code = dispatch.main(["--without-external", _MECHANICS_REASON, 
         "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
         "--baseline", str(baseline),
     ])
@@ -2424,7 +2432,7 @@ def test_main_warns_on_an_over_budget_brief_before_the_seats_run(
 
     monkeypatch.setattr(dispatch.plan, "warn_prompt_budget", spy_warn)
     monkeypatch.setattr(dispatch, "run", fake_run)
-    dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    dispatch.main(["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(dest)])
 
     assert "warn" in seen, "dispatch never called plan.warn_prompt_budget"
     assert seen.index("warn") < seen.index("run"), "warned after the seats ran"
@@ -2557,7 +2565,7 @@ def test_a_run_with_no_runtime_chosen_is_refused_before_anything_else(
     """
     monkeypatch.delenv(runtimes.DEFAULT_ENV, raising=False)
     code = dispatch.main(
-        ["--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path)])
+        ["--without-external", _MECHANICS_REASON, "--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path)])
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("runtime error:")
@@ -2584,7 +2592,7 @@ def test_the_runtime_flag_beats_the_environment_and_is_announced(
 
     monkeypatch.setattr(dispatch, "default_runner_for", fake_runner_for)
     code = dispatch.main(
-        ["--briefs", str(briefs), "--dest", str(tmp_path / "out"),
+        ["--without-external", _MECHANICS_REASON, "--briefs", str(briefs), "--dest", str(tmp_path / "out"),
          "--runtime", "codex"])
     out = capsys.readouterr().out
     assert code == 0
@@ -2597,7 +2605,7 @@ def test_an_unknown_runtime_flag_says_so_without_naming_the_variable(
         tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(runtimes.DEFAULT_ENV, "grok")
     code = dispatch.main(
-        ["--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path),
+        ["--without-external", _MECHANICS_REASON, "--briefs", str(tmp_path / "missing.json"), "--dest", str(tmp_path),
          "--runtime", "gemini"])
     err = capsys.readouterr().err
     assert code == 1

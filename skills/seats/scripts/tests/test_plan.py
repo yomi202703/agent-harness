@@ -2099,3 +2099,87 @@ def test_writing_seat_empty_cwd_names_empty_not_git_failed(tmp_path):
     assert "implement" in msg
     assert "empty" in msg.lower()
     assert "git failed" not in msg
+
+
+# --- external is mandatory on a first-wave panel ----------------------------
+
+
+def _ids(seats):
+    return [s.id for s in seats]
+
+
+def _readonly(*ids):
+    """Resolve ids through validate so the tests read the shipped seat objects."""
+    return plan.validate(list(ids), SEATS, in_git_worktree=True)
+
+
+def test_a_first_wave_panel_without_external_is_refused():
+    chosen = _readonly("coldread", "assumption", "attacker", "citation")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.check_external(chosen)
+    msg = str(exc.value)
+    assert "external" in msg
+    assert "--without-external" in msg
+
+
+def test_a_panel_carrying_external_passes():
+    chosen = _readonly("coldread", "external", "attacker")
+    assert plan.check_external(chosen) is None
+
+
+def test_the_opt_out_needs_its_reason():
+    chosen = _readonly("coldread", "attacker")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.check_external(chosen, "   ")
+    assert "reason" in str(exc.value)
+    # A stated reason is accepted; the run's command line now carries it.
+    assert plan.check_external(chosen, "no network in this sandbox") is None
+
+
+def test_a_second_wave_dispatch_is_exempt_because_it_cannot_carry_external():
+    """outside and completeness take `findings` as material.
+
+    A dispatch of those alone IS the second wave -- there is no first-wave
+    panel for `external` to sit beside, and `external` cannot read findings
+    it was never shown. Demanding it here would make the second wave
+    unrunnable.
+    """
+    by_id = {s.id: s for s in SEATS}
+    for seat in ("outside", "completeness"):
+        assert "findings" in by_id[seat].material
+    chosen = _readonly("outside", "completeness")
+    assert plan.check_external(chosen) is None
+
+
+def test_a_mixed_wave_is_still_judged_on_its_first_wave_seats():
+    chosen = _readonly("coldread", "completeness")
+    with pytest.raises(plan.PlanError):
+        plan.check_external(chosen)
+
+
+def test_a_writing_only_set_is_exempt(tmp_path):
+    chosen = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[_git_worktree(tmp_path, "w1")],
+    )
+    assert _ids(chosen) == ["implement"]
+    assert plan.check_external(chosen) is None
+
+
+def test_main_refuses_a_default_four_and_names_the_flag(monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    code = plan.main(["coldread", "assumption", "attacker", "citation"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("plan error:")
+    assert "external" in err
+
+
+def test_main_accepts_the_same_four_with_a_reason(monkeypatch, capsys):
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    code = plan.main([
+        "coldread", "assumption", "attacker", "citation",
+        "--without-external", "the question is about this tree's own history",
+    ])
+    assert code == 0
+    assert capsys.readouterr().err == ""

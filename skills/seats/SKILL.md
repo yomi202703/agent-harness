@@ -102,21 +102,39 @@ to the merge and to the rules the session already follows there, not to seats.
   bake-off, and you pick the winner. One exception: a seat in the
   `independence` group may form a panel, of 1 or 3 and nothing else, so a
   majority exists and cannot tie. `plan.py` holds all of this and will tell you.
+- A first-wave panel carries `external`, and `plan.py` and `dispatch.py` both
+  refuse one that does not. Every other readonly seat reasons about the bytes
+  this repository already has, so a panel without `external` can establish only
+  that the tree agrees with itself. It was the reflexive default this file has
+  warned about in prose since the beginning and nothing refused: measured
+  2026-10-01 over every loop ever opened on this machine, n=16, `external`
+  appears in none of them while `coldread, assumption, attacker, citation`
+  appear in 11. A run may omit it with `--without-external "<reason>"`, which
+  the run then carries in its own command line the way `--substitute-runtime`
+  does; a bare flag with no reason is refused too. A second-wave dispatch is
+  exempt, because `outside` and `completeness` take `findings` as material and
+  there is no first wave there to be one-sided.
 - Merging is yours. Seats never co-edit one file, and no seat merges another's
   work.
 
 ## Choosing the seats
 
 Read `reference/seats.md`. Seventeen seats in six groups: independence, breadth,
-evidence, gap, corroboration, build. Four inspection seats is the default; the
-caps are 12 inspection and 3 writing, counted as separate budgets.
+evidence, gap, corroboration, build. Five inspection seats is the default ──
+four chosen for the question plus `external`, which every first wave carries;
+the caps are 12 inspection and 3 writing, counted as separate budgets.
 
-Starting points by what the work is:
+Starting points by what the work is. `external` is in each first-wave row
+because the rule above puts it there, not because the row's question is about
+the world:
 
-- implementing something ── `attacker`, `repro`, `assumption`, `reach`
+- implementing something ── `attacker`, `repro`, `assumption`, `reach`,
+  `external`
 - deciding a design ── `refuter`, `backward`, `analogy`, `external`
-- investigating a claim ── `citation`, `primary`, `execute`, `coldread`
-- taking stock of a tree ── `enumerate`, `reach`, `domain`, then `completeness`
+- investigating a claim ── `citation`, `primary`, `execute`, `coldread`,
+  `external`
+- taking stock of a tree ── `enumerate`, `reach`, `domain`, `external`, then
+  `completeness`
   as a SECOND dispatch. Unlike the other three rows this one is not a single
   wave: `completeness` reads what the others returned and cannot share their
   briefs.json. See "The second wave".
@@ -337,7 +355,8 @@ DEST=<scratchpad>/seats-<topic>
 
 python3 $S/catalog.py check                      # the catalogue is well formed
 python3 $S/catalog.py list                       # the seventeen seats
-python3 $S/plan.py citation attacker             # check the set against the limits
+python3 $S/plan.py citation attacker external    # the set against the limits
+python3 $S/plan.py citation attacker --without-external "<reason>"
 python3 $S/plan.py implement --seat-cwd implement=<worktree>
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" --runtime codex
 ```

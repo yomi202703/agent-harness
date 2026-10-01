@@ -414,6 +414,59 @@ def _panel_sizes_text(sizes):
     return " or ".join(str(n) for n in sizes)
 
 
+def check_external(chosen, without_external=None):
+    """Raise PlanError unless a first-wave panel carries `external`.
+
+    Separate from validate, and called by the two entry points that start a
+    run rather than by the structural check itself. validate answers "is this
+    set legal" -- budgets, worktrees, duplicate readonly seats -- and its
+    tests pick whatever seats make each rule clearest. This answers "is this
+    panel one-sided", which is a question about a run, so it belongs beside
+    the run. Both `plan.py` (the set a session checks before dispatching) and
+    `dispatch.py` (the dispatch itself) call it, so there is no path that
+    starts a panel without passing it.
+
+    `external` reads the world and withholds this repository's implementation.
+    Every other readonly seat is reasoning about the same bytes, so a panel
+    without it can only establish that the tree agrees with itself. Measured
+    2026-10-01 over every loop ever opened on this machine, n=16: `external`
+    appears in none of them, while the same four -- coldread, assumption,
+    attacker, citation -- appear in 11, which is the reflexive default the
+    skill warns about in prose and nothing refused. Its one recorded run
+    returned 16 findings, all unique and all resting on sources outside the
+    tree, and they contradicted the mechanism's premises rather than its
+    spelling.
+
+    Second-wave seats are exempt because they cannot run in a first wave at
+    all: `outside` and `completeness` take `findings` as material, so a
+    dispatch of those alone is the second wave and has no first-wave panel to
+    put `external` beside. A writing-only set is exempt for the same reason --
+    it has no inspection dimension to be one-sided about.
+
+    without_external is the reason the panel omits it, or None. A blank
+    reason is refused: the flag exists so the run states the omission in its
+    own command line, the way --substitute-runtime does, and a flag with
+    nothing behind it states nothing.
+    """
+    inspects = [s for s in chosen if s.permission != "write"]
+    first_wave = [s for s in inspects if "findings" not in (s.material or [])]
+    if not first_wave or any(s.id == "external" for s in first_wave):
+        return
+    if without_external is None:
+        raise PlanError(
+            "no `external` seat. A readonly panel reads the bytes this "
+            "repository already has; `external` is the only seat that reads "
+            "the world instead, and it appears in none of the 16 loops this "
+            "machine has ever run. Add it, or pass --without-external with "
+            "the reason, which the run then records in its own command line"
+        )
+    if not without_external.strip():
+        raise PlanError(
+            "--without-external needs the reason. A bare opt-out is the same "
+            "omission with a flag in front of it"
+        )
+
+
 def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     """Return the picked seats in order, or raise PlanError.
 
@@ -434,6 +487,9 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     A separate linked worktree is accepted. Unresolvable paths and git
     failures are refused with an explicit git-failed message: the guard
     fails closed.
+
+    Whether the panel is one-sided is a separate question, asked by
+    check_external beside the run rather than here.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -636,6 +692,10 @@ def main(argv=None):
         "--seat-cwd", action="append", metavar="ID=PATH", default=None,
         help="worktree for writing seat ID; repeat for a bake-off",
     )
+    ap.add_argument(
+        "--without-external", metavar="REASON", default=None,
+        help="run a first-wave panel with no `external` seat, for this reason",
+    )
     args = ap.parse_args(argv)
     try:
         seats = catalog.load()
@@ -655,6 +715,7 @@ def main(argv=None):
             args.picks, seats, in_git,
             cwds=cwds, run_root=os.path.abspath(args.cwd),
         )
+        check_external(chosen, args.without_external)
     except PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
