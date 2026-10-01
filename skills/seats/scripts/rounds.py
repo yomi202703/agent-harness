@@ -1062,6 +1062,22 @@ def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
 
 # ---------------------------------------------------------------- commands
 
+def oversize_text(over: list) -> str:
+    """The one wording for a plan past the phase cap, for `open` and `run`.
+
+    `open` prints it and opens anyway; `run` refuses with it. Two copies of
+    this paragraph would be the cheapest way to let the warning promise
+    something the refusal does not do, and the warning's whole value is that
+    it is the refusal, said earlier.
+    """
+    return ("; ".join(f"{h} is {n} bytes" for h, n in over)
+            + f"\nthe cap is {PHASE_BYTE_CAP} bytes and it is a split trigger, not a style note. Split the "
+              "phase, or move the detail to a Target file and leave behind the command that runs "
+              "it -- a validation written out in full is attack surface that buys findings which "
+              "are answered with more of it. Dispatching over this spends a round widening the "
+              "thing that made the round expensive.")
+
+
 def cmd_open(a) -> int:
     plan = Path(a.plan).expanduser().resolve()
     if not plan.exists():
@@ -1092,6 +1108,14 @@ def cmd_open(a) -> int:
                            "pane": pane_id()}
     save_registry(reg)
     print(f"opened {state_dir} for {plan} seats={seats}")
+    # Said at open, where splitting is free, rather than only at `run`, where
+    # the briefs are already written. `run` is still the gate: this does not
+    # refuse, because a loop that is not registered is a loop whose Stop hook
+    # is not holding anyone to the split either.
+    over = oversized_phases(plan)
+    if over:
+        print("warning: this plan is over the phase cap and `run` will refuse "
+              "it until it is split:\n" + oversize_text(over), file=sys.stderr)
     print(count_line(st)[0])
     return 0
 
@@ -1172,14 +1196,7 @@ def cmd_run(a) -> int:
                          + "\nrecord each with `rounds.py disposition --ids ... --as folded|refuted|declined|owner --note ...`")
     over = oversized_phases(Path(st["plan"]))
     if over:
-        raise SystemExit(
-            "cannot dispatch: "
-            + "; ".join(f"{h} is {n} bytes" for h, n in over)
-            + f"\nthe cap is {PHASE_BYTE_CAP} bytes and it is a split trigger, not a style note. Split the "
-              "phase, or move the detail to a Target file and leave behind the command that runs "
-              "it -- a validation written out in full is attack surface that buys findings which "
-              "are answered with more of it. Dispatching over this spends a round widening the "
-              "thing that made the round expensive.")
+        raise SystemExit("cannot dispatch: " + oversize_text(over))
     n = len(st["rounds"]) + 1
     dest = state_dir / f"r{n}"
     dest.mkdir(exist_ok=True)

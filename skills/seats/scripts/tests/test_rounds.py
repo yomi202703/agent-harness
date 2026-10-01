@@ -1350,3 +1350,51 @@ def test_a_hole_is_not_a_quiet_seat():
     would file a worker that never ran as a worker that stopped reading."""
     st = {"rounds": [{"n": 4, "seats": {"outside": {"ok": False, "findings": 0}}}]}
     assert rounds.quiet_seat_lines(st, 5, {"outside": 999}, {"outside": 1}) == []
+
+
+# --- the cap is said at open, not only at run ---
+
+
+def _oversized_plan(path: Path):
+    """A plan whose one phase is past the byte cap."""
+    body = "\n".join("x" * 200 for _ in range(rounds.PHASE_BYTE_CAP // 200 + 2))
+    path.write_text(f"# plan\n\n### Phase 1: big\n{body}\n", encoding="utf-8")
+
+
+def test_open_warns_about_an_oversized_phase_and_still_opens(tmp_path, monkeypatch, capsys):
+    """Learning at `run` costs the briefs that were already written for it."""
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo = tmp_path / "repo"; repo.mkdir()
+    plan = repo / "plan.md"; _oversized_plan(plan)
+    brief = tmp_path / "b.txt"; brief.write_text("Question: audit", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    assert rounds.main(["open", "--plan", str(plan), "--seats", "refuter",
+                        "--brief-file", str(brief)]) == 0
+    err = capsys.readouterr().err
+    assert "### Phase 1: big is" in err
+    assert "`run` will refuse" in err
+    # It opened: the loop is registered and its gate is live.
+    assert rounds.resolve_state_dir(None, str(repo)).exists()
+
+
+def test_the_warning_and_the_refusal_are_the_same_paragraph(loop, tmp_path, monkeypatch, capsys):
+    """One wording, two callers. A warning that promises a refusal the refusal
+    does not make is worse than no warning."""
+    state_dir, repo = loop
+    _oversized_plan(repo / "plan.md")
+    with pytest.raises(SystemExit) as e:
+        rounds.main(["run", "--state", str(state_dir)])
+    over = rounds.oversized_phases(repo / "plan.md")
+    assert rounds.oversize_text(over) in str(e.value)
+    assert str(e.value).startswith("cannot dispatch: ")
+
+
+def test_a_plan_inside_the_cap_warns_about_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo = tmp_path / "repo"; repo.mkdir()
+    plan = repo / "plan.md"
+    plan.write_text("# plan\n\n### Phase 1: small\nshort\n", encoding="utf-8")
+    brief = tmp_path / "b.txt"; brief.write_text("Question: audit", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    rounds.main(["open", "--plan", str(plan), "--seats", "refuter", "--brief-file", str(brief)])
+    assert "phase cap" not in capsys.readouterr().err
