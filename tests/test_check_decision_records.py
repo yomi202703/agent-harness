@@ -324,6 +324,78 @@ class DirectoryTest(TreeFixture):
         self.assertIn("does not resolve", buffer.getvalue())
 
 
+class ConfirmationContentTest(TreeFixture):
+    """`confirmation` must say HOW the decision is checked, from 2026-10-02.
+
+    Presence was the only thing enforced, so the field filled with values that
+    answer nothing: measured 2026-10-01 over n=491 units, 202 carry prose with
+    no command and 45 of the 80 written that day are the literal UNKNOWN with
+    nothing after it.
+    """
+
+    LATE = "d-ah-20261002-001"
+    EARLY = "d-ah-20261001-001"
+    PROV = "date=2026-10-02; actor=test; model=fixture; kind=mixed"
+
+    def _unit(self, unit_id, confirmation):
+        return self.write_unit(
+            unit_id,
+            overrides={"provenance": self.PROV},
+            extra_lines=f"- confirmation: {confirmation}",
+        )
+
+    def test_a_backticked_command_passes(self):
+        self._unit(self.LATE, "`python3 scripts/check.py` exits 0.")
+        self.assertEqual(self.issues(), [])
+
+    def test_a_command_anywhere_in_the_field_passes(self):
+        # The runner need not open the field: most units state the result
+        # first and the command inside the sentence.
+        self._unit(self.LATE, "The route is green: `git grep -c foo` prints 3.")
+        self.assertEqual(self.issues(), [])
+
+    def test_prose_with_no_command_is_refused(self):
+        self._unit(self.LATE, "Step 7b names exactly two levels and no third.")
+        text = self.issue_texts()
+        self.assertIn("no runnable check", text)
+
+    def test_a_quoted_flag_is_not_a_command(self):
+        # `--staged` is a span the prose quotes, not a line anyone can run.
+        self._unit(self.LATE, "`--staged` is described as the opt-in.")
+        self.assertIn("no runnable check", self.issue_texts())
+
+    def test_bare_unknown_is_refused(self):
+        self._unit(self.LATE, "UNKNOWN")
+        text = self.issue_texts()
+        self.assertIn("UNKNOWN with no reason", text)
+
+    def test_unknown_with_a_reason_passes(self):
+        self._unit(
+            self.LATE,
+            "UNKNOWN: the ruling is about which wording reads better and "
+            "nothing in the tree observes a reader's preference.",
+        )
+        self.assertEqual(self.issues(), [])
+
+    def test_unknown_with_too_short_a_reason_is_refused(self):
+        self._unit(self.LATE, "UNKNOWN: no idea")
+        self.assertIn("UNKNOWN with no reason", self.issue_texts())
+
+    def test_the_rule_does_not_bind_a_record_written_before_it(self):
+        # The ledger is append-only and 60 of the 80 units dated 2026-10-01
+        # would fail this; they cannot be fixed, so the rule starts after them.
+        self._unit(self.EARLY, "UNKNOWN")
+        self.assertEqual(self.issues(), [])
+
+    def test_an_absent_field_is_reported_once_not_twice(self):
+        # The required-field check already names it; stacking a content
+        # complaint on a missing field would hide which defect came first.
+        self.write_unit(self.LATE, overrides={"provenance": self.PROV})
+        text = self.issue_texts()
+        self.assertIn("confirmation", text)
+        self.assertNotIn("no runnable check", text)
+
+
 class RelationTypeTest(TreeFixture):
     def test_unknown_relation_type_is_error(self):
         self.write_unit("d-ah-20260726-001")

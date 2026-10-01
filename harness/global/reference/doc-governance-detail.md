@@ -43,11 +43,11 @@ So allocate from the clock, create the file with `O_EXCL`, and step to the next 
 
 The second half of the guard is at commit time: a staged change that modifies or deletes an existing record is refused, because a record is written once. That is the one signal an overwrite leaves behind. Correct a decision by a new unit and a `supersedes` relation, never by editing the old one.
 
-The validator sees that a field is present. It cannot see whether the field says the right kind of thing:
+The validator sees that a field is present, and for `confirmation` it now sees one thing about the content. It cannot see whether the rest says the right kind of thing:
 
 - `question` states the question that was decided, not the answer. Later situations are matched against the question, so one phrased as its own conclusion matches nothing.
 - `rejected` gives one bullet per option with the criterion that ruled it out. If no alternative was considered, write UNKNOWN rather than inventing one.
-- `confirmation` says how you would check the decision is in force, not whether it was right.
+- `confirmation` says how you would check the decision is in force, not whether it was right. From 2026-10-02 the validator requires one of two shapes: a command in backticks whose first token is a runner (`python3`, `grep`, `git`, `pytest`, `bash`, `test` and the rest of `CONFIRMATION_RUNNERS`), or `UNKNOWN:` followed by at least 40 characters saying why no check is possible. Both arms exist because the asymmetry is real: a work item that cannot state its finish is not a work item and `check_todo.py` excludes it, but a decision that cannot be mechanically confirmed still happened and is worth recording — so forcing a check where none exists produces a fake one, which is worse than prose because it reads as enforcement. What the rule buys is that `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` counts the unenforced decisions, and a claim a grep could decide can no longer be written as prose. Measured 2026-10-01 over n=491 units, which is what the rule answers: 51 carry no field, 202 carry prose with no command, and 45 of the 80 written that day are the literal UNKNOWN with nothing after it. The 238 that do carry a command are still run by nothing, which this rule does not address.
 - `provenance` names when, who (human / LLM / code, named where known), and what it rested on: a path, a conversation date, a measured fact. `model=` names the model that wrote it, or UNKNOWN.
 - `id` and a relation's `type` are the only fields that can never be UNKNOWN: an unidentified record cannot be named by any relation, and UNKNOWN is not a member of the closed type list.
 

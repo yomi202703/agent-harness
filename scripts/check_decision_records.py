@@ -57,6 +57,42 @@ VERSIONED_UNIT_FIELDS = (("confirmation", "20260731"),)
 # substring of the field value. `provenance` is otherwise unparsed prose.
 VERSIONED_PROVENANCE_KEYS = (("model=", "20260731"),)
 
+# From this date, `confirmation` must say HOW the decision is checked, not
+# merely be present. The contract already says what the field is for -- "how
+# you would check the decision is in force, not whether it was right"
+# (doc-governance-detail.md) -- and presence was the only thing enforced, so
+# the field filled up with values that answer nothing. Measured 2026-10-01
+# over n=491 units: 51 carry no field, 202 carry prose with no command, and of
+# the 80 written that day 60 would fail this rule, 45 of them because the
+# field is the literal UNKNOWN with nothing after it.
+#
+# Dated forward rather than at adoption, unlike the two rules above. Those
+# were adopted on a day when the back catalogue predated them; this one would
+# fail three quarters of the units written the same day it was written, in a
+# tree whose index is shared with other sessions, and an append-only ledger
+# cannot go back and fix them.
+VERSIONED_CONFIRMATION_CONTENT = "20261002"
+
+# A backticked span whose first token is one of these is a check a machine can
+# re-run. Derived 2026-10-01 from the n=238 units whose confirmation already
+# carries one: python3 in 178, grep in 72, git in 60, sh in 16, ls in 14, find
+# in 6, test in 4, bash in 3, cat in 3, and one or two each of pytest, curl,
+# diff, rg and wc. The list is what the record uses, not what a good check
+# ought to look like -- the rule asks whether a machine can re-run the line,
+# and judging whether the check is worth running stays the reader's.
+CONFIRMATION_RUNNERS = (
+    "python3", "python", "bash", "sh", "pytest", "grep", "rg", "git",
+    "make", "find", "ls", "cat", "diff", "wc", "curl", "jq", "node",
+    "npm", "sed", "awk", "test", "[",
+)
+
+# The reason floor on the UNKNOWN escape, in characters after the token. Same
+# number and same argument as the declined-disposition note floor in seats'
+# rounds.py: the note is the entire record of what was traded, so a bare
+# token is the thing being refused. Without a floor the escape is the old
+# behaviour spelled longer.
+CONFIRMATION_REASON_FLOOR = 40
+
 RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")
 
 RELATION_TYPES = frozenset({"supersedes", "constrained-by", "enabled-by"})
@@ -345,6 +381,73 @@ def _check_provenance_keys(record: ParsedRecord) -> list[Issue]:
     return issues
 
 
+def _names_a_runnable_check(value: str) -> bool:
+    """True if some backticked span in the field opens with a known runner.
+
+    Backticks because that is how every unit in the ledger already writes a
+    command, and the first token because a span like `--staged` is a flag the
+    prose quotes rather than a line anyone can run.
+    """
+    for span in re.findall(r"`([^`]+)`", value):
+        head = span.strip().split()
+        if head and head[0] in CONFIRMATION_RUNNERS:
+            return True
+    return False
+
+
+def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
+    """`confirmation` names a check a machine can re-run, or says UNKNOWN and
+    why. Binds records dated on or after VERSIONED_CONFIRMATION_CONTENT.
+
+    Both arms exist because the asymmetry is real. A work item that cannot
+    state its finish is not a work item and `check_todo.py` excludes it; a
+    decision that cannot be mechanically confirmed still happened, and the
+    record of it is worth keeping. So the rule cannot be "there must be a
+    check" -- forcing one where none is possible produces a fake check, which
+    is worse than prose because it reads as enforcement. It can only be: name
+    the enforcer, or record that there is none, greppably.
+
+    `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` is what the
+    second arm buys: the units with no mechanical check become countable, and
+    the ones whose check exists but is never run stay visible as the larger
+    problem they are.
+    """
+    date = _record_date(record)
+    if date is None or date < VERSIONED_CONFIRMATION_CONTENT:
+        return []
+    value = record.fields.get("confirmation")
+    if value is None or value == "":
+        return []  # absence and emptiness are already reported elsewhere
+    if _names_a_runnable_check(value):
+        return []
+    if value.startswith(UNKNOWN):
+        reason = value[len(UNKNOWN):].lstrip(" :-\u2014")
+        if len(reason) >= CONFIRMATION_REASON_FLOOR:
+            return []
+        return [
+            Issue(
+                record.path,
+                f"confirmation is {UNKNOWN} with no reason; write "
+                f"'{UNKNOWN}: <why no check is possible>' in at least "
+                f"{CONFIRMATION_REASON_FLOOR} characters, because that "
+                "sentence is the whole record of what is unenforced",
+                line=record.field_lines.get("confirmation"),
+            )
+        ]
+    return [
+        Issue(
+            record.path,
+            "confirmation states no runnable check (required from "
+            f"{VERSIONED_CONFIRMATION_CONTENT}): name the command in "
+            "backticks, or write "
+            f"'{UNKNOWN}: <why no check is possible>'. The field says how the "
+            "decision is checked, not that it was right, and a claim a grep "
+            "could decide written as prose is the shape this rule refuses",
+            line=record.field_lines.get("confirmation"),
+        )
+    ]
+
+
 def _require_fields(
     record: ParsedRecord, required: tuple[str, ...]
 ) -> list[Issue]:
@@ -485,6 +588,7 @@ def validate_tree(
         units.append(record)
         issues.extend(_require_fields(record, _unit_fields_for(record)))
         issues.extend(_check_provenance_keys(record))
+        issues.extend(_check_confirmation_content(record))
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-ah-"))
         issues.extend(_check_nested_relation(record))
 
