@@ -52,7 +52,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cdp import (PORT, WS, activate_target, chat_targets,  # noqa: E402
+from cdp import (MAIN_URL, PORT, WS, activate_target, chat_targets,  # noqa: E402
                  close_target, main_target, port_alive)
 
 APP = "/Applications/ChatGPT.app"
@@ -377,18 +377,24 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     queueing behind one composer. A pinned --port or --window turns both off:
     that caller asked for one window and waits for it.
 
-    `fresh` is for --new: take only a window that carries no turns, and open
-    one when none is free. The sidebar's New chat button is not a route --
-    measured 2026-09-30 on the owner's app, the selector finds exactly one
-    visible button and neither a bare .click() nor a full pointerdown /
-    mousedown / pointerup / mouseup / click sequence clears the conversation,
-    for ten seconds. A window opened by open_window is the bare index page,
-    which IS a new chat (user_turns 0, assistant_turns 0, composer present),
-    so a new conversation is taken rather than clicked into being. This also
-    keeps a prompt out of whatever the owner has open, which is how a brief
-    reached the owner's own thread in the first place. Only `--window` turns
-    it off, because that caller named the window it wants; a pinned `--port`
-    still gets a clean chat, opened on that port.
+    `fresh` is for --new: take only a window that carries no turns, reset a
+    managed window that holds a finished conversation, and open one when
+    neither is to be had. The sidebar's New chat button is not a route --
+    measured 2026-09-30 on the owner's app and again on 26.928 (2026-10-01),
+    the selector finds exactly one visible button and neither a bare .click()
+    nor a full pointerdown / mousedown / pointerup / mouseup / click sequence
+    clears the conversation, for ten seconds. A window opened by open_window
+    is the bare index page, which IS a new chat (user_turns 0, assistant_turns
+    0, composer present), so a new conversation is taken rather than clicked
+    into being. This also keeps a prompt out of whatever the owner has open,
+    which is how a brief reached the owner's own thread in the first place.
+    Only `--window` turns it off, because that caller named the window it
+    wants; a pinned `--port` still gets a clean chat, opened on that port.
+
+    The reset is for the managed instances only (see reset_chat): they are
+    headless, so File > New Window has nothing to open on them since 26.928,
+    and every one of their windows holds a conversation after one prompt. The
+    owner's windows are never navigated away from what the owner is reading.
     """
     deadline = time.time() + max(wait, 0)
     reason = "app is up but has no chat window"
@@ -474,9 +480,19 @@ def _claim_from(port, windows, window, fresh=False):
                                   "window's leftover page")
             continue
         if fresh and (state.get("user_turns") or state.get("assistant_turns")):
+            if port in MANAGED_PORTS and not state.get("generating"):
+                if reset_chat(ws):
+                    target["port"] = port
+                    return ws, target, lock
+                _claim_from.reason = (f"window {target['id'][:8]} carries a "
+                                      "conversation and did not come back as "
+                                      "a clean chat when navigated to the "
+                                      "index page")
+            else:
+                _claim_from.reason = (f"window {target['id'][:8]} already "
+                                      "carries a conversation, and --new "
+                                      "asked for a clean one")
             lock.release()
-            _claim_from.reason = (f"window {target['id'][:8]} already carries a "
-                                  "conversation, and --new asked for a clean one")
             continue
         # Which instance answered travels with the target: a claim may
         # land on a managed instance the caller never named.
@@ -586,6 +602,31 @@ def dismiss_policy(ws, tries=3):
         time.sleep(4)
     state = read_state(ws)
     return bool(state.get("composer")) and not state.get("policy")
+
+
+def reset_chat(ws, wait_s=15):
+    """Navigate a window back to the bare index page; True once it is a clean chat.
+
+    Page.navigate to MAIN_URL reloads the app in the same target, and the page
+    that comes back is a new chat: composer present, picker labelled, no turns
+    (measured 2026-10-01 on 26.928, headless instance on 9337: composer at
+    about 6s, picker at 7s). The conversation the window held is unchanged in
+    the account's history. CDP only, so it works where the menu bar does not,
+    and the target id and the socket survive the navigation -- the caller
+    keeps using the same ws. The owner's windows are never passed here: a
+    navigation takes the thread the owner is reading off their screen.
+    """
+    ws.cmd("Page.navigate", {"url": MAIN_URL})
+    for _ in range(wait_s * 2):
+        time.sleep(0.5)
+        try:
+            st = read_state(ws)
+        except (OSError, ValueError):
+            continue
+        if (window_live(st) and not st.get("user_turns")
+                and not st.get("assistant_turns")):
+            return True
+    return False
 
 
 def open_window(port=PORT, wait_s=25):

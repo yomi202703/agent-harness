@@ -373,6 +373,9 @@ def test_new_opens_a_window_on_a_managed_port_when_the_owners_port_is_dead(
     monkeypatch.setattr(ask, "connect", lambda target: target["id"])
     monkeypatch.setattr(ask, "read_state", lambda ws: dict(states[ws]))
     monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
+    # The reset route is refused here so the open_window fallback is what is
+    # under test; the reset itself is covered below.
+    monkeypatch.setattr(ask, "reset_chat", lambda ws, wait_s=15: False)
 
     def _open(port=ask.PORT, wait_s=25):
         tried.append(port)
@@ -386,3 +389,69 @@ def test_new_opens_a_window_on_a_managed_port_when_the_owners_port_is_dead(
     ws, target, lock = ask.claim(fresh=True, wait=0)
     assert target["id"] == "CLEAN9336"
     assert tried == [9336]            # the dead owner port is not attempted
+
+
+# --- a managed window with a finished conversation is reset, not skipped -----
+# Measured 2026-10-01 on 26.928: File > New Window on a headless instance is
+# clicked and no window appears, and both managed windows held one finished
+# conversation each, so --new had no route and waited out its whole --wait.
+# Page.navigate to the index page brings the same window back as a clean chat.
+
+def _managed_world(monkeypatch, states, owner_alive=False):
+    per_port = {9336: [{"id": "FC9012AC", "url": "app://-/index.html"}]}
+    if owner_alive:
+        per_port[ask.PORT] = [{"id": "0C295877", "url": "app://-/index.html"}]
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port in per_port)
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [9336])
+    monkeypatch.setattr(ask, "chat_targets", lambda port: list(per_port[port]))
+    monkeypatch.setattr(ask, "WindowLock", _FakeLock)
+    monkeypatch.setattr(ask, "connect", lambda target: target["id"])
+    monkeypatch.setattr(ask, "read_state", lambda ws: dict(states[ws]))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
+    monkeypatch.setattr(ask, "open_window",
+                        lambda port=ask.PORT, wait_s=25: (None, "no window appeared"))
+    reset = []
+
+    def _reset(ws, wait_s=15):
+        reset.append(ws)
+        states[ws] = {"composer": True, "picker": "極高", "user_turns": 0,
+                      "assistant_turns": 0}
+        return True
+
+    monkeypatch.setattr(ask, "reset_chat", _reset)
+    return reset
+
+
+def test_new_resets_a_managed_window_that_holds_a_finished_conversation(
+        monkeypatch):
+    states = {"FC9012AC": {"composer": True, "picker": "極高", "user_turns": 1,
+                           "assistant_turns": 1, "generating": False}}
+    reset = _managed_world(monkeypatch, states)
+    ws, target, lock = ask.claim(fresh=True, wait=0)
+    assert target["id"] == "FC9012AC" and target["port"] == 9336
+    assert reset == ["FC9012AC"]
+    assert lock.target_id == "FC9012AC" and not lock.released
+
+
+def test_new_does_not_reset_a_managed_window_that_is_still_generating(
+        monkeypatch):
+    states = {"FC9012AC": {"composer": True, "picker": "極高", "user_turns": 1,
+                           "assistant_turns": 0, "generating": True}}
+    reset = _managed_world(monkeypatch, states)
+    ws, reason, lock = ask.claim(fresh=True, wait=0)
+    assert ws is None and reset == []
+    assert "already carries a conversation" in reason
+
+
+def test_new_never_resets_the_owners_window(monkeypatch):
+    # The owner's thread stays on the owner's screen; only a managed instance's
+    # window is navigated. Here the managed one is generating, so nothing is
+    # clean and the owner's window with turns must be skipped, not reset.
+    states = {"FC9012AC": {"composer": True, "picker": "極高", "user_turns": 1,
+                           "assistant_turns": 0, "generating": True},
+              "0C295877": {"composer": True, "picker": "極高", "user_turns": 3,
+                           "assistant_turns": 3, "generating": False}}
+    reset = _managed_world(monkeypatch, states, owner_alive=True)
+    ws, reason, lock = ask.claim(fresh=True, wait=0)
+    assert ws is None and reset == []
