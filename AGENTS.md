@@ -17,6 +17,10 @@ against.
 
 ## This file and its pair
 
-`AGENTS.md` is the real file and `CLAUDE.md` is a symlink to it, which is the
-shape the other nine trees on this machine hold. Nothing checks the rule yet:
-`docs/TODO.jsonl` row 30 carries the check that would.
+- `AGENTS.md` is the real file and `CLAUDE.md` is a symlink to it, which is the
+  shape the other nine trees on this machine hold. Nothing checks the rule yet;
+  the queue row that would is the one whose `done` is
+  `test -f scripts/check_repo_doc_pair.py`. Name it that way, not by its
+  position: it was written as `docs/TODO.jsonl` row 30 when the queue held
+  exactly 30 rows, and the queue is appended by several sessions
+  (d-ah-20261001-124002).
