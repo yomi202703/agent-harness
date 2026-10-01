@@ -1435,8 +1435,8 @@ terms are lifted into wave 01's queries. The edits are enumerated file by file a
 line in `_dev/plan/exsource-jev/wiring.md`.
 
 **Targets**:
-- modify `skills/exsource/scripts/run.py` — the wave order and the nine edits, the ninth
-  being the `--urls` file nothing wrote, at **both** sites that feed a URL-fed row:
+- modify `skills/exsource/scripts/run.py` — the wave order and the **seven** edits, the
+  seventh being the `--urls` file nothing wrote, at **both** sites that feed a URL-fed row:
   `chase_prep`'s, and the probe's own at `run.py:1573-1577`, which builds
   `api-probe.pointers.json` and calls `run_dispatch` directly rather than through
   `chase_prep` (**d-ah-20260930-184701**)
@@ -1550,10 +1550,10 @@ line in `_dev/plan/exsource-jev/wiring.md`.
     Phase 5; `restored-from-filter` and `acquisition-failed` from Phase 9. The last four
     default to `None` in `DOC_OPTIONAL_DEFAULTS`, being absent on almost every doc; `stars`
     on every row but `code-github`, so `filters` keeps a missing one (**d-ah-20261001-015319**).
-  - **`run.py` no longer reads any owner-supplied lead file.** The `x-leads.json` path, the
-    `LEAD-X-URL` host refusal at the top of `cmd_wave`, and every mention of an owner step
-    before the first wave are removed — 「ownerがrun前に手を動かす工程は無くなる」. The host
-    list they used survives as `sns-hosts.json` (Phase 2), consumed by Phases 4 and 5.
+  - **`run.py` reads no owner-supplied lead file, and never gains one.** `wiring.md`'s two
+    edits building `x-leads.json` and a `LEAD-X-URL` refusal are **deleted from `wiring.md`,
+    not applied and then removed**, since this phase's Validation greps for their absence —
+    「ownerがrun前に手を動かす工程は無くなる」. Their hosts survive as `sns-hosts.json` (Phase 2).
 
 **Acceptance**:
 `python3 run.py new --shelf <s> --question <q> --target <t> --genre <g> --since <d>` — all
