@@ -4319,3 +4319,62 @@ not have. For round 65 that was **plan 2274 lines | +20 since round 64 | 8 of 18
 quote text round 64 did not have (44%)**. The amended bullet says what to do with it: take a
 plan that is growing while the panel audits its own repairs **to the owner as a report, not
 as a round**. That is why round 66 was not dispatched.
+
+## Round 66: the reduction did not lower the count, and the frame answered the hardest finding
+
+Round 66 ran resumed on 7 of 8 seats and is the test `d-ah-20261001-154437` recorded as the
+only one this session can run: does a reduction pass lower the next round's finding count.
+It does not. 18 findings over 9 distinct issues became **19 over 10**, and `surface_line`
+reported `plan 2147 lines | -127 since round 65 | 16 of 19 findings quote text round 65 did
+not have (84%)` — the self-audit share nearly doubled from 44%. The panel spent round 66
+almost entirely on the repairs round 65 made, which is what a −127 reduction gives it to
+read. Six of the ten issues were defects my own round-65 folds introduced.
+
+`outside` was a **hole**, not a zero — its first loud failure since round 46:
+`exit 1: ERROR: window ADFF6DBC already carries a conversation, and --new asked for a clean
+one`. That is window contention with the owner's live app, not a selector miss on 26.928, so
+it is no evidence either way about the update. The drought's own cause is measured separately
+in `d-ah-20261001-163120`: the seat's brief grew 43309 → 72213 characters at rounds 46→48 on
+almost no new lines, because the digest keeps every refuted and declined item forever with
+the full disposition note attached, and round 46 is where the panel went from 5 seats to 8.
+
+All 19 folded, 0 refuted, 0 declined. The ten issues:
+
+| issue | seats | what was wrong |
+|---|---|---|
+| `said 73` names no platform | coldread, citation, repro | the enumeration is `said 67`; 73 is the retention fence, so the coverage check had an empty reference set |
+| the `in` count | citation, refuter | the plan said six of nine fail; the list as written fails on four — and a correct host extraction made the real figure thirteen of seventeen |
+| xiaohongshu *is* spelled | refuter | one shelf row carries `www.xiaohongshu.com` in an `<a href>`; the scan behind the claim read host fields only |
+| the trim's serialization | citation, repro | the plan wrote `json.dumps(questions)`; `_ask` uses `ensure_ascii=False`, so on a CJK page the guard measures twice what the trim does |
+| the synthetic input never trims | attacker, execute | 90 link lines reach ~20000 of 32000, so the assertion passed with no trim present; 150 is where `primacy` crosses |
+| two constants that do not reproduce | refuter, repro | 36786 appeared as both the trimmed and the untrimmed total; `primacy` on `round-up` measures 29208 or ~29249 by URL, not 29205 |
+| Phase 6 two vs three | refuter | my round-65 fold set Validation to three members and left Acceptance at two |
+| `merge.restored.json` has no reader | assumption, refuter | `run.py` names neither `merge.json` nor `representative`; the second output, the `--also` flag and the null-grade rule served nothing |
+| the freeze proof's hole | coldread, attacker, execute | `merge.json` went on the working-tree line and not into the ancestry loop, so a *committed* regeneration after the picks commit passed |
+| `handed` and `--precheck` | coldread | both reinstate the pre-run owner hand-off the frame abolished |
+
+The last one is the round's real finding and the frame settles it in the owner's own words:
+done_criteria (4) says 「ownerがrun前に手渡すものは無くなったので、渡した件を除外する規定も
+要らない」 and 「合格の分母はowner一覧のまま」. Three things had reinstated it — the `handed`
+count and its denominator exit, `verdict.py --precheck` reading `owner-picks.json` before the
+first wave, and a 17-line `x-leads.json` spec in `verdict.md` that is `handed`'s only
+producer and that Phase 10 already removes and asserts gone. `--precheck` could never have
+fired: the list does not exist before the run. All three are out
+(**d-ah-20261001-165505**), and the stub-row case it escalated needs no escalation — an
+unreachable pick stays in the denominator and lands in the 指摘, which is what (4) asks.
+
+Two measurements entered the ledger. `d-ah-20261001-165438` records that the sns host
+evidence was measured by the wrong reader: a host-field scan found nine spellings and
+concluded weibo and xiaohongshu appear nowhere, while extracting hosts from the full text of
+all 1398 rows finds **seventeen**, adding `old.reddit.com` at 31 rows, `developer.zhihu.com`,
+`twitter.com` and five more. **Thirteen of the seventeen are not list entries**, so a
+membership test misses 76% of the hosts the shelf carries — a far stronger case for the
+suffix rule than the plan had. A `grep -rl` count is no better in the other direction: `t.co`
+matches 671 rows by substring and appears as a host in 2.
+
+Net: the plan is **2152** lines, +4 on round 65's 2148, with six of the twelve edits removing
+lines; `verdict.md` is **294**, down 20 from 314. Phases stay 1681 with none over the cap.
+Phase 8 joins Phases 1 and 3 in the re-run set, because 24 committed report fixtures and
+`report.sh`'s label map carry `handed`. One thing is recorded and not fixed: `wiring.md`
+still carries imperative edits that **build** `x-leads.json` handling plus tests asserting
+it, and Phase 4 is the next dispatch, so that removal has to land before it.
