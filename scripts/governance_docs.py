@@ -26,13 +26,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 ALWAYS_LOADED = Path("harness/global/CLAUDE.md")
 
-# The name ``doc-governance-detail.md`` is kept rather than renamed to its role:
-# the owner kept the file explicitly (d-ah-20260807-003, "because which ledger
-# form a repo is on is read off the repo and the unit-form templates have no
-# other home"), and about 200 frozen records cite it by that name.  It holds the
-# decision-record role.
+# Each role document is named for the role it holds.  ``governance-decisions.md``
+# was ``governance-decisions.md`` until 2026-10-01; what d-ah-20260807-003 kept
+# explicitly was the file, on the ground that the unit-form templates have no
+# other home, which a rename does not touch.  The reason recorded for keeping the
+# name -- that frozen records cite it -- did not survive measurement: n=23 units
+# and n=2 relations cite the old name, and the ledger already cites three files
+# that no longer exist at all (``visual-design.md`` from n=11 units,
+# ``check_ascii_width.py`` from n=11, ``ascii-structure.md`` from n=1), so a
+# frozen record naming a path that has moved is this ledger's normal state rather
+# than a cost a live name should be bent around (d-ah-20261001-222844).
 ROLE_DOCS = (
-    Path("harness/global/reference/doc-governance-detail.md"),
+    Path("harness/global/reference/governance-decisions.md"),
     Path("harness/global/reference/governance-todo.md"),
     Path("harness/global/reference/governance-always-loaded.md"),
     Path("harness/global/reference/governance-faq.md"),

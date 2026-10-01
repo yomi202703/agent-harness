@@ -7,7 +7,7 @@ ADRs under docs/decisions/ are out of scope by captain decision.
 Contract source (in force over any restatement):
   - docs/decisions/README.md
   - docs/decisions/relations/README.md
-  - harness/global/reference/doc-governance-detail.md (per-unit decision record)
+  - harness/global/reference/governance-decisions.md (per-unit decision record)
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ PROVENANCE_KEY_FALLBACK = {
 # From this date, `confirmation` must say HOW the decision is checked, not
 # merely be present. The contract already says what the field is for -- "how
 # you would check the decision is in force, not whether it was right"
-# (doc-governance-detail.md) -- and presence was the only thing enforced, so
+# (governance-decisions.md) -- and presence was the only thing enforced, so
 # the field filled up with values that answer nothing. Measured 2026-10-01
 # over n=491 units: 51 carry no field, 202 carry prose with no command, and of
 # the 80 written that day 60 would fail this rule, 45 of them because the

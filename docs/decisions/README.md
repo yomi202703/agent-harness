@@ -6,7 +6,7 @@ Every `YYYY-MM-DD-*.md` file in this directory (the dated prose ADRs that alread
 
 ## Where new decisions go
 
-This repo has adopted the per-unit decision record form. Full format: `harness/global/reference/doc-governance-detail.md` (section "per-unit decision record").
+This repo has adopted the per-unit decision record form. Full format: `harness/global/reference/governance-decisions.md` (section "per-unit decision record").
 
 - New decision units: `docs/decisions/units/{id}.md`
 - New relation records: `docs/decisions/relations/{id}.md`

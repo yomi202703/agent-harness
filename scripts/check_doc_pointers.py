@@ -12,7 +12,7 @@ The layer is an index plus a set of documents read only when the job named
 beside each pointer is in hand.  That only works if a pointer can be followed,
 and nothing checked that before this file existed.  Measured 2026-10-01: the one
 pointer in the always-loaded document was written repository-relative
-(`harness/global/reference/doc-governance-detail.md`), and the always-loaded
+(`harness/global/reference/governance-decisions.md`), and the always-loaded
 document is installed as `~/.claude/CLAUDE.md` and read by every session
 whatever its working directory -- so from `~/Projects` and from `~/Projects/TDF`
 the path resolved to nothing.  Elsewhere in the tree the same file is cited in

@@ -18,7 +18,7 @@ Editing `harness/global/CLAUDE.md` leaves `harness/generated/AGENTS.md` stale, b
 Symlinking a whole config directory routes an app's runtime state into the repository, and a snapshot then dies reading a live socket. An app that writes state takes a real directory with only its config files symlinked; a pure-config app can take the directory link.
 
 ## skill の設置と退役  <!-- detect-ok: forward topic name, not a retirement record -->
-Before creating or reviving a skill, grep `docs/decisions/` by name (and `units/` where the repo took unit form). In unit form, appending to the frozen prose ledger is refused: a reversal is a new unit carrying a `supersedes` relation. The forms are in `~/harness/agent-harness/harness/global/reference/doc-governance-detail.md`.
+Before creating or reviving a skill, grep `docs/decisions/` by name (and `units/` where the repo took unit form). In unit form, appending to the frozen prose ledger is refused: a reversal is a new unit carrying a `supersedes` relation. The forms are in `~/harness/agent-harness/harness/global/reference/governance-decisions.md`.
 
 Register in `registry.toml` as `[skills.<name>]` and let `skillctl.py install` place the link. A hand-made `ln -s` is the thing the registry exists to prevent.
 
