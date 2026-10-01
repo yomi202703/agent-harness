@@ -112,12 +112,11 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
 - G8b. **A pointer is a page, not an embedded asset.** A URL the page uses as an embedded
   image is not offered as a link candidate, never enters `points-at`, a `pointers/` line or a
   chase. The test is computed from the body: the URL is the target of a markdown image
-  construct, which `jev-browser`'s export writes with **doubly** escaped brackets, so the
-  rule stands or falls with the unescape `judge.md` specifies. Measured 2026-10-01 (n 8): the
-  rule should exclude 56 image targets from one round-up's 119 candidates, leaving 63, and it
-  excludes **0** of them today, because the unescape rewrites one backslash where the export
-  wrote two. Corpus-wide the same defect leaves 58 malformed candidates in `points-at`.
-  Phase 3 owns the correction (**d-ah-20261001-012222**).
+  construct, which `jev-browser`'s export writes with escaped brackets, so the rule reads the
+  body through the same unescape every other pointer rule uses. Measured 2026-10-01 over the
+  decoded `page.content` of all eight fixtures: the rule finds **225** image targets and keeps
+  **94** raw URLs out of the candidate lists, 59 of them on `round-up`, which offers 64 of its
+  123 URLs as link candidates (**d-ah-20261001-012222**, **d-ah-20261001-124348**).
 - G9. English in SKILL.md, scripts, tests, templates and registry comments. Only
   `templates/explain.md`, `templates/qa.md` and `templates/study.md` keep Japanese headings.
 - G10. Node.js 20 or newer is required by `@jkudish/jev-browser`. Measured on this machine
@@ -1020,8 +1019,8 @@ Over the eight fixtures, with the network off and jev's responses replayed from 
 transcripts: **every judgement equals its entry in `checks/judge-fixtures/expected.json`, and
 that oracle satisfies `checks/judge-fixtures/contract.json`** — which fixes each fixture's
 required `primacy`, the round-up's pointer floor with no image target **among the candidates
-offered**, not merely among those accepted — the earlier oracle carried no badge only because
-jev declined 55 of them (G8b, **d-ah-20261001-122404**), the
+offered**, not merely among those accepted, so the floor does not rest on jev having declined
+one (G8b, **d-ah-20261001-124348**), the
 explainer's own repository among its pointers, the two abstracts' `None` shipped span, the
 manifest's per-class redaction counts, and the three `same_artefact` pairs including **how the
 mid-sentence side is built**, since every committed export records `"truncated": false` and
@@ -1059,12 +1058,12 @@ fixture the state is at most **16000** characters and **state plus question is a
 G11's ceiling being what a span call's candidate list actually presses against; and **no
 `argv` element of any line exceeds 200 characters**, the visible sign a body reached the
 command line instead of stdin (**d-ah-20260930-231708**). Three corpus-wide assertions close
-the escaping defect (**d-ah-20261001-122404**): **no candidate offered for any fixture
-contains a backslash**, **none ends at the 16000-character boundary** while its body runs
-past it, and the image rule's yield is recomputed rather than printed — the check runs
-`image_targets` over each body and asserts it finds a target on **every fixture that carries
-an image construct**, which is what fails when the unescape is written for one backslash and
-the export wrote two.
+the escaping defect (**d-ah-20261001-124348**): **no candidate offered for any fixture
+contains a backslash** — 43 of 185 did, every one an escaped underscore the URL character
+class admitted — **none ends at the 16000-character boundary** while its body runs past it,
+which is what offered a page that does not exist; and the image rule's yield is recomputed
+rather than printed, by a second normalization written independently of the one under test,
+so the rule cannot silently stop finding the 225 targets it finds today.
 
 **Escalation**:
 One. If `same_artefact` answers `cannot_tell` on the same-release pair when **both sides are
