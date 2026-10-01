@@ -336,7 +336,7 @@ and provenance. It is never a deferral, and its rejected forms do not come back 
     (「振り分け漏れがあれば、AIが負けたのではなく工程が情報を落としたので不合格」).
   - **The facet count orders `rank` and gates nothing.** Descending `len(facets-matched)`
     enters `runhelp.py write-order` as a **second key, after grade and before `published`**
-    (`wiring.md:651-655`, read 2026-10-01), so it breaks ties inside a grade and can never
+    (`wiring.md:764-765`, read 2026-10-02), so it breaks ties inside a grade and can never
     lift a `B` above an `A`. A restored doc's `[]` or `null` sorts last inside its grade.
 ## Rejected alternatives
 
@@ -722,7 +722,7 @@ declaration — one forbidden by the frame, one measured dead — and `web-gener
     executor invents: `query-url-alt: str | null`, the second template step 3b tries once on
     zero candidates, `web-general`'s being its own with `+site%3A<domain>` appended;
     `jev-task: str` and `jev-task-doc: str`, the two browser task texts, the search step's
-    and the document step's (`worker.md:18`, `worker.md:63`); `record: bool`, whether a
+    and the document step's (`worker.md:24`, `worker.md:42`); `record: bool`, whether a
     document visit also records a video; `candidates: int`, the counted result total
     `--apply` writes from the measurement; and `wave: 0 | 1`, G16's wave **as an int**,
     which `checks/phase2.sh:68` must assert as **exactly `int`**, never by membership
@@ -730,7 +730,7 @@ declaration — one forbidden by the frame, one measured dead — and `web-gener
     `wave` is absent from all twenty-four in this tree's `sources.json`, and this phase is where
     it first appears — nine `1`, two `0`, `stub` free, the check reading only live rows.
     G16's `00` and `01` are the wave *directory* names, not this value. **Seven fields in
-    all**, `query-url` among them (`wiring.md:623-624`'s count).
+    all**, `query-url` among them (`wiring.md:579-581`'s count).
   - `web-chase`'s `ceiling` becomes **`"A"`**, the precedent being `api-probe`, the other
     partner, which carries `A` already. `grade` raises on a ceiling outside A/B/C
     (`jevjudge.py:279-280`) and `web-chase`'s is `null` today, so every chased document would
@@ -1053,7 +1053,7 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` and
   `sns_host(host, hosts) -> str | None`, the matched entry or `None` (Phase 1); the row's
   `query-url`, `query-url-alt`, `api-endpoints`, `jev-task`, `jev-task-doc`, `record`,
-  `candidates` (`worker.md:42`'s shortlist bound, G24's per-row multiplier), `pointer-only`,
+  `candidates` (`worker.md:39`'s shortlist bound, G24's per-row multiplier), `pointer-only`,
   `ceiling` and `raise`, plus `sns-hosts.json` (Phase 2); all seven typed
   calls and the three helpers (Phase 3, signatures in `judge.md`, **d-ah-20260930-172658**);
   `<run-dir>/facets.json` (Phase 7) as `--facets` — and, on the fixture arm, Phase 3's
@@ -1107,7 +1107,7 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
   - **`--queries` is `<dispatch-dir>/<row id>.queries.json`**, whose shape is `{"queries":
     [{"text": str, "lang": str}, ...]}` and **not** the wave plan's four-key one.
     `run.py:1314-1316` already writes it, so this form reads an existing file and this phase
-    adds no writer for it (`wiring.md:496-500`).
+    adds no writer for it (`wiring.md:411-412`).
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:49-54`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:60-65`) supplies `question`, `sent`, `rejected`, `skip-reason`;
@@ -1502,7 +1502,7 @@ line in `_dev/plan/exsource-jev/wiring.md`.
     existing subcommand, `run.py queries --help`). `jevterms.py` takes no `--shelf` and no
     `--run` — it is named its inputs, as `wiring.md` specifies — but it **does** take
     `--log-dir`, because it asks `jev` one typed question per candidate term
-    (`wiring.md:320-322`) and criterion (3) is decided from the run's own `api-calls.jsonl`,
+    (`wiring.md:208-209`) and criterion (3) is decided from the run's own `api-calls.jsonl`,
     which a tool holding no run id cannot name (**d-ah-20261001-152126**). The lifted
     items are appended in **first-seen term order**, the extractors applied in the order
     `wiring.md` lists them, so the three-times-base cap truncates deterministically and the
@@ -1666,7 +1666,7 @@ block of `phase7.sh` against a script that no longer contains one.
   or `None` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
   `sns-hosts.json` (Phase 2), `visits/*.jsonl`, `pointers/*.jsonl` and the per-page exports
   `<material>/<run-id>/<source>/<slug>/<n>.visit.json`, which carry `final_url` and which G5
-  places **outside** the run directory (Phase 4, `worker.md:268-270`),
+  places **outside** the run directory (Phase 4, `worker.md:110`, `worker.md:124-125`),
   `merge.json` (Phase 6), `<run-dir>/main-reads.jsonl` and `<run-dir>/waves/01/new.json`
   (Phase 7), and `<run-dir>/restored.json`, which `two_main_unread` reads **when the file is
   there** and which only a Phase 9 restoration ever writes. That is not a backwards
