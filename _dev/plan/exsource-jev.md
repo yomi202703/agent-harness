@@ -645,7 +645,10 @@ is logged. Nothing searches yet: this phase exists so that criterion (3) is deci
     `curl -q -g --noproxy '*' -sS --max-time 30 --fail-with-body -w '%{http_code}' <url>`
     through `log_call` — the fourth binary of G2, and the only one this plan adds — never
     `-K`, `--config` or `-L`, and with no `Authorization`, no `Cookie` and no `-u`, which is
-    G1's forbidden clause enforced at the one call site. It raises `NotOK` on any response
+    G1's forbidden clause enforced at the one call site. **`-g` is load-bearing, not
+    tidy-up**: it turns off brace and star expansion, which is the only reason Phase 8 may
+    read a logged operand as the URL requested (**d-ah-20261001-134039**); without it
+    `.{.,x}/private` reaches the network as `/private`. It raises `NotOK` on any response
     status but `200`. Phase 8's gate derives its permitted option set from this argv and
     **requires** `-q` in first position and `--noproxy '*'` rather than permitting them.
     (**d-ah-20260930-153912**.)
@@ -914,16 +917,14 @@ a host `sns_host()` matches carries `status: active` or `partner`. Then, with th
 `mkdir -p ~/.local/state/exsource/measure && python3 skills/exsource/scripts/measure.py --out ~/.local/state/exsource/measure/phase2.json --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
 last, the query being the probe term `python` from the Acceptance above. The out path is
-absolute because `runs/` here is another tool's gitignored directory (`.gitignore:15`) and in
-the shelf a **tracked** one (`!runs/**`): a relative one lands in whichever tree the executor
-stood in, or commits it. Six of the eleven, because only a searching row has a `query-url`:
+absolute because `runs/` here is gitignored (`.gitignore:15`) and in the shelf **tracked**
+(`!runs/**`). Six of the eleven, because only a searching row has a `query-url`:
 `shelf` (`local`) and `web-chatgpt` (`chatgpt`) do not go through the browser, `code-github`
 no longer searches under the read role above, and `web-chase` and `api-probe` are partners
 whose `query-url` is null and which `--rows` refuses by contract (`rows.md`: exit 2
 `PARTNER-NOT-MEASURABLE`). Naming any of those five would make this validation unreachable
-rather than strict. The six are named rather than taken from the `--rows`-less form, which
-measures every active row: a row added by a later phase or a later session would otherwise move the count
-and fail a Phase 2 that is still correct. A zero-result row
+rather than strict. The six are named rather than taken from the `--rows`-less form, whose
+every-active-row count a later phase or a later session would move. A zero-result row
 prints `ROW-EMPTY` and `MEASURE-OK` is not reached: without that, every template could be
 wrong and the phase would still pass, since a wrong template returns 200 with no results.
 
@@ -939,12 +940,14 @@ None. Every change here is a file edit under git and is revertable.
   `rows.md`. Visible condition: `measure.py` prints `ROW-EMPTY <id>` for that row **on the
   template's own host and out of an untruncated export** — the two void tokens above are
   not this case and do not select this remedy (**d-ah-20260930-223357**).
-- A declared endpoint answers **any status but `200`** — `403`, a `202` challenge page, or a
-  `200` carrying zero extractable results — or demands a key its own docs call optional →
+- A declared endpoint answers **any status but `200`** — `403`, a `202` challenge page — or
+  answers `200` with zero extractable results, or demands a key its own docs call optional →
   **drop the declaration for that row**, record the row, URL and status in `rows.md`, and
-  leave it browser-only; the Validation's union is a subset for this reason. Visible
-  condition: `fetch_declared` raises `NotOK` carrying the status from `-w '%{http_code}'` —
-  not `measure.py`, which has no HTTP status (**d-ah-20260930-214916**). No key (G1).
+  leave it browser-only; the Validation's union is a subset for this reason. The visible
+  condition is **two-armed** because `fetch_declared` returns `bytes`: it raises `NotOK`
+  carrying the status from `-w '%{http_code}'`, **or** returns `200` whose body yields zero
+  items under the row's result path, logged in `rows.md` as `200 empty`. Not `measure.py`,
+  which has no HTTP status (**d-ah-20260930-214916**). No key (G1).
 - `so.csdn.net/api/v3/search` requires a signature parameter it did not require when the
   route was recorded → same remedy; `chinese-csdn` is `pointer-only` anyway, so losing its
   endpoint costs pointers' speed and not their existence.
@@ -1019,12 +1022,17 @@ pages, with no browser and no network.
   which the Validation asserts on the longest fixture rather than the slice alone. **A second
   ceiling is the option count**: TypeSafe Choice takes at most 255 options and both installed
   packages cap themselves below it (`jevctl@0.2.3` `dist/lib.js:4` at 250,
-  `@jkudish/jev-browser@0.4.1` `README.md:185` at 240), so a span call offers at most **240**
-  and a body with more sentences is windowed into successive calls rather than truncated
-  silently. `chinese-juejin` already offers **191** from its 16000-character slice, so the
-  character bounds do not imply this one (**d-ah-20261001-130642**). A CJK body
-  is **not** windowed below that ceiling, so the count stays exactly `len(spans)`
-  (G12, **d-ah-20260930-233002**).
+  `@jkudish/jev-browser@0.4.1` `README.md:185` at 240), so a span call offers at most **240**.
+  **Nothing windows** (G12, **d-ah-20260930-233002**). Both ceilings are enforced by the one
+  loop `_pick_span` already runs: it pops the **last** span, drops its option and reslices the
+  state to the new last span's end until state plus question is at or under 32000 **and** the
+  option count is at or under 240. So a tail candidate becomes unselectable and the judgement
+  is made over exactly the body the surviving options cover — written down here because it
+  already happens unwritten: `chinese-juejin` yields **190** candidates and the loop offers
+  **172**, the largest option key in any recorded transcript being `s175`. The two ceilings
+  are independent rather than one implying the other: a 3900-character body of 300
+  twelve-character sentences offers all 300 at 17491 of the 32000 budget, 45 past the
+  vendor's limit (**d-ah-20261001-134122**).
 
 **Acceptance**:
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
@@ -1078,7 +1086,14 @@ contains a backslash** — 43 of 185 did, every one an escaped underscore the UR
 class admitted — **none ends at the 16000-character boundary** while its body runs past it,
 which is what offered a page that does not exist; and the image rule's yield is recomputed
 rather than printed, by a second normalization written independently of the one under test,
-so the rule cannot silently stop finding the 225 targets it finds today.
+so the rule cannot silently stop finding the 225 targets it finds today. Two assertions no
+fixture reaches use a **synthetic body** of 300 twelve-character sentences: the span call
+offers exactly **240** options with the state ending at the 240th span's end; and the
+key-token matcher, **one definition imported by both the redactor and this check**, leaves
+neither of `model-card`'s two 50-character heading anchors blanked while every key-shaped
+fixture token still is — narrowing the redactor alone leaves the check's own
+`[A-Za-z0-9_-]{48,}` branch failing on the anchor it just restored
+(**d-ah-20261001-134122**, **d-ah-20261001-130642**).
 
 **Escalation**:
 One. If `same_artefact` answers `cannot_tell` on the same-release pair when **both sides are
@@ -1178,8 +1193,9 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
     unless that file's `question` hashes to the `question-sha256` in `--facets`
     (**d-ah-20260930-172658**).
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
-    the caller's is a kill: on `--timeout` expiry `dispatch.py` drops the worker's output and
-    the `os.killpg` beside it never fires (**d-ah-20261001-122405**), so this phase's worker
+    the caller's kill does not reach what the worker started: `subprocess.run`'s timeout
+    kills the immediate child at `-9` and discards its output while the `os.killpg` beside it
+    never fires (**d-ah-20261001-134100**), so this phase's worker
     holds its own deadline. **Every** subprocess uses Phase 1's `Budget.cap`, the typed `jev`
     calls and `code-github`'s clone included, and callers pass the effective timeout
     **minus 240** — **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`).
@@ -1187,11 +1203,11 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
     (**d-ah-20260930-163609**, **d-ah-20260930-165923**).
   - `python3 jevworker.py --row <id> --run <run-id> --queries <file> --facets <file> --question-file <file> --deadline-seconds <n> --out <file>` — the **query form** (**d-ah-20260930-183300**: why it carries no `--wave`)
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
-    `REQUIRED_KEYS` (`dispatch.py:46-51`) is `source`, `docs`, `tools_count`, `tools_list`;
-    `OPTIONAL_DEFAULTS` (`:56-62`) supplies `question`, `sent`, `rejected`, `skip-reason`;
+    `REQUIRED_KEYS` (`dispatch.py:49-54`) is `source`, `docs`, `tools_count`, `tools_list`;
+    `OPTIONAL_DEFAULTS` (`:60-65`) supplies `question`, `sent`, `rejected`, `skip-reason`;
     and **`ok` belongs to the outer result envelope `dispatch.py` itself writes, not to the
     payload** (`worker.md` keeps the draft that got this wrong).
-  - each doc carries `DOC_KEYS` (`dispatch.py:63-72`) — `url`, `grade`, `why`, `master`,
+  - each doc carries `DOC_KEYS` (`dispatch.py:66-75`) — `url`, `grade`, `why`, `master`,
     `terminal-url`, `needs-chase`, `published`, `updated` — plus `api` from
     `DOC_OPTIONAL_DEFAULTS`, plus **five keys this plan adds**, which Phase 7 admits by
     extending both: `primacy` (`"primary" | "secondary" | "self_primary"`), `points-at`
@@ -1302,11 +1318,10 @@ operation here. Everything else is a file under that root, disposable by design.
   `body.txt` under 200 characters on an export carrying `final_url` and no error status —
   jev-browser reports no HTTP code (**d-ah-20260930-214916**).
 - A worker runs out of `--deadline-seconds` → it steps down on its own and everything it
-  finished is kept, which is what the flag exists for: the caller's timeout **drops the
-  output without killing** (**d-ah-20261001-122405**), so a worker holding no deadline keeps
-  browsing past the wave. Where the budget is written is the two Interfaces bullets above, by
-  form and by where it died; a partial row is normal, not an error. **Not this case**: one
-  `jev-browser` call out of `--max-steps` or `--max-seconds`, or clamped — one call, not a row.
+  finished is kept, which is what the flag exists for: the caller's timeout **discards the
+  output and orphans whatever the worker started** (**d-ah-20261001-134100**). The budget is
+  in the two Interfaces bullets above; a partial row is normal, not an error. **Not this
+  case**: a `jev-browser` call out of `--max-steps` or `--max-seconds` — one call, not a row.
 - `git clone` of a repository fails (private, removed, or over a size limit) → fall back to
   reading the repository's rendered file pages through jev-browser; visible condition: the
   clone exits non-zero. Do not reach for the GitHub API (G1).
@@ -1498,7 +1513,7 @@ line in `_dev/plan/exsource-jev/wiring.md`.
   `api-probe.pointers.json` and calls `run_dispatch` directly rather than through
   `chase_prep` (**d-ah-20260930-184701**)
 - modify `skills/exsource/scripts/dispatch.py` — the `jev` bind, the worker invocation, the
-  result normalisation, `--run`, and the dead kill at `:584-591` (**d-ah-20261001-122405**)
+  result normalisation, `--run`, and the dead kill at `:584-591` (**d-ah-20261001-134100**)
 - modify `skills/exsource/scripts/tests/test_run.py` — `test_chase_dispatches_run_concurrently`
   mirrors `run_dispatch`'s parameter list and forwards it positionally, so it gains `--run`'s
   parameter with it
@@ -1756,28 +1771,28 @@ block of `phase7.sh` against a script that no longer contains one.
     — an empty log satisfies every "for all" test — and **every** line satisfies one of two
     clauses: its `binary` is one of `jev-browser`, `jev`, `git`; or its `binary` is `curl` and
     its `argv`, read left to right **from `argv[1]`** (`argv[0]` is the binary itself), (a)
-    **begins with `-q`** and **carries `--noproxy` with the value `*`**, (b) carries **no
-    option token outside** `-q`, `--noproxy`, `-sS`, `--max-time`, `--fail-with-body`, `-w`
-    — the token set of `fetch_declared`'s one argv and nothing else, `-L` included in the
-    exclusion — (c) holds **at least one** operand, and (d) has **every** operand match a
-    declaration under G1's boundary rule. Parsing: a token beginning with `-` is an option;
+    **begins with `-q`** and **carries `-g` and `--noproxy` with the value `*`**, (b) carries
+    **no option token outside** `-q`, `-g`, `--noproxy`, `-sS`, `--max-time`,
+    `--fail-with-body`, `-w` — the token set of `fetch_declared`'s one argv and nothing else,
+    `-L` included in the exclusion — (c) holds **at least one** operand, and (d) has **every**
+    operand match a declaration under G1's boundary rule. Parsing: a `-` token is an option;
     `--max-time`, `--noproxy` and `-w` each consume the token after them as their value, and
     **that value is checked at every occurrence, not just the first** — `--noproxy`'s must be
     `*` and `-w`'s must be `%{http_code}` each time either appears. curl settles a repeat by
     the last one ("If --noproxy is provided several times, the last set value is used", and the
     same sentence stands at `--max-time` and `--write-out`; `man curl` on curl 8.7.1, read
     2026-09-30), so a clause met by one `--noproxy '*'` would admit an argv whose effective
-    setting is a later `--noproxy example.com`. Checking every occurrence is stricter than
-    curl's precedence and deliberately so: a gate that reimplemented it could be wrong about
-    it, and `fetch_declared` emits each option once. `--max-time`'s value stays unconstrained
-    — criterion (3) is about where a request goes, not how long it may take.
+    setting is a later `--noproxy example.com`. Checking every occurrence is deliberately
+    stricter than curl's precedence, and `fetch_declared` emits each option once.
+    `--max-time`'s value is unconstrained — (3) is about where a request goes, not how long.
     Every other token is an **operand**, and an operand is **parsed, not scanned**: split
     with `urlsplit`, matched on scheme and **`netloc`** lower-cased so an undeclared port or
-    userinfo is a violation, the path case-sensitive, and refused outright on a `..` segment
-    or an unescaped `curl` glob in `{}[]*`, which `curl` expands before requesting
-    (**d-ah-20261001-130642**). Two consequences are intended: a permitted public-API call
-    **appears in the log and is not a violation**, and the declaration may belong to **any**
-    row, the log recording no calling row. A request that never passed through the log
+    userinfo is a violation, the path case-sensitive, and refused outright on a `..` segment,
+    which `curl` normalizes with globbing on or off. **`-g` is why there is no glob rule**:
+    without it `.{.,x}/private` is requested as `/private`, with it `search_query=all:*` is
+    requested verbatim (**d-ah-20261001-134039**). Two consequences are intended: a permitted
+    public-API call **appears in the log and is not a violation**, the declaration may belong
+    to **any** row, and the log records no calling row. A request that never passed the log
     is not proven absent (「ログを通らない通信までは証明しない」) — a log's limit, not a hole. `-q`'s
     **position** is part of the rule: it suppresses the default config file only "if used as
     the first parameter on the command line" (`man curl` at `-q, --disable`, curl 8.7.1, read
@@ -1926,50 +1941,50 @@ report contract are in `_dev/plan/exsource-jev/verdict.md`.
    into `<run-dir>/restored.json`, **a separate file and never appended to `new.json`**. Every
    restored doc carries `restored-from-filter: <reason>`, and **a failed acquisition is still
    written**, in the one shape the Produces block below fixes. **It then passes through Phase
-   5's primary resolution like any other doc** (**d-ah-20261001-130642**), so an owner-named
-   secondary yields the claimant's venue and is a route, not a result. `run.py adopt` reads
+   5's primary resolution like any other doc**, so an owner-named secondary is a route and not
+   a result (**d-ah-20261001-130642**) — and because the run is frozen, nothing downstream
+   chases what `resolve` hands back, so **restoration runs the URL-list form a second time**
+   over those `needs-chase` entries' `terminal-url`s, grouped by the resolved row, and stops
+   there: `restored.json` carries the acquired primary or that acquisition's failure, never
+   the route, and a secondary resolved out of one is not chased again. `run.py adopt` reads
    `restored.json` beside `new.json` and `merge.py --also` reclusters the two together; a
    `null` grade marks an entry unread and an unread entry is **not adopted**, which needs no
    code (`cmd_adopt` already skips a doc whose `grade` is not in `AB`, `run.py:2239`, read
    2026-09-30). `merge.py` gains one behaviour: a null-grade entry is never a cluster's
    `representative`. The owner's `site` lives in `table-gaps.json`, where `report.sh` reads
    it. The item is *also* written into the 指摘, the one case deliberately in both places.
-   (**d-ah-20260930-154323**: why per-row and not per-item, why a separate file, why an
-   unread override is not adopted, and the one owner item that gets a 指摘 entry alone.)
+   (**d-ah-20260930-154323**: per-row, the separate file, the unadopted unread override.)
 
 **The gate runs twice, and the report reads the second.** Restoration makes network calls
 after `gate.py` first passed — it appends to `api-calls.jsonl` and `visits/` and adds a
 cluster to `merge.json` — so the order is: run → freeze → owner's list → `verdict.py` →
-**`gate.py` again over the final files** → report. That works only because `gate.py` rewrites
-its own six keys and leaves the rest of `verdict.json` alone (Phase 8). Phase 9's check
-asserts that afterwards `verdict.json` still holds **both** keys `verdict.py` authored —
-`four_picks` **and** `reconciliation` — byte-identical beside six recomputed check objects;
-naming only `four_picks` passes an implementation that dropped the reconciliation.
+**`gate.py` again over the final files** → report, which works because `gate.py` rewrites its
+own six keys and leaves the rest of `verdict.json` alone (Phase 8). The check asserts
+**both** `verdict.py` keys survive byte-identical: `four_picks` **and** `reconciliation`.
 
 **The ordering the machine checks.** That the results were frozen before the owner's list
-arrived, as a **git fact and not by mtime**: `frozen.json` (Phase 7) carries only the run id
-and a timestamp, so the two commits are recovered instead. **The freeze commit is a step the
-executor runs** (Validation below); without it there is no `$FZ`.
+arrived, as a **git fact and not by mtime** — `frozen.json` (Phase 7) carries only the run id
+and a timestamp. **The freeze commit is a step the executor runs** (Validation below).
 ```
 FZ=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/frozen.json | tail -1)
-NJ=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/new.json | tail -1)
+NJ=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/waves/01/new.json | tail -1)
 PK=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/owner-picks.json | tail -1)
-for C in "$FZ" "$NJ"; do git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$C" "$PK" && [ "$C" != "$PK" ]; done
+for C in "$FZ" "$NJ"; do [ -n "$C" ] && [ -n "$PK" ] && [ "$C" != "$PK" ] && git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$C" "$PK" || exit 1; done
 ```
 `$FZ` is the commit that first added the freeze marker, `$NJ` the one that first added the
-results and `$PK` the one that first added the owner's list; the list is in order when both
-are **strict** ancestors of it, the results' own commit being checked because a marker
-committed ahead of them passes on the marker alone (**d-ah-20261001-130642**). A list
-committed in or before either fails, and an uncommitted list yields an empty `$PK`, rejected
-with that reason named. Whether the owner read the results first is **not** checked
-(**d-ah-20260930-154335**, which also records why mtime and an embedded sha were rejected).
+results — `waves/01/new.json`, the only wave that adopts — and `$PK` the owner's list; the
+list is in order when **both** are **strict** ancestors of it, which is why the loop exits
+non-zero on its first failure rather than reporting its last iteration, and why an empty
+`$FZ`, `$NJ` or `$PK` fails with that reason named. Whether the owner read the results first
+is **not** checked (**d-ah-20260930-154335**, **d-ah-20261001-130642**).
 
 **Interfaces**:
 - Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6),
   `filtered.jsonl` (Phase 5), `verdict.json` (Phase 8); and three callables, each with the
   argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --question-file $S/runs/$RID/question.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
-  (Phase 4's URL-list form, once per row named in the grouping above, and `restored.json` is
-  those files' `docs` concatenated); `python3 merge.py --run <run-id> --also
+  (Phase 4's URL-list form, once per row in the grouping above and once more per row over the
+  resolved `terminal-url`s, `restored.json` being both passes' `docs` concatenated); `python3
+  merge.py --run <run-id> --also
   <run-dir>/restored.json --out <run-dir>/merge.json` (Phase 6; `--also` is new and its
   output replaces the first clustering's); and `python3 run.py adopt --shelf <shelf> --run
   <run-id> --wave 01` (Phase 7) — `adopt` is wave-scoped (`run.py:2217` reads
