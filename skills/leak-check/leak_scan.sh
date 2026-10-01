@@ -1004,11 +1004,19 @@ def home_hits(line):
 #     vendor prefix 付きの本物の token は内部に何連があっても撃たねばならない。
 #   `fake` `bogus` `not a real` `no such` = 値が「本物ではない」と語で自称している形。
 #     `test` は入れない ── 本物の資格情報が test アカウントに実在するため(`sk_test_` は撃つ)。
+#   末尾の `...` / `…` = 表示のために切り落とした値。2026-10-01 追加。`--tracked` が
+#     docs/decisions/units/d-ah-20260805-002.md:4 で撃っていた値は `"Bearer eyJ..."` ──
+#     leak gate の欠陥を記録するために、その欠陥が読み違えた shape を引用している行で、
+#     `eyJ...` は省略記号そのものである。完全な資格情報は `...` で終わらない(JWT の `.`
+#     は区切りで、末尾3点は「ここで切った」という人間向けの記法)。末尾に限る理由は
+#     内部の点を許すと `abc...def` のような実在しうる値まで落ちるため ── 値の終端
+#     (引用符・空白・行末)の直前だけを省略と認める。
 # 注: 外側の group は非捕獲へ変えた。捕獲のままだと後から足す `\1` が外側を指してしまう。
 PLACEHOLDER_VAL = re.compile(
     r'(?i)(?:example|dummy|placeholder|changeme|replaced?[-_]|redacted|sample|do-not-leak|POC'
     r'|fake|bogus|not[-_ ]?a?[-_ ]?real|no[-_ ]?such'
     r'|<[a-z_]|\{\{|\$\{|\{[a-z]+:|xxxx|your[-_]'
+    r'|(?:\.\.\.|\u2026)(?=["\'\s]|$)'
     r'|(?:^|[\s"\'=:])([A-Za-z0-9])\1{5,}(?=["\'\s]|$))')
 SUPPRESS = 'leak-ok'   # この文字列を含む行は全カテゴリで除外(既知 FP の明示的抑制)
 

@@ -272,6 +272,12 @@ boundary "backtick 内の言及は抑制しない"         'never suppress with 
 boundary "二重引用符内の言及は抑制しない"        'SUPPRESS = "leak-ok" and key = "sk-0123456789abcdefghij"' conf.py fail  # leak-ok: 合成 SECRET 検体
 boundary "言及と印が同居したら印が勝つ"          'cites `leak-ok` then marks: key = "sk-0123456789abcdefghij"  # leak-ok' conf.py pass
 
+# 末尾の省略記号 = 表示のために切った値。内部の点は依然として撃つ。
+boundary "末尾 ... の値は省略で秘密でない"       'authorization": "Bearer eyJ..."' note.md pass
+boundary "末尾 … (全角) も省略"                 'authorization": "Bearer eyJ…"' note.md pass
+boundary "点が値の内部なら撃つ"                 'authorization: "Bearer eyJhbGciOi...OiJKV1Qxyz"' note.md fail  # leak-ok: 合成 SECRET 検体
+boundary "省略なしの値は撃つ"                   'authorization: "Bearer eyJhbGciOiJKV1QiLCJhbGc"' note.md fail  # leak-ok: 合成 SECRET 検体
+
 echo ""
 echo "OK $pass / MISS $fail / GAP $gap"
 [ "$closed" = 0 ] || echo "CLOSED $closed ── 閉じた穴の cell を pair へ昇格し、SKILL.md と TODO を更新する"
