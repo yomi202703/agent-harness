@@ -518,8 +518,46 @@ def wilson_verdict(left, right):
     return "pending"
 
 
+def key_size_for_separation(left_rate, right_rate, alpha=0.05, limit=1000):
+    """Smallest key size at which these two rates would stop overlapping.
+
+    `wilson_verdict` answers pending when the intervals touch. That is the
+    honest answer and a dead end: it says nothing was shown, not what would
+    show it, and a run that ends there teaches the next run nothing. With the
+    rates fixed at what the two sides actually produced, the only free
+    variable is the key's length, so the question has an arithmetic answer.
+
+    Returns that length, or None when nothing up to `limit` separates them --
+    equal rates, or rates so close that no key this apparatus would be given
+    decides between them.
+
+    It assumes both sides keep the rates they showed and that one key serves
+    both, which is how a run is scored. It is a target for the next key, never
+    a claim about this one. Measured 2026-10-01: recall 0.60 against 0.20 over
+    a 5-item key reads pending, and first separates at 24 items.
+
+    The counts handed to `wilson_interval` are the rates times n and are NOT
+    rounded to whole findings, which looks wrong and is the load-bearing
+    choice. Rounding makes the search non-monotone: at 0.60 against 0.20 the
+    rounded counts separate at 21 and 22, go back to pending at 23 and 24,
+    and separate again from 25 on, because round() moves the rates apart at
+    some n and together at others. A target of 21 that a 23-item key fails is
+    worse than no target. With the rates held exact the interval width falls
+    as 1/sqrt(n) for both sides, so the first n that separates is the
+    threshold it looks like.
+    """
+    if left_rate is None or right_rate is None:
+        return None
+    for total in range(1, limit + 1):
+        left = wilson_interval(left_rate * total, total, alpha)
+        right = wilson_interval(right_rate * total, total, alpha)
+        if wilson_verdict(left, right) != "pending":
+            return total
+    return None
+
+
 def load_answer_key(path):
-    """Return (subject set, sha256 of the file's bytes).
+    """Return (locus set, sha256 of the file's bytes).
 
     The digest goes in the ledger at dispatch time so the key cannot be edited
     after the results are read. A key that can change after the fact is not a
@@ -548,7 +586,7 @@ def load_answer_key(path):
 
 
 def accuracy(seat_rows, verdicts, key_loci):
-    """Recall and precision against the answer key, by locus.
+    """Recall against the answer key, by locus, and two counts beside it.
 
     `key_loci` is what `load_answer_key` returns: a set of `locus_of` triples.
     A key item is CARRIED when some seat produced an assertion whose locus
@@ -564,15 +602,23 @@ def accuracy(seat_rows, verdicts, key_loci):
         counted files (locus_of, and the row that filed it).
       - asserting is not carrying. A refuted assertion on a key locus is a
         seat that looked in the right place and got it wrong.
-      - precision's denominator is held assertions only. interpretive and
-        unverifiable are excluded, because charging the panel for what the
-        environment could not decide is charging it for someone else's fault.
-
-    Precision's numerator is held ASSERTIONS that meet a key locus, not
-    distinct on-key loci. Spec §3.4: both sides of the ratio are assertion
-    counts. Duplication across seats is already measured by
-    unique_subject_rate and pair_metrics; conflating it into precision made a
-    fully correct panel score key_total/held_total.
+      - held_on_key is a COUNT and there is no precision figure. That is
+        the finding, not an omission. An answer key lists what MUST be
+        found; it does not list everything true in the paths in scope. So a
+        held assertion meeting no key locus is not an error, and
+        held_on_key / held_total measures the key's length rather than the
+        panel's aim. Measured 2026-10-01 on the only verifiable run this
+        machine has, n=5 key items against 115 held assertions: the ratio's
+        ceiling was 0.04, it printed 0.06, and it read as a panel that was
+        6 percent right. The quantity that does say whether an assertion was
+        right needs no key at all and is already per seat: refuted_rate,
+        refuted over held plus refuted.
+      - held_on_key counts ASSERTIONS, not distinct on-key loci, so it stays
+        readable beside held_total. Duplication across seats is measured by
+        unique_subject_rate and pair_metrics, which is where it belongs.
+      - interpretive and unverifiable findings enter neither count. Charging
+        the panel for what the environment could not decide is charging it
+        for someone else's fault.
 
     The person writing the key owns keeping its loci from colliding, and now
     owns stating each defect's extent with `line_end` where it spans lines.
@@ -602,7 +648,7 @@ def accuracy(seat_rows, verdicts, key_loci):
         "key_total": len(key),
         "held_total": held_total,
         "recall": _rate(len(carried), len(key)),
-        "precision": _rate(held_on_key, held_total),
+        "held_on_key": held_on_key,
     }
 
 
@@ -800,7 +846,8 @@ def _environment_lines(environment):
 
 def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
            baseline=None, baseline_metrics=None, accuracy=None,
-           baseline_comparison=None, environment=None):
+           baseline_comparison=None, environment=None,
+           baseline_resolves_at=None):
     """Return the screen for one run.
 
     The refuted section is fixed-size relative to the panel: every refuted
@@ -814,8 +861,15 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     screen does not.
 
     Accuracy is printed in verifiable mode only. In judgment mode there is no
-    key, so a precision figure would be a number with nothing behind it, and
-    REFUSING to print it is the feature.
+    key, so recall would be a number with nothing behind it, and REFUSING to
+    print it is the feature. Precision is printed in NEITHER mode: it is not a
+    figure a key of things-that-must-be-found can carry, and `accuracy` says
+    why at length.
+
+    baseline_resolves_at is the key length at which this run's two recall
+    rates would separate (`key_size_for_separation`), printed only beside a
+    pending comparison. A pending verdict with no number next to it is where
+    an operator stops; with one, the next key has a size.
 
     baseline is the baseline row dict (or None). It is not a seat -- seats N/M
     ignores it -- but its metrics row sits in the same table (spec §3.11) and
@@ -886,10 +940,19 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
         lines.append(
             f"key {accuracy['key_total']} items | "
             f"recall {_fmt(accuracy['recall'])} "
-            f"precision {_fmt(accuracy['precision'])} "
-            f"(carried {accuracy['carried']}, subject match only)")
+            f"(carried {accuracy['carried']} by locus) | "
+            f"on key {accuracy['held_on_key']} of "
+            f"{accuracy['held_total']} held assertions")
+        lines.append(
+            "  no precision: the key lists what must be found, not "
+            "everything true, so a held assertion off it is not an error "
+            "── read refuted/decidable per seat for aim")
         if baseline_comparison is not None:
-            lines.append(f"baseline comparison: {baseline_comparison}")
+            line = f"baseline comparison: {baseline_comparison}"
+            if baseline_comparison == "pending" and baseline_resolves_at:
+                line += (f" | at these rates a {baseline_resolves_at}-item "
+                         f"key decides it")
+            lines.append(line)
 
     lines.append("")
     lines.append("─ refuted ── 席が偽を主張した。最初にここを読む ──────────")

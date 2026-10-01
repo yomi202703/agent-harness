@@ -490,10 +490,10 @@ apart.
 
 Mode is mechanical on the presence of `--answer-key`. Pass a JSON list of
 assertions the panel should find and the run is **verifiable**: the ledger
-records recall and precision against that key, and the screen prints them.
-Omit the flag and the run is **judgment**: the same verifier still runs, the
-same `refuted` section still prints, but there is no key and the screen
-refuses to invent a precision figure. That refusal is the feature. The key's
+records recall against that key and the screen prints it. Omit the flag and
+the run is **judgment**: the same verifier still runs, the same `refuted`
+section still prints, but there is no key and the screen refuses to invent a
+recall figure. That refusal is the feature. The key's
 sha256 is frozen into the ledger at dispatch time so it cannot be edited after
 the results are read.
 
@@ -508,13 +508,25 @@ verifiable-mode run on this machine recorded panel 5 of 5 and baseline 5 of 5,
 and the same results under the locus relation are panel 3 of 5 and baseline 1
 of 5. The tie was the ruler.
 
-Two things the key's size decides, before you write it. Recall's Wilson
-verdict does not resolve a 0.6-against-0.2 gap until about n=30 key items, so a
-five-item key returns `pending` whatever happens. And precision's numerator is
-held assertions that meet a key locus, so against a short key it measures the
-key's length rather than the panel: the run above held 115 assertions against
-5 key items, which is a ceiling of 0.04. A key meant to carry precision has to
-be near-exhaustive for the paths in scope.
+**There is no precision figure, in either mode** (d-ah-20261001-204529). A key
+lists what MUST be found; it does not list everything true in the paths in
+scope, so held-on-key over held-total measures the key's length and not the
+panel's aim. The run above held 115 assertions against 5 key items -- a
+ceiling of 0.04 -- and printed 0.06, which reads as a panel that was 6 percent
+right. What the screen prints instead is the two counts, `on key 7 of 115 held
+assertions`, and the sentence saying why there is no ratio. The quantity that
+does say whether an assertion was right needs no key at all and is already per
+seat: `refut` in the seats table, refuted over held plus refuted.
+
+What the key's size still decides is whether recall reaches a verdict. The
+Wilson comparison against the baseline does not separate 0.60 from 0.20 until
+a 24-item key, so a five-item key returns `pending` whatever the panel does.
+The screen now says that figure out loud beside the pending verdict -- `at
+these rates a 24-item key decides it` -- so a run that showed nothing hands
+the next key a size instead of a shrug. `key_size_for_separation` computes it
+with the rates held exact, because rounding them to whole findings separates
+at 21, goes back to pending at 23, and would hand out a target a longer key
+fails.
 
 `--cwd` is the verification root, and it silently decides how much of the run
 is verifiable at all. A `path` is judged by where it lands, not by how it is
@@ -619,11 +631,12 @@ You are the ranker. Nothing downstream does this for you.
 - The verifier has already run. Read the printed `refuted` section first:
   those are seats that asserted a decidable fact and were wrong. The full
   record is in `$DEST/ledger.json` if you need more than the screen.
-- In verifiable mode, read recall and precision next; they are against the
-  key you named, matched by locus -- same path, and a line inside the key
-  item's span. In judgment mode those numbers are absent on purpose. Do not
-  read precision off a short key: its numerator can only reach the key's own
-  length.
+- In verifiable mode, read recall next; it is against the key you named,
+  matched by locus -- same path, and a line inside the key item's span. In
+  judgment mode it is absent on purpose. There is no precision figure to
+  read: `on key H of T held assertions` prints the two counts, and a held
+  assertion the key does not mention is not an error. For whether the panel
+  was RIGHT, read `refut` per seat, which needs no key.
 - `significance` is never verified. A true but trivial assertion carrying an
   oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.

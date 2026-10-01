@@ -1704,7 +1704,8 @@ def test_main_answer_key_sets_verifiable_mode_and_accuracy(
     assert isinstance(record["accuracy"]["key_total"], int)
     assert record["accuracy"]["key_total"] == 1
     assert "recall" in record["accuracy"]
-    assert "precision" in record["accuracy"]
+    assert "held_on_key" in record["accuracy"]
+    assert "precision" not in record["accuracy"]
     # recall has a non-zero denominator (key_total); it is a number.
     assert record["accuracy"]["recall"] is not None
     assert isinstance(record["accuracy"]["recall"], float)

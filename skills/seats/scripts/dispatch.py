@@ -1130,6 +1130,7 @@ def main(argv=None):
     # row of zeroes that would read as "looked and found nothing".
     baseline_metrics = None
     baseline_comparison = None
+    baseline_resolves_at = None
     if baseline_row is not None:
         baseline_id = baseline_row.get("seat")
         baseline_verdict_map = {
@@ -1163,6 +1164,11 @@ def main(argv=None):
                 base_ci = ledger.wilson_interval(
                     base_acc["carried"], base_acc["key_total"])
                 baseline_comparison = ledger.wilson_verdict(panel_ci, base_ci)
+                if baseline_comparison == "pending":
+                    # A pending verdict is where the operator stops. The key
+                    # length that would decide it is arithmetic, so say it.
+                    baseline_resolves_at = ledger.key_size_for_separation(
+                        panel_acc["recall"], base_acc["recall"])
 
     # Pass the pre-run digest; do not hand answer_key so build_ledger cannot
     # reload a file that may have been rewritten after workers returned.
@@ -1187,6 +1193,8 @@ def main(argv=None):
         }
         if baseline_comparison is not None:
             record["baseline_comparison"] = baseline_comparison
+        if baseline_resolves_at is not None:
+            record["baseline_resolves_at"] = baseline_resolves_at
     # run() creates dest; a test that stubs run does not. Ensure it before the
     # ledger write so a hole still leaves a ledger behind.
     _ensure_dest_dir(args.dest)
@@ -1200,6 +1208,7 @@ def main(argv=None):
         accuracy=record["accuracy"],
         baseline_comparison=baseline_comparison,
         environment=environments,
+        baseline_resolves_at=baseline_resolves_at,
     ))
 
     if dead:

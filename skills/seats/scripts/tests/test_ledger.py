@@ -776,7 +776,7 @@ def test_accuracy_carries_a_key_item_only_on_a_held_assertion():
     assert acc["recall"] == 1 / 3
 
 
-def test_accuracy_precision_excludes_interpretive_and_unverifiable():
+def test_accuracy_counts_exclude_interpretive_and_unverifiable():
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x"),
                               A(type="text_at", path="z.py", line=1, text="y"),
                               None])]
@@ -784,8 +784,9 @@ def test_accuracy_precision_excludes_interpretive_and_unverifiable():
                 ("refuter#0", 2): V("interpretive")}
     acc = ledger.accuracy(
         rows, verdicts, _key(A(type="text_at", path="a.py", line=1, text="x")))
-    # 2 held; one is on the key. interpretive is not in the denominator.
-    assert acc["precision"] == 0.5
+    # 2 held; one is on the key. interpretive enters neither count.
+    assert acc["held_total"] == 2
+    assert acc["held_on_key"] == 1
 
 
 def test_accuracy_of_an_empty_key_is_none_not_zero():
@@ -795,13 +796,13 @@ def test_accuracy_of_an_empty_key_is_none_not_zero():
     assert acc["recall"] is None
 
 
-def test_accuracy_precision_is_none_when_nothing_was_held():
-    """Zero held assertions → precision is None, never 0.0.
+def test_accuracy_counts_are_zero_when_nothing_was_held():
+    """Zero held assertions → two zero counts, and no rate to misread.
 
-    A seat that asserted against a non-empty key but verified only refuted /
-    interpretive has held_total == 0. Reporting precision 0.0 would say "we
-    were wrong about everything" when the truth is there was nothing held to
-    be right or wrong about.
+    This test was written when the field was a rate and the hazard was
+    reporting precision 0.00 -- "we were wrong about everything" -- where the
+    truth was that nothing was held to be right or wrong about. Counts have
+    no such reading: 0 of 0 is visibly 0 of 0.
     """
     rows = [row("refuter#0", [
         A(type="text_at", path="a.py", line=1, text="x"),
@@ -815,11 +816,11 @@ def test_accuracy_precision_is_none_when_nothing_was_held():
                A(type="text_at", path="b.py", line=1, text="y"))
     acc = ledger.accuracy(rows, verdicts, key)
     assert acc["held_total"] == 0
-    assert acc["precision"] is None
+    assert acc["held_on_key"] == 0
 
 
 def test_accuracy_dead_row_contributes_nothing_even_with_findings():
-    """ok:False with a real payload must not inflate recall or precision.
+    """ok:False with a real payload must not inflate recall or the counts.
 
     The row() helper nulls payload when ok=False, which would hide a missing
     guard. Build the dead row explicitly so the guard is actually exercised.
@@ -850,17 +851,16 @@ def test_accuracy_dead_row_contributes_nothing_even_with_findings():
     assert acc["carried"] == 1
     assert acc["held_total"] == 1
     assert acc["recall"] == 0.5
-    assert acc["precision"] == 1.0
+    assert acc["held_on_key"] == 1
 
 
-def test_accuracy_precision_counts_held_assertions_not_distinct_loci():
-    """Two seats holding one key item: precision is 1.0, not 0.5.
+def test_accuracy_counts_held_assertions_not_distinct_loci():
+    """Two seats holding one key item: held_on_key is 2, not 1.
 
-    Spec §3.4: precision = held assertions that meet a key locus / held
-    assertions total. Both sides are assertion counts. carried (for recall)
-    counts key items met -- that is still 1 -- but precision must not reuse
-    it. Duplication across seats is already measured by unique_subject_rate
-    and pair_metrics.
+    held_on_key counts ASSERTIONS, so it stays comparable with held_total
+    beside it. carried (for recall) counts key items met -- that is still 1 --
+    and must not be reused here. Duplication across seats is already measured
+    by unique_subject_rate and pair_metrics.
 
     The key item spans lines 1 to 9, which is how one defect holds two seats'
     quotes under the locus relation: the extent comes from the key, so a key
@@ -879,11 +879,16 @@ def test_accuracy_precision_counts_held_assertions_not_distinct_loci():
     assert acc["carried"] == 1
     assert acc["held_total"] == 2
     assert acc["recall"] == 1.0
-    assert acc["precision"] == 1.0
+    assert acc["held_on_key"] == 2
 
 
-def test_accuracy_precision_drops_only_for_off_key_held_assertions():
-    """An off-key held assertion lowers precision; a second on-key does not."""
+def test_an_off_key_held_assertion_counts_in_held_total_only():
+    """An off-key held assertion widens held_total and not held_on_key.
+
+    Which is the whole reason the ratio of the two is not printed: the seat
+    that found something true the key does not mention did not make a
+    mistake.
+    """
     rows = [
         row("refuter#0", [
             A(type="text_at", path="a.py", line=1, text="x"),
@@ -898,10 +903,10 @@ def test_accuracy_precision_drops_only_for_off_key_held_assertions():
     }
     key = _key(A(type="text_at", path="a.py", line=1, line_end=9, text="x"))
     acc = ledger.accuracy(rows, verdicts, key)
-    # 2 on-key held + 1 off-key held → precision 2/3
+    # 2 on-key held + 1 off-key held.
     assert acc["held_total"] == 3
     assert acc["carried"] == 1
-    assert acc["precision"] == 2 / 3
+    assert acc["held_on_key"] == 2
 
 
 def test_a_hit_elsewhere_in_the_file_no_longer_carries_a_key_item():
@@ -967,7 +972,7 @@ def test_a_line_end_below_line_is_one_line_not_an_empty_range():
     """A worker that writes line_end 3 under line 9 described one line badly,
     not a range that matches nothing. Clamped rather than refused: verify.py
     already owns judging the assertion, and dropping the locus here would
-    quietly exclude the finding from precision's denominator."""
+    quietly exclude the finding from held_total."""
     locus = ledger.locus_of(A(type="text_at", path="a.py", line=9,
                               line_end=3, text="x"))
     assert locus == ("text_at:a.py", 9, 9)
@@ -979,10 +984,10 @@ def test_a_text_at_with_no_line_has_a_subject_and_no_locus():
     assert ledger.locus_of(assertion) is None
 
 
-def test_an_assertion_with_no_locus_is_still_in_precisions_denominator():
+def test_an_assertion_with_no_locus_is_still_in_held_total():
     """A held assertion whose locus cannot be computed is a held assertion.
-    Skipping it would raise precision by dropping the awkward cases, which is
-    the one direction a metric must never be free to move."""
+    Skipping it would shrink held_total by dropping the awkward cases, which
+    is the one direction a count must never be free to move."""
     rows = [row("refuter#0", [
         A(type="text_at", path="a.py", line=1, text="x"),
         A(type="text_at", path="b.py", text="no line at all"),
@@ -991,7 +996,83 @@ def test_an_assertion_with_no_locus_is_still_in_precisions_denominator():
     key = _key(A(type="text_at", path="a.py", line=1, text="x"))
     acc = ledger.accuracy(rows, verdicts, key)
     assert acc["held_total"] == 2
-    assert acc["precision"] == 0.5
+    assert acc["held_on_key"] == 1
+
+
+def test_accuracy_reports_no_precision_at_all():
+    """There is no precision key in the result, and that is the ruling.
+
+    A key lists what MUST be found, not everything true in the paths in
+    scope, so held_on_key / held_total measures the key's length. Measured
+    2026-10-01 on the only verifiable run this machine has, n=5 key items
+    against 115 held assertions: the ceiling was 0.04, the figure printed
+    0.06, and it read as a panel that was 6 percent right. The quantity that
+    does say whether an assertion was right is per seat and needs no key:
+    refuted_rate.
+    """
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = ledger.accuracy(
+        rows, verdicts, _key(A(type="text_at", path="a.py", line=1, text="x")))
+    assert "precision" not in acc
+    assert set(acc) == {"carried", "key_total", "held_total",
+                        "recall", "held_on_key"}
+
+
+# --- a pending verdict says what would decide it ---
+
+
+def test_key_size_for_separation_answers_the_run_that_measured_it():
+    """0.60 against 0.20 over a 5-item key is pending; 24 items separates it.
+
+    The row that opened this said "about n=30", which was an estimate made by
+    hand against rounded counts. 24 is the figure the function returns and the
+    one the next key is written to.
+    """
+    assert ledger.key_size_for_separation(0.60, 0.20) == 24
+
+
+def test_the_size_it_returns_really_does_separate_and_one_less_does_not():
+    """The number is checked by the same function that reported pending, so
+    an off-by-one in the search is caught here rather than in a run."""
+    size = ledger.key_size_for_separation(0.60, 0.20)
+    for total, expected in ((size, True), (size - 1, False)):
+        left = ledger.wilson_interval(0.60 * total, total)
+        right = ledger.wilson_interval(0.20 * total, total)
+        assert (ledger.wilson_verdict(left, right) != "pending") is expected
+
+
+def test_every_key_longer_than_the_answer_also_separates():
+    """A target that a longer key can fail is a trap. Rounding the counts to
+    whole findings produces exactly that -- 0.60 against 0.20 separates at 21
+    and 22, is pending again at 23 and 24, and separates from 25 on -- which
+    is why the search holds the rates exact.
+    """
+    size = ledger.key_size_for_separation(0.60, 0.20)
+    for total in range(size, size + 40):
+        left = ledger.wilson_interval(0.60 * total, total)
+        right = ledger.wilson_interval(0.20 * total, total)
+        assert ledger.wilson_verdict(left, right) == "passed"
+
+
+def test_equal_rates_separate_at_no_key_size():
+    """No key length makes a tie into a win, and the honest answer is None
+    rather than the search limit."""
+    assert ledger.key_size_for_separation(0.5, 0.5) is None
+
+
+def test_a_rate_that_is_none_has_no_separating_size():
+    """An empty key leaves recall None. None in, None out: a missing rate is
+    not a rate of zero."""
+    assert ledger.key_size_for_separation(None, 0.2) is None
+    assert ledger.key_size_for_separation(0.6, None) is None
+
+
+def test_a_vast_gap_separates_at_a_key_a_person_could_write():
+    """A panel at 1.00 against a baseline at 0.00 is the easiest case there
+    is, and if even that needed a hundred items the figure would be useless
+    as a target."""
+    assert ledger.key_size_for_separation(1.0, 0.0) <= 12
 
 
 # --- Task 12: the one screen ---
@@ -1209,8 +1290,8 @@ def test_screen_refuses_to_print_accuracy_in_judgment_mode():
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
     verdicts = {("refuter#0", 0): V("held")}
     text = _screen(rows, verdicts, mode="judgment",
-                   accuracy={"recall": 0.9, "precision": 0.9, "carried": 9,
-                             "key_total": 10, "held_total": 10})
+                   accuracy={"recall": 0.9, "carried": 9, "key_total": 10,
+                             "held_total": 10, "held_on_key": 9})
     assert "recall" not in text.lower()
 
 
@@ -1218,9 +1299,11 @@ def test_screen_prints_accuracy_in_verifiable_mode():
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
     verdicts = {("refuter#0", 0): V("held")}
     text = _screen(rows, verdicts, mode="verifiable",
-                   accuracy={"recall": 0.9, "precision": 0.9, "carried": 9,
-                             "key_total": 10, "held_total": 10})
+                   accuracy={"recall": 0.9, "carried": 9, "key_total": 10,
+                             "held_total": 10, "held_on_key": 9})
     assert "recall" in text.lower()
+    assert "precision" in text.lower()   # as the sentence saying there is none
+    assert " 0.90 precision" not in text
 
 
 def test_screen_marks_an_incapable_seat_na_rather_than_zero():
@@ -1368,14 +1451,50 @@ def test_baseline_unique_subject_rate_against_panel_not_empty_others():
 def test_screen_prints_wilson_comparison_only_in_verifiable_mode():
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
     verdicts = {("refuter#0", 0): V("held")}
-    acc = {"recall": 1.0, "precision": 1.0, "carried": 1,
-           "key_total": 1, "held_total": 1}
+    acc = {"recall": 1.0, "carried": 1, "key_total": 1,
+           "held_total": 1, "held_on_key": 1}
     text_v = _screen(rows, verdicts, mode="verifiable", accuracy=acc,
                      baseline_comparison="pending")
     assert "baseline comparison: pending" in text_v
     text_j = _screen(rows, verdicts, mode="judgment",
                      baseline_comparison="pending")
     assert "baseline comparison" not in text_j
+
+
+def test_a_pending_comparison_names_the_key_size_that_would_decide_it():
+    """The one line that turns pending from a dead end into an instruction."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = {"recall": 0.6, "carried": 3, "key_total": 5,
+           "held_total": 115, "held_on_key": 7}
+    text = _screen(rows, verdicts, mode="verifiable", accuracy=acc,
+                   baseline_comparison="pending", baseline_resolves_at=30)
+    assert "30-item key decides it" in text
+
+
+def test_a_settled_comparison_carries_no_key_size_hint():
+    """passed or failed needs no target, and printing one there would read as
+    a doubt about a verdict that was reached."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = {"recall": 1.0, "carried": 1, "key_total": 1,
+           "held_total": 1, "held_on_key": 1}
+    text = _screen(rows, verdicts, mode="verifiable", accuracy=acc,
+                   baseline_comparison="passed", baseline_resolves_at=30)
+    assert "baseline comparison: passed" in text
+    assert "30-item" not in text
+
+
+def test_the_screen_says_there_is_no_precision_rather_than_omitting_it():
+    """An absent line reads as a line someone forgot. The screen states the
+    refusal, because the next person to want precision needs the reason."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = {"recall": 0.6, "carried": 3, "key_total": 5,
+           "held_total": 115, "held_on_key": 7}
+    text = _screen(rows, verdicts, mode="verifiable", accuracy=acc)
+    assert "no precision" in text
+    assert "on key 7 of 115 held assertions" in text
 
 
 def test_screen_tolerates_unknown_verdict_prefix_like_seat_metrics():
