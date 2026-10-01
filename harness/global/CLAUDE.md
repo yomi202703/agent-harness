@@ -25,6 +25,8 @@
 └── source/                           existing name: src/, scripts/, or module directories
 ```
 
+- Seven lines of that shape are decided by one git command each and are checked by `scripts/check_repo_shape.py`, which takes `--root` to aim at any tree. What it does not check, and why each was left out after measurement, is in its own docstring. (d-ah-20261001-234802, d-ah-20261001-234831)
+
 ## Language policy
 
 - Model-facing docs (SKILL.md, reference/, agent definitions, executor prompts), governance ledgers, and commit messages are English. (d-ah-20260930-031815)

@@ -60,6 +60,13 @@ SCRIPT_RULES = (
     # the field list, the relation types and the confirmation syntax were all
     # restated in prose with nothing stopping a second copy.
     ScriptRule("scripts/check_decision_records.py"),
+    # No forbidden pattern, and the reason is particular to this one. The rules
+    # it enforces are read off the repository shape the always-loaded layer
+    # draws, and that drawing has to stay: a reader creating a repository needs
+    # the shape, while the script can only measure one that exists. So the
+    # prose and the script state the same seven rules on purpose, which is the
+    # one case this gate must not treat as a duplicate (d-ah-20261001-234802).
+    ScriptRule("scripts/check_repo_shape.py"),
 )
 PROSE_RULES = (
     ("- A reader takes the lower `p` first.",

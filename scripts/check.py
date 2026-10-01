@@ -44,6 +44,14 @@ def route_commands() -> list[list[str]]:
         # pair and all ten were right, by habit: no document stated the rule and
         # no command observed it. This repository's own root AGENTS.md said so.
         [sys.executable, "scripts/check_repo_doc_pair.py"],
+        # Added 2026-10-01 (d-ah-20261001-234802). Seven rules out of the shape the
+        # always-loaded layer draws, each one git command, each measured across
+        # the nine repositories on this machine before it was written. The queue
+        # row that asked for this said the rules belong to a checker aimed at a
+        # target repository rather than to this tree's route; it runs here too
+        # because this tree is one of the nine and passes, and a checker in no
+        # route is a checker nobody runs.
+        [sys.executable, "scripts/check_repo_shape.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
     ]
 

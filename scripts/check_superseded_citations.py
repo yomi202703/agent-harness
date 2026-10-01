@@ -43,8 +43,12 @@ RELATIONS = Path("docs/decisions/relations")
 SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
 OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
 TYPE_RE = re.compile(r"^- type:\s*(\S+)\s*$", re.M)
-# d-ah-20260730-018 and d-ah-20261001-141212 are both live id shapes: the suffix
-# is a counter on the early records and a clock time on the later ones.
+# d-ah-20260730-018 and d-ah-20261001-231348 are both live id shapes: the suffix
+# is a counter on the early records and a clock time on the later ones. The
+# second example used to be a unit this file had no other business citing, and
+# a peer session superseded it hours after this check shipped, so the check
+# fired on its own source. An illustrative id is still a citation; the one
+# named here is this file's own decision, where firing would be correct.
 UNIT_ID_RE = re.compile(r"\b(d-[a-z]+-(\d{8})-(\d+))\b")
 
 EXCLUDED_PREFIXES = (
