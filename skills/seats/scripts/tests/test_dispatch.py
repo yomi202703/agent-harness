@@ -8,6 +8,7 @@ import pytest
 
 import catalog
 import dispatch
+import ledger
 import plan
 import verify
 import worker
@@ -2614,3 +2615,96 @@ def test_an_unknown_runtime_flag_says_so_without_naming_the_variable(
     err = capsys.readouterr().err
     assert code == 1
     assert "--runtime 'gemini' is not a runtime" in err
+
+
+# --- the capability clause -------------------------------------------------
+# Step 2 of the capability change (d-ah-20261001-184733): having a tool and
+# using it are different, and until now nothing told the seat which it was
+# expected to do. The clause is appended by the dispatcher, from the seat's
+# catalogue row, so it says the same thing for every question.
+
+
+def _captured_prompt(seat, brief, tmp_path):
+    """Dispatch one seat against a fake launcher and return what it was sent."""
+    seen = []
+
+    def runner_for(_seat):
+        def go(prompt, schema, label, **kw):
+            seen.append(prompt)
+            return FakeResult(True, {"findings": []}, None, label)
+        return go
+
+    dispatch.run([(seat, brief)], str(tmp_path), runner_for=runner_for)
+    assert len(seen) == 1
+    return seen[0]
+
+
+def test_a_read_only_seat_gets_its_brief_unchanged(tmp_path):
+    # citation carries `read` and nothing else: there is no capability to
+    # name, and a clause listing nothing is weight in every brief.
+    assert dispatch.capability_clause(SEATS["citation"]) == ""
+    assert _captured_prompt(SEATS["citation"], "brief B", tmp_path) == "brief B"
+
+
+def test_a_grep_seat_is_told_which_searches_it_may_assert(tmp_path):
+    prompt = _captured_prompt(SEATS["attacker"], "brief A", tmp_path)
+    assert prompt.startswith("brief A")
+    for name in ("symbol_present", "symbol_absent", "count_relation"):
+        assert name in prompt
+    assert "command_result" not in prompt
+    assert "url_resolves" not in prompt
+
+
+def test_a_command_seat_is_told_about_command_result_only(tmp_path):
+    # execute carries `shell` and not `grep`, so naming the searches here
+    # would promise it an assertion verify.py would refuse.
+    assert "execute" in verify.COMMAND_SEATS
+    prompt = _captured_prompt(SEATS["execute"], "brief", tmp_path)
+    assert "command_result" in prompt
+    assert "symbol_present" not in prompt
+
+
+def test_a_web_seat_is_told_about_url_resolves(tmp_path):
+    prompt = _captured_prompt(SEATS["outside"], "brief", tmp_path)
+    assert "url_resolves" in prompt
+    assert "symbol_present" not in prompt
+
+
+def test_the_clause_leaves_an_empty_findings_list_available():
+    # A seat that cannot say "nothing here" invents something instead, and
+    # this clause is the one place in the protocol that asks for more
+    # assertions. It has to carry its own escape or it is a fabrication
+    # order.
+    clause = dispatch.capability_clause(SEATS["attacker"])
+    assert '{"findings": []}' in clause
+    assert "manufacture" in clause
+    assert "refuted" in clause
+
+
+def test_the_clause_names_no_part_of_the_question():
+    # The hunch leak this skill exists to prevent would enter here if the
+    # clause ever read the brief. Two seats of the same shape get the same
+    # text, whatever they were asked.
+    assert (dispatch.capability_clause(SEATS["attacker"])
+            == dispatch.capability_clause(SEATS["reach"]))
+
+
+def test_every_capability_the_ledger_knows_has_writable_type_names():
+    # ledger.evidence_kinds and dispatch._CAPABILITY_TYPES are two maps over
+    # one vocabulary: the ledger counts `symbol`, a worker types
+    # `symbol_present`. A capability added to one and not the other would
+    # either go unnamed in every brief or raise KeyError at dispatch.
+    kinds = set()
+    for seat in SEATS.values():
+        kinds |= ledger.evidence_kinds(seat)
+    for seat_id in verify.COMMAND_SEATS:
+        kinds |= ledger.evidence_kinds(SEATS[seat_id])
+    assert kinds - {"text_at"} == set(dispatch._CAPABILITY_TYPES)
+
+
+def test_the_baseline_worker_is_told_the_same_thing(tmp_path):
+    # The baseline exists to be compared against the panel. Telling the
+    # seats to use their tools and not the one worker they are scored
+    # against would move the comparison rather than the panel.
+    entry = dispatch.baseline_entry("baseline brief", "codex")
+    assert "symbol_present" in dispatch.capability_clause(entry)

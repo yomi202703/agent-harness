@@ -1797,7 +1797,10 @@ def test_mixed_finding_counts_do_not_cross_attribute_across_instances(
 
     def runner_for(seat):
         def go(prompt, schema, label, **kw):
-            if prompt == "two-held":
+            # startswith, not ==: the dispatcher appends its capability
+            # clause to a seat that carries a tool, and refuter carries
+            # grep. The brief is still the prefix.
+            if prompt.startswith("two-held"):
                 return _FakeResult(
                     True, {"findings": [held, held]}, None, label)
             return _FakeResult(

@@ -308,6 +308,16 @@ The catalogue's `tools` line is enforced at launch: a seat has the capabilities
 its entry names and no others. Its `material` line is not enforced by anything
 and is your instruction to yourself about what to put in that seat's brief.
 
+Do not write "use your grep" into a brief. `dispatch.py` appends that itself,
+to every seat whose catalogue row admits more than `text_at`, and the text is
+built from the row alone: which assertion types the seat may write, that an
+unused capability is named in the ledger, that `{"findings": []}` is still a
+complete answer, and that an invented assertion comes back `refuted` under the
+seat's own name. Writing your own version puts a second, differently worded
+instruction in one prompt, and a brief that leans on it starts saying where to
+look -- which is the hunch, arriving by the one door nobody checks. A
+`read`-only seat's brief is passed through untouched.
+
 A pack is chosen from the common part or not at all. If naming it takes
 knowledge that is not already in the question, the paths in scope and what
 counts as done, then naming it states where you think the problem is, and the

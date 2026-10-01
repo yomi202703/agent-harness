@@ -423,6 +423,60 @@ def _continuation_kwargs(launcher, opts):
     return {k: opts[k] for k in ("resume", "env") if opts.get(k) and k in params}
 
 
+# The assertion types a worker actually writes, per capability name. The
+# ledger's `_CAPABILITY_COUNTS` maps the same names onto its tally, where
+# symbol_present and symbol_absent are already collapsed into `symbol`; a
+# brief has to name what the worker types, so the two maps differ on purpose
+# and test_dispatch holds them to the same key set.
+_CAPABILITY_TYPES = {
+    "symbol": ("symbol_present", "symbol_absent", "count_relation"),
+    "command_result": ("command_result",),
+    "url_resolves": ("url_resolves",),
+}
+
+_CAPABILITY_CLAUSE = """
+-- what you can assert (the dispatcher's line, not the brief's) --
+Your tools admit more than a quoted line. Beyond `text_at` you may assert:
+{types}.
+A capability you were handed and never asserted from is named in this run's
+ledger under `unused capability`. That is a cost the panel paid and did not
+use, not a failure, and {{"findings": []}} is still a complete answer. Do not
+manufacture an assertion to clear the line: every assertion is checked
+against the tree, and a false one is recorded as `refuted` under your seat.
+Reach for what you carry where the question is one it answers.
+"""
+
+
+def capability_clause(seat):
+    """What the dispatcher appends to a tooled seat's brief, or "".
+
+    Composed from the catalogue row alone. It names the assertion types this
+    seat's tools admit beyond a quoted line and says the ledger will name a
+    capability left unused. It carries no hunch for the same reason the
+    catalogue carries none: it never reads the question, the paths or the
+    tree, so it is identical for two runs that disagree about everything.
+
+    Empty for a seat that can only assert `text_at`, because a clause listing
+    nothing is weight in every brief and a line its reader cannot act on.
+
+    The "do not manufacture one" sentence is load-bearing, not politeness.
+    Measured 2026-10-01 over every ledger under ~/.claude/seats-rounds: the
+    four seats carrying `grep` produced n=1198 findings between them and not
+    one search assertion, so this is the first brief that asks for one, and
+    asking for a tool's use while leaving no standing to decline is asking
+    for invented evidence. verify.py checks every assertion against the tree,
+    so an invention lands as `refuted` under the seat's own name and the next
+    run can measure whether that is what this clause bought.
+    """
+    extra = sorted(ledger.evidence_kinds(seat) - {"text_at"})
+    if not extra:
+        return ""
+    types = []
+    for kind in extra:
+        types.extend(_CAPABILITY_TYPES[kind])
+    return "\n" + _CAPABILITY_CLAUSE.format(types=", ".join(types))
+
+
 def run(seat_briefs, dest_dir, runner_for=None):
     """Dispatch every (seat, brief[, cwd]) triple and return one row per seat.
 
@@ -461,7 +515,8 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 launcher = runner_for(seat)
                 extra = _continuation_kwargs(launcher, opts)
                 res = launcher(
-                    brief, FINDINGS_SCHEMA, f"seats:{seat.id}",
+                    brief + capability_clause(seat),
+                    FINDINGS_SCHEMA, f"seats:{seat.id}",
                     tools=list(seat.tools), cwd=cwd,
                     permission=seat.permission, **extra,
                 )
@@ -955,7 +1010,10 @@ def main(argv=None):
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
     # Spec §3.9: warn on heavy prompts before any worker starts. Never refuse.
-    plan.warn_prompt_budget(row["brief"] for row in spec)
+    plan.warn_prompt_budget(
+        row["brief"] + capability_clause(seat)
+        for seat, row in zip(chosen, spec)
+    )
     # Reported after the picks are known, and only for seats that will run:
     # the substitution is applied to the whole catalogue, so announcing every
     # moved entry would bury the handful this run actually uses.
