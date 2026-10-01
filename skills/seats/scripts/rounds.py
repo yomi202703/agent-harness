@@ -71,6 +71,37 @@ STATE_FILE = "rounds.json"
 DISPOSITIONS = ("folded", "refuted", "declined", "owner")
 DISPATCH = Path(__file__).resolve().parent / "dispatch.py"
 
+# How much of a settled item's disposition note the digest may retain, by
+# disposition. The session writes these notes for the owner's final review and
+# they run long: measured 2026-10-01 over the 65-round exsource-jev loop, the
+# notes carried into the digest were 1300 to 1529 characters each and every
+# one was carried forever, which is how a brief reached 72,213 characters and
+# switched the `outside` seat off without an error. The caps are ordered by
+# what a seat actually needs from each: a `declined` item needs the terms
+# (which risk was accepted, what would reopen it) or the seat re-raises it
+# correctly forever; `refuted` needs only the reason it was wrong; `owner`
+# keeps the 400 it already had.
+SETTLED_NOTE_CAP = {"refuted": 160, "declined": 300, "owner": 400}
+
+# The same for the LAST round's listing, where every finding appears with its
+# disposition whatever that was. This is where the digest's bulk actually is,
+# and the row that opened the question did not have it: measured 2026-10-01 at
+# round 47 of the exsource-jev loop, the digest was 32,848 bytes and 29,263 of
+# them -- 89% -- were the last round's item lines, each carrying a FOLDED note
+# of about 1,900 bytes. `folded` is 96% of every finding ever raised, so the
+# disposition that was not capped at all was the one that dominates. What a
+# seat needs from a fold is enough to check it landed, which is a sentence.
+RECENT_NOTE_CAP = 300
+
+# The whole digest's ceiling. The note caps bound each item; this bounds their
+# number, which grows with the loop's length and nothing else. Over the cap the
+# oldest `refuted` lines are dropped and the digest SAYS SO -- a silent
+# truncation would reproduce the failure this cap exists to stop, one level
+# down. refuted goes first because the panel was already shown to be wrong
+# about it; declined and owner are never dropped (compact_history's docstring
+# says why).
+DIGEST_BYTE_CAP = 24_000
+
 
 def now() -> str:
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
@@ -486,8 +517,18 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
     An `owner` item collapsed to a bare count is invisible to a stateless seat,
     and it comes straight back: measured on the exsource-jev loop, round 30's
     coldread re-raised round 16's escalation verbatim, and the `outside` seat
-    raised the same headed-mode question in four consecutive rounds."""
-    out = []
+    raised the same headed-mode question in four consecutive rounds.
+
+    Both halves are now bounded. Each retained note is clipped to
+    SETTLED_NOTE_CAP for its disposition, and the whole digest to
+    DIGEST_BYTE_CAP by dropping the oldest `refuted` lines with a line saying
+    how many went. Unbounded was not a neutral default: measured 2026-10-01
+    over the same loop, `outside` last produced a finding at round 46 and
+    returned zero for the 19 rounds after it, every one of them ok, 402 to 721
+    bytes, findings empty -- the signature of a seat that stopped reading, not
+    of a seat with nothing left to say, and the brief crossed 43,309 to 72,213
+    characters over rounds 46 to 48."""
+    counts = []
     rounds = st["rounds"]
     old, recent = rounds[:-keep_full] if keep_full else rounds, rounds[-keep_full:] if keep_full else []
     settled = {"refuted": [], "declined": [], "owner": []}
@@ -499,13 +540,78 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
                 kind = it["disposition"]["as"]
                 d[kind] += 1
                 if kind in settled:
-                    note = str(it["disposition"].get("note") or "")
-                    if kind == "owner" and len(note) > 400:
-                        note = note[:400] + " …"
+                    note = _clip(str(it["disposition"].get("note") or ""),
+                                 SETTLED_NOTE_CAP[kind])
                     settled[kind].append(
                         f"  - {it['id']} L{it['line']} {str(it['text'])[:80]!r}: {note}")
-        out.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, "
-                   f"refuted {d['refuted']}, declined {d['declined']}, owner {d['owner']})")
+        counts.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, "
+                      f"refuted {d['refuted']}, declined {d['declined']}, owner {d['owner']})")
+    tail = []
+    for r in recent:
+        tail.append(f"round {r['n']} (your previous pass), every finding and what was done with it:")
+        # One note commonly answers a batch of findings -- the session writes
+        # "all seven are the same hole" once and records it against seven ids.
+        # Printed per item that is the same paragraph seven times. Said once
+        # and pointed at, it is shorter AND truer: the seat can see that those
+        # seven were answered together.
+        seen = {}
+        for it in r["items"]:
+            d = it["disposition"]
+            if not d:
+                tag = "OPEN (no disposition yet)"
+            else:
+                note = str(d.get("note") or "")
+                first = seen.get((d["as"], note))
+                if first is not None:
+                    tag = f"{d['as'].upper()}: same note as {first}"
+                else:
+                    seen[(d["as"], note)] = it["id"]
+                    tag = f"{d['as'].upper()}: {_clip(note, RECENT_NOTE_CAP)}"
+            tail.append(f"  - {it['id']} L{it['line']} {str(it['text'])[:100]!r} → {tag}")
+    dropped = 0
+    while True:
+        text = _assemble_digest(counts, settled, tail, dropped)
+        over = len(text.encode("utf-8")) - DIGEST_BYTE_CAP
+        if over <= 0:
+            return text
+        if not settled["refuted"]:
+            # Nothing further may be dropped, so the digest says it is over
+            # rather than going over quietly. A cap that can be exceeded in
+            # silence is the defect this whole change is about.
+            return _assemble_digest(counts, settled, tail, dropped, over=over)
+        settled["refuted"].pop(0)
+        dropped += 1
+
+
+def _clip(text: str, cap: int) -> str:
+    """`text` whole, or its first `cap` characters and a mark that it was cut.
+
+    The mark is load-bearing: a note that stops mid-sentence with nothing
+    saying so reads as a note the session wrote badly, and a seat answers the
+    half it was given.
+    """
+    return text if len(text) <= cap else text[:cap] + " …"
+
+
+def _assemble_digest(counts: list, settled: dict, tail: list,
+                     dropped: int, over: int = 0) -> str:
+    """The digest's text from its parts. Separate from compact_history so the
+    byte cap can rebuild it after dropping a line, rather than cutting the
+    finished string at a byte boundary in the middle of a finding."""
+    out = []
+    if over > 0:
+        out.append(
+            f"(this digest is {over} bytes over its {DIGEST_BYTE_CAP}-byte cap "
+            f"and nothing further may be dropped: what remains is your last "
+            f"round in full plus every declined and owner item, none of which "
+            f"is droppable. Read it, and if it is unusable say so in a finding "
+            f"rather than answering half of it.)")
+    out.extend(counts)
+    if dropped:
+        out.append(f"({dropped} older refuted items are not listed here: this "
+                   f"digest is capped at {DIGEST_BYTE_CAP} bytes. They are in "
+                   f"the loop's ledger, were answered, and were not reopened. "
+                   f"Ask for one by id if an item below depends on it.)")
     if settled["refuted"]:
         out.append("refuted in earlier rounds (do not re-raise without new evidence):")
         out.extend(settled["refuted"])
@@ -521,12 +627,7 @@ def compact_history(st: dict, keep_full: int = 1) -> str:
                    "is theirs and is already on the final-review list; raise it only if you "
                    "can show the decision itself rests on something false):")
         out.extend(settled["owner"])
-    for r in recent:
-        out.append(f"round {r['n']} (your previous pass), every finding and what was done with it:")
-        for it in r["items"]:
-            d = it["disposition"]
-            tag = f"{d['as'].upper()}: {d['note']}" if d else "OPEN (no disposition yet)"
-            out.append(f"  - {it['id']} L{it['line']} {str(it['text'])[:100]!r} → {tag}")
+    out.extend(tail)
     return "\n".join(out)
 
 
@@ -809,6 +910,71 @@ def resume_plan(st: dict, round_n: int, resume: bool) -> dict:
     return plan
 
 
+def brief_bytes(briefs: list) -> dict:
+    """{seat: UTF-8 bytes of the brief it is about to receive}."""
+    return {b["seat"]: len(b["brief"].encode("utf-8")) for b in briefs}
+
+
+def previous_brief_bytes(st: dict) -> dict:
+    """The sizes recorded at the most recent dispatch, or {} on round 1.
+
+    Read out of the log rather than kept as one current value, because the
+    number that matters is the delta and a single slot would lose it the
+    moment a round was re-run.
+    """
+    for event in reversed(st.get("log") or []):
+        if event.get("event") == "dispatch" and event.get("brief_bytes"):
+            return event["brief_bytes"]
+    return {}
+
+
+def brief_size_line(sizes: dict, previous: dict) -> str:
+    """One line naming every brief's size and how much it moved.
+
+    Nothing reported this, and the cost of not reporting it is measured: the
+    `outside` seat's brief grew from 43,309 to 72,213 characters across rounds
+    46 to 48 and the seat stopped answering, and 19 further rounds were paid
+    for before anyone counted the characters. `plan.warn_prompt_budget` does
+    not catch it -- its threshold is 180,000 TOKENS, roughly 720,000
+    characters, so a brief can quadruple inside the quiet zone.
+    """
+    parts = []
+    for seat, size in sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0])):
+        was = previous.get(seat)
+        delta = f" ({size - was:+d})" if isinstance(was, int) else ""
+        parts.append(f"{seat} {size}{delta}")
+    return "brief bytes: " + "  ".join(parts)
+
+
+def quiet_seat_lines(st: dict, round_n: int, sizes: dict,
+                     previous: dict) -> list:
+    """A seat that returned zero while its brief grew, named as a doubt.
+
+    Zero findings is the loop's goal, so this cannot be a refusal and is not a
+    warning about the seat's answer. It is the one signature that distinguishes
+    a satisfied seat from a seat that stopped reading, and it was available
+    every round of the loop where it mattered: `outside` returned ok, 402 to
+    721 bytes, findings empty, for 19 consecutive rounds while its brief kept
+    growing.
+    """
+    prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
+    if not prev:
+        return []
+    out = []
+    for seat, data in sorted((prev[0]["seats"] or {}).items()):
+        if seat not in sizes or not data.get("ok") or data.get("findings"):
+            continue
+        was = previous.get(seat)
+        if not isinstance(was, int) or sizes[seat] <= was:
+            continue
+        out.append(
+            f"note: {seat} returned zero last round and its brief grew "
+            f"{sizes[seat] - was} bytes. A zero from a seat whose material is "
+            f"still growing may be a seat that stopped reading rather than a "
+            f"seat with nothing left to say. Check its result size.")
+    return out
+
+
 def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
                  resume: bool = False, compact_percent: int | None = None,
                  skip: dict | None = None) -> list[dict]:
@@ -1033,6 +1199,8 @@ def cmd_run(a) -> int:
         raise SystemExit(
             f"round {n} would dispatch nobody: every seat's zero still stands on "
             "this draft. Change the plan, or close the loop.")
+    sizes = brief_bytes(briefs)
+    previous = previous_brief_bytes(st)
     (dest / "briefs.json").write_text(json.dumps(briefs, ensure_ascii=False, indent=1), encoding="utf-8")
     # Snapshot of the plan as this round's seats read it: the next resumed
     # round diffs against it instead of re-reading the whole plan.
@@ -1042,10 +1210,13 @@ def cmd_run(a) -> int:
     st["in_flight"] = {"round": n, "pid": os.getpid(), "started": now(), "dest": str(dest)}
     resumed = [b["seat"] for b in briefs if b.get("resume")]
     st["log"].append({"at": now(), "event": "dispatch", "round": n, "cmd": cmd,
-                      "resumed": resumed,
+                      "resumed": resumed, "brief_bytes": sizes,
                       **({"fresh_why": fresh_why} if fresh_why else {})})
     save_state(state_dir, st)
     print(f"round {n}: dispatching {len(briefs)} seats → {dest}", flush=True)
+    print(f"round {n}: " + brief_size_line(sizes, previous), flush=True)
+    for line in quiet_seat_lines(st, n, sizes, previous):
+        print(line, flush=True)
     # Resume is silent when it works and silent when it does not, and the second
     # silence is the expensive one: name both halves here so a round that quietly
     # went cold is visible in the same place the dispatch is.

@@ -1182,3 +1182,171 @@ def test_folding_warns_when_a_phase_already_sits_at_the_cap(loop, tmp_path, caps
     assert "within reach of the 16000-byte cap" in err
     assert "Phase 1: big" in err
     assert "moving detail to a Target" in err
+
+
+# --- the digest is bounded, and says so where it cuts (row: second wave brief) ---
+
+
+def _loop_with_notes(state_dir, tmp_path, rounds_spec):
+    """Land rounds and dispose every finding. rounds_spec is a list of
+    [(text, disposition, note), ...] per round."""
+    for n, spec in enumerate(rounds_spec, start=1):
+        dest = tmp_path / f"d{n}"; dest.mkdir()
+        seat_file(dest, 0, "refuter", [finding(3 + i, t) for i, (t, _, _) in enumerate(spec)])
+        seat_file(dest, 1, "coldread", [])
+        rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+        st = rounds.load_state(state_dir)
+        by_text = {it["text"]: it["id"] for it in st["rounds"][-1]["items"]}
+        for text, as_, note in spec:
+            rounds.main(["disposition", "--state", str(state_dir), "--ids",
+                         by_text[text], "--as", as_, "--note", note])
+    return rounds.load_state(state_dir)
+
+
+def test_a_settled_refuted_note_is_clipped_and_marked(loop, tmp_path):
+    """The note the session wrote for the owner is not what a seat needs from a
+    refutation, and uncapped it was 1300 to 1529 bytes per item."""
+    long_note = "because " + "x" * 600
+    st = _loop_with_notes(state_dir := loop[0], tmp_path, [
+        [("a", "refuted", long_note)],
+        [("b", "folded", "landed")],
+    ])
+    text = rounds.compact_history(st)
+    assert long_note not in text
+    assert long_note[:rounds.SETTLED_NOTE_CAP["refuted"]] + " …" in text
+
+
+def test_a_declined_note_keeps_more_than_a_refuted_one(loop, tmp_path):
+    """The ranking in compact_history's docstring is now arithmetic: a declined
+    item needs the terms or the seat re-raises it correctly forever."""
+    assert (rounds.SETTLED_NOTE_CAP["declined"]
+            > rounds.SETTLED_NOTE_CAP["refuted"])
+    note = "y" * 900
+    st = _loop_with_notes(loop[0], tmp_path, [
+        [("a", "refuted", note), ("b", "declined", note)],
+        [("c", "folded", "landed")],
+    ])
+    text = rounds.compact_history(st)
+    kept = [len(line.split(": ", 1)[1]) for line in text.splitlines()
+            if line.startswith("  - ") and "y" * 50 in line]
+    assert sorted(kept) == [rounds.SETTLED_NOTE_CAP["refuted"] + 2,
+                            rounds.SETTLED_NOTE_CAP["declined"] + 2]
+
+
+def test_one_note_answering_a_batch_prints_once_and_points_at_the_first(loop, tmp_path):
+    """Measured at round 47 of the exsource-jev loop: 29,263 of the digest's
+    32,848 bytes were the last round's item lines, and one FOLDED paragraph
+    about "the same hole" was repeated verbatim against seven ids."""
+    note = "all seven are the same hole in the fence " + "z" * 200
+    st = _loop_with_notes(loop[0], tmp_path, [
+        [("old", "folded", "earlier")],
+        [("a", "folded", note), ("b", "folded", note), ("c", "folded", note)],
+    ])
+    text = rounds.compact_history(st)
+    assert text.count("z" * 200) == 1
+    assert text.count("same note as r2-refuter-0") == 2
+
+
+def test_the_same_text_under_a_different_disposition_is_not_folded_together(loop, tmp_path):
+    """Dedup is keyed on (disposition, note). Two items answered with the same
+    words but settled differently were not settled together, and saying they
+    were would be a false statement about the dialogue."""
+    note = "same words"
+    st = _loop_with_notes(loop[0], tmp_path, [
+        [("old", "folded", "earlier")],
+        [("a", "folded", note), ("b", "declined", note + " " + "q" * 40)],
+    ])
+    text = rounds.compact_history(st)
+    assert "same note as" not in text
+
+
+def test_the_digest_cap_drops_the_oldest_refuted_and_says_how_many(loop, tmp_path, monkeypatch):
+    monkeypatch.setattr(rounds, "DIGEST_BYTE_CAP", 1_200)
+    spec = [[(f"r{i}", "refuted", "wrong because " + "w" * 120)] for i in range(1, 9)]
+    spec.append([("last", "folded", "landed")])
+    st = _loop_with_notes(loop[0], tmp_path, spec)
+    text = rounds.compact_history(st)
+    assert "older refuted items are not listed here" in text
+    assert len(text.encode("utf-8")) <= 1_200
+    # The oldest went first and the newest survived.
+    assert "'r1'" not in text and "'r8'" in text
+
+
+def test_the_cap_never_drops_a_declined_or_owner_item(loop, tmp_path, monkeypatch):
+    """Both are settled with the owner in the loop, and a seat that loses them
+    re-raises them correctly. Over the cap with nothing droppable left, the
+    digest says it is over instead of going over quietly."""
+    monkeypatch.setattr(rounds, "DIGEST_BYTE_CAP", 400)
+    st = _loop_with_notes(loop[0], tmp_path, [
+        [("a", "declined", "risk accepted: " + "d" * 200),
+         ("b", "owner", "owner decides: " + "o" * 200)],
+        [("c", "folded", "landed")],
+    ])
+    text = rounds.compact_history(st)
+    assert "'a'" in text and "'b'" in text
+    assert "bytes over its 400-byte cap" in text
+    assert "nothing further may be dropped" in text
+
+
+def test_the_cap_sits_above_what_the_note_caps_leave():
+    """The byte cap is a backstop, not the mechanism. Measured 2026-10-01 on
+    the loop that raised this: with the note caps in place its digest at round
+    47 is 14,096 bytes where it was 45,028, and at round 65 it is 15,580 where
+    it was 35,959, so the drop path never fires on the only loop long enough
+    to have needed it. These two constants are what keeps that true.
+    """
+    assert rounds.DIGEST_BYTE_CAP == 24_000
+    assert rounds.RECENT_NOTE_CAP < 1_900   # the measured per-item note size
+
+
+# --- the brief's size is reported, because its silence cost 19 rounds ---
+
+
+def test_brief_size_line_names_every_seat_and_its_delta():
+    sizes = {"outside": 72_213, "coldread": 9_000}
+    previous = {"outside": 55_968, "coldread": 9_100}
+    line = rounds.brief_size_line(sizes, previous)
+    assert line.startswith("brief bytes: outside 72213 (+16245)")
+    assert "coldread 9000 (-100)" in line
+
+
+def test_a_seat_with_no_previous_size_shows_no_delta():
+    line = rounds.brief_size_line({"new": 10}, {})
+    assert line == "brief bytes: new 10"
+
+
+def test_previous_brief_bytes_reads_the_last_dispatch_that_recorded_any():
+    st = {"log": [{"event": "dispatch", "brief_bytes": {"a": 1}},
+                  {"event": "dispatch", "brief_bytes": {"a": 2}},
+                  {"event": "dispatch-exit", "rc": 0}]}
+    assert rounds.previous_brief_bytes(st) == {"a": 2}
+    assert rounds.previous_brief_bytes({"log": []}) == {}
+    assert rounds.previous_brief_bytes({}) == {}
+
+
+def test_a_zero_from_a_seat_whose_brief_grew_is_named_as_a_doubt():
+    """The signature that was available for 19 rounds and never printed."""
+    st = {"rounds": [{"n": 4, "seats": {"outside": {"ok": True, "findings": 0}}}]}
+    lines = rounds.quiet_seat_lines(st, 5, {"outside": 72_213}, {"outside": 55_968})
+    assert len(lines) == 1
+    assert "outside returned zero last round" in lines[0]
+    assert "16245 bytes" in lines[0]
+
+
+def test_a_zero_from_a_seat_whose_brief_shrank_is_not_flagged():
+    """Zero findings is the loop's goal. Only zero WITH growth is the signature,
+    and flagging every zero would train the operator to ignore the line."""
+    st = {"rounds": [{"n": 4, "seats": {"outside": {"ok": True, "findings": 0}}}]}
+    assert rounds.quiet_seat_lines(st, 5, {"outside": 100}, {"outside": 200}) == []
+
+
+def test_a_seat_that_found_something_is_not_flagged_however_fast_it_grew():
+    st = {"rounds": [{"n": 4, "seats": {"outside": {"ok": True, "findings": 3}}}]}
+    assert rounds.quiet_seat_lines(st, 5, {"outside": 999}, {"outside": 1}) == []
+
+
+def test_a_hole_is_not_a_quiet_seat():
+    """A dead seat is a hole and is already reported as one. Calling it quiet
+    would file a worker that never ran as a worker that stopped reading."""
+    st = {"rounds": [{"n": 4, "seats": {"outside": {"ok": False, "findings": 0}}}]}
+    assert rounds.quiet_seat_lines(st, 5, {"outside": 999}, {"outside": 1}) == []
