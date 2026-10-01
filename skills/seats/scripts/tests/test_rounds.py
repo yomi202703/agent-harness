@@ -792,3 +792,54 @@ def test_gate_still_holds_a_loop_that_records_no_pane(tmp_path, monkeypatch):
     monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
     rc, out, _ = gate_run(monkeypatch, str(repo))
     assert rc == 0 and "round 1 not run" in out
+
+
+# --- the surface the panel reads (2026-10-01) -------------------------------
+# `count_line` answers "did the plan move". Nothing answered "how big is it now"
+# or "is the panel finding defects in the plan or in last round's repairs", and
+# without those two a reachable convergence condition cannot be told from an
+# unreachable one. The owner asked why the audit was looping; the loop's own
+# record answered it and no line anywhere printed either figure.
+
+def test_surface_line_reports_growth_and_whose_text_the_findings_quote(loop, tmp_path):
+    """Measured 2026-10-01 on the exsource-jev loop, 65 rounds: the plan went
+    from 1049 lines to 2274 with the per-phase 200-line cap satisfied the whole
+    way, because the cap bounds each phase's shape and says nothing about the
+    surface a reviewer reads. Of the 171 findings its cold rounds 59-65 returned,
+    98 quote text that did not exist when it last converged at round 58."""
+    state_dir, repo = loop
+    d1 = tmp_path / "g1"; d1.mkdir()
+    (d1 / "plan.snapshot.md").write_text(padded("alpha", "beta"), encoding="utf-8")
+    seat_file(d1, 0, "refuter", [finding(1, "alpha")]); seat_file(d1, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d1)])
+    line = rounds.surface_line(rounds.load_state(state_dir))
+    assert "plan 202 lines" in line
+    # round 1 has nothing to compare against, so it reports the size and stops
+    assert "since round" not in line and "quote text" not in line
+
+    d2 = tmp_path / "g2"; d2.mkdir()
+    (d2 / "plan.snapshot.md").write_text(
+        padded("alpha", "beta", "gamma, which round 1's fold added"), encoding="utf-8")
+    seat_file(d2, 0, "refuter",
+              [finding(3, "gamma, which round 1's fold added"), finding(1, "alpha")])
+    seat_file(d2, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d2), "--round", "2"])
+    line = rounds.surface_line(rounds.load_state(state_dir))
+    assert "plan 203 lines" in line
+    assert "+1 since round 1" in line
+    assert "1 of 2 findings quote text round 1 did not have (50%)" in line
+
+
+def test_surface_line_is_silent_rather_than_measuring_the_wrong_document(loop, tmp_path):
+    """No snapshot means no measurement, and no measurement prints nothing.
+
+    A round landed by hand, or one from before snapshots were kept, has nothing
+    to compare against. Falling back to the live plan file would state a number
+    about a document those seats never read.
+    """
+    state_dir, repo = loop
+    assert rounds.surface_line(rounds.load_state(state_dir)) is None   # no round yet
+    d1 = tmp_path / "g1"; d1.mkdir()                                   # no plan.snapshot.md
+    seat_file(d1, 0, "refuter", [finding(1, "alpha")]); seat_file(d1, 1, "coldread", [])
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(d1)])
+    assert rounds.surface_line(rounds.load_state(state_dir)) is None

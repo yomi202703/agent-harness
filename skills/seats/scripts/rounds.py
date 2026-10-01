@@ -860,9 +860,69 @@ def cmd_run(a) -> int:
     st = load_state(state_dir)
     st["log"].append({"at": now(), "event": "dispatch-exit", "round": n, "rc": rc})
     _land(st, state_dir, dest, n, carried=carried)
+    st = load_state(state_dir)
     line, converged = count_line(st)
     print(line)
+    surface = surface_line(st)
+    if surface:
+        print(surface)
     return 0 if converged else 1
+
+
+def _round_snapshot(rnd: dict) -> str | None:
+    """The plan as that round's seats read it, or None when it was not kept."""
+    try:
+        return (Path(rnd["dest"]) / "plan.snapshot.md").read_text(encoding="utf-8", errors="replace")
+    except (OSError, KeyError, TypeError):
+        return None
+
+
+def _line_count(text: str) -> int:
+    return text.count("\n") + (0 if text.endswith("\n") or not text else 1)
+
+
+def surface_line(st: dict) -> str | None:
+    """Two numbers that say whether the loop is auditing the plan or its own repairs.
+
+    Neither was measurable from inside the loop, and both decide whether its
+    convergence condition is reachable. `count_line` reports the plan standing
+    still; this reports the plan growing and the panel turning on the growth.
+
+    Measured 2026-10-01 over the whole exsource-jev loop, 65 rounds: the plan
+    went from 1049 lines to 2274, +117%, entirely from folds -- 587 folded
+    against 16 refuted and 4 declined, so 96.7% of every finding was answered
+    by making the document bigger. The per-phase 200-line cap held the entire
+    way, which is why nothing objected: the cap bounds each phase's shape and
+    says nothing about the surface a reviewer reads. Of the 171 findings the
+    cold rounds 59 to 65 returned, 98 quote text that did not exist when the
+    loop last converged at round 58, so the majority of the work at that point
+    was the panel auditing what previous rounds had written.
+
+    Nothing here gates. The share is reported, not thresholded, because the
+    seven rounds measured run 53%, 41%, 67%, 57%, 30%, 50% and 44% against the
+    round before them: a real signal with no stable cut, and inventing one
+    would be a guard calibrated on nothing. What was missing was the number,
+    not a rule -- the owner asked why the audit was looping on a loop whose own
+    record had answered it, and no line anywhere printed either figure.
+    """
+    rounds = st.get("rounds") or []
+    if not rounds:
+        return None
+    rnd = rounds[-1]
+    cur = _round_snapshot(rnd)
+    if cur is None:
+        return None
+    prev_rnd = rounds[-2] if len(rounds) > 1 else None
+    prev = _round_snapshot(prev_rnd) if prev_rnd else None
+    parts = [f"plan {_line_count(cur)} lines"]
+    if prev is not None:
+        parts.append(f"{_line_count(cur) - _line_count(prev):+d} since round {prev_rnd['n']}")
+        quoting = [i for i in (rnd.get("items") or []) if i.get("text")]
+        if quoting:
+            own = sum(1 for i in quoting if i["text"] not in prev)
+            parts.append(f"{own} of {len(quoting)} findings quote text round "
+                         f"{prev_rnd['n']} did not have ({round(100 * own / len(quoting))}%)")
+    return f"seats-rounds {st['slug']} round {rnd['n']}: " + " | ".join(parts)
 
 
 def cmd_disposition(a) -> int:
@@ -915,6 +975,9 @@ def cmd_count(a) -> int:
     st = load_state(resolve_state_dir(a.state))
     line, converged = count_line(st)
     print(line)
+    surface = surface_line(st)
+    if surface:
+        print(surface)
     return 0 if converged else 1
 
 
@@ -928,6 +991,9 @@ def cmd_status(a) -> int:
     if st["in_flight"]:
         print(f"  in flight: {st['in_flight']}")
     print(count_line(st)[0])
+    surface = surface_line(st)
+    if surface:
+        print(surface)
     return 0
 
 
