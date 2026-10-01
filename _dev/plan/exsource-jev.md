@@ -222,17 +222,21 @@ and provenance. It is never a deferral, and its rejected forms do not come back 
   **Forbidden is `sns_host()` (Phase 1) against `sns-hosts.json` (Phase 2), never an `in`**,
   and the list's value is these twelve suffixes: `x.com`, `twitter.com`, `t.co`,
   `reddit.com`, `pullpush.io`, `photon-reddit.com`, `zhihu.com`, `weixin.qq.com`,
-  `weixin.sogou.com`, `weibo.com`, `weibo.cn`, `xiaohongshu.com`. Nine are spellings this
-  tree carries — `canon.py:86-87`, the four sns rows' `route` and `failure-modes`, and the
-  shelf's 1398 rows measured 2026-10-01: 128 `www.reddit.com`, 67 `mp.weixin.qq.com`, 24
-  `x.com`, 15 `zhuanlan.zhihu.com`, 14 `api.pullpush.io`, 8 `weixin.sogou.com`, 7
-  `arctic-shift.photon-reddit.com`, 2 each `t.co` and `www.zhihu.com`. The last three are
-  weibo and xiaohongshu, which **no shelf row and no row spells**, so they come from said 73
-  and not from measurement — which is why Phase 2's check is that **every platform said 73
-  names has an entry**, a list of platform names and not of host strings. The cost is stated
-  where it falls: six shelf rows are x's and wechat's own documentation (`docs.x.com`,
-  `developer.x.com`, `developers.weixin.qq.com`) and the suffix rule drops those too, which
-  is what 全て means.
+  `weixin.sogou.com`, `weibo.com`, `weibo.cn`, `xiaohongshu.com`. **Every entry but the two
+  weibo ones** is a suffix of a host this tree carries: `canon.py:86-87`, the four sns rows'
+  `route` and `failure-modes`, and a host extraction over the shelf's 1398 rows measured
+  2026-10-01, which finds **seventeen distinct hosts** under the twelve — led by
+  `www.reddit.com` in 112 rows, `mp.weixin.qq.com` in 50, `old.reddit.com` in 31, `x.com` in
+  24 and `zhuanlan.zhihu.com` in 17, down to one row each for `www.xiaohongshu.com`,
+  `developer.x.com` and `twitter.com` — of which **thirteen are not list entries**, which is
+  the whole reason the rule is a suffix test. Weibo is the one platform unspelled here, and
+  it comes from **said 67**, which names x, reddit, zhifu, weibo and wechat, so Phase 2's
+  check is that **every platform said 67 names has an entry**, platform names and not host
+  strings, `xiaohongshu` resting on the outcome slot's 「xiaohongshuは既にstub」. The cost is
+  stated where it falls: five of the seventeen are x's, twitter's, zhihu's and wechat's own
+  documentation (`docs.x.com`, `developer.x.com`, `developer.twitter.com`,
+  `developer.zhihu.com`, `developers.weixin.qq.com`), dropped too, which is 全て
+  (**d-ah-20261001-165438**).
   **Three clauses forbid a visit, each independently**: `sns_host()` matches the start URL,
   an emitted pointer, `final_url`, a `steps[].outcome` of the package's form `navigated to
   <url>` (`navigate.js:404`) or a `console_events[].page` — and deliberately **not** a
@@ -785,10 +789,10 @@ the other five (`shelf`, `web-chatgpt`, `code-github`, `web-chase`, `api-probe`)
 three URLs above, each absent one named in `rows.md` with the status it answered, and
 **`web-general` is not among the rows carrying one**; and no row on
 a host `sns_host()` matches carries `status: active` or `partner`; and `sns_host()` matches
-each of `x.com`, `www.reddit.com`, `zhuanlan.zhihu.com`, `mp.weixin.qq.com`,
-`weixin.sogou.com`, `api.pullpush.io`, `t.co`, `weibo.com` and `xiaohongshu.com` against
-`sns-hosts.json` — the measured spellings plus the two platforms this tree never spells
-(G19) — which a bare `in` would fail on six of the nine. Then, with the network,
+each of the **seventeen** hosts the shelf carries under `sns-hosts.json`'s twelve suffixes —
+`www.reddit.com`, `old.reddit.com`, `mp.weixin.qq.com` and `www.xiaohongshu.com` among them
+(G19) — plus `weibo.com`, which nothing here spells; a bare `in` matches only **four** of the
+seventeen (**d-ah-20261001-165438**). Then, with the network,
 `mkdir -p ~/.local/state/exsource/measure && python3 skills/exsource/scripts/measure.py --out ~/.local/state/exsource/measure/phase2.json --rows literature,hf,web-general,chinese-csdn,chinese-juejin,chinese-segmentfault`
 prints `ROW-OK` for each of those six **with a result count above zero** and `MEASURE-OK 6`
 last, the query being the probe term `python` from the Acceptance above. The out path is
@@ -899,19 +903,17 @@ pages, with no browser and no network.
   body, and **what G11's 32k ceiling bounds is state plus question** — the quantity `_ask`
   itself raises `ValueError` on (`jevjudge.py:63-67`). So **one trim, driven by characters
   and not by options**, is shared by the three sites that build per-match questions: it drops
-  the **last** candidate and reslices the state until `len(state) + len(json.dumps(
-  questions))` is at or under 32000, stopping also at **255** options — the most a TypeSafe
-  Choice can carry, and a ceiling nothing in the path enforces, `jevctl@0.2.3`'s
-  `MAX_CANDIDATES` of 250 being read only by `find` and `rerank` while `dist/core/ask.js`
-  types `criteria` as `z.record(z.string(), entry)` with no maximum
+  the **last** candidate and reslices the state until `len(state) + len(json.dumps(questions,
+  ensure_ascii=False))` is at or under 32000 — **`_ask`'s own serialization** (`:63-67`), the
+  default escaping a CJK question to about twice its length — stopping also at **255**
+  options, a ceiling nothing in the path enforces and whose derivation `judge.md` carries
   (**d-ah-20261001-145036**). **Nothing windows** (G12, **d-ah-20260930-233002**).
   `_pick_span` (`:243-250`) **has the loop already**, on the state term alone, and gains the
   option condition; `dates` (`:178-193`) and `primacy` (`:152-176`) have **no loop at all**.
-  **The character term is the one that fires on a real page and the option term never is**:
-  a 16000-character body of 300 repeated ISO dates totals **36786** even after `dates` is
-  trimmed to 255 choices, because it hands one choice map to **both** its questions, and
-  `primacy` on `round-up` is already at **29205** of 32000 with 64 link questions, about
-  fourteen links short of raising (**d-ah-20261001-160230**). A dropped tail candidate
+  **The character term fires on a real page and the option term never does**: `dates` hands
+  one choice map to **both** its questions, so a dense ISO-date body passes 32000 even at 255
+  choices, and `primacy` on `round-up` is within about fourteen links of raising — `judge.md`
+  carries both bodies and their totals (**d-ah-20261001-160230**). A dropped tail candidate
   becomes unselectable and the judgement is made over the body the surviving options cover;
   `judge.md` carries the per-fixture figures, the 17504 and 17475 synthetic spans and
   `_pick_span`'s measured 175 and 176 on `chinese-juejin`, whose 190 candidates it trims.
@@ -978,11 +980,13 @@ so the rule cannot silently stop finding the 225 targets it finds today. **Four*
 no fixture reaches use **synthetic** input. First, 300 twelve-character sentences:
 **each** span call offers exactly **255** options with the state ending at its last surviving
 span's end — 255 spans for `claim_span`, 254 plus `none` for `shipped_span`. Second, a
-16000-character body of 300 repeated ISO dates, and third, 90 link-bearing lines: `dates`
-and `primacy` each **return without `_ask` raising**, with submitted state plus question at
-or under **32000** — 36786 and 29205 are what the two measure untrimmed and at today's
-worst fixture — and **no committed transcript moves**, the eight offering at most 4 `dates`
-choices (`chinese-csdn`'s three) and 64 `primacy` links (`round-up`). Fourth, the
+  16000-character body of ISO dates, and third, enough link-bearing lines that **each
+  call's untrimmed total exceeds 32000**, which the check asserts first with the trim
+  disabled — 90 lines reach only about 20000 and would pass with no trim at all. Then
+  `dates` and `primacy` each **return without `_ask` raising**, state plus question at or
+  under **32000**, both bounds derived by the check and neither printed here, and **no
+  committed transcript moves**, the eight offering at most 4 `dates` choices
+  (`chinese-csdn`'s three) and 64 `primacy` links (`round-up`). Fourth, the
 key-token class **imported from `jevredact.py` by both the fixture build and this check**,
 asserted **on strings and not on a fixture**: it leaves a 50-character hyphen-separated word
 run unblanked — `model-card`'s heading anchor is the real one — while every key shape still
@@ -1387,10 +1391,10 @@ The four stages, the fixture and the two record shapes are specified in full in
   surname). Asking about every pair is quadratic and was never affordable at G11's rates.
 
 **Acceptance**:
-On the fixture: two documents with no shared URL, no citation of one another and different
-titles, both describing the same release, land in one cluster with `folded-by: "jev"`, and
-the representative is the one whose primacy is highest. Two documents about genuinely
-different releases by the same author stay apart.
+On the fixture: three documents with no citation of one another and different titles, two of
+them sharing one outbound link and the third sharing none, all describing the same release,
+land in one cluster with `folded-by: "jev"`, and the representative is the one whose primacy
+is highest. Two documents about genuinely different releases by the same author stay apart.
 
 **Validation**:
 ```
@@ -1869,11 +1873,10 @@ The owner's file, the reach tests, the run shape and the report contract are in 
    fixture covers. Either way the routed entry is **replaced** rather than kept beside its
    result, so the file holds a primary or a failure and never a route
    (**d-ah-20261001-152109**). `run.py adopt` reads `restored.json` beside `new.json` and
-   `merge.py --also` reclusters the two **into `merge.restored.json`**, because rule 2 reads
-   the frozen `merge.json` and a rewrite would let restoration's own output decide whether an
-   item needed restoring (**d-ah-20261001-160330**); a `null` grade marks an entry unread, which
-   `cmd_adopt` already refuses (`run.py:2239`), and `merge.py` gains one behaviour: a
-   null-grade entry is never a cluster's `representative`. **Admission** does need code
+   **nothing reclusters**: `merge.json` stays the frozen clustering rule 2 reads because no
+   step rewrites it and none reads a second one — `run.py` names neither `merge.json` nor
+   `representative`, and `cmd_adopt` reads `new.json`, `ranking.json`, `explain.md` and
+   `question.json` only (**d-ah-20261001-160330**). **Admission** does need code
    (**d-ah-20261001-141320**): `cmd_adopt` skips a doc with no live `ranking.json` entry
    before any grade (`:2231-2235`), and both that entry and its `status` record the frozen
    verdict being overridden, so the edit admits a doc past both. The owner's `site` lives in
@@ -1901,28 +1904,28 @@ id and a timestamp — and **the freeze commit is a step the executor runs** (Va
 ```
 FZ=$(git -C ~/Projects/exsource-shelf log --format=%H -- runs/<run-id>/frozen.json | head -1)
 NJ=$(git -C ~/Projects/exsource-shelf log --format=%H -- runs/<run-id>/waves/01/new.json | head -1)
+MJ=$(git -C ~/Projects/exsource-shelf log --format=%H -- runs/<run-id>/merge.json | head -1)
 PK=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/owner-picks.json | tail -1)
-for C in "$FZ" "$NJ"; do [ -n "$C" ] && [ -n "$PK" ] && [ "$C" != "$PK" ] && git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$C" "$PK" || exit 1; done
+for C in "$FZ" "$NJ" "$MJ"; do [ -n "$C" ] && [ -n "$PK" ] && [ "$C" != "$PK" ] && git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$C" "$PK" || exit 1; done
 [ -z "$(git -C ~/Projects/exsource-shelf status --porcelain -- runs/<run-id>/frozen.json runs/<run-id>/waves/01/new.json runs/<run-id>/merge.json)" ] || exit 1
 ```
 `$FZ` is the **last** commit that touched the freeze marker, `$NJ` the last that touched the
-results — `waves/01/new.json`, the only wave that adopts — and `$PK` the **first** that added
-the owner's list, in order when **both** are **strict** ancestors of it. The `status` line
-reads the **working tree** where the rest of the proof reads **git**, and it covers
-`merge.json` as well, the clustering rule 2 matches against; `verdict.md` has the rest
-(**d-ah-20261001-141420**, **d-ah-20260930-154335**, **d-ah-20261001-160330**).
+results — `waves/01/new.json`, the only wave that adopts — `$MJ` the last that touched the
+clustering rule 2 matches against, and `$PK` the **first** that added the owner's list, in
+order when **all three** are **strict** ancestors of it. A *committed* regeneration leaves
+`status` clean, which is why `merge.json` is in the loop and not only on that line;
+`verdict.md` has the rest (**d-ah-20261001-141420**, **d-ah-20260930-154335**,
+**d-ah-20261001-160330**).
 
 **Interfaces**:
 - Consumes: `new.json` and `frozen.json` (Phase 7), `merge.json` (Phase 6), `filtered.jsonl`
   and `primary.resolve(doc) -> list[dict]`, whose secondary case hands restoration the
   `needs-chase` entries and their `terminal-url`s (Phase 5), and `verdict.json` (Phase 8);
-  and three callables, each with the
+  and two callables, each with the
   argv written here so no executor invents one — `python3 jevworker.py --row <id> --run <run-id> --urls <run-dir>/restored/<id>.urls --facets <run-dir>/facets.json --question-file $S/runs/$RID/question.json --no-filters --deadline-seconds 960 --out <run-dir>/restored/<id>.json`
   (Phase 4's URL-list form, once per row in the grouping above and once more per row over the
-  resolved `terminal-url`s, each routed entry replaced by its second-pass result); `python3
-  merge.py --run <run-id> --also
-  <run-dir>/restored.json --out <run-dir>/merge.restored.json` (Phase 6; `--also` is new and
-  writes a second file, never the frozen one); and `python3 run.py adopt --shelf <shelf> --run
+  resolved `terminal-url`s, each routed entry replaced by its second-pass result); and
+  `python3 run.py adopt --shelf <shelf> --run
   <run-id> --wave 01` (Phase 7) — `adopt` is wave-scoped (`run.py:2217`) and `restored.json`
   run-level, so this phase's edit reads it beside `<run-dir>/waves/01/new.json`, the adopter.
 - Produces:
@@ -1942,8 +1945,9 @@ reads the **working tree** where the rest of the proof reads **git**, and it cov
     `verdict.json`: `one_merge_independent`, `two_main_unread`, `three_no_foreign_api` and
     `four_picks`, the last written there by this phase. The three constraint gates
     (`four_no_sns_visited`, `five_no_state_change`, `wave0_unadopted`) get no row: a run
-    failing one never reached `GATE PASS`. The four counts are `graded` (owner items in the
-    denominator), `reached`, `handed`, `gaps`; the 指摘 is **one artefact**.
+    failing one never reached `GATE PASS`. The counts are `graded`, `reached` and `gaps`, and
+    **`graded` is the whole owner list** — 「合格の分母はowner一覧のまま」 — so no `handed` count
+    exists (**d-ah-20261001-165505**); the 指摘 is **one artefact**.
 
 **Acceptance**:
 The run completes; `gate.py` passes all six checks; the owner commits `owner-picks.json`;
