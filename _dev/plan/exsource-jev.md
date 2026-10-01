@@ -112,9 +112,12 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
 - G8b. **A pointer is a page, not an embedded asset.** A URL the page uses as an embedded
   image is not offered as a link candidate, never enters `points-at`, a `pointers/` line or a
   chase. The test is computed from the body: the URL is the target of a markdown image
-  construct, which `jev-browser`'s export writes with escaped brackets. Measured 2026-10-01
-  (n 8): the rule removes 58 star badges from one round-up's 121 pointers and removes nothing
-  on the other seven fixtures (**d-ah-20261001-012222**).
+  construct, which `jev-browser`'s export writes with **doubly** escaped brackets, so the
+  rule stands or falls with the unescape `judge.md` specifies. Measured 2026-10-01 (n 8): the
+  rule should exclude 56 image targets from one round-up's 119 candidates, leaving 63, and it
+  excludes **0** of them today, because the unescape rewrites one backslash where the export
+  wrote two. Corpus-wide the same defect leaves 58 malformed candidates in `points-at`.
+  Phase 3 owns the correction (**d-ah-20261001-012222**).
 - G9. English in SKILL.md, scripts, tests, templates and registry comments. Only
   `templates/explain.md`, `templates/qa.md` and `templates/study.md` keep Japanese headings.
 - G10. Node.js 20 or newer is required by `@jkudish/jev-browser`. Measured on this machine
@@ -197,9 +200,12 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   `said` record** (checked 2026-09-30 with `slots.py said --list`), so it has been removed
   rather than carried: said#44 is the whole of the owner's word on this row. The row adopts nothing: it is
   already `pointer-only: true` in the registry and G13's boundary holds it there. The grok
-  code paths stay in `dispatch.py` because the shelf's historical rows were produced by them
-  (measured 2026-09-22: `ls rows/*.json | wc -l` is 1398, of which 49 are run
-  `r-20260922-exsource-jev`) and the tests cover them, but nothing dispatches to them.
+  code paths are **retired in Phase 10**, on the owner's word (said#74, verbatim:
+  「退役で良いと思う」). An earlier draft of this constraint kept them because the
+  shelf's historical rows were produced by them (measured 2026-09-22: `ls rows/*.json | wc
+  -l` is 1398, of which 49 are run `r-20260922-exsource-jev`); that reason does not hold the
+  code, because those rows are data already on the shelf and the code that produced them
+  stays in git history. Until Phase 10 runs, nothing dispatches to them.
 - G16. The run has two dispatched waves plus the chase exsource already runs inside a wave.
   - **Wave 00 — leads.** `web-chatgpt` (its own search layer, given the run's question
     loosely rather than as a crafted query) and `shelf` (local grep, no model call, no
@@ -368,13 +374,17 @@ read, and a plan that re-argues them is the shape this plan was cut out of.
   row carries an exception that adopts a secondary page because its author happens to be the
   claimant. (Measured 2026-09-30 on the shelf: 312 rows carry `class` in the six explainer
   classes — `community-reddit` 100, `chinese-csdn` 50, `chinese-segmentfault` 50,
-  `chinese-wechat-mp` 49, `chinese-juejin` 40, `chinese-zhihu` 23. Of those, **171 carry no
-  `source-urls` entry outside their own host, and every one of the 171 is grade B — none is
-  grade A**, because those rows' `ceiling` values already forbid A. So the secondary page is
+  `chinese-wechat-mp` 49, `chinese-juejin` 40, `chinese-zhihu` 23. Of those, **136 carry no
+  `source-urls` entry off their class's platform host, and every one of the 136 is grade B —
+  none is grade A**, because those rows' `ceiling` values already forbid A. Recounted
+  2026-10-01, when the earlier 171 did not reproduce: 136 under that reading, 157 under the
+  looser one that asks only for a single hostname, and every row of both sets is grade B, so
+  the conclusion does not turn on which reading is meant. So the secondary page is
   not where the gradeable material was. The frame states the author-announcement case as
   「reddit の I built 投稿は 312 件中 2 件しか無い」; reproduced 2026-09-30 by matching
   `I built|I made|I created|I wrote|I released|I open-sourced` in each row's JSON, which
-  returns those same 2 rows. A looser matcher over post-title slugs returns 7. The decision
+  returns those same 2 rows. A looser matcher over post-title slugs returns 8 (recounted
+  2026-10-01; the earlier 7 did not reproduce). The decision
   does not turn on which matcher is right: both are single digits out of 312.)
 - G22. **Two filters, applied before acquisition, and both are overridable by an owner's
   explicit item.** (a) A `code-github` repository with **0 stars** is not cloned. (b) An
@@ -753,7 +763,7 @@ own page **cannot** be adopted, and what its chase partner reaches is graded on 
 terms. G21 for these four rows is a table edit, not code.
 
 **Targets**:
-- modify `skills/exsource/reference/sources.json` — the 24 rows
+- modify `skills/exsource/reference/sources.json` — the 24 rows, and `test_sources.py` beside it
 - create `skills/exsource/reference/sns-hosts.json` — G19's host list, one constant
 - create `skills/exsource/scripts/measure.py` — measures each `query-url` against the live
   site once, as specified in `_dev/plan/exsource-jev/rows.md`
@@ -832,9 +842,9 @@ becomes browser search, not nothing.
     and the document step's (`worker.md:18`, `worker.md:63`); `record: bool`, whether a
     document visit also records a video; `candidates: int`, the counted result total
     `--apply` writes from the measurement; and `wave: 0 | 1`, G16's wave **as an int**,
-    which is what `checks/phase2.sh:43` asserts is an `int` on every `active` and `partner`
-    row, `:50` pinning the value (`shelf` and `web-chatgpt` `0`, the rest `1`). **No row carries it yet**: `wave` is absent from all
-    twenty-four in this tree's `sources.json`, measured 2026-10-01, and this phase is where
+    which `checks/phase2.sh:68` must assert as **exactly `int`**, never by membership
+    (**d-ah-20261001-122405**); `:69` and `:84` pin the value. **No row carries it yet**:
+    `wave` is absent from all twenty-four in this tree's `sources.json`, and this phase is where
     it first appears — nine `1`, two `0`, `stub` free, the check reading only live rows.
     G16's `00` and `01` are the wave *directory* names, not this value, and a string here
     excludes `web-chatgpt` from the wave-0 predicate. **Seven fields in all**, `query-url`
@@ -957,6 +967,9 @@ pages, with no browser and no network.
   (**d-ah-20261001-000809**, **d-ah-20261001-005645**, **d-ah-20261001-005709**)
 - create `_dev/plan/exsource-jev/checks/judge-fixtures/expected.json` — the oracle: one entry
   per fixture with its row, its `ceiling`, its expected facet index set and its expected letter
+- create `_dev/plan/exsource-jev/checks/red-baseline.txt` — the exsource suite's 54 failing
+  ids, measured before phases 4 to 9 run, with the command that measured them; Phase 10
+  compares against it
 - create `_dev/plan/exsource-jev/checks/phase3.sh`
 - modify `_dev/plan/exsource-jev/judge.md` — the seven signatures in full, lifted out of the
   Interfaces block below, and the dataclass fields every later phase reads by name
@@ -1006,7 +1019,9 @@ pages, with no browser and no network.
 Over the eight fixtures, with the network off and jev's responses replayed from recorded
 transcripts: **every judgement equals its entry in `checks/judge-fixtures/expected.json`, and
 that oracle satisfies `checks/judge-fixtures/contract.json`** — which fixes each fixture's
-required `primacy`, the round-up's pointer floor with no image target among them (G8b), the
+required `primacy`, the round-up's pointer floor with no image target **among the candidates
+offered**, not merely among those accepted — the earlier oracle carried no badge only because
+jev declined 55 of them (G8b, **d-ah-20261001-122404**), the
 explainer's own repository among its pointers, the two abstracts' `None` shipped span, the
 manifest's per-class redaction counts, and the three `same_artefact` pairs including **how the
 mid-sentence side is built**, since every committed export records `"truncated": false` and
@@ -1043,7 +1058,13 @@ line's `binary` is anything but `jev`, and asserts the positive half beside it
 fixture the state is at most **16000** characters and **state plus question is at most 32000**,
 G11's ceiling being what a span call's candidate list actually presses against; and **no
 `argv` element of any line exceeds 200 characters**, the visible sign a body reached the
-command line instead of stdin (**d-ah-20260930-231708**).
+command line instead of stdin (**d-ah-20260930-231708**). Three corpus-wide assertions close
+the escaping defect (**d-ah-20261001-122404**): **no candidate offered for any fixture
+contains a backslash**, **none ends at the 16000-character boundary** while its body runs
+past it, and the image rule's yield is recomputed rather than printed — the check runs
+`image_targets` over each body and asserts it finds a target on **every fixture that carries
+an image construct**, which is what fails when the unescape is written for one backslash and
+the export wrote two.
 
 **Escalation**:
 One. If `same_artefact` answers `cannot_tell` on the same-release pair when **both sides are
@@ -1142,9 +1163,9 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
     unless that file's `question` hashes to the `question-sha256` in `--facets`
     (**d-ah-20260930-172658**).
   - **`--deadline-seconds <n>`, required on both forms.** The worker owns a budget because
-    the caller's is a kill: on `--timeout` expiry `dispatch.py` does `os.killpg(pid, 9)` and
-    never reads the output file (`:592`, `:798-806`, read 2026-09-30), so a killed worker
-    keeps nothing. **Every** subprocess goes through Phase 1's `Budget.cap`, the typed `jev`
+    the caller's is a kill: on `--timeout` expiry `dispatch.py` drops the worker's output and
+    the `os.killpg` beside it never fires (**d-ah-20261001-122405**), so this phase's worker
+    holds its own deadline. **Every** subprocess uses Phase 1's `Budget.cap`, the typed `jev`
     calls and `code-github`'s clone included, and callers pass the effective timeout
     **minus 240** — **960** against `WAVE_TIMEOUT` 1200 (`run.py:30`, `:599-601`).
     `worker.md` places the check in the eight steps and carries the derivation
@@ -1662,9 +1683,9 @@ first move overwrites the second's target:
 git mv _dev/plan/exsource-jev/checks/phase8.sh  _dev/plan/exsource-jev/checks/phase9.sh
 git mv _dev/plan/exsource-jev/checks/phase7b.sh _dev/plan/exsource-jev/checks/phase8.sh
 ```
-`checks/study-fixtures/run.py` names both scripts in code — line 47 builds its block map
-from `phase7.sh` and `phase8.sh`, line 50 compares the two, line 52 reads `phase8.sh` (read
-2026-09-30) — so it is a Target of this phase and its three references move to `phase9.sh`
+`checks/study-fixtures/run.py` names both scripts in code — line 54 builds its block map
+from `phase7.sh` and `phase8.sh`, line 57 compares the two, line 59 reads `phase8.sh` (re-read
+2026-10-01) — so it is a Target of this phase and its three references move to `phase9.sh`
 in the same commit as the rename. A rename without that edit leaves it comparing the STUDY
 block of `phase7.sh` against a script that no longer contains one.
 
@@ -1734,10 +1755,10 @@ block of `phase7.sh` against a script that no longer contains one.
     curl's precedence and deliberately so: a gate that reimplemented it could be wrong about
     it, and `fetch_declared` emits each option once. `--max-time`'s value stays unconstrained
     — criterion (3) is about where a request goes, not how long it may take.
-    Every other token is an **operand**. An operand matches only if it
-    **contains** `http://` or `https://`, compared case-insensitively, the URL being that
-    token from the first occurrence to its end; comparison lower-cases scheme and host and
-    leaves the path case-sensitive. Two consequences are intended: a permitted public-API
+    Every other token is an **operand**, and an operand is **parsed, not scanned**: split
+    with `urlsplit` and matched on scheme, host and path against the declaration, scheme and
+    host lower-cased, the path case-sensitive, and a `..` path refused outright
+    (**d-ah-20261001-122405**). Two consequences are intended: a permitted public-API
     call **appears in the log and is not a violation**, and the declaration may belong to
     **any** row, the log recording no calling row. A request that never passed through the log
     is not proven absent (「ログを通らない通信までは証明しない」) — a log's limit, not a hole. `-q`'s
@@ -1912,8 +1933,8 @@ arrived, as a **git fact and not by mtime**: `frozen.json` (Phase 7) carries onl
 and a timestamp, so the two commits are recovered instead. **The freeze commit is a step the
 executor runs** (Validation below); without it there is no `$FZ`.
 ```
-FZ=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -1 -- runs/<run-id>/frozen.json)
-PK=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -1 -- runs/<run-id>/owner-picks.json)
+FZ=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/frozen.json | tail -1)
+PK=$(git -C ~/Projects/exsource-shelf log --diff-filter=A --format=%H -- runs/<run-id>/owner-picks.json | tail -1)
 git -C ~/Projects/exsource-shelf merge-base --is-ancestor "$FZ" "$PK" && [ "$FZ" != "$PK" ]
 ```
 `$FZ` is the commit that first added the freeze marker and `$PK` the one that first added the
@@ -1986,7 +2007,7 @@ python3 $E/merge.py --run $RID --out $RD/merge.json
 python3 $E/runhelp.py write-order --shelf $S --run $RID --wave 01 --out $RD/order.json
 python3 $E/run.py rank  --shelf $S --run $RID --wave 1 --order $RD/order.json
 python3 $E/runhelp.py write-study --shelf $S --run $RID --wave 01
-python3 $E/gate.py check --shelf $S --run $RID study_present | grep -q '^PASS study_present waves [1-9]'
+python3 $E/gate.py check --shelf $S --run $RID study_present >$RD/sp.txt && grep -q '^PASS study_present waves [1-9]' $RD/sp.txt
 [ "$(ls $RD/waves/01/study.*.md | wc -l)" -eq 1 ] && ! grep -q '{{' $RD/waves/01/study.*.md
 python3 $E/run.py qa --shelf $S --run $RID --wave 1 --stop --by planner --reason "proving run"
 python3 $E/run.py adopt --shelf $S --run $RID --wave 1
@@ -2062,9 +2083,13 @@ The exsource suite was green at the plan's base commit `9399b00d` — 259 passed
 failing — and has been **54 failed** since Phase 2's first commit, because Phase 2 moved the
 table ahead of Phase 7's code. Measured at four trees, and Phase 7's own
 `BIND_TOOLS["jev"]` line clears 27 of the 54 by itself; of the 27 that remain, one is already
-in Phase 7's Targets and the other 26 are this phase's (**d-ah-20261001-114159**). Which test
-is deleted because it asserts retired behaviour, and which is rewritten because it only pins
-the old table, is enumerated name by name in `_dev/plan/exsource-jev/retire.md`.
+in Phase 7's Targets and the other 26 are this phase's — `test_brief` 6, `test_dispatch` 12,
+`test_gate` 1, `test_intake` 2, `test_run` 5 (**d-ah-20261001-114159**, whose `test_dispatch`
+figure of 11 is corrected here to 12; **d-ah-20261001-122405**). The executor derives the
+list rather than taking it on trust: the failing ids in `checks/red-baseline.txt`, minus the
+27 that Phase 7's own `BIND_TOOLS` line clears, minus the one id Phase 7 owns. Which test is
+deleted because it asserts retired behaviour, and which is rewritten because it only pins the
+old table, **this phase decides and records** in `_dev/plan/exsource-jev/retire.md`.
 
 **A retired bind fails closed rather than disappearing.** The four strings stay in the seven
 stub rows, because the table records what a row was and said 67 kept each stub's definition;
@@ -2085,7 +2110,7 @@ web row, and six stub rows have `bind: null`.
 - modify `skills/exsource/scripts/run.py` — `grok_bind` (`:477-478`) and its two callers
   (`:1308`, `:1336`), the shell exhaustion retry (`:1180`) and the exhaustion-reason branch
   (`:1388`), each of which tests a bind no live row holds
-- modify `skills/exsource/scripts/tests/test_dispatch.py` — eleven tests, including
+- modify `skills/exsource/scripts/tests/test_dispatch.py` — twelve tests, including
   `test_community_x_argv_shape` and `test_web_chase_tools_are_web`, which assert the argv of
   binds this phase deletes
 - modify `skills/exsource/scripts/tests/test_brief.py` — six, pinning route prose Phase 2
@@ -2103,7 +2128,9 @@ web row, and six stub rows have `bind: null`.
 **Interfaces**:
 - Consumes: Phase 7's `jev` branch in the bind-to-runtime chain, which is what makes the grok
   path unreachable rather than merely unused, and Phase 9 having passed, which is what makes
-  removing it safe. No table value is consumed: the seven stub rows keep the binds they hold.
+  removing it safe. It also consumes Phase 3's `checks/red-baseline.txt`, the 54 failing ids
+  measured before phases 4 to 9 ran. No table value is consumed: the seven stub rows keep the
+  binds they hold.
 - Produces: nothing a later phase reads — this is the last phase. What it leaves behind is a
   `sources.json` whose every reachable bind is `jev`, `chatgpt` or `local`, a `dispatch.py`
   that names a retired bind instead of failing on a dict lookup, and a test suite with
@@ -2138,9 +2165,13 @@ measured, not decided. A stub row whose bind must change is a table decision and
 same way: said 67 kept each stub's definition, and this phase does not reopen it.
 
 **When it does not work**:
-- The suite is not green after all 26 → the residue is breakage from phases 4 to 9, not from
-  this phase. Compare against the 54 ids pinned at Phase 3 (**d-ah-20261001-114159**); any id
-  outside that set is new and is fixed where it was introduced, not here.
+- The suite is not green after all 26 → first exclude this phase's own: a test that fails
+  naming a symbol this phase deletes is this phase's, not an earlier one's. `MockGrokTests`
+  patches `grok_bin` by name, so its tests raise `AttributeError` the moment the function
+  goes, and they are named in `retire.md` as rewritten rather than left to the comparison.
+  Whatever remains is breakage from phases 4 to 9: compare it against
+  `_dev/plan/exsource-jev/checks/red-baseline.txt`, which holds the 54 ids and the command
+  that measured them; any id outside that file is new and is fixed where it was introduced.
 - A test in the 26 fails for a second reason once its bind assertion is removed → split it:
   keep the half that tests live behaviour, delete the half that tests the retired bind, and
   record both halves in `retire.md`. Deleting the whole test would hide a live defect.
@@ -2150,6 +2181,10 @@ same way: said 67 kept each stub's definition, and this phase does not reopen it
 - The named error cannot be raised where the dict lookup is, because the bind is read before
   the chain → raise it at the first place that reads `effective_bind` for dispatch, and say
   so in `retire.md`; the requirement is that the failure names the bind, not where it lives.
-- Regenerating `sources-ids.txt` would change a stub row's line → stop and read it. The seven
-  stub binds are unchanged by this phase, so a difference there means something else edited
-  the table, and the fixture is the evidence rather than the thing to overwrite.
+- Regenerating `sources-ids.txt` changes lines, and the expected change is **exactly** the
+  seven rows Phase 2 moved to `stub`, with **every bind string unchanged**: the fixture was
+  pinned before Phase 2 and still records those rows as `active` or `partner`, so a diff
+  there is the fixture catching up with the table, not a fault. What stops the executor is a
+  **bind** value changing, or a row appearing or disappearing — this phase changes neither,
+  so a difference of that kind is something else editing the table, and the fixture is the
+  evidence rather than the thing to overwrite.
