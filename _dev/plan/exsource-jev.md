@@ -722,7 +722,7 @@ declaration — one forbidden by the frame, one measured dead — and `web-gener
     executor invents: `query-url-alt: str | null`, the second template step 3b tries once on
     zero candidates, `web-general`'s being its own with `+site%3A<domain>` appended;
     `jev-task: str` and `jev-task-doc: str`, the two browser task texts, the search step's
-    and the document step's (`worker.md:24`, `worker.md:42`); `record: bool`, whether a
+    and the document step's (`worker.md:24`, `worker.md:54`); `record: bool`, whether a
     document visit also records a video; `candidates: int`, the counted result total
     `--apply` writes from the measurement; and `wave: 0 | 1`, G16's wave **as an int**,
     which `checks/phase2.sh:68` must assert as **exactly `int`**, never by membership
@@ -1053,7 +1053,7 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
 - Consumes: `worker_env()`, `log_call()`, `fetch_declared()`, `budget()` and
   `sns_host(host, hosts) -> str | None`, the matched entry or `None` (Phase 1); the row's
   `query-url`, `query-url-alt`, `api-endpoints`, `jev-task`, `jev-task-doc`, `record`,
-  `candidates` (`worker.md:39`'s shortlist bound, G24's per-row multiplier), `pointer-only`,
+  `candidates` (`worker.md:50`'s shortlist bound, G24's per-row multiplier), `pointer-only`,
   `ceiling` and `raise`, plus `sns-hosts.json` (Phase 2); all seven typed
   calls and the three helpers (Phase 3, signatures in `judge.md`, **d-ah-20260930-172658**);
   `<run-dir>/facets.json` (Phase 7) as `--facets` — and, on the fixture arm, Phase 3's
@@ -1666,7 +1666,7 @@ block of `phase7.sh` against a script that no longer contains one.
   or `None` (Phase 1), `sources.json`'s `api-endpoints` (Phase 2),
   `sns-hosts.json` (Phase 2), `visits/*.jsonl`, `pointers/*.jsonl` and the per-page exports
   `<material>/<run-id>/<source>/<slug>/<n>.visit.json`, which carry `final_url` and which G5
-  places **outside** the run directory (Phase 4, `worker.md:110`, `worker.md:124-125`),
+  places **outside** the run directory (Phase 4, `worker.md:122`, `worker.md:136-137`),
   `merge.json` (Phase 6), `<run-dir>/main-reads.jsonl` and `<run-dir>/waves/01/new.json`
   (Phase 7), and `<run-dir>/restored.json`, which `two_main_unread` reads **when the file is
   there** and which only a Phase 9 restoration ever writes. That is not a backwards
