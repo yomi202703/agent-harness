@@ -126,12 +126,21 @@ class HookWiringTests(unittest.TestCase):
         self.probe_violation(GLOBAL, text, "roles")
 
     def test_doc_script_gate_blocks_commit(self) -> None:
-        enforcer = "scripts/check_always_loaded.py"
-        relative = doc_holding(enforcer)
-        lines = (ROOT / relative).read_text(encoding="utf-8").splitlines(keepends=True)
-        removed = [line for line in lines if enforcer in line]
-        self.assertEqual(len(removed), 1)
-        self.probe_violation(relative, "".join(line for line in lines if line not in removed), "doc-script-gate")
+        """Reinstating a scripted rule as prose is what this gate blocks.
+
+        Until d-ah-20261001-223631 this test deleted the enforcer's name from the
+        document holding it, because an enforcer named nowhere was a violation.
+        That requirement is gone -- zero prose mentions is the state the gate
+        exists to make reachable -- so the probe now does the thing the gate is
+        actually for, and writes one of ``check_always_loaded.py``'s own numbers
+        back into prose.
+        """
+        text = (ROOT / GLOBAL).read_text(encoding="utf-8")
+        self.probe_violation(
+            GLOBAL,
+            text + "\nThe always-loaded file must not exceed 32768 bytes.\n",
+            "doc-script-gate",
+        )
 
 
 class GlobalDispatcherTests(unittest.TestCase):

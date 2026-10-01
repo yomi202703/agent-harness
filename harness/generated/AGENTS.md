@@ -44,11 +44,14 @@
 
 - Before adding or substantively rewriting a rule in any governance document, ask: does one command decide whether this rule holds? If it does, the answer is **script**, together with the file name that will hold it. Otherwise the answer is **prose**. There is no third answer, and nothing records the question having been asked — which is why it is here and not behind a pointer. (d-ah-20261001-220350)
 
+## When the always-loaded layer is full
+
+- Either cap is a ceiling: the checker refuses a file or a bullet over it, and accepts one exactly at it. So the split is the author's move, made while there is still room, not something the cap performs — a layer that only splits when a commit is refused has already spent the context the cap exists to protect. Split into a conditional-read reference file and leave one `- Read` pointer in `AGENTS.md` saying when to read it. (d-ah-20261001-220350, d-ah-20261001-223631)
+
 ## Where the detail is
 
 Each line below is read only when the job it names is in hand. Nothing here is loaded with this file.
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or a relation record, and when a field will not fill honestly. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a repository's TODO queue to choose the next item, before writing to it, and when judging whether a line belongs on the queue at all. (d-ah-20261001-214241, d-ah-20261001-221932)
-- Read `~/harness/agent-harness/harness/global/reference/governance-always-loaded.md` when an always-loaded layer is at its cap, when splitting one, and when adding a conditional-read pointer. (d-ah-20260930-031753)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule looks arbitrary and you want the reason, or when a repository is crossing a threshold the rule names. (d-ah-20261001-214241)

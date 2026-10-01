@@ -74,8 +74,9 @@ def doc_holding(needle: str) -> Path:
     """The one governance document containing `needle`.
 
     Named rather than hard-coded so that splitting the layer again moves this
-    test with it: before the 2026-10-01 split the two needles used below lived
-    in `doc-governance-detail.md` together, and they now live apart.
+    test with it: before the 2026-10-01 split the needle used below lived in
+    `doc-governance-detail.md`, which is now `governance-decisions.md`, and the
+    needle itself has moved to `governance-todo.md`.
     """
     holders = [
         relative for relative in governance_docs.GOVERNANCE_DOCS
@@ -127,7 +128,10 @@ class PreCommitGateTests(unittest.TestCase):
         self.assertEqual(exit_code, 0, output)
 
     def test_reinserted_scripted_rule_blocks_commit(self) -> None:
-        relative = doc_holding("scripts/check_always_loaded.py")
+        # Any document in scope will do: the forbidden pattern is forbidden
+        # everywhere, and since d-ah-20261001-223631 no document names this
+        # enforcer at all.
+        relative = governance_docs.ALWAYS_LOADED
         replacement = self.read(relative) + (
             "\nThe always-loaded file must not exceed 32768 bytes.\n"
         )

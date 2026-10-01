@@ -69,15 +69,44 @@ class DocScriptGateTests(unittest.TestCase):
         self.append(self.detail_doc, "`body`\n`p`\n`done`\n132768 bytes and 12001 bytes")
         self.assertEqual(self.check().returncode, 0)
 
-    def test_missing_name_for_each_enforcer(self):
+    def test_an_enforcer_named_in_no_document_is_not_a_violation(self):
+        """Zero prose mentions is the state this gate exists to make reachable.
+
+        The gate forbids a scripted rule from also being written as prose, so a
+        rule that lives entirely in its script is the ideal, not a defect.  An
+        earlier version required every enforcer to be named somewhere in scope,
+        which forbade exactly that state and forced prose reproducing
+        ``scripts/check.py --list`` (d-ah-20261001-223631).
+        """
         for rule in checker.SCRIPT_RULES:
             with self.subTest(enforcer=rule.enforcer):
                 originals = {p: p.read_text() for p in (self.global_doc, self.detail_doc)}
                 for path, text in originals.items():
                     path.write_text(text.replace(rule.enforcer, "other.py"))
-                self.assertIn(f"{self.global_doc}:0: {rule.enforcer} is named in no document in scope", self.check().violations)
+                result = self.check()
+                self.assertEqual(
+                    [v for v in result.violations if "is named in no document" in v], []
+                )
                 for path, text in originals.items():
                     path.write_text(text)
+
+    def test_route_registration_still_enforced_when_nothing_names_the_enforcer(self):
+        """Dropping the naming requirement must not take the route check with it.
+
+        The two halves were decided together in one loop over SCRIPT_RULES, so
+        the risk of removing one is that the other stops being reached.
+        """
+        missing = checker.SCRIPT_RULES[0].enforcer
+        originals = {p: p.read_text() for p in (self.global_doc, self.detail_doc)}
+        for path, text in originals.items():
+            path.write_text(text.replace(missing, "other.py"))
+        output = self.list_output.replace(missing, "other.py")
+        self.assertIn(
+            f"{self.global_doc}:0: {missing} is not registered in the route",
+            self.check(output).violations,
+        )
+        for path, text in originals.items():
+            path.write_text(text)
 
     def test_one_reference_per_document_that_names_enforcer(self):
         self.global_doc.write_text("# Global\n")

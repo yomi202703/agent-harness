@@ -39,7 +39,6 @@ ALWAYS_LOADED = Path("harness/global/CLAUDE.md")
 ROLE_DOCS = (
     Path("harness/global/reference/governance-decisions.md"),
     Path("harness/global/reference/governance-todo.md"),
-    Path("harness/global/reference/governance-always-loaded.md"),
     Path("harness/global/reference/governance-faq.md"),
 )
 

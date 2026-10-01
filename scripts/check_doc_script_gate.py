@@ -102,7 +102,6 @@ def check_docs(
     }
     violations = []
     for rule in SCRIPT_RULES:
-        named = False
         for path, lines in contents.items():
             references = []
             for number, line in enumerate(lines, 1):
@@ -112,14 +111,20 @@ def check_docs(
                     violations.append(
                         f"{path}:{number}: rule content enforced by {rule.enforcer} must not appear here"
                     )
-            named |= bool(references)
             # A second reference is another line where the scripted rule lives.
             for number in references[1:]:
                 violations.append(
                     f"{path}:{number}: rule content enforced by {rule.enforcer} must not appear here"
                 )
-        if not named:
-            violations.append(f"{index}:0: {rule.enforcer} is named in no document in scope")
+        # An enforcer named in no governance document used to be a violation.  It
+        # is not one now (d-ah-20261001-223631).  This gate exists so a rule extracted
+        # into a script cannot also be written as prose, which makes zero prose
+        # mentions the ideal state for a scripted rule -- and that was the one
+        # state the requirement forbade.  It forced prose whose content is the
+        # route listing, and the prose then needed a file, a pointer and a
+        # trigger of its own.  What the gate still enforces is the direction that
+        # carries the purpose: an enforcer named in a document owns a rule here
+        # (below) and is registered in the route (next).
         if rule.enforcer not in registered:
             violations.append(f"{index}:0: {rule.enforcer} is not registered in the route")
 
