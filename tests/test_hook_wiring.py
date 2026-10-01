@@ -138,7 +138,10 @@ class HookWiringTests(unittest.TestCase):
         text = (ROOT / GLOBAL).read_text(encoding="utf-8")
         self.probe_violation(
             GLOBAL,
-            text + "\nThe always-loaded file must not exceed 32768 bytes.\n",
+        # The pointer is there so the line clears check_always_loaded's
+        # block rule (d-ah-20261001-231540) and the probe reaches the gate
+        # it is testing; without it the first check fires instead.
+            text + "\nThe always-loaded file must not exceed 32768 bytes (d-ah-20261001-214241).\n",
             "doc-script-gate",
         )
 

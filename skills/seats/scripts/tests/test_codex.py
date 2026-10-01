@@ -1,4 +1,4 @@
-"""The codex launcher, added during the grok suspension (d-ah-20260805-014).
+"""The codex launcher, added during the grok suspension (d-ah-20260805-014, superseded by d-ah-20260810-001).
 
 codex differs from the other two runtimes in two ways that these tests pin,
 because both are places a reader could be misled: the payload arrives in a
@@ -274,7 +274,7 @@ def test_looked_at_stays_optional_in_what_the_launcher_accepts_back():
 
 
 def test_the_model_and_effort_are_pinned_on_every_command():
-    """d-ah-20260806-007: a bare `codex exec` inherits ~/.codex/config.toml,
+    """d-ah-20260806-007 (superseded by d-ah-20260930-041326): a bare `codex exec` inherits ~/.codex/config.toml,
     and the transcript then reads as though the intended setting was used.
     grok.py and opus.py carry their model as a constant; this one must too."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
@@ -416,7 +416,7 @@ def test_resume_continues_a_thread_and_drops_the_flags_resume_refuses():
 
 def test_resume_still_pins_the_sandbox_the_model_and_the_effort():
     """The pin is the point of the launcher: a resumed seat that let the
-    host's config answer would be the d-ah-20260806-007 failure with an extra
+    host's config answer would be the d-ah-20260806-007 (superseded by d-ah-20260930-041326) failure with an extra
     step. -c carries what the flag cannot."""
     cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
                               tools=["read"], resume="t1")
@@ -458,7 +458,7 @@ def test_the_runtime_row_says_codex_can_be_resumed():
 def test_both_forms_pin_the_compaction_threshold():
     """A seat that compacts at the host's default has had its own history
     summarised by something no run record names. Pinned for the same reason
-    the model and the effort are (d-ah-20260806-007)."""
+    the model and the effort are (d-ah-20260806-007, superseded by d-ah-20260930-041326)."""
     pin = f"model_post_turn_compact_threshold_percent={codex.COMPACT_PERCENT}"
     plain = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
                                 tools=["read"])

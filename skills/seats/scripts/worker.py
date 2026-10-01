@@ -159,7 +159,7 @@ def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=2
     # same way, and dontAsk reproduces on 1.0.0 in a trusted cwd with no
     # --allow form able to lift it. A cancelled turn can return a fluent
     # sentence describing work it never did, so the flag costs the caller the
-    # side effect and the evidence at once (d-ah-20260731-015,
+    # side effect and the evidence at once (d-ah-20260731-015, superseded by d-ah-20260802-011,
     # skills/grok-ops/reference/grok-manual.md §4.2). A headless run that must
     # not stall on approval takes --always-approve, which is a different
     # subsystem, paired with a bound --tools.

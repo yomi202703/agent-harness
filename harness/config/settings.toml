@@ -46,9 +46,9 @@ disableSkillShellExecution = true
 # first attempt at this vanished without anyone noticing. It sets auto
 # compaction to 30 per cent of the window (about 300K on opus[1m]) instead of
 # the default window - 13000 (about 987K), which 66 of 67 recorded compactions
-# never reached. The value read as 45 in d-ah-20260730-023 while the continuity
+# never reached. The value read as 45 in d-ah-20260730-023 (superseded by d-ah-20260730-041) while the continuity
 # layer did not exist; that layer is now built and verified
-# (d-ah-20260730-040), so the descent resumes at the 30 that
+# (d-ah-20260730-040, superseded by d-ah-20260930-191617), so the descent resumes at the 30 that
 # d-ah-20260730-021 chose. Undocumented internal knob: it is read as
 # testPctOverride inside the binary and a future release may drop it, which
 # would show up as compaction no longer firing.

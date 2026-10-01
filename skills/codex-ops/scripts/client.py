@@ -55,7 +55,7 @@ ITEM_AGENT_MESSAGE = "agent_message"
 # The plan-allowance stop, as the CLI prints it on a ChatGPT sign-in.
 USAGE_LIMIT_MARK = "hit your usage limit"
 
-# Depth 0 (superseding d-ah-20260930-042117). In rust-v0.159.0
+# Depth 0 (d-ah-20260930-134221, superseding d-ah-20260930-042117). In rust-v0.159.0
 # `Config::multi_agent_version_override` returns V2 when the multi_agent_v2
 # feature is on, else Disabled when `agents.enabled` is false, and that
 # override wins over the catalogue's per-model `multi_agent_version` and over

@@ -11,7 +11,7 @@ the --permission-mode flag that worker.py hardcodes. That flag was measured harm
 CLI silently cancels shell commands while still exiting 0; under acceptEdits
 it silently cancels file creation the same way. grok's own config already
 carries permission_mode = "always-approve", and the flag was overriding it.
-Passing no permission-mode flag is correct (d-ah-20260731-015).
+Passing no permission-mode flag is correct (d-ah-20260731-015, superseded by d-ah-20260802-011).
 
 worker.py's own callers were unaffected: their workers only read. seats is
 not: execute, repro and implement run commands or write files.

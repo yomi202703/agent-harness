@@ -90,7 +90,7 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(missing, [], msg=f"unreachable fault kinds: {missing}")
 
     def test_two_lanes_open_with_one_merged_is_reachable(self):
-        # d-ah-20260805-012 left this path unverified: lane A's attestation is
+        # d-ah-20260805-012 (superseded by d-ah-20260805-013) left this path unverified: lane A's attestation is
         # live while lane B exists. The generator has to be able to reach it.
         for seed in range(200):
             world = model.initial()

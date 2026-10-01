@@ -85,7 +85,7 @@ def locus_of(assertion):
     answers that at file resolution and throws the line away. Scoring recall
     on it made every recall number a coverage number wearing a discovery
     number's name: measured 2026-10-01 on the first verifiable-mode run
-    (d-ah-20261001-181856), n=5 key items over 16 files, the panel and the
+    (d-ah-20261001-181856, superseded by d-ah-20261001-200228), n=5 key items over 16 files, the panel and the
     baseline both scored recall 1.00 while their held assertions touched 14
     and 13 of those 16 files, and at that coverage hitting five named files is
     close to automatic. Re-scored at line resolution both fell to 4 of 5, on
@@ -206,7 +206,7 @@ def unused_capability(seat, types):
     narrower fact that the panel paid for a capability and got a reading it
     could have had from a `read`-only seat, which is why four seats scored
     what one unwithheld worker scored on the only run that ever measured it
-    (d-ah-20261001-181856). Reported so the next panel's composition is
+    (d-ah-20261001-181856, superseded by d-ah-20261001-200228). Reported so the next panel's composition is
     chosen against what seats do rather than what their catalogue row says
     they can do.
 

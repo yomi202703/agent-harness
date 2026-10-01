@@ -70,7 +70,7 @@ HEX6 = re.compile(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*[;}]")
 # passes everything written in the other. Order is preference order.
 #
 # --line is deliberately absent from the identification role. registers.css and
-# d-ah-20260731-012 split it out on 2026-07-31: --line is the quiet grouping
+# d-ah-20260731-012 (superseded by d-ah-20260731-013) split it out on 2026-07-31: --line is the quiet grouping
 # hairline and is NOT required to clear 3:1. --edge, or --border in the
 # open-design contract, is what identifies an edge.
 ROLES = {

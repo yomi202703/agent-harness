@@ -14,7 +14,7 @@ The five faults the plan asks for, and the macro that emits each:
   clock skew (two clocks, one each   `_clock`     AdvanceClock(a, b), a != b
   for minting and consuming)
 
-Plus the sixth thing d-ah-20260805-012 left unverified: two lanes open at once
+Plus the sixth thing d-ah-20260805-012 (superseded by d-ah-20260805-013) left unverified: two lanes open at once
 with one of them merging. `_open` runs until there are two.
 
 Each has to be *reachable* across the seed space, not present in every seed.

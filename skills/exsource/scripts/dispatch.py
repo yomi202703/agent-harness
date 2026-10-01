@@ -54,7 +54,7 @@ REQUIRED_KEYS = (
 )
 NULLABLE_KEYS = frozenset()
 # Optional payload keys and the default written when a worker omits them
-# (d-ah-20260916-005): the owner ruled that the payload carries only what the
+# (d-ah-20260916-005, superseded by d-ah-20260916-006): the owner ruled that the payload carries only what the
 # intent judgement needs, so title, class, fetched, lang, api, question, sent,
 # rejected and skip-reason are no longer demanded of every worker.
 OPTIONAL_DEFAULTS = {

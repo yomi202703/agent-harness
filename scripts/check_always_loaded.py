@@ -126,6 +126,65 @@ def _bullets(text: str) -> list[str]:
     return result
 
 
+def _fenced(lines: list[str]) -> list[bool]:
+    """Per line, whether it is a fence line or inside one."""
+    out, inside = [], False
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            out.append(True)
+            inside = not inside
+        else:
+            out.append(inside)
+    return out
+
+
+def _unbulleted_blocks(text: str) -> list[str]:
+    """Rule-bearing blocks that are not dash bullets.
+
+    Both per-bullet rules -- a decision pointer, and the byte cap -- stopped at
+    the first line that was not a top-level `- `. A rule written as a table row,
+    a numbered item or an indented paragraph was not inspected at all, and the
+    layer's own role table is five such lines. Nothing said a rule may not be
+    written that way, so the gap was reachable by writing ordinary Markdown
+    rather than by evading anything (d-ah-20261001-231540).
+
+    Headings carry no rule, and a fenced block is a literal -- the repository
+    shape tree is one, and requiring a decision pointer inside it would mean
+    writing one into the diagram. Everything else between blank lines is a
+    block, measured and pointed at exactly as a bullet is.
+
+    One exemption, found by running the rule against the root `AGENTS.md` of
+    this repository: a block whose last line ends in a colon is a lead-in to the
+    list below it, and the rules are in that list, each with its own pointer.
+    Requiring one on the lead-in too would put the same id on two adjacent lines
+    to say nothing new. The exemption is narrow on purpose -- a block ending in
+    a colon that is followed by no list is still exempt, and that is the hole
+    this reading accepts.
+    """
+    lines = text.splitlines(keepends=True)
+    fenced = _fenced(lines)
+    blocks: list[str] = []
+    current: list[str] = []
+    for index, line in enumerate(lines):
+        skip = fenced[index] or line.startswith("#") or not line.strip()
+        if skip or line.startswith("- "):
+            if current:
+                blocks.append("".join(current))
+                current = []
+            if line.startswith("- "):
+                # A bullet ends an unbulleted block and is checked by _bullets;
+                # its own continuation lines belong to it, not to a new block.
+                while index + 1 < len(lines) and lines[index + 1].strip() \
+                        and not lines[index + 1].startswith("- ") \
+                        and not lines[index + 1].startswith("#"):
+                    index += 1
+            continue
+        current.append(line)
+    if current:
+        blocks.append("".join(current))
+    return [block for block in blocks if not block.rstrip().endswith(":")]
+
+
 def check_files(
     paths: list[Path], decisions_root: Path | None = None
 ) -> Result:
@@ -231,7 +290,50 @@ def check_files(
                         path, "missing-target", bullet,
                     )
 
+        for block in _unbulleted_blocks(text):
+            preview = _preview(block)
+            block_size = len(block.encode("utf-8"))
+            if block_size > BULLET_CAP:
+                violation(
+                    f"{path}: block first 40 characters {preview!r} is "
+                    f"{block_size} UTF-8 bytes (limit {BULLET_CAP})",
+                    path, "block-size", block,
+                )
+            unit_ids = sorted(set(UNIT_ID_RE.findall(block)))
+            if not unit_ids:
+                violation(
+                    f"{path}: block first 40 characters {preview!r} has 0 "
+                    "decision unit pointers (minimum 1)",
+                    path, "no-pointer", block,
+                )
+                continue
+            for unit_id in unit_ids:
+                target = root / "units" / f"{unit_id}.md"
+                if not target.is_file():
+                    violation(
+                        f"{path}: block first 40 characters {preview!r} "
+                        f"pointer {unit_id} has 0 target files at {target}",
+                        path, "missing-target", block,
+                    )
+
     return Result(tuple(violations), tuple(errors), tuple(details), tuple(diagnostics))
+
+
+def _fenced_filler(size: int) -> str:
+    """`size` bytes of literal, as a fence.
+
+    Cap fixtures need bulk that carries no rule. Before blocks were inspected
+    (d-ah-20261001-231540) a run of `x` was exactly that; now it is a block with
+    no decision pointer, and the checker is right to say so. A fence is the
+    shape the layer already uses for a literal -- the repository shape tree.
+    """
+    wrapper = "```text\n\n```\n"
+    filler_size = size - len(wrapper.encode("utf-8"))
+    if filler_size < 0:
+        raise AssertionError(f"cannot make {size} bytes of fenced filler")
+    text = "```text\n" + ("x" * filler_size) + "\n```\n"
+    assert len(text.encode("utf-8")) == size
+    return text
 
 
 def _exact_bullet(size: int, unit_id: str) -> str:
@@ -259,7 +361,7 @@ def self_test() -> None:
         (units / f"{present_id}.md").write_text("fixture\n", encoding="utf-8")
 
         too_large_file = base / "file-too-large.md"
-        too_large_file.write_bytes(b"x" * (FILE_CAP + 1))
+        too_large_file.write_text(_fenced_filler(FILE_CAP + 1), encoding="utf-8")
         result = check_files([too_large_file], root)
         assert result.returncode == 1
         assert str(FILE_CAP + 1) in "\n".join(result.violations)
@@ -295,7 +397,7 @@ def self_test() -> None:
         final_bullet = _exact_bullet(80, present_id)
         prefix_size = FILE_CAP - len(final_bullet.encode("utf-8"))
         file_at_cap.write_text(
-            ("x" * (prefix_size - 1)) + "\n" + final_bullet,
+            _fenced_filler(prefix_size) + final_bullet,
             encoding="utf-8",
         )
         assert len(file_at_cap.read_bytes()) == FILE_CAP

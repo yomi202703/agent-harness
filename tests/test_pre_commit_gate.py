@@ -133,7 +133,7 @@ class PreCommitGateTests(unittest.TestCase):
         # enforcer at all.
         relative = governance_docs.ALWAYS_LOADED
         replacement = self.read(relative) + (
-            "\nThe always-loaded file must not exceed 32768 bytes.\n"
+            "\nThe always-loaded file must not exceed 32768 bytes (d-ah-20261001-214241).\n"
         )
         exit_code, output = self.probe(relative, replacement)
         self.assert_gate_blocked(exit_code, output)

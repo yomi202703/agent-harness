@@ -137,7 +137,7 @@ REGISTRY: dict[str, Runtime] = {
         vendor="openai",
         tools=frozenset({"web"}),
         permissions=("read",),
-        note="Added 2026-09-15 (d-ah-20260915-009): the signed-in ChatGPT"
+        note="Added 2026-09-15 (d-ah-20260915-009, superseded by d-ah-20260918-001): the signed-in ChatGPT"
              " desktop app over its debug port, not an agent CLI. No tool"
              " allow list, so only a seat whose tools are `web` alone may"
              " name it; chatgpt.py refuses the rest. One seat does:"

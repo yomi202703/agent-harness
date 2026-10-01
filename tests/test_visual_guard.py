@@ -62,7 +62,7 @@ class VisualGuardTest(unittest.TestCase):
 
     def test_a_quiet_hairline_is_not_treated_as_identification(self):
         # --line is the grouping hairline and is not required to clear 3:1
-        # (registers.css, d-ah-20260731-012). Declaring one must not satisfy
+        # (registers.css, d-ah-20260731-012, superseded by d-ah-20260731-013). Declaring one must not satisfy
         # gate 59 on its own.
         source = ("<style>:root{--bg:#eef1f7;--surface:#ffffff;--line:#e7ebf3;"
                   "--muted:#5a6472;}</style><p>English</p>")

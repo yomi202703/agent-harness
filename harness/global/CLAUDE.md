@@ -37,6 +37,7 @@
 | always-loaded knowledge | the repository root `AGENTS.md` | at the start of every session, without being asked | when a fact from outside the tree is learned | facts no command in the tree can reproduce: who is inside the company, a form's printed variants, a client's convention, or an engine's quirk |
 | what is next | `docs/TODO.jsonl` | before choosing what to work on, and before reporting work finished | when the next work is decided | one work item per line, each carrying the observation that shows it is done |
 | why it was decided | `docs/decisions/units/` | before changing a rule, a default or a path this repository already settled | when a decision is reached | one append-only fixed-field record per decision, and the relations between them |
+The three roles were settled by (d-ah-20260807-003); the reading conditions above were written down on 2026-10-01 (d-ah-20261001-214241).
 
 ## Authoring a rule
 
@@ -48,7 +49,7 @@
 
 ## Where the detail is
 
-Each line below is read only when the job it names is in hand. Nothing here is loaded with this file.
+Each line below is read only when the job it names is in hand. Nothing here is loaded with this file. (d-ah-20261001-214241)
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or a relation record, and when a field will not fill honestly. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a repository's TODO queue to choose the next item, before writing to it, and when judging whether a line belongs on the queue at all. (d-ah-20261001-214241, d-ah-20261001-221932)

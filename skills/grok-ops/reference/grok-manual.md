@@ -216,7 +216,7 @@ Independent operational baseline from the CLI logs: ~9.5% of 3,116 tool executio
 
 Three distinct shapes, all of which look like "grok did nothing."
 
-(a) `--permission-mode` cancels work while exiting 0. Under `auto` the CLI cancels shell commands and still exits 0; under `acceptEdits` it cancels file creation the same way. Pass no permission-mode flag (d-ah-20260731-015). `seats/scripts/worker.py` still hardcodes `--permission-mode auto` today - anything launched through it is still exposed.
+(a) `--permission-mode` cancels work while exiting 0. Under `auto` the CLI cancels shell commands and still exits 0; under `acceptEdits` it cancels file creation the same way. Pass no permission-mode flag (d-ah-20260731-015, superseded by d-ah-20260802-011). `seats/scripts/worker.py` still hardcodes `--permission-mode auto` today - anything launched through it is still exposed.
 
 `dontAsk` reproduces this today, and nothing rescues it. Measured in a trusted cwd, with a bound `--tools run_terminal_cmd` and a task that only had to `touch` a file:
 
@@ -696,7 +696,7 @@ The last row is the one to carry. With all five claude cells off, measured side 
 
 Turn cells off per dispatch with `GROK_<VENDOR>_<CELL>_ENABLED=false`, where VENDOR is `CLAUDE` or `CURSOR` and CELL is `SKILLS`, `RULES`, `AGENTS`, `MCPS` or `HOOKS`. Resolution is env, then `config.toml`, then the default of on, and `grok inspect` prints each cell's source as `(default)` or `(env)`, so the switch is verifiable without a run. Prefer the env twin to the config file: the twin scopes to one subprocess, the file changes every grok the owner runs. Codex's cells are reserved and inert, and `sessions` is staged with no consumer. The CLI's docs name only two of the ten twins, in `08-skills.md` and `07-mcp-servers.md`, and point at an environment-variable reference that does not list any of them; all five claude cells were measured to work.
 
-The twins do not strip grok-native user skills. Measured 2026-08-25 from `/tmp/desk-cool-sweep` with all ten `GROK_CLAUDE_*` / `GROK_CURSOR_*` cells off: claude-sourced skills print `[disabled]`, and `grill` plus `task-list` still load as `user` from `~/.agents/skills/` with no disabled tag. Bundled grok skills (`design`, `implement`, `review`, …) load too. A tool-free `--json-schema` worker dispatched from a grok session that has `grill` on the user surface will try to load grill instead of answering (the first `question.py` call of 2026-08-25 returned that sentence as `structuredOutput.question`). Isolation is a temp HOME that keeps `~/.grok` and does not create `.agents` (d-ah-20260825-002), not the compat twins.
+The twins do not strip grok-native user skills. Measured 2026-08-25 from `/tmp/desk-cool-sweep` with all ten `GROK_CLAUDE_*` / `GROK_CURSOR_*` cells off: claude-sourced skills print `[disabled]`, and `grill` plus `task-list` still load as `user` from `~/.agents/skills/` with no disabled tag. Bundled grok skills (`design`, `implement`, `review`, …) load too. A tool-free `--json-schema` worker dispatched from a grok session that has `grill` on the user surface will try to load grill instead of answering (the first `question.py` call of 2026-08-25 returned that sentence as `structuredOutput.question`). Isolation is a temp HOME that keeps `~/.grok` and does not create `.agents` (d-ah-20260825-002, superseded by d-ah-20260829-001), not the compat twins.
 
 Three separate reasons this matters, and they want different answers:
 

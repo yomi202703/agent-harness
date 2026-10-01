@@ -1,4 +1,4 @@
-"""The chatgpt launcher (d-ah-20260915-009).
+"""The chatgpt launcher (d-ah-20260915-009, superseded by d-ah-20260918-001).
 
 It differs from the other three runtimes in ways a reader could get wrong from
 the code alone, and these tests pin each: it refuses any tool but `web`

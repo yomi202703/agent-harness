@@ -20,7 +20,7 @@ Send a prompt to the ChatGPT desktop app and read the reply back, over the Chrom
 ## Run
 
 1. `ask.py up`, once per app launch. `ask.py status` says whether it is needed.
-2. `ask.py --new --timeout N --meta /tmp/meta.json "<prompt>"`. Add `--temporary` to keep the run out of the account's history; it is entered over the DOM, headless and without focus. seats and exsource run `--new` alone, so their chats stay in the history (d-ah-20260915-009, d-ah-20260915-011). Size `--timeout` to the task: a reasoning model sits for minutes with no text before it answers.
+2. `ask.py --new --timeout N --meta /tmp/meta.json "<prompt>"`. Add `--temporary` to keep the run out of the account's history; it is entered over the DOM, headless and without focus. seats and exsource run `--new` alone, so their chats stay in the history (d-ah-20260915-009, superseded by d-ah-20260918-001, d-ah-20260915-011). Size `--timeout` to the task: a reasoning model sits for minutes with no text before it answers.
 3. Read the exit code, not stdout alone: 0 reply printed, 1 app or window not reachable, 2 usage, 3 not signed in, 4 temporary chat could not be entered, 5 timed out with partial text printed, 6 every window was busy.
 4. `ask.py down` when a fan-out is over, if any run printed that it started an instance.
 

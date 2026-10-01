@@ -497,7 +497,7 @@ def check_evidence_kinds(chosen, without_evidence_mix=None):
     not also reach, and the median unique-subject rate is exactly 0.000. The
     first verifiable-mode run ever made on this machine scored the four-seat
     default panel at 4 of 5 key defects and a single unwithheld worker at the
-    same 4 of 5, the same hits and the same miss (d-ah-20261001-181856). Four
+    same 4 of 5, the same hits and the same miss (d-ah-20261001-181856, superseded by d-ah-20261001-200228). Four
     readers of one tree, differing only in stance, return one reader's answer
     at four times the price.
 

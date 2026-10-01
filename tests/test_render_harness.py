@@ -131,7 +131,7 @@ class RenderHarnessTest(unittest.TestCase):
     def test_a_matcher_reaches_the_rendered_group_and_no_tabby_survives(self):
         # This replaces two tests that asserted the Tabby attention indicator
         # renders on Stop, Notification and UserPromptSubmit. That registration
-        # was dropped on 2026-07-30 (d-ah-20260730-018) because Tabby is not
+        # was dropped on 2026-07-30 (d-ah-20260730-018, superseded by d-ah-20260730-037) because Tabby is not
         # installed and herdr carries semantic per-agent state instead. The
         # ruling landed and its tests did not, so the suite went red and stayed
         # red. Rewritten to assert the ruling rather than contradict it.
@@ -209,7 +209,7 @@ class RenderHarnessTest(unittest.TestCase):
         # is exhaustive, so this pins the exact contents rather than a subset.
         # It was empty until 2026-07-30, when the compaction override moved in
         # from the live settings.json that every install was wiping
-        # (d-ah-20260730-040), and SEATS_DEFAULT_RUNTIME joined it on
+        # (d-ah-20260730-040, superseded by d-ah-20260930-191617), and SEATS_DEFAULT_RUNTIME joined it on
         # 2026-09-25 for the same reason, found as a drift row by audit.
         context = render_harness.machine_context("mac-main")
         settings = render_harness.render_settings(context)

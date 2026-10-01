@@ -156,7 +156,7 @@ class CheckAlwaysLoadedTests(unittest.TestCase):
         bullet = checker._exact_bullet(80, self.unit_id)
         prefix_size = checker.FILE_CAP - len(bullet.encode("utf-8"))
         passing = self.write(
-            "file-at-cap.md", ("x" * (prefix_size - 1)) + "\n" + bullet
+            "file-at-cap.md", checker._fenced_filler(prefix_size) + bullet
         )
         self.assertEqual(len(passing.read_bytes()), 32_768)
         self.assertEqual(checker.check_files([passing], self.root).returncode, 0)
@@ -202,6 +202,79 @@ class CheckAlwaysLoadedTests(unittest.TestCase):
         result = checker.check_files([path], self.root)
         self.assertEqual(result.returncode, 1)
         self.assertIn("1201", "\n".join(result.violations))
+
+    def test_a_table_row_carrying_a_rule_needs_a_pointer(self) -> None:
+        """Both per-bullet rules stopped at the first non-bullet line.
+
+        The layer's own role table is five such lines, so a rule written as a
+        table row was inspected by neither (d-ah-20261001-231540).
+        """
+        path = self.write("table.md", "| role | file |\n| --- | --- |\n| a | b |\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0 decision unit pointers", "\n".join(result.violations))
+
+    def test_a_pointer_anywhere_in_the_block_satisfies_it(self) -> None:
+        path = self.write(
+            "table.md",
+            f"| role | file |\n| --- | --- |\n| a | b |\nSettled by ({self.unit_id}).\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_a_block_is_measured_against_the_bullet_cap(self) -> None:
+        body = f"Prose rule ({self.unit_id}). "
+        filler = "x" * (1_201 - len((body + "\n").encode("utf-8")))
+        path = self.write("prose.md", body + filler + "\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("1201", "\n".join(result.violations))
+
+    def test_a_blocks_pointer_must_resolve(self) -> None:
+        path = self.write("prose.md", "Prose rule (d-fixture-20260101-999).\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0 target files", "\n".join(result.violations))
+
+    def test_a_heading_is_not_a_block(self) -> None:
+        path = self.write("head.md", f"# Title\n\n## Section\n\n- rule ({self.unit_id})\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_a_fenced_literal_is_not_a_block(self) -> None:
+        """The repository shape tree is one; a pointer inside it is a diagram edit."""
+        path = self.write(
+            "fence.md",
+            f"- rule ({self.unit_id})\n\n```text\nrepo/\n└── docs/\n```\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_adjacent_bullets_are_not_merged_into_one_block(self) -> None:
+        """A block splitter over bullets would weaken the per-bullet cap.
+
+        Two bullets with no blank line between them measure as two, each
+        against the cap, not as one group that passes because the group is
+        what got measured (d-ah-20261001-231540).
+        """
+        half = "y" * 700
+        path = self.write(
+            "pair.md",
+            f"- one {half} ({self.unit_id})\n- two {half} ({self.unit_id})\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_a_list_lead_in_needs_no_pointer_of_its_own(self) -> None:
+        """The rules are in the list below it, each already carrying one.
+
+        Found by running the block rule against this repository's root
+        AGENTS.md, where two of three unpointed blocks were lead-ins
+        (d-ah-20261001-231540).
+        """
+        path = self.write(
+            "lead.md",
+            f"Two symlinks point into this tree:\n- one ({self.unit_id})\n")
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
+    def test_a_rule_written_as_a_paragraph_still_needs_a_pointer(self) -> None:
+        path = self.write("para.md", "Editing the generated file is the mistake.\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0 decision unit pointers", "\n".join(result.violations))
 
     def test_no_path_exits_two(self) -> None:
         stderr = io.StringIO()

@@ -131,7 +131,7 @@ class HarnessE2ETest(unittest.TestCase):
             installed = json.loads(settings.read_text(encoding="utf-8"))
             declared = installed["env"]
             # The table stopped being empty on 2026-07-30 when the compaction
-            # override moved into it (d-ah-20260730-040). What is being tested
+            # override moved into it (d-ah-20260730-040, superseded by d-ah-20260930-191617). What is being tested
             # is unchanged: the declaration is the whole value, so a foreign key
             # is drift whether or not the table already carries one of ours.
             installed["env"] = dict(declared, CLAUDE_CODE_EFFORT_LEVEL="max")

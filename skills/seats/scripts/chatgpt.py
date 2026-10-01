@@ -6,7 +6,7 @@ the owner's signed-in ChatGPT.app, driven over its debug port by
 `skills/chatgpt-app/scripts/ask.py`, and it is here for one reason: a
 consumer ChatGPT carries a product search layer that the agent runtimes do
 not, and the owner reads its answers as a different thing from codex's even
-though both are OpenAI (d-ah-20260915-009). That makes it a second vendor for
+though both are OpenAI (d-ah-20260915-009, superseded by d-ah-20260918-001). That makes it a second vendor for
 corroboration in the sense seats cares about ── a different distribution ──
 without pretending the model is different.
 
