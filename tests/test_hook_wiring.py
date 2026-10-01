@@ -13,8 +13,73 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GLOBAL = "harness/global/CLAUDE.md"
-DETAIL = "harness/global/reference/doc-governance-detail.md"
+sys.path.insert(0, str(ROOT / "scripts"))
+import governance_docs
+
+GLOBAL = str(governance_docs.ALWAYS_LOADED)
+
+
+def _units_cited_by_the_index() -> list[str]:
+    """Every decision unit the index's bullets point at.
+
+    The pointer check in `check_always_loaded.py` resolves these against the
+    tree, so a unit written in the same commit as the pointer that cites it has
+    to reach the clone too. Derived from the index rather than listed, so a new
+    pointer needs no edit here.
+    """
+    text = (governance_docs.ROOT / governance_docs.ALWAYS_LOADED).read_text(
+        encoding="utf-8")
+    return [
+        f"docs/decisions/units/{unit_id}.md"
+        for unit_id in sorted(set(re.findall(r"d-[a-z]+-\d{8}-\d+", text)))
+        if (governance_docs.ROOT / "docs/decisions/units" / f"{unit_id}.md").is_file()
+    ]
+
+
+# The probe clones HEAD, so a governance change made in the same commit is
+# invisible to it unless the file is handed over with --stage. These are the
+# documents and the scripts the gates read: without them the clone runs HEAD's
+# gate against HEAD's documents, and the probe reports a pass about code that is
+# not the code under test.
+PROBE_STAGE = tuple(
+    [str(relative) for relative in governance_docs.GOVERNANCE_DOCS]
+    + [
+        "scripts/governance_docs.py",
+        "scripts/check_doc_pointers.py",
+        "scripts/check_doc_roles.py",
+        "scripts/check_doc_script_gate.py",
+        "scripts/check_always_loaded.py",
+        "scripts/check_todo.py",
+        "scripts/check_decision_records.py",
+        "scripts/check.py",
+    ]
+    + _units_cited_by_the_index()
+)
+
+
+def stage_arguments(replaced: str | None = None) -> list[str]:
+    """--stage pairs for every probe file except the one being replaced."""
+    arguments = []
+    for relative in PROBE_STAGE:
+        if replaced is not None and str(relative) == str(replaced):
+            continue
+        arguments.extend(["--stage", str(relative)])
+    return arguments
+
+
+def doc_holding(needle: str) -> str:
+    """The one governance document containing `needle`.
+
+    Named rather than hard-coded so that splitting the layer again moves this
+    test with it: before the 2026-10-01 split both needles below lived in
+    `doc-governance-detail.md`, and they now live in two different role files.
+    """
+    holders = [
+        relative for relative in governance_docs.GOVERNANCE_DOCS
+        if needle in (governance_docs.ROOT / relative).read_text(encoding="utf-8")
+    ]
+    assert len(holders) == 1, f"{needle!r} is in {len(holders)} documents"
+    return str(holders[0])
 
 
 class HookWiringTests(unittest.TestCase):
@@ -24,7 +89,8 @@ class HookWiringTests(unittest.TestCase):
         fixture = directory / "fixture"
         fixture.write_text(text, encoding="utf-8")
         result = subprocess.run(
-            [sys.executable, "scripts/hook_probe.py", "--replace", f"{relative}={fixture}"],
+            [sys.executable, "scripts/hook_probe.py", "--replace", f"{relative}={fixture}",
+             *stage_arguments(relative)],
             cwd=ROOT, capture_output=True, text=True, check=False,
         )
         output = result.stdout + result.stderr
@@ -60,11 +126,12 @@ class HookWiringTests(unittest.TestCase):
         self.probe_violation(GLOBAL, text, "roles")
 
     def test_doc_script_gate_blocks_commit(self) -> None:
-        text = (ROOT / DETAIL).read_text(encoding="utf-8")
-        lines = text.splitlines(keepends=True)
-        removed = [line for line in lines if "scripts/check_always_loaded.py" in line]
+        enforcer = "scripts/check_always_loaded.py"
+        relative = doc_holding(enforcer)
+        lines = (ROOT / relative).read_text(encoding="utf-8").splitlines(keepends=True)
+        removed = [line for line in lines if enforcer in line]
         self.assertEqual(len(removed), 1)
-        self.probe_violation(DETAIL, "".join(line for line in lines if line not in removed), "doc-script-gate")
+        self.probe_violation(relative, "".join(line for line in lines if line not in removed), "doc-script-gate")
 
 
 class GlobalDispatcherTests(unittest.TestCase):

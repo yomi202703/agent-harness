@@ -11,14 +11,14 @@ A skill's `_dev/` is gitignored protected on-disk state: clearing it leaves noth
 
 When a runtime path is a symlink to a repository root, that repository is itself a live skill. Editing its SKILL.md changes behaviour at once, and every directory in it reads as part of the skill's runtime directory. Step 0's realpath resolution is what lands on the real thing.
 
-Point at a reference doc from global with the repo-relative form `harness/global/reference/<file>`. "Beside this file" resolves differently per surface: Claude reads `harness/global/`, Codex reads `harness/generated/`.
+Point at a reference doc from global with the home-relative form `~/harness/agent-harness/harness/global/reference/<file>`, never the repo-relative one. "Beside this file" resolves differently per surface -- Claude reads `harness/global/`, Codex reads `harness/generated/` -- and the repo-relative form was chosen for that, but it answers the wrong question: a global file is read with whatever working directory the session has, which is usually another repository. Measured 2026-10-01, the one such pointer that existed resolved from neither `~/Projects` nor `~/Projects/TDF`. `scripts/check_doc_pointers.py` now refuses a relative one (d-ah-20261001-215356).
 
 Editing `harness/global/CLAUDE.md` leaves `harness/generated/AGENTS.md` stale, because the render embeds the global file verbatim into a tracked generated file. `harnessctl audit` reads that symlink as an ok-link and never compares content, so it stays silent. The `render-guard` hook surfaces it at the write; `python3 scripts/render_harness.py --check` is the same check by hand, and `render_harness.py` is the fix.
 
 Symlinking a whole config directory routes an app's runtime state into the repository, and a snapshot then dies reading a live socket. An app that writes state takes a real directory with only its config files symlinked; a pure-config app can take the directory link.
 
 ## skill の設置と退役  <!-- detect-ok: forward topic name, not a retirement record -->
-Before creating or reviving a skill, grep `docs/decisions/` by name (and `units/` where the repo took unit form). In unit form, appending to the frozen prose ledger is refused: a reversal is a new unit carrying a `supersedes` relation. The forms are in `harness/global/reference/doc-governance-detail.md`.
+Before creating or reviving a skill, grep `docs/decisions/` by name (and `units/` where the repo took unit form). In unit form, appending to the frozen prose ledger is refused: a reversal is a new unit carrying a `supersedes` relation. The forms are in `~/harness/agent-harness/harness/global/reference/doc-governance-detail.md`.
 
 Register in `registry.toml` as `[skills.<name>]` and let `skillctl.py install` place the link. A hand-made `ln -s` is the thing the registry exists to prevent.
 

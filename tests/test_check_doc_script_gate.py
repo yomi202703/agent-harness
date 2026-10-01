@@ -34,7 +34,11 @@ class DocScriptGateTests(unittest.TestCase):
         self.list_output = "\n".join(f"CHECK /usr/bin/python3 {rule.enforcer}" for rule in checker.SCRIPT_RULES)
 
     def check(self, output=None):
-        return checker.check_docs(self.global_doc, self.detail_doc, self.list_output if output is None else output)
+        return checker.check_docs(
+            (self.global_doc, self.detail_doc),
+            self.list_output if output is None else output,
+            index=self.global_doc,
+        )
 
     def append(self, path, text):
         path.write_text(path.read_text(encoding="utf-8") + text + "\n", encoding="utf-8")
@@ -89,7 +93,10 @@ class DocScriptGateTests(unittest.TestCase):
 
     def test_only_check_lines_and_exact_argv_register(self):
         for output in (self.list_output.replace("CHECK ", "LOG "), self.list_output.replace(".py", ".py.extra")):
-            self.assertEqual(sum("not registered" in v for v in self.check(output).violations), 4)
+            self.assertEqual(
+            sum("not registered" in v for v in self.check(output).violations),
+            len(checker.SCRIPT_RULES),
+        )
 
     def test_each_prose_rule_needs_same_document_explanation(self):
         self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES))
@@ -99,9 +106,13 @@ class DocScriptGateTests(unittest.TestCase):
                          len(checker.PROSE_RULES))
 
     def test_prose_rules_cannot_disappear(self):
+        """A rule line that is gone from every document in scope is reported as
+        gone, not as missing its explanation: the two are different repairs."""
         self.detail_doc.write_text(self.names)
-        self.assertEqual(sum("has no sentence" in v for v in self.check().violations),
-                         len(checker.PROSE_RULES))
+        self.assertEqual(
+            sum("is in no document in scope" in v for v in self.check().violations),
+            len(checker.PROSE_RULES),
+        )
 
     def test_separate_explanations_pass(self):
         self.detail_doc.write_text(self.names + "\n" + "\n".join(line for line, _ in checker.PROSE_RULES) +
@@ -120,7 +131,13 @@ class DocScriptGateTests(unittest.TestCase):
     def run_main(self, arguments=(), route=None):
         out, err = io.StringIO(), io.StringIO()
         route = route or subprocess.CompletedProcess([], 0, self.list_output, "")
-        with mock.patch.object(checker, "GLOBAL_DOC", self.global_doc), mock.patch.object(checker, "DETAIL_DOC", self.detail_doc), mock.patch.object(checker.subprocess, "run", return_value=route) as run, redirect_stdout(out), redirect_stderr(err):
+        with mock.patch.object(
+            checker, "GOVERNANCE_DOCS", (self.global_doc, self.detail_doc)
+        ), mock.patch.object(
+            checker, "INDEX_DOC", self.global_doc
+        ), mock.patch.object(
+            checker.subprocess, "run", return_value=route
+        ) as run, redirect_stdout(out), redirect_stderr(err):
             code = checker.main(list(arguments))
         return code, out.getvalue(), err.getvalue(), run
 

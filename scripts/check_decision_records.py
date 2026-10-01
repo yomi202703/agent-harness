@@ -55,7 +55,35 @@ VERSIONED_UNIT_FIELDS = (("confirmation", "20260731"),)
 
 # Sub-keys required inside `provenance` from a given date, checked as a plain
 # substring of the field value. `provenance` is otherwise unparsed prose.
-VERSIONED_PROVENANCE_KEYS = (("model=", "20260731"),)
+# `date=` and `actor=` are dated forward for the same reason as the
+# confirmation-content rule below, but the measurement points the other way:
+# this is not a template that never described the corpus, it is a two-day
+# regression. Measured 2026-10-01 over n=499 units: 460 carry both sub-keys and
+# 39 carry neither, and all 39 are dated 2026-09-30 (19) or 2026-10-01 (20).
+# Every record from 2026-07-26 through 2026-09-29 has them. The separator holds
+# too -- 489 of 499 use the documented semicolon -- so the form is being
+# enforced here rather than rewritten to match what drifted.
+VERSIONED_PROVENANCE_KEYS = (
+    ("model=", "20260731"),
+    ("date=", "20261002"),
+    ("actor=", "20261002"),
+)
+
+# From this date, the options in `rejected` are nested bullets beneath the
+# field, which is the shape the contract shows. The field line itself carries
+# nothing but an optional UNKNOWN. Measured 2026-10-01 over n=499 units, and
+# dated forward for the same reason: through 2026-09-29 the split was 342
+# nested against 2 on one line, then 30 against 37 on 2026-09-30 and 11 against
+# 77 on 2026-10-01. The one-line form is this week's drift, not the convention.
+VERSIONED_REJECTED_SHAPE = "20261002"
+
+# What UNKNOWN means for each provenance sub-key, so the violation says what to
+# write instead of repeating one key's wording for all of them.
+PROVENANCE_KEY_FALLBACK = {
+    "model=": "no model applies or none is known",
+    "date=": "the day the decision was reached cannot be recovered",
+    "actor=": "who reached it cannot be recovered",
+}
 
 # From this date, `confirmation` must say HOW the decision is checked, not
 # merely be present. The contract already says what the field is for -- "how
@@ -374,11 +402,45 @@ def _check_provenance_keys(record: ParsedRecord) -> list[Issue]:
                 Issue(
                     record.path,
                     f"provenance is missing '{key}' (required from {since}); "
-                    f"write {key}{UNKNOWN} when no model applies or none is known",
+                    f"write {key}{UNKNOWN} when "
+                    f"{PROVENANCE_KEY_FALLBACK.get(key, 'it is not known')}",
                     line=record.field_lines.get("provenance"),
                 )
             )
     return issues
+
+
+def _check_rejected_shape(record: ParsedRecord) -> list[Issue]:
+    """One option per nested bullet, or UNKNOWN. Binds records dated on or
+    after VERSIONED_REJECTED_SHAPE.
+
+    The parser folds nested bullets into the field value, so the shape is only
+    visible in the raw line: this reads the one line the field sits on rather
+    than re-parsing the record.
+    """
+    date = _record_date(record)
+    if date is None or date < VERSIONED_REJECTED_SHAPE:
+        return []
+    number = record.field_lines.get("rejected")
+    if number is None:
+        return []
+    try:
+        raw = record.path.read_text(encoding="utf-8").splitlines()[number - 1]
+    except (OSError, UnicodeError, IndexError):
+        return []
+    inline = raw.split(":", 1)[1].strip() if ":" in raw else ""
+    if not inline or inline.upper().startswith("UNKNOWN"):
+        return []
+    return [
+        Issue(
+            record.path,
+            "rejected carries its options on the field line (required from "
+            f"{VERSIONED_REJECTED_SHAPE}): put one option per nested bullet "
+            "beneath '- rejected:', each with the criterion that ruled it "
+            "out, or write UNKNOWN when no alternative was considered",
+            line=number,
+        )
+    ]
 
 
 def _names_a_runnable_check(value: str) -> bool:
@@ -589,6 +651,7 @@ def validate_tree(
         issues.extend(_require_fields(record, _unit_fields_for(record)))
         issues.extend(_check_provenance_keys(record))
         issues.extend(_check_confirmation_content(record))
+        issues.extend(_check_rejected_shape(record))
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-ah-"))
         issues.extend(_check_nested_relation(record))
 

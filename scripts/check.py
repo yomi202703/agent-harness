@@ -28,6 +28,12 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/run_todo_done.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
         [sys.executable, "scripts/check_doc_script_gate.py"],
+        # Added 2026-10-01 with the role split: the layer became an index plus
+        # four conditional-read documents, and nothing checked that a pointer
+        # could be followed. The one pointer that existed before resolved from
+        # the repository root and from nowhere else, though the document holding
+        # it is read by every session whatever its working directory.
+        [sys.executable, "scripts/check_doc_pointers.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
     ]
 

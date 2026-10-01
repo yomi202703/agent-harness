@@ -9,9 +9,19 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-GLOBAL_DOC = Path("harness/global/CLAUDE.md")
-DETAIL_DOC = Path("harness/global/reference/doc-governance-detail.md")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import governance_docs
+
+ROOT = governance_docs.ROOT
+# Which documents are in scope is governance_docs' single answer, so splitting
+# the layer is one edit there rather than one per checker.
+GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
+INDEX_DOC = governance_docs.ALWAYS_LOADED
+
+# Any enforcer a governance document names must be one of these, so a rule
+# extracted into a new script cannot escape the gate by being named in prose.
+ENFORCER_RE = re.compile(r"scripts/check_[a-z_]+\.py")
 
 
 @dataclass(frozen=True)
@@ -45,6 +55,11 @@ SCRIPT_RULES = (
     )),
     ScriptRule("scripts/check_doc_roles.py"),
     ScriptRule("scripts/check_doc_script_gate.py"),
+    ScriptRule("scripts/check_doc_pointers.py"),
+    # The record validator was the one governance enforcer the gate omitted, so
+    # the field list, the relation types and the confirmation syntax were all
+    # restated in prose with nothing stopping a second copy.
+    ScriptRule("scripts/check_decision_records.py"),
 )
 PROSE_RULES = (
     ("- A reader takes the lower `p` first.",
@@ -57,13 +72,24 @@ PROSE_RULES = (
 )
 
 
-def check_docs(global_doc: Path, detail_doc: Path, list_output: str) -> Result:
-    """Validate only the supplied document pair and the route's printed argv."""
+def check_docs(
+    docs: tuple[Path, ...],
+    list_output: str,
+    index: Path | None = None,
+    root: Path = Path("."),
+) -> Result:
+    """Validate only the supplied documents and the route's printed argv.
+
+    `docs` are reported as given and read against `root`, so the violations name
+    the repository-relative path a reader has to open rather than wherever the
+    tree happens to sit.
+    """
+    index = index if index is not None else docs[0]
     contents: dict[Path, list[str]] = {}
     errors = []
-    for path in (global_doc, detail_doc):
+    for path in docs:
         try:
-            contents[path] = path.read_text(encoding="utf-8").splitlines()
+            contents[path] = (root / path).read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeError) as error:
             errors.append(f"{path}: could not read file: {error}")
     if errors:
@@ -93,9 +119,20 @@ def check_docs(global_doc: Path, detail_doc: Path, list_output: str) -> Result:
                     f"{path}:{number}: rule content enforced by {rule.enforcer} must not appear here"
                 )
         if not named:
-            violations.append(f"{global_doc}:0: {rule.enforcer} is named in no document in scope")
+            violations.append(f"{index}:0: {rule.enforcer} is named in no document in scope")
         if rule.enforcer not in registered:
-            violations.append(f"{global_doc}:0: {rule.enforcer} is not registered in the route")
+            violations.append(f"{index}:0: {rule.enforcer} is not registered in the route")
+
+    owned = {rule.enforcer for rule in SCRIPT_RULES}
+    for path, lines in contents.items():
+        for number, line in enumerate(lines, 1):
+            for enforcer in ENFORCER_RE.findall(line):
+                if enforcer not in owned:
+                    violations.append(
+                        f"{path}:{number}: {enforcer} is named here but owns no "
+                        "rule in this gate; add a ScriptRule for it so its rule "
+                        "cannot also be written as prose"
+                    )
 
     for rule_line, explanation in PROSE_RULES:
         present = False
@@ -109,7 +146,7 @@ def check_docs(global_doc: Path, detail_doc: Path, list_output: str) -> Result:
                         )
         if not present:
             violations.append(
-                f"{detail_doc}:0: {rule_line} has no sentence saying no check observes it"
+                f"{index}:0: {rule_line} is in no document in scope"
             )
     return Result(violations=tuple(violations))
 
@@ -130,7 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     if route.returncode:
         print(f"check_doc_script_gate.py: route --list exited {route.returncode}: {route.stderr.strip()}", file=sys.stderr)
         return 2
-    result = check_docs(GLOBAL_DOC, DETAIL_DOC, route.stdout)
+    result = check_docs(
+        tuple(GOVERNANCE_DOCS), route.stdout, index=INDEX_DOC, root=ROOT
+    )
     for message in (*result.violations, *result.errors):
         print(message, file=sys.stderr)
     if result.returncode == 0:

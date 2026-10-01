@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Validate the two documents that define repository documentation roles.
+"""Validate the documents that define repository documentation roles.
 
 Usage:
     python3 scripts/check_doc_roles.py
 
-Exit 0 means both documents passed, exit 1 means a role rule fired, and
-exit 2 means either document could not be read or the command was misused.
+Exit 0 means every document passed, exit 1 means a role rule fired, and
+exit 2 means a document could not be read or the command was misused.
 """
 
 from __future__ import annotations
@@ -16,8 +16,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-GLOBAL_DOC = Path("harness/global/CLAUDE.md")
-DETAIL_DOC = Path("harness/global/reference/doc-governance-detail.md")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import governance_docs
+
+# Which documents are in scope is governance_docs' single answer. Rule 1 applies
+# to all of them; rules 2 to 4 are about the index's own shape and apply to it
+# alone.
+GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
+INDEX_DOC = governance_docs.ALWAYS_LOADED
 
 EXPECTED_ROLE_FILES = (
     "AGENTS.md",
@@ -121,11 +128,11 @@ def _rule_four(path: Path, lines: list[str]) -> list[str]:
     ]
 
 
-def check_files(global_doc: Path, detail_doc: Path) -> Result:
-    """Check the fixed document pair without printing."""
+def check_files(index_doc: Path, *other_docs: Path) -> Result:
+    """Check the index and every other governance document without printing."""
     contents: dict[Path, list[str]] = {}
     errors: list[str] = []
-    for path in (global_doc, detail_doc):
+    for path in (index_doc, *other_docs):
         try:
             contents[path] = path.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeError) as error:
@@ -133,15 +140,14 @@ def check_files(global_doc: Path, detail_doc: Path) -> Result:
     if errors:
         return Result(errors=tuple(errors))
 
-    global_lines = contents[global_doc]
-    detail_lines = contents[detail_doc]
-    governance = _section(global_lines, "## Documentation governance")
+    index_lines = contents[index_doc]
+    governance = _section(index_lines, "## Documentation governance")
     violations = []
-    violations.extend(_rule_one(global_doc, global_lines))
-    violations.extend(_rule_one(detail_doc, detail_lines))
-    violations.extend(_rule_two(global_doc, governance))
-    violations.extend(_rule_three(global_doc, governance))
-    violations.extend(_rule_four(global_doc, global_lines))
+    for path, lines in contents.items():
+        violations.extend(_rule_one(path, lines))
+    violations.extend(_rule_two(index_doc, governance))
+    violations.extend(_rule_three(index_doc, governance))
+    violations.extend(_rule_four(index_doc, index_lines))
     return Result(tuple(violations))
 
 
@@ -151,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         print("check_doc_roles.py: this command takes no arguments", file=sys.stderr)
         return 2
 
-    result = check_files(GLOBAL_DOC, DETAIL_DOC)
+    result = check_files(*(governance_docs.ROOT / r for r in GOVERNANCE_DOCS))
     for message in (*result.violations, *result.errors):
         print(message, file=sys.stderr)
     if result.returncode == 0:

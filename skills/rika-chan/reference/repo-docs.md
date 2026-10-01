@@ -9,7 +9,7 @@ Create them under the repo's one governance dir, whose name is the repo's own (a
 - decisions/: append-only ADR ledger; split by topic once large (one file per module + a cross-cutting bucket + a README index). Never rewrite past entries.
 - archive/: frozen history, reference only.
 Completed work moves TODO → decisions (not left checked-off). "Won't do" is recorded in decisions only and removed from TODO.
-A repo may additionally adopt the must-read-minimum state layer (knowledge = durable facts, rulings = the owner's standing will; global guidance and `harness/global/reference/doc-governance-detail.md`). It is adopted only when a concrete startup mechanism loads the named files and any write gate enforces their contract. File presence alone is not adoption. Do not scaffold it uninvited.
+A repo may additionally adopt the must-read-minimum state layer (knowledge = durable facts, rulings = the owner's standing will; global guidance and `~/harness/agent-harness/harness/global/reference/governance-always-loaded.md`). It is adopted only when a concrete startup mechanism loads the named files and any write gate enforces their contract. File presence alone is not adoption. Do not scaffold it uninvited.
 
 ## 2. Orientation map + .gitignore
 - Author orientation, not a tree dump: the load-bearing directories, the design intent that survives refactors (domain logic lives in X; do not edit `generated/`), and the spots a fresh session first gets lost. Write invariants, not the current tree: a stale map misleads and live layout is discoverable by exploring. Leave repository overviews out.

@@ -67,8 +67,10 @@ class CheckDocRolesTests(unittest.TestCase):
         stdout = io.StringIO()
         stderr = io.StringIO()
         with (
-            mock.patch.object(checker, "GLOBAL_DOC", self.global_doc),
-            mock.patch.object(checker, "DETAIL_DOC", self.detail_doc),
+            mock.patch.object(
+                checker, "GOVERNANCE_DOCS", (self.global_doc, self.detail_doc)
+            ),
+            mock.patch.object(checker.governance_docs, "ROOT", Path("/")),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):

@@ -396,6 +396,84 @@ class ConfirmationContentTest(TreeFixture):
         self.assertNotIn("no runnable check", text)
 
 
+class RecordShapeFromTwoThousandTwentySixTenOhTwoTest(TreeFixture):
+    """The two forms that drifted in the last two days of September and the
+    first of October, both dated forward because the ledger is append-only.
+
+    Measured 2026-10-01 over n=499 units. `provenance`: 460 carry date= and
+    actor=, and all 39 that carry neither are dated 2026-09-30 (19) or
+    2026-10-01 (20). `rejected`: through 2026-09-29 the split was 342 nested
+    bullets against 2 on the field line, then 30 against 37, then 11 against
+    77.
+    """
+
+    LATE = "d-ah-20261002-002"
+    EARLY = "d-ah-20261001-002"
+    FULL = "date=2026-10-02; actor=test; model=fixture; basis=fixture; kind=mixed"
+
+    def _unit(self, unit_id, *, provenance=None, rejected=None):
+        overrides = {"provenance": provenance if provenance is not None else self.FULL}
+        if rejected is not None:
+            overrides["rejected"] = rejected
+        return self.write_unit(
+            unit_id,
+            overrides=overrides,
+            extra_lines="- confirmation: `python3 scripts/check.py` exits 0.",
+        )
+
+    def test_the_documented_form_passes(self):
+        self._unit(self.LATE)
+        self.assertEqual(self.issues(), [])
+
+    def test_provenance_without_date_is_refused(self):
+        self._unit(self.LATE, provenance="actor=test; model=fixture; kind=mixed")
+        self.assertIn("missing 'date='", self.issue_texts())
+
+    def test_provenance_without_actor_is_refused(self):
+        self._unit(self.LATE, provenance="date=2026-10-02; model=fixture; kind=mixed")
+        self.assertIn("missing 'actor='", self.issue_texts())
+
+    def test_each_missing_subkey_says_what_unknown_would_mean_for_it(self):
+        self._unit(self.LATE, provenance="model=fixture; kind=mixed")
+        text = self.issue_texts()
+        self.assertIn("date=UNKNOWN when the day the decision was reached", text)
+        self.assertIn("actor=UNKNOWN when who reached it", text)
+
+    def test_unknown_satisfies_the_subkeys(self):
+        self._unit(
+            self.LATE,
+            provenance="date=UNKNOWN; actor=UNKNOWN; model=fixture; kind=mixed",
+        )
+        self.assertEqual(self.issues(), [])
+
+    def test_the_provenance_rule_does_not_bind_a_record_written_before_it(self):
+        self._unit(self.EARLY, provenance="model=fixture; kind=mixed")
+        self.assertEqual(self.issues(), [])
+
+    def test_rejected_on_the_field_line_is_refused(self):
+        self._unit(self.LATE, rejected="option A - the criterion that ruled it out")
+        self.assertIn("rejected carries its options on the field line", self.issue_texts())
+
+    def test_rejected_as_unknown_on_the_field_line_passes(self):
+        self._unit(self.LATE, rejected="UNKNOWN")
+        self.assertEqual(self.issues(), [])
+
+    def test_the_rejected_rule_does_not_bind_a_record_written_before_it(self):
+        self._unit(self.EARLY, rejected="option A - on one line, which is the drift")
+        self.assertEqual(self.issues(), [])
+
+    def test_kind_is_not_a_closed_list(self):
+        """Measured 2026-10-01: 51 distinct kind= spellings over n=422 uses, and
+        the four the contract used to name covered 133 of them -- 111 of those
+        before 2026-09-30, so the closed list never described the corpus. The
+        contract was corrected to match; nothing here enforces a list."""
+        self._unit(
+            self.LATE,
+            provenance="date=2026-10-02; actor=test; model=fixture; kind=skill-revision",
+        )
+        self.assertEqual(self.issues(), [])
+
+
 class RelationTypeTest(TreeFixture):
     def test_unknown_relation_type_is_error(self):
         self.write_unit("d-ah-20260726-001")

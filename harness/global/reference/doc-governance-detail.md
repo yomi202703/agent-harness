@@ -1,6 +1,6 @@
-# Documentation governance: optional roles and finer rules
+# The decision record
 
-Conditional detail from the global working preferences. The three documentation roles stay in the global doc; read this when a repository needs the always-loaded layer or TODO queue rules, an optional role, a large decisions ledger split, the per-unit decision record form, or the "won't do" lookup rule.
+Read this when writing a decision unit or a relation record, or when a field will not fill honestly. The record validator is the authority on shape and settles every question by being run; what is here is the part it cannot see.
 
 ## per-unit decision record (unit form)
 
@@ -9,12 +9,6 @@ The existing decisions role stays: append-only, never rewrite past entries, reco
 Two fields carry that projection: `unknown-then` (what was unknown at decision time, which becomes the catalogue question) and `retrigger` (when this decision becomes relevant again, which becomes the catalogue trigger). A field that cannot be filled honestly is recorded as UNKNOWN, never guessed. Fabricating `unknown-then` poisons the catalogue this form exists to feed.
 
 `scripts/check_decision_records.py` is the authority on shape. The field list, the id pattern, the closed relation-type list, the prohibition on nesting a relation inside a unit, and which requirement binds which dates all live there and are settled by running it. What follows is what the validator cannot check.
-
-### When a repo adopts the unit form
-
-Adoption is per-repo and explicit: a repo joins by placing the freeze pointer, never by a fleet-wide sweep, and a repo without one stays on the plain prose ledger with nothing moving it. Freeze the existing prose ledger in place and do not migrate old entries; migration is a separate later job, so that failure stays attributable. Put new unit files beside the freeze under a path the pointer names, one file per decision rather than blocks in a single ledger (blocks grow when the writer is tired, which reproduces the defect this form rejects), and relation records in a sibling directory the pointer also names. The first new record should be the adoption decision itself: if the form cannot express its own adoption, the design has failed.
-
-The freeze pointer is a short README beside the frozen ledger saying, in plain language, that old prose entries are frozen and new decisions go to the unit path. Do not delete or rewrite frozen entries. The pointer is the switch and the only one, so read it off the repo instead of assuming a form, and never convert a repo silently.
 
 ### Writing a unit
 
@@ -32,7 +26,7 @@ One markdown file per decision, named `{id}.md`. The body is a field list, not f
 - unknown-then: ...
 - retrigger: ...
 - confirmation: ...
-- provenance: date=YYYY-MM-DD; actor=...; model=...; basis=...; kind=human|llm|code|mixed
+- provenance: date=YYYY-MM-DD; actor=...; model=...; basis=...; kind=...
 ```
 
 ### Allocating an id
@@ -43,12 +37,14 @@ So allocate from the clock, create the file with `O_EXCL`, and step to the next 
 
 The second half of the guard is at commit time: a staged change that modifies or deletes an existing record is refused, because a record is written once. That is the one signal an overwrite leaves behind. Correct a decision by a new unit and a `supersedes` relation, never by editing the old one.
 
+### What the validator cannot check
+
 The validator sees that a field is present, and for `confirmation` it now sees one thing about the content. It cannot see whether the rest says the right kind of thing:
 
 - `question` states the question that was decided, not the answer. Later situations are matched against the question, so one phrased as its own conclusion matches nothing.
-- `rejected` gives one bullet per option with the criterion that ruled it out. If no alternative was considered, write UNKNOWN rather than inventing one.
-- `confirmation` says how you would check the decision is in force, not whether it was right. From 2026-10-02 the validator requires one of two shapes: a command in backticks whose first token is a runner (`python3`, `grep`, `git`, `pytest`, `bash`, `test` and the rest of `CONFIRMATION_RUNNERS`), or `UNKNOWN:` followed by at least 40 characters saying why no check is possible. Both arms exist because the asymmetry is real: a work item that cannot state its finish is not a work item and `check_todo.py` excludes it, but a decision that cannot be mechanically confirmed still happened and is worth recording — so forcing a check where none exists produces a fake one, which is worse than prose because it reads as enforcement. What the rule buys is that `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` counts the unenforced decisions, and a claim a grep could decide can no longer be written as prose. Measured 2026-10-01 over n=491 units, which is what the rule answers: 51 carry no field, 202 carry prose with no command, and 45 of the 80 written that day are the literal UNKNOWN with nothing after it. The 238 that do carry a command are still run by nothing, and as of 2026-10-01 that is a **ruling, not a gap** (d-ah-20261001-210308): a confirmation is documentation. Three measurements, all 2026-10-01: of the 30 skills the commands name, n=19 no longer exist, so those decisions describe a tree that is gone and running their checks would report failures about deletions that were themselves decisions. And the cheapest decidable property of such a command -- does its path argument resolve -- cannot be decided from the text: of n=88 repo-relative-looking path arguments in units written since 2026-09-20, 14 do not resolve and only 3 are real, the rest being `git rev:path` syntax, a pathspec like `:!docs/decisions`, or a path relative to a `cd` earlier in the same command. Deciding them needs a shell's working directory, which is to say needs executing them. So the executable claim lives where it already has a shape something checks: a row in `docs/TODO.jsonl` whose `done` is one of four openers with no shell metacharacters. A decision that needs enforcement gets a check in the repository and a queue row that runs it, and its `confirmation` names that row. `scripts/run_todo_done.py` runs every row's needle and is in `scripts/check.py`'s route; it refuses any file `check_todo.py` has not passed, so the validator's promise that `done` is data is kept and this is the one place it is executed. Its first run, over n=26 rows, found 2 already satisfied -- one real, one a needle that had gone true on an unrelated mention of a version string.
-- `provenance` names when, who (human / LLM / code, named where known), and what it rested on: a path, a conversation date, a measured fact. `model=` names the model that wrote it, or UNKNOWN.
+- `rejected` gives one nested bullet per option with the criterion that ruled it out, and the field line itself carries nothing. If no alternative was considered, write UNKNOWN rather than inventing one. Enforced from 2026-10-02 and dated forward for the same reason as the two sub-keys above: measured 2026-10-01 over n=499 units, the split was 342 nested against 2 on the field line through 2026-09-29, then 30 against 37 on 2026-09-30 and 11 against 77 on 2026-10-01.
+- `confirmation` says how you would check the decision is in force, not whether it was right. From 2026-10-02 the validator requires one of two shapes: a command in backticks whose first token is a runner (`python3`, `grep`, `git`, `pytest`, `bash`, `test` and the rest of `CONFIRMATION_RUNNERS`), or `UNKNOWN` followed by at least 40 characters saying why no check is possible — a colon, a dash or a space all separate them, because what the rule is for is the reason, not the punctuation. Both arms exist because the asymmetry is real: a work item that cannot state its finish is not a work item and `check_todo.py` excludes it, but a decision that cannot be mechanically confirmed still happened and is worth recording — so forcing a check where none exists produces a fake one, which is worse than prose because it reads as enforcement. What the rule buys is that `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` counts the unenforced decisions, and a claim a grep could decide can no longer be written as prose. Measured 2026-10-01 over n=491 units, which is what the rule answers: 51 carry no field, 202 carry prose with no command, and 45 of the 80 written that day are the literal UNKNOWN with nothing after it. The 238 that do carry a command are still run by nothing, and as of 2026-10-01 that is a **ruling, not a gap** (d-ah-20261001-210308): a confirmation is documentation. Three measurements, all 2026-10-01: of the 30 skills the commands name, n=19 no longer exist, so those decisions describe a tree that is gone and running their checks would report failures about deletions that were themselves decisions. And the cheapest decidable property of such a command -- does its path argument resolve -- cannot be decided from the text: of n=88 repo-relative-looking path arguments in units written since 2026-09-20, 14 do not resolve and only 3 are real, the rest being `git rev:path` syntax, a pathspec like `:!docs/decisions`, or a path relative to a `cd` earlier in the same command. Deciding them needs a shell's working directory, which is to say needs executing them. So the executable claim lives where it already has a shape something checks: a row in `docs/TODO.jsonl` whose `done` opens with one of four runners, optionally negated with `! `, and carries no shell form that would report a status other than the check's own. A glob is allowed and nothing else is: measured 2026-10-01 over n=25 live rows, 7 depend on a glob and none used a chain, a pipeline, a redirect or a background job. A decision that needs enforcement gets a check in the repository and a queue row that runs it, and its `confirmation` names that row. `scripts/run_todo_done.py` runs every row's needle and is in `scripts/check.py`'s route; it refuses any file `check_todo.py` has not passed, so the validator's promise that `done` is data is kept and this is the one place it is executed. Its first run, over n=26 rows, found 2 already satisfied -- one real, one a needle that had gone true on an unrelated mention of a version string.
+- `provenance` is a `;`-separated list of `key=value`. `date=` (the day the decision was reached), `actor=` (who reached it) and `model=` (the model that wrote the record) are required, UNKNOWN where not recoverable; `basis=` (the path, conversation date or measured fact it rested on) and `note=` are optional. `kind=` is a short free tag and is deliberately not a closed list: measured 2026-10-01 over n=422 uses there are 51 distinct spellings, and the four this line used to name as the whole list covered 133 of them, 111 of those before 2026-09-30 — so the closed list never described the ledger and was corrected rather than enforced. `date=` and `actor=` went the other way for the opposite reason: measured the same day over n=499 units, 460 carry both and all 39 that carry neither are dated 2026-09-30 or 2026-10-01, which is a two-day drift and not a convention, so the validator requires them from 2026-10-02.
 - `id` and a relation's `type` are the only fields that can never be UNKNOWN: an unidentified record cannot be named by any relation, and UNKNOWN is not a member of the closed type list.
 
 A requirement added after records already exist binds only records dated on or after the day it was adopted, and that date is read off the record id. The ledger is append-only, so a frozen record cannot grow a field it was never written with. Do not read the date off `provenance` (prose the author typed, editable until commit) or off the file's mtime (a fact about the filesystem, not about the decision).
@@ -66,7 +62,7 @@ Relations are independent records. Nesting a relation inside a decision unit is 
 - subject: d-ah-...
 - type: supersedes
 - object: d-ah-...
-- provenance: date=YYYY-MM-DD; actor=...; basis=...; kind=human|llm|code|mixed
+- provenance: date=YYYY-MM-DD; actor=...; kind=...
 ```
 
 `subject` is the decision that holds the relation, the later or active one. Three types and nothing else:
@@ -82,54 +78,3 @@ One relation per file. If a decision both supersedes one prior decision and is c
 - Append-only: never rewrite a past unit or relation. Correct a mistake by a new unit plus a `supersedes` relation.
 - Ledgers and archives never decay (see agent-harness `docs/traces.md`).
 - Topic split of a large pre-unit prose ledger remains available during transition (next section). Once a repo is on the unit form, split is unnecessary: each unit is already one file.
-
-## authoring a governance rule
-
-Before adding or substantively rewriting a rule in either governance document, ask: does one command decide whether this rule holds? If it does, the answer is **script** together with the file name that will hold it. Otherwise, the answer is **prose**. No third answer exists, and nothing records the question having been asked.
-
-`scripts/check_doc_script_gate.py` enforces the consequence of this authoring gate.
-
-`scripts/check_doc_roles.py` enforces documentation roles.
-
-## the always-loaded layer
-
-The repository root `AGENTS.md` is the always-loaded knowledge layer. Put only facts that cannot be observed from the repository tree there: facts about people, printed forms, client conventions, and engine quirks. Do not copy facts that a command can reproduce, because only the copy can become stale.
-
-- Reaching either cap triggers a split into a conditional-read reference file. Leave one trigger line in `AGENTS.md` that says when to read the split subject.
-
-`scripts/check_always_loaded.py` enforces the two byte caps, the bullet boundary, the pointer form, and target existence.
-
-## the TODO queue's unobservable rules
-
-`docs/TODO.jsonl` contains one work item per line. A question, measurement prompt, or other non-work line that cannot supply an observation showing the work is finished does not enter the queue.
-
-- A reader takes the lower `p` first.
-- Items with the same `p` stay in file order.
-- A finished item is deleted rather than marked complete.
-
-`scripts/check_todo.py` checks the record and command shape but never executes `done`; executing data would turn the queue into a script. The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished, so the three reader-and-writer rules above bind the writer and reader directly.
-
-## decisions ledger split (once large)
-
-- decisions may be split into one append-only file per topic (mirroring the repo's modules) once a single ledger grows large enough to bloat context on read: the point of the split is that you open only the relevant topic file, not the whole history. When split, freeze the pre-split monolith in archive and route new entries to the topic files; pointers name the topic (e.g. "decisions/<topic> <date>"). Routing a new entry to its topic is the writer's (the AI's) judgment call; do not ask the user which file, default to the cross-cutting bucket when unsure. This rule applies to pre-unit prose ledgers. A repo on the unit form does not need it.
-
-## optional roles (a repo takes one only when it needs it)
-
-- sources (optional) = origin index for material that came from outside. One line per item: what it is and where it came from (project, license), and whether it was borrowed or deliberately passed over. Passed-over items earn a line too: the evidence of a sweep is usually a clone directory that will not survive, and the index is what remains of it. Do NOT record what was changed locally: git already holds the diff, and a "what we changed" field rots on the next edit and starts lying. A source line is write-once and stays true.
-
-## the "won't do" lookup
-
-- A "won't do" is recorded in decisions only (the dated call, with rationale) and removed from TODO; do NOT keep a "won't-do" index in TODO (it duplicates decisions and bloats the queue). When you need the list of rejected items to avoid re-proposing one, grep decisions (and archive) for the dated "won't do" calls before proposing. Under the unit form, a "won't do" is an ordinary unit whose `choice` states the rejection; grep `docs/decisions/units/` (or the path the freeze pointer names) the same way.
-
-## what is not TODO
-
-The same lookup that keeps won't-do off the queue keeps these off it too; they belong in decisions, in another repo's queue, or nowhere:
-
-- A freeze ritual: draft an intent record, grill, "owner ratifies" a standing convention.
-- Other-session or other-repo work: "do not edit X from this repo", "lives in skill Y".
-- A done-elsewhere pointer: the work already shipped, the line is a reminder.
-- A won't-do still sitting on TODO (won't-do lives in decisions; the lookup is the previous section).
-- An Active item that says do not start.
-- A Deferred item whose trigger is waiting for the owner to approve a default the pass itself should enact or BLOCK on.
-
-A maintenance pass that sees one of these and does not name it has not judged the queue. Surfacing is the job; deleting owner-authored lines is not. Detail of the walk: rika-chan six-role detection in `skills/rika-chan/reference/repo-shape.md` (Six-role detection) and `skills/rika-chan/reference/check_six_roles.py`.
