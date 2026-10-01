@@ -1885,9 +1885,8 @@ report contract are in `_dev/plan/exsource-jev/verdict.md`.
    returns one entry per input URL, an unacquirable one carrying `acquisition-failed`, and
    the budget is written per URL too. A `skip-reason` therefore means the row never started
    at all and returned no docs, and **only then** is every item in that group written as a
-   failed acquisition carrying that reason. The docs are
-   concatenated, in owner-list order, into
-   `<run-dir>/restored.json`, **a separate file and never appended to `new.json`**. Every
+   failed acquisition carrying that reason. The docs are concatenated, in owner-list order,
+   into `<run-dir>/restored.json`, **a separate file and never appended to `new.json`**. Every
    restored doc carries `restored-from-filter: <reason>`, and **a failed acquisition is still
    written**, in the one shape the Produces block below fixes. `run.py adopt` reads
    `restored.json` beside `new.json` and `merge.py --also` reclusters the two together; a
@@ -2047,3 +2046,110 @@ commit; stage by pathspec only (G7). Everything before them is the executor's.
   run id (G7), never by picking the newest directory.
 - `owner-picks.json` is malformed → report the parse error and stop before adopting; never
   repair the owner's file.
+
+### Phase 10: retiring the grok binds and the tests that pin them
+
+Phase 2 moved every firing row to `bind: jev` and Phase 7 gave that bind a runtime of its
+own, which leaves `web`, `x`, `shell` and `mixed` declared in code no live row can reach: a
+`stub` row is skipped before dispatch (`run.py:1285-1286`) and the active selector takes only
+`status == "active"` (`run.py:110`), so the seven rows still carrying one of the four are all
+stubs. This phase removes those binds and the grok runtime they are the only entrance to, and
+retires the tests that pin them. It runs **after** Phase 9's proving run, because a fallback
+is removed once the replacement has been proved and not before — if the run goes wrong, the
+old path is still there to compare against.
+
+The exsource suite was green at the plan's base commit `9399b00d` — 259 passed, nothing
+failing — and has been **54 failed** since Phase 2's first commit, because Phase 2 moved the
+table ahead of Phase 7's code. Measured at four trees, and Phase 7's own
+`BIND_TOOLS["jev"]` line clears 27 of the 54 by itself; of the 27 that remain, one is already
+in Phase 7's Targets and the other 26 are this phase's (**d-ah-20261001-114159**). Which test
+is deleted because it asserts retired behaviour, and which is rewritten because it only pins
+the old table, is enumerated name by name in `_dev/plan/exsource-jev/retire.md`.
+
+**A retired bind fails closed rather than disappearing.** The four strings stay in the seven
+stub rows, because the table records what a row was and said 67 kept each stub's definition;
+what goes is the code that would honour one. An unknown bind therefore raises a **named**
+error that prints the retired bind, never a bare `KeyError` from a dict lookup, so an attempt
+to re-activate `community-x` or `community-reddit` stops at the dispatch boundary with its
+reason on stderr instead of launching a worker at an SNS host. That is G19's fence holding at
+one more place, and it is why this phase removes a default as well as a branch: `dispatch.py`
+passes `bind or "web"` at `:698` and `:933`, so today a row with no bind silently becomes a
+web row, and six stub rows have `bind: null`.
+
+**Targets**:
+- modify `skills/exsource/scripts/dispatch.py` — the four `BIND_TOOLS` keys (`:87-92`),
+  `grok_argv` (`:443-450`) and `grok_bin`, the codex-substitute branches at `:658` and
+  `:684`, the `NO-SUBSTITUTE-ROUTE` hole they write, and both `bind or "web"` defaults; the
+  bind-to-runtime chain keeps its `jev`, `chatgpt` and `local` branches and gains the named
+  error for anything else
+- modify `skills/exsource/scripts/run.py` — `grok_bind` (`:477-478`) and its two callers
+  (`:1308`, `:1336`), the shell exhaustion retry (`:1180`) and the exhaustion-reason branch
+  (`:1388`), each of which tests a bind no live row holds
+- modify `skills/exsource/scripts/tests/test_dispatch.py` — eleven tests, including
+  `test_community_x_argv_shape` and `test_web_chase_tools_are_web`, which assert the argv of
+  binds this phase deletes
+- modify `skills/exsource/scripts/tests/test_brief.py` — six, pinning route prose Phase 2
+  rewrote and reddit's arctic-shift operator on a row said 67 moved to stub
+- modify `skills/exsource/scripts/tests/test_run.py` — five, over reddit chase, chase class,
+  the wayback merge and pointer-only chase
+- modify `skills/exsource/scripts/tests/test_intake.py` — two, over x docs and wave richness
+- modify `skills/exsource/scripts/tests/test_gate.py` — one, the fixture comparison
+- regenerate `skills/exsource/scripts/tests/fixtures/sources-ids.txt` — one line per row as
+  `id status bind chase`, written from `sources.json` by the check rather than by hand
+- create `_dev/plan/exsource-jev/retire.md` — the enumeration above, test by test, each with
+  the line it asserts and whether it is deleted or rewritten, and the named error's text
+- create `_dev/plan/exsource-jev/checks/phase10.sh`
+
+**Interfaces**:
+- Consumes: Phase 7's `jev` branch in the bind-to-runtime chain, which is what makes the grok
+  path unreachable rather than merely unused, and Phase 9 having passed, which is what makes
+  removing it safe. No table value is consumed: the seven stub rows keep the binds they hold.
+- Produces: nothing a later phase reads — this is the last phase. What it leaves behind is a
+  `sources.json` whose every reachable bind is `jev`, `chatgpt` or `local`, a `dispatch.py`
+  that names a retired bind instead of failing on a dict lookup, and a test suite with
+  nothing failing, which is the state every phase from 2 onward could not assert because no
+  phase's Validation ran the suite.
+
+**Acceptance**:
+`python3 -m pytest skills/exsource/scripts/tests/` reports **nothing failing** for the first
+time since Phase 2, and neither `dispatch.py` nor `run.py` contains a reachable test against
+`web`, `x`, `shell` or `mixed`. Firing a row whose bind is retired or absent prints the bind's
+name and stops, and `sources.json` is unchanged by this phase.
+
+**Validation**:
+```
+bash _dev/plan/exsource-jev/checks/phase10.sh   # → PHASE10-PASS
+```
+It runs the full suite and asserts the failure count is zero, deriving it from pytest's own
+exit status rather than comparing a printed total. It asserts that `effective_bind` applied to
+every row in `sources.json` yields a value the runtime chain handles or a row whose status is
+`stub`. It dispatches two fixture rows by hand — one carrying `bind: "x"` and one carrying
+`bind: null` — and asserts each exits non-zero with the bind named on stderr and `KeyError`
+absent from it. It regenerates `sources-ids.txt` from `sources.json` and asserts the file on
+disk already equals what it generated, so the fixture cannot drift from the table again. It
+greps both scripts for the four bind strings and asserts every surviving occurrence is inside
+a comment or a string the named error prints, naming any other.
+
+**Escalation**:
+Nothing here is irreversible: every deletion is a tracked file's history. One hole returns to
+the owner — a test in the 26 that turns out to assert behaviour a live row still depends on,
+because the remedy is then a code fix rather than a deletion and the list in `retire.md` was
+measured, not decided. A stub row whose bind must change is a table decision and returns the
+same way: said 67 kept each stub's definition, and this phase does not reopen it.
+
+**When it does not work**:
+- The suite is not green after all 26 → the residue is breakage from phases 4 to 9, not from
+  this phase. Compare against the 54 ids pinned at Phase 3 (**d-ah-20261001-114159**); any id
+  outside that set is new and is fixed where it was introduced, not here.
+- A test in the 26 fails for a second reason once its bind assertion is removed → split it:
+  keep the half that tests live behaviour, delete the half that tests the retired bind, and
+  record both halves in `retire.md`. Deleting the whole test would hide a live defect.
+- `grok_bin` or `grok_argv` has a caller outside `skills/exsource/` → leave the function in
+  place and remove only the four `BIND_TOOLS` entries and the branches that select them; the
+  deliverable is that no bind reaches grok, not that the helper is gone.
+- The named error cannot be raised where the dict lookup is, because the bind is read before
+  the chain → raise it at the first place that reads `effective_bind` for dispatch, and say
+  so in `retire.md`; the requirement is that the failure names the bind, not where it lives.
+- Regenerating `sources-ids.txt` would change a stub row's line → stop and read it. The seven
+  stub binds are unchanged by this phase, so a difference there means something else edited
+  the table, and the fixture is the evidence rather than the thing to overwrite.
