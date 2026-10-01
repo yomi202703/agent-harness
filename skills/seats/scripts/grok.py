@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Launch one grok worker and return its schema-constrained payload.
 
-seats drives grok for every seat except the refuter. This module exists so
-seats can launch grok without the --permission-mode flag that worker.py
-hardcodes. That flag was measured harmful: under --permission-mode auto the
+grok was the panel's default, and is not any more: its plan is being
+cancelled, so `auto_select=False` on its runtimes.py row and no role reaches
+for it -- it runs when a run names it and not otherwise. Measured 2026-10-01
+across every seat row under ~/.claude/seats-rounds, n=1273 rows: 413 are grok
+and the most recent is 2026-09-25, against codex 710, chatgpt 89 and opus 61
+still being written today. This module exists so seats can launch grok without
+the --permission-mode flag that worker.py hardcodes. That flag was measured harmful: under --permission-mode auto the
 CLI silently cancels shell commands while still exiting 0; under acceptEdits
 it silently cancels file creation the same way. grok's own config already
 carries permission_mode = "always-approve", and the flag was overriding it.

@@ -559,3 +559,42 @@ def test_a_refused_binary_is_a_hole_and_launches_nothing(monkeypatch):
     assert res.payload is None
     assert "codex-ops refused" in res.error and "untested" in res.error
     assert calls == []
+
+
+def test_the_over_grant_reaches_the_result_and_not_just_the_helper():
+    """granted_note had no production caller while its docstring claimed one.
+
+    The sentence is computed from the seat's catalogue tools and names what the
+    sandbox level permits beyond them. It is on every result a launched seat
+    produces, hole included: a seat that died still ran under that containment.
+    """
+    # A read-only seat: the sandbox grants list, grep and shell beyond it.
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", tools=["read"],
+        runner=runner_writing({"findings": []}),
+    )
+    assert res.ok
+    assert res.granted_beyond
+    assert "could also use" in res.granted_beyond
+    for tool in ("grep", "list", "shell"):
+        assert tool in res.granted_beyond
+
+    # A seat already holding everything the level grants reports no over-grant.
+    res2 = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", tools=["read", "grep", "list", "shell"],
+        runner=runner_writing({"findings": []}),
+    )
+    assert res2.ok
+    assert res2.granted_beyond == ""
+
+
+def test_a_hole_still_reports_the_containment_it_ran_under():
+    def run(cmd, timeout, cwd=None):
+        return 1, "", "codex: boom"
+
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", tools=["read"], runner=run,
+    )
+    assert not res.ok
+    assert res.granted_beyond
+    assert "could also use" in res.granted_beyond

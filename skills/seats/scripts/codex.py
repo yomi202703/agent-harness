@@ -223,22 +223,28 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
 
     thread_id, _ = cx.parse_events(stdout)
     tokens = usage_from_events(stdout)
+    # The over-grant, on every result a launched seat produces, hole included:
+    # a seat that died still ran under this containment, and the question
+    # "was that seat contained?" is asked of the row afterwards.
+    granted = granted_note(tools)
     reason = cx.hole(code, stdout, stderr)
     if reason:
         return WorkerResult(False, None, reason, label, invocations=1,
-                            session_id=thread_id, tokens=tokens)
+                            session_id=thread_id, tokens=tokens,
+                            granted_beyond=granted)
     try:
         payload = cx.read_last_message(last_path)
     except cx.CodexOpsError as exc:
         return WorkerResult(False, None, str(exc), label, invocations=1,
-                            session_id=thread_id, tokens=tokens)
+                            session_id=thread_id, tokens=tokens,
+                            granted_beyond=granted)
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             invocations=1, session_id=thread_id,
-            tokens=tokens,
+            tokens=tokens, granted_beyond=granted,
         )
     return WorkerResult(True, payload, None, label, cost_usd=None,
                         invocations=1, session_id=thread_id,
-                        tokens=tokens)
+                        tokens=tokens, granted_beyond=granted)

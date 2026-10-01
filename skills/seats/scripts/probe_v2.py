@@ -144,14 +144,26 @@ def probe_b_rg():
 
 
 def probe_c_capable():
-    """assertion_capable must exclude external and nothing else."""
+    """Every seat in the catalogue can carry an assertion.
+
+    This used to re-implement the test by hand -- intersecting each seat's
+    tools with TREE_REACHING_TOOLS -- while its docstring named
+    `assertion_capable`, so it could not have caught the two drifting apart.
+    It also asserted the wrong answer, and said FAIL on a correct catalogue:
+    `assertion_capable` is tree-reaching OR web, because a web-only seat
+    asserts `url_resolves` and verify.py fetches the URL itself. `external`
+    and `outside` are the two seats that cannot reach the tree, and both can
+    still be verified. Measured 2026-10-01, n=17 seats: none is incapable.
+    """
     import ledger
-    reach = ledger.TREE_REACHING_TOOLS
     seats = catalog.load()
-    incapable = sorted(s.id for s in seats if not (set(s.tools) & reach))
+    incapable = sorted(s.id for s in seats if not ledger.assertion_capable(s))
+    no_tree = sorted(s.id for s in seats
+                     if not (set(s.tools) & ledger.TREE_REACHING_TOOLS))
     print(f"  incapable: {incapable}")
-    ok = incapable == ["external"]
-    print("  PASS" if ok else "  FAIL: expected exactly ['external']")
+    print(f"  web-only (assert url_resolves, not text_at): {no_tree}")
+    ok = incapable == []
+    print("  PASS" if ok else "  FAIL: every seat must be assertion_capable")
     return ok
 
 

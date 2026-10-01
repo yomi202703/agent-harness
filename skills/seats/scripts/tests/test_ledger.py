@@ -504,11 +504,19 @@ def test_co_failure_partial_overlap_uses_shared_not_union_denominator():
 
 
 def test_only_refuted_counts_as_co_failure():
-    """B. interpretive / malformed / unverifiable are not co-failures.
+    """B. among decidable verdicts, only refuted is a failure.
 
-    Two seats share one subject. When one side is not refuted, co_failure
-    is 0.0 (they did not fail together). Both refuted is 1.0 for contrast.
-    held is already covered elsewhere; this pins the other three families.
+    Two seats share one subject, and both sides got an answer about it. held
+    beside refuted is 0.0 -- they did not fail together -- and refuted beside
+    refuted is 1.0.
+
+    This used to assert 0.0 for interpretive, malformed and unverifiable on the
+    other side as well, which reads "the other seat did not fail" out of
+    "the other seat was never checked". That is the error the denominator rule
+    exists to prevent, one subject smaller: the pair can never enter the
+    numerator, because that needs both sides refuted, so such a subject could
+    only ever push co_failure toward zero. Those three families are pinned in
+    the test below, where the correct answer is None.
     """
     seats = {s.id: s for s in catalog.load()}
 
@@ -528,15 +536,54 @@ def test_only_refuted_counts_as_co_failure():
         m = ledger.seat_metrics(rows, verdicts, seats)
         return ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
 
-    for non_refuted in ("interpretive", "malformed:bad_type",
-                        "unverifiable:verifier_error"):
-        p = pair_for(non_refuted)
-        assert p["shared"] == 1
-        assert p["co_failure"] == 0.0, non_refuted
+    p = pair_for("held")
+    assert p["shared"] == 1 and p["decidable"] == 1
+    assert p["co_failure"] == 0.0
 
     p = pair_for("refuted")
-    assert p["shared"] == 1
+    assert p["shared"] == 1 and p["decidable"] == 1
     assert p["co_failure"] == 1.0
+
+
+def test_a_shared_subject_nobody_could_check_is_unmeasurable_not_agreement():
+    """An undecidable side leaves the denominator, so co_failure is None.
+
+    Measured 2026-10-01 over every loop directory under ~/.claude/seats-rounds,
+    n=20 loops and 2611 verdicts: 1232 unverifiable and 131 malformed, so 52%
+    of the record cannot support a co-failure number. It used to supply one --
+    `shared: 1, co_failure: 0.00`, which reads as a pair that overlapped and
+    was right.
+    """
+    seats = {s.id: s for s in catalog.load()}
+
+    def pair_for(left_verdict, right_verdict):
+        rows = [
+            row("refuter#0", [
+                A(type="text_at", path="shared.py", line=1, text="x"),
+            ]),
+            row("primary#0", [
+                A(type="text_at", path="shared.py", line=1, text="y"),
+            ]),
+        ]
+        verdicts = {
+            ("refuter#0", 0): V(left_verdict),
+            ("primary#0", 0): V(right_verdict),
+        }
+        m = ledger.seat_metrics(rows, verdicts, seats)
+        return ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
+
+    undecidable = ("interpretive", "malformed:bad_type",
+                   "unverifiable:out_of_scope")
+    for name in undecidable:
+        # one side undecidable
+        p = pair_for("refuted", name)
+        assert p["shared"] == 1, name
+        assert p["decidable"] == 0, name
+        assert p["co_failure"] is None, name
+        # both sides undecidable: the case measured in the record
+        p = pair_for(name, name)
+        assert p["shared"] == 1 and p["decidable"] == 0, name
+        assert p["co_failure"] is None, name
 
 
 def test_jaccard_of_partially_overlapping_seat_pair():
@@ -1736,3 +1783,58 @@ def test_the_screen_without_an_environment_is_unchanged():
     rows = [{"seat": "refuter#0", "runtime": "grok", "ok": True,
              "payload": {"findings": []}}]
     assert "env " not in _screen(rows, {})
+
+
+# --- the cliff test must bound the whole prompt, cache included -------------
+
+
+def test_a_resumed_seats_cached_prompt_counts_toward_the_cliff():
+    """190k cached + 15k fresh is a 205k prompt, not a 15k one.
+
+    Resuming is what puts most of a prompt in the cache, and the audit loop
+    resumes every seat it can, so the seats whose prompts are largest were the
+    ones whose figure was smallest. The line used to read `input_tokens max
+    15k ... cliff no` for exactly this row.
+    """
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 15_000,
+                         "cached_input_tokens": 190_000,
+                         "output_tokens": 500}
+    text = _screen(rows, {})
+    assert "205k" in text
+    assert "cliff unknown" in text
+    assert "cliff no" not in text
+
+
+def test_a_small_prompt_with_cache_is_still_under_the_cliff():
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 10_000,
+                         "cached_input_tokens": 20_000,
+                         "output_tokens": 500}
+    text = _screen(rows, {})
+    assert "30k" in text
+    assert "cliff no" in text
+
+
+def test_a_row_with_no_cache_figure_says_the_bound_is_not_guaranteed():
+    """Summing with 0 may understate, so the line must not claim an upper bound."""
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 10_000,
+                         "cached_input_tokens": None,
+                         "output_tokens": 500}
+    text = _screen(rows, {})
+    assert "10k" in text
+    assert "not an upper bound" in text
+
+
+def test_the_biggest_prompt_wins_not_the_biggest_fresh_count():
+    """A seat with more fresh tokens but no cache must not beat a cached one."""
+    rows = [row("refuter#0", []), row("primary#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 40_000,
+                         "cached_input_tokens": 0, "output_tokens": 1}
+    rows[1]["tokens"] = {"input_tokens": 20_000,
+                         "cached_input_tokens": 150_000, "output_tokens": 1}
+    text = _screen(rows, {})
+    assert "170k" in text
+    assert "primary#0" in [ln for ln in text.splitlines()
+                           if "prompt_tokens" in ln][0]

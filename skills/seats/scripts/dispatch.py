@@ -267,6 +267,7 @@ def _audit_fields(res=None):
         "resolved_model": getattr(res, "resolved_model", None),
         "deny_rules": list(getattr(res, "deny_rules", None) or ())
         if getattr(res, "deny_rules", None) is not None else None,
+        "granted_beyond": getattr(res, "granted_beyond", None),
     }
 
 

@@ -86,6 +86,15 @@ class WorkerResult:
     # passes no rules leaves this an empty tuple, which is a different claim
     # from None: empty means measured-and-none, None means never reported.
     deny_rules: "tuple | None" = None
+    # What the sandbox grants beyond the seat's catalogue tools, as one
+    # sentence, or "" when nothing exceeds. A launcher whose containment is a
+    # coarse level rather than a per-tool allow list over-grants by
+    # construction, and until this reached the row the sentence naming it was
+    # computed by codex.granted_note and shown to nobody: the function had no
+    # production caller at all while its own docstring said it was "returned on
+    # the result so a reader of a run directory sees the over-grant". None is
+    # an absent instrument, under the same rule as deny_rules.
+    granted_beyond: "str | None" = None
 
 
 def _validate_schema(schema):

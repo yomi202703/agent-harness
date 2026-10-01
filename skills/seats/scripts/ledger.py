@@ -275,28 +275,69 @@ def _refuted_subjects(seat_rows, verdicts):
     return out
 
 
-def pair_metrics(seat_rows, verdicts, metrics):
-    """Return {(a, b): {jaccard, co_failure, shared}} with a < b.
+def _decidable_subjects(seat_rows, verdicts):
+    """{seat_id: {subject}} where some finding on it got a decidable verdict.
 
-    co_failure's denominator is the SHARED subject set, not every subject.
-    With every subject as the denominator, two seats that never once looked at
-    the same thing divide by a large number, score near zero, and read as
-    beautifully independent -- which inverts the finding. An empty shared set
-    is reported as None, and the count of None pairs goes on the screen so an
-    unmeasurable panel cannot pass as a measured one.
+    Decidable means the verifier reached an answer about the assertion: `held`
+    or `refuted`. `unverifiable:*` and `malformed:*` are not answers about the
+    tree -- the first says the check could not run, the second that the
+    assertion was not well formed enough to run it -- and `interpretive` is a
+    finding with no assertion at all.
+    """
+    out = {}
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        seat_id = row.get("seat")
+        decided = set()
+        for index, finding in enumerate(_findings_of(row)):
+            verdict = verdicts.get((seat_id, index))
+            if verdict is None or verdict.verdict not in ("held", "refuted"):
+                continue
+            subject = subject_of((finding or {}).get("assertion"))
+            if subject:
+                decided.add(subject)
+        out[seat_id] = decided
+    return out
+
+
+def pair_metrics(seat_rows, verdicts, metrics):
+    """Return {(a, b): {jaccard, co_failure, shared, decidable}} with a < b.
+
+    co_failure's denominator is the shared subjects on which BOTH seats got a
+    decidable verdict, not every shared subject. With every subject as the
+    denominator, two seats that never once looked at the same thing divide by
+    a large number, score near zero, and read as beautifully independent --
+    which inverts the finding. Restricting to the shared set fixed that and
+    left a quieter version of the same error: a shared subject nobody could
+    check still sits in the denominator, so a pair whose every assertion came
+    back `unverifiable:out_of_scope` scored `shared: 1, co_failure: 0.00` and
+    read as a pair that agreed and was right, when nothing about it had been
+    checked at all. Measured 2026-10-01 over every loop directory under
+    ~/.claude/seats-rounds, n=20 loops and 2611 verdicts: 1232 are
+    `unverifiable` and 131 `malformed`, so 52% of the record cannot support a
+    co-failure number and used to supply one.
+
+    An empty decidable set is reported as None, and the count of None pairs
+    goes on the screen so an unmeasurable panel cannot pass as a measured one.
+    `shared` and `decidable` are both reported, because their gap is the one
+    number that says how much of the overlap was checkable.
     """
     failed = _refuted_subjects(seat_rows, verdicts)
+    decided = _decidable_subjects(seat_rows, verdicts)
     out = {}
     for left, right in itertools.combinations(sorted(metrics), 2):
         subjects_l = metrics[left]["subjects"]
         subjects_r = metrics[right]["subjects"]
         shared = subjects_l & subjects_r
+        both_decidable = shared & decided.get(left, set()) & decided.get(right, set())
         both_failed = failed.get(left, set()) & failed.get(right, set())
         out[(left, right)] = {
             "jaccard": jaccard(subjects_l, subjects_r),
             "shared": len(shared),
-            "co_failure": (len(both_failed & shared) / len(shared)
-                           if shared else None),
+            "decidable": len(both_decidable),
+            "co_failure": (len(both_failed & both_decidable) / len(both_decidable)
+                           if both_decidable else None),
         }
     return out
 
@@ -456,23 +497,49 @@ def _cliff_line(seat_rows):
     """Report the one-sided token test. cliff yes is never reachable.
 
     The envelope's usage is summed across turns (reference/grok-json.md), and
-    the price cliff is per request. Cumulative under the threshold
-    proves no request crossed it; cumulative over it proves nothing at all.
-    Anything stronger would need the per-turn prompt sizes in the CLI's own
-    log, which is out of scope here.
+    the price cliff is per request. Cumulative under the threshold proves no
+    request crossed it; cumulative over it proves nothing at all. Anything
+    stronger would need the per-turn prompt sizes in the CLI's own log, which
+    is out of scope here.
+
+    The quantity bounded is input_tokens PLUS cached_input_tokens. It used to
+    be input_tokens alone, and that breaks the one-sided guarantee the whole
+    line rests on: the bound has to be an upper bound on a single request's
+    prompt, and on a provider that reports cache reads outside input_tokens
+    the fresh count is not one. A resumed seat is exactly where this bites,
+    because resuming is what puts most of the prompt in the cache -- the
+    audit loop resumes every seat it can (rounds.py), so the seats whose
+    prompts are largest are the ones whose figure was smallest.
+
+    The two providers do not agree on whether input_tokens already contains
+    the cached reads, and nothing in this file can tell which convention a row
+    followed. Summing is the conservative choice under both: where the counts
+    are disjoint the sum is exact, and where cached is a subset of input the
+    sum overstates -- and overstating keeps "under the threshold" true. The
+    one thing it must not do is silently measure half the prompt. A row with
+    no cached figure at all is counted as it stands and the line says so,
+    because there the bound is not guaranteed and a reader has to know.
     """
     biggest, who = None, None
+    cached_missing = False
     for row in seat_rows:
         tokens = row.get("tokens") or {}
-        value = tokens.get("input_tokens")
-        if not isinstance(value, int) or isinstance(value, bool):
+        fresh = tokens.get("input_tokens")
+        if not isinstance(fresh, int) or isinstance(fresh, bool):
             continue
+        cached = tokens.get("cached_input_tokens")
+        if isinstance(cached, bool) or not isinstance(cached, int):
+            cached_missing = True
+            cached = 0
+        value = fresh + cached
         if biggest is None or value > biggest:
             biggest, who = value, row.get("seat")
     if biggest is None:
         return "input_tokens: not instrumented"
     state = "no" if biggest < CLIFF_TOKENS else "unknown"
-    return (f"input_tokens max {biggest / 1000:.0f}k ({who}) cliff {state}")
+    note = "; a seat reported no cache figure, so this is not an upper bound" if cached_missing else ""
+    return (f"prompt_tokens max {biggest / 1000:.0f}k ({who}, input+cached) "
+            f"cliff {state}{note}")
 
 
 def _refuted_reason(detail):
