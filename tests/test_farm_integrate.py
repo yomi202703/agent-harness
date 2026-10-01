@@ -130,6 +130,51 @@ class IntegrateTest(unittest.TestCase):
         self.assertIsNone(head)
         self.assertIn("registry", found[0])
 
+    def close_lane(self, when: str = "2026-10-01T12:00:00Z") -> None:
+        registry = self.repo / "harness" / "farm" / "lanes.jsonl"
+        rows = [json.loads(line) for line in
+                registry.read_text(encoding="utf-8").splitlines() if line.strip()]
+        for row in rows:
+            if row["lane"] == "demo":
+                row["closed_at"] = when
+        registry.write_text("".join(json.dumps(r, sort_keys=True) + "\n"
+                                    for r in rows), encoding="utf-8")
+
+    def test_a_closed_lane_is_refused(self):
+        self.lane_commit("feat: work", "src/b.py", "y = 2\n")
+        self.write_receipt()
+        self.assertEqual(self.issues(), [])
+        self.close_lane()
+        found, head = self.mod.gather_issues(self.repo, "demo")
+        self.assertIsNone(head)
+        self.assertEqual(len(found), 1)
+        self.assertIn("was closed at 2026-10-01T12:00:00Z", found[0])
+
+    def test_a_closed_lane_is_refused_by_name_not_by_its_contract_hash(self):
+        """The reason this gate exists: a closed lane's contract may be edited.
+
+        d-ah-20261001-230202 edited doc-script-gate-1's contract while closing
+        it, which breaks the anchor check (b). Without the closed-lane gate the
+        refusal would name a rewritten contract, which is true and is not why
+        the lane cannot be integrated.
+        """
+        self.lane_commit("feat: work", "src/b.py", "y = 2\n")
+        self.write_receipt()
+        self.close_lane()
+        (self.repo / "contracts" / "demo.toml").write_text(
+            CONTRACT.replace('["src/**"]', '["src/**", "secret/**"]'),
+            encoding="utf-8")
+        found, _ = self.mod.gather_issues(self.repo, "demo")
+        self.assertEqual(len(found), 1)
+        self.assertIn("was closed", found[0])
+        self.assertFalse(any(i.startswith("(b)") for i in found))
+
+    def test_an_open_lane_is_unaffected_by_the_closed_check(self):
+        self.lane_commit("feat: work", "src/b.py", "y = 2\n")
+        self.write_receipt()
+        self.close_lane(when="")
+        self.assertEqual(self.issues(), [])
+
     def test_a_dirty_worktree_is_reported(self):
         self.lane_commit("feat: work", "src/b.py", "y = 2\n")
         self.write_receipt()

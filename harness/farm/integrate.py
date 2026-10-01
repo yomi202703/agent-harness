@@ -90,6 +90,18 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     except registry_mod.RegistryError as exc:
         return [f"registry: {exc}"], None
 
+    # A closed lane is finished, and saying so first is the point. Check (b)
+    # anchors the contract hash taken when the lane opened, and a closed lane's
+    # contract may legitimately be edited afterwards -- d-ah-20261001-230202
+    # did exactly that to doc-script-gate-1 while closing it. So without this,
+    # an integration attempt against a closed lane is refused by the hash check
+    # with the wrong reason: it reports a rewritten contract when the real
+    # answer is that there is nothing left to integrate (d-ah-20261002-002654).
+    if not entry.is_open:
+        return [f"lane {lane} was closed at {entry.closed_at}; a closed lane "
+                "has already landed and its contract may have been edited "
+                "since, so there is nothing here to integrate"], None
+
     worktree = registry_mod.worktree_path(entry)
     if not (worktree / ".git").exists():
         return [f"worktree: {worktree} is not a git worktree"], None
