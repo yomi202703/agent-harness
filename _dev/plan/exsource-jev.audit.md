@@ -4153,3 +4153,102 @@ is 119s to 318s, median 171s (derived from the dispatch directories' mtimes). Th
 the slowest success, so a run that reaches it is stuck rather than thinking. Lowering
 `chatgpt.py`'s `TIMEOUT = 900` would surface a stuck run in a third of the time; it is left
 at 900 pending the owner, because it is a shared constant and not this plan's to set.
+
+## Rounds 44-64 — the resumed panel, the cold restart, and what the cap did (2026-09-30 to 2026-10-01)
+
+The per-finding record for every one of these rounds is in
+`~/.claude/seats-rounds/exsource-jev-a41e491b/rounds.json`, where each item carries its
+`path`, `line`, quoted `text`, the seat's sentence of significance, and the disposition note
+written against it. This section carries what the rounds mean, not what they said.
+
+| round | findings | dispositions |
+|---|---|---|
+| 44 | 2 (`outside`) | 1 folded, 1 refuted |
+| 45 | 0 | — |
+| 46 | 28 | 27 folded, 1 refuted |
+| 47 | 28 | 28 folded |
+| 48 | 18 | 18 folded |
+| 49 | 7 | 7 folded |
+| 50 | 8 | 8 folded |
+| 51 | 4 | 4 folded |
+| 52 | 8 | 8 folded |
+| 53 | 4 | 4 folded |
+| 54 | 13 | 13 folded |
+| 55 | 1 | 1 folded |
+| 56 | 2 | 2 folded |
+| 57 | 3 | 3 folded |
+| 58 | 0 | — |
+| 59 | 30 | 29 folded, 1 declined |
+| 60 | 29 | 28 folded, 1 refuted |
+| 61 | 33 | 33 folded |
+| 62 | 21 | 21 folded |
+| 63 | 20 | 20 folded |
+| 64 | 20 | 19 folded, 1 refuted |
+
+**Rounds 45 and 58 returned zero, and neither was convergence.** Both were resumed panels —
+seats carried forward with their own session history and sent only the dispositions plus the
+plan diff. A resumed seat is reading a diff against a draft it has already accepted, which is
+the cheapest way to keep a dialogue going and the worst way to find what the dialogue never
+questioned. grill-plan's condition is narrower than "a round returned zero": **a freshly
+started reviewer — new context, no dialogue history — returning zero on its first pass over
+the current draft.** Rounds 45 and 58 do not meet it, and the next cold round proved why.
+
+**Round 59 is the measurement that fixed the standard.** Dispatched `--fresh`, over a draft
+two resumed rounds had called clean, it returned **30 findings**. Every round since has been
+cold, and each of the six has caught at least one defect a resumed panel sent the session's
+own notes could not have seen. In three of the six the defect was in the previous round's
+correction — the audit's own repair work is the draft's least reviewed surface, because the
+seat that would doubt it is the seat that asked for it.
+
+**What each cold round caught, in one line.**
+
+- **59** — 30 findings. The first full cold read of the ten-phase draft since the phases were
+  cut. One `declined` (`r59-attacker-2`), which joins the three earlier declines awaiting the
+  owner's read at final review.
+- **60** — 29 findings on 19 distinct defects, one refuted. `outside` still finding.
+- **61** — 33 findings on 11 distinct defects: the highest count and the lowest distinct
+  count, which is what a draft looks like when one wrong interface name is read by four seats.
+- **62** — 21 on 12. `outside` returned **zero** for the first time.
+- **63** — 20 on 14. Three were contradictions round 62's own folds had created, the sharpest
+  being an Acceptance made to require a moved `cut_at` while the same phase's Interfaces still
+  said it never writes the file that fixes it. Two were Global Constraints with no
+  implementation anywhere — G8's same-length redactor had no module, and the option ceiling
+  the plan said the live loop "already" held is absent from `jevjudge.py:250`.
+- **64** — 20 on 15, one refuted. Four seats independently found that a cluster-level
+  `independence` record cannot decide criterion (1), and that round 63's own fold was wrong in
+  the direction that costs a passing run. Two found that `run.py` has a second `--since`
+  filter of its own, on `published` alone, writing its record to a file restoration never
+  reads. Three found that `set -e` does not reach the left of an `&&` — measured — so a
+  `study_present` BLOCK did not stop the proving run, after which `gate.py` downgraded the
+  same defect to a decision and the whole Validation block went green.
+
+**The 200-line cap became the binding constraint, and then did its job.** From round 60 the
+folds were shaped as much by the cap as by the findings: six phases (2, 3, 4, 7, 8, 9) sit at
+exactly 200 lines, so every add in those phases is paid for by a compression in the same
+phase, named and measured in the same script. `rounds.oversized_phases` is trusted over
+reading, and it caught a 201-line overrun in the same run that wrote it on four separate
+occasions. From round 63 the cap started forcing detail **out** of the plan rather than merely
+compressing it: Phase 9's per-line run-shape rationale moved to `verdict.md`, and in round 64
+the restoration mechanics and the ordering proof's rationale followed. That is grill-plan's
+own rule — over the cap, detail moves to a Target file and leaves the command that runs it
+behind — applied rather than worked around, and it is the one place the cap improved the plan
+instead of constraining it.
+
+**Three measurement disciplines were added by failure, not by design.**
+
+1. **Decode before measuring.** The eight judge fixtures named `*.md` are jev-browser export
+   envelopes; `test_jevjudge.py:88` reads `json.loads(...)['page']['content']`. Every number
+   taken off a raw read of those files was wrong, and two rounds' figures had to be redone.
+2. **Grep the cited unit before citing it.** A ledger id in the plan is a claim that the unit
+   carries the measurement; round 64's `r64-refuter-3` found one that did not (`G1` cited for
+   a rule about budgets).
+3. **Check that a `-1` replacement removes a line.** A two-line passage reflowed into two
+   lines is not a compression. The mistake recurred three times across rounds 61 to 64 and is
+   now caught by the edit scripts' own delta assertion rather than by the phase span.
+
+**Standing at the end of round 64.** `phases=10 problems=0`; spans
+`[163, 200, 200, 200, 110, 83, 200, 199, 200, 126]`, total 2275 lines, none over the cap;
+`phase3.sh` passes with 49 tests and the pinned pointer-candidate counts unchanged; the
+54-id red baseline is intact. Four `declined` findings await the owner's read
+(`r2-attacker-12`, `r4-attacker-4`, `r10-attacker-1`, `r59-attacker-2`), and
+`chatgpt.py`'s `TIMEOUT = 900` is still the owner's to change and recommended unchanged.
