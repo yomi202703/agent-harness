@@ -11,7 +11,7 @@ owned_paths = [
   "tests/test_hook_wiring.py",
   "tests/test_pre_commit_gate.py",
   "harness/global/CLAUDE.md",
-  "harness/global/reference/doc-governance-detail.md",
+  "harness/global/reference/governance-decisions.md",
   "harness/generated/AGENTS.md",
   "docs/decisions/units/*.md",
   "docs/decisions/relations/*.md",

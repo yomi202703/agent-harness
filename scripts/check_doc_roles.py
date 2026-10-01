@@ -31,8 +31,15 @@ EXPECTED_ROLE_FILES = (
     "docs/TODO.jsonl",
     "docs/decisions/units",
 )
+# Four role names this repository retired.  Two of them are also live directory
+# names now, so each is excluded where it is part of the live path and nowhere
+# else: `harness/global/reference/` holds the conditional-read role documents
+# (d-ah-20261001-214241) and `_dev/archive/` is in the repository shape this
+# index prints.  Bare `reference` and bare `archive` stay refused, because those
+# are the retired roles -- what is excluded is the path, not the word
+# (d-ah-20261001-230352).
 RETIRED_ROLE_LINE_RE = re.compile(
-    r"-\s+\S*(?:STATUS|archive|owner-rulings|reference)\S*\s*(?:=|──|--|:)"
+    r"-\s+\S*(?:STATUS|(?<!_dev/)archive|owner-rulings|(?<!global/)reference)\S*\s*(?:=|──|--|:)"
 )
 TOP_LEVEL_TREE_RE = re.compile(r"^[│├└]── ")
 DOCS_TREE_RE = re.compile(r"^[├└]── docs/\s")

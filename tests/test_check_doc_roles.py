@@ -89,6 +89,34 @@ class CheckDocRolesTests(unittest.TestCase):
         self.write_pair(detail="An archive mention in prose is not a role line.\n")
         self.assertEqual(checker.check_files(self.global_doc, self.detail_doc).returncode, 0)
 
+    def test_a_live_path_carrying_a_retired_name_passes_rule_one(self) -> None:
+        """Two retired role names are live directory names now.
+
+        `harness/global/reference/` holds the conditional-read role documents
+        and `_dev/archive/` is in the repository shape the index prints, so a
+        role line defining either was refused for naming a retired role
+        (d-ah-20261001-230352).
+        """
+        for line in ("- harness/global/reference/ = the role documents\n",
+                     "- _dev/archive/ = frozen drafts\n"):
+            with self.subTest(line=line.strip()):
+                self.write_pair(detail=line)
+                result = checker.check_files(self.global_doc, self.detail_doc)
+                self.assertEqual(result.returncode, 0, "\n".join(result.violations))
+
+    def test_the_bare_retired_name_is_still_refused(self) -> None:
+        """What the qualification excludes is the path, not the word."""
+        for line in ("- reference/ = conditional detail\n",
+                     "- docs/reference/ = conditional detail\n",
+                     "- archive = frozen decisions\n",
+                     "- docs/archive/ = the prose ledger\n",
+                     "- owner-rulings.md = standing conventions\n"):
+            with self.subTest(line=line.strip()):
+                self.write_pair(detail=line)
+                result = checker.check_files(self.global_doc, self.detail_doc)
+                self.assertEqual(result.returncode, 1, line)
+                self.assertIn(f"{self.detail_doc}:1: rule 1", "\n".join(result.violations))
+
     def test_four_governance_rows_fail_rule_two(self) -> None:
         rows = [
             "| always-loaded knowledge | `AGENTS.md` | every time | outside fact | facts |",
