@@ -497,6 +497,25 @@ refuses to invent a precision figure. That refusal is the feature. The key's
 sha256 is frozen into the ledger at dispatch time so it cannot be edited after
 the results are read.
 
+Recall is scored by LOCUS, not by subject, so every `text_at` in the key needs
+an integer `line` and the loader refuses one without it. Write `line_end` where
+the defect spans lines: that span is what decides whether a seat quoting a
+neighbouring line found the same thing, and it comes from the key rather than
+from a tolerance the code invented. `subject_of` stays the coarse agreement
+relation that `pair_metrics` and `unique_subject_rate` read; `locus_of` is
+recall's own (d-ah-20261001-200228). Why this is not a detail: the first
+verifiable-mode run on this machine recorded panel 5 of 5 and baseline 5 of 5,
+and the same results under the locus relation are panel 3 of 5 and baseline 1
+of 5. The tie was the ruler.
+
+Two things the key's size decides, before you write it. Recall's Wilson
+verdict does not resolve a 0.6-against-0.2 gap until about n=30 key items, so a
+five-item key returns `pending` whatever happens. And precision's numerator is
+held assertions that meet a key locus, so against a short key it measures the
+key's length rather than the panel: the run above held 115 assertions against
+5 key items, which is a ceiling of 0.04. A key meant to carry precision has to
+be near-exhaustive for the paths in scope.
+
 `--cwd` is the verification root, and it silently decides how much of the run
 is verifiable at all. A `path` is judged by where it lands, not by how it is
 spelled: relative or absolute, what counts is whether its realpath is inside
@@ -601,8 +620,10 @@ You are the ranker. Nothing downstream does this for you.
   those are seats that asserted a decidable fact and were wrong. The full
   record is in `$DEST/ledger.json` if you need more than the screen.
 - In verifiable mode, read recall and precision next; they are against the
-  key you named, subject match only. In judgment mode those numbers are
-  absent on purpose.
+  key you named, matched by locus -- same path, and a line inside the key
+  item's span. In judgment mode those numbers are absent on purpose. Do not
+  read precision off a short key: its numerator can only reach the key's own
+  length.
 - `significance` is never verified. A true but trivial assertion carrying an
   oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.

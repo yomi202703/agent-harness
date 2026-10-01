@@ -675,14 +675,24 @@ def test_wilson_verdict_failed_when_a_is_strictly_below_b():
     assert ledger.wilson_verdict((0.1, 0.5), (0.7, 0.9)) == "failed"
 
 
-def test_load_answer_key_returns_subjects_and_a_hash(tmp_path):
+def _key(*assertions):
+    """An answer key as `accuracy` now takes it: a set of loci, not subjects.
+
+    Spelled through locus_of so a test says which assertion it keys on rather
+    than hand-writing a tuple that would drift from the function.
+    """
+    return {ledger.locus_of(a) for a in assertions}
+
+
+def test_load_answer_key_returns_loci_and_a_hash(tmp_path):
     key = [A(type="text_at", path="a.py", line=1, text="the target line"),
            A(type="symbol_present", scope="src/", symbol="compute")]
     path = tmp_path / "key.json"
     raw = json.dumps(key)
     path.write_text(raw, encoding="utf-8")
-    subjects, digest = ledger.load_answer_key(str(path))
-    assert subjects == {"text_at:a.py", "symbol:src/:compute"}
+    loci, digest = ledger.load_answer_key(str(path))
+    # The text_at keeps its line; the symbol has no range to keep.
+    assert loci == {("text_at:a.py", 1, 1), ("symbol:src/:compute", None, None)}
     # Hash the file's bytes, not the in-memory string we just wrote. Hashing
     # `raw` would pass for an implementation that digests before writing.
     assert digest == hashlib.sha256(path.read_bytes()).hexdigest()
@@ -721,7 +731,7 @@ def test_load_answer_key_refuses_a_non_list(tmp_path):
         assert "list" in str(exc)
 
 
-def test_load_answer_key_refuses_an_item_with_no_subject(tmp_path):
+def test_load_answer_key_refuses_an_item_with_no_locus(tmp_path):
     key = [
         A(type="text_at", path="a.py", line=1, text="ok"),
         A(type="text_at", text="missing path"),  # no path → no subject
@@ -734,7 +744,21 @@ def test_load_answer_key_refuses_an_item_with_no_subject(tmp_path):
     except ValueError as exc:
         msg = str(exc)
         assert "1" in msg  # offending item's index
-        assert "subject" in msg
+        assert "locus" in msg
+
+
+def test_load_answer_key_refuses_a_text_at_with_no_line(tmp_path):
+    """A text_at with a path and no line had a subject and has no locus. It
+    is refused rather than widened to the whole file, because scoring recall
+    at file resolution is the defect this relation exists to fix."""
+    key = [A(type="text_at", path="a.py", text="no line")]
+    path = tmp_path / "no-line.json"
+    path.write_text(json.dumps(key), encoding="utf-8")
+    try:
+        ledger.load_answer_key(str(path))
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "line" in str(exc)
 
 
 def test_accuracy_carries_a_key_item_only_on_a_held_assertion():
@@ -742,7 +766,9 @@ def test_accuracy_carries_a_key_item_only_on_a_held_assertion():
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x"),
                               A(type="text_at", path="b.py", line=1, text="y")])]
     verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("refuted")}
-    key = {"text_at:a.py", "text_at:b.py", "text_at:c.py"}
+    key = _key(A(type="text_at", path="a.py", line=1, text="x"),
+               A(type="text_at", path="b.py", line=1, text="y"),
+               A(type="text_at", path="c.py", line=1, text="z"))
     acc = ledger.accuracy(rows, verdicts, key)
     # b.py was asserted but refuted -- asserting is not carrying.
     assert acc["carried"] == 1
@@ -756,7 +782,8 @@ def test_accuracy_precision_excludes_interpretive_and_unverifiable():
                               None])]
     verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held"),
                 ("refuter#0", 2): V("interpretive")}
-    acc = ledger.accuracy(rows, verdicts, {"text_at:a.py"})
+    acc = ledger.accuracy(
+        rows, verdicts, _key(A(type="text_at", path="a.py", line=1, text="x")))
     # 2 held; one is on the key. interpretive is not in the denominator.
     assert acc["precision"] == 0.5
 
@@ -784,7 +811,8 @@ def test_accuracy_precision_is_none_when_nothing_was_held():
         ("refuter#0", 0): V("refuted"),
         ("refuter#0", 1): V("interpretive"),
     }
-    key = {"text_at:a.py", "text_at:b.py"}
+    key = _key(A(type="text_at", path="a.py", line=1, text="x"),
+               A(type="text_at", path="b.py", line=1, text="y"))
     acc = ledger.accuracy(rows, verdicts, key)
     assert acc["held_total"] == 0
     assert acc["precision"] is None
@@ -815,23 +843,28 @@ def test_accuracy_dead_row_contributes_nothing_even_with_findings():
         ("refuter#0", 1): V("held"),
         ("primary#0", 0): V("held"),
     }
-    key = {"text_at:a.py", "text_at:b.py"}
+    key = _key(A(type="text_at", path="a.py", line=1, text="x"),
+               A(type="text_at", path="b.py", line=1, text="y"))
     acc = ledger.accuracy([dead, live], verdicts, key)
-    # Only primary#0's one held subject counts; dead findings contribute nothing.
+    # Only primary#0's one held locus counts; dead findings contribute nothing.
     assert acc["carried"] == 1
     assert acc["held_total"] == 1
     assert acc["recall"] == 0.5
     assert acc["precision"] == 1.0
 
 
-def test_accuracy_precision_counts_held_assertions_not_distinct_subjects():
-    """Two seats holding the same key subject: precision is 1.0, not 0.5.
+def test_accuracy_precision_counts_held_assertions_not_distinct_loci():
+    """Two seats holding one key item: precision is 1.0, not 0.5.
 
-    Spec §3.4: precision = held assertions whose subject is on the key /
-    held assertions total. Both sides are assertion counts. carried (for
-    recall) stays a set intersection of subjects -- that is still 1 -- but
-    precision must not reuse it. Duplication across seats is already
-    measured by unique_subject_rate and pair_metrics.
+    Spec §3.4: precision = held assertions that meet a key locus / held
+    assertions total. Both sides are assertion counts. carried (for recall)
+    counts key items met -- that is still 1 -- but precision must not reuse
+    it. Duplication across seats is already measured by unique_subject_rate
+    and pair_metrics.
+
+    The key item spans lines 1 to 9, which is how one defect holds two seats'
+    quotes under the locus relation: the extent comes from the key, so a key
+    that says one line means one line.
     """
     rows = [
         row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
@@ -841,7 +874,7 @@ def test_accuracy_precision_counts_held_assertions_not_distinct_subjects():
         ("refuter#0", 0): V("held"),
         ("refuter#1", 0): V("held"),
     }
-    key = {"text_at:a.py"}
+    key = _key(A(type="text_at", path="a.py", line=1, line_end=9, text="x"))
     acc = ledger.accuracy(rows, verdicts, key)
     assert acc["carried"] == 1
     assert acc["held_total"] == 2
@@ -863,12 +896,102 @@ def test_accuracy_precision_drops_only_for_off_key_held_assertions():
         ("refuter#0", 1): V("held"),
         ("refuter#1", 0): V("held"),
     }
-    key = {"text_at:a.py"}
+    key = _key(A(type="text_at", path="a.py", line=1, line_end=9, text="x"))
     acc = ledger.accuracy(rows, verdicts, key)
     # 2 on-key held + 1 off-key held → precision 2/3
     assert acc["held_total"] == 3
     assert acc["carried"] == 1
     assert acc["precision"] == 2 / 3
+
+
+def test_a_hit_elsewhere_in_the_file_no_longer_carries_a_key_item():
+    """The defect the locus relation was built for.
+
+    `subject_of` returns `text_at:<path>` and throws the line away, so a key
+    item at line 26 was carried by a held assertion anywhere in that file.
+    Measured 2026-10-01 on the first verifiable-mode run, n=5 key items over
+    16 files: the panel and the baseline both scored recall 1.00 while their
+    held assertions touched 14 and 13 of those 16 files.
+    """
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=400,
+                                text="somewhere else entirely")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    key = _key(A(type="text_at", path="a.py", line=26, text="the defect"))
+    acc = ledger.accuracy(rows, verdicts, key)
+    assert acc["carried"] == 0
+    assert acc["recall"] == 0.0
+    # The old relation would have scored this 1.00, and still says the two
+    # assertions are about the same subject, which is its job.
+    assert (ledger.subject_of(A(type="text_at", path="a.py", line=400, text="x"))
+            == ledger.subject_of(A(type="text_at", path="a.py", line=26, text="y"))
+            == "text_at:a.py")
+
+
+def test_a_quote_inside_the_key_items_span_carries_it():
+    """A seat that quotes line 27 of a defect the key spans from 26 to 30
+    found that defect. The span is the key's, so nothing here is a band the
+    code invented."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=27, text="q")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    key = _key(A(type="text_at", path="a.py", line=26, line_end=30, text="d"))
+    assert ledger.accuracy(rows, verdicts, key)["carried"] == 1
+
+
+def test_the_agreement_relation_is_untouched_by_the_split():
+    """Two relations, not one finer relation: `subject_of` is what
+    `pair_metrics`, `unique_subject_rate` and co-failure read, and every
+    number in the 343 ledgers on this machine was computed from it. If it
+    changed, those numbers would change meaning after the fact.
+    """
+    one = A(type="text_at", path="a.py", line=26, text="x")
+    two = A(type="text_at", path="a.py", line=400, text="y")
+    assert ledger.subject_of(one) == ledger.subject_of(two)
+    assert ledger.locus_of(one) != ledger.locus_of(two)
+
+
+def test_a_locus_for_a_type_whose_subject_already_names_the_thing():
+    """symbol and url carry no range: their subjects are specific, so the
+    locus is the subject and matching is equality. command is the one left
+    coarse on purpose -- its subject is the first two argv entries."""
+    for assertion in (
+        A(type="symbol_present", scope="src/", symbol="compute"),
+        A(type="url_resolves", url="https://example.com/a"),
+        A(type="command_result", argv=["pytest", "-q"], expect_exit=0),
+    ):
+        locus = ledger.locus_of(assertion)
+        assert locus[1] is None and locus[2] is None
+        assert locus[0] == ledger.subject_of(assertion)
+
+
+def test_a_line_end_below_line_is_one_line_not_an_empty_range():
+    """A worker that writes line_end 3 under line 9 described one line badly,
+    not a range that matches nothing. Clamped rather than refused: verify.py
+    already owns judging the assertion, and dropping the locus here would
+    quietly exclude the finding from precision's denominator."""
+    locus = ledger.locus_of(A(type="text_at", path="a.py", line=9,
+                              line_end=3, text="x"))
+    assert locus == ("text_at:a.py", 9, 9)
+
+
+def test_a_text_at_with_no_line_has_a_subject_and_no_locus():
+    assertion = A(type="text_at", path="a.py", text="no line")
+    assert ledger.subject_of(assertion) == "text_at:a.py"
+    assert ledger.locus_of(assertion) is None
+
+
+def test_an_assertion_with_no_locus_is_still_in_precisions_denominator():
+    """A held assertion whose locus cannot be computed is a held assertion.
+    Skipping it would raise precision by dropping the awkward cases, which is
+    the one direction a metric must never be free to move."""
+    rows = [row("refuter#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", text="no line at all"),
+    ])]
+    verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held")}
+    key = _key(A(type="text_at", path="a.py", line=1, text="x"))
+    acc = ledger.accuracy(rows, verdicts, key)
+    assert acc["held_total"] == 2
+    assert acc["precision"] == 0.5
 
 
 # --- Task 12: the one screen ---

@@ -76,6 +76,67 @@ def subject_of(assertion):
     return None
 
 
+def locus_of(assertion):
+    """The finer relation `accuracy` scores against: the subject, plus the
+    line range a `text_at` claims. Returns `(subject, lo, hi)`, or None.
+
+    `subject_of` answers "did two seats look at the same thing", and for
+    `text_at` -- 97 percent of every finding this machine has recorded -- it
+    answers that at file resolution and throws the line away. Scoring recall
+    on it made every recall number a coverage number wearing a discovery
+    number's name: measured 2026-10-01 on the first verifiable-mode run
+    (d-ah-20261001-181856), n=5 key items over 16 files, the panel and the
+    baseline both scored recall 1.00 while their held assertions touched 14
+    and 13 of those 16 files, and at that coverage hitting five named files is
+    close to automatic. Re-scored at line resolution both fell to 4 of 5, on
+    the same four defects and the same miss.
+
+    Two relations rather than one finer relation, by owner ruling 2026-10-01.
+    Making `subject_of` itself carry the line would make two seats quoting one
+    defect two subjects, which its own docstring refuses because agreement
+    would become a measure of spelling, and `pair_metrics`,
+    `unique_subject_rate` and co-failure all read it -- so the number in every
+    one of the 343 ledgers on this machine would change meaning after the
+    fact. Splitting moves recall alone.
+
+    The span comes from the key, never from a constant. A `text_at` carries
+    `line` and optionally `line_end`, so a key item that spans a defect says
+    so and one that does not is one line wide. A band of plus or minus N was
+    the third option on the queue row and is not taken: N is derivable from
+    nothing that was measured, and a key author who must state `line_end`
+    states the defect's extent instead of inheriting a guess.
+
+    `lo` and `hi` are None for the types whose subject already names the
+    thing: `symbol` carries scope and token, `url` the url. `command` is the
+    exception left alone -- its subject is the first two argv entries, which
+    is coarse for the same reason `text_at:path` was, and n=12 command_result
+    findings in the whole record is too few to shape a relation on.
+    """
+    subject = subject_of(assertion)
+    if subject is None:
+        return None
+    if (assertion or {}).get("type") != "text_at":
+        return (subject, None, None)
+    line = assertion.get("line")
+    if not isinstance(line, int) or isinstance(line, bool):
+        return None
+    end = assertion.get("line_end")
+    if not isinstance(end, int) or isinstance(end, bool) or end < line:
+        end = line
+    return (subject, line, end)
+
+
+def _loci_meet(a, b):
+    """True if two loci name the same thing. Subjects must be equal; a line
+    range must overlap one, because a seat quoting line 27 of a defect the key
+    spans from 26 to 30 found that defect."""
+    if a[0] != b[0]:
+        return False
+    if a[1] is None or b[1] is None:
+        return a[1] is None and b[1] is None
+    return a[1] <= b[2] and b[1] <= a[2]
+
+
 def _bucket(assertion):
     kind = (assertion or {}).get("type")
     if kind in ("symbol_present", "symbol_absent"):
@@ -473,47 +534,53 @@ def load_answer_key(path):
             f"answer key must be a JSON list of assertions, "
             f"got {type(items).__name__}"
         )
-    subjects = set()
+    loci = set()
     for index, item in enumerate(items):
-        subject = subject_of(item)
-        if subject is None:
+        locus = locus_of(item)
+        if locus is None:
             raise ValueError(
-                f"answer key item {index} has no subject; it must be a "
-                f"well formed assertion of one of the five types"
+                f"answer key item {index} has no locus; it must be a "
+                f"well formed assertion of one of the five types, and a "
+                f"text_at needs an integer line"
             )
-        subjects.add(subject)
-    return subjects, digest
+        loci.add(locus)
+    return loci, digest
 
 
-def accuracy(seat_rows, verdicts, key_subjects):
-    """Recall and precision against the answer key, by subject equality.
+def accuracy(seat_rows, verdicts, key_loci):
+    """Recall and precision against the answer key, by locus.
 
-    A key item is CARRIED when some seat produced an assertion with the same
-    subject and it verified held. Three consequences worth stating because
-    each is a choice:
+    `key_loci` is what `load_answer_key` returns: a set of `locus_of` triples.
+    A key item is CARRIED when some seat produced an assertion whose locus
+    meets it -- same subject, and for a `text_at`, a line range that overlaps
+    -- and it verified held. Four consequences worth stating because each is a
+    choice:
 
-      - matching is subject equality only. Two seats quoting the same line in
+      - matching is by locus, not by text. Two seats quoting the same line in
         different words are the same finding; requiring text equality would
         make recall a measure of spelling.
-      - asserting is not carrying. A refuted assertion on a key subject is a
+      - matching is by locus, not by subject. `subject_of` is the agreement
+        relation and stays coarse on purpose, so recall borrowed a key that
+        counted files (locus_of, and the row that filed it).
+      - asserting is not carrying. A refuted assertion on a key locus is a
         seat that looked in the right place and got it wrong.
       - precision's denominator is held assertions only. interpretive and
         unverifiable are excluded, because charging the panel for what the
         environment could not decide is charging it for someone else's fault.
 
-    Precision's numerator is held ASSERTIONS whose subject is on the key, not
-    distinct on-key subjects. Spec §3.4: both sides of the ratio are assertion
+    Precision's numerator is held ASSERTIONS that meet a key locus, not
+    distinct on-key loci. Spec §3.4: both sides of the ratio are assertion
     counts. Duplication across seats is already measured by
     unique_subject_rate and pair_metrics; conflating it into precision made a
     fully correct panel score key_total/held_total.
 
-    Subject equality is a coarse relation and the ledger says so beside the
-    number: it is "looked at the same thing", not "said the same thing". The
-    person writing the key owns keeping subjects from colliding.
+    The person writing the key owns keeping its loci from colliding, and now
+    owns stating each defect's extent with `line_end` where it spans lines.
     """
-    held_subjects = set()
+    key = tuple(key_loci)
     held_total = 0
     held_on_key = 0
+    carried = set()
     for row in seat_rows:
         if not row.get("ok"):
             continue
@@ -523,17 +590,18 @@ def accuracy(seat_rows, verdicts, key_subjects):
             if verdict is None or verdict.verdict != "held":
                 continue
             held_total += 1
-            subject = subject_of((finding or {}).get("assertion"))
-            if subject:
-                held_subjects.add(subject)
-                if subject in key_subjects:
-                    held_on_key += 1
-    carried = held_subjects & key_subjects
+            locus = locus_of((finding or {}).get("assertion"))
+            if locus is None:
+                continue
+            met = [item for item in key if _loci_meet(locus, item)]
+            if met:
+                held_on_key += 1
+                carried.update(met)
     return {
         "carried": len(carried),
-        "key_total": len(key_subjects),
+        "key_total": len(key),
         "held_total": held_total,
-        "recall": _rate(len(carried), len(key_subjects)),
+        "recall": _rate(len(carried), len(key)),
         "precision": _rate(held_on_key, held_total),
     }
 

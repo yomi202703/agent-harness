@@ -796,14 +796,14 @@ def _panel_verdicts(verdicts, seat_rows):
 
 def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
                  answer_key, baseline_row, pairs=None, metrics=None,
-                 key_subjects=None, answer_key_sha256=None,
+                 key_loci=None, answer_key_sha256=None,
                  baseline_metrics=None, environments=None):
     """Assemble the full ledger record. Every value here is arithmetic.
 
     The answer key's digest is recorded because a key that can be edited after
     the results are read is not a key. On a real run the digest is taken at
     dispatch time -- before any worker returns -- and handed in via
-    ``key_subjects`` and ``answer_key_sha256``. Passing ``answer_key`` alone
+    ``key_loci`` and ``answer_key_sha256``. Passing ``answer_key`` alone
     still loads the file here so unit tests of this function stay simple;
     ``main`` must not use that path.
     """
@@ -811,14 +811,14 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
         seat_rows, verdicts, seats)
     pairs = pairs if pairs is not None else ledger.pair_metrics(
         seat_rows, verdicts, metrics)
-    if key_subjects is not None or answer_key_sha256 is not None:
-        subjects = set() if key_subjects is None else key_subjects
+    if key_loci is not None or answer_key_sha256 is not None:
+        loci = set() if key_loci is None else key_loci
         digest = answer_key_sha256
     elif answer_key:
-        subjects, digest = ledger.load_answer_key(answer_key)
+        loci, digest = ledger.load_answer_key(answer_key)
     else:
-        subjects, digest = set(), None
-    acc = (ledger.accuracy(seat_rows, verdicts, subjects)
+        loci, digest = set(), None
+    acc = (ledger.accuracy(seat_rows, verdicts, loci)
            if mode == "verifiable" else None)
     def _ser_metrics(data):
         return {k: (sorted(v) if isinstance(v, set) else v)
@@ -918,7 +918,9 @@ def main(argv=None):
             "JSON list of assertions the panel should find. Its presence is "
             "what selects verifiable mode; absence selects judgment mode. Its "
             "sha256 is written into the ledger so it cannot be edited after "
-            "the results are read."
+            "the results are read. Recall is scored by locus, so every "
+            "text_at needs an integer line, and line_end states a defect's "
+            "span where it covers more than one."
         ),
     )
     ap.add_argument(
@@ -1051,13 +1053,13 @@ def main(argv=None):
     # edited once results are visible attests to nothing for the whole run.
     if args.answer_key:
         try:
-            key_subjects, answer_key_digest = ledger.load_answer_key(
+            key_loci, answer_key_digest = ledger.load_answer_key(
                 args.answer_key)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"answer-key error: {exc}", file=sys.stderr)
             return 1
     else:
-        key_subjects, answer_key_digest = set(), None
+        key_loci, answer_key_digest = set(), None
 
     # Capture revs by what each root is for -- two windows, opposite reasons.
     # Do not collapse these back into one pre-run loop.
@@ -1153,9 +1155,9 @@ def main(argv=None):
                 # Wilson on recall (carried / key_total). Spec §3.10: beat is
                 # the CI overlap verdict; judgment mode reports neither.
                 panel_acc = ledger.accuracy(
-                    seat_rows, panel_verdicts, key_subjects)
+                    seat_rows, panel_verdicts, key_loci)
                 base_acc = ledger.accuracy(
-                    [baseline_row], baseline_verdict_map, key_subjects)
+                    [baseline_row], baseline_verdict_map, key_loci)
                 panel_ci = ledger.wilson_interval(
                     panel_acc["carried"], panel_acc["key_total"])
                 base_ci = ledger.wilson_interval(
@@ -1169,7 +1171,7 @@ def main(argv=None):
         seat_rows=seat_rows, verdicts=panel_verdicts, seats=seats_by_id,
         holes=dead, answer_key=None, baseline_row=baseline_row,
         pairs=pairs, metrics=metrics,
-        key_subjects=key_subjects, answer_key_sha256=answer_key_digest,
+        key_loci=key_loci, answer_key_sha256=answer_key_digest,
         baseline_metrics=baseline_metrics, environments=environments,
     )
     # Keep the baseline's verdicts in the ledger under a separate key so the
