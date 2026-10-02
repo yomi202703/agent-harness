@@ -139,6 +139,41 @@ def pane_id() -> str | None:
     return os.environ.get("HERDR_PANE_ID") or None
 
 
+def session_id() -> str | None:
+    """This session's own id, or None for a runtime that does not publish one.
+
+    The second answer to "which session", and the one that works outside
+    herdr. It is the same id a Stop hook payload carries under `session_id`,
+    so the gate can compare what it was handed against what `open` recorded.
+    """
+    return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
+
+def owner_mismatch(st: dict, their_session: str | None = None) -> bool:
+    """True only when the loop positively belongs to a different session.
+
+    A session must not be held by another session's open loop: on 2026-09-29 a
+    session whose own loop was closed was blocked twice by `doc-roles-3`, 37
+    undispositioned findings belonging to somebody else's audit, and the only
+    exits on offer were to disposition another session's findings or to wait
+    out RELEASE_AFTER (d-ah-20260929-215049).
+
+    Two keys, and the first one both sides answer decides. Pane before
+    session, because a pane is a terminal and does not change while a session
+    runs, while a session id can be reissued -- and the two failure directions
+    are not symmetric: mistaking my own loop for somebody else's turns the gate
+    off, which is worse than being held by a loop I can `pause`. Neither key
+    present on both sides means the loop stays everybody's business rather than
+    nobody's; measured 2026-10-02, 19 of the 21 loops on this machine were
+    opened before either key was recorded and carry no owner at all.
+    """
+    for theirs, mine in ((st.get("pane"), pane_id()),
+                         (st.get("session"), their_session or session_id())):
+        if theirs and mine:
+            return theirs != mine
+    return False
+
+
 def default_cwd(plan: Path) -> str:
     """The tree a loop over `plan` is about: its repository root.
 
@@ -165,7 +200,70 @@ def default_cwd(plan: Path) -> str:
     return str(Path(top).resolve()) if top else str(plan.parent.resolve())
 
 
-def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
+def state_dir_for_session(their_session: str | None,
+                          cwd: str | None = None) -> Path | None:
+    """The loop THIS session opened, or None. The gate's resolver.
+
+    The gate used to ask the registry which loop is registered for the
+    stopping session's cwd, which is a question about the tree. A tree can
+    hold several loops and a loop belongs to whoever opened it, so on
+    2026-09-29 a session whose own loop was closed was held twice by another
+    session's open audit -- 37 findings it had no business dispositioning, and
+    no exit but waiting out RELEASE_AFTER (d-ah-20260929-215049).
+
+    So the question asked here is "which loop did this session open", in the
+    order the keys are trustworthy: the session id the payload carries, then
+    the pane. Neither matching is not a free pass -- 19 of the 21 loops on
+    this machine were opened before either key was recorded (measured
+    2026-10-02) and would stop being gated at all -- so a row carrying
+    NEITHER key still answers to the cwd, which is exactly the population the
+    cwd rule was written for. A row that names an owner and does not name this
+    one is never returned.
+    """
+    reg = load_registry()
+    for key, mine in (("session", their_session), ("pane", pane_id())):
+        if not mine:
+            continue
+        owned = sorted(s for s, meta in reg.items()
+                       if (meta or {}).get(key) == mine)
+        if owned:
+            # More than one loop from one session is a real state -- two plans
+            # audited in turn -- and the deepest cwd under the stopping
+            # directory is the one being worked in. With no cwd to compare,
+            # the first by name, which is stable.
+            if cwd and len(owned) > 1:
+                here = Path(cwd).resolve()
+                under = [(len(str(Path((reg[s] or {}).get("cwd", "")).resolve())), s)
+                         for s in owned
+                         if _under(here, (reg[s] or {}).get("cwd"))]
+                if under:
+                    return Path(max(under)[1])
+            return Path(owned[0])
+    if cwd is None:
+        return None
+    ownerless = {s: meta for s, meta in reg.items()
+                 if not (meta or {}).get("session") and not (meta or {}).get("pane")}
+    if not ownerless:
+        return None
+    try:
+        return resolve_state_dir(None, cwd, registry=ownerless)
+    except SystemExit:
+        return None
+
+
+def _under(here: Path, root: str | None) -> bool:
+    """Whether `here` is `root` or inside it. False on an unresolvable root."""
+    if not root:
+        return False
+    try:
+        base = Path(root).resolve()
+    except OSError:
+        return False
+    return base == here or base in here.parents
+
+
+def resolve_state_dir(explicit: str | None, cwd: str | None = None,
+                      registry: dict | None = None) -> Path:
     """Explicit --state wins; otherwise the registry entry whose cwd is this
     directory or an ancestor of it. No match is an error, never a default.
 
@@ -187,7 +285,10 @@ def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
     here = Path(cwd or os.getcwd()).resolve()
-    reg = load_registry()
+    # `registry` is the ownerless subset when state_dir_for_session falls back
+    # here, so the cwd tie-breaks below are written once and the fallback
+    # cannot drift from the rule a bare call follows.
+    reg = load_registry() if registry is None else registry
     matches: list[tuple[int, str]] = []
     for state_dir, meta in reg.items():
         root = Path(meta.get("cwd", "")).resolve()
@@ -202,11 +303,13 @@ def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
     # sibling session's open loop is not. Rows carry no pane until they are
     # opened by a build that records one, so an unmatched pane falls through to
     # the status tie-break below and nothing about older loops changes.
-    mine = pane_id()
-    if mine:
-        owned = [s for s in tied if (reg.get(s) or {}).get("pane") == mine]
+    for key, mine in (("pane", pane_id()), ("session", session_id())):
+        if not mine:
+            continue
+        owned = [s for s in tied if (reg.get(s) or {}).get(key) == mine]
         if owned:
             tied = owned
+            break
     if len(tied) == 1:
         return Path(tied[0])
 
@@ -1278,12 +1381,12 @@ def cmd_open(a) -> int:
     cwd = str(Path(a.cwd).resolve()) if a.cwd else default_cwd(plan)
     st = {"slug": slug, "plan": str(plan), "cwd": cwd, "seats": seats, "briefs": briefs,
           "status": "open", "opened": now(), "rounds": [], "in_flight": None,
-          "pane": pane_id(),
+          "pane": pane_id(), "session": session_id(),
           "gate": {"blocks": 0, "fingerprint": None, "released": 0}, "log": []}
     save_state(state_dir, st)
     reg = load_registry()
     reg[str(state_dir)] = {"cwd": cwd, "plan": str(plan), "opened": st["opened"],
-                           "pane": pane_id()}
+                           "pane": pane_id(), "session": session_id()}
     save_registry(reg)
     print(f"opened {state_dir} for {plan} seats={seats}")
     # Printed because it is the one field a session does not choose and cannot

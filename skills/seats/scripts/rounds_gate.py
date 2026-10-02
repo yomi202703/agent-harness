@@ -14,9 +14,10 @@ session's hands:
   - the loop is open and no round has run yet             → "run round 1"
 
 It stays silent (exit 0, no JSON) when: no loop is registered for this cwd,
-the loop was opened by a different pane than the one stopping, the loop is
-paused / closed / converged, or a round is in flight (waiting on a background
-dispatch is legitimate).
+the loop was opened by a different session than the one stopping -- by pane
+where both sides have one, otherwise by session id -- the loop is paused /
+closed / converged, or a round is in flight (waiting on a background dispatch
+is legitimate).
 
 Stall guard: a block is only useful if the session can act on it. The gate
 fingerprints the state it blocked on; after RELEASE_AFTER consecutive blocks
@@ -83,23 +84,23 @@ def main() -> int:
     except json.JSONDecodeError:
         payload = {}
     cwd = str(payload.get("cwd") or os.getcwd())
-    try:
-        state_dir = rounds.resolve_state_dir(None, cwd)
-    except SystemExit:
-        return 0  # no loop here: the gate is inert
+    # Which loop did THIS session open -- not which loop is registered for
+    # this tree. A tree holds as many loops as it has audited plans and a loop
+    # belongs to whoever opened it, so the tree question is how a session gets
+    # held by somebody else's audit. The hook payload's `session_id` is the
+    # key only this file is handed; `rounds.state_dir_for_session` holds the
+    # order it is trusted in and the ownerless fallback.
+    state_dir = rounds.state_dir_for_session(payload.get("session_id"), cwd)
+    if state_dir is None:
+        return 0  # no loop of this session's here: the gate is inert
     try:
         st = rounds.load_state(state_dir)
     except SystemExit:
         return 0
-    # A loop another session opened is not this session's to be held by. The
-    # registry is keyed by cwd, so two plans audited at once in one repo both
-    # resolve here; a pane recorded on the state says whose hands the loop
-    # wants. Silence only when both panes are known and differ -- a loop opened
-    # before panes were recorded has none, and stays everybody's business
-    # rather than nobody's.
-    theirs = st.get("pane")
-    mine = rounds.pane_id()
-    if theirs and mine and theirs != mine:
+    # Belt and braces: the registry says who owns the loop and the state says
+    # it too, both written at `open`. A row that disagrees with its own state
+    # is not this session's to be held by.
+    if rounds.owner_mismatch(st, payload.get("session_id")):
         return 0
     reason, fp = decide(st)
     gate = st.setdefault("gate", {"blocks": 0, "fingerprint": None, "released": 0})

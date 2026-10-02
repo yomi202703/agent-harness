@@ -1642,3 +1642,152 @@ def test_the_cost_clause_is_not_spliced_into_the_count_line(loop, tmp_path):
     assert "cost" not in rounds.count_line(st)[0]
     reason, _ = rounds_gate.decide(st)
     assert reason.endswith("`rounds.py run`.")
+
+
+# --- the gate asks which loop THIS session opened ----------------------------
+#
+# Measured 2026-10-02: 19 of the 21 loops on this machine were opened before
+# either owner key was recorded, which is why a row carrying neither still
+# answers to the cwd.
+
+
+def _owned_loop(tmp_path, monkeypatch, slug, cwd, **keys):
+    """A registered open loop with the given owner keys, and nothing landed."""
+    state = tmp_path / slug
+    state.mkdir()
+    (state / rounds.STATE_FILE).write_text(json.dumps({
+        "slug": slug, "status": "open", "seats": [], "rounds": [], "log": [],
+        "in_flight": None, **keys}), encoding="utf-8")
+    reg = {str(state): {"cwd": str(cwd), "plan": str(cwd / f"{slug}.md"), **keys}}
+    return state, reg
+
+
+def test_the_session_id_holds_its_own_loop_and_silences_a_bystander(
+        tmp_path, monkeypatch):
+    """The 2026-09-29 block, keyed the way it works outside herdr.
+
+    A session whose own loop was closed was held twice by another session's
+    open audit -- 37 findings it had no business dispositioning.
+    """
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    state, reg = _owned_loop(tmp_path, monkeypatch, "theirs", repo,
+                             session="sess-B")
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+
+    rc, out, _ = gate_run(monkeypatch, str(repo),
+                          payload={"cwd": str(repo), "session_id": "sess-B"})
+    assert rc == 0 and "round 1 not run" in out
+
+    rc, out, err = gate_run(monkeypatch, str(repo),
+                            payload={"cwd": str(repo), "session_id": "sess-A"})
+    assert rc == 0 and out == "" and err == ""
+
+
+def test_a_loop_outside_the_stopping_tree_still_holds_its_own_session(
+        tmp_path, monkeypatch):
+    """The point of keying on the session: the tree stops being the question.
+
+    A session that opened a loop and then changed directory is still the
+    session that owes the loop its hands.
+    """
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    state, reg = _owned_loop(tmp_path, monkeypatch, "mine", repo,
+                             session="sess-A")
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    rc, out, _ = gate_run(monkeypatch, str(elsewhere),
+                          payload={"cwd": str(elsewhere),
+                                   "session_id": "sess-A"})
+    assert rc == 0 and "round 1 not run" in out
+
+
+def test_a_pane_beats_a_session_id_when_both_sides_have_one(tmp_path, monkeypatch):
+    """Pane first: a terminal does not change while a session runs, and a
+    session id can be reissued. Mistaking my own loop for somebody else's
+    turns the gate off, which is the worse of the two failures."""
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    state, reg = _owned_loop(tmp_path, monkeypatch, "mine", repo,
+                             pane="pane-A", session="sess-OLD")
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    rc, out, _ = gate_run(monkeypatch, str(repo),
+                          payload={"cwd": str(repo), "session_id": "sess-NEW"})
+    assert rc == 0 and "round 1 not run" in out
+
+
+def test_a_loop_naming_an_owner_is_never_resolved_for_another_one(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _, reg = _owned_loop(tmp_path, monkeypatch, "theirs", repo,
+                         session="sess-B")
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    assert rounds.state_dir_for_session("sess-A", str(repo)) is None
+    assert rounds.state_dir_for_session(None, str(repo)) is None
+
+
+def test_two_loops_from_one_session_resolve_by_the_deepest_cwd(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    outer = tmp_path / "outer"
+    inner = outer / "inner"
+    inner.mkdir(parents=True)
+    _, reg_a = _owned_loop(tmp_path, monkeypatch, "wide", outer,
+                           session="sess-A")
+    _, reg_b = _owned_loop(tmp_path, monkeypatch, "deep", inner,
+                           session="sess-A")
+    reg = {**reg_a, **reg_b}
+    monkeypatch.setattr(rounds, "load_registry", lambda: reg)
+    got = rounds.state_dir_for_session("sess-A", str(inner))
+    assert got is not None and got.name == "deep"
+    got = rounds.state_dir_for_session("sess-A", str(outer))
+    assert got is not None and got.name == "wide"
+
+
+def test_owner_mismatch_needs_both_sides_to_know_a_key(monkeypatch):
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    assert not rounds.owner_mismatch({}, "sess-A")
+    assert not rounds.owner_mismatch({"session": "sess-A"}, None)
+    assert rounds.owner_mismatch({"session": "sess-A"}, "sess-B")
+    assert not rounds.owner_mismatch({"session": "sess-A"}, "sess-A")
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    # Pane agrees, so the stale session id is never consulted.
+    assert not rounds.owner_mismatch({"pane": "pane-A", "session": "old"},
+                                     "new")
+
+
+def test_open_records_both_owner_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    monkeypatch.setenv("HERDR_PANE_ID", "pane-A")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sess-A")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                   capture_output=True)
+    plan = repo / "plan.md"
+    plan.write_text("line1\n", encoding="utf-8")
+    brief = tmp_path / "brief.txt"
+    brief.write_text("Question: audit plan.md", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    assert rounds.main(["open", "--plan", str(plan), "--seats", "refuter",
+                        "--brief-file", str(brief)]) == 0
+    state_dir = rounds.state_dir_for_session("sess-A", str(repo))
+    assert state_dir is not None
+    st = rounds.load_state(state_dir)
+    assert st["pane"] == "pane-A" and st["session"] == "sess-A"
+    row = rounds.load_registry()[str(state_dir)]
+    assert row["pane"] == "pane-A" and row["session"] == "sess-A"
