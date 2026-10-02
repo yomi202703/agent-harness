@@ -336,7 +336,7 @@ and provenance. It is never a deferral, and its rejected forms do not come back 
     (「振り分け漏れがあれば、AIが負けたのではなく工程が情報を落としたので不合格」).
   - **The facet count orders `rank` and gates nothing.** Descending `len(facets-matched)`
     enters `runhelp.py write-order` as a **second key, after grade and before `published`**
-    (`wiring.md:764-765`, read 2026-10-02), so it breaks ties inside a grade and can never
+    (`wiring.md:612-613`, read 2026-10-02), so it breaks ties inside a grade and can never
     lift a `B` above an `A`. A restored doc's `[]` or `null` sorts last inside its grade.
 ## Rejected alternatives
 
@@ -730,7 +730,7 @@ declaration — one forbidden by the frame, one measured dead — and `web-gener
     `wave` is absent from all twenty-four in this tree's `sources.json`, and this phase is where
     it first appears — nine `1`, two `0`, `stub` free, the check reading only live rows.
     G16's `00` and `01` are the wave *directory* names, not this value. **Seven fields in
-    all**, `query-url` among them (`wiring.md:579-581`'s count).
+    all**, `query-url` among them (`wiring.md:582-583`'s count).
   - `web-chase`'s `ceiling` becomes **`"A"`**, the precedent being `api-probe`, the other
     partner, which carries `A` already. `grade` raises on a ceiling outside A/B/C
     (`jevjudge.py:279-280`) and `web-chase`'s is `null` today, so every chased document would
@@ -1107,7 +1107,7 @@ steps are in `_dev/plan/exsource-jev/worker.md`; this phase is the driver and it
   - **`--queries` is `<dispatch-dir>/<row id>.queries.json`**, whose shape is `{"queries":
     [{"text": str, "lang": str}, ...]}` and **not** the wave plan's four-key one.
     `run.py:1314-1316` already writes it, so this form reads an existing file and this phase
-    adds no writer for it (`wiring.md:411-412`).
+    adds no writer for it (`wiring.md:287-288`).
   - **the out file is `dispatch.py`'s existing payload, not a new shape.** Read 2026-09-30:
     `REQUIRED_KEYS` (`dispatch.py:49-54`) is `source`, `docs`, `tools_count`, `tools_list`;
     `OPTIONAL_DEFAULTS` (`:60-65`) supplies `question`, `sent`, `rejected`, `skip-reason`;
