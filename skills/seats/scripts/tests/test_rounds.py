@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -1500,3 +1501,68 @@ def test_the_rewritten_bound_is_the_surface_not_the_plan_file(tmp_path):
     out = rounds.diff_for_brief(dest / "plan.snapshot.md", plan)
     assert not out.startswith(rounds.REWRITTEN_HEAD.strip()[:20])
     assert len(rounds.surface_text(plan)) > len(plan.read_text())
+
+
+# --- the loop's run root defaults to the plan's repository -------------------
+#
+# Measured 2026-10-02 over the 21 recorded loops: 2 fell back to the plan's own
+# directory and those 2 are the only 2 whose run root is not their own git
+# toplevel. One is doc-roles-3, where 15 rounds returned 123 findings, every one
+# asserting a path that did not resolve from that root (d-ah-20261002-123142).
+
+
+def _plan_in_a_repo(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "_dev/plan").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                   capture_output=True)
+    plan = repo / "_dev/plan/topic.md"
+    plan.write_text("line1\nline2\n", encoding="utf-8")
+    return repo, plan
+
+
+def test_default_cwd_is_the_repository_and_not_the_plans_directory(tmp_path):
+    repo, plan = _plan_in_a_repo(tmp_path)
+    got = rounds.default_cwd(plan)
+    assert Path(got).samefile(repo)
+    assert not Path(got).samefile(plan.parent)
+
+
+def test_default_cwd_outside_a_repository_is_the_plans_directory(tmp_path):
+    lone = tmp_path / "lone"
+    lone.mkdir()
+    plan = lone / "topic.md"
+    plan.write_text("x\n", encoding="utf-8")
+    assert Path(rounds.default_cwd(plan)).samefile(lone)
+
+
+def test_open_registers_the_repository_as_the_run_root(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo, plan = _plan_in_a_repo(tmp_path)
+    brief = tmp_path / "brief.txt"
+    brief.write_text("Question: audit topic.md", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    rc = rounds.main(["open", "--plan", str(plan), "--seats", "refuter,coldread",
+                      "--brief-file", str(brief)])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "run root:" in out and "the plan's repository" in out
+    state_dir = rounds.resolve_state_dir(None, str(repo))
+    st = rounds.load_state(state_dir)
+    assert Path(st["cwd"]).samefile(repo)
+
+
+def test_an_explicit_cwd_still_wins_and_is_not_called_the_repository(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rounds, "HOME_STATE", tmp_path / "home")
+    repo, plan = _plan_in_a_repo(tmp_path)
+    brief = tmp_path / "brief.txt"
+    brief.write_text("Question: audit topic.md", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    rc = rounds.main(["open", "--plan", str(plan), "--seats", "refuter,coldread",
+                      "--brief-file", str(brief), "--cwd", str(plan.parent)])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "run root:" in out and "the plan's repository" not in out
+    state_dir = rounds.resolve_state_dir(None, str(plan.parent))
+    assert Path(rounds.load_state(state_dir)["cwd"]).samefile(plan.parent)

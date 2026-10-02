@@ -139,6 +139,32 @@ def pane_id() -> str | None:
     return os.environ.get("HERDR_PANE_ID") or None
 
 
+def default_cwd(plan: Path) -> str:
+    """The tree a loop over `plan` is about: its repository root.
+
+    Not the plan's own directory, which is what this used to be, and which was
+    the whole cause of a loop whose every finding missed. A plan lives in
+    `_dev/plan/`, its briefs name paths the way the repository writes them, and
+    a worker launched in `_dev/plan/` cannot open any of them: measured
+    2026-10-02 over the 21 recorded loops, 2 fell back to the plan's parent and
+    those 2 are the only 2 whose run root is not their own git toplevel, while
+    all 19 that passed `--cwd` named the repository root. One of the two is
+    `doc-roles-3`, where 15 rounds returned 123 findings, every one asserting a
+    path that did not resolve from that root, 84 of them recorded `refuted` and
+    0 held (d-ah-20261002-123142).
+
+    Outside a repository there is no root to find and the plan's directory is
+    all there is, so that stays the fallback rather than a refusal: seats runs
+    on trees that are not git repositories, and `plan.validate` already decides
+    what a non-repository may do.
+    """
+    out = subprocess.run(
+        ("git", "-C", str(plan.parent), "rev-parse", "--show-toplevel"),
+        capture_output=True, text=True, check=False)
+    top = out.stdout.strip() if out.returncode == 0 else ""
+    return str(Path(top).resolve()) if top else str(plan.parent.resolve())
+
+
 def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
     """Explicit --state wins; otherwise the registry entry whose cwd is this
     directory or an ancestor of it. No match is an error, never a default.
@@ -1201,7 +1227,7 @@ def cmd_open(a) -> int:
     if (state_dir / STATE_FILE).exists() and not a.force:
         raise SystemExit(f"loop already open at {state_dir} (use --force to re-open)")
     state_dir.mkdir(parents=True, exist_ok=True)
-    cwd = str(Path(a.cwd or plan.parent).resolve())
+    cwd = str(Path(a.cwd).resolve()) if a.cwd else default_cwd(plan)
     st = {"slug": slug, "plan": str(plan), "cwd": cwd, "seats": seats, "briefs": briefs,
           "status": "open", "opened": now(), "rounds": [], "in_flight": None,
           "pane": pane_id(),
@@ -1212,6 +1238,10 @@ def cmd_open(a) -> int:
                            "pane": pane_id()}
     save_registry(reg)
     print(f"opened {state_dir} for {plan} seats={seats}")
+    # Printed because it is the one field a session does not choose and cannot
+    # see afterwards without reading the state file, and a wrong one makes
+    # every finding in the loop miss.
+    print(f"  run root: {cwd}" + ("" if a.cwd else " (the plan's repository)"))
     # Said at open, where splitting is free, rather than only at `run`, where
     # the briefs are already written. `run` is still the gate: this does not
     # refuse, because a loop that is not registered is a loop whose Stop hook
@@ -1571,7 +1601,9 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("open"); p.add_argument("--plan", required=True); p.add_argument("--seats", required=True)
     p.add_argument("--brief-file"); p.add_argument("--brief-file-for", action="append", metavar="SEAT=PATH")
-    p.add_argument("--cwd"); p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_open)
+    p.add_argument("--cwd", help="the tree under review, passed to every dispatch. "
+                                 "Default: the plan's repository root, not the plan's own directory")
+    p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_open)
     p = sub.add_parser("run"); p.add_argument("--state"); p.add_argument("--dispatch-arg", action="append")
     p.add_argument("--resume", dest="resume", action="store_true", default=True, help="(default) continue each seat on a resumable runtime in its previous session; seats without a session id get the digest brief")
     p.add_argument("--fresh", dest="resume", action="store_false", help="fresh process for every seat: base brief + compacted history (the pre-2026-09-02 form). Requires --why: it re-reads the whole plan, which is the cost resume exists to remove")
