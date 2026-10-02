@@ -545,7 +545,19 @@ itself recorded (d-ah-20261001-135440). Two spellings are still refused before
 anything is resolved: a leading `~`, because nothing here expands it, and a
 `path` that is a URL, which resolves as a root-relative filename and comes
 back **`refuted` / "file not found"** -- the most alarming verdict the ledger
-prints, for a seat that did nothing but cite the web. An external source is
+prints, for a seat that did nothing but cite the web. That verdict is now
+charged to the seat only when the root has shown it can be read: a missing
+path under a root where NO asserted path resolved is
+`unverifiable:file_missing`, because a run pointed at the wrong directory and
+a seat that invented a citation are indistinguishable one assertion at a time
+and separate at the root. Measured 2026-10-02 over every ledger, n=421 rounds
+and n=3633 scored rows: all n=84 `file not found` verdicts ever recorded came
+from the nine rounds of one loop where nothing resolved at all, and n=192
+rounds resolved at least one path, so the kill stays available wherever it has
+ever been earned (d-ah-20261003-083729). The one
+case it declines to judge is a round whose only file-scoped claim is the
+missing one: that is `unverifiable` with no corroboration either way. An
+external source is
 asserted as `url_resolves`, and only by the seats whose sole tool is `web`
 (`external`, `outside`; verify.py URL_SEATS): the verifier GETs a public URL
 once, follows up to `URL_MAX_REDIRECTS` redirects, and holds on the expected

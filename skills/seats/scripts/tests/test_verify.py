@@ -4011,3 +4011,168 @@ def test_a_404_with_a_needle_is_still_refuted(tmp_path):
         str(tmp_path), seat_id="external", fetcher=_fetch(status=404, body=""))
     assert v.verdict == "refuted"
     assert v.detail["reason"] == "status 404"
+
+
+# --- a root nothing resolved in is not the seat's error ----------------------
+
+
+def test_a_missing_path_is_the_seats_error_when_another_path_resolved(tmp_path):
+    """The kill stays where the root has shown it can be read.
+
+    n=192 of the 421 rounds in the record resolved at least one path, so this
+    is the shape the downgrade must not touch.
+    """
+    write(tmp_path, "real.py", "the needle line\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="real.py", line=1, text="the needle line"),
+        a(type="text_at", path="invented.py", line=1, text="whatever"),
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    assert out[("refuter", 0)].verdict == "held"
+    assert out[("refuter", 1)].verdict == "refuted"
+    assert out[("refuter", 1)].detail["reason"] == "file not found"
+
+
+def test_a_root_where_nothing_resolved_withholds_every_kill(tmp_path):
+    """The doc-roles-3 shape: every path named resolves from somewhere else.
+
+    Measured over the whole record, all n=84 `file not found` verdicts were
+    this, and none of them was a seat asserting anything false.
+    """
+    rows = [_row("coldread", [
+        a(type="text_at", path="_dev/plan/topic.md", line=7,
+          text="the first claimed line"),
+        a(type="text_at", path="_dev/plan/topic.md", line=9,
+          text="the second claimed line"),
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    for index in (0, 1):
+        v = out[("coldread", index)]
+        assert v.verdict == "unverifiable:file_missing", index
+        assert v.detail["would_have_been"] == "refuted"
+        assert v.detail["paths_missing"] == 2
+        assert v.detail["paths_asserted"] == 2
+
+
+def test_one_seats_resolving_path_vindicates_the_root_for_every_seat(tmp_path):
+    """Per root, not per seat: a working root is a fact about the directory."""
+    write(tmp_path, "real.py", "the needle line\n")
+    rows = [
+        _row("coldread", [
+            a(type="text_at", path="real.py", line=1, text="the needle line")]),
+        _row("refuter", [
+            a(type="text_at", path="absent.py", line=1,
+              text="the needle line")]),
+    ]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    assert out[("coldread", 0)].verdict == "held"
+    assert out[("refuter", 0)].verdict == "refuted"
+
+
+def test_a_writing_seats_own_worktree_is_judged_on_its_own(tmp_path):
+    """Two roots, one usable: the downgrade must not leak across them."""
+    main, lane = tmp_path / "main", tmp_path / "lane"
+    main.mkdir()
+    lane.mkdir()
+    write(main, "real.py", "the needle line\n")
+    rows = [
+        _row("coldread", [
+            a(type="text_at", path="real.py", line=1, text="the needle line")]),
+        _row("implement", [
+            a(type="text_at", path="real.py", line=1, text="the needle line")],
+            permission="write"),
+    ]
+    roots = {"coldread": str(main), "implement": str(lane)}
+    out = verify.run_verification(rows, roots.__getitem__,
+                                  _drevs(main, lane))
+    assert out[("coldread", 0)].verdict == "held"
+    assert out[("implement", 0)].verdict == "unverifiable:file_missing"
+
+
+def test_a_missing_scope_is_downgraded_too(tmp_path):
+    """symbol and count name their path in `scope`, and it is the same fault."""
+    rows = [_row("enumerate", [
+        a(type="symbol_present", scope="src", symbol="handler"),
+        a(type="count_relation", scope="src", pattern="def ",
+          relation="==", value=3),
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    assert out[("enumerate", 0)].verdict == "unverifiable:file_missing"
+    assert out[("enumerate", 1)].verdict == "unverifiable:file_missing"
+
+
+def test_a_refuted_url_is_untouched_by_an_unusable_root(tmp_path):
+    """n=68 `expected text not in body` rows in the record say nothing about
+    the tree, and a bad root must not excuse any of them."""
+    rows = [_row("outside", [
+        a(type="url_resolves", url="https://example.com/x",
+          text="a needle in the body"),
+        a(type="text_at", path="absent.py", line=1,
+          text="the needle line"),
+    ])]
+
+    def fetcher(url, timeout):
+        return 200, url, b"nothing of the sort"
+
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path), fetcher=fetcher)
+    assert out[("outside", 0)].verdict == "refuted"
+    assert out[("outside", 1)].verdict == "unverifiable:file_missing"
+
+
+def test_a_resolving_path_that_is_a_directory_still_vindicates_the_root(tmp_path):
+    """`path is a directory` is a seat error AND proof the root was readable."""
+    (tmp_path / "pkg").mkdir()
+    rows = [_row("refuter", [
+        a(type="text_at", path="pkg", line=1, text="the needle line"),
+        a(type="text_at", path="absent.py", line=1,
+          text="the needle line"),
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    assert out[("refuter", 0)].detail["reason"] == "path is a directory"
+    assert out[("refuter", 1)].verdict == "refuted"
+
+
+def test_a_moved_tree_keeps_its_own_verdict_and_is_not_re_downgraded(tmp_path):
+    """tree_moved is the more specific fact and is decided first."""
+    rows = [_row("refuter", [
+        a(type="text_at", path="absent.py", line=1,
+          text="the needle line")])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path, rev="deadbee"))
+    assert out[("refuter", 0)].verdict == "unverifiable:tree_moved"
+
+
+def test_an_out_of_scope_path_does_not_vouch_for_the_root(tmp_path):
+    """A path that escaped the root never proved the root readable."""
+    write(tmp_path, "real.py", "x\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="../../etc/passwd", line=1,
+          text="root:x:0:0:root"),
+        a(type="text_at", path="absent.py", line=1,
+          text="the needle line"),
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path),
+                                  _drevs(tmp_path))
+    assert out[("refuter", 0)].verdict == "unverifiable:out_of_scope"
+    assert out[("refuter", 1)].verdict == "unverifiable:file_missing"
+
+
+def test_path_claim_reads_the_field_each_type_uses():
+    assert verify.path_claim(
+        a(type="text_at", path="f.py", line=1, text="x")) == "f.py"
+    assert verify.path_claim(
+        a(type="symbol_absent", scope="src", symbol="handler")) == "src"
+    assert verify.path_claim(
+        a(type="command_result", argv=["true"], expect_exit=0)) is None
+    assert verify.path_claim(
+        a(type="url_resolves", url="https://example.com/")) is None
+    assert verify.path_claim(None) is None
+    assert verify.path_claim({"type": ["text_at"], "path": "f.py"}) is None
+    assert verify.path_claim({"type": "text_at"}) is None
+    assert verify.path_claim({"type": "text_at", "path": ""}) is None

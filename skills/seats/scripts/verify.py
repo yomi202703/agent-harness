@@ -29,6 +29,14 @@ reading twice: a file the seat named and that is not there is the seat's
 error, but a file that MOVED between the seat's read and this pass is not.
 run_verification (task 8) resolves that by refusing to emit refuted at all when
 the tree changed under it.
+
+A third reading of the same case was found in the record and is resolved the
+same way, one level up: a root the run was never able to read is not the
+seat's error either. A missing path is charged to the seat only when some
+other path under that root did resolve, which is what proves the root could
+have been answered from -- see _downgrade_unusable_roots, which measured that
+all n=84 `file not found` verdicts ever recorded came from one loop where
+nothing resolved at all.
 """
 
 import errno
@@ -1511,6 +1519,97 @@ def _downgrade_for_moved_tree(verdict):
                    ms=verdict.ms)
 
 
+# The field a file-scoped assertion names its path in. command_result and
+# url_resolves are absent on purpose: neither claims anything about the tree,
+# so neither can vouch for a root or be excused by one.
+PATH_FIELD_BY_TYPE = {
+    "text_at": "path",
+    "symbol_present": "scope",
+    "symbol_absent": "scope",
+    "count_relation": "scope",
+}
+
+
+def path_claim(assertion):
+    """The path a file-scoped assertion names, or None if it names none."""
+    if not isinstance(assertion, dict):
+        return None
+    try:
+        field_name = PATH_FIELD_BY_TYPE.get(assertion.get("type"))
+    except TypeError:
+        return None
+    if field_name is None:
+        return None
+    value = assertion.get(field_name)
+    return value if isinstance(value, str) and value else None
+
+
+def _downgrade_for_unusable_root(verdict, missing, asserted):
+    """refuted -> unverifiable:file_missing, for a root nothing resolved in."""
+    detail = dict(verdict.detail)
+    detail["would_have_been"] = "refuted"
+    detail["paths_missing"] = missing
+    detail["paths_asserted"] = asserted
+    return Verdict(verdict="unverifiable:file_missing", root=verdict.root,
+                   checked_at_rev=verdict.checked_at_rev, detail=detail,
+                   ms=verdict.ms)
+
+
+def _downgrade_unusable_roots(out, path_claims):
+    """Withhold the kill on a missing path when NOTHING resolved in that root.
+
+    `refuted: file not found` is the right verdict for a seat that invented a
+    citation and the wrong one for a run pointed at the wrong directory, and
+    the two are indistinguishable one assertion at a time. They separate at
+    the root: a root where some other path did resolve is a working root, so a
+    path missing from it is the seat's error; a root where not one asserted
+    path resolved is not a root anybody could have answered from.
+
+    Measured 2026-10-02 over every ledger under `~/.claude/seats-rounds`,
+    n=421 rounds and n=3633 scored rows: `file not found` was recorded n=84
+    times, all of them in the nine rounds of one loop, and in every one of
+    those rounds the count of paths that did resolve was 0. The only other
+    verdict those rounds produced was `malformed:text_multiline`, which is
+    decided before any file is opened. Not one of the 84 was a seat asserting
+    something false -- the run root was a subdirectory of the repository the
+    briefs were written against (d-ah-20261002-123142, d-ah-20261003-083729).
+    Against the same
+    record the rule costs nothing: n=192 of the 421 rounds resolved at least
+    one path, so the kill stays available in every round that has ever shown
+    it could look.
+
+    The judgment it does NOT make is the one assertion standing alone. A
+    round whose only file-scoped claim names a missing path has no evidence
+    either way, and this calls that `unverifiable` rather than guess. n=29
+    rounds in the record carry exactly one file-scoped row; exactly one of
+    them is a missing path, round 9 of that same loop, where withholding the
+    kill is right. A seat that fabricates its only citation is charged
+    nothing, and that is the price of not charging a bad root to the panel.
+
+    Deliberately after the moved-tree pass, not before: a tree that changed
+    under the verifier is the more specific environment fact, and a row
+    already downgraded to tree_moved is no longer `refuted` and is left alone.
+    """
+    asserted = {}
+    resolved = {}
+    missing_keys = {}
+    for key, root, value in path_claims:
+        root_key = os.path.abspath(root)
+        asserted[root_key] = asserted.get(root_key, 0) + 1
+        target = resolve_in_root(root, value)
+        if target is not None and os.path.exists(target):
+            resolved[root_key] = resolved.get(root_key, 0) + 1
+        elif out.get(key) is not None and out[key].verdict == "refuted":
+            missing_keys.setdefault(root_key, []).append(key)
+    for root_key, keys in missing_keys.items():
+        if resolved.get(root_key):
+            continue
+        for key in keys:
+            out[key] = _downgrade_for_unusable_root(
+                out[key], len(keys), asserted.get(root_key, 0))
+    return out
+
+
 def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
                      sandboxed=True, fetcher=None):
     """Verify every finding of every landed seat. Returns {(seat, i): Verdict}.
@@ -1557,6 +1656,10 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
     out = {}
     commands_used = 0
     urls_used = 0
+    # (key, root, path) per file-scoped assertion, for the unusable-root pass
+    # below. Collected rather than re-walked: root_for may raise, and calling
+    # it twice for one seat could answer differently the second time.
+    path_claims = []
     run_started = time.monotonic()
 
     for row in seat_rows:
@@ -1652,4 +1755,7 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
             if is_url and verdict.verdict not in _URL_NOT_SPENT:
                 urls_used += 1
             out[key] = _downgrade_for_moved_tree(verdict) if moved else verdict
-    return out
+            claimed = path_claim(assertion)
+            if claimed is not None:
+                path_claims.append((key, root, claimed))
+    return _downgrade_unusable_roots(out, path_claims)
