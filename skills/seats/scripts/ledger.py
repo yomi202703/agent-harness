@@ -278,10 +278,16 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
 
         subjects_by_seat[seat_id] = subjects
         subjects_by_seat_type[seat_id] = subjects_by_type
+        cost = row.get("cost_usd")
         raw[seat_id] = {"counts": counts, "types": types,
                         "subjects": subjects,
                         "subjects_by_type": subjects_by_type,
-                        "findings": len(findings)}
+                        "findings": len(findings),
+                        # Carried here and not read from `row` below: the
+                        # metrics loop iterates `raw`, where `row` is whatever
+                        # the row loop left behind -- which is the last seat's.
+                        "cost_usd": (cost if isinstance(cost, (int, float))
+                                     and not isinstance(cost, bool) else None)}
 
     out = {}
     for seat_id, data in raw.items():
@@ -339,6 +345,10 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
             "malformed_rate": _rate(counts["malformed"], total),
             "unique_subject_rate": _rate(len(unique), len(data["subjects"])),
             "unique_subject_rate_by_type": unique_by_type,
+            # None when the runtime did not price this seat. Beside the
+            # findings count rather than in a section of its own, because the
+            # question a reader brings to this row is findings per dollar.
+            "cost_usd": data["cost_usd"],
         }
         if not capable:
             for key in ("refuted_rate", "decidable_rate", "malformed_rate",
@@ -664,6 +674,42 @@ def _fmt(value, width=5):
     if value is None:
         return "n/a".rjust(width)
     return f"{value:.2f}".rjust(width)
+
+
+def cost_record(seat_rows):
+    """What this run cost, per seat and in total, for the ledger record.
+
+    The money was already on disk and out of reach. `ledger.json`'s `seats`
+    field held every per-seat metric except this one, so a later session
+    reading the artefact could see how many findings a seat produced and not
+    what it was paid: measured 2026-10-02 over the n=298 ledgers on this
+    machine, not one carries a cost key under any spelling. The launcher knew
+    all along -- the per-seat result files and `rounds.json` both record
+    `cost_usd`, and across the 1273 seat-rounds in the loop records 457 are
+    priced and sum to $1069.05.
+
+    A hole is included. A seat that died still cost whatever it spent before
+    dying, and a cost record that counts only the seats that answered reports
+    the run as cheaper than it was. `seat_metrics` skips a hole by design --
+    there are no findings to summarise -- so this walks the rows itself.
+
+    None for a seat the runtime did not price, and `total_usd` is None only
+    when no seat was priced at all: a partial total is a real number about
+    part of the run, and `instrumented` beside it says which part.
+    """
+    by_seat = {}
+    for row in seat_rows:
+        cost = row.get("cost_usd")
+        by_seat[row.get("seat")] = (
+            cost if isinstance(cost, (int, float))
+            and not isinstance(cost, bool) else None)
+    known = [c for c in by_seat.values() if c is not None]
+    return {
+        "total_usd": sum(known) if known else None,
+        "instrumented": len(known),
+        "seats": len(by_seat),
+        "by_seat": by_seat,
+    }
 
 
 def _cost_line(seat_rows):

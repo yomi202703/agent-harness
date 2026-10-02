@@ -845,6 +845,10 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
         # Without both halves the run cannot answer, afterwards, which seats
         # were actually contained.
         "runtime_environment": environments,
+        # What the run cost, including the holes. seat_metrics skips a hole
+        # because there is nothing to summarise; a cost record that skipped it
+        # would report the run as cheaper than it was.
+        "cost": ledger.cost_record(seat_rows),
     }
     # Spec §3.10: baseline goes in its own section, separate from seat rows.
     # Additive only -- existing keys stay. A dead baseline leaves this null.

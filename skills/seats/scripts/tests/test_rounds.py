@@ -12,10 +12,10 @@ import rounds
 import rounds_gate
 
 
-def seat_file(dest: Path, idx: int, seat: str, findings, ok=True):
+def seat_file(dest: Path, idx: int, seat: str, findings, ok=True, cost=1.0):
     j = {"seat": f"{seat}#{idx}", "runtime": "grok", "ok": ok,
          "error": None if ok else "missing required keys: findings",
-         "payload": {"findings": findings} if ok else None, "cost_usd": 1.0}
+         "payload": {"findings": findings} if ok else None, "cost_usd": cost}
     (dest / f"{idx:02d}-{seat}.json").write_text(json.dumps(j, ensure_ascii=False), encoding="utf-8")
 
 
@@ -1566,3 +1566,79 @@ def test_an_explicit_cwd_still_wins_and_is_not_called_the_repository(
     assert "run root:" in out and "the plan's repository" not in out
     state_dir = rounds.resolve_state_dir(None, str(plan.parent))
     assert Path(rounds.load_state(state_dir)["cwd"]).samefile(plan.parent)
+
+
+# --- the loop can read its own cost ------------------------------------------
+#
+# Measured 2026-10-02: `read_dest` has always kept `cost_usd` on every landed
+# seat entry, so rounds.json held the money all along -- 457 of 1273
+# seat-rounds priced across the 21 loops, $1069.05 -- and nothing read it.
+
+
+def _priced_state(*rounds_spec):
+    """A state whose rounds carry the given per-seat costs."""
+    return {"slug": "demo", "rounds": [
+        {"n": i + 1, "seats": {seat: {"ok": True, "findings": 0,
+                                      "cost_usd": cost}
+                               for seat, cost in spec.items()}}
+        for i, spec in enumerate(rounds_spec)]}
+
+
+def test_seat_cost_sums_every_round_and_counts_what_was_priced():
+    st = _priced_state({"refuter": 1.5, "coldread": 2.25},
+                       {"refuter": 0.25, "coldread": None})
+    total, priced, seen = rounds.seat_cost(st)
+    assert (round(total, 2), priced, seen) == (4.0, 3, 4)
+
+
+def test_the_cost_line_says_which_part_of_the_run_was_priced():
+    assert "over 4 seat-rounds" in rounds.cost_line(
+        _priced_state({"a": 1.0, "b": 1.0}, {"a": 1.0, "b": 1.0}))
+    assert "the 1 of 2 seat-rounds the runtime priced" in rounds.cost_line(
+        _priced_state({"a": 1.0, "b": None}))
+    assert "0 of 2 seat-rounds were priced" in rounds.cost_line(
+        _priced_state({"a": None, "b": None}))
+    assert "no round has landed" in rounds.cost_line({"slug": "demo",
+                                                      "rounds": []})
+
+
+def test_a_bool_is_not_a_cost():
+    """`isinstance(True, int)` is True, and a True would sum as one dollar."""
+    total, priced, seen = rounds.seat_cost(_priced_state({"a": True, "b": 2.0}))
+    assert (total, priced, seen) == (2.0, 1, 2)
+
+
+def test_a_relanded_round_is_counted_once(tmp_path):
+    """The superseded entry was paid for, but the loop no longer reads it."""
+    st = _priced_state({"a": 3.0})
+    st["rounds"][0]["relanded"] = [{"n": 1, "seats": {"a": {"cost_usd": 9.0}}}]
+    assert rounds.seat_cost(st)[0] == 3.0
+
+
+def test_count_prints_the_cost_beside_the_count(loop, tmp_path, capsys):
+    state_dir, repo = loop
+    dest = tmp_path / "g1"
+    dest.mkdir()
+    seat_file(dest, 0, "refuter", [], cost=1.25)
+    seat_file(dest, 1, "coldread", [], cost=0.75)
+    assert rounds.main(["land", "--state", str(state_dir),
+                        "--dest", str(dest)]) == 0
+    capsys.readouterr()
+    rounds.main(["count", "--state", str(state_dir)])
+    out = capsys.readouterr().out
+    assert "cost: $2.00 over 2 seat-rounds" in out
+
+
+def test_the_cost_clause_is_not_spliced_into_the_count_line(loop, tmp_path):
+    """rounds_gate appends its next step to that string; a cost inside it
+    would land in the middle of the instruction the gate is giving."""
+    state_dir, repo = loop
+    dest = tmp_path / "g1"
+    dest.mkdir()
+    seat_file(dest, 0, "refuter", [finding(3, "a")], cost=1.25)
+    seat_file(dest, 1, "coldread", [], cost=0.75)
+    rounds.main(["land", "--state", str(state_dir), "--dest", str(dest)])
+    st = rounds.load_state(state_dir)
+    assert "cost" not in rounds.count_line(st)[0]
+    reason, _ = rounds_gate.decide(st)
+    assert reason.endswith("`rounds.py run`.")

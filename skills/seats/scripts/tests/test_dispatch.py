@@ -2792,3 +2792,17 @@ def test_a_bare_allow_outside_root_is_refused(tmp_path, monkeypatch, capsys):
                           "--allow-outside-root", " "])
     assert code == 1
     assert "needs the reason" in capsys.readouterr().err
+
+
+def test_the_ledger_record_carries_the_runs_cost_including_its_holes():
+    """Measured 2026-10-02: no ledger.json on this machine held a cost key."""
+    rows = [{"seat": "citation#0", "ok": True, "cost_usd": 1.5,
+             "payload": {"findings": []}},
+            {"seat": "refuter#1", "ok": False, "cost_usd": 2.0,
+             "payload": None}]
+    record = dispatch.build_ledger(
+        "r1", "judgment", rows, {}, SEATS, holes=["refuter#1"],
+        answer_key=None, baseline_row=None)
+    assert record["cost"]["total_usd"] == 3.5
+    assert record["cost"]["by_seat"]["refuter#1"] == 2.0
+    assert record["seats"]["citation#0"]["cost_usd"] == 1.5

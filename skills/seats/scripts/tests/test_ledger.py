@@ -2141,3 +2141,64 @@ def test_count_relation_counts_as_using_grep():
                         material=())
     assert ledger.unused_capability(
         seat, {"text_at": 3, "symbol": 0, "count_relation": 2}) == []
+
+
+# --- the record carries what the run cost ------------------------------------
+#
+# Measured 2026-10-02: not one of the n=298 ledger.json files on this machine
+# carries a cost key under any spelling, while the per-seat result files and
+# rounds.json have recorded cost_usd all along.
+
+
+def test_cost_record_prices_each_seat_and_totals_what_is_known():
+    rows = [{"seat": "a#0", "ok": True, "cost_usd": 1.5},
+            {"seat": "b#1", "ok": True, "cost_usd": None},
+            {"seat": "c#2", "ok": True, "cost_usd": 2.25}]
+    got = ledger.cost_record(rows)
+    assert got["total_usd"] == 3.75
+    assert got["instrumented"] == 2 and got["seats"] == 3
+    assert got["by_seat"] == {"a#0": 1.5, "b#1": None, "c#2": 2.25}
+
+
+def test_cost_record_counts_a_hole_because_a_dead_seat_still_cost_money():
+    rows = [{"seat": "a#0", "ok": True, "cost_usd": 1.0},
+            {"seat": "b#1", "ok": False, "cost_usd": 4.0}]
+    got = ledger.cost_record(rows)
+    assert got["total_usd"] == 5.0
+    assert got["by_seat"]["b#1"] == 4.0
+
+
+def test_cost_record_total_is_none_only_when_nothing_was_priced():
+    got = ledger.cost_record([{"seat": "a#0", "ok": True, "cost_usd": None}])
+    assert got["total_usd"] is None and got["instrumented"] == 0
+
+
+def test_a_bool_is_not_a_cost_in_the_record():
+    got = ledger.cost_record([{"seat": "a#0", "ok": True, "cost_usd": True}])
+    assert got["by_seat"]["a#0"] is None and got["total_usd"] is None
+
+
+def test_seat_metrics_carries_the_cost_onto_the_row():
+    rows = [{"seat": "citation#0", "ok": True, "cost_usd": 1.25,
+             "payload": {"findings": []}}]
+    metrics = ledger.seat_metrics(rows, {}, {})
+    assert metrics["citation#0"]["cost_usd"] == 1.25
+    rows[0]["cost_usd"] = None
+    assert ledger.seat_metrics(rows, {}, {})["citation#0"]["cost_usd"] is None
+
+
+def test_each_seats_row_gets_its_own_cost_and_not_the_last_seats():
+    """The defect a one-seat test cannot see.
+
+    The metrics loop iterates the per-seat accumulator, not the rows, so a
+    cost read from the row variable there is whatever the row loop left
+    behind -- the last seat's, for every seat.
+    """
+    rows = [{"seat": "a#0", "ok": True, "cost_usd": 1.0,
+             "payload": {"findings": []}},
+            {"seat": "b#1", "ok": True, "cost_usd": 2.0,
+             "payload": {"findings": []}},
+            {"seat": "c#2", "ok": True, "cost_usd": None,
+             "payload": {"findings": []}}]
+    metrics = ledger.seat_metrics(rows, {}, {})
+    assert [metrics[s]["cost_usd"] for s in ("a#0", "b#1", "c#2")] == [1.0, 2.0, None]

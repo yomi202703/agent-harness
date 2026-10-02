@@ -423,6 +423,54 @@ def self_audit_share(st: dict) -> tuple[int, int] | None:
     return sum(1 for i in quoting if i["text"] not in prev), len(quoting)
 
 
+def seat_cost(st: dict) -> tuple[float, int, int]:
+    """(dollars recorded, priced seat-rounds, all seat-rounds) over the loop.
+
+    The money was never missing from this record. `read_dest` has always kept
+    `cost_usd` on every seat entry it lands, so `rounds.json` -- the one file
+    `count` already reads -- holds it: measured 2026-10-02 across the 21 loops
+    on this machine, 457 of 1273 seat-rounds are priced and they sum to
+    $1069.05, with 16 of the 21 loops carrying at least one. What was missing
+    is that nothing read it, so the owner's "is this loop paying for itself"
+    was answered in findings and brief bytes (d-ah-20260929-215049). That
+    unit's own reading stands for its date -- every priced round in the loop
+    it was asking about landed after it.
+
+    A re-landed round is counted once, from the entry that stands; the
+    superseded one sits under `relanded` and was paid for, but reporting it
+    would double a round the loop no longer reads.
+    """
+    total = 0.0
+    priced = seen = 0
+    for rnd in st.get("rounds", []):
+        for entry in (rnd.get("seats") or {}).values():
+            seen += 1
+            cost = entry.get("cost_usd")
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                total += cost
+                priced += 1
+    return total, priced, seen
+
+
+def cost_line(st: dict) -> str:
+    """One line beside the count, never inside it.
+
+    `count_line`'s string is spliced by `rounds_gate.decide`, which appends
+    its own next step to it, so a cost clause written into that sentence
+    lands in the middle of the instruction the gate is giving. This is
+    printed after it instead, wherever the count prints.
+    """
+    total, priced, seen = seat_cost(st)
+    if not seen:
+        return f"cost: no round has landed in {st['slug']}"
+    if not priced:
+        return f"cost: 0 of {seen} seat-rounds were priced by their runtime"
+    if priced == seen:
+        return f"cost: ${total:.2f} over {seen} seat-rounds"
+    return (f"cost: ${total:.2f} over the {priced} of {seen} seat-rounds the "
+            "runtime priced")
+
+
 def count_line(st: dict) -> tuple[str, bool]:
     """The one line the session must read. Second value: the loop may stop.
 
@@ -1310,6 +1358,7 @@ def cmd_land(a) -> int:
     st = load_state(state_dir)
     _land(st, state_dir, Path(a.dest).expanduser().resolve(), a.round)
     print(count_line(st)[0])
+    print(cost_line(st))
     return 0 if count_line(st)[1] else 1
 
 
@@ -1388,6 +1437,7 @@ def cmd_run(a) -> int:
     st = load_state(state_dir)
     line, converged = count_line(st)
     print(line)
+    print(cost_line(st))
     surface = surface_line(st)
     if surface:
         print(surface)
@@ -1560,6 +1610,7 @@ def cmd_count(a) -> int:
     st = load_state(resolve_state_dir(a.state))
     line, converged = count_line(st)
     print(line)
+    print(cost_line(st))
     surface = surface_line(st)
     if surface:
         print(surface)
@@ -1576,6 +1627,7 @@ def cmd_status(a) -> int:
     if st["in_flight"]:
         print(f"  in flight: {st['in_flight']}")
     print(count_line(st)[0])
+    print(cost_line(st))
     surface = surface_line(st)
     if surface:
         print(surface)
