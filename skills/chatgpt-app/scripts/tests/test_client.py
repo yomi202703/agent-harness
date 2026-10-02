@@ -56,3 +56,38 @@ def test_fewest_missing_keys_wins_and_the_last_object_is_the_answer():
     missing = lambda c: [k for k in ("findings",) if c.get(k) is None]
     assert client.parse_reply(reply, missing=missing) == {"findings": []}
     assert client.parse_reply("no json here") is None
+
+
+def test_unescaped_quote_inside_a_string_is_escaped_not_lost():
+    reply = '{"significance": "the file says "nothing here" on line 3"}'
+    assert client.parse_reply(reply) == {
+        "significance": 'the file says "nothing here" on line 3'}
+
+
+def test_unescaped_quote_and_a_raw_newline_together_are_the_measured_reply():
+    """Both halves of the 2026-09-30 `outside` failure in one reply.
+
+    The newline half was closed on 2026-09-30; the quote half broke the
+    in-string tracking the newline repair depends on, so closing one without
+    the other still lost the object.
+    """
+    reply = '{"findings": ["it says "no" here\nover two lines"]}'
+    assert client.parse_reply(reply) == {
+        "findings": ['it says "no" here\nover two lines']}
+
+
+def test_unescaped_quote_repair_leaves_valid_json_identical():
+    for reply in ('{"a": "b", "c": ["d", "e"]}', '{"a": "say \\"hi\\""}',
+                  '{"a" : "b"}', '{"a": "", "b": 1}'):
+        assert client.escape_inner_quotes(reply) == reply
+        assert client.parse_reply(reply) == json.loads(reply)
+
+
+def test_unescaped_quote_before_a_comma_is_the_case_no_rule_resolves():
+    """Documented limit: the two readings are the same characters.
+
+    `"see "x", y"` is either one string containing a quoted `x`, or a string
+    ending at `x` followed by junk. The repair takes the second, because a
+    quote before a comma is what a closing quote looks like.
+    """
+    assert client.parse_reply('{"a": "see "x", y"}') is None

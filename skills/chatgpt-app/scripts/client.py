@@ -196,6 +196,58 @@ def collapse_controls(text):
     return "".join(out)
 
 
+_CLOSERS = ":,}]"
+
+
+def escape_inner_quotes(text):
+    """Escape a bare `"` inside a JSON string; keep the string one string.
+
+    A reply that quotes a source inline writes `the file says "nothing" here`
+    and does not escape it, so every repair downstream mis-tracks which side of
+    a string literal it is on and the whole object is lost (measured 2026-09-30
+    on the doc-roles-3 `outside` re-run: three findings recorded as `missing
+    required keys: findings`).
+
+    Which `"` is structural is decidable without guessing: in valid JSON the
+    next non-whitespace character after a closing quote is one of `:,}]`, or the
+    text ends. A `"` followed by anything else cannot be closing anything, so it
+    is content and is escaped. The one case this cannot resolve is a bare quote
+    that happens to sit before a comma or a brace -- `"see "x", y"` reads as a
+    string that ends at `x` -- and no rule can, because the two readings are the
+    same characters. It is a repair, not a parser.
+    """
+    out = []
+    in_string = False
+    escaped = False
+    index = 0
+    source = text or ""
+    while index < len(source):
+        ch = source[index]
+        index += 1
+        if escaped:
+            out.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            escaped = True
+            continue
+        if ch != '"':
+            out.append(ch)
+            continue
+        if not in_string:
+            in_string = True
+            out.append(ch)
+            continue
+        rest = source[index:].lstrip()
+        if not rest or rest[0] in _CLOSERS:
+            in_string = False
+            out.append(ch)
+        else:
+            out.append('\\"')
+    return "".join(out)
+
+
 REPAIRS = {"escape": escape_controls, "collapse": collapse_controls}
 
 
@@ -205,7 +257,9 @@ def parse_reply(text, repair="escape", missing=None):
     The reply as printed is tried first, then the repaired text, so a reply
     that is already valid is never reinterpreted. `repair` picks what a raw
     control character inside a string was: `escape` keeps it (a wrapped
-    quotation), `collapse` drops it (link and chip rendering). With `missing`,
+    quotation), `collapse` drops it (link and chip rendering). A bare `"` inside
+    a string breaks the tracking both repairs rely on, so a third candidate runs
+    `escape_inner_quotes` first and then the chosen repair. With `missing`,
     a function from an object to the list of keys it lacks, the candidate
     missing fewest wins, the earlier one on a tie.
     """
@@ -213,7 +267,8 @@ def parse_reply(text, repair="escape", missing=None):
     if not text:
         return None
     candidates = []
-    for source in (text, REPAIRS[repair](text)):
+    repaired = REPAIRS[repair]
+    for source in (text, repaired(text), repaired(escape_inner_quotes(text))):
         try:
             parsed = json.loads(source)
         except json.JSONDecodeError:
