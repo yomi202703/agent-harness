@@ -196,31 +196,40 @@ def collapse_controls(text):
     return "".join(out)
 
 
-_CLOSERS = ":,}]"
+_CLOSERS = ":}]"
+# What may begin a JSON value, for deciding whether a quote before a comma is
+# closing a string or sitting inside one.
+_VALUE_STARTS = '"{[-0123456789'
+_LITERALS = ("true", "false", "null")
 
 
-def escape_inner_quotes(text):
-    """Escape a bare `"` inside a JSON string; keep the string one string.
+def _closes_a_string(rest):
+    """Whether a `"` whose remainder is `rest` (already lstripped) closes one.
 
-    A reply that quotes a source inline writes `the file says "nothing" here`
-    and does not escape it, so every repair downstream mis-tracks which side of
-    a string literal it is on and the whole object is lost (measured 2026-09-30
-    on the doc-roles-3 `outside` re-run: three findings recorded as `missing
-    required keys: findings`).
-
-    Which `"` is structural is decidable without guessing: in valid JSON the
-    next non-whitespace character after a closing quote is one of `:,}]`, or the
-    text ends. A `"` followed by anything else cannot be closing anything, so it
-    is content and is escaped. The one case this cannot resolve is a bare quote
-    that happens to sit before a comma or a brace -- `"see "x", y"` reads as a
-    string that ends at `x` -- and no rule can, because the two readings are the
-    same characters. It is a repair, not a parser.
+    `:}]` and end of text are unambiguous. A comma is not: in valid JSON a
+    comma after a closing quote is followed by the next member or element, so
+    a comma followed by something that cannot begin one -- `"see "x", y"` --
+    says the quote was inside the string after all. This is what makes the
+    ambiguous case decidable; a seat refuted the claim that nothing could on
+    2026-10-02.
     """
+    if not rest:
+        return True
+    if rest[0] in _CLOSERS:
+        return True
+    if rest[0] != ",":
+        return False
+    after = rest[1:].lstrip()
+    return (not after or after[0] in _VALUE_STARTS
+            or any(after.startswith(word) for word in _LITERALS))
+
+
+def _escape_inner_quotes_span(source):
+    """The repair over one span known to be the object, not the prose."""
     out = []
     in_string = False
     escaped = False
     index = 0
-    source = text or ""
     while index < len(source):
         ch = source[index]
         index += 1
@@ -239,13 +248,51 @@ def escape_inner_quotes(text):
             in_string = True
             out.append(ch)
             continue
-        rest = source[index:].lstrip()
-        if not rest or rest[0] in _CLOSERS:
+        if _closes_a_string(source[index:].lstrip()):
             in_string = False
             out.append(ch)
         else:
             out.append('\\"')
     return "".join(out)
+
+
+def escape_inner_quotes(text):
+    """Escape a bare `"` inside a JSON string; keep the string one string.
+
+    A reply that quotes a source inline writes `the file says "nothing" here`
+    and does not escape it, so every repair downstream mis-tracks which side of
+    a string literal it is on and the whole object is lost (measured 2026-09-30
+    on the doc-roles-3 `outside` re-run: three findings recorded as `missing
+    required keys: findings`).
+
+    Which `"` is structural is decidable without guessing: in valid JSON the
+    next non-whitespace character after a closing quote is one of `:,}]`, or the
+    text ends. A `"` followed by anything else cannot be closing anything, so it
+    is content and is escaped.
+
+    A comma is the one closer that is not decisive, and this docstring used to
+    claim no rule could resolve it: `"see "x", y"` reads as one string holding a
+    quoted `x`, or as a string ending at `x` followed by junk. A seat refuted
+    that on 2026-10-02, and it was right -- in valid JSON a comma after a
+    closing quote is followed by the next member or element, so a comma followed
+    by something that cannot begin one says the quote was inside the string.
+    `_closes_a_string` is that test. What stays undecidable is a quote before a
+    comma whose next token could legally start a member, `"see "x", "y"`, where
+    the two readings really are the same characters.
+
+    Only the span from the first `{` to the last `}` is touched. Prose around
+    the object has its own quotes -- `He said "ok". Here is the answer:` -- and
+    treating the first of them as a string opener inverted the tracking for
+    everything after it, which escaped the object's own structural quotes
+    (refuted by a seat on 2026-10-02, measured on exactly that reply).
+    """
+    source = text or ""
+    start, end = source.find("{"), source.rfind("}")
+    if start < 0 or end < start:
+        return source
+    return (source[:start]
+            + _escape_inner_quotes_span(source[start:end + 1])
+            + source[end + 1:])
 
 
 REPAIRS = {"escape": escape_controls, "collapse": collapse_controls}

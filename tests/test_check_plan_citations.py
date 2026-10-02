@@ -67,6 +67,21 @@ class ExistenceTests(PlanFixture):
         self.assertEqual(result.returncode, 1)
         self.assertIn("runs backwards", result.violations[0])
 
+    def test_line_zero_is_a_violation_because_a_file_starts_at_one(self) -> None:
+        """Found by a seat on 2026-10-02: the docstring promised the lines exist.
+
+        `end < start` passes for 0-0 and `end > len(body)` passes for 0, so a
+        citation at line 0 was counted as checked and the range `body[-1:0]`
+        it would anchor against is empty.
+        """
+        self.write_companion("worker.md", "one", "two")
+        for line in ("see (`worker.md:0`)", "see (`worker.md:0-1`)"):
+            with self.subTest(line=line):
+                self.write_plan(line)
+                result = self.check()
+                self.assertEqual(result.returncode, 1, line)
+                self.assertIn("first line is 1", result.violations[0])
+
     def test_an_unbackticked_file_line_shape_is_not_read_as_a_citation(self) -> None:
         """Prose carries file:line shapes that are not citations."""
         self.write_plan("a traceback mentions worker.md:999 in passing")
@@ -119,6 +134,31 @@ class AnchorTests(PlanFixture):
                 result = self.check()
                 self.assertEqual(result.anchored, 0, line)
                 self.assertEqual(result.returncode, 0, line)
+
+    def test_a_second_citation_in_the_anchor_position_is_not_an_anchor(self) -> None:
+        """Found by a seat on 2026-10-02, and it was a false positive.
+
+        Two citations written side by side put the second in the one position
+        the anchor rule claimed nothing else could occupy, so the checker
+        demanded the literal text `b.md:2` inside a.md's line 1 and refused the
+        plan for its spacing. The whitespace direction is the one the original
+        test omitted: it subtested only non-whitespace separators.
+        """
+        self.write_companion("a.md", "alpha", "beta")
+        self.write_companion("b.md", "gamma", "delta")
+        self.write_plan("see (`a.md:1` `b.md:2`)")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.violations)
+        self.assertEqual(result.anchored, 0)
+        self.assertEqual(result.citations, 2)
+
+    def test_a_real_anchor_still_reads_in_that_same_position(self) -> None:
+        """The skip is for citations only, not for the position."""
+        self.write_companion("a.md", "alpha", "beta")
+        self.write_plan("see (`a.md:2` `beta`)")
+        result = self.check()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.anchored, 1)
 
     def test_require_anchor_turns_the_unanchored_remainder_into_violations(self) -> None:
         self.write_companion("worker.md", "one", "two")

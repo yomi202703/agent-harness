@@ -43,13 +43,22 @@ sh "$leak_hook" || exit 1
 # The ledger half of this gate names every directory check_repo.py's LEDGER_DIRS
 # names, not the first of them. Until 2026-10-02 it named `docs/decisions` alone,
 # so a repository whose ledger sat at `report/decisions` -- a name the checker
-# knows, tests against, and had migrated away from in this very tree -- never
-# entered this branch at all: the commit passed at exit 0 while check_repo.py run
-# by hand on the same tree returned `decision-records failed`. Relocating a
-# ledger disarmed its own append-only guard and nothing said so. The duplication
-# is deliberate (a shell gate that shells out to python to learn the list costs
-# the startup this gate exists to avoid) and tests/test_hook_wiring.py refuses a
-# gate that stops naming all of them.
+# knows and tests against -- fell through: the commit passed at exit 0 while
+# check_repo.py run by hand on the same tree returned `decision-records failed`.
+#
+# That was not hypothetical, and the first version of this comment said it was.
+# MSprimary held its ledger at `report/decisions/` from 066bd9c (2026-09-06) to
+# 9cd4aa1 (2026-10-01), and for that whole window it had no `docs/` directory at
+# all, so both halves of this condition were false and section 3 never ran on it
+# -- 25 days in which nothing here validated a client repository's append-only
+# records. What did guard them was that repository's own
+# `report/scripts/decisions_gate.py`, deleted by ca28e0f on the day the ledger
+# moved. A ledger that relocates disarms the gate keyed to where it used to be.
+#
+# The duplication of the list between this shell gate and check_repo.py is
+# deliberate -- a gate that shells out to python to learn the list pays the
+# startup it exists to avoid -- and tests/test_hook_wiring.py refuses a gate
+# that stops naming all of them.
 if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] \
      || [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
      || [ -d "$top/decisions" ]; }; then

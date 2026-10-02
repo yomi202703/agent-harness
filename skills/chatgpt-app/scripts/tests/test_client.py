@@ -83,11 +83,38 @@ def test_unescaped_quote_repair_leaves_valid_json_identical():
         assert client.parse_reply(reply) == json.loads(reply)
 
 
-def test_unescaped_quote_before_a_comma_is_the_case_no_rule_resolves():
-    """Documented limit: the two readings are the same characters.
+def test_unescaped_quote_before_a_comma_is_resolved_by_what_follows_it():
+    """A seat refuted the claim that nothing could resolve this, on 2026-10-02.
 
-    `"see "x", y"` is either one string containing a quoted `x`, or a string
-    ending at `x` followed by junk. The repair takes the second, because a
-    quote before a comma is what a closing quote looks like.
+    In valid JSON a comma after a closing quote is followed by the next member
+    or element, so a comma followed by something that cannot begin one says the
+    quote was inside the string. The earlier version of this test asserted the
+    opposite and passed, because the repair agreed with the claim.
     """
-    assert client.parse_reply('{"a": "see "x", y"}') is None
+    assert client.parse_reply('{"a": "see "x", y"}') == {"a": 'see "x", y'}
+
+
+def test_unescaped_quote_before_a_comma_and_a_legal_token_stays_undecidable():
+    """What is left after the refutation: both readings are legal here."""
+    for reply in ('{"a": "see "x", "y"}', '{"a": "see "x", 1"}',
+                  '{"a": "see "x", [1]"}'):
+        assert client.parse_reply(reply) is None, reply
+
+
+def test_unescaped_quote_repair_leaves_prose_outside_the_object_alone():
+    """A seat refuted this on 2026-10-02 against exactly this reply.
+
+    The repair tracked in-string from the first character, so a quote in the
+    prose before the object opened a string that was never closed, and every
+    structural quote after it was escaped as content -- the object's own
+    `"findings"` key included.
+    """
+    reply = 'He said "ok". Here is the answer:\n{"findings": []}'
+    assert client.parse_reply(reply) == {"findings": []}
+    assert client.escape_inner_quotes('He said "ok". {"a": "b"}') == (
+        'He said "ok". {"a": "b"}')
+
+
+def test_a_comma_inside_a_string_is_not_read_as_a_closer():
+    assert client.parse_reply('{"a": "b,c"}') == {"a": "b,c"}
+    assert client.parse_reply('{"a": ["x", 1, true]}') == {"a": ["x", 1, True]}

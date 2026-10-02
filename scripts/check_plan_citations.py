@@ -27,7 +27,9 @@ What it does not decide, and why not -- three mechanisms were measured against
 the n=7 citations already known to have been wrong, and all three failed:
 
   - Matching the backticked names in the citing sentence against the cited
-    region, which is the method d-ah-20261002-003347 proposed. Measured over the
+    region, which is the method the queue row proposed -- d-ah-20261002-003347
+    named this file and asked that the cited line exist; deriving the claim by
+    backtick was the row's wording, not the unit's. Measured over the
     n=17 citations in the live plan: 8 reported no match, and reading them showed
     most were the checker's fault, because a backtick anywhere on the line is
     claimed by whichever clause owns it -- ``(`worker.md:24`, `worker.md:54`);
@@ -37,8 +39,10 @@ the n=7 citations already known to have been wrong, and all three failed:
   - Comparing when the citing line was last written against when the companion
     last changed, so a companion that moved under a citation is flagged. Measured
     at 0fe333df^, the commit before the repair: all n=4 wrong wiring.md citations
-    had citing lines NEWER than wiring.md, because round 65's folds rewrote the
-    prose around them without re-deriving the numbers. The rule is silent on
+    had citing lines NEWER than wiring.md, because the folds of rounds 64 and 65
+    rewrote the prose around them without re-deriving the numbers -- 3 of the 4
+    are 87c33230, round 64, and only one is round 65's d8ad38e1. The rule is
+    silent on
     exactly the failure it was built for.
   - Ranking every line of the companion against the citing sentence by shared
     distinctive tokens. Two of the n=4 sentences yield no usable token at all.
@@ -51,12 +55,15 @@ anchor must appear verbatim inside the cited range.
 
     (`wiring.md:208-209` `"status": "merged"`)
 
-Whitespace alone, because that is the one position no other clause can occupy --
-measured over the live plan, this form finds n=0 false anchors among n=17
-citations, while any-backtick-on-the-line found 8. An unanchored citation is
-counted and reported, not failed: no plan uses the form yet, and turning 17
-citations into 17 violations would refuse another session's commit to buy
-nothing. ``--require-anchor`` is there for a plan that adopts it.
+Whitespace alone, because a comma, a bracket or a word in between hands the span
+to some other clause -- measured over the live plan, this form finds n=0 false
+anchors among n=17 citations, while any-backtick-on-the-line found 8. It is not
+the only thing that can sit there: two citations written side by side put the
+second in exactly that position, and reading it as the first's claim refuses a
+plan for its spacing, so a span that is itself a citation is skipped. An
+unanchored citation is counted and reported, not failed: no plan uses the form
+yet, and turning 17 citations into 17 violations would refuse another session's
+commit to buy nothing. ``--require-anchor`` is there for a plan that adopts it.
 
 Run with no argument it checks every plan that has a companion directory.
 ``--plan`` checks one.
@@ -76,7 +83,10 @@ PLANS = Path("_dev/plan")
 # plan's prose carries file:line shapes that are not citations into a companion.
 CITATION = re.compile(r"`([A-Za-z0-9_./-]+\.md):(\d+)(?:-(\d+))?`")
 # Whitespace alone between the citation and the anchor. A comma, a bracket or a
-# word in between means the span belongs to some other clause.
+# word in between means the span belongs to some other clause. A span that is
+# itself a citation is not an anchor either: two citations side by side --
+# (`a.md:1` `b.md:2`) -- put one in exactly this position, and reading the
+# second as the first's claim refuses a plan for writing them adjacently.
 ANCHOR = re.compile(r"\A[ \t]+`([^`\n]+)`")
 
 
@@ -154,6 +164,11 @@ def check_plan(plan: Path, require_anchor: bool = False,
                             f"that is not in {companion}; write the repository "
                             "path so the citation can be followed by command")
                 continue
+            if start < 1:
+                violations.append(
+                    f"{where}: cites {name}:{match.group(2)} and a file's first "
+                    "line is 1")
+                continue
             if end < start:
                 violations.append(
                     f"{where}: cites {name}:{start}-{end}, a range that runs "
@@ -165,6 +180,8 @@ def check_plan(plan: Path, require_anchor: bool = False,
                     f"{len(body)} lines")
                 continue
             anchor = ANCHOR.match(line[match.end():])
+            if anchor is not None and CITATION.fullmatch(f"`{anchor.group(1)}`"):
+                anchor = None
             if anchor is None:
                 if require_anchor:
                     violations.append(

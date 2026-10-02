@@ -203,11 +203,14 @@ class GlobalDispatcherTests(unittest.TestCase):
     def test_a_relocated_ledger_still_opts_the_repository_in(self):
         """The gate named `docs/decisions` alone until 2026-10-02.
 
-        `report/decisions` is in check_repo.py's LEDGER_DIRS and has its own test
-        there, and this tree migrated away from that layout, so the one name the
-        gate omitted was a name the system already knew. A ledger moved there
-        passed every commit at exit 0 while the checker, run by hand on the same
-        tree, reported the violation.
+        `report/decisions` is in check_repo.py's LEDGER_DIRS and has its own
+        test there, so the one name the gate omitted was a name the system
+        already knew. A ledger moved there passed every commit at exit 0 while
+        the checker, run by hand on the same tree, reported the violation.
+
+        Measured after the fact: MSprimary held its ledger there from 2026-09-06
+        to 2026-10-01 with no `docs/` directory, so both halves of the gate were
+        false and this branch never ran on it for 25 days.
         """
         from tests.test_docops_check_repo import ledger
         unit_id = ledger(self.repo, "report/decisions")
