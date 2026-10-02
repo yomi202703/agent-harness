@@ -195,6 +195,16 @@ FACT_BESIDE_CODEX = (r"allow[- ]?list", r"\bdeny\b", r"deny flags", r"sandbox", 
                      r"additionalProperties", r"model receipt", r"names the model",
                      r"cost", r"stdin")
 SKIP_DIRS = {"tests", "__pycache__", "_dev", ".pytest_cache"}
+# Agent CLIs other than codex. A line that names codex beside two or more of
+# them is comparing integrations, and the fact belongs to whatever enumerates
+# all of them -- not to codex-ops, which knows nothing about the others.
+# Measured 2026-10-02 over every caller tree (d-ah-20261002-133311): the rule
+# exempts exactly one line, `skills/herdr-ops/reference/model.md:135`, which
+# reports the hook schema version of claude, codex and opencode together and
+# has made this check red since `4618461a` on 2026-09-30. Two and not one:
+# "codex's deny flags, unlike claude's" names one peer and IS a restatement.
+PEER_AGENTS = (r"claude", r"opencode", r"grok", r"gemini")
+PEERS_FOR_A_COMPARISON = 2
 
 
 def codex_callers():
@@ -215,6 +225,13 @@ def codex_callers():
     return sorted(callers)
 
 
+def peer_count(line):
+    """How many agent CLIs other than codex this line names."""
+    import re
+    return sum(1 for word in PEER_AGENTS
+               if re.search(rf"\b{word}\b", line, re.I))
+
+
 def restated_codex_facts():
     import re
     anywhere = [re.compile(p, re.I) for p in FACT_ANYWHERE]
@@ -231,6 +248,8 @@ def restated_codex_facts():
                 for n, line in enumerate(open(path, encoding="utf-8"), 1):
                     if "codex_client." in line or "codex-ops" in line.lower():
                         continue
+                    if peer_count(line) >= PEERS_FOR_A_COMPARISON:
+                        continue
                     hit = any(p.search(line) for p in anywhere) or (
                         re.search(r"codex", line, re.I) and any(p.search(line) for p in beside))
                     if hit:
@@ -244,3 +263,32 @@ def test_callers_do_not_restate_codex_facts():
     assert codex_callers(), "no skill requires codex-ops"
     found = restated_codex_facts()
     assert not found, "codex facts outside codex-ops:\n" + "\n".join(found)
+
+
+def test_a_line_comparing_three_agents_is_not_a_restatement():
+    """Why this check was red for two days.
+
+    `skills/herdr-ops/reference/model.md:135` reports the hook schema version
+    of claude, codex and opencode together. The word codex is one of three row
+    labels and `hooks` is in FACT_BESIDE_CODEX, so the line tripped -- but the
+    fact is herdr's, about its own integrations, and codex-ops knows nothing
+    about the other two. Measured 2026-10-02 over every caller tree, the peer
+    rule exempts that one line and no other.
+    """
+    three = ("reading the hook source on 0.7.5: claude hook v7, codex v6, "
+             "opencode plugin v9")
+    assert peer_count(three) >= PEERS_FOR_A_COMPARISON
+
+
+def test_one_peer_is_still_a_restatement():
+    """Two and not one, or the rule exempts the comparison that restates."""
+    one = "codex's deny flags, unlike claude's, are passed per tool"
+    assert peer_count(one) == 1
+    assert peer_count(one) < PEERS_FOR_A_COMPARISON
+
+
+def test_a_codex_fact_with_no_peer_still_fires():
+    import re
+    line = "run `codex exec` with --dangerously-bypass-hook-trust"
+    assert peer_count(line) == 0
+    assert any(re.search(p, line, re.I) for p in FACT_ANYWHERE)

@@ -59,6 +59,32 @@ class CheckRouteListTests(unittest.TestCase):
             mock.call(command, cwd=checker.ROOT, check=False) for command in commands[:2]
         ])
 
+    def test_every_skill_test_suite_is_on_the_route(self) -> None:
+        """The gap d-ah-20261002-123208 measured: 1483 tests no gate ran.
+
+        A change inside skills/chatgpt-app broke a committed test inside
+        skills/seats and the route reported green. Discovery, not a list, so a
+        skill added tomorrow is covered without anyone remembering -- and a
+        discovery that finds nothing cannot report a pass, so the floor is
+        asserted here.
+        """
+        suites = checker.skill_test_suites()
+        self.assertGreaterEqual(len(suites), 7, suites)
+        names = {s.parents[1].name for s in suites}
+        self.assertIn("seats", names)
+        self.assertIn("chatgpt-app", names)
+        route = {" ".join(c) for c in checker.route_commands()}
+        for suite in suites:
+            self.assertIn(
+                f"{sys.executable} -m pytest -q {suite.relative_to(checker.ROOT)}",
+                route)
+
+    def test_the_route_runs_this_repositorys_own_tests_too(self) -> None:
+        """The skill suites are additive: `tests/` is the other half."""
+        route = [" ".join(c) for c in checker.route_commands()]
+        self.assertTrue(any(c.endswith("-m unittest discover -s tests")
+                            for c in route), route)
+
     def test_unknown_argument_exits_two_without_running(self) -> None:
         with (
             mock.patch.object(checker.subprocess, "run") as run,

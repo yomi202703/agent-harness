@@ -12,6 +12,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def skill_test_suites() -> list[Path]:
+    """Every `skills/<name>/scripts/tests` directory, in name order.
+
+    Discovered and not enumerated, because the defect this closes was a suite
+    nothing ran: a list would need a second check that the list is complete,
+    and a skill added tomorrow with a red suite is exactly what a gate is for.
+    """
+    return sorted(p for p in ROOT.glob("skills/*/scripts/tests") if p.is_dir())
+
+
 def route_commands() -> list[list[str]]:
     return [
         [sys.executable, "scripts/render_harness.py", "--check"],
@@ -64,6 +74,22 @@ def route_commands() -> list[list[str]]:
         # decided only where a citation carries its own anchor.
         [sys.executable, "scripts/check_plan_citations.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+        # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
+        # d-ah-20261002-133327 decided the shape. The route ran this
+        # repository's own `tests/` and no skill's suite, so a change
+        # committed inside skills/chatgpt-app broke a committed test inside
+        # skills/seats and the route reported green -- seats reaches that
+        # client through the `chatgpt_client.py` symlink. One process per
+        # suite, not one pytest over all of them: codex-ops and chatgpt-app
+        # both hold a `tests/test_client.py` importing `client`, and one
+        # process would resolve the name once.
+        #
+        # It costs what it costs. Measured 2026-10-02: the route was 243s and
+        # the seven suites add 119s of it (seats 50, exsource 30, herdr-ops 20,
+        # grill 15, codex-ops 2, grill-exec 1, chatgpt-app 0.3), so 363s for
+        # 1508 tests that no gate saw before.
+        *([sys.executable, "-m", "pytest", "-q",
+           str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
 
 
