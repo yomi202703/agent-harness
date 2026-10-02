@@ -192,6 +192,15 @@ def drive_phase(
             *(("--model", model) if model else ()),
             "--name", name,
             "--created-file", str(ledger),
+            # Without this the tab is created in whatever directory the
+            # driving session happened to be standing in: spawn.py's own
+            # default is `args.cwd or os.getcwd()`, and this call used to send
+            # no --cwd at all. check_worktree validated the path and then
+            # nothing used it, so worker isolation was advisory. Measured
+            # 2026-09-30: all five doc-roles-3 phases landed in the intended
+            # tree only because the driving session was already inside it
+            # (d-ah-20261003-084931).
+            "--cwd", str(cwd),
             "--label", f"phase-{n}",
         )
         if "error" in spawn:

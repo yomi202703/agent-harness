@@ -32,8 +32,11 @@ Held open, and the reason each one is:
   `verification: not wired` and exits 2. This is the slot the violation
   detection skill takes: when it exists, `--verify <that skill>` replaces the
   placeholder and the exit-2 branch becomes a real verdict.
-- **The worktree.** `--cwd` is passed in and only checked for being a git work
-  tree. In this repository a writing run belongs in a farm lane
+- **The worktree.** `--cwd` is passed in, checked for being a git work tree,
+  and handed to the worker's tab -- it used to be checked and then dropped, so
+  `spawn.py` fell back to `os.getcwd()` and isolation held only while the
+  driving session happened to be standing in the same tree. In this repository
+  a writing run belongs in a farm lane
   (`harness/farm/open_lane.py`) and integration goes through
   `harness/farm/integrate.sh`, never a hand merge. The real stage should open
   and close that lane itself; this build does not.

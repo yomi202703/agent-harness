@@ -216,3 +216,32 @@ def test_codex_spawn_omits_the_model_and_lands_on_the_pin(monkeypatch: pytest.Mo
     assert spawn[0] == "spawn.py"
     assert "--model" not in spawn
     assert spawn[spawn.index("--kind") + 1] == "codex"
+
+
+def test_the_spawn_is_given_the_worktree_it_validated(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """--cwd was validated and then never passed on.
+
+    spawn.py's default is `args.cwd or os.getcwd()`, so a run whose --cwd is
+    not the driving session's own directory created the worker's tab in the
+    wrong tree. Nothing in the run would have said so: every phase that ever
+    landed correctly did it because the two directories happened to agree.
+    """
+    calls: list[tuple[str, ...]] = []
+
+    def fake_call(script: str, *argv: str) -> dict:
+        calls.append((script, *argv))
+        return {"error": {"code": "stub", "message": "not run in tests"}}
+
+    monkeypatch.setattr(run_mod, "_json_call", fake_call)
+    doc = run_mod.phases_mod.load(write(tmp_path, GOOD))
+    worktree = tmp_path / "lane"
+    worktree.mkdir()
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    record = run_mod.drive_phase(doc["phases"][0], doc, worktree, run_dir,
+                                 "codex", None, None)
+    assert record["stage"] == "spawn"
+    spawn = calls[0]
+    assert "--cwd" in spawn, spawn
+    assert spawn[spawn.index("--cwd") + 1] == str(worktree)
