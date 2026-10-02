@@ -200,6 +200,41 @@ class GlobalDispatcherTests(unittest.TestCase):
         self.assertNotIn("docops", output)
         self.assertNotIn(str(self.repo), output)
 
+    def test_a_relocated_ledger_still_opts_the_repository_in(self):
+        """The gate named `docs/decisions` alone until 2026-10-02.
+
+        `report/decisions` is in check_repo.py's LEDGER_DIRS and has its own test
+        there, and this tree migrated away from that layout, so the one name the
+        gate omitted was a name the system already knew. A ledger moved there
+        passed every commit at exit 0 while the checker, run by hand on the same
+        tree, reported the violation.
+        """
+        from tests.test_docops_check_repo import ledger
+        unit_id = ledger(self.repo, "report/decisions")
+        shutil.rmtree(self.repo / "report/decisions/relations")
+        self.git("add", "-f", "--", f"report/decisions/units/{unit_id}.md")
+        code, output = self.commit()
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("report/decisions", output)
+
+    def test_the_gate_names_every_ledger_directory_the_checker_knows(self):
+        """The shell gate repeats LEDGER_DIRS on purpose; drift is the defect.
+
+        A gate that shelled out to python to learn the list would pay the
+        interpreter startup it exists to avoid, so the duplication stays and this
+        test is what decides it. Adding a name to LEDGER_DIRS and not to the gate
+        makes that layout silently unchecked, which is the bug this pair replaced.
+        """
+        sys.path.insert(0, str(ROOT / "skills/docops/scripts"))
+        try:
+            import check_repo
+        finally:
+            sys.path.pop(0)
+        gate = self.dispatcher.read_text(encoding="utf-8")
+        for name in check_repo.LEDGER_DIRS:
+            with self.subTest(name=name):
+                self.assertIn(f'[ -d "$top/{name}" ]', gate)
+
     def test_evaluation_error_blocks(self):
         self.governance()
         (self.repo / "AGENTS.md").write_bytes(b"\xff")

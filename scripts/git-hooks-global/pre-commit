@@ -40,7 +40,19 @@ fi
 sh "$leak_hook" || exit 1
 
 # --- 3. documentation roles: only repositories that opted in -----------------
-if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] || [ -d "$top/docs/decisions" ]; }; then
+# The ledger half of this gate names every directory check_repo.py's LEDGER_DIRS
+# names, not the first of them. Until 2026-10-02 it named `docs/decisions` alone,
+# so a repository whose ledger sat at `report/decisions` -- a name the checker
+# knows, tests against, and had migrated away from in this very tree -- never
+# entered this branch at all: the commit passed at exit 0 while check_repo.py run
+# by hand on the same tree returned `decision-records failed`. Relocating a
+# ledger disarmed its own append-only guard and nothing said so. The duplication
+# is deliberate (a shell gate that shells out to python to learn the list costs
+# the startup this gate exists to avoid) and tests/test_hook_wiring.py refuses a
+# gate that stops naming all of them.
+if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] \
+     || [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
+     || [ -d "$top/decisions" ]; }; then
   install="$(cd "$(dirname "$0")/../.." && pwd)"
   docops=""
   for cand in \
