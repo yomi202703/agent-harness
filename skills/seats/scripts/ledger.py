@@ -88,8 +88,10 @@ def locus_of(assertion):
     (d-ah-20261001-181856, superseded by d-ah-20261001-200228), n=5 key items over 16 files, the panel and the
     baseline both scored recall 1.00 while their held assertions touched 14
     and 13 of those 16 files, and at that coverage hitting five named files is
-    close to automatic. Re-scored at line resolution both fell to 4 of 5, on
-    the same four defects and the same miss.
+    close to automatic. A hand re-score at line resolution put both at 4 of
+    5, on the same four defects and the same miss, and that band is what
+    d-ah-20261001-200228 rejected as not derivable; under `locus_of` the same
+    saved results are panel 3 of 5 and baseline 1 of 5.
 
     Two relations rather than one finer relation, by owner ruling 2026-10-01.
     Making `subject_of` itself carry the line would make two seats quoting one
@@ -204,9 +206,11 @@ def unused_capability(seat, types):
 
     This is not a hole: the seat ran and its findings are real. It is the
     narrower fact that the panel paid for a capability and got a reading it
-    could have had from a `read`-only seat, which is why four seats scored
-    what one unwithheld worker scored on the only run that ever measured it
-    (d-ah-20261001-181856, superseded by d-ah-20261001-200228). Reported so the next panel's composition is
+    could have had from a `read`-only seat. This used to say that is why four
+    seats scored what one unwithheld worker scored; that reading is withdrawn
+    (d-ah-20261001-181856, superseded by d-ah-20261001-200228), and under
+    `locus_of` the panel scored 3 of 5 against the baseline's 1 of 5 at n=5,
+    which settles nothing either way. Reported so the next panel's composition is
     chosen against what seats do rather than what their catalogue row says
     they can do.
 

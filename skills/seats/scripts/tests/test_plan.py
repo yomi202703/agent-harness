@@ -2192,8 +2192,8 @@ def _mix(*ids, reason=None):
 
 def test_a_panel_that_can_only_quote_a_line_is_refused():
     # Four seats whose every tool is `read`. They differ in what they are not
-    # shown and in nothing else, which is the panel that scored what one
-    # unwithheld worker scored.
+    # shown and in nothing else, which is the panel whose seats reached no
+    # subject their neighbours did not also reach.
     with pytest.raises(plan.PlanError) as exc:
         _mix("coldread", "assumption", "citation", "backward")
     assert "only quote a line" in str(exc.value)

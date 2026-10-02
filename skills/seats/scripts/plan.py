@@ -596,11 +596,17 @@ def check_evidence_kinds(chosen, without_evidence_mix=None):
     What that costs was measured the same day, n=915 seat instances: 751 of
     them, 82 percent, reached no subject the other seats on their panel did
     not also reach, and the median unique-subject rate is exactly 0.000. The
-    first verifiable-mode run ever made on this machine scored the four-seat
-    default panel at 4 of 5 key defects and a single unwithheld worker at the
-    same 4 of 5, the same hits and the same miss (d-ah-20261001-181856, superseded by d-ah-20261001-200228). Four
-    readers of one tree, differing only in stance, return one reader's answer
-    at four times the price.
+    rule rests on that and on nothing else. The sentence that used to stand
+    here -- that the first verifiable-mode run scored the four-seat default and
+    a single unwithheld worker at the same 4 of 5, the same hits and the same
+    miss -- is withdrawn: d-ah-20261001-200228 superseded
+    d-ah-20261001-181856, and that 4-of-5 pair came from a hand re-score the
+    unit itself rejected as not derivable from anything measured. Under
+    `locus_of`, the ruler this code ships, the same saved results score the
+    panel 3 of 5 and the baseline 1 of 5 at n=5 key items, a gap
+    `wilson_verdict` does not resolve until about n=30. So the record does not
+    say four readers return one reader's answer. It says they reach the same
+    subjects, which is enough for this rule and is all it claims.
 
     So the rule is about capability and not about count: a first-wave panel of
     two or more inspection seats must be able to assert something other than a
@@ -628,9 +634,9 @@ def check_evidence_kinds(chosen, without_evidence_mix=None):
     if without_evidence_mix is None:
         raise PlanError(
             "every seat on this panel can only quote a line. `text_at` is "
-            "97% of the 3228 findings this machine has ever recorded, and "
-            "the four-seat default scored exactly what one unwithheld worker "
-            "scored on the only run that measured it. Add a seat that carries "
+            "97% of the 3228 findings this machine has ever recorded, and 751 "
+            "of 915 seat instances reached no subject another seat on their "
+            "panel did not also reach. Add a seat that carries "
             "`grep`, `web` or `shell` -- enumerate, reach, refuter, external, "
             "primary, outside, execute, repro -- or pass "
             "--without-evidence-mix with the reason, which the run then "

@@ -127,11 +127,17 @@ to the merge and to the rules the session already follows there, not to seats.
   findings: 3137 are `text_at`, 97 percent, against 72 `url_resolves`, 12
   `command_result`, 5 `count_relation` and 2 `symbol`. Of n=915 seat
   instances, 751 reached no subject another seat on their panel did not also
-  reach, median exactly 0.000. The first verifiable-mode run ever made on this
-  machine scored the default four at 4 of 5 key defects and one unwithheld
-  worker at the same 4 of 5, same hits, same miss (d-ah-20261001-181856).
-  Seats that differ only in stance return one seat's answer at N times the
-  price.
+  reach, median exactly 0.000. That duplication measurement is the whole of
+  the rule's support, and it is worth saying what is NOT: the first
+  verifiable-mode run was read here as the panel and one unwithheld worker
+  scoring the same 4 of 5 on the same defects, and that reading is withdrawn
+  (d-ah-20261001-200228 superseding d-ah-20261001-181856). It came from a
+  hand re-score the ledger then rejected as not derivable; under `locus_of`,
+  the ruler the code ships, the panel scored 3 of 5 and the baseline 1 of 5 at
+  n=5 key items, which `wilson_verdict` does not resolve until about n=30.
+  So nothing measured yet says four seats return one seat's answer. What is
+  measured is that seats differing only in stance reach the same subjects, and
+  that is what this rule is for.
 - The catalogue check is the weak half, and the ledger holds the other. Having
   a tool is not using it: the four seats carrying `grep` produced n=1198
   findings between them and not one search assertion, and `execute`, whose

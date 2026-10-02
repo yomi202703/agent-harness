@@ -917,9 +917,8 @@ def main(argv=None):
             "dispatch a first-wave panel of two or more seats that can only "
             "assert `text_at`, for this reason. Without it such a panel is "
             "refused: `text_at` is 97 percent of the 3228 findings this "
-            "machine has "
-            "recorded, and the four-seat default scored exactly what one "
-            "unwithheld worker scored on the only run that measured it."
+            "machine has recorded, and 751 of 915 seat instances reached no "
+            "subject another seat on their panel did not also reach."
         ),
     )
     ap.add_argument(
