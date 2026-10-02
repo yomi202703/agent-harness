@@ -233,21 +233,50 @@ def test_resolved_model_carries_the_effort_when_meta_has_it(tmp_path):
     assert res.resolved_model == "chatgpt:最新/max"
 
 
-def test_a_broken_envelope_says_why_the_reply_did_not_parse():
+def test_the_r43_envelope_is_repaired_and_both_findings_come_back():
     """r43: the seat answered, then broke its own JSON, and lost two findings.
 
     It quoted a man-page sentence containing ("="), whose unescaped double
     quotes closed the string early. Neither the raw nor the control-escaped
     source parsed, so parse_reply fell back to the last balanced object -- one
     finding on its own -- and the hole read "missing required keys: findings"
-    over a reply whose findings array was right there in the window. Naming the
-    absent key without naming the decode failure sends the next session to the
-    wrong question; it took a read of the live DOM to recover the findings.
+    over a reply whose findings array was right there in the window. It took a
+    read of the live DOM to recover them.
+
+    This test asserted that loss until 2026-10-02, when
+    d-ah-20261002-115811 found the quote decidable from what follows it: a
+    quote before `=` closes no string, because no JSON value may begin there.
+    `escape_inner_quotes` now repairs it, so the envelope parses and both
+    findings arrive, inner quotes intact. The decode-failure message the old
+    assertion covered is kept alive by the test below, on the one shape that
+    is still undecidable.
     """
     reply = (
         '{"findings":[{"assertion":{"type":"url_resolves","url":"u",'
         '"text":"the long option name ends with an equals sign ("="),'
         ' the argument is the text following"},"significance":"s1"},'
+        '{"assertion":{"type":"url_resolves","url":"u2","text":"plain"},'
+        '"significance":"s2"}]}'
+    )
+    res = chatgpt.run_chatgpt_worker("b", SCHEMA, "l", tools=["web"],
+                                     runner=runner_returning(reply))
+    assert res.ok, res.error
+    assert len(res.payload["findings"]) == 2
+    assert 'equals sign ("=")' in res.payload["findings"][0]["assertion"]["text"]
+
+
+def test_a_quote_a_legal_token_follows_still_says_why_the_reply_did_not_parse():
+    """The residual shape, and the reason it stays residual.
+
+    `"he quoted "x", "y" and moved on"` puts a comma and a quote after the
+    inner quote, which is exactly what a closed string followed by the next
+    value looks like. Two readings parse the characters and nothing in the
+    text chooses between them, so the repair declines and the hole must say
+    where the decode failed rather than only which key was absent.
+    """
+    reply = (
+        '{"findings":[{"assertion":{"type":"url_resolves","url":"u",'
+        '"text":"he quoted "x", "y" and moved on"},"significance":"s1"},'
         '{"assertion":{"type":"url_resolves","url":"u2","text":"plain"},'
         '"significance":"s2"}]}'
     )

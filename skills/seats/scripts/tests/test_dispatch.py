@@ -2709,3 +2709,86 @@ def test_the_baseline_worker_is_told_the_same_thing(tmp_path):
     # against would move the comparison rather than the panel.
     entry = dispatch.baseline_entry("baseline brief", "codex")
     assert "symbol_present" in dispatch.capability_clause(entry)
+
+
+# --- the run root must enclose the brief paths -------------------------------
+
+def _mismatch_repo(tmp_path):
+    root = tmp_path / "repo"
+    (root / "_dev/plan").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True,
+                   capture_output=True)
+    (root / "_dev/plan/topic.md").write_text("# topic\n", encoding="utf-8")
+    return root
+
+
+def test_main_refuses_before_any_worker_when_the_cwd_cannot_open_the_subject(
+        tmp_path, monkeypatch, capsys):
+    """The refusal lands ahead of the launchers, so a bad root costs nothing.
+
+    dispatch.run is replaced by a boom: a run that reached it would have paid
+    for seats launched where their subject does not resolve, which is the
+    whole cost the check exists to refuse.
+    """
+    root = _mismatch_repo(tmp_path)
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "coldread", "brief": "review `_dev/plan/topic.md`"},
+    ]), encoding="utf-8")
+
+    def boom(*args, **kwargs):
+        raise AssertionError("a worker was launched past the refusal")
+
+    monkeypatch.setattr(dispatch, "run", boom)
+    code = dispatch.main(["--without-external", _MECHANICS_REASON,
+                          "--without-evidence-mix", _MECHANICS_REASON,
+                          "--briefs", str(briefs),
+                          "--dest", str(tmp_path / "out"),
+                          "--cwd", str(root / "_dev/plan")])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "does not enclose the brief paths" in err
+    assert "_dev/plan/topic.md" in err
+
+
+def test_allow_outside_root_carries_the_reason_past_the_refusal(
+        tmp_path, monkeypatch, capsys):
+    root = _mismatch_repo(tmp_path)
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "coldread", "brief": "review `_dev/plan/topic.md`"},
+    ]), encoding="utf-8")
+    reached = []
+
+    def fake_run(seat_briefs, dest, **kwargs):
+        reached.append(dest)
+        return []
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    code = dispatch.main(["--without-external", _MECHANICS_REASON,
+                          "--without-evidence-mix", _MECHANICS_REASON,
+                          "--briefs", str(briefs),
+                          "--dest", str(tmp_path / "out"),
+                          "--cwd", str(root / "_dev/plan"),
+                          "--allow-outside-root", "the brief quotes the file whole"])
+    err = capsys.readouterr().err
+    assert "does not enclose the brief paths" not in err
+    assert reached, f"the dispatch did not reach the launcher: code={code} err={err}"
+
+
+def test_a_bare_allow_outside_root_is_refused(tmp_path, monkeypatch, capsys):
+    root = _mismatch_repo(tmp_path)
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "coldread", "brief": "review `_dev/plan/topic.md`"},
+    ]), encoding="utf-8")
+    monkeypatch.setattr(dispatch, "run",
+                        lambda *a, **k: pytest.fail("launched past a bare flag"))
+    code = dispatch.main(["--without-external", _MECHANICS_REASON,
+                          "--without-evidence-mix", _MECHANICS_REASON,
+                          "--briefs", str(briefs),
+                          "--dest", str(tmp_path / "out"),
+                          "--cwd", str(root / "_dev/plan"),
+                          "--allow-outside-root", " "])
+    assert code == 1
+    assert "needs the reason" in capsys.readouterr().err

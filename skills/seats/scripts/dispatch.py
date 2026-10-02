@@ -902,6 +902,16 @@ def main(argv=None):
         ),
     )
     ap.add_argument(
+        "--allow-outside-root", metavar="REASON",
+        help=(
+            "dispatch although the briefs name paths the workers' --cwd "
+            "cannot open, for this reason. Without it such a run is refused: "
+            "a seat launched where its subject does not resolve answers from "
+            "its brief, and 11 of one past loop's 15 rounds went out that "
+            "way."
+        ),
+    )
+    ap.add_argument(
         "--without-evidence-mix", metavar="REASON",
         help=(
             "dispatch a first-wave panel of two or more seats that can only "
@@ -1008,6 +1018,12 @@ def main(argv=None):
         )
         plan.check_external(chosen, args.without_external)
         plan.check_evidence_kinds(chosen, args.without_evidence_mix)
+        # Before any worker starts, and not from plan.validate: this one reads
+        # brief text, which plan.py's own command line never sees.
+        plan.check_run_root(
+            [(row["seat"], row["brief"]) for row in spec],
+            run_root, args.allow_outside_root,
+        )
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1

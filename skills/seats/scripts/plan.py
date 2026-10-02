@@ -19,6 +19,7 @@ steeper one.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -413,6 +414,106 @@ def _cwd_guard_verdict(cwd, run_root):
 
 def _panel_sizes_text(sizes):
     return " or ".join(str(n) for n in sizes)
+
+
+# A path a brief names: at least one directory segment and a dotted basename,
+# so a bare word and a sentence's final full stop are not candidates. It is not
+# matched against any repository layout -- the whole rule is to resolve the
+# string twice and compare, so a token that resolves nowhere is not a finding.
+BRIEF_PATH = re.compile(
+    r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
+
+
+def root_mismatches(seat_briefs, run_root):
+    """(seat, path) pairs a brief names that a worker in the run root cannot open.
+
+    A brief writes its subject's paths relative to the repository, because that
+    is how the repository's own documents write them. The worker is launched in
+    ``--cwd``. When those two are not the same directory, every such path is a
+    path the worker cannot open, and a seat that could not read its subject
+    answers from the brief alone -- which has the shape of a finding without
+    being one.
+
+    Measured 2026-10-02 over every loop under ``~/.claude/seats-rounds`` that
+    recorded a cwd, n=20 with the run root still on disk: in 19 the run root IS
+    its own git toplevel, so this rule has nothing to compare and is inert by
+    construction, not by luck. The twentieth is ``doc-roles-3-1ad09732``, whose
+    cwd is ``<repo>/_dev/plan`` while its plan is
+    ``<repo>/_dev/plan/doc-roles-3.md``: it fires in 11 of that loop's 15
+    rounds, on 22 distinct paths and 101 distinct (seat, path) pairs,
+    including every seat's citation of the plan under review itself. So the
+    rule fires on one loop in twenty and that loop is the broken one.
+
+    The first rule measured was wider -- a token that resolves under ANY
+    ancestor of the run root -- and it was wrong in a way worth recording,
+    because it looked right: 14 hits on the same known-bad round and 0 on a
+    correct one. Swept over the whole history it named four more loops, and all
+    four were correct briefs. Three wrote a path under the owner's home -- a
+    host settings file and a state directory, each named relative to home --
+    and one wrote an explicit ``../``; the home directory is an ancestor of
+    every run root on this machine and is not a tree any run is about. Narrowing the
+    outer bound from "an ancestor" to "the repository the run root sits in"
+    took those four to zero and left the 99 standing.
+
+    Fails open. git not answering, or a run root that is not under the toplevel
+    git named for it, returns no mismatch: this reads prose for path-shaped
+    strings, and a guess about a brief is not grounds to refuse a run.
+    """
+    top = git_toplevel(run_root)
+    if top is None:
+        return ()
+    rel = _rel_under(run_root, top)
+    if rel is None or rel == ".":
+        return ()
+    out = []
+    seen = set()
+    for seat, brief in seat_briefs:
+        for name in BRIEF_PATH.findall(brief or ""):
+            if (seat, name) in seen:
+                continue
+            seen.add((seat, name))
+            if _path_resolves(os.path.join(run_root, name)):
+                continue
+            if _path_resolves(os.path.join(top, name)):
+                out.append((seat, name))
+    return tuple(out)
+
+
+def check_run_root(seat_briefs, run_root, allow_outside_root=None):
+    """Raise PlanError unless the run root encloses the brief paths.
+
+    Beside check_external and check_evidence_kinds, and for their reason: it
+    asks whether this run can be read afterwards, not whether the seat set is
+    legal. Unlike those two it is called from dispatch.py alone, because the
+    question is about brief text and plan.py's command line takes seat ids.
+
+    allow_outside_root is the reason the mismatch stands, or None. A blank
+    reason is refused the way --without-external's is: the flag exists so the
+    run states the oddity in its own command line, and a flag with nothing
+    behind it states nothing.
+    """
+    mismatches = root_mismatches(seat_briefs, run_root)
+    if not mismatches:
+        return
+    if allow_outside_root is None:
+        shown = ", ".join(f"{seat} -> {name}" for seat, name in mismatches[:4])
+        if len(mismatches) > 4:
+            shown += f", and {len(mismatches) - 4} more"
+        raise PlanError(
+            f"the run root does not enclose the brief paths. --cwd is "
+            f"{run_root}, which sits inside the repository "
+            f"{git_toplevel(run_root)}, and {len(mismatches)} path(s) the "
+            f"briefs name resolve only from that repository root: {shown}. A "
+            "worker launched in --cwd cannot open its own subject, and a seat "
+            "that did not read what it was asked about still returns "
+            "findings. Pass the repository root as --cwd, or "
+            "--allow-outside-root with the reason"
+        )
+    if not allow_outside_root.strip():
+        raise PlanError(
+            "--allow-outside-root needs the reason. A bare opt-out is the "
+            "same run with a flag in front of it"
+        )
 
 
 def check_external(chosen, without_external=None):

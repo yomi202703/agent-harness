@@ -2234,3 +2234,115 @@ def test_second_wave_is_exempt():
 def test_a_writing_only_set_has_no_inspection_dimension():
     by_id = {s.id: s for s in SEATS}
     plan.check_evidence_kinds([by_id["implement"]])
+
+
+# --- the run root must enclose the brief paths -------------------------------
+#
+# Measured 2026-10-02: of the 20 recorded loops whose run root is still on
+# disk, 19 have a run root that IS its own git toplevel, where the rule has
+# nothing to compare. The twentieth is the one whose seats were launched one
+# directory below the repository and could not open the plan they were
+# reviewing.
+
+
+def _mismatch_tree(tmp_path):
+    """A repository whose `_dev/plan/` holds the plan, and a run root there."""
+    root = Path(_git_worktree(tmp_path, "repo"))
+    (root / "_dev/plan").mkdir(parents=True)
+    (root / "_dev/plan/topic.md").write_text("# topic\n", encoding="utf-8")
+    (root / "scripts").mkdir()
+    (root / "scripts/check.py").write_text("x\n", encoding="utf-8")
+    return root
+
+
+def test_a_run_root_below_the_toplevel_names_every_path_it_cannot_open(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "the plan under review is `_dev/plan/topic.md`"),
+              ("attacker", "walk `_dev/plan/topic.md` against `scripts/check.py`")]
+    got = plan.root_mismatches(briefs, str(root / "_dev/plan"))
+    assert sorted(got) == [("attacker", "_dev/plan/topic.md"),
+                           ("attacker", "scripts/check.py"),
+                           ("coldread", "_dev/plan/topic.md")]
+
+
+def test_the_same_briefs_from_the_repository_root_are_silent(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "the plan under review is `_dev/plan/topic.md`")]
+    assert plan.root_mismatches(briefs, str(root)) == ()
+
+
+def test_a_run_root_that_is_its_own_toplevel_is_inert(tmp_path):
+    """The 19 loops in 20 case: nothing to compare, so no path can be named."""
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "see `nowhere/at/all.md` and `_dev/plan/topic.md`")]
+    assert plan.root_mismatches(briefs, str(root)) == ()
+
+
+def test_a_path_that_resolves_nowhere_is_not_a_finding(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "see `docs/absent.md`")]
+    assert plan.root_mismatches(briefs, str(root / "_dev/plan")) == ()
+
+
+def test_a_home_relative_path_is_not_a_root_mismatch(tmp_path, monkeypatch):
+    """The four false positives the wider rule produced, in one shape.
+
+    `.claude/settings.json` resolves under the owner's home, which is an
+    ancestor of every run root on this machine and is not a tree any run is
+    about. Bounding the search at the repository takes it to zero.
+    """
+    root = _mismatch_tree(tmp_path)
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude/settings.json").write_text("{}\n", encoding="utf-8")
+    moved = home / "repo"
+    root.rename(moved)
+    briefs = [("coldread", "the host's hooks are in `.claude/settings.json`")]
+    assert plan.root_mismatches(briefs, str(moved / "_dev/plan")) == ()
+
+
+def test_outside_a_git_repository_the_rule_fails_open(tmp_path):
+    bare = tmp_path / "plain"
+    (bare / "sub").mkdir(parents=True)
+    (bare / "topic.md").write_text("x\n", encoding="utf-8")
+    assert plan.root_mismatches([("coldread", "see `topic.md`")],
+                                str(bare / "sub")) == ()
+
+
+def test_check_run_root_refuses_and_names_the_repository(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "the plan under review is `_dev/plan/topic.md`")]
+    with pytest.raises(plan.PlanError) as exc:
+        plan.check_run_root(briefs, str(root / "_dev/plan"))
+    message = str(exc.value)
+    assert "does not enclose the brief paths" in message
+    assert "_dev/plan/topic.md" in message
+    assert str(root) in message
+    assert "--allow-outside-root" in message
+
+
+def test_a_stated_reason_lets_the_mismatch_through(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "the plan under review is `_dev/plan/topic.md`")]
+    plan.check_run_root(briefs, str(root / "_dev/plan"),
+                        "the subject is one file and the brief quotes it whole")
+
+
+def test_a_blank_reason_is_the_same_run_with_a_flag_in_front(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    briefs = [("coldread", "the plan under review is `_dev/plan/topic.md`")]
+    with pytest.raises(plan.PlanError) as exc:
+        plan.check_run_root(briefs, str(root / "_dev/plan"), "  ")
+    assert "needs the reason" in str(exc.value)
+
+
+def test_the_refusal_summarises_past_four_paths(tmp_path):
+    root = _mismatch_tree(tmp_path)
+    for name in ("a.md", "b.md", "c.md", "d.md", "e.md"):
+        (root / "scripts" / name).write_text("x\n", encoding="utf-8")
+    brief = " ".join(f"`scripts/{n}`" for n in
+                     ("a.md", "b.md", "c.md", "d.md", "e.md"))
+    with pytest.raises(plan.PlanError) as exc:
+        plan.check_run_root([("coldread", brief)], str(root / "_dev/plan"))
+    assert "5 path(s)" in str(exc.value)
+    assert "and 1 more" in str(exc.value)
