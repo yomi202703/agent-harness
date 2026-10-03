@@ -69,7 +69,15 @@ class CheckRouteListTests(unittest.TestCase):
         asserted here.
         """
         suites = checker.skill_test_suites()
-        self.assertGreaterEqual(len(suites), 7, suites)
+        # Non-empty, not a count. Seven was the census on 2026-10-02, not a
+        # requirement (d-ah-20261003-093006): skills/exsource left the tree the
+        # next day and the count turned a correct removal into a red route,
+        # while scripts/check.py needed no edit at all. What the floor has to
+        # say is that discovery found something, because a discovery that finds
+        # nothing cannot report a pass. The two names below are the content
+        # check -- seats reaches chatgpt-app's client through a symlink, which
+        # is the path the measured breakage took.
+        self.assertTrue(suites, "discovery found no skill test suite")
         names = {s.parents[1].name for s in suites}
         self.assertIn("seats", names)
         self.assertIn("chatgpt-app", names)

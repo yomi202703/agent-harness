@@ -87,7 +87,9 @@ def route_commands() -> list[list[str]]:
         # It costs what it costs. Measured 2026-10-02: the route was 243s and
         # the seven suites add 119s of it (seats 50, exsource 30, herdr-ops 20,
         # grill 15, codex-ops 2, grill-exec 1, chatgpt-app 0.3), so 363s for
-        # 1508 tests that no gate saw before.
+        # 1508 tests that no gate saw before. skills/exsource was removed from
+        # the tree the next day and discovery dropped its suite with no edit
+        # here, which is the whole reason this is a glob and not a list.
         *([sys.executable, "-m", "pytest", "-q",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
