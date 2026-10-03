@@ -31,7 +31,7 @@ A new flag. Without it, behaviour is unchanged (a reader). With it, before `tab 
 1. Resolve the repository: `git -C <cwd> rev-parse --show-toplevel`. Not a work tree: exit 2 `not_git` and create nothing.
 2. Cut the worktree:
    - repository holds `harness/farm/`: refuse unless `--lane <name>` is given and the lane was opened by `open_lane.py` (which needs a committed contract, d-ah-20260906-005). The script does not write contracts; the delegating agent does, as today.
-   - otherwise: `git worktree add -b deleg/<name>-<stamp> <path> HEAD`, with `<path>` under `~/.local/state/herdr-ops/worktrees/<repo>-<hash8>/`, outside every repository.
+   - otherwise: `git worktree add -b deleg/<name>-<stamp> <path> HEAD`, with `<path>` at `<repo>/.claude/worktrees/<name>-<stamp>` (first drafted under `~/.local/state/herdr-ops/worktrees/`, outside every repository; moved because a claude writer there hit the folder-trust dialog on every start, d-ah-20261003-093821).
 3. Link into the new worktree, from the main tree, each of `data`, `.env`, `.venv`, `node_modules` that exists there and is ignored there. A directory becomes a real directory of per-child symlinks: a symlink named `data` does not match the ignore pattern `data/` and shows as untracked, and a per-worktree `info/exclude` is not read (both measured 2026-10-03). Each link is re-checked against the worktree's status and removed if it would show.
 4. Record in the main tree's status which paths were dirty at cut time, so the brief can say "these changes are not in your tree" (HEAD is the base; uncommitted work is not carried).
 5. Pass the worktree as `--cwd` to `tab create`, and write `worktree`, `branch`, `base_commit` into the ledger entry.

@@ -101,6 +101,31 @@ class SpawnWriteTests(Base):
         self.assertTrue(entry["write"])
         self.assertEqual(entry["writer"]["branch"], w["branch"])
 
+    def _spawn_default_root(self, repo):
+        fake = self.ok_fake()
+        env = {**fake.env(HERDR_OPS_WORKTREE_ROOT=None), **GIT_ENV}
+        return F.run("spawn.py", ["--kind", "grok", "--model", "m", "--name", "w1", "--created-file", self.ledger,
+                                  "--cwd", str(repo), "--write"], env)
+
+    def test_default_location_is_inside_the_repo_and_excluded(self):
+        repo = make_repo(self.tmp)
+        code, out, _, _ = self._spawn_default_root(repo)
+        self.assertEqual(code, 0, out)
+        w = out["result"]["writer"]
+        self.assertEqual(Path(w["worktree"]).parent, repo / ".claude" / "worktrees")
+        self.assertTrue(w["wrote_exclude"])
+        self.assertIn("**/.claude/worktrees/", (repo / ".git" / "info" / "exclude").read_text())
+        self.assertEqual(git(repo, "status", "--porcelain", "--untracked-files=all"), "")
+        self.assertEqual(git(w["worktree"], "status", "--porcelain", "--untracked-files=all"), "")
+
+    def test_exclude_not_written_when_already_ignored(self):
+        repo = make_repo(self.tmp, gitignore="data/\n.env\n.claude/\n")
+        code, out, _, _ = self._spawn_default_root(repo)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(out["result"]["writer"]["wrote_exclude"])
+        self.assertNotIn("worktrees", (repo / ".git" / "info" / "exclude").read_text())
+        self.assertEqual(git(repo, "status", "--porcelain", "--untracked-files=all"), "")
+
     def test_reader_keeps_commit_deny(self):
         repo = make_repo(self.tmp)
         fake = self.ok_fake()
