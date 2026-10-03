@@ -38,7 +38,7 @@ The gate also refuses a table whose outcome or done_criteria names only a catego
 
 Before drafting, ground every phase in primary sources: the repo, its docs and decisions ledger first, the web when local has nothing. Delegate breadth to read-only subagents (non-Fable, model named at the dispatch site); keep judgment grounded in files you opened yourself. Never conclude from a line snippet, and never report a number measured once ── re-derive it by a second route before it enters the plan.
 
-When a phase rests on what exists outside the repo ── prior art, a library or model to adopt, how others shipped the same thing ── the instrument is exsource (`~/.claude/skills/exsource`), not an ad hoc web search by a subagent. Check the shelf first (`python3 ~/.claude/skills/exsource/scripts/shelf.py search --shelf ~/Projects/exsource-shelf --question <q> --classes <csv> --out <file>`): it holds every document earlier runs adopted, graded, with the run that found it. Run a fresh sweep (`run.py new … --since <date>`) only when the shelf has no precedent, and cite adopted rows by id in the plan's phase; a shelf row is a primary source with its own trail, a subagent's summary is not. ChatGPT's search layer is one of exsource's routes (`web-chatgpt`) and is reached that way, never by asking the app directly from this skill.
+When a phase rests on what exists outside the repo ── prior art, a library or model to adopt, how others shipped the same thing ── cite the primary source itself (the page, paper or repository) in the phase; a subagent's summary of a web search is not a source.
 
 ## Output
 

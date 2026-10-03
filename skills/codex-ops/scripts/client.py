@@ -11,7 +11,7 @@ declare `requires = ["codex-ops"]` in registry.toml, which `skillctl
 validate` checks.
 
 Running the process stays with the caller, as in chatgpt-app's client: seats
-injects a runner for its tests, exsource kills a process group on timeout,
+injects a runner for its tests,
 herdr-ops hands argv to `herdr agent start`. What lives here is what codex
 decides: the pins, the tested version, the argv shape, the strict schema, the
 depth-0 switches, the auth home, and how the event stream reads. Measured facts and their
@@ -79,7 +79,7 @@ def codex_home():
 def auth_env(env, home=None):
     """Return env with CODEX_HOME pinned to the real codex home.
 
-    A caller that isolates HOME (exsource does, for grok) hides
+    A caller that isolates HOME hides
     `~/.codex/auth.json` and codex answers "Not logged in". Measured
     2026-09-30: HOME isolated plus CODEX_HOME at the real directory is
     logged in. Note what comes with it: the owner's config.toml, AGENTS.md,

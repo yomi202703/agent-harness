@@ -19,6 +19,7 @@ A run that finds every window busy starts a headless managed instance rather tha
 - `--max-instances N` moves that ceiling; `--no-grow` refuses to grow at all and waits instead.
 - `--wait N` bounds how long a run queues for a window before exit 6.
 - A pinned `--port` or `--window` turns growth off for that run: it named a place and waits for it.
+- Growth runs under one allocation lock: the cap is checked, a port chosen and the instance launched while it is held, so callers arriving together never pass `--max-instances`.
 - `--meta` records the port that answered, which is not always the port that was asked for.
 - The owner's app is on port 9334 unless `CHATGPT_APP_CDP_PORT` says otherwise, and `--port` overrides both for one run.
 
@@ -26,13 +27,13 @@ A run that finds every window busy starts a headless managed instance rather tha
 
 ```bash
 ask.py windows                    # every window of one instance: id, live, busy, model
-ask.py --window 52A0062A --new "…"   # that window, waiting for it if it is busy
+ask.py --window 52A0062A "…"         # that window, on whichever instance holds it; waits while it is busy, refused if it holds a conversation it cannot reset
 ask.py close-window 52A0062A
 ask.py instances                  # owner's app and every managed one, with busy counts
 ask.py down                       # quit the managed instances
 ```
 
-`ask.py down` quits managed instances only and refuses the owner's app; `--port N` limits it to one. Quit them when a fan-out is over: a headless instance is invisible, keeps a signed-in session listening on 127.0.0.1, and does not go away when the owner closes windows. The profile directories stay behind and make the next growth faster.
+`ask.py down` quits managed instances only and refuses the owner's app; `--port N` limits it to one. The viewer that `show` starts on port 9340 is left up by a bare `down`, because the owner may be reading it; `ask.py down --port 9340` quits it. No prompt takes a new chat there and no claim navigates it; `--continue --window ID` is the one way to send into it. A headless instance is invisible and keeps a signed-in session listening on 127.0.0.1, so a managed one quits as soon as an unnamed run on it delivers its reply and no other run holds a window there; the conversation stays on the account for `show ID` and `read ID`. One left behind by a failed, timed-out or named run quits after 30 idle minutes (`IDLE_SECONDS`, by the reaper growth starts); `down` is for quitting them sooner. The profile directories stay behind and make the next growth faster, except one retired for the attestation challenge, which is deleted.
 
 `windows` marks a window `live: false` when its page outlives the native window; a claim skips those and `close-window` clears them.
 

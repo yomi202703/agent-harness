@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """The one place a caller in another skill learns how to use ask.py.
 
-seats (the `outside` seat) and exsource (the `web-chatgpt` source) both run
-ask.py as a subprocess and read its reply as JSON. Each used to carry its own
-copy of the argv, the --meta reading and the reply repair, and the copies
+seats (the `outside` seat) runs ask.py as a subprocess and reads its reply as
+JSON. It and exsource (retired 2026-10-03) each used to carry their own copy of the argv, the --meta reading and the reply repair, and the copies
 drifted: the raw-newline bug was fixed twice, separately, and an app update
 left both repeating facts about ask.py that were no longer true
 (d-ah-20260930-015443). They now reach this file through a relative symlink,
@@ -12,7 +11,7 @@ and declare `requires = ["chatgpt-app"]` in registry.toml, which
 `skillctl validate` checks (d-ah-20260930-020741).
 
 Running the process stays with the caller: seats injects a runner for its
-tests, and exsource kills the process group on a timeout. What lives here is
+tests. What lives here is
 what ask.py decides: how it is invoked, what --meta holds, what its exit codes
 mean, and what the app does to a JSON reply on the way out.
 """
@@ -36,6 +35,7 @@ EXIT_MEANING = {
     4: "temporary chat could not be entered",
     5: "reply timed out (partial text printed)",
     6: "every window was busy",
+    7: "the reasoning effort could not be set (nothing was sent)",
 }
 
 
@@ -43,11 +43,17 @@ def command(prompt, meta_path, timeout, new=True, effort=None, ask=None,
             python=None):
     """argv for one ask.py run: a fresh chat, the reply on stdout, --meta.
 
-    `effort` None leaves ask.py's default, which is 極高 (`max`).
+    `effort` None leaves ask.py's default, which is 極高 (`max`). Every ask.py
+    prompt is a fresh chat since 2026-10-03; `--new` stays in the argv
+    because it is accepted and callers' tests pin it. Continuing a
+    conversation needs a named window, which no caller has, so `new=False`
+    is refused rather than quietly turned into a fresh chat.
     """
+    if not new:
+        raise ValueError("ask.py continues a conversation only with "
+                         "--continue --window ID; client callers run fresh")
     cmd = [python or sys.executable, str(ask or ASK)]
-    if new:
-        cmd.append("--new")
+    cmd.append("--new")
     cmd += ["--timeout", str(int(timeout)), "--meta", str(meta_path)]
     if effort:
         cmd += ["--effort", effort]

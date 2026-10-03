@@ -1,4 +1,4 @@
-<!-- chatgpt-app ── symptom to cause to move, for the failures this app produces. Open from SKILL.md when a run exits non-zero, hangs, or returns something that is not an answer. -->
+<!-- chatgpt-app ── symptom to cause to move, for the failures this app produces. Open when repairing this skill: a run's NEXT line did not resolve it, a run hangs, or the reply is not an answer. -->
 
 # faq
 
@@ -8,13 +8,13 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 The only page targets are the mascot overlay and the detached side panel, or no headless instance could start. `ask.py status` says which. An owner's app open without a debug port is not this failure: `ask.py up` and every prompt leave it alone and start a headless instance on 9336-9339, so never ask the owner to quit it.
 
-## `--new` sits for the whole `--wait` and exits 6, although `windows` shows nothing generating
+## A prompt sits for the whole `--wait` and exits 6, although `windows` shows nothing generating
 
 Every reachable window holds a conversation and none could be made clean. A managed window holds one after a single prompt, File > New Window opens nothing on a headless instance (app 26.928), and the managed cap is met, so the claim has `reset_chat` as its route: it navigates a managed window with a finished conversation back to the index page, which is a clean chat. Run `ask.py windows --port 9336` (and 9337): a window marked `generating: true` is somebody's live run and is left alone, and a window that keeps its turns after the claim means the navigation did not take ── probe it as `ui-contract.md` says.
 
 ## The reply is an answer to something nobody asked
 
-The prompt went into a conversation that was already open, and what came back was that conversation's last message. Two causes, both fixed 2026-09-30 and both worth knowing because the symptom is silent: `--new` used to click the sidebar's New chat button and carry on whether or not it landed, and the reply capture used to fall back to the page's last assistant message when the send drew no new turn. `--new` now claims a window with no turns and opens one when it must, and a send that draws no turn returns empty. If this is seen again, the window was named with `--window`, which means the caller chose it: `--new` does not override a named window.
+The prompt went into a conversation that was already open, and what came back was that conversation's last message. Two causes, both fixed 2026-09-30 and both worth knowing because the symptom is silent: `--new` used to click the sidebar's New chat button and carry on whether or not it landed, and the reply capture used to fall back to the page's last assistant message when the send drew no new turn. `--new` now claims a window with no turns and opens one when it must, and a send that draws no turn returns empty. If this is seen again, the run carried `--continue`, which is the one flag that joins an existing conversation; since 2026-10-03 a named `--window` without it is checked like any other.
 
 ## `status` says `alive: false`, but the app is plainly open and working
 
@@ -32,9 +32,17 @@ The composer-bar toggle was not found and the File menu fallback did not take, w
 
 The window was closed with Cmd+W. Its page target outlives the native window and still answers CDP - the composer is in the DOM, the prompt lands, the send registers - but nothing ever generates. `ask.py windows` marks such a page `live: false` because its header renders no model, a claim skips it, and `close-window` removes it.
 
+## Exit 7, the effort could not be set
+
+The picker's effort slider did not reach the level the run asked for, twice, and nothing was sent. The slider is a DOM hook (`EFFORT_SLIDER` in `ui-contract.md`), so a repeat across windows means the app moved it. `--effort keep` runs at whatever the picker holds, and `--meta` records which.
+
+## A long conversation's reply never arrives, though the app shows it
+
+The app keeps only the last four turns in the DOM, so a count of turns stays at four however many are sent. The reply is detected by the last turn's key changing (`new_reply`), fixed 2026-10-03; if this returns, check that `[data-turn-key]` still carries a key.
+
 ## The reply is a wall of HTML ending in 再試行
 
-The app's device attestation hit a Cloudflare challenge and the request never reached a model; `backend-api/ios/attestation_challenge` appears in the text. It is per-instance and transient, and pressing the retry button does not bring a stuck instance back. Quit that instance and launch a fresh one with a new `--profile`; sibling instances keep answering while one is stuck.
+The app's device attestation hit a Cloudflare challenge and the request never reached a model; `attestation_challenge` is in the text. ask.py detects it, quits that managed instance, deletes its profile and sends once more on a fresh one, so a caller only sees this as exit 1 when the fresh instance hits it too, or when it happened on the owner's app or on a window or port the caller named. Wait and rerun.
 
 ## `new-window` says the window stayed blank
 
@@ -58,8 +66,16 @@ Growth is off for that run: either `--no-grow` was passed, `--max-instances` is 
 
 ## The screen moved during a run
 
-That is this skill failing an invariant, not a preference. Every launch is `open -g`, and the one menu-bar route restores the previous frontmost process and AeroSpace room. Report which command did it rather than working around it.
+If the run carried `--show`, or `ask.py show` was called, that was asked for: they move the owner to the conversation and do not move them back. Otherwise it is this skill failing an invariant, not a preference. Every launch is `open -g`, and the one menu-bar route restores the previous frontmost process and AeroSpace room. Report which command did it rather than working around it.
+
+## `show` or `read` says the conversation did not open in the viewer
+
+The viewer navigates to the conversation's route and waits 20s for its turns. 「この ChatGPT の会話を読み込めませんでした」 on the page means the account does not hold that id. A blank page means the reload stalled, which a visible instance did once (2026-10-03): run it again.
+
+## `show` says the window has no saved conversation open
+
+The window is headless and holds a clean chat, a temporary chat, or a first turn the server has not saved yet. A temporary chat lives only in the window that ran it and cannot be carried to the screen; rerun without `--temporary` if it has to be seen.
 
 ## Instances are still running after the work is done
 
-`ask.py down` quits the managed ones; `ask.py instances` lists what is up. A headless instance is invisible and does not close with the owner's windows, so nothing else will clean it up. The owner's own app is never quit by this skill.
+A managed instance quits as soon as an unnamed run on it delivers its reply, unless another run holds one of its windows. One whose run failed, timed out or was named quits after 30 minutes with no run: the first growth leaves one `ask.py reap` process running, which locks every window of an idle instance before quitting it, so a run that claims one in between keeps it. `ask.py down` quits them now; `ask.py instances` lists what is up. The owner's app and the viewer are never reaped.

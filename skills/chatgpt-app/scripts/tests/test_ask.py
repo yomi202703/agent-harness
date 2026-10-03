@@ -233,21 +233,6 @@ def test_a_partial_reply_from_a_real_new_turn_is_still_returned(monkeypatch):
     assert settled is False
 
 
-def test_new_chat_reports_the_click_that_did_not_land(monkeypatch):
-    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
-    ws = _FakeWS([{"user_turns": 2, "assistant_turns": 2}])
-    assert ask.new_chat(ws, tries=3) is False
-    assert ws.clicks == 3
-
-
-def test_new_chat_is_satisfied_by_a_conversation_with_no_turns(monkeypatch):
-    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
-    ws = _FakeWS([{"user_turns": 1, "assistant_turns": 1}],
-                 clicks_clear_after=2)
-    assert ask.new_chat(ws, tries=3) is True
-    assert ws.clicks == 2
-
-
 # --- --new is answered at the claim, not by a click (2026-09-30) ------------
 # Measured on the owner's app: the New chat button is found and clicked and the
 # conversation does not clear. A window open_window made is a clean chat, so
@@ -258,7 +243,7 @@ class _FakeLock:
         self.target_id = target_id
         self.released = False
 
-    def acquire(self):
+    def acquire(self, block=False):
         return True
 
     def release(self):
@@ -321,13 +306,23 @@ def test_new_says_which_window_it_refused_when_it_cannot_open_one(monkeypatch):
     assert "could not open a new chat window" in reason
 
 
-def test_a_named_window_is_taken_as_named_even_with_turns_in_it(monkeypatch):
-    # --window is the caller saying which window; --new does not override it.
+def test_a_named_window_with_a_conversation_is_refused_not_typed_into(monkeypatch):
+    # A named window gets the same freshness as any other. One that is not a
+    # managed worker is never reset, so the claim ends at once.
     busy = {"id": "AAAA1111", "url": "app://-/index.html"}
     states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
                            "assistant_turns": 4}}
     _stub_claim_world(monkeypatch, [busy], states)
-    ws, target, lock = ask.claim(window="aaaa", fresh=True, wait=0)
+    ws, reason, lock = ask.claim(window="aaaa", fresh=True, wait=60)
+    assert ws is None and "--continue" in reason
+
+
+def test_continue_takes_the_named_window_with_its_conversation(monkeypatch):
+    busy = {"id": "AAAA1111", "url": "app://-/index.html"}
+    states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
+                           "assistant_turns": 4}}
+    _stub_claim_world(monkeypatch, [busy], states)
+    ws, target, lock = ask.claim(window="aaaa", fresh=False, wait=0)
     assert target["id"] == "AAAA1111"
 
 
@@ -338,14 +333,6 @@ def test_without_new_a_conversation_is_still_claimable(monkeypatch):
     _stub_claim_world(monkeypatch, [busy], states)
     ws, target, lock = ask.claim(wait=0)
     assert target["id"] == "AAAA1111"
-
-
-def test_new_chat_does_not_click_in_a_window_that_is_already_clean():
-    # claim(fresh=True) hands run_prompt an empty window; clicking the sidebar
-    # there is a DOM mutation with nothing to gain.
-    ws = _FakeWS([{"user_turns": 0, "assistant_turns": 0}])
-    assert ask.new_chat(ws) is True
-    assert ws.clicks == 0
 
 
 def test_new_opens_a_window_on_a_managed_port_when_the_owners_port_is_dead(
@@ -455,3 +442,331 @@ def test_new_never_resets_the_owners_window(monkeypatch):
     reset = _managed_world(monkeypatch, states, owner_alive=True)
     ws, reason, lock = ask.claim(fresh=True, wait=0)
     assert ws is None and reset == []
+
+
+# --- show: the one route that takes the screen on purpose (2026-10-03) -------
+# The owner asked to be shown a conversation sometimes. A run's window is
+# headless, so its conversation travels to the viewer by id; a window with a
+# screen is raised as it is.
+
+def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True):
+    calls = {"launched": [], "raised": [], "opened": []}
+    window = {"id": "AAAA1111", "url": "app://-/index.html"}
+    viewer = {"id": "VVVV0000", "url": "app://-/index.html"}
+    monkeypatch.setattr(ask, "find_window", lambda w: (9336, window))
+    monkeypatch.setattr(ask, "instance_headless", lambda port: headless)
+    monkeypatch.setattr(ask, "connect", lambda target: target["id"])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: conv)
+    monkeypatch.setattr(ask, "port_alive",
+                        lambda port=None: viewer_up or port != ask.VIEWER_PORT)
+    monkeypatch.setattr(ask, "launch", lambda port, **k: (
+        calls["launched"].append((port, k)), (True, "up"))[1])
+    monkeypatch.setattr(ask, "main_target", lambda port=None: viewer)
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "open_conversation", lambda ws, c: (
+        calls["opened"].append((ws, c)), True)[1])
+    monkeypatch.setattr(ask, "raise_window", lambda port, tid: calls["raised"].append((port, tid)))
+    return calls
+
+
+def test_show_raises_a_window_that_has_a_screen_as_it_is(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=False, conv=None)
+    out, err = ask.show(window="AAAA")
+    assert err is None and out["shown"] == "window"
+    assert calls["raised"] == [(9336, "AAAA1111")]
+    assert calls["launched"] == [] and calls["opened"] == []
+
+
+def test_show_carries_a_headless_conversation_to_the_viewer(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=True, viewer_up=False)
+    out, err = ask.show(window="AAAA")
+    assert err is None and out["conversation_id"] == "6ac0-conv"
+    port, kw = calls["launched"][0]
+    assert port == ask.VIEWER_PORT and not kw.get("headless")
+    assert calls["opened"] == [("VVVV0000", "6ac0-conv")]
+    assert calls["raised"] == [(ask.VIEWER_PORT, "VVVV0000")]
+
+
+def test_show_refuses_a_headless_window_with_nothing_saved_open(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=True, conv=None)
+    out, err = ask.show(window="AAAA")
+    assert out is None and "temporary" in err
+    assert calls["launched"] == [] and calls["raised"] == []
+
+
+def test_prompts_never_claim_the_viewer():
+    # Outside MANAGED_PORTS: claim() never sends into it, reset_chat() never
+    # navigates it, and a bare `down` never quits it.
+    assert ask.VIEWER_PORT not in ask.MANAGED_PORTS
+    assert ask.VIEWER_PORT != ask.PORT
+
+
+def test_show_flag_cannot_carry_a_temporary_chat(capsys):
+    assert ask.main(["--show", "--temporary", "x"]) == 2
+    assert "temporary" in capsys.readouterr().err
+
+
+def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, capsys):
+    lock = _FakeLock(9336, "AAAA1111")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9336}, lock))
+    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: 5)
+    shown = []
+    monkeypatch.setattr(ask, "show", lambda port, window=None, conv=None: (
+        shown.append((port, window, lock.released)), (None, "not saved"))[1])
+    assert ask.main(["--show", "x"]) == 5
+    assert shown == [(9336, "AAAA1111", True)]   # after the lock, on that window
+    assert "could not show" in capsys.readouterr().err
+
+
+# --- read: what the owner sees, taken without taking their place -----------
+
+def test_a_conversation_route_is_still_the_chat_window():
+    assert cdp.is_main_target({"type": "page", "url": cdp.CONVERSATION_URL + "6ac0"})
+
+
+def test_conversation_id_falls_back_to_the_route_in_the_url():
+    class _WS:
+        def evaluate(self, expr):
+            return cdp.CONVERSATION_URL + "6ac0-abc" if expr == "location.href" else None
+    assert ask.conversation_id(_WS()) == "6ac0-abc"
+
+
+def _stub_read_world(monkeypatch, shown, generating=False):
+    view = {"conv": shown, "navigated": []}
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
+    monkeypatch.setattr(ask, "main_target", lambda port=None: {"id": "VVVV0000"})
+    monkeypatch.setattr(ask, "connect", lambda target: "ws")
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: view["conv"])
+    monkeypatch.setattr(ask, "read_state", lambda ws: {"generating": generating})
+    monkeypatch.setattr(ask, "last_assistant_text", lambda ws: f"reply of {view['conv']}")
+
+    def _open(ws, conv):
+        view["navigated"].append(conv)
+        view["conv"] = conv
+        return True
+    monkeypatch.setattr(ask, "open_conversation", _open)
+    return view
+
+
+def test_read_by_id_puts_the_owners_conversation_back(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="owner-conv")
+    text, state, err = ask.read_conversation(conv="other-conv")
+    assert err is None and text == "reply of other-conv"
+    assert view["navigated"] == ["other-conv", "owner-conv"]
+
+
+def test_read_by_id_never_navigates_away_from_a_reply_being_written(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="owner-conv", generating=True)
+    text, state, err = ask.read_conversation(conv="other-conv")
+    assert text is None and "writing" in err and view["navigated"] == []
+
+
+def test_read_without_an_id_reads_what_is_shown_and_navigates_nothing(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="owner-conv")
+    text, state, err = ask.read_conversation()
+    assert text == "reply of owner-conv" and view["navigated"] == []
+
+
+def test_a_reply_in_a_long_conversation_is_found_although_the_count_stays_put():
+    # The app keeps four turns in the DOM: the fifth replaces the first.
+    before = {"assistant_turns": 4, "last_turn": "k4"}
+    after = {"assistant_turns": 4, "last_turn": "k5", "last_answered": True}
+    assert not ask.new_reply(before, 4, "k4")
+    assert ask.new_reply(after, 4, "k4")
+    assert not ask.new_reply({**after, "last_answered": False}, 4, "k4")
+
+
+# --- the script decides, the caller does not (2026-10-03) -------------------
+
+def test_a_bare_prompt_is_a_new_chat(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        seen.update(k), (None, "stop here", None))[1])
+    ask.main(["hello"])
+    assert seen["fresh"] is True
+
+
+def test_continue_needs_a_named_window(capsys):
+    assert ask.main(["--continue", "hello"]) == 2
+    assert "--window" in capsys.readouterr().err
+
+
+def test_the_viewer_never_takes_a_new_chat(monkeypatch, capsys):
+    monkeypatch.setattr(ask, "find_window", lambda w: (ask.VIEWER_PORT, {"id": w}))
+    assert ask.main(["--port", str(ask.VIEWER_PORT), "hello"]) == 2
+    assert ask.main(["--window", "D431", "hello"]) == 2
+    assert "viewer" in capsys.readouterr().err
+
+
+def test_a_named_window_is_found_on_whichever_instance_holds_it(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ask, "find_window", lambda w: (9337, {"id": "AAAA1111"}))
+    monkeypatch.setattr(ask, "claim", lambda port, *a, **k: (
+        seen.update(port=port), (None, "stop here", None))[1])
+    ask.main(["--window", "AAAA", "hello"])
+    assert seen["port"] == 9337
+
+
+def test_an_effort_that_will_not_set_stops_the_run_before_the_send(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "effort": "medium"})
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: False)
+    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p: sent.append(p))
+    assert ask.run_prompt("ws", {"id": "A"}, "hello") == 7
+    assert sent == []
+
+
+def test_growth_rechecks_the_cap_under_one_allocation_lock(monkeypatch):
+    held = []
+
+    class _Lock:
+        def __init__(self, port, name):
+            self.name = name
+
+        def acquire(self, block=False):
+            held.append((self.name, block))
+            return True
+
+        def release(self):
+            held.append((self.name, "released"))
+
+    monkeypatch.setattr(ask, "WindowLock", _Lock)
+    # The neighbour that held the lock started the second instance meanwhile.
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [9336, 9337])
+    launched = []
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: launched.append(a))
+    port, msg = ask.grow(max_instances=2)
+    assert port is None and launched == []
+    assert held == [("allocate", True), ("allocate", "released")]
+
+
+# --- the attestation challenge and idle instances need no caller (2026-10-03)
+
+def _stub_run_world(monkeypatch, results, port=9336):
+    runs, retired = [], []
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": port}, _FakeLock(port, "AAAA1111")))
+    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: (
+        runs.append(1), results[len(runs) - 1])[1])
+    monkeypatch.setattr(ask, "retire", lambda p: retired.append(p))
+    monkeypatch.setattr(ask, "mark_used", lambda p: None)
+    monkeypatch.setattr(ask, "start_reaper", lambda: None)
+    quit_ports = []
+    monkeypatch.setattr(ask, "quit_if_free", lambda p: (quit_ports.append(p), True)[1])
+    _stub_run_world.quit = quit_ports
+    return runs, retired
+
+
+def test_an_attestation_challenge_is_retried_once_on_a_fresh_instance(monkeypatch):
+    runs, retired = _stub_run_world(monkeypatch, [ask.RETRY_FRESH, 0])
+    assert ask.main(["hello"]) == 0
+    assert len(runs) == 2 and retired == [9336]
+
+
+def test_a_second_challenge_is_reported_not_retried_again(monkeypatch, capsys):
+    runs, retired = _stub_run_world(monkeypatch, [ask.RETRY_FRESH, ask.RETRY_FRESH])
+    assert ask.main(["hello"]) == 1
+    assert len(runs) == 2 and "fresh instance hit it too" in capsys.readouterr().err
+
+
+def test_the_owners_app_is_never_retired_for_a_challenge(monkeypatch):
+    runs, retired = _stub_run_world(monkeypatch, [ask.RETRY_FRESH], port=ask.PORT)
+    assert ask.main(["hello"]) == 1
+    assert retired == []
+
+
+def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: True)
+    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p: True)
+    monkeypatch.setattr(ask, "click_send", lambda ws: True)
+    monkeypatch.setattr(ask.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ask, "poll_reply", lambda *a: (
+        "<html>backend-api/ios/attestation_challenge 再試行", True))
+    # No turns (a clean chat) and generating, so the send registers at once.
+    monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "generating": True})
+    assert ask.run_prompt("ws", {"id": "A"}, "hello") == ask.RETRY_FRESH
+
+
+def _stub_reap_world(monkeypatch, idle, busy):
+    stopped = []
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [9336])
+    monkeypatch.setattr(ask, "is_managed", lambda p: True)
+    monkeypatch.setattr(ask, "idle_seconds", lambda p: idle)
+    monkeypatch.setattr(ask, "chat_targets", lambda p: [{"id": "W1"}, {"id": "W2"}])
+
+    class _Lock(_FakeLock):
+        def acquire(self, block=False):
+            return self.target_id not in busy
+    monkeypatch.setattr(ask, "WindowLock", _Lock)
+    monkeypatch.setattr(ask, "stop_instance", lambda p, **k: stopped.append(p))
+    return stopped
+
+
+def test_an_idle_managed_instance_is_quit(monkeypatch):
+    stopped = _stub_reap_world(monkeypatch, idle=ask.IDLE_SECONDS + 1, busy=())
+    assert ask.reap_once() == [9336] and stopped == [9336]
+
+
+def test_an_instance_with_a_window_in_use_is_never_reaped(monkeypatch):
+    stopped = _stub_reap_world(monkeypatch, idle=ask.IDLE_SECONDS + 1, busy=("W2",))
+    assert ask.reap_once() == [] and stopped == []
+
+
+def test_a_recently_used_instance_is_left_up(monkeypatch):
+    stopped = _stub_reap_world(monkeypatch, idle=10, busy=())
+    assert ask.reap_once() == [] and stopped == []
+
+
+def test_the_viewer_and_the_owners_app_are_not_reaped():
+    assert ask.VIEWER_PORT not in ask.MANAGED_PORTS and ask.PORT not in ask.MANAGED_PORTS
+
+
+def test_every_failure_code_ends_with_a_next_move(monkeypatch, capsys):
+    assert set(ask.NEXT_MOVE) == set(range(1, 8))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--continue", "hi"])
+    assert ask.run() == 2
+    assert capsys.readouterr().err.strip().splitlines()[-1].startswith("NEXT: ")
+
+
+def test_an_exit_from_deep_inside_still_gets_its_next_move(monkeypatch, capsys):
+    def boom():
+        sys.exit(3)
+    monkeypatch.setattr(ask, "main", boom)
+    assert ask.run() == 3
+    assert "sign in" in capsys.readouterr().err
+
+
+# --- an instance quits once its reply is delivered (2026-10-03)
+
+def test_a_delivered_reply_quits_its_managed_instance(monkeypatch):
+    _stub_run_world(monkeypatch, [0])
+    assert ask.main(["hello"]) == 0
+    assert _stub_run_world.quit == [9336]
+
+
+@pytest.mark.parametrize("rc", [5, 7, 1])
+def test_an_undelivered_reply_leaves_the_instance_for_the_reaper(monkeypatch, rc):
+    _stub_run_world(monkeypatch, [rc])
+    assert ask.main(["hello"]) == rc
+    assert _stub_run_world.quit == []
+
+
+def test_a_named_window_stays_up_after_its_reply(monkeypatch):
+    _stub_run_world(monkeypatch, [0])
+    monkeypatch.setattr(ask, "find_window", lambda w: (9336, {"id": w}))
+    assert ask.main(["--window", "AAAA1111", "hello"]) == 0
+    assert _stub_run_world.quit == []
+
+
+def test_the_owners_app_is_never_quit_after_a_reply(monkeypatch):
+    _stub_run_world(monkeypatch, [0], port=ask.PORT)
+    assert ask.main(["hello"]) == 0
+    assert _stub_run_world.quit == []
+
+
+def test_an_instance_with_another_run_on_it_is_not_quit(monkeypatch):
+    stopped = _stub_reap_world(monkeypatch, idle=0, busy=("W2",))
+    assert ask.quit_if_free(9336) is False and stopped == []

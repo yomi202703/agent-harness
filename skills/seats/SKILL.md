@@ -676,4 +676,4 @@ You are the ranker. Nothing downstream does this for you.
 - One question with one right answer. There is nothing to seat.
 - An unattended loop. Dispatching without asking is not running without
   watching: seats run once per dispatch, and you read every result yourself.
-- Finding material. Seats argue over material you already hold; fetching it is exsource's job.
+- Finding material. Seats argue over material you already hold; fetching it is not this skill's job.

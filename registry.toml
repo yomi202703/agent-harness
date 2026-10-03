@@ -40,14 +40,6 @@ targets = ["claude", "codex"]
 requires = ["rika-chan"]
 
 
-[skills.exsource]
-source = "skills/exsource"
-# claude only: the skill drives grok CLI workers from a claude main session;
-# a grok session driving grok workers is not a shape this was designed for.
-targets = ["claude"]
-# the web-chatgpt source runs ask.py through scripts/chatgpt_client.py; the
-# codex substitute builds its argv through scripts/codex_client.py.
-requires = ["chatgpt-app", "codex-ops"]
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
@@ -58,8 +50,8 @@ requires = ["codex-ops"]
 source = "skills/grill-plan"
 # claude only: the audit loop opens seats, and seats itself is claude-only.
 targets = ["claude"]
-# its audit runs grill's scripts, seats' rounds.py and exsource.
-requires = ["grill", "seats", "exsource"]
+# its audit runs grill's scripts and seats' rounds.py.
+requires = ["grill", "seats"]
 
 [skills.grill-exec]
 source = "skills/grill-exec"
@@ -89,6 +81,6 @@ targets = ["claude", "codex"]
 
 [skills.codex-ops]
 source = "skills/codex-ops"
-# claude and codex: seats, exsource, grill and herdr-ops link its client, and
+# claude and codex: seats, grill and herdr-ops link its client, and
 # grill and herdr-ops are installed on both, so skillctl requires both here.
 targets = ["claude", "codex"]

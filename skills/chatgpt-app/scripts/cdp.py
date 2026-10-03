@@ -48,9 +48,16 @@ def port_alive(port=PORT):
         return False
 
 
+# A window opened straight onto one conversation keeps the route in its URL
+# (ask.py open_conversation). It is still the chat window.
+CONVERSATION_URL = MAIN_URL + "?initialRoute=%2Fc%2F"
+
+
 def is_main_target(target):
     """True for the chat window; False for the mascot and side-panel pages."""
-    return target.get("type") == "page" and target.get("url") == MAIN_URL
+    url = target.get("url") or ""
+    return target.get("type") == "page" and (
+        url == MAIN_URL or url.startswith(CONVERSATION_URL))
 
 
 def chat_targets(port=PORT):
