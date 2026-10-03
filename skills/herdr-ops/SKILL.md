@@ -1,15 +1,27 @@
 ---
 name: herdr-ops
-description: Spawn, prompt, wait on, and clean up CLI agents through enforcing scripts for herdr 0.9.0/protocol 22; use only inside `HERDR_ENV=1`.
+description: Delegate work from the conversation to CLI agents on herdr 0.9.0/protocol 22 — spawn, prompt, wait in the background, clean up, and give writers a git worktree of their own; use only inside `HERDR_ENV=1`.
 ---
 
 # herdr-ops
 
-Drive one worker agent on herdr from start to cleanup with the five scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
+The owner talks to you; the work is done by workers you start on herdr, in the shape of kunchenguid/firstmate. You discuss, brief, review and report, and you do not do the work yourself: the point is a conversation whose context holds no file reads, retries or test output, and panes the owner can watch or type into (d-ah-20261003-084907). A short read-only lookup may still be a subagent; anything that writes, runs long, or that the owner may want to watch goes to a worker.
+
+Drive each worker from start to cleanup with the scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every herdr number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
+
+## Readers and writers
+
+- A worker that only reads runs in your cwd. `spawn.py` records the tree's `git status` and `cleanup.py` reports any line that appeared since as `reader_wrote` — a warning, since another session writing the same tree looks the same.
+- A worker that writes is spawned with `--write` and runs in a worktree of its own (d-ah-20261003-084905, d-ah-20261003-085908). In a git repository without `harness/farm/`, `spawn.py` cuts it from HEAD on `deleg/<name>-<stamp>` under `~/.local/state/herdr-ops/worktrees/`. In a repository with a farm, open the lane with `harness/farm/open_lane.py` first and pass its path as `--worktree`; `spawn.py` never cuts there. Outside a git work tree a writer is refused.
+- The worktree gets what git does not carry by link from the main tree: `data/`, `.env`, `.venv` and `node_modules`, each only if the main tree ignores it, a directory as a real directory of per-child symlinks so the ignore rules still match (d-ah-20261003-090732, d-ah-20261003-091530). `data/` holds inputs only; a tree that writes into it is fixed on its own queue. An install a worker runs lands in the main tree's environment.
+- HEAD is the base. What is uncommitted in the main tree is not in the worktree; `spawn.py` returns it as `writer.main_dirty`, and the brief should say so when it matters.
+- A writer commits on its own branch: `--write` lifts `Bash(git commit *)` from a grok worker's argv and nothing else; `git push` stays denied (d-ah-20261003-091100).
+- Nothing merges. When a writer's report lands, read `git diff <base_commit>..<branch>` yourself — that review is the last check — then tell the owner the branch, the worktree, the diff stat and any check result. Merging is the owner's act (d-ah-20261003-085907); `exec_guard`'s `farm-bare-merge` refuses it from you anyway.
+- `cleanup.py` closes tabs and never touches a worktree. `worktrees.py list` shows every `deleg/*` branch with its worktree, `merged` and `ahead`; `worktrees.py close --branch <b>` removes one only once it is merged, or with `--discard` when the owner dropped it, and refuses a dirty worktree. Farm lanes close with `harness/farm/close_lane.py`.
 
 ## Hot path
 
-- `HERDR_ENV=1` or stop. Every script exits 1 with `not_in_herdr` otherwise. A herdr pane also carries `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID`, `HERDR_SOCKET_PATH` and `HERDR_BIN_PATH`; that is the whole self-addressing set.
+- `HERDR_ENV=1` or stop. Every script that calls herdr exits 1 with `not_in_herdr` otherwise; `worktrees.py` is git only and runs anywhere. A herdr pane also carries `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID`, `HERDR_SOCKET_PATH` and `HERDR_BIN_PATH`; that is the whole self-addressing set.
 - Run `scripts/pin_check.py` first. It compares client, server and socket `ping` against 0.9.0 / 22 / endpoint generation 1 and fails closed with `pin_mismatch`. After an upgrade, re-measure before touching the pin (`reference/recipes.md`, upgrade procedure).
 - Learn the contract from `herdr <group> <leaf> --help` and `herdr api schema --output <path>` only. Never run a herdr group or leaf with no arguments to "see what it does": `server stop`, `workspace create`, `tab create`, `pane zoom`, `update`, `server reload-config` and `server update-agent-manifests` all execute with no arguments, and their blast radius is the whole server.
 - Never call `herdr server stop`, `herdr update`, `herdr server reload-config`, `herdr server update-agent-manifests`, `herdr integration install/uninstall`, `herdr machine add/remove`, `herdr --machine`, `herdr pane split`, `herdr workspace create/close`, or the socket method `command.invoke`. Most of that list reaches a grok worker as `--deny` rules (`scripts/flags.py`); the socket method `command.invoke` cannot, because the deny grammar is claude's tool names and `Bash(...)` patterns, not socket methods. A pane carries `HERDR_SOCKET_PATH`, so that one is held by the brief and by this sentence only. The same holds for the shapes a pattern misses, such as reaching the binary through `$HERDR_BIN_PATH` from python rather than as a literal `herdr` token. `herdr --machine` and `herdr pane split` are house denies added from the published v0.9.1 vendor card; this machine's binary is still 0.9.0, and the pin stays there until `reference/recipes.md` (c).
@@ -18,11 +30,11 @@ Drive one worker agent on herdr from start to cleanup with the five scripts in `
 - Completion is the named report file, written tmp-then-rename by the worker. `agent prompt --wait`, `agent wait` and `agent read` are not completion: a report can land before `--wait` returns, and `done` on an unfocused pane persists until something focuses it.
 - If you wait for a settled state at all, pass `--until idle --until done --until blocked` together. `--until idle` alone hangs on an unfocused finished pane, which reports `done`, not `idle`.
 - Spawn only into a new tab (`tab create --no-focus`, then `agent start`). A pane split shares a tab with the orchestrator and `tab close` would take both down; `scripts/spawn.py` has no split option. The published v0.9.1 card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set.
-- Recipe: `pin_check → spawn → deliver → wait_report → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. One exception, and an orchestrator that reads stdout has to know it: a usage error argparse itself rejects — an unknown flag, a missing required one, `--help` — exits 2 with usage on **stderr** and an empty stdout. Only the scripts' own refusals (`bad_name`, `no_workspace`, `report_not_absolute`) carry a JSON envelope at exit 2. Read stdout whole; never pipe herdr or these scripts through `head`.
+- Recipe: `pin_check → spawn → deliver → wait_report (background) → review → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. One exception, and an orchestrator that reads stdout has to know it: a usage error argparse itself rejects — an unknown flag, a missing required one, `--help` — exits 2 with usage on **stderr** and an empty stdout. Only the scripts' own refusals (`bad_name`, `no_workspace`, `report_not_absolute`) carry a JSON envelope at exit 2. Read stdout whole; never pipe herdr or these scripts through `head`.
 
 ## Recipe
 
-One worker, one report file, one ledger. `--kind` chooses the agent (`grok`, `codex`, `claude`). `--model` is that agent's model id. It is required for `grok`, where the scripts do not pick one. For `codex` it may be omitted and then lands on codex-ops' pin. `--effort` defaults to `high` for `grok` and to codex-ops' pin for `codex`. For `grok`, the argv after `agent start --` is `-m <model> --effort <effort> --always-approve`, depth 0 (`--disallowed-tools Agent`), and the 21 `--deny` rules of `MEASURED_DENIES` + `HOUSE_DENIES` (the test derives that count from the lists rather than repeating it). For `codex`, the argv is codex-ops' `tui_args`; read `codex-ops` for what it holds and what bounds the worker. A codex-ops refusal is exit 2 `codex_refused`. For `claude`, `--model` is optional and is passed as `--model`; `--effort` is refused because that flag is unmeasured. Any other kind takes its argv after `--` and refuses `--model`.
+One worker, one report file, one ledger. Run `wait_report.py` in the background (Claude Code: Bash `run_in_background`) and keep talking to the owner; you are re-invoked when it exits, with the report or an error code. `--kind` chooses the agent (`grok`, `codex`, `claude`). `--model` is that agent's model id. It is required for `grok`, where the scripts do not pick one. For `codex` it may be omitted and then lands on codex-ops' pin. `--effort` defaults to `high` for `grok` and to codex-ops' pin for `codex`. For `grok`, the argv after `agent start --` is `-m <model> --effort <effort> --always-approve`, depth 0 (`--disallowed-tools Agent`), and the 21 `--deny` rules of `MEASURED_DENIES` + `HOUSE_DENIES` (the test derives that count from the lists rather than repeating it). For `codex`, the argv is codex-ops' `tui_args`; read `codex-ops` for what it holds and what bounds the worker. A codex-ops refusal is exit 2 `codex_refused`. For `claude`, `--model` is optional and is passed as `--model`; `--effort` is refused because that flag is unmeasured. Any other kind takes its argv after `--` and refuses `--model`.
 
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
@@ -31,8 +43,15 @@ python3 $S/pin_check.py                                  || exit 1
 python3 $S/spawn.py       --kind grok --model "$MODEL" --name w1 --created-file "$RUN/ledger.json" --label my-task || exit 1
 printf '%s\n' "Write your report to $RUN/report.md by writing $RUN/report.md.tmp in the same directory then renaming it; that file is your only completion signal; do not run \`herdr server stop\`, \`herdr update\`, any herdr leaf with no arguments, or \`herdr machine\`, or \`herdr --machine\`; close nothing you did not create. <task>" > "$RUN/brief.txt"
 python3 $S/deliver.py     --target w1 --text-file "$RUN/brief.txt"           || exit 1
-python3 $S/wait_report.py --target w1 --report "$RUN/report.md"
+python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # in the background
 python3 $S/cleanup.py     --created-file "$RUN/ledger.json"
+```
+
+For a writer, add `--write` to `spawn.py` (and `--worktree <lane>` in a farm repository); its result carries `writer.{worktree, branch, base_commit, linked, skipped, main_dirty}`, and `cleanup.py`'s result carries `writers[].{branch, worktree, commits, uncommitted}`. Afterwards:
+
+```bash
+python3 $S/worktrees.py list  --repo "$REPO"
+python3 $S/worktrees.py close --repo "$REPO" --branch deleg/w1-<stamp>   # once the owner merged it
 ```
 
 `--report` must be an absolute path (the script refuses a relative one with exit 2). The settled check is held, never skipped: a pane that reads `idle`/`done` for `--hold-ms` (3 s) with no file is `protocol_violation`, the only code that ends the commonest failure, a worker that finishes its turn and writes nothing. There is one hold and no ledger flag lengthens it. `wait_report.py` has no deadline unless you pass `--timeout-ms`: a report wait lasts as long as the task does, which nothing here can know in advance. It prints a heartbeat line per minute to stderr carrying how long the pane has been settled. The handshake bounds are different and stay: `spawn.py` and `deliver.py` bound operations measured in seconds (start ~4.4 s, prompt to `working` ~0.5 s). Those, the poll and the retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
@@ -50,15 +69,18 @@ The orchestra's containment is not its deny list. The `herdr` rules in the argv 
 | script | exit 0 means | error codes |
 |---|---|---|
 | `pin_check.py` | client, server and `ping` all match 0.9.0 / 22 / generation 1; `server.compatible`, `endpoint_compatible` true; `restart_needed` false | `pin_mismatch` (every differing field listed), `server_down`, `socket_error` |
-| `spawn.py` | a new tab exists, `agent start` exited 0 with a `result` envelope, and the ledger entry is `started: true`. It does not read `result.agent`, though the contract measured one on every start (§2, 3/3) | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error`; JSON exit 2 `bad_name` (`--name` off `^[a-z][a-z0-9_-]{0,31}$`), `no_workspace`, `model_required`, `effort_unsupported`, `model_unsupported`, `model_and_argv`; bare argparse exit 2 with no JSON for `--focus`, `--from-pane`, `--split`, which the parser never defines, and `--allow-subagents`, which it no longer does |
+| `spawn.py` | a new tab exists, `agent start` exited 0 with a `result` envelope, and the ledger entry is `started: true`. It does not read `result.agent`, though the contract measured one on every start (§2, 3/3) | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error` (a writer's worktree is kept and named in the message), `git_failed`, `worktree_exists`; JSON exit 2 `bad_name` (`--name` off `^[a-z][a-z0-9_-]{0,31}$`), `no_workspace`, `model_required`, `effort_unsupported`, `model_unsupported`, `model_and_argv`, `not_git`, `farm_lane_required`, `bad_worktree`, `worktree_without_write`, all before any worktree or tab exists; bare argparse exit 2 with no JSON for `--focus`, `--from-pane`, `--split`, which the parser never defines, and `--allow-subagents`, which it no longer does |
 | `deliver.py` | `agent prompt` accepted and `agent wait --until working` observed `working` | `blocked` (nothing was sent), `agent_not_ready`, `agent_prompt_stalled` (after one re-prompt), `error` |
 | `wait_report.py` | the report path exists as a regular file | `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held past `--hold-ms` with no file), `timeout` (only if `--timeout-ms` was passed; there is no default deadline), `error`; JSON exit 2 `report_not_absolute`; bare argparse exit 2 with no JSON for `--created-file` and `--subagent-hold-ms`, which the parser no longer defines |
-| `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab | `close_failed` (ids and codes listed), `error` |
+| `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab; `writers` and `reader_wrote` are reported, never acted on | `close_failed` (ids and codes listed), `error` |
+| `worktrees.py` | `list`: every `deleg/*` branch; `close`: the worktree removed and the branch deleted. Git only, no herdr call | `unmerged`, `dirty`, `no_branch`, `git_failed`; JSON exit 2 `not_git`, `no_into`, `not_deleg` |
 
 Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.
 
 ## What is judgment, not script
 
+- Reader or writer. Nothing infers it; `--write` is your call, and a reader that wrote is only reported.
+- Whether the work is still yours to do. If you are about to read files, retry, or run tests on the owner's behalf, that is a worker's job.
 - Whether the task belongs on herdr at all. herdr buys a visible pane and a resumable interactive session; it does not buy structured output.
 - Whether the task is one worker or an orchestra. An orchestra costs one more pane and one more report hop; it buys children herdr can see. A worker that fans out inside its pane is not an option this skill supports.
 - What goes in the brief: the report path sentence from `reference/recipes.md`, the task, and nothing that asks the worker to touch herdr.

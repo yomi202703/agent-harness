@@ -74,13 +74,27 @@ HOUSE_DENIES = [
 FORBIDDEN_FLAGS = ("--permission-mode", "--tools")
 
 
-def grok_args(model: str, effort: str = DEFAULT_EFFORT) -> list[str]:
+# A writing worker runs in a worktree of its own on a `deleg/*` branch, where a
+# commit moves only that branch, so this one rule is lifted for it; push stays
+# denied for everyone, and a reader, which runs in the delegating agent's tree,
+# keeps both (d-ah-20261003-091100).
+WRITER_ALLOWED = ("Bash(git commit *)",)
+
+
+def denies(write: bool = False) -> list[str]:
+    rules = MEASURED_DENIES + HOUSE_DENIES
+    if write:
+        rules = [rule for rule in rules if rule not in WRITER_ALLOWED]
+    return rules
+
+
+def grok_args(model: str, effort: str = DEFAULT_EFFORT, write: bool = False) -> list[str]:
     # Depth 0 is unconditional. A worker that must fan out is briefed as the
     # orchestra and spawns its children through spawn.py into tabs of their
     # own (recipes.md (a2)); the in-process Agent tool is never opened.
     # `model` is the caller's id. This builder does not choose one.
     args = ["-m", model, "--effort", effort, "--always-approve", "--disallowed-tools", "Agent"]
-    for rule in MEASURED_DENIES + HOUSE_DENIES:
+    for rule in denies(write):
         args += ["--deny", rule]
     assert not any(flag in args for flag in FORBIDDEN_FLAGS)
     return args
@@ -111,11 +125,12 @@ def args_for(
     kind: str,
     model: str | None = None,
     effort: str | None = None,
+    write: bool = False,
 ) -> list[str]:
     if kind == "grok":
         if not model:
             raise ValueError("model")
-        return grok_args(model, effort or DEFAULT_EFFORT)
+        return grok_args(model, effort or DEFAULT_EFFORT, write=write)
     if kind == "codex":
         # Omitted model and effort land on codex-ops' pin, not on grok's
         # DEFAULT_EFFORT.

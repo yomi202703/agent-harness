@@ -15,6 +15,20 @@ then renaming it; that file is your only completion signal; do not run
 
 `<abs path>` is absolute and already expanded; a `$TMPDIR` the worker's shell may expand differently yields a worker that finishes its turn and writes nothing (`protocol_violation`). Keep a grok worker's request under the 200K token cliff (grok manual); herdr cannot observe it.
 
+## (a1) Writer brief addition
+
+A worker spawned with `--write` gets the worker brief plus this paragraph, filled from `spawn.py`'s `writer` result:
+
+```
+You are working in <writer.worktree>, a git worktree of its own on branch
+<writer.branch>, cut from <writer.base_commit>. Work and commit only there; do
+not push, merge or rebase, and do not touch any other worktree. These paths
+are symlinks into the main tree and are inputs: read them, never write them:
+<writer.linked>. The main tree has uncommitted changes that are not in your
+tree: <writer.main_dirty, or "none">. Commit your work before you write the
+report, and name the commits in it.
+```
+
 ## (a2) Orchestra brief template
 
 When the task needs several workers, the worker you spawn is the orchestra. Its brief is the worker brief plus the command, the skill's location, and the shape of its children. It is still one worker to you: one report file, one ledger entry, `cleanup.py` last.
@@ -69,7 +83,7 @@ Codes that never reach you: `agent_pane_busy` (retried inside `spawn.py`).
 
 ## (b2) What the worker's argv forbids that its task may need
 
-`scripts/flags.py` denies `Bash(git commit *)` and `Bash(git push *)` to every grok worker, orchestra included. A worker whose task ends in a commit cannot finish it, and nothing reconciles the two: the deny rule wins. Take the commits yourself in your own pane after reading what the worker left in its tree. Do not hand the worker a way around its own deny list.
+`scripts/flags.py` denies `Bash(git push *)` to every grok worker, orchestra included, and `Bash(git commit *)` to every grok worker that is not spawned with `--write`. A writer runs in a worktree of its own on a `deleg/*` branch, where a commit moves only that branch, so it may commit (d-ah-20261003-091100). A reader runs in your tree: a reader whose task ends in a commit cannot finish it, and nothing reconciles the two: the deny rule wins. If the task needs a commit, it is a writer; respawn it with `--write` rather than handing a reader a way around its own deny list.
 
 The rules are `Bash(...)` patterns, so they bind the accidental path and not a determined one — measured 2026-09 on a grok worker of the house fan-out skill, a worker denied `Bash(rm *)` said so and deleted the file with `unlink`. The same applies to every `herdr` rule here: they anchor on the literal token `herdr`, a pane also carries `$HERDR_BIN_PATH`, and an orchestra's `python3 …/spawn.py` passes them by design. The containment that holds is the cwd, the ledger and the brief.
 

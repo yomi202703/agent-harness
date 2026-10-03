@@ -127,7 +127,10 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(led["workspace"], "w8T")
         self.assertEqual(led["orchestrator_pane"], "w8T:p1")
         entry = led["created"][0]
-        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "model", "effort", "started", "created_at"})
+        base = {"tab_id", "pane_id", "name", "kind", "model", "effort", "started", "created_at", "write", "cwd"}
+        # status_before is recorded only when the reader's cwd is in a git work tree.
+        self.assertTrue(base <= set(entry) <= base | {"status_before"}, set(entry))
+        self.assertFalse(entry["write"])
         self.assertEqual(entry["model"], "caller-model")
         self.assertIsNone(entry["effort"])
         self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["started"]),

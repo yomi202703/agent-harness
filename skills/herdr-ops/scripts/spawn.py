@@ -5,6 +5,13 @@ Always `tab create --no-focus`, never a split of an existing pane: a split
 shares a tab with its parent and `tab close` would take the parent down. The
 tab id is written to the ledger before `agent start` runs, so a start that
 times out still leaves a tab cleanup.py can close.
+
+`--write` makes the worker a writer: it runs in a worktree of its own
+(`_worktree.py`), cut here from HEAD on a `deleg/*` branch, or passed in with
+`--worktree` (a farm lane, which this script never cuts). The worktree
+outlives the tab; cleanup.py never removes it, worktrees.py does. Without
+`--write` the worker is a reader in `--cwd`, and the tree's status is recorded
+so cleanup.py can tell whether it wrote.
 """
 from __future__ import annotations
 
@@ -16,6 +23,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _worktree as W  # noqa: E402
 import flags  # noqa: E402
 
 VERB = "spawn"
@@ -26,6 +34,8 @@ BUSY_INTERVAL_S = 0.25
 TAB_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
 AGENT_ARGV0 = {"grok", "claude", "codex"}
+# Refusals that leave nothing behind are usage errors, like bad_name.
+WRITER_USAGE_CODES = {"not_git", "farm_lane_required", "bad_worktree"}
 
 
 def split_agent_args(argv: list[str]) -> tuple[list[str], list[str] | None]:
@@ -58,6 +68,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--name", required=True)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--cwd", default=None)
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--worktree", default=None)
     parser.add_argument("--workspace", default=None)
     parser.add_argument("--label", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
@@ -70,12 +82,14 @@ def main(argv: list[str] | None = None) -> None:
     workspace = args.workspace or os.environ.get("HERDR_WORKSPACE_ID")
     if not workspace:
         C.emit_error(VERB, "no_workspace", "--workspace not given and HERDR_WORKSPACE_ID is unset", exit_code=2)
+    if args.worktree and not args.write:
+        C.emit_error(VERB, "worktree_without_write", "--worktree is only for a --write worker", exit_code=2)
     label = args.label or args.name
     if agent_args is not None and (args.model or args.effort):
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
     if agent_args is None:
         try:
-            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort)
+            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort, write=args.write)
         except flags.CodexOpsError as exc:
             # codex-ops refused the dispatch (untested binary, empty pin).
             # A refusal, not a crash: nothing is created yet.
@@ -98,6 +112,17 @@ def main(argv: list[str] | None = None) -> None:
             args.model = args.model or flags.codex_client.MODEL
             args.effort = args.effort or flags.codex_client.EFFORT
 
+    writer: dict | None = None
+    status_before: list[str] | None = None
+    if args.write:
+        try:
+            writer = W.prepare_writer(cwd, args.name, args.worktree)
+        except W.WorktreeError as exc:
+            C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
+        cwd = writer["worktree"]
+    elif W.repo_root(cwd) is not None:
+        status_before = W.porcelain(cwd)
+
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 
     tab = C.run_herdr(
@@ -105,7 +130,8 @@ def main(argv: list[str] | None = None) -> None:
         TAB_TIMEOUT_S,
     )
     if tab["exit"] != 0:
-        C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}")
+        kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
+        C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}")
     result = tab["json"].get("result") or {}
     pane_id = (result.get("root_pane") or {}).get("pane_id")
     tab_id = (result.get("tab") or {}).get("tab_id")
@@ -121,7 +147,13 @@ def main(argv: list[str] | None = None) -> None:
         "effort": args.effort,
         "started": False,
         "created_at": C.now_iso(),
+        "write": args.write,
+        "cwd": cwd,
     }
+    if writer is not None:
+        entry["writer"] = writer
+    if status_before is not None:
+        entry["status_before"] = status_before
     ledger.setdefault("created", []).append(entry)
     C.write_ledger(args.created_file, ledger)
 
@@ -151,6 +183,9 @@ def main(argv: list[str] | None = None) -> None:
                     "effort": args.effort,
                     "attempts": attempts,
                     "start_s": round(time.monotonic() - t0, 3),
+                    "write": args.write,
+                    "cwd": cwd,
+                    **({"writer": writer} if writer is not None else {}),
                 },
             )
         code = C.error_code(start)

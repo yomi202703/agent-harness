@@ -5,6 +5,12 @@ Takes no ids on the command line: the only closable set is `created[].tab_id`
 in the ledger spawn.py wrote. The tab that carries `$HERDR_TAB_ID` is refused
 even if it is in the ledger. A tab already absent from `tab list` is reported,
 not treated as an error.
+
+Worktrees are never touched: a writer's branch has to outlive its tab until the
+owner merges it. The result lists each writer's branch so the delegating agent
+can review it, and `reader_wrote` lists status lines that appeared in a
+reader's tree since it was spawned. That is a warning, not a failure: another
+session writing the same tree in the meantime looks identical.
 """
 from __future__ import annotations
 
@@ -14,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _worktree as W  # noqa: E402
 
 VERB = "cleanup"
 LIST_TIMEOUT_S = 15
@@ -31,6 +38,44 @@ def list_tabs(workspace: str | None) -> tuple[set[str], dict | None]:
     return {str(t.get("tab_id")) for t in tabs}, None
 
 
+def writer_state(entry: dict) -> dict:
+    info = entry["writer"]
+    state = {"name": entry.get("name"), "branch": info.get("branch"), "worktree": info.get("worktree"),
+             "base_commit": info.get("base_commit")}
+    try:
+        wt = info["worktree"]
+        state["commits"] = int(W.git(wt, "rev-list", "--count", f"{info['base_commit']}..HEAD").stdout.strip())
+        state["uncommitted"] = W.porcelain(wt)
+    except (W.WorktreeError, OSError, KeyError, ValueError) as exc:
+        state["unreadable"] = str(exc)
+    return state
+
+
+def reader_wrote(entry: dict) -> dict | None:
+    cwd = entry.get("cwd")
+    if not cwd:
+        return None
+    try:
+        after = W.porcelain(cwd)
+    except (W.WorktreeError, OSError):
+        return None
+    new = sorted(set(after) - set(entry.get("status_before") or []))
+    return {"name": entry.get("name"), "cwd": cwd, "new": new} if new else None
+
+
+def review(ledger: dict) -> dict:
+    writers: list[dict] = []
+    wrote: list[dict] = []
+    for entry in ledger.get("created", []):
+        if entry.get("writer"):
+            writers.append(writer_state(entry))
+        elif "status_before" in entry:
+            found = reader_wrote(entry)
+            if found:
+                wrote.append(found)
+    return {"writers": writers, "reader_wrote": wrote}
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="cleanup.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--created-file", required=True)
@@ -40,7 +85,8 @@ def main(argv: list[str] | None = None) -> None:
 
     ledger = C.load_ledger(args.created_file)
     if ledger is None:
-        C.emit_result(VERB, {"closed": [], "already_gone": [], "refused_self": [], "leftover": []})
+        C.emit_result(VERB, {"closed": [], "already_gone": [], "refused_self": [], "leftover": [],
+                             "writers": [], "reader_wrote": []})
     workspace = ledger.get("workspace") or os.environ.get("HERDR_WORKSPACE_ID")
     live, failure = list_tabs(workspace)
     if failure is not None:
@@ -80,7 +126,8 @@ def main(argv: list[str] | None = None) -> None:
         attempted = [t for t in seen if t not in refused_self and t not in already_gone]
         leftover = sorted(t for t in attempted if t in after)
 
-    result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover}
+    result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
+              **review(ledger)}
     if close_errors or leftover:
         C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}")
     C.emit_result(VERB, result)

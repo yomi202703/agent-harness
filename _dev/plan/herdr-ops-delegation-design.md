@@ -1,0 +1,82 @@
+# herdr-ops delegation: design
+
+Status: implemented 2026-10-03 without a plan stage, on the owner's word (「plan使う必要ないです。も実装しちゃって」). Live smoke of `--write` not yet run.
+
+## What this is for
+
+The owner talks to one agent. That agent discusses, briefs, and reports; it does not do the work. Work goes to workers it starts on herdr, in the shape of kunchenguid/firstmate (captain = owner, first mate = the conversational agent, crew = herdr workers). The reason is efficiency: the agent that discusses keeps a context free of file reads, retries and test output, and the owner can watch or type into any worker's pane.
+
+Why herdr workers and not in-process subagents: a subagent can also run in the background and also returns only a summary, so parallelism and context separation alone do not decide it. What does is that a herdr worker is visible and can be typed into, outlives the conversational agent's compaction or restart, can be grok, codex or claude, and is bounded per worker by its own argv. Short read-only lookups can stay subagents.
+
+## Decided
+
+| decision | content |
+|---|---|
+| d-ah-20261003-084905 | only writing workers get a worktree; readers run in the delegating agent's cwd |
+| d-ah-20261003-085907 (supersedes 084906) | no automatic merge; the delegating agent reports branch, worktree path, diff stat, check result; merging is the owner's act; exec_guard farm-bare-merge stays |
+| d-ah-20261003-084907 | herdr-ops itself is generalized; no separate skill |
+| d-ah-20261003-085908 | any git repository from the start; farm lane where `harness/farm/` exists, plain git worktree elsewhere; a writer outside a git work tree is refused |
+| d-ah-20261003-090732 | the data directory is `data/` and holds inputs only; delegation symlinks it whole; trees that deviate are fixed on their own queues (TDF: TODO row p3) |
+| d-ah-20261003-091530 | dependencies are linked like the data directory: `data`, `.env`, `.venv`, `node_modules`, each only if the main tree ignores it |
+| d-ah-20261003-091100 | a `--write` worker may commit on its own branch (grok: `Bash(git commit *)` dropped from the argv for writers only); push stays denied; the delegating agent reads the diff before reporting, and that is the final check before the owner merges |
+
+## Shape of the change
+
+The five pinned scripts stay as they are and keep their contract. What is added sits beside them and calls them.
+
+### 1. `spawn.py --write`
+
+A new flag. Without it, behaviour is unchanged (a reader). With it, before `tab create`:
+
+1. Resolve the repository: `git -C <cwd> rev-parse --show-toplevel`. Not a work tree: exit 2 `not_git` and create nothing.
+2. Cut the worktree:
+   - repository holds `harness/farm/`: refuse unless `--lane <name>` is given and the lane was opened by `open_lane.py` (which needs a committed contract, d-ah-20260906-005). The script does not write contracts; the delegating agent does, as today.
+   - otherwise: `git worktree add -b deleg/<name>-<stamp> <path> HEAD`, with `<path>` under `~/.local/state/herdr-ops/worktrees/<repo>-<hash8>/`, outside every repository.
+3. Link into the new worktree, from the main tree, each of `data`, `.env`, `.venv`, `node_modules` that exists there and is ignored there. A directory becomes a real directory of per-child symlinks: a symlink named `data` does not match the ignore pattern `data/` and shows as untracked, and a per-worktree `info/exclude` is not read (both measured 2026-10-03). Each link is re-checked against the worktree's status and removed if it would show.
+4. Record in the main tree's status which paths were dirty at cut time, so the brief can say "these changes are not in your tree" (HEAD is the base; uncommitted work is not carried).
+5. Pass the worktree as `--cwd` to `tab create`, and write `worktree`, `branch`, `base_commit` into the ledger entry.
+
+### 2. Registry of delegation worktrees
+
+The ref store is the registry, not a file: branches under `refs/heads/deleg/` plus `git worktree list --porcelain`. This is the lesson of d-ah-20260805-008 (a work-tree registry is rewound by `git reset --hard`).
+
+New script `worktrees.py`:
+
+- `list` — every `deleg/*` branch: worktree path, base commit, commits ahead, whether it is merged into the main branch, whether its worktree is dirty.
+- `close --branch <b>` — removes the worktree and deletes the branch only when it is merged, or when `--discard` is passed (the owner said to drop it). Refuses a dirty worktree. Farm lanes are closed by `close_lane.py`, never here.
+
+`cleanup.py` is unchanged: it closes tabs and never touches a worktree, because an unmerged branch has to outlive the tab.
+
+### 3. Waiting without stopping the conversation
+
+The recipe runs `wait_report.py` in the background (Claude Code: Bash `run_in_background`), so the delegating agent keeps talking to the owner and is re-invoked when the report lands or the wait ends in an error code. `wait_report.py` itself does not change. SKILL.md's recipe changes from a foreground sequence to: spawn → deliver → background wait → (conversation continues) → on completion, read report, report outcome, cleanup.
+
+### 4. Report and hand-off for a writer
+
+On completion the delegating agent reads `git diff base..branch` itself first; that review is the final check before the owner merges. It then reports to the owner: branch, worktree path, `git diff --stat base..branch`, and the result of the repository's checks if the brief named any. It does not merge.
+
+### 5. A reader that wrote
+
+Before spawning a reader, record `git status --porcelain` of its cwd. `cleanup.py` compares. New entries are reported to the owner as `reader_wrote` with the paths. A warning, not a refusal: another session may have written the same tree in the meantime, and the comparison cannot tell them apart.
+
+### 6. Orchestra
+
+Unchanged in shape. A child that writes is spawned with `--write` by the orchestra and gets its own worktree; the orchestra reports each child's branch. The orchestra itself is a reader unless it writes.
+
+## Open questions
+
+1. (settled by d-ah-20261003-091100: writers commit, push denied, the delegating agent reviews.)
+2. (settled by d-ah-20261003-091530: linked.)
+3. Whether `spawn.py` should decide reader vs writer, or the brief. This design makes it the caller's flag; nothing infers it.
+4. Where the conversational agent's "do not do the work yourself" rule lives. No command decides it, so it is prose in SKILL.md.
+
+## Rejected for v1
+
+- treehouse as the worktree backend for non-farm repositories: it copies `.worktreeinclude` files rather than symlinking, its pool reuse needs the branch merged (fine with manual merge, but couples lifetime to it), and it adds an external binary to pin. Revisit with open question 2.
+- herdr's own `worktree` verbs: unmeasured on 0.9.0 (model.md), and they bypass the farm.
+
+## Verification
+
+- Unit tests with `fake_herdr.py` plus a temporary git repository: `--write` cuts a worktree on `deleg/*`, symlinks `data/` and `.env`, passes it as `--cwd`, refuses outside a work tree, refuses a farm repository without `--lane`.
+- `worktrees.py close` refuses an unmerged branch without `--discard` and a dirty worktree.
+- `smoke_live.py` gains one `--write` round against a scratch repository.

@@ -32,7 +32,7 @@ class CleanupTests(unittest.TestCase):
         ])
         code, out, _, _ = F.run("cleanup.py", ["--created-file", ledger(["w8T:tA", "w8T:tB"])], fake.env())
         self.assertEqual(code, 0, out)
-        self.assertEqual(out["result"], {"closed": ["w8T:tA"], "already_gone": ["w8T:tB"], "refused_self": [], "leftover": []})
+        self.assertEqual(out["result"], {"closed": ["w8T:tA"], "already_gone": ["w8T:tB"], "refused_self": [], "leftover": [], "writers": [], "reader_wrote": []})
 
     def test_cleanup_refuses_self_tab(self):
         fake = self._fake([
