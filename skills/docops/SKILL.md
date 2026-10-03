@@ -47,8 +47,12 @@ Run `python3 <skill>/scripts/verify_migration.py --root <repo>` with:
 - `--absent <path>...` for removed files or directories (including dangling links).
 - `--no-literal <string> --scope <pathspec>...` for each independent group.
   Scopes belong only to the preceding literal; a scope without a literal is an
-  argument error. No scopes means all tracked files. Git errors raise rather
-  than certifying an empty inventory. Worktree contents of tracked files are read.
+  argument error. No scopes means the whole repository. Tracked and untracked
+  files are both searched, because a migration's own output is not staged yet
+  and a tracked-only search certified a tree whose new files it could not see.
+  Gitignored paths are never searched, which is what keeps the secret
+  environment file uninspected. `--tracked-only` restores the commit-boundary
+  reading. Git errors raise rather than certifying an empty inventory.
 - `--json-valid <path>...` for JSON parsing.
 
 Migration assertions exit 0 when all pass and 1 for violations. Use explicit

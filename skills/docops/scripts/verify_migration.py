@@ -26,6 +26,9 @@ def main(argv=None):
     parser.add_argument('--json-valid', nargs='+', action='extend', default=[])
     parser.add_argument('--no-literal', action=Literal)
     parser.add_argument('--scope', nargs='+', action=Scope)
+    parser.add_argument('--tracked-only', action='store_true',
+                        help='search only tracked files, the commit-boundary '
+                             'reading; the default also reads untracked ones')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     failures = []
@@ -33,8 +36,19 @@ def main(argv=None):
         path = root / name
         if path.exists() or path.is_symlink():
             failures.append(f'{path}: must be absent')
+    # --untracked by default: a migration's own output is not staged yet, so a
+    # tracked-only search certifies the one tree state the tool is pointed at
+    # and cannot see the files the migration just wrote. Measured 2026-10-03 on
+    # a fixture repository: a forbidden literal in an untracked file returns
+    # exit 0 and no output, and the same literal returns exit 1 naming the file
+    # the moment it is `git add`ed (d-ah-20261003-090010). Gitignored paths
+    # stay out -- git grep
+    # excludes them unless --no-exclude-standard is passed, which is what keeps
+    # the promise that the secret environment file is never inspected.
+    untracked = () if args.tracked_only else ('--untracked',)
     for literal, scopes in getattr(args, 'groups', []):
-        result = subprocess.run(['git', '-C', str(root), 'grep', '-l', '-z', '-F',
+        result = subprocess.run(['git', '-C', str(root), 'grep', *untracked,
+                                 '-l', '-z', '-F',
                                  '-e', literal, '--', *scopes], capture_output=True)
         if result.returncode not in (0, 1):
             # Do not turn an unreadable git inventory into a clean migration.
