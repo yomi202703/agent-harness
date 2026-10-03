@@ -75,40 +75,17 @@ def is_farm(root: Path) -> bool:
     return (root / "harness" / "farm").is_dir()
 
 
-# Inside the main tree, where Claude Code puts its own worktrees. A claude
-# worker started in a worktree under ~/.local/state stopped at the folder-trust
-# dialog every time, because each worktree is a new git root; one under a
-# trusted repository's `.claude/worktrees/` started with no dialog and no trust
-# entry written, so the repository's trust carried over (measured 2026-10-03,
-# Claude Code 2.1.288, d-ah-20261003-093821).
-IN_REPO = Path(".claude") / "worktrees"
-EXCLUDE_LINE = "**/.claude/worktrees/"
-
-
-def worktree_dir(root: Path) -> Path:
+def worktree_base() -> Path:
+    # Outside every repository. Where the worktree sits does not decide whether
+    # a claude writer meets the folder-trust dialog: Claude Code resolves a
+    # linked worktree to its primary checkout and checks that checkout's trust,
+    # so a worktree of a trusted repository starts clean even under an
+    # untrusted directory (measured 2026-10-03, Claude Code 2.1.288; the
+    # mechanism is the one firstmate's bin/fm-claude-trust.sh describes).
     env = os.environ.get("HERDR_OPS_WORKTREE_ROOT")
     if env:
-        tag = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:8]
-        return Path(env).expanduser().resolve() / f"{root.name}-{tag}"
-    return root / IN_REPO
-
-
-def ensure_excluded(root: Path) -> bool:
-    """Keep `.claude/worktrees/` out of the main tree's status.
-
-    Appends EXCLUDE_LINE to the repository's own `info/exclude` (local, never
-    committed) only when nothing ignores the directory already. Returns True
-    when it wrote.
-    """
-    if _ignored(root, f"{IN_REPO.as_posix()}/probe"):
-        return False
-    exclude = common_dir(root) / "info" / "exclude"
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-    if text and not text.endswith("\n"):
-        text += "\n"
-    exclude.write_text(text + EXCLUDE_LINE + "\n", encoding="utf-8")
-    return True
+        return Path(env).expanduser().resolve()
+    return Path.home() / ".local" / "state" / "herdr-ops" / "worktrees"
 
 
 def porcelain(cwd: str | Path) -> list[str]:
@@ -182,15 +159,14 @@ def cut(root: Path, name: str, now: _dt.datetime | None = None) -> dict:
     """Cut a `deleg/<name>-<stamp>` worktree from HEAD of the main tree."""
     stamp = (now or _dt.datetime.now()).strftime("%Y%m%d%H%M%S")
     branch = f"{BRANCH_PREFIX}{name}-{stamp}"
-    path = worktree_dir(root) / f"{name}-{stamp}"
+    tag = hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:8]
+    path = worktree_base() / f"{root.name}-{tag}" / f"{name}-{stamp}"
     if path.exists():
         raise WorktreeError("worktree_exists", f"{path} already exists")
     path.parent.mkdir(parents=True, exist_ok=True)
-    excluded = ensure_excluded(root) if path.is_relative_to(root) else False
     base = head_commit(root)
     git(root, "worktree", "add", "-b", branch, str(path), base)
-    return {"worktree": str(path), "branch": branch, "base_commit": base, "cut_by_spawn": True,
-            "wrote_exclude": excluded}
+    return {"worktree": str(path), "branch": branch, "base_commit": base, "cut_by_spawn": True}
 
 
 def adopt(root: Path, given: str) -> dict:
