@@ -6,7 +6,15 @@ unless `HERDR_OPS_LIVE=1` (exit 2) and `HERDR_ENV=1` (`not_in_herdr`). Writes
 `<out>/run-<n>/{brief.txt, ledger.json, <script>.json, report.md}` and
 `<out>/summary.json`; exit 0 only when every run passed all four counted stages
 -- spawn, deliver, report, cleanup -- and no created tab is left in the
-workspace. `pin_check` is a precondition, not a counted stage: it aborts the
+workspace.
+
+`--write` makes every run a writer round against a scratch repository built
+under `<out>/repo` (one commit, an ignored `data/input.txt`). The worker copies
+that input into `smoke-<n>.txt` and commits it on its `deleg/*` branch; a fifth
+counted stage, `write`, holds only when `data` was linked, the branch is one or
+more commits ahead with nothing uncommitted, the committed file carries the
+input, and the main tree's HEAD and status are what they were. The branch is
+then closed with `worktrees.py close --discard`, which is part of the stage. `pin_check` is a precondition, not a counted stage: it aborts the
 whole smoke with `pin_failed` rather than failing one run.
 """
 from __future__ import annotations
@@ -67,6 +75,78 @@ def save_diagnostics(run_dir: str, target: str, name: str) -> None:
         fh.write("\n".join(lines))
 
 
+SMOKE_INPUT = "HOSMOKE_INPUT_7d3f"
+
+
+def git(cwd: str, *argv: str) -> str:
+    return subprocess.run(["git", "-C", cwd, *argv], capture_output=True, text=True, check=True).stdout
+
+
+def make_repo(path: str) -> str:
+    """A fresh scratch repository: one commit, `data/` ignored and holding the input."""
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(os.path.join(path, "data"))
+    git(path, "init", "-q", "-b", "main")
+    with open(os.path.join(path, ".gitignore"), "w", encoding="utf-8") as fh:
+        fh.write("data/\n")
+    with open(os.path.join(path, "README.md"), "w", encoding="utf-8") as fh:
+        fh.write("herdr-ops smoke repository\n")
+    with open(os.path.join(path, "data", "input.txt"), "w", encoding="utf-8") as fh:
+        fh.write(SMOKE_INPUT + "\n")
+    git(path, "add", ".gitignore", "README.md")
+    git(path, "-c", "user.name=smoke", "-c", "user.email=smoke@users.noreply.github.com", "commit", "-q", "-m", "smoke base")
+    return path
+
+
+def writer_brief(n: int, report: str) -> str:
+    return (
+        f"Your cwd is a git worktree. Write the contents of `data/input.txt` into a new file `smoke-{n}.txt`, "
+        f"then `git add smoke-{n}.txt` and `git commit -m 'smoke {n}'`. Do not push. "
+        f"Then write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
+        f"write `{report}.tmp` in that directory first, then rename it to `report.md`. Then stop.\n"
+    )
+
+
+def check_writer(repo: str, n: int, head_before: str, spawned: dict, cleaned: dict) -> list[str]:
+    """Every way the writer round failed; empty means the stage passed."""
+    problems: list[str] = []
+    writer = spawned.get("writer") or {}
+    linked = writer.get("linked") or []
+    if not any(x == "data" or x.startswith("data/") for x in linked):
+        problems.append(f"data not linked: {linked}")
+    rows = cleaned.get("writers") or []
+    if len(rows) != 1:
+        return problems + [f"cleanup reported {len(rows)} writers"]
+    row = rows[0]
+    if not row.get("commits"):
+        problems.append(f"no commit on {row.get('branch')}")
+    if row.get("uncommitted"):
+        problems.append(f"uncommitted in worktree: {row['uncommitted']}")
+    try:
+        body = git(repo, "show", f"{row.get('branch')}:smoke-{n}.txt")
+    except subprocess.CalledProcessError:
+        body = ""
+    if SMOKE_INPUT not in body:
+        problems.append(f"smoke-{n}.txt on the branch does not carry the input: {body[:200]!r}")
+    if git(repo, "rev-parse", "HEAD").strip() != head_before:
+        problems.append("main HEAD moved")
+    if git(repo, "status", "--porcelain").strip():
+        problems.append(f"main tree dirty: {git(repo, 'status', '--porcelain')!r}")
+    return problems
+
+
+def close_writers(run_dir: str, repo: str, cleaned: dict) -> list[str]:
+    """Discard every branch the run's cleanup names; a smoke branch is never merged."""
+    problems = []
+    for row in cleaned.get("writers") or []:
+        if row.get("branch"):
+            wt = step(run_dir, "worktrees", ["close", "--repo", repo, "--branch", row["branch"], "--discard"],
+                      record_as=f"worktrees-close-{row['branch'].rsplit('/', 1)[-1]}")
+            if wt["exit"] != 0:
+                problems.append(f"worktrees close failed: {wt['stdout']}")
+    return problems
+
+
 def write_summary(out: str, summary: dict) -> None:
     tmp = os.path.join(out, "summary.json.tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -82,6 +162,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--kind", default="grok")
     parser.add_argument("--model", required=True)
     parser.add_argument("--effort", default=None)
+    parser.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
     C.require_herdr_env()
     if os.environ.get("HERDR_OPS_LIVE") != "1":
@@ -110,9 +191,20 @@ def main(argv: list[str] | None = None) -> None:
         "herdr": None, "protocol": None, "kind": args.kind, "model": args.model,
         "orchestrator_tab": os.environ.get("HERDR_TAB_ID"),
         "runs": args.runs, "spawn_ok": 0, "deliver_ok": 0, "report_ok": 0, "cleanup_ok": 0,
+        "write": args.write, "write_ok": 0, "write_problems": [],
         "leftover_tabs": [], "attempts": [], "prompts": [], "deliver_wait_s": [], "report_wait_s": [],
     }
     ledgers: list[str] = []
+    repo = make_repo(os.path.join(out, "repo")) if args.write else None
+
+    def brief_text(n: int, report: str) -> str:
+        if args.write:
+            return writer_brief(n, report)
+        return (
+            f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
+            f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
+            "Then stop. Run no other command.\n"
+        )
 
     for n in range(1, args.runs + 1):
         run_dir = os.path.join(out, f"run-{n}")
@@ -121,11 +213,7 @@ def main(argv: list[str] | None = None) -> None:
         brief = os.path.join(run_dir, "brief.txt")
         name = f"hosmoke{n}" if args.kind == "grok" else f"ho{args.kind}{n}"
         with open(brief, "w", encoding="utf-8") as fh:
-            fh.write(
-                f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
-                f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
-                "Then stop. Run no other command.\n"
-            )
+            fh.write(brief_text(n, report))
         ledgers.append(ledger)
 
         pin = step(run_dir, "pin_check", [])
@@ -134,28 +222,32 @@ def main(argv: list[str] | None = None) -> None:
         summary["herdr"] = result_of(pin).get("client", {}).get("version")
         summary["protocol"] = result_of(pin).get("client", {}).get("protocol")
 
-        spawn_args = ["--kind", args.kind, "--model", args.model, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}"]
+        spawn_args = ["--kind", args.kind, "--model", args.model, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}",
+                      "--report", report]
+        if repo:
+            spawn_args += ["--write", "--cwd", repo]
+            head_before = git(repo, "rev-parse", "HEAD").strip()
         if args.effort:
             spawn_args += ["--effort", args.effort]
         sp = step(run_dir, "spawn", spawn_args)
         if code_of(sp) == "timeout":
             # Alternative from the plan: close what the first try made, rebuild the run dir, retry once.
-            step(run_dir, "cleanup", ["--created-file", ledger], record_as="cleanup-retry")
+            cl = step(run_dir, "cleanup", ["--created-file", ledger], record_as="cleanup-retry")
+            if repo:
+                close_writers(run_dir, repo, result_of(cl))
             shutil.rmtree(run_dir, ignore_errors=True)
             os.makedirs(run_dir)
             with open(brief, "w", encoding="utf-8") as fh:
-                fh.write(
-                    f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
-                    f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
-                    "Then stop. Run no other command.\n"
-                )
+                fh.write(brief_text(n, report))
             step(run_dir, "pin_check", [])
             sp = step(run_dir, "spawn", spawn_args)
             if code_of(sp) == "timeout":
                 write_summary(out, summary)
                 C.emit_error(VERB, "spawn_timeout_twice", f"run-{n}: {sp['stdout']}")
         if sp["exit"] != 0:
-            step(run_dir, "cleanup", ["--created-file", ledger])
+            cl = step(run_dir, "cleanup", ["--created-file", ledger])
+            if repo:
+                close_writers(run_dir, repo, result_of(cl))
             write_summary(out, summary)
             C.emit_error(VERB, "spawn_failed", f"run-{n}: {sp['stdout']}")
         summary["spawn_ok"] += 1
@@ -182,6 +274,12 @@ def main(argv: list[str] | None = None) -> None:
         cl = step(run_dir, "cleanup", ["--created-file", ledger])
         if cl["exit"] == 0:
             summary["cleanup_ok"] += 1
+        if repo:
+            problems = check_writer(repo, n, head_before, result_of(sp), result_of(cl))
+            problems += close_writers(run_dir, repo, result_of(cl))
+            summary["write_problems"].append(problems)
+            if not problems:
+                summary["write_ok"] += 1
 
     # Independent leftover check over the workspace, restricted to tabs these ledgers created.
     made: set[str] = set()
@@ -193,7 +291,8 @@ def main(argv: list[str] | None = None) -> None:
     summary["leftover_tabs"] = sorted(made & live)
     write_summary(out, summary)
 
-    ok = all(summary[k] == args.runs for k in ("spawn_ok", "deliver_ok", "report_ok", "cleanup_ok")) and not summary["leftover_tabs"]
+    stages = ("spawn_ok", "deliver_ok", "report_ok", "cleanup_ok") + (("write_ok",) if args.write else ())
+    ok = all(summary[k] == args.runs for k in stages) and not summary["leftover_tabs"]
     if not ok:
         C.emit_error(VERB, "smoke_failed", json.dumps(summary))
     C.emit_result(VERB, summary)

@@ -1,6 +1,6 @@
 # herdr-ops delegation: design
 
-Status: implemented 2026-10-03 without a plan stage, on the owner's word (「plan使う必要ないです。も実装しちゃって」). Live smoke of `--write` not yet run.
+Status: implemented 2026-10-03 without a plan stage, on the owner's word (「plan使う必要ないです。も実装しちゃって」). Live smoke of `--write` passed 2/2 with grok on 2026-10-03 (d-ah-20261003-101500).
 
 ## What this is for
 
@@ -22,6 +22,7 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261003-095546 | a worker asks mid-task by appending `needs-decision:` / `blocked:` to `<report>.status`; `wait_report.py` ends as `needs_decision` / `worker_blocked` and resumes with `--status-from` |
 | d-ah-20261003-095547 | invoking herdr-ops turns on a frontmatter PreToolUse hook refusing `Agent`, `Task` and `Workflow` for the session; `hooks` admitted to skillctl's key set |
 | d-ah-20261003-095548 | runs live under `~/.local/state/herdr-ops/runs/`; `spawn.py --report` records the report; `pending.py` lists uncleaned runs after a restart; `cleanup.py` marks `cleaned_at` |
+| d-ah-20261003-101500 | `smoke_live.py --write` is the standing writer check; the status channel, `pending.py` and the deny hook measured live |
 
 ## Shape of the change
 
@@ -82,4 +83,4 @@ Unchanged in shape. A child that writes is spawned with `--write` by the orchest
 
 - Unit tests with `fake_herdr.py` plus a temporary git repository: `--write` cuts a worktree on `deleg/*`, symlinks `data/` and `.env`, passes it as `--cwd`, refuses outside a work tree, refuses a farm repository without `--lane`.
 - `worktrees.py close` refuses an unmerged branch without `--discard` and a dirty worktree.
-- `smoke_live.py` gains one `--write` round against a scratch repository.
+- `smoke_live.py --write` runs a writer round against a scratch repository (built; d-ah-20261003-101500).
