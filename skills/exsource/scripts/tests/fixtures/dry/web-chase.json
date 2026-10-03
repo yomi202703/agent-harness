@@ -1,7 +1,0 @@
-{
-  "stopReason": "end_turn",
-  "num_turns": 1,
-  "total_cost_usd": 0.01,
-  "sessionId": "fake-dry",
-  "text": "{\"source\": \"web-chase\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
-}

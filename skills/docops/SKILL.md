@@ -59,8 +59,11 @@ Migration assertions exit 0 when all pass and 1 for violations. Use explicit
 pathspec exclusions for immutable history. This program never moves anything.
 
 Record a fleet with `python3 <skill>/scripts/sweep_fleet.py --repos <csv>
---out <json>`. The output must be outside every inspected root. Recording writes
-no file inside the inspected repositories and makes no judgement about exits.
+--out <json>`. The output must be outside every inspected root, and every root
+is checked for that before the first one is inspected: the guard used to sit
+inside the sweep, so a fleet whose output path lived in its last repository
+swept every repository before it and then refused. Recording writes no file
+inside the inspected repositories and makes no judgement about exits.
 It preserves input order in `{"rows": [{"root": "absolute real path", "argv":
 ["strings"], "exit": 0, "stdout": "text", "stderr": "text"}]}`.
 Judge that file with `--check <json> --expect-rows <n>`. The expected count comes

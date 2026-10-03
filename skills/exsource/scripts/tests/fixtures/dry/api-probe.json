@@ -1,7 +1,0 @@
-{
-  "stopReason": "end_turn",
-  "num_turns": 1,
-  "total_cost_usd": 0.01,
-  "sessionId": "fake-dry",
-  "text": "{\"source\": \"api-probe\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.org/docs/api\", \"title\": \"example.org API docs\", \"class\": \"api-probe\", \"grade\": \"B\", \"fetched\": true, \"master\": {\"who\": \"example.org\", \"shipped\": \"public HTTP API\"}, \"why\": \"public API on the narrowed site\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": \"https://example.org/api\", \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
-}

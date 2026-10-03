@@ -71,11 +71,19 @@ def main(argv=None):
         return int(bool(issues))
     if args.out is None or args.expect_rows is not None:
         parser.error('--repos requires --out and no --expect-rows')
+    # Every root is checked for containment before the first one is inspected.
+    # The guard used to sit inside the sweep loop, so a fleet whose --out lives
+    # in its last repository ran a full governance check on every repository
+    # before it, then refused. Measured 2026-10-03 on a two-repository fixture:
+    # the same refusal cost 0.062s with the offending root first and 0.208s
+    # with it second, and a seven-repository fleet would pay for six sweeps to
+    # learn its output path was wrong (d-ah-20261003-090923).
+    roots = [Path(name).expanduser().resolve() for name in args.repos.split(',')]
+    out = args.out.resolve()
+    if any(out.is_relative_to(root) for root in roots):
+        parser.error('--out must be outside every inspected repository')
     rows = []
-    for name in args.repos.split(','):
-        root = Path(name).expanduser().resolve()
-        if args.out.resolve().is_relative_to(root):
-            parser.error('--out must be outside every inspected repository')
+    for root in roots:
         command = [sys.executable, str(CHECKER), '--root', str(root), '--no-staged-only']
         result = subprocess.run(command, capture_output=True, text=True)
         rows.append(dict(root=str(root), argv=command, exit=result.returncode,

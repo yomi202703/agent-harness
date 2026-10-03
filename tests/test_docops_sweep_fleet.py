@@ -1,4 +1,6 @@
 """Recorded fleet judgement checks both streams and the caller's expected count."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -84,3 +86,53 @@ class FleetTest(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertFalse((self.roots[0] / 'record.json').exists())
+
+
+class OutContainmentTest(unittest.TestCase):
+    """The containment guard is a precondition, not something found mid-sweep."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'skills/docops/scripts'))
+        self.addCleanup(sys.path.remove, str(ROOT / 'skills/docops/scripts'))
+        import sweep_fleet
+        self.module = sweep_fleet
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name).resolve()
+        self.roots = [self.base / 'one', self.base / 'two']
+        for root in self.roots:
+            root.mkdir()
+            init_repo(root)
+
+    def test_no_repository_is_inspected_when_a_later_out_is_inside_one(self):
+        """The guard was inside the loop, so earlier repositories were swept.
+
+        Measured on a two-repository fixture: the same refusal cost 0.062s with
+        the offending root first and 0.208s with it second. The existing
+        rejection test passes one repository, where the two orderings coincide.
+        """
+        calls = []
+        original = self.module.subprocess.run
+
+        def spy(command, **kwargs):
+            calls.append(command)
+            return original(command, **kwargs)
+
+        self.module.subprocess.run = spy
+        self.addCleanup(setattr, self.module.subprocess, 'run', original)
+        # argparse writes the refusal to stderr; keep it out of the suite's own.
+        with self.assertRaises(SystemExit) as caught, \
+                contextlib.redirect_stderr(io.StringIO()) as complaint:
+            self.module.main(['--repos', ','.join(str(r) for r in self.roots),
+                              '--out', str(self.roots[1] / 'record.json')])
+        self.assertIn('outside every inspected repository', complaint.getvalue())
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(calls, [])
+        self.assertFalse((self.roots[1] / 'record.json').exists())
+
+    def test_an_out_outside_every_root_still_sweeps_them_all(self):
+        out = self.base / 'record.json'
+        self.assertEqual(self.module.main(
+            ['--repos', ','.join(str(r) for r in self.roots), '--out', str(out)]), 0)
+        rows = json.loads(out.read_text())['rows']
+        self.assertEqual([row['root'] for row in rows], [str(r) for r in self.roots])
