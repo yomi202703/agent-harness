@@ -27,7 +27,8 @@ The data directory is the one rule that is not applied unless asked for, with
 `--client`. It was left out entirely at first, because measured across all nine
 trees "required" described none of them; the owner then ruled that it binds
 client engagements only and that the directory is ignored as a whole
-(d-ah-20261001-234831, superseded by d-ah-20261002-001017). Nothing inside a tree says whether it
+(d-ah-20261001-234831, superseded by d-ah-20261002-001017; its `_data/`-first
+naming superseded by d-ah-20261003-090732). Nothing inside a tree says whether it
 is a client engagement, so the flag says it and the caller owns that.
 """
 from __future__ import annotations
@@ -48,10 +49,10 @@ ORIENTATION = ("README.md", "AGENTS.md")
 GOVERNANCE = ("docs/TODO.jsonl", "docs/decisions")
 DEV = "_dev"
 FROZEN = "_dev/archive/"
-# `_data/` first: it is the name the owner ruled on 2026-07-10, recorded in
-# lab_akatsuki_pipeline's AGENTS.md and followed by TDF. `data/` is accepted
-# because MSprimary uses it and the drawn shape names it.
-CLIENT_DATA = ("_data", "data")
+# `data/` first: the drawn shape names it, and the owner withdrew the 2026-07-10
+# `_data/` ruling (d-ah-20261003-090732). `_data/` is still accepted while TDF
+# and lab_akatsuki_pipeline move off it on their own queues.
+CLIENT_DATA = ("data", "_data")
 # One tracked file is allowed at the top of it, and only this name. An ignored
 # directory does not survive a clone, so a marker that says what belongs there
 # is how a recipient learns the directory exists at all; lab_akatsuki tracks
@@ -267,7 +268,8 @@ def check_root(root: Path, client: bool = False) -> Result:
 
         # Client engagements only, and only when asked: a repository that
         # takes no material from a client needs no place to keep it, and
-        # nothing in a tree says which kind it is (d-ah-20261001-234831, superseded by d-ah-20261002-001017).
+        # nothing in a tree says which kind it is (d-ah-20261001-234831, superseded by
+        # d-ah-20261002-001017 and, for the name, d-ah-20261003-090732).
         if client:
             violations.extend(client_data_violations(root))
 

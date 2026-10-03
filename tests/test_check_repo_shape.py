@@ -264,13 +264,14 @@ class ClientDataTests(RepoFixture):
         self.assertEqual(self.client().returncode, 0)
 
     def test_the_legacy_name_is_accepted(self) -> None:
-        self.arrange("data")
+        # `_data/` is the legacy name since d-ah-20261003-090732; trees move off it on their own queues.
+        self.arrange("_data")
         self.assertEqual(self.client().returncode, 0)
 
     def test_no_data_directory_at_all_is_a_violation(self) -> None:
         result = self.client()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("a client engagement and no _data/", result.violations[0])
+        self.assertIn("a client engagement and no data/", result.violations[0])
 
     def test_an_unignored_data_directory_is_a_violation(self) -> None:
         self.arrange("_data", ignored=False)
@@ -356,7 +357,7 @@ class CommandLineTests(RepoFixture):
         with redirect_stderr(stderr), redirect_stdout(io.StringIO()):
             code = checker.main(["--root", str(self.root), "--client"])
         self.assertEqual(code, 1)
-        self.assertIn("a client engagement and no _data/", stderr.getvalue())
+        self.assertIn("a client engagement and no data/", stderr.getvalue())
 
     def test_this_repository_passes_and_prints_its_token(self) -> None:
         out = io.StringIO()
