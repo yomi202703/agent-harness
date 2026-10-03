@@ -9,6 +9,9 @@ Write your report to <abs path> by writing <abs path>.tmp in the same directory
 then renaming it; that file is your only completion signal; do not run
 `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
 `herdr machine`, or `herdr --machine`; close nothing you did not create.
+If you need a decision from me, append one line `needs-decision: <question>`
+to <abs path>.status and end your turn; if you cannot continue, append
+`blocked: <why>` there. I answer in this pane.
 
 <task>
 ```
@@ -38,6 +41,9 @@ Write your report to <abs path> by writing <abs path>.tmp in the same directory
 then renaming it; that file is your only completion signal; do not run
 `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
 `herdr machine`, or `herdr --machine`; close nothing you did not create.
+If you need a decision from me, append one line `needs-decision: <question>`
+to <abs path>.status and end your turn; if you cannot continue, append
+`blocked: <why>` there. I answer in this pane.
 
 You are the orchestra. You are in a herdr pane, and the herdr-ops skill at
 <abs skill dir>/SKILL.md is your operating procedure: read it, then run
@@ -71,6 +77,8 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | deliver | `blocked` | nothing was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
 | deliver | `agent_not_ready` | start has not reached `interactive_ready`; spawn should have waited. Clean up and respawn rather than busy-looping prompts. |
 | deliver | `agent_prompt_stalled` | two prompts, no `working` within `--timeout-ms`. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |
+| wait_report | `needs_decision` | the worker appended `needs-decision:` to `<report>.status`. Put `line` to the owner; send the answer with `deliver.py`; rerun the wait with `--status-from <status_lines>`. An orchestra relays a child's question in its own status file the same way. |
+| wait_report | `worker_blocked` | the worker appended `blocked:`. Show the owner `line`; whether the worker can go on is theirs. Resume as for `needs_decision`, or clean up. |
 | wait_report | `blocked` | as for deliver. |
 | wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no file landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
 | wait_report | `protocol_violation` | the worker went `idle`/`done` for `--hold-ms` (3 s) with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. If the worker was told to fan out inside its pane, that is the cause: a pane reads `done` while work it backgrounded is still running (contract §5). Rebrief it as an orchestra, (a2). |

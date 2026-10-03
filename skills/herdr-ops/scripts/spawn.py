@@ -12,6 +12,9 @@ times out still leaves a tab cleanup.py can close.
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
+
+`--report` records the worker's report path in its ledger entry. Nothing here
+reads it; pending.py does, after the delegating agent lost its own context.
 """
 from __future__ import annotations
 
@@ -72,6 +75,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--worktree", default=None)
     parser.add_argument("--workspace", default=None)
     parser.add_argument("--label", default=None)
+    parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(own)
     C.require_herdr_env()
@@ -82,6 +86,8 @@ def main(argv: list[str] | None = None) -> None:
     workspace = args.workspace or os.environ.get("HERDR_WORKSPACE_ID")
     if not workspace:
         C.emit_error(VERB, "no_workspace", "--workspace not given and HERDR_WORKSPACE_ID is unset", exit_code=2)
+    if args.report is not None and not os.path.isabs(args.report):
+        C.emit_error(VERB, "report_not_absolute", f"--report must be an absolute path: {args.report!r}", exit_code=2)
     if args.worktree and not args.write:
         C.emit_error(VERB, "worktree_without_write", "--worktree is only for a --write worker", exit_code=2)
     label = args.label or args.name
@@ -150,6 +156,8 @@ def main(argv: list[str] | None = None) -> None:
         "write": args.write,
         "cwd": cwd,
     }
+    if args.report is not None:
+        entry["report"] = args.report
     if writer is not None:
         entry["writer"] = writer
     if status_before is not None:

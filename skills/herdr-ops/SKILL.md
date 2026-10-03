@@ -1,11 +1,17 @@
 ---
 name: herdr-ops
 description: Delegate work from the conversation to CLI agents on herdr 0.9.0/protocol 22 — spawn, prompt, wait in the background, clean up, and give writers a git worktree of their own; use only inside `HERDR_ENV=1`.
+hooks:
+  PreToolUse:
+    - matcher: "Agent|Task|Workflow"
+      hooks:
+        - type: command
+          command: python3 "$HOME/.claude/skills/herdr-ops/scripts/deny_delegation.py"
 ---
 
 # herdr-ops
 
-The owner talks to you; the work is done by workers you start on herdr, in the shape of kunchenguid/firstmate. You discuss, brief, review and report, and you do not do the work yourself: the point is a conversation whose context holds no file reads, retries or test output, and panes the owner can watch or type into (d-ah-20261003-084907). A short read-only lookup may still be a subagent; anything that writes, runs long, or that the owner may want to watch goes to a worker.
+The owner talks to you; the work is done by workers you start on herdr, in the shape of kunchenguid/firstmate. You discuss, brief, review and report, and you do not do the work yourself: the point is a conversation whose context holds no file reads, retries or test output, and panes the owner can watch or type into (d-ah-20261003-084907). Invoking this skill turns on a PreToolUse hook (frontmatter, `scripts/deny_delegation.py`) that refuses `Agent`, `Task` and `Workflow` for the rest of the session: work a subagent does is invisible to the owner and dies with the session (d-ah-20261003-095547). A session that never invokes herdr-ops never loads it.
 
 Drive each worker from start to cleanup with the scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every herdr number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
 
@@ -38,12 +44,12 @@ One worker, one report file, one ledger. Run `wait_report.py` in the background 
 
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
-RUN="${TMPDIR:-/tmp}/herdr-ops-$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
+RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
 python3 $S/pin_check.py                                  || exit 1
-python3 $S/spawn.py       --kind grok --model "$MODEL" --name w1 --created-file "$RUN/ledger.json" --label my-task || exit 1
-printf '%s\n' "Write your report to $RUN/report.md by writing $RUN/report.md.tmp in the same directory then renaming it; that file is your only completion signal; do not run \`herdr server stop\`, \`herdr update\`, any herdr leaf with no arguments, or \`herdr machine\`, or \`herdr --machine\`; close nothing you did not create. <task>" > "$RUN/brief.txt"
+python3 $S/spawn.py       --kind grok --model "$MODEL" --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
+printf '%s\n' "Write your report to $RUN/report.md by writing $RUN/report.md.tmp in the same directory then renaming it; that file is your only completion signal; do not run \`herdr server stop\`, \`herdr update\`, any herdr leaf with no arguments, or \`herdr machine\`, or \`herdr --machine\`; close nothing you did not create. If you need a decision from me, append one line \`needs-decision: <question>\` to $RUN/report.md.status and end your turn; if you cannot continue, append \`blocked: <why>\` there; I answer in this pane. <task>" > "$RUN/brief.txt"
 python3 $S/deliver.py     --target w1 --text-file "$RUN/brief.txt"           || exit 1
-python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # in the background
+python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # in the background; add --status-from N to resume
 python3 $S/cleanup.py     --created-file "$RUN/ledger.json"
 ```
 
@@ -53,6 +59,12 @@ For a writer, add `--write` to `spawn.py` (and `--worktree <lane>` in a farm rep
 python3 $S/worktrees.py list  --repo "$REPO"
 python3 $S/worktrees.py close --repo "$REPO" --branch deleg/w1-<stamp>   # once the owner merged it
 ```
+
+## Asking mid-task and surviving a restart
+
+A worker that needs the owner appends `needs-decision: <question>` to `<report>.status` and ends its turn; one that cannot continue appends `blocked: <why>`. Any other line, `paused:` included, is record only. `wait_report.py` reads that file before the pane, so the wait ends as `needs_decision` or `worker_blocked` instead of `protocol_violation`, carrying `line` and `status_lines`. Put the question to the owner, send the answer with `deliver.py`, and start the wait again with `--status-from <status_lines>` so the answered line does not wake it twice. (d-ah-20261003-095546)
+
+Runs live under `~/.local/state/herdr-ops/runs/` (`HERDR_OPS_RUNS_ROOT` overrides) and `spawn.py --report` records each worker's report path in the ledger. After a restart or a compaction, before anything else, run `python3 $S/pending.py`: every run whose ledger `cleanup.py` has not marked `cleaned_at`, each worker with `tab_alive`, `report_exists`, `status_lines`, `last_wake` and, for a writer, its branch and commit count. Resume each wait from there or clean the run up. Which wake lines were already answered is not recorded; read the pane (`herdr agent read <target> --source visible`) when it is unclear. A `close_failed` cleanup leaves no mark, so the run stays listed. (d-ah-20261003-095548)
 
 `--report` must be an absolute path (the script refuses a relative one with exit 2). The settled check is held, never skipped: a pane that reads `idle`/`done` for `--hold-ms` (3 s) with no file is `protocol_violation`, the only code that ends the commonest failure, a worker that finishes its turn and writes nothing. There is one hold and no ledger flag lengthens it. `wait_report.py` has no deadline unless you pass `--timeout-ms`: a report wait lasts as long as the task does, which nothing here can know in advance. It prints a heartbeat line per minute to stderr carrying how long the pane has been settled. The handshake bounds are different and stay: `spawn.py` and `deliver.py` bound operations measured in seconds (start ~4.4 s, prompt to `working` ~0.5 s). Those, the poll and the retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
 
@@ -69,10 +81,11 @@ The orchestra's containment is not its deny list. The `herdr` rules in the argv 
 | script | exit 0 means | error codes |
 |---|---|---|
 | `pin_check.py` | client, server and `ping` all match 0.9.0 / 22 / generation 1; `server.compatible`, `endpoint_compatible` true; `restart_needed` false | `pin_mismatch` (every differing field listed), `server_down`, `socket_error` |
-| `spawn.py` | a new tab exists, `agent start` exited 0 with a `result` envelope, and the ledger entry is `started: true`. It does not read `result.agent`, though the contract measured one on every start (§2, 3/3) | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error` (a writer's worktree is kept and named in the message), `git_failed`, `worktree_exists`; JSON exit 2 `bad_name` (`--name` off `^[a-z][a-z0-9_-]{0,31}$`), `no_workspace`, `model_required`, `effort_unsupported`, `model_unsupported`, `model_and_argv`, `not_git`, `farm_lane_required`, `bad_worktree`, `worktree_without_write`, all before any worktree or tab exists; bare argparse exit 2 with no JSON for `--focus`, `--from-pane`, `--split`, which the parser never defines, and `--allow-subagents`, which it no longer does |
+| `spawn.py` | a new tab exists, `agent start` exited 0 with a `result` envelope, and the ledger entry is `started: true`. It does not read `result.agent`, though the contract measured one on every start (§2, 3/3) | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error` (a writer's worktree is kept and named in the message), `git_failed`, `worktree_exists`; JSON exit 2 `bad_name` (`--name` off `^[a-z][a-z0-9_-]{0,31}$`), `no_workspace`, `model_required`, `effort_unsupported`, `model_unsupported`, `model_and_argv`, `not_git`, `farm_lane_required`, `bad_worktree`, `worktree_without_write`, `report_not_absolute`, all before any worktree or tab exists; bare argparse exit 2 with no JSON for `--focus`, `--from-pane`, `--split`, which the parser never defines, and `--allow-subagents`, which it no longer does |
 | `deliver.py` | `agent prompt` accepted and `agent wait --until working` observed `working` | `blocked` (nothing was sent), `agent_not_ready`, `agent_prompt_stalled` (after one re-prompt), `error` |
-| `wait_report.py` | the report path exists as a regular file | `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held past `--hold-ms` with no file), `timeout` (only if `--timeout-ms` was passed; there is no default deadline), `error`; JSON exit 2 `report_not_absolute`; bare argparse exit 2 with no JSON for `--created-file` and `--subagent-hold-ms`, which the parser no longer defines |
-| `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab; `writers` and `reader_wrote` are reported, never acted on | `close_failed` (ids and codes listed), `error` |
+| `wait_report.py` | the report path exists as a regular file | `needs_decision` and `worker_blocked` (a wake line in `<report>.status` at or after `--status-from`; `line`, `status_lines`, `status_file` ride in the error object), `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held past `--hold-ms` with no file), `timeout` (only if `--timeout-ms` was passed; there is no default deadline), `error`; JSON exit 2 `report_not_absolute`; bare argparse exit 2 with no JSON for `--created-file` and `--subagent-hold-ms`, which the parser no longer defines |
+| `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab; `writers` and `reader_wrote` are reported, never acted on; the ledger gets `cleaned_at` (not on `--dry-run`) | `close_failed` (ids and codes listed), `error` |
+| `pending.py` | every uncleaned ledger under the runs root, plus any `--created-file`, listed with each worker's tab, report and status. Read-only; outside herdr `tab_alive` is null | none of its own |
 | `worktrees.py` | `list`: every `deleg/*` branch; `close`: the worktree removed and the branch deleted. Git only, no herdr call | `unmerged`, `dirty`, `no_branch`, `git_failed`; JSON exit 2 `not_git`, `no_into`, `not_deleg` |
 
 Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.

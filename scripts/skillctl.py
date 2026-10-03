@@ -80,6 +80,8 @@ ALLOWED_FRONTMATTER_KEYS = (
     "license",
     "allowed-tools",
     "metadata",
+    # Claude Code's own key: hooks live while the skill is in use (d-ah-20261003-095547).
+    "hooks",
 )
 
 

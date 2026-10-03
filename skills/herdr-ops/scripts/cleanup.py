@@ -6,6 +6,9 @@ in the ledger spawn.py wrote. The tab that carries `$HERDR_TAB_ID` is refused
 even if it is in the ledger. A tab already absent from `tab list` is reported,
 not treated as an error.
 
+A run that closed cleanly gets `cleaned_at` in its ledger, which takes it off
+pending.py's list. A `close_failed` run keeps no mark and stays listed.
+
 Worktrees are never touched: a writer's branch has to outlive its tab until the
 owner merges it. The result lists each writer's branch so the delegating agent
 can review it, and `reader_wrote` lists status lines that appeared in a
@@ -130,6 +133,9 @@ def main(argv: list[str] | None = None) -> None:
               **review(ledger)}
     if close_errors or leftover:
         C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}")
+    if not args.dry_run:
+        ledger["cleaned_at"] = C.now_iso()
+        C.write_ledger(args.created_file, ledger)
     C.emit_result(VERB, result)
 
 

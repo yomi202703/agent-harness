@@ -19,6 +19,9 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261003-090732 | the data directory is `data/` and holds inputs only; delegation symlinks it whole; trees that deviate are fixed on their own queues (TDF: TODO row p3) |
 | d-ah-20261003-091530 | dependencies are linked like the data directory: `data`, `.env`, `.venv`, `node_modules`, each only if the main tree ignores it |
 | d-ah-20261003-091100 | a `--write` worker may commit on its own branch (grok: `Bash(git commit *)` dropped from the argv for writers only); push stays denied; the delegating agent reads the diff before reporting, and that is the final check before the owner merges |
+| d-ah-20261003-095546 | a worker asks mid-task by appending `needs-decision:` / `blocked:` to `<report>.status`; `wait_report.py` ends as `needs_decision` / `worker_blocked` and resumes with `--status-from` |
+| d-ah-20261003-095547 | invoking herdr-ops turns on a frontmatter PreToolUse hook refusing `Agent`, `Task` and `Workflow` for the session; `hooks` admitted to skillctl's key set |
+| d-ah-20261003-095548 | runs live under `~/.local/state/herdr-ops/runs/`; `spawn.py --report` records the report; `pending.py` lists uncleaned runs after a restart; `cleanup.py` marks `cleaned_at` |
 
 ## Shape of the change
 

@@ -33,6 +33,50 @@ class WaitReportTests(unittest.TestCase):
         t.start()
         self.addCleanup(t.cancel)
 
+    def _status(self, *lines):
+        with open(self.report + ".status", "a", encoding="utf-8") as fh:
+            fh.writelines(line + "\n" for line in lines)
+
+    def test_wait_report_needs_decision_before_violation(self):
+        """A worker that asked and ended its turn is needs_decision, not protocol_violation."""
+        self._status("paused: reading the schema", "needs-decision: keep the old column or drop it?")
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("idle"), "count": -1}])
+        code, out, _, _ = self._wait(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "needs_decision")
+        self.assertEqual(out["error"]["line"], "needs-decision: keep the old column or drop it?")
+        self.assertEqual(out["error"]["status_lines"], 2)
+        self.assertEqual(out["error"]["status_file"], self.report + ".status")
+
+    def test_wait_report_status_from_skips_answered(self):
+        self._status("needs-decision: which branch?")
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        self._write_later(0.3)
+        code, out, _, _ = self._wait(fake, extra=("--status-from", "1"), timeout_ms="5000")
+        self.assertEqual(code, 0, out)
+
+    def test_wait_report_worker_blocked_line(self):
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        threading.Timer(0.3, self._status, args=("blocked: tests need a database that is not running",)).start()
+        code, out, _, _ = self._wait(fake, timeout_ms="5000")
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "worker_blocked")
+        self.assertEqual(out["error"]["status_lines"], 1)
+
+    def test_wait_report_paused_only_is_still_violation(self):
+        self._status("paused: waiting on nothing")
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("done"), "count": -1}])
+        code, out, _, _ = self._wait(fake)
+        self.assertEqual(out["error"]["code"], "protocol_violation")
+
+    def test_wait_report_report_wins_over_status(self):
+        self._status("needs-decision: stale question")
+        with open(self.report, "w", encoding="utf-8") as fh:
+            fh.write("done\n")
+        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        code, out, _, _ = self._wait(fake)
+        self.assertEqual(code, 0, out)
+
     def test_wait_report_relative_path_rejected(self):
         fake = self._fake([])
         code, out, _, _ = F.run("wait_report.py", ["--target", "w1", "--report", "rel/report.md"], fake.env())

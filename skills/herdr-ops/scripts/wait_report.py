@@ -8,6 +8,13 @@ means the pane is gone (`died`), and an `idle`/`done` that holds with no file is
 `protocol_violation`. Transcripts under the agents' home directories are never
 read; they are not completion either.
 
+Beside the report the worker may append to `<report>.status` (`_common.py`,
+worker status file). A `needs-decision:` or `blocked:` line at or after
+`--status-from` ends the wait as `needs_decision` or `worker_blocked`, with the
+line and `status_lines`, the count to pass as `--status-from` when the wait is
+resumed after answering. It is read before the pane, so a worker that asked
+and ended its turn is never mistaken for `protocol_violation`.
+
 There is no default deadline. A report wait lasts as long as the task does,
 which nothing here can know in advance. Pass `--timeout-ms` when the caller has
 a bound of its own. While waiting, one heartbeat line per minute goes to stderr
@@ -53,6 +60,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--timeout-ms", type=int, default=None)
     parser.add_argument("--hold-ms", type=int, default=DEFAULT_HOLD_MS)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)
+    parser.add_argument("--status-from", type=int, default=0)
     args = parser.parse_args(argv)
     C.require_herdr_env()
     if not os.path.isabs(args.report):
@@ -75,8 +83,19 @@ def main(argv: list[str] | None = None) -> None:
                 },
             )
 
+    def status_event() -> None:
+        lines = C.read_status(args.report)
+        found = C.first_wake(lines, args.status_from)
+        if found is None:
+            return
+        index, line = found
+        code = "needs_decision" if C.status_kind(line) == "needs-decision" else "worker_blocked"
+        C.emit_error(VERB, code, line, extra={"status_file": C.status_path(args.report), "line": line,
+                                              "status_lines": index + 1})
+
     while True:
         report_ready()
+        status_event()
         call = C.run_herdr(["agent", "get", args.target], GET_TIMEOUT_S)
         if call["exit"] != 0:
             code = C.error_code(call)
@@ -93,6 +112,7 @@ def main(argv: list[str] | None = None) -> None:
             settled_since = settled_since if settled_since is not None else now
             if (now - settled_since) * 1000 >= hold_ms:
                 report_ready()
+                status_event()
                 C.emit_error(
                     VERB,
                     "protocol_violation",

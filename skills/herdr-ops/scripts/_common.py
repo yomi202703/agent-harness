@@ -32,11 +32,9 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
     sys.exit(0)
 
 
-def emit_error(verb: str, code: str, message: str, exit_code: int = 1) -> NoReturn:
-    sys.stdout.write(
-        json.dumps({"id": f"herdr-ops:{verb}", "error": {"code": code, "message": message}})
-        + "\n"
-    )
+def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
+    error = {"code": code, "message": message, **(extra or {})}
+    sys.stdout.write(json.dumps({"id": f"herdr-ops:{verb}", "error": error}) + "\n")
     sys.stdout.flush()
     sys.exit(exit_code)
 
@@ -132,6 +130,18 @@ def socket_call(method: str, params: dict | None, timeout_s: float) -> dict:
 
 
 # ---------------------------------------------------------------- run ledger
+#
+# Runs live under one known root so a delegating agent that restarted or was
+# compacted can find the workers it left running (pending.py). A run directory
+# anywhere else still works; pending.py just cannot find it without
+# `--created-file`. `cleaned_at` is set by cleanup.py and ends a run's listing.
+
+
+def runs_root() -> str:
+    env = os.environ.get("HERDR_OPS_RUNS_ROOT")
+    if env:
+        return os.path.abspath(env)
+    return os.path.join(os.path.expanduser("~"), ".local", "state", "herdr-ops", "runs")
 
 
 def new_ledger(workspace: str | None) -> dict:
@@ -161,6 +171,41 @@ def write_ledger(path: str, ledger: dict) -> None:
         json.dump(ledger, fh, indent=1)
         fh.write("\n")
     os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- worker status file
+#
+# A worker appends one `<kind>: <text>` line per event to `<report>.status`,
+# beside the report. Two kinds are the delegating agent's turn and end a wait:
+# `needs-decision` (the worker asked and ended its turn) and `blocked` (it
+# cannot continue). Every other line, `paused:` included, is kept as record and
+# wakes nobody. Lines are counted, so a wait resumed with the count it was
+# handed never wakes twice on the same question.
+
+WAKE_KINDS = ("needs-decision", "blocked")
+
+
+def status_path(report: str) -> str:
+    return report + ".status"
+
+
+def read_status(report: str) -> list[str]:
+    path = status_path(report)
+    if not os.path.isfile(path):
+        return []
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        return [line.rstrip("\n") for line in fh if line.strip()]
+
+
+def status_kind(line: str) -> str:
+    return line.split(":", 1)[0].strip().lower()
+
+
+def first_wake(lines: list[str], start: int) -> tuple[int, str] | None:
+    for index in range(start, len(lines)):
+        if status_kind(lines[index]) in WAKE_KINDS:
+            return index, lines[index]
+    return None
 
 
 def ledger_entry(ledger: dict, name: str) -> dict | None:
