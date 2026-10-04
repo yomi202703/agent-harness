@@ -1,4 +1,11 @@
 import unittest
+import json
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+import _common as C
 
 from tests import fake_herdr as F
 
@@ -30,3 +37,70 @@ class CommonTests(unittest.TestCase):
             code, _, stdout, _ = F.run(script, ["--help"], env)
             self.assertEqual(code, 0, script)
             self.assertIn("usage:", stdout, script)
+
+
+class OutputCapTests(unittest.TestCase):
+    def test_huge_writer_and_explain_preserve_recipe_fields(self):
+        writer = {"branch": "deleg/w1-test", "worktree": "/tmp/worktree", "base_commit": "a" * 40,
+                  "main_dirty": ["?? dirty-" + str(i) for i in range(1000)], "linked": ["data"]}
+        fixtures = [
+            {"id": "herdr-ops:spawn", "result": {"attempts": 2, "start_s": 0.1, "writer": writer}},
+            {"id": "herdr-ops:wait_report", "error": {"code": "blocked", "message": "explain=" + "大" * 7005}},
+            {"id": "herdr-ops:wait_report", "error": {"code": "needs_decision", "message": "x" * 7005,
+             "status_lines": 1, "line": "needs-decision: choose", "status_file": "/tmp/report.status"}},
+            {"id": "herdr-ops:cleanup", "result": {"closed": ["w1"], "writers": [
+                {"branch": "deleg/w1-test", "commits": 2, "uncommitted": ["x"]}], "noise": "x" * 7005}},
+            {"id": "herdr-ops:wait_report", "result": {"report": "/tmp/report", "bytes": 123,
+                "waited_ms": 12, "noise": "x" * 7005}},
+            {"id": "herdr-ops:deliver", "result": {"prompts": 1, "wait_s": 0.2, "noise": "x" * 7005}},
+        ]
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+            C.set_trace_path(str(Path(directory) / "report.md"))
+            for envelope in fixtures:
+                verb = envelope["id"].split(":")[1]
+                line = C.output_line(envelope, verb)
+                self.assertLessEqual(len(line.encode()), 1024)
+                self.assertEqual(line.count("\n"), 1)
+                self.assertEqual(line, C.output_line(envelope, verb))
+                out = json.loads(line)
+                self.assertEqual(json.loads(Path(out["detail_path"]).read_text()), envelope)
+                full_bytes = len((json.dumps(envelope, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+                self.assertEqual(out["bytes_suppressed"], full_bytes - len(line.encode()))
+                body_key = "result" if "result" in envelope else "error"
+                for key, value in envelope[body_key].items():
+                    if key not in ("noise", "message", "writer"):
+                        self.assertEqual(out[body_key][key], value)
+                if verb == "spawn":
+                    for key in ("branch", "worktree", "base_commit", "linked"):
+                        self.assertEqual(out["result"]["writer"][key], writer[key])
+                    self.assertEqual(out["result"]["writer"]["main_dirty"], {"count": 1000})
+                if verb == "wait_report" and "error" in out:
+                    self.assertLessEqual(len(out["error"]["message"]), 200)
+            C.set_trace_path(None)
+
+    def test_fallback_detail_and_adversarial_many_fields(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERDR_OPS_RUNS_ROOT": directory}, clear=True):
+            C.set_trace_path(None)
+            envelope = {"id": "herdr-ops:test", "error": {"code": "test", **{f"field{i}": "x" * 199 for i in range(100)}}}
+            line = C.output_line(envelope, "test")
+            self.assertLessEqual(len(line.encode()), 1024)
+            out = json.loads(line)
+            self.assertEqual(out["error"]["code"], "test")
+            self.assertEqual(Path(out["detail_path"]).parent, Path(directory))
+            self.assertEqual(json.loads(Path(out["detail_path"]).read_text()), envelope)
+
+
+    def test_hook_large_input_remains_a_bounded_denial(self):
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            proc = subprocess.run([sys.executable, str(F.SCRIPTS / "deny_delegation.py")],
+                                  input=json.dumps({"tool_name": "x" * 7005}), capture_output=True,
+                                  text=True, env=dict(os.environ, HERDR_OPS_RUNS_ROOT=directory,
+                                                     HERDR_OPS_TRACE=""))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertLessEqual(len(proc.stdout.encode()), 1024)
+            out = json.loads(proc.stdout)
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+            self.assertTrue(Path(out["detail_path"]).is_file())

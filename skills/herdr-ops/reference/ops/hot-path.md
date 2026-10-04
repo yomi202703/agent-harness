@@ -12,3 +12,16 @@
 - Spawn only into a new tab (`tab create --no-focus`, then `agent start`). A pane split shares a tab with the orchestrator and `tab close` would take both down; `scripts/spawn.py` has no split option. The published v0.9.1 card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set.
 - Recipe: `pin_check → spawn → deliver → wait_report (background) → review → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. One exception, and an orchestrator that reads stdout has to know it: a usage error argparse itself rejects — an unknown flag, a missing required one, `--help` — exits 2 with usage on **stderr** and an empty stdout. Only the scripts' own refusals (`bad_name`, `no_workspace`, `report_not_absolute`) carry a JSON envelope at exit 2. Read stdout whole; never pipe herdr or these scripts through `head`.
 
+
+- Stdout JSON has a deterministic 1024-byte cap, newline included, enforced by
+  `_common.output_line`. Oversized envelopes are saved losslessly as
+  `detail-<script>-<pid>.json` beside the trace (or under the runs root when no
+  trace directory is known). Stdout adds `detail_path` and `bytes_suppressed`.
+  Strings over 200 characters become prefixes; large lists/dicts become counts.
+  Routine scalars, writer identity/commit fields, report metrics and status
+  lines are retained preferentially. If their combined size still exceeds the
+  cap, largest lower-priority fields are pruned deterministically; the full
+  values always remain in the detail file. `smoke_live.py` reads that file when
+  it needs full results and sets `HERDR_OPS_TRACE=<run dir>/trace.jsonl` for
+  every step, including delivery and the pin check. Blocked diagnostics include
+  both recent output (which may be refused) and the visible approval screen.

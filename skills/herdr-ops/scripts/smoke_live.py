@@ -42,6 +42,7 @@ def step(run_dir: str, script: str, args: list[str], record_as: str | None = Non
     proc = subprocess.run(
         [sys.executable, os.path.join(HERE, f"{script}.py"), *args],
         capture_output=True, text=True, timeout=STEP_TIMEOUT_S, check=False,
+        env={**os.environ, "HERDR_OPS_TRACE": os.path.join(run_dir, "trace.jsonl")},
     )
     try:
         parsed = json.loads(proc.stdout)
@@ -63,12 +64,16 @@ def code_of(rec: dict) -> str | None:
 
 def result_of(rec: dict) -> dict:
     out = rec.get("stdout") or {}
+    if isinstance(out, dict) and out.get("detail_path"):
+        with open(out["detail_path"], encoding="utf-8") as fh:
+            out = json.load(fh)
     return out.get("result") or {} if isinstance(out, dict) else {}
 
 
 def save_diagnostics(run_dir: str, target: str, name: str) -> None:
     lines = []
-    for argv in (["agent", "explain", target, "--json"], ["agent", "read", target, "--source", "recent", "--lines", "400"]):
+    for argv in (["agent", "explain", target, "--json"], ["agent", "read", target, "--source", "recent", "--lines", "400"],
+                 ["agent", "read", target, "--source", "visible"]):
         call = C.run_herdr(argv, 30)
         lines.append(f"$ herdr {' '.join(argv)}\nexit={call['exit']}\n{call['stdout']}\n{call['stderr']}\n")
     with open(os.path.join(run_dir, name), "w", encoding="utf-8") as fh:
@@ -170,6 +175,8 @@ def main(argv: list[str] | None = None) -> None:
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
+    C.set_trace_path(os.path.join(out, "summary.json"))
+    C.begin()
     summary_path = os.path.join(out, "summary.json")
     if os.path.exists(summary_path):
         os.remove(summary_path)

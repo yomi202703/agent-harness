@@ -161,3 +161,18 @@ class WaitReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "error")
         self.assertIn("some_other_code", out["error"]["message"])
+
+
+    def test_large_blocked_explain_saved_outside_stdout(self):
+        fake = self._fake([
+            {"match": ["agent", "get", "w1"], "stdout": F.agent_info("blocked")},
+            {"match": ["agent", "explain", "w1"], "stdout": F.ok({"explain": "x" * 7005})},
+        ])
+        code, out, stdout, _ = self._wait(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "blocked")
+        self.assertLessEqual(len(stdout.encode()), 1024)
+        self.assertEqual(os.path.dirname(out["detail_path"]), self.dir)
+        with open(out["detail_path"], encoding="utf-8") as fh:
+            full = json.load(fh)
+        self.assertIn("x" * 7005, full["error"]["message"])

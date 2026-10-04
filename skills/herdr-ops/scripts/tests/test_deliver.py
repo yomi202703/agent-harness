@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+import tempfile
+import json
 
 from tests import fake_herdr as F
 
@@ -38,6 +41,7 @@ class DeliverTests(unittest.TestCase):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "count": -1},
             {"match": ["agent", "wait", "w1"], "stdout": "", "stderr": WAIT_TIMEOUT, "exit": 1, "count": -1},
+            {"match": ["agent", "get", "w1"], "stdout": F.agent_info("idle"), "count": -1},
         ])
         code, out, _, _ = self._deliver(fake)
         self.assertEqual(code, 1)
@@ -48,7 +52,99 @@ class DeliverTests(unittest.TestCase):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "count": -1},
             {"match": ["agent", "wait", "w1"], "stdout": "", "stderr": WAIT_TIMEOUT, "exit": 1, "count": -1},
+            {"match": ["agent", "get", "w1"], "stdout": F.agent_info("idle"), "count": -1},
         ])
         self._deliver(fake)
         for call in fake.calls():
             self.assertNotIn("--wait", call)
+
+
+    def test_task_envelope_and_raw_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            task = root / "task.txt"
+            task.write_text("Do the assigned task.\n")
+            report = root / "report.md"
+            fake = self._fake([
+                {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": -1},
+                {"match": ["agent", "wait"], "stdout": F.agent_info("done"), "count": -1},
+            ])
+            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+                         "--report", str(report), "--writer"], fake.env())
+            self.assertEqual(code, 0, out)
+            brief = (root / "brief.txt").read_text()
+            self.assertEqual(fake.calls()[0][-1], brief)
+            for token in (str(report), str(report) + ".tmp", str(report) + ".status",
+                          "herdr server stop", "herdr update", "herdr machine", "herdr --machine",
+                          "any herdr leaf with no arguments", "close nothing you did not create",
+                          "needs-decision: <question>", "blocked: <why>", "do not push, merge or rebase"):
+                self.assertIn(token, brief)
+            self.assertTrue(brief.endswith(task.read_text()))
+            self.assertTrue((root / "trace.jsonl").exists())
+            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text-file", str(task)], fake.env())
+            self.assertEqual(code, 0, out)
+            self.assertEqual(fake.calls()[2][-1], task.read_text())
+
+    def test_task_requires_absolute_report_before_prompt(self):
+        for flags in ([], ["--report", "relative.md"]):
+            fake = self._fake([])
+            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", "missing", *flags], fake.env())
+            self.assertEqual(code, 2)
+            self.assertEqual(out["error"]["code"], "report_not_absolute")
+            self.assertEqual(fake.calls(), [])
+
+    def test_wait_done_confirms_delivery(self):
+        fake = self._fake([
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "wait", "w1", "--until", "working", "--until", "done"],
+             "stdout": F.agent_info("done")},
+        ])
+        code, out, _, _ = self._deliver(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["prompts"], 1)
+
+    def test_get_branches_never_duplicate_an_active_task(self):
+        for status in ("working", "done", "blocked", "starting", None):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
+                fake = self._fake([
+                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+                    {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1},
+                    {"match": ["agent", "get"], "stdout": F.agent_info(status)},
+                ])
+                trace = Path(directory) / "trace.jsonl"
+                code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "hi"],
+                                       fake.env(HERDR_OPS_TRACE=str(trace)))
+                if status in ("working", "done"):
+                    self.assertEqual(code, 0, out)
+                    self.assertEqual(out["result"]["confirmed_by"], "agent_get")
+                else:
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out["error"]["code"], "blocked" if status == "blocked" else "delivery_unconfirmed")
+                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 1)
+                self.assertNotIn("reprompt", [json.loads(x)["event"] for x in trace.read_text().splitlines()])
+
+    def test_get_failure_does_not_resend(self):
+        fake = self._fake([
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1},
+            {"match": ["agent", "get"], "stderr": F.err("agent_not_found"), "exit": 1},
+        ])
+        code, out, _, _ = self._deliver(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "delivery_unconfirmed")
+        self.assertEqual(len(fake.calls()), 3)
+
+    def test_idle_or_ready_allows_one_resend(self):
+        for status in ("idle", "ready"):
+            fake = self._fake([
+                {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": -1},
+                {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1},
+                {"match": ["agent", "get"], "stdout": F.agent_info(status)},
+                {"match": ["agent", "wait"], "stdout": WORKING},
+            ])
+            code, out, _, _ = self._deliver(fake)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["result"]["prompts"], 2)
+            self.assertEqual([c[:2] for c in fake.calls()], [
+                ["agent", "prompt"], ["agent", "wait"], ["agent", "get"],
+                ["agent", "prompt"], ["agent", "wait"]])

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Submit a prompt and confirm the agent went `working`. Delivery, not completion.
-
-`agent prompt` without `--wait`, then `agent wait --until working`. Prompt exit
-0 alone is not delivery (18/18 delivered grok prompts on 0.7.5 still reported
-idle). A `working` observation is not completion either; wait_report.py is.
-"""
+"""Submit a prompt and confirm working or done. Delivery, not completion."""
 from __future__ import annotations
 
 import argparse
@@ -25,7 +20,7 @@ def send_prompt(target: str, text: str) -> dict:
 
 
 def wait_working(target: str, timeout_ms: int) -> dict:
-    return C.run_herdr(["agent", "wait", target, "--until", "working", "--timeout", str(timeout_ms)], timeout_ms / 1000 + 30)
+    return C.run_herdr(["agent", "wait", target, "--until", "working", "--until", "done", "--timeout", str(timeout_ms)], timeout_ms / 1000 + 30)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -34,13 +29,27 @@ def main(argv: list[str] | None = None) -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
     group.add_argument("--text-file")
+    group.add_argument("--task-file")
+    parser.add_argument("--report")
+    parser.add_argument("--writer", action="store_true")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(argv)
-    C.set_trace_path(None)
+    C.set_trace_path(args.report if args.report and os.path.isabs(args.report) else None)
     C.begin()
     C.require_herdr_env()
 
-    if args.text_file is not None:
+    if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
+        C.emit_error(VERB, "report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
+    if args.task_file is None and (args.report is not None or args.writer):
+        parser.error("--report and --writer require --task-file")
+    if args.task_file is not None:
+        with open(args.task_file, "r", encoding="utf-8") as fh:
+            text = C.compose_brief(args.report, fh.read(), args.writer)
+        directory = os.path.dirname(args.report)
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "brief.txt"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    elif args.text_file is not None:
         with open(args.text_file, "r", encoding="utf-8") as fh:
             text = fh.read()
     else:
@@ -48,6 +57,12 @@ def main(argv: list[str] | None = None) -> None:
 
     prompts = 0
     t0 = time.monotonic()
+    def delivered(confirmed_by=None):
+        result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts}
+        if confirmed_by:
+            result["confirmed_by"] = confirmed_by
+        C.emit_result(VERB, result)
+
     for round_no in (1, 2):
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             prompt = send_prompt(args.target, text)
@@ -62,7 +77,25 @@ def main(argv: list[str] | None = None) -> None:
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         if waited["exit"] == 0 and "result" in waited["json"]:
-            C.emit_result(VERB, {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts})
+            status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
+            if status in ("working", "done"):
+                delivered()
+        # A timeout may miss a fast working -> done transition. Never repeat a
+        # task unless a fresh observation says the worker can accept input.
+        observed = C.run_herdr(["agent", "get", args.target], 30)
+        status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+        if observed["exit"] == 0:
+            if status in ("working", "done"):
+                delivered("agent_get")
+            if status == "blocked":
+                C.emit_error(VERB, "blocked", "agent get observed blocked; no re-prompt sent")
+            if status in ("idle", "ready"):
+                if round_no == 1:
+                    continue
+            else:
+                C.emit_error(VERB, "delivery_unconfirmed", f"agent get observed {status!r}; no re-prompt sent")
+        else:
+            C.emit_error(VERB, "delivery_unconfirmed", f"agent get failed: code={C.error_code(observed)}; no re-prompt sent")
         if round_no == 2:
             C.emit_error(
                 VERB,

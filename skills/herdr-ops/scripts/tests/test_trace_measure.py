@@ -38,6 +38,7 @@ class TraceTests(unittest.TestCase):
             {'match': ['agent', 'start'], 'stdout': F.agent_start()},
             {'match': ['agent', 'prompt'], 'stdout': F.agent_info('idle'), 'count': -1},
             {'match': ['agent', 'wait'], 'stderr': F.err('timeout'), 'exit': 1},
+            {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
             {'match': ['agent', 'wait'], 'stdout': F.agent_info('working')},
         ])
         spawn = self.run_fixed('spawn.py', ['--kind', 'grok', '--model', 'caller-model', '--name', 'w1',

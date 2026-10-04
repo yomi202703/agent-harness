@@ -5,7 +5,7 @@
 |---|---|---|
 | `pin_check.py` | client, server and `ping` all match 0.9.0 / 22 / generation 1; `server.compatible`, `endpoint_compatible` true; `restart_needed` false | `pin_mismatch` (every differing field listed), `server_down`, `socket_error` |
 | `spawn.py` | a new tab exists, `agent start` exited 0 with a `result` envelope, and the ledger entry is `started: true`. It does not read `result.agent`, though the contract measured one on every start (§2, 3/3) | `occupied` (process-info shows an agent already in the pane), `timeout` (8 `agent_pane_busy` retries or the start timeout), `error` (a writer's worktree is kept and named in the message), `git_failed`, `worktree_exists`; JSON exit 2 `bad_name` (`--name` off `^[a-z][a-z0-9_-]{0,31}$`), `no_workspace`, `model_required`, `effort_unsupported`, `model_unsupported`, `model_and_argv`, `not_git`, `farm_lane_required`, `bad_worktree`, `worktree_without_write`, `report_not_absolute`, all before any worktree or tab exists; bare argparse exit 2 with no JSON for `--focus`, `--from-pane`, `--split`, which the parser never defines, and `--allow-subagents`, which it no longer does |
-| `deliver.py` | `agent prompt` accepted and `agent wait --until working` observed `working` | `blocked` (nothing was sent), `agent_not_ready`, `agent_prompt_stalled` (after one re-prompt), `error` |
+| `deliver.py` | `agent prompt` accepted and a wait observed `working` or `done`, or a fresh `agent get` confirmed either (`confirmed_by: agent_get`) | `blocked` (prompt rejected or a later get observed blocked; no re-prompt), `agent_not_ready`, `agent_prompt_stalled` (after one re-prompt, still idle/ready), `delivery_unconfirmed` (get failed or state unknown; no re-prompt), `error`; JSON exit 2 `report_not_absolute` (`--task-file` requires `--report ABS_PATH`) |
 | `wait_report.py` | the report path exists as a regular file | `needs_decision` and `worker_blocked` (a wake line in `<report>.status` at or after `--status-from`; `line`, `status_lines`, `status_file` ride in the error object), `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held past `--hold-ms` with no file), `timeout` (only if `--timeout-ms` was passed; there is no default deadline), `error`; JSON exit 2 `report_not_absolute`; bare argparse exit 2 with no JSON for `--created-file` and `--subagent-hold-ms`, which the parser no longer defines |
 | `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab; `writers` and `reader_wrote` are reported, never acted on; the ledger gets `cleaned_at` (not on `--dry-run`) | `close_failed` (ids and codes listed), `error` |
 | `pending.py` | every uncleaned ledger under the runs root, plus any `--created-file`, listed with each worker's tab, report and status. Read-only; outside herdr `tab_alive` is null | none of its own |
@@ -13,3 +13,11 @@
 
 Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.
 
+
+All JSON stdout lines are capped at 1024 bytes, including the newline. Overflow
+adds top-level `detail_path` (the full JSON envelope) and `bytes_suppressed`
+(full line bytes minus stdout bytes). Long strings become prefixes and large
+collections become counts. Read the detail file only when those details are
+needed; error codes and routine operational fields remain inline when they fit.
+Delivery re-sends at most once, only after a fresh `agent get` says idle/ready.
+A delivery confirmation never replaces the final report file.

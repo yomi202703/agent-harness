@@ -102,8 +102,104 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # ---------------------------------------------------------------- output
 
 
+STDOUT_CAP = 1024
+PROTOCOL_TEMPLATE = (
+    "Write your report to {report} by writing {report}.tmp in the same directory then renaming it; "
+    "that file is your only completion signal; do not run `herdr server stop`, `herdr update`, "
+    "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
+    "close nothing you did not create. If you need a decision from me, append one line "
+    "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
+    "append `blocked: <why>` there. I answer in this pane."
+)
+WRITER_PROTOCOL = (
+    "Work and commit only in your assigned worktree; do not push, merge or rebase, "
+    "and do not touch any other worktree. Linked inputs are read-only. "
+    "Commit your work before writing the report and name the commits in it."
+)
+
+
+def compose_brief(report: str, task: str, writer: bool = False) -> str:
+    return PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+        WRITER_PROTOCOL + "\n\n" if writer else ""
+    ) + task
+
+
+# Prefer the fields consumed by smoke_live and the documented recipe. If even
+# these exceed the physical cap, deterministic pruning leaves the full record
+# in detail_path. No bounded line can preserve arbitrarily many scalar fields.
+_OUTPUT_FIELDS = frozenset((
+    "id", "code", "attempts", "prompts", "wait_s", "start_s", "writer", "writers",
+    "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
+    "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by",
+))
+
+
+def output_line(envelope: dict, verb: str) -> str:
+    """One bounded JSON line; overflow is losslessly saved beside the trace."""
+    def encode(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+    full = encode(envelope)
+    if len(full.encode("utf-8")) <= STDOUT_CAP:
+        return full
+    trace_path = os.environ.get("HERDR_OPS_TRACE", _trace_path)
+    directory = os.path.dirname(os.path.abspath(trace_path)) if trace_path else runs_root()
+    os.makedirs(directory, exist_ok=True)
+    detail = os.path.join(directory, f"detail-{verb}-{os.getpid()}.json")
+    with open(detail, "w", encoding="utf-8") as fh:
+        fh.write(full)
+
+    def reduce(value, key=""):
+        if isinstance(value, str):
+            return value if len(value) <= 200 else value[:197] + "..."
+        if isinstance(value, dict):
+            if key not in ("", "result", "error", "writer", "hookSpecificOutput") and len(encode(value).encode()) > 200:
+                return {"count": len(value)}
+            return {k: reduce(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            if key == "writers":
+                return [reduce(v, "writer") for v in value]
+            if len(encode(value).encode()) > 200:
+                return {"count": len(value)}
+            return [reduce(v) for v in value]
+        return value
+
+    reduced = reduce(envelope)
+    reduced["detail_path"] = detail
+    reduced["bytes_suppressed"] = 0
+    if verb == "measure":
+        reduced["truncated"] = True
+    # Prune largest low-priority fields first, with stable path tie-breaking.
+    while True:
+        # Iterate to a fixed point because the counter itself affects line size.
+        for _ in range(5):
+            reduced["bytes_suppressed"] = len(full.encode()) - len(encode(reduced).encode())
+        line = encode(reduced)
+        if len(line.encode()) <= STDOUT_CAP:
+            return line
+        candidates = []
+
+        def visit(value, path=()):
+            if isinstance(value, dict):
+                for k, v in value.items():
+                    if k in ("id", "code", "detail_path", "bytes_suppressed", "truncated"):
+                        continue
+                    if k not in ("result", "error"):
+                        candidates.append((k in _OUTPUT_FIELDS, -len(encode(v).encode()), path + (k,), value, k))
+                    visit(v, path + (k,))
+            elif isinstance(value, list):
+                for i, v in enumerate(value):
+                    visit(v, path + (str(i),))
+
+        visit(reduced)
+        if not candidates:
+            raise ValueError("detail path and envelope identity exceed stdout cap")
+        _, _, _, parent, key = min(candidates, key=lambda x: x[:3])
+        del parent[key]
+
+
 def emit_result(verb: str, obj: dict) -> NoReturn:
-    line = json.dumps({"id": f"herdr-ops:{verb}", "result": obj}) + "\n"
+    line = output_line({"id": f"herdr-ops:{verb}", "result": obj}, verb)
     sys.stdout.write(line)
     sys.stdout.flush()
     _output_trace(line, 0)
@@ -112,7 +208,7 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
     error = {"code": code, "message": message, **(extra or {})}
-    line = json.dumps({"id": f"herdr-ops:{verb}", "error": error}) + "\n"
+    line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)
     sys.stdout.flush()
     _output_trace(line, exit_code, code)
