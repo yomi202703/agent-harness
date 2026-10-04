@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
     if not os.path.isabs(args.report):
         C.emit_error(VERB, "report_not_absolute", f"--report must be an absolute path: {args.report!r}", exit_code=2)
 
+    C.set_trace_path(args.report)
     hold_ms = args.hold_ms
     t0 = time.monotonic()
     deadline = None if args.timeout_ms is None else t0 + args.timeout_ms / 1000
@@ -134,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
                 file=sys.stderr,
                 flush=True,
             )
-        time.sleep(args.poll_ms / 1000)
+        C.sleep(args.poll_ms / 1000)
 
 
 if __name__ == "__main__":

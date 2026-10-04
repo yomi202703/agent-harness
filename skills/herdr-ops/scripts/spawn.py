@@ -78,6 +78,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(own)
+    C.set_trace_path(args.created_file)
+    C.begin()
     C.require_herdr_env()
 
     if not NAME_RE.match(args.name):
@@ -99,7 +101,8 @@ def main(argv: list[str] | None = None) -> None:
         # (codex-ops UPDATE_ARGS). An upgrade is admitted by codex-ops'
         # live suite or refused here; nothing is created yet either way.
         try:
-            codex_update = flags.codex_client.update_codex()
+            with C.stage("codex_update"):
+                codex_update = flags.codex_client.update_codex()
         except flags.CodexOpsError as exc:
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     if agent_args is None:
@@ -132,7 +135,8 @@ def main(argv: list[str] | None = None) -> None:
     status_before: list[str] | None = None
     if args.write:
         try:
-            writer = W.prepare_writer(cwd, args.name, args.worktree)
+            with C.stage("worktree_link" if args.worktree else "worktree_cut"):
+                writer = W.prepare_writer(cwd, args.name, args.worktree)
         except W.WorktreeError as exc:
             C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
         cwd = writer["worktree"]
@@ -141,10 +145,11 @@ def main(argv: list[str] | None = None) -> None:
 
     ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
 
-    tab = C.run_herdr(
-        ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
-        TAB_TIMEOUT_S,
-    )
+    with C.stage("tab_create"):
+        tab = C.run_herdr(
+            ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
+            TAB_TIMEOUT_S,
+        )
     if tab["exit"] != 0:
         kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
         C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}")
@@ -184,9 +189,10 @@ def main(argv: list[str] | None = None) -> None:
         if attempts > 0:
             if pane_occupied(pane_id, args.kind):
                 C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)")
-            time.sleep(BUSY_INTERVAL_S)
+            C.sleep(BUSY_INTERVAL_S)
         attempts += 1
-        start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
+        with C.stage("agent_start", attempt=attempts):
+            start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
         if start["exit"] == 0 and "result" in start["json"]:
             entry["started"] = True
             C.write_ledger(args.created_file, ledger)
@@ -208,6 +214,9 @@ def main(argv: list[str] | None = None) -> None:
                 },
             )
         code = C.error_code(start)
+        if code in {"agent_pane_busy", "agent_name_not_found"}:
+            C.trace("retry" if code == "agent_pane_busy" and attempts < BUSY_ATTEMPTS else "start_error",
+                    error_code=code, attempt=attempts)
         if code == "agent_pane_busy":
             continue
         if code == "timeout":

@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--expect-protocol", type=int, default=22)
     parser.add_argument("--expect-generation", type=int, default=1)
     args = parser.parse_args(argv)
+    C.set_trace_path(None)
     C.require_herdr_env()
 
     call = C.run_herdr(["status", "--json"], STATUS_TIMEOUT_S)

@@ -7,6 +7,9 @@ Exit 2 is usage. Nothing here talks to a pane the caller did not name.
 """
 from __future__ import annotations
 
+import atexit
+from contextlib import contextmanager
+import time
 import datetime as _dt
 import json
 import os
@@ -23,19 +26,96 @@ def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
 
+# Trace writes are best-effort and never share stdout with the CLI envelope.
+_trace_path = None
+_run_started = None
+_sleep_count = 0
+_sleep_ms = 0.0
+
+
+def set_trace_path(anchor: str | None = None) -> None:
+    """Set the fallback from a --created-file or --report, once per script."""
+    global _trace_path
+    override = os.environ.get("HERDR_OPS_TRACE")
+    _trace_path = override if override is not None else (
+        os.path.join(os.path.dirname(os.path.abspath(anchor)), "trace.jsonl") if anchor else None
+    )
+
+
+def trace(event: str, **fields) -> None:
+    path = os.environ.get("HERDR_OPS_TRACE", _trace_path)
+    if path is None:
+        return
+    record = {"t": now_iso(), "mono": time.monotonic(), "pid": os.getpid(),
+              "script": os.path.splitext(os.path.basename(sys.argv[0]))[0],
+              "event": event, **fields}
+    try:
+        if path:
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError:
+        pass
+
+
+def begin() -> None:
+    global _run_started
+    _run_started = time.monotonic()
+    trace("begin")
+
+
+@contextmanager
+def stage(event: str, **fields):
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        trace(event, duration_ms=(time.monotonic() - started) * 1000, **fields)
+
+
+def sleep(seconds: float) -> None:
+    global _sleep_count, _sleep_ms
+    started = time.monotonic()
+    try:
+        time.sleep(seconds)
+    finally:
+        _sleep_count += 1
+        _sleep_ms += (time.monotonic() - started) * 1000
+
+
+def _sleep_summary() -> None:
+    if _sleep_count:
+        trace("sleep", count=_sleep_count, duration_ms=_sleep_ms)
+
+
+atexit.register(_sleep_summary)
+
+
+def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
+    trace("emit_error" if code is not None else "emit_result",
+          stdout_bytes=len(line.encode(sys.stdout.encoding or "utf-8", sys.stdout.errors or "strict")),
+          ok=code is None, error_code=code, exit=exit_code)
+    if _run_started is not None:
+        trace("end", duration_ms=(time.monotonic() - _run_started) * 1000, exit=exit_code)
+
+
 # ---------------------------------------------------------------- output
 
 
 def emit_result(verb: str, obj: dict) -> NoReturn:
-    sys.stdout.write(json.dumps({"id": f"herdr-ops:{verb}", "result": obj}) + "\n")
+    line = json.dumps({"id": f"herdr-ops:{verb}", "result": obj}) + "\n"
+    sys.stdout.write(line)
     sys.stdout.flush()
+    _output_trace(line, 0)
     sys.exit(0)
 
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
     error = {"code": code, "message": message, **(extra or {})}
-    sys.stdout.write(json.dumps({"id": f"herdr-ops:{verb}", "error": error}) + "\n")
+    line = json.dumps({"id": f"herdr-ops:{verb}", "error": error}) + "\n"
+    sys.stdout.write(line)
     sys.stdout.flush()
+    _output_trace(line, exit_code, code)
     sys.exit(exit_code)
 
 
@@ -52,7 +132,7 @@ def require_herdr_env() -> None:
 # ---------------------------------------------------------------- herdr CLI
 
 
-def run_herdr(argv: list[str], timeout_s: float) -> dict:
+def _run_herdr(argv: list[str], timeout_s: float) -> dict:
     """Run the herdr CLI and parse one JSON object from stdout, else stderr.
 
     Returns {"exit", "json", "stdout", "stderr"}. `json` is always a dict:
@@ -93,6 +173,19 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
     if parsed is None:
         parsed = {"error": {"code": "unparseable", "message": ((proc.stdout or "") + (proc.stderr or ""))[:500]}}
     return {"exit": proc.returncode, "json": parsed, "stdout": proc.stdout, "stderr": proc.stderr}
+
+
+def run_herdr(argv: list[str], timeout_s: float) -> dict:
+    started = time.monotonic()
+    try:
+        call = _run_herdr(argv, timeout_s)
+    except OSError:
+        trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
+              exit=None, error_code="oserror")
+        raise
+    trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
+          exit=call["exit"], error_code=error_code(call))
+    return call
 
 
 def error_code(call: dict) -> str | None:
@@ -162,7 +255,7 @@ def load_ledger(path: str) -> dict | None:
         return json.load(fh)
 
 
-def write_ledger(path: str, ledger: dict) -> None:
+def _write_ledger(path: str, ledger: dict) -> None:
     """tmp-then-rename in the same directory, so a reader never sees a torn file."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
@@ -171,6 +264,11 @@ def write_ledger(path: str, ledger: dict) -> None:
         json.dump(ledger, fh, indent=1)
         fh.write("\n")
     os.replace(tmp, path)
+
+
+def write_ledger(path: str, ledger: dict) -> None:
+    with stage("ledger_write"):
+        _write_ledger(path, ledger)
 
 
 # ---------------------------------------------------------------- worker status file

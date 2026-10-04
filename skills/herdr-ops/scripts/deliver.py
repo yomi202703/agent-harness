@@ -36,6 +36,8 @@ def main(argv: list[str] | None = None) -> None:
     group.add_argument("--text-file")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(argv)
+    C.set_trace_path(None)
+    C.begin()
     C.require_herdr_env()
 
     if args.text_file is not None:
@@ -47,7 +49,8 @@ def main(argv: list[str] | None = None) -> None:
     prompts = 0
     t0 = time.monotonic()
     for round_no in (1, 2):
-        prompt = send_prompt(args.target, text)
+        with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
+            prompt = send_prompt(args.target, text)
         prompts += 1
         if prompt["exit"] != 0:
             code = C.error_code(prompt)
@@ -56,7 +59,8 @@ def main(argv: list[str] | None = None) -> None:
             if code == "agent_not_ready":
                 C.emit_error(VERB, "agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}")
             C.emit_error(VERB, "error", f"agent prompt failed: code={code} {prompt['json']}")
-        waited = wait_working(args.target, args.timeout_ms)
+        with C.stage("wait_working", round=round_no):
+            waited = wait_working(args.target, args.timeout_ms)
         if waited["exit"] == 0 and "result" in waited["json"]:
             C.emit_result(VERB, {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts})
         if round_no == 2:
