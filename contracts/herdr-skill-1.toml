@@ -3,7 +3,6 @@ lane = "herdr-skill-1"
 owned_paths = [
   "skills/herdr-ops/SKILL.md",
   "skills/herdr-ops/reference/**",
-  "skills/herdr-ops/scripts/tests/test_skill_size.py",
 ]
 forbidden_paths = [
   "harness/farm/lanes.jsonl",
@@ -11,7 +10,7 @@ forbidden_paths = [
   "registry.toml",
   "_dev/plan/**",
   "docs/TODO.jsonl",
-  "skills/herdr-ops/scripts/*.py",
+  "skills/herdr-ops/scripts/**",
 ]
 on_deviation = "stop_and_report"
 
