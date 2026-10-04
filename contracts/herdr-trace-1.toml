@@ -1,0 +1,26 @@
+# Writing run: herdr-ops run trace and context/stdout measurement (baseline before any cut).
+lane = "herdr-trace-1"
+owned_paths = [
+  "skills/herdr-ops/scripts/_common.py",
+  "skills/herdr-ops/scripts/spawn.py",
+  "skills/herdr-ops/scripts/deliver.py",
+  "skills/herdr-ops/scripts/wait_report.py",
+  "skills/herdr-ops/scripts/cleanup.py",
+  "skills/herdr-ops/scripts/pin_check.py",
+  "skills/herdr-ops/scripts/measure.py",
+  "skills/herdr-ops/scripts/tests/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/herdr-trace-1.toml",
+  "registry.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+  "skills/herdr-ops/SKILL.md",
+  "skills/herdr-ops/reference/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
