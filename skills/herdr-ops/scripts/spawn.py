@@ -93,6 +93,15 @@ def main(argv: list[str] | None = None) -> None:
     label = args.label or args.name
     if agent_args is not None and (args.model or args.effort):
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
+    codex_update = None
+    if agent_args is None and args.kind == "codex":
+        # Update before the pane starts, never from the TUI's own prompt
+        # (codex-ops UPDATE_ARGS). An upgrade is admitted by codex-ops'
+        # live suite or refused here; nothing is created yet either way.
+        try:
+            codex_update = flags.codex_client.update_codex()
+        except flags.CodexOpsError as exc:
+            C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     if agent_args is None:
         try:
             agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort, write=args.write)
@@ -195,6 +204,7 @@ def main(argv: list[str] | None = None) -> None:
                     "write": args.write,
                     "cwd": cwd,
                     **({"writer": writer} if writer is not None else {}),
+                    **({"codex_update": codex_update} if codex_update is not None else {}),
                 },
             )
         code = C.error_code(start)

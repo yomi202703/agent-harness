@@ -28,4 +28,5 @@ Every refusal or failure is `CodexOpsError`; `report()` is an ERROR line and a N
 ## Reference
 
 - `reference/codex-manual.md` - the dated measurements behind the client. For maintenance only.
-- `scripts/remeasure.py` - re-measures them; `--live` spends plan allowance. Run it before moving `TESTED_VERSION`.
+- `scripts/remeasure.py` - re-measures them; `--live` spends plan allowance. `--live --admit` records a full pass in `~/.local/state/codex-ops/admitted.json`, which `check_version()` accepts beside `TESTED_VERSION`.
+- `update_codex()` - upgrades a Homebrew codex when a build is pending and admits it with that suite; a herdr pane worker calls it before `tui_args()`, whose `UPDATE_ARGS` keep the TUI's own update prompt off.

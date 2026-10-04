@@ -68,12 +68,12 @@ def test_check_version_refuses_broken_and_missing_binaries(tmp_path):
     assert err.value.kind == "binary"
 
 
-def test_live_codex_is_the_tested_version():
-    """The canary: skipped off this machine."""
+def test_live_codex_is_admitted():
+    """The canary: the installed build is tested or admitted. Skipped off this machine."""
     if shutil.which("codex") is None:
         pytest.skip("no codex on PATH")
     client._VERSIONS.clear()
-    assert client.check_version() == client.TESTED_VERSION
+    assert client.is_admitted(client.check_version())
 
 
 def test_report_is_an_error_line_and_a_next_line():
@@ -95,7 +95,7 @@ def test_exec_argv_fresh_form(tested, tmp_path):
     assert "model_post_turn_compact_threshold_percent=90" in cmd
     i = cmd.index("agents.enabled=false")
     assert cmd[i - 1:i + 5] == list(client.DEPTH0_ARGS)
-    assert cmd[i + 5:i + 11] == list(client.TOOL_ARGS)
+    assert cmd[i + 5:i + 5 + len(client.tool_args())] == client.tool_args()
     assert cmd[cmd.index("-C") + 1] == str(tmp_path)
     assert cmd[cmd.index("--output-schema") + 1] == str(schema)
     assert cmd[cmd.index("-o") + 1] == str(tmp_path / "o.json")
@@ -108,7 +108,16 @@ def test_exec_argv_resume_form_has_no_sandbox_flag_and_no_cd(tested, tmp_path):
     assert "--sandbox" not in cmd and "-C" not in cmd
     assert "sandbox_mode=workspace-write" in cmd
     assert "agents.enabled=false" in cmd
-    assert "mcp_servers.node_repl.enabled=false" in cmd
+    assert ("mcp_servers.node_repl.enabled=false" in cmd) == client.has_node_repl()
+
+
+def test_node_repl_is_switched_off_only_while_configured(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    assert client.tool_args() == list(client.TOOL_ARGS)
+    (tmp_path / "config.toml").write_text('[mcp_servers.node_repl]\ncommand = "node"\n', encoding="utf-8")
+    assert client.tool_args() == list(client.TOOL_ARGS) + list(client.NODE_REPL_OFF)
+    (tmp_path / "config.toml").write_text("not = [toml", encoding="utf-8")
+    assert client.tool_args() == list(client.TOOL_ARGS)
 
 
 def test_exec_argv_bypass(tested, tmp_path):
@@ -454,3 +463,114 @@ def test_a_codex_fact_with_no_peer_still_fires():
     line = "run `codex exec` with --dangerously-bypass-hook-trust"
     assert peer_count(line) == 0
     assert any(re.search(p, line, re.I) for p in FACT_ANYWHERE)
+
+
+# ---- admitted builds and update_codex (d-ah-20261005-002700) --------------
+
+@pytest.fixture
+def state(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_OPS_STATE", str(tmp_path / "state"))
+    return tmp_path / "state"
+
+
+def test_tui_args_turn_the_update_prompt_off(monkeypatch):
+    monkeypatch.setattr(client, "check_version", lambda bin="codex", **_: client.TESTED_VERSION)
+    args = client.tui_args()
+    at = args.index("check_for_update_on_startup=false")
+    assert args[at - 1] == "-c"
+    assert args[-1] == client.BYPASS_FLAG
+
+
+def test_an_admitted_build_passes_check_version(tmp_path, state):
+    bin = fake_codex(tmp_path, "codex-cli 9.9.9")
+    with pytest.raises(client.CodexOpsError) as exc:
+        client.check_version(bin)
+    assert exc.value.kind == "version"
+    client.admit("9.9.9", {"date": "2026-10-05"})
+    assert client.check_version(bin) == "9.9.9"
+    assert client.admitted()["9.9.9"]["date"] == "2026-10-05"
+
+
+def cask(tmp_path, monkeypatch, version):
+    """A codex that looks like Homebrew's cask, whose version a file holds,
+    and a `brew` on PATH (only update_codex's which() looks for it)."""
+    root = tmp_path / "Caskroom" / "codex" / "x"
+    root.mkdir(parents=True)
+    (tmp_path / "version").write_text(version, encoding="utf-8")
+    bin = root / "codex"
+    bin.write_text(f"#!/bin/sh\necho \"codex-cli $(cat {tmp_path / 'version'})\"\n", encoding="utf-8")
+    bin.chmod(0o755)
+    brew = tmp_path / "brew"
+    brew.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    brew.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    return str(bin)
+
+
+class Brew:
+    """The command runner update_codex takes: records argv, plays brew and the suite."""
+
+    def __init__(self, tmp_path, outdated, new=None, upgrade_code=0, suite_ok=True):
+        self.tmp, self.outdated, self.new = tmp_path, outdated, new
+        self.upgrade_code, self.suite_ok, self.calls = upgrade_code, suite_ok, []
+
+    def __call__(self, argv, timeout):
+        self.calls.append(argv)
+        if "outdated" in argv:
+            return 0, json.dumps({"casks": [{"name": "codex"}] if self.outdated else []}), ""
+        if "upgrade" in argv:
+            if self.upgrade_code == 0 and self.new:
+                (self.tmp / "version").write_text(self.new, encoding="utf-8")
+            return self.upgrade_code, "", "Error: download failed" if self.upgrade_code else ""
+        assert argv[1].endswith("remeasure.py") and "--admit" in argv and "--live" in argv
+        if self.suite_ok:
+            version = (self.tmp / "version").read_text(encoding="utf-8")
+            client.admit(version, {"date": "2026-10-05"})
+            return 0, "39/39 checks passed\n", ""
+        return 1, "ok   version\nFAIL pinned model in catalogue: gpt-6.1-sol\n", ""
+
+
+def test_update_skips_a_codex_brew_did_not_install(tmp_path, state):
+    bin = fake_codex(tmp_path, f"codex-cli {client.TESTED_VERSION}")
+    assert "skipped" in client.update_codex(bin, command=Brew(tmp_path, outdated=True))
+
+
+def test_update_does_nothing_when_current_and_admitted(tmp_path, monkeypatch, state):
+    bin = cask(tmp_path, monkeypatch, client.TESTED_VERSION)
+    brew = Brew(tmp_path, outdated=False)
+    out = client.update_codex(bin, command=brew)
+    assert out == {"before": client.TESTED_VERSION, "after": client.TESTED_VERSION,
+                   "upgraded": False, "admitted": False}
+    assert len(brew.calls) == 1
+
+
+def test_update_upgrades_then_admits_through_the_live_suite(tmp_path, monkeypatch, state):
+    bin = cask(tmp_path, monkeypatch, client.TESTED_VERSION)
+    brew = Brew(tmp_path, outdated=True, new="9.9.9")
+    out = client.update_codex(bin, command=brew)
+    assert out == {"before": client.TESTED_VERSION, "after": "9.9.9", "upgraded": True, "admitted": True}
+    assert [c[1] if c[0].endswith("brew") else "suite" for c in brew.calls] == ["outdated", "upgrade", "suite"]
+    assert client.check_version(bin) == "9.9.9"
+
+
+def test_a_failed_suite_leaves_the_new_build_refused(tmp_path, monkeypatch, state):
+    bin = cask(tmp_path, monkeypatch, client.TESTED_VERSION)
+    with pytest.raises(client.CodexOpsError) as exc:
+        client.update_codex(bin, command=Brew(tmp_path, outdated=True, new="9.9.9", suite_ok=False))
+    assert exc.value.kind == "version" and "pinned model in catalogue" in exc.value.message
+    with pytest.raises(client.CodexOpsError):
+        client.check_version(bin)
+
+
+def test_a_hand_upgraded_build_is_admitted_without_brew_upgrading(tmp_path, monkeypatch, state):
+    bin = cask(tmp_path, monkeypatch, "9.9.9")
+    brew = Brew(tmp_path, outdated=False)
+    assert client.update_codex(bin, command=brew)["admitted"] is True
+    assert not any("upgrade" in c for c in brew.calls)
+
+
+def test_a_failed_brew_upgrade_is_an_update_error(tmp_path, monkeypatch, state):
+    bin = cask(tmp_path, monkeypatch, client.TESTED_VERSION)
+    with pytest.raises(client.CodexOpsError) as exc:
+        client.update_codex(bin, command=Brew(tmp_path, outdated=True, upgrade_code=1))
+    assert exc.value.kind == "update" and "download failed" in exc.value.message

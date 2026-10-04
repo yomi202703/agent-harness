@@ -17,18 +17,22 @@ schema, the argv, how the stream is read and what counts as a failure.
     run_exec()                  runs codex exec and returns a Run, or raises
     exec_argv() + outcome()     the same, for a caller that owns the process
     tui_args()                  argv after `codex` for a herdr pane worker
+    update_codex()              bring a Homebrew codex up to date and admit it
 
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
 ../reference/codex-manual.md; scripts/remeasure.py re-measures them.
 """
 import copy
+import fcntl
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,8 +54,21 @@ ACCESS = (READ_ONLY, WORKSPACE_WRITE, BYPASS)
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 
 # The exact build every fact in ../reference/codex-manual.md was measured on.
-# Move it only after `remeasure.py --live` passes on the new build.
+# Move it only after `remeasure.py --live` passes on the new build. A build
+# that passed `remeasure.py --live --admit` since is admitted too, through
+# admitted.json in state_dir() (d-ah-20261005-002700): codex releases too often
+# for every one to be a commit.
 TESTED_VERSION = "0.159.3"
+
+# The TUI offers "Update now (runs `brew upgrade --cask codex`)" as its
+# default first screen, and the first Enter a herdr prompt sends picks it:
+# codex exits into brew and the rest of the brief lands in the shell
+# (measured 2026-10-03 on 0.159.3, 0.160.0 pending). Updating is
+# update_codex()'s job, before the pane starts.
+UPDATE_ARGS = ("-c", "check_for_update_on_startup=false")
+CASK = "codex"
+UPDATE_TIMEOUT = 1800
+ADMIT_TIMEOUT = 3600
 
 # Depth 0 (d-ah-20260930-134221). `agents.enabled=false` wins over the
 # catalogue's per-model multi_agent_version and over a resumed thread's, but
@@ -66,9 +83,27 @@ DEPTH0_ARGS = ("-c", "agents.enabled=false",
 # --ignore-user-config: this removes the plugin-install and MCP-resource tools
 # and keeps the owner's skill disables, where --ignore-user-config dropped
 # them and put 13 skills into the context. The node_repl key names a server
-# in the owner's config.toml; remeasure.py fails if it disappears.
-TOOL_ARGS = ("--disable", "plugins", "--disable", "apps",
-             "-c", "mcp_servers.node_repl.enabled=false")
+# in the owner's config.toml, so it is passed only while that server is
+# configured: on a config without it, the -c alone defines a server with no
+# transport and codex refuses to start ("invalid transport", measured
+# 2026-10-05 on 0.160.0 after the server left the owner's config).
+TOOL_ARGS = ("--disable", "plugins", "--disable", "apps")
+NODE_REPL_OFF = ("-c", "mcp_servers.node_repl.enabled=false")
+
+
+def has_node_repl():
+    """True while the owner's config.toml defines mcp_servers.node_repl."""
+    try:
+        with open(codex_home() / "config.toml", "rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    return isinstance((data.get("mcp_servers") or {}).get("node_repl"), dict)
+
+
+def tool_args():
+    """TOOL_ARGS, plus NODE_REPL_OFF while node_repl is configured."""
+    return list(TOOL_ARGS) + (list(NODE_REPL_OFF) if has_node_repl() else [])
 
 EVENT_THREAD = "thread.started"
 EVENT_TURN_COMPLETED = "turn.completed"
@@ -80,8 +115,10 @@ TIMEOUT = 1800
 
 # What each failure kind means for the caller's next move.
 NEXT = {
-    "version": "run scripts/remeasure.py --live against that binary; move "
-               "TESTED_VERSION only when every check passes, or pass the tested binary as bin",
+    "version": "run scripts/remeasure.py --live --admit against that binary; it is "
+               "admitted only when every check passes, or pass the tested binary as bin",
+    "update": "brew could not upgrade codex; the message carries its output. "
+              "The installed build is unchanged",
     "binary": "install codex or pass the path of the tested binary as bin",
     "argument": "fix the call as the ERROR line says; the client does not guess",
     "schema": "express that part of the schema without the named keyword "
@@ -152,11 +189,42 @@ def auth_env(env, home=None):
 _VERSIONS = {}
 
 
-def check_version(bin="codex", env=None, timeout=30):
-    """The version string of bin, or CodexOpsError unless it is TESTED_VERSION.
+def state_dir():
+    """Where admitted builds are recorded: $CODEX_OPS_STATE, else ~/.local/state/codex-ops."""
+    env = os.environ.get("CODEX_OPS_STATE")
+    return Path(env) if env else Path.home() / ".local" / "state" / "codex-ops"
 
-    Cached per resolved file and its mtime, so a binary replaced under the
-    same name is probed again. Every builder here calls it.
+
+def admitted():
+    """{version: record} for every build remeasure.py --live --admit passed."""
+    try:
+        data = json.loads((state_dir() / "admitted.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def admit(version, record):
+    """Record version as admitted. Only remeasure.py calls this, after a full live pass."""
+    data = admitted()
+    data[version] = record
+    path = state_dir() / "admitted.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def is_admitted(version):
+    return version == TESTED_VERSION or version in admitted()
+
+
+def check_version(bin="codex", env=None, timeout=30):
+    """The version string of bin, or CodexOpsError unless it is admitted.
+
+    Admitted is TESTED_VERSION or a build in admitted.json. Cached per
+    resolved file and its mtime, so a binary replaced under the same name is
+    probed again. Every builder here calls it.
     """
     path = shutil.which(bin) or bin
     try:
@@ -165,6 +233,17 @@ def check_version(bin="codex", env=None, timeout=30):
         raise CodexOpsError("binary", f"{bin}: {exc}") from exc
     if key in _VERSIONS:
         return _VERSIONS[key]
+    version = probe_version(path, env=env, timeout=timeout)
+    if not is_admitted(version):
+        raise CodexOpsError("version", f"found codex {version} at {path}; "
+                            f"tested {TESTED_VERSION}, admitted {sorted(admitted()) or 'none'}")
+    _VERSIONS[key] = version
+    return version
+
+
+def probe_version(path, env=None, timeout=30):
+    """`codex --version` as x.y.z, ungated, or CodexOpsError("binary")."""
+    bin = path
     try:
         proc = subprocess.run([path, "--version"], capture_output=True, text=True,
                               timeout=timeout, env=env, stdin=subprocess.DEVNULL,
@@ -175,11 +254,69 @@ def check_version(bin="codex", env=None, timeout=30):
     if proc.returncode != 0 or not match:
         raise CodexOpsError("binary", f"`{bin} --version` exit {proc.returncode}: "
                             f"{(proc.stdout or proc.stderr or '').strip()[:200]}")
-    if match.group(0) != TESTED_VERSION:
-        raise CodexOpsError("version", f"found codex {match.group(0)} at {path}; "
-                            f"tested {TESTED_VERSION}")
-    _VERSIONS[key] = match.group(0)
-    return _VERSIONS[key]
+    return match.group(0)
+
+
+def _command(argv, timeout):
+    proc = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                          timeout=timeout, check=False)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def brew_cask_binary(bin="codex"):
+    """The resolved path of bin when Homebrew's codex cask installed it, else None."""
+    path = shutil.which(bin)
+    if not path:
+        return None
+    real = os.path.realpath(path)
+    return real if f"/Caskroom/{CASK}/" in real else None
+
+
+def update_codex(bin="codex", command=_command):
+    """Upgrade a Homebrew codex when brew has a newer build, and admit it.
+
+    Admitting is `remeasure.py --live --admit`, which spends plan allowance
+    (the owner allowed it per update, 2026-10-05). It also runs for an
+    installed build that is neither tested nor admitted, so an upgrade made
+    by hand is admitted the same way. Returns {"before", "after", "upgraded",
+    "admitted"} or {"skipped": why}; raises CodexOpsError("update") when brew
+    fails and ("version") when the suite fails, which leaves the new build
+    refused by check_version. One update at a time, under a lock file.
+    """
+    if not brew_cask_binary(bin):
+        return {"skipped": f"{bin} is not Homebrew's {CASK} cask"}
+    brew = shutil.which("brew")
+    if not brew:
+        return {"skipped": "brew is not on PATH"}
+    lock_path = state_dir() / "update.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        before = probe_version(shutil.which(bin))
+        code, out, err = command([brew, "outdated", "--cask", "--json=v2", CASK], UPDATE_TIMEOUT)
+        try:
+            outdated = bool(json.loads(out or "{}").get("casks"))
+        except ValueError:
+            raise CodexOpsError("update", f"brew outdated printed no JSON: {(out + err).strip()[-300:]}")
+        upgraded = False
+        if outdated:
+            code, out, err = command([brew, "upgrade", "--cask", CASK], UPDATE_TIMEOUT)
+            if code != 0:
+                raise CodexOpsError("update", f"brew upgrade --cask {CASK} exit {code}: "
+                                    f"{(out + err).strip()[-500:]}")
+            upgraded = True
+        after = probe_version(shutil.which(bin))
+        newly = False
+        if not is_admitted(after):
+            suite = os.path.join(os.path.dirname(os.path.realpath(__file__)), "remeasure.py")
+            code, out, err = command([sys.executable, suite, "--live", "--admit", "--bin", bin],
+                                     ADMIT_TIMEOUT)
+            if code != 0 or not is_admitted(after):
+                failed = [l for l in out.splitlines() if l.startswith("FAIL")]
+                raise CodexOpsError("version", f"codex {after} is installed but remeasure.py "
+                                    f"--live failed: {failed or (out + err).strip()[-300:]}")
+            newly = True
+        return {"before": before, "after": after, "upgraded": upgraded, "admitted": newly}
 
 
 def _pins():
@@ -230,7 +367,7 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["--output-schema", str(schema_path)]
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
-    cmd += _pins() + list(DEPTH0_ARGS) + list(TOOL_ARGS)
+    cmd += _pins() + list(DEPTH0_ARGS) + tool_args()
     if not resume:
         cmd += ["-C", str(cwd)]
     cmd.append(str(prompt))
@@ -241,10 +378,11 @@ def tui_args(bin="codex"):
     """Arguments after `codex` for an interactive worker in a herdr pane.
 
     The pins, depth 0, and approvals and sandbox bypassed: nobody sits at the
-    pane (d-ah-20260930-034248). Checks the version.
+    pane (d-ah-20260930-034248). The startup update prompt is off
+    (UPDATE_ARGS); call update_codex() first. Checks the version.
     """
     check_version(bin)
-    return _pins() + list(DEPTH0_ARGS) + [BYPASS_FLAG]
+    return _pins() + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
 
 
 def _subprocess_runner(argv, *, cwd, env, timeout):

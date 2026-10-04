@@ -151,7 +151,7 @@ class SpawnTests(unittest.TestCase):
         return F.run(
             "spawn.py",
             ["--kind", "codex", "--name", "w1", "--created-file", self.ledger, *extra],
-            fake.env(TMPDIR=self.dir),
+            fake.env(TMPDIR=self.dir, CODEX_OPS_STATE=os.path.join(self.dir, "codex-ops")),
         )
 
     def test_spawn_codex_lands_on_the_pin(self):
