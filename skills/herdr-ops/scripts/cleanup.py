@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    C.set_trace_path(args.created_file)
     C.require_herdr_env()
 
     ledger = C.load_ledger(args.created_file)
