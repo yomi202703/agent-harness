@@ -27,4 +27,4 @@ The same lookup that keeps won't-do off the queue keeps these off it too; they b
 - An Active item that says do not start.
 - A Deferred item whose trigger is waiting for the owner to approve a default the pass itself should enact or BLOCK on.
 
-A maintenance pass that sees one of these and does not name it has not judged the queue. Surfacing is the job; deleting owner-authored lines is not. Detail of the walk: rika-chan six-role detection in `skills/rika-chan/reference/repo-shape.md` (Six-role detection) and `skills/rika-chan/reference/check_six_roles.py`.
+A maintenance pass that sees one of these and does not name it has not judged the queue. Surfacing is the job; deleting owner-authored lines is not.

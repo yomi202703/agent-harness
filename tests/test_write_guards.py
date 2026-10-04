@@ -138,7 +138,7 @@ class ShapeGuardTest(unittest.TestCase):
     def test_containing_skill_finds_the_owning_directory(self):
         anchor = REPO / "skills" / "rika-chan"
         self.assertTrue((anchor / "SKILL.md").is_file(), "rika-chan moved")
-        found = self.module.containing_skill(anchor / "reference" / "repo-shape.md")
+        found = self.module.containing_skill(anchor / "reference" / "ripple-check.md")
         self.assertEqual(found, anchor)
 
     def test_containing_skill_is_none_outside_any_skill(self):

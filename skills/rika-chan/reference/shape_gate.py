@@ -13,9 +13,8 @@ that cannot reach a reading reports unobserved instead of clean, matching the
 run's own vocabulary.
 
 usage:
-  shape_gate.py <path>                  auto-detect skill or repo
+  shape_gate.py <skill-dir>
   shape_gate.py skill <skill-dir>
-  shape_gate.py repo <repo-root>
   shape_gate.py --self-test
   add --json for machine-readable output
 
@@ -265,7 +264,7 @@ def _names_a_file(target: str) -> bool:
     return "/" in clean or clean.lower().endswith(DOC_EXT)
 
 
-# --- repo rules ------------------------------------------------------------
+# --- git ---------------------------------------------------------------------
 
 def _git(repo: Path, *args: str) -> str | None:
     try:
@@ -278,59 +277,10 @@ def _git(repo: Path, *args: str) -> str | None:
     return proc.stdout.strip()
 
 
-def check_repo(repo: Path, since: str | None = None) -> list[Finding]:
-    """Link resolution and secret discipline.
-
-    The six governance roles (TODO / STATUS / decisions / archive / knowledge /
-    rulings) belong to check_six_roles.py. Restating one of their rules here
-    would put the same rule in two places, which is the drift this pass exists
-    to catch.
-    """
-    del since
-    out: list[Finding] = []
-    out.extend(_check_secrets(repo))
-    out.extend(check_links(repo))
-    return out
-
-
-def _check_secrets(repo: Path) -> list[Finding]:
-    out: list[Finding] = []
-    gitignore = repo / ".gitignore"
-    env = repo / ".env"
-    example = repo / ".env.example"
-    # git is the authority on whether a path is ignored. A hand-written pattern
-    # list re-implements gitignore matching and misses the forms it did not
-    # think of (`**/.env` among them), which reads as a secret-discipline gap
-    # that is not there.
-    is_repo = _git(repo, "rev-parse", "--git-dir") is not None
-    if not is_repo:
-        if env.is_file():
-            out.append(unobserved("C4", str(env),
-                                  "not a git repository, so whether .env is "
-                                  "ignored could not be read"))
-    else:
-        ignored = _git(repo, "check-ignore", "-q", "--", ".env") is not None
-        if _git(repo, "ls-files", "--error-unmatch", ".env"):
-            out.append(violation("C4", str(env), ".env is tracked in git"))
-        if env.is_file() and not ignored:
-            out.append(violation("C4", str(gitignore),
-                                 ".env exists and git does not ignore it"))
-    if env.is_file() and not example.is_file():
-        out.append(violation("C4", str(repo),
-                             ".env exists with no .env.example template"))
-    return out
-
-
 # --- driver ----------------------------------------------------------------
 
-def run(target: Path, mode: str, since: str | None) -> list[Finding]:
-    if mode == "skill":
-        return check_skill(target)
-    if mode == "repo":
-        return check_repo(target, since)
-    if (target / "SKILL.md").is_file():
-        return check_skill(target)
-    return check_repo(target, since)
+def run(target: Path) -> list[Finding]:
+    return check_skill(target)
 
 
 def report(findings: list[Finding], as_json: bool) -> int:
@@ -420,19 +370,6 @@ def _self_test() -> int:
             print(f"FAIL links: want the two real dead links, got {targets}",
                   file=sys.stderr)
 
-        secret = root / "secret"
-        secret.mkdir()
-        (secret / ".env").write_text("K=v\n", encoding="utf-8")
-        (secret / ".gitignore").write_text("node_modules\n", encoding="utf-8")
-        got = _check_secrets(secret)
-        vio = [f for f in got if f.rule == "C4" and f.kind == "violation"]
-        uno = [f for f in got if f.rule == "C4" and f.kind == "unobserved"]
-        if len(vio) != 1 or len(uno) != 1:
-            failures += 1
-            print(f"FAIL secrets: want 1 violation (no example) + 1 unobserved "
-                  f"(not a repo), got {[(f.kind, f.message) for f in got]}",
-                  file=sys.stderr)
-
     if failures:
         print(f"{failures} failed", file=sys.stderr)
         return 1
@@ -445,10 +382,8 @@ def main(argv: list[str]) -> int:
         return _self_test()
     as_json = "--json" in argv
     argv = [a for a in argv if a != "--json"]
-    since = None
-    mode = "auto"
-    if argv and argv[0] in ("skill", "repo"):
-        mode = argv.pop(0)
+    if argv and argv[0] == "skill":
+        argv.pop(0)
     if len(argv) != 1:
         print((__doc__ or "").strip().split("usage:")[1], file=sys.stderr)
         return 2
@@ -456,7 +391,7 @@ def main(argv: list[str]) -> int:
     if not target.is_dir():
         print(f"not a directory: {target}", file=sys.stderr)
         return 2
-    return report(run(target, mode, since), as_json)
+    return report(run(target), as_json)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ Before reverting a change because a verification step turned red, measure attrib
 
 When attribution lands elsewhere, the run stays blocked rather than closing. Reverting does not turn it green, so removing the change is not the repair, and the owner decides.
 
-A path a detector produced is resolved the way the code at that line resolves it, not against the repository root. A module-relative `HERE / "_data" / ...` is present while the doc comment beside it reads as root-relative, and the same directory name existing at both levels is where this is most likely. The writing that invites the wrong resolution is a real finding for doc-sync; the absence is not.
+A path a detector produced is resolved the way the code at that line resolves it, not against the repository root. A module-relative `HERE / "_data" / ...` is present while the doc comment beside it reads as root-relative, and the same directory name existing at both levels is where this is most likely. The writing that invites the wrong resolution is a real finding to surface; the absence is not.
 
 ## 数の持ち主
 A place corrected repeatedly is not wrong, it has the wrong owner. A count that has to be re-fixed every time the thing it counts changes belongs to whatever prints it, so point at the printer and stop carrying the number.
