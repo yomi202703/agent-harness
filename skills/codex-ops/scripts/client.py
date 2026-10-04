@@ -1,73 +1,134 @@
 #!/usr/bin/env python3
 """The one place a caller in another skill learns how to call codex.
 
-seats, exsource, grill (regen) and herdr-ops each used to build their own
-codex command line, and the copies drifted: four pins of `gpt-5.6-sol` at two
-different efforts, a strict-schema rule known to one of them, and doc claims
-about containment and subagents that stopped being true
-(d-ah-20260930-041326). They now reach this file through a relative symlink,
-`<skill>/scripts/codex_client.py -> ../../codex-ops/scripts/client.py`, and
-declare `requires = ["codex-ops"]` in registry.toml, which `skillctl
-validate` checks.
+seats, grill (regen, deleted 2026-10-05) and herdr-ops each used to build
+their own codex command line, and the copies drifted (d-ah-20260930-041326). grill was deleted
+2026-10-03; the two that remain reach this file
+through a relative symlink, `<skill>/scripts/codex_client.py ->
+../../codex-ops/scripts/client.py`, and declare `requires = ["codex-ops"]` in
+registry.toml, which `skillctl validate` checks.
 
-Running the process stays with the caller, as in chatgpt-app's client: seats
-injects a runner for its tests,
-herdr-ops hands argv to `herdr agent start`. What lives here is what codex
-decides: the pins, the tested version, the argv shape, the strict schema, the
-depth-0 switches, the auth home, and how the event stream reads. Measured facts and their
-dates are in ../reference/codex-manual.md.
+A caller chooses only what the run means: the prompt, the access level, the
+working directory, a fresh thread or a resume, and an optional schema. The
+rest is decided here and cannot be overridden from a call: the binary's
+version, the model and effort, depth 0, the auth home, stdin, the strict
+schema, the argv, how the stream is read and what counts as a failure.
+
+    run_exec()                  runs codex exec and returns a Run, or raises
+    exec_argv() + outcome()     the same, for a caller that owns the process
+    tui_args()                  argv after `codex` for a herdr pane worker
+
+Every refusal and failure is a CodexOpsError whose report() is an ERROR line
+and a NEXT line. Measured facts and their dates are in
+../reference/codex-manual.md; scripts/remeasure.py re-measures them.
 """
 import copy
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
-# Pinned at every dispatch, never left to ~/.codex/config.toml: a bare run
-# inherits the host's model and effort and the transcript cannot show it
-# (d-ah-20260806-007). One pair for every caller (d-ah-20260930-041326).
+# One pair for every caller, at every dispatch (d-ah-20260806-007,
+# d-ah-20260930-041326). A bare run inherits ~/.codex/config.toml and nothing
+# in the stream names the model, so the pin is the only receipt.
 MODEL = "gpt-6.1-sol"
 EFFORT = "medium"
 
 # Post-turn compaction threshold, percent of the context window. 272000 is
-# the window of every model in the 2026-09-30 catalogue and the effective
-# ceiling is 95% of it, so 90 compacts as late as still leaves headroom.
+# every model's window and the effective ceiling is 95% of it, so 90 compacts
+# as late as still leaves headroom (remeasure.py checks both numbers).
 COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
-SANDBOXES = (READ_ONLY, WORKSPACE_WRITE, BYPASS)
+ACCESS = (READ_ONLY, WORKSPACE_WRITE, BYPASS)
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 
-# The (major, minor) every fact in ../reference/codex-manual.md was measured
-# on. Another codex build shares the machine (0.158.0 on 2026-09-30), so the
-# binary a caller resolves is checked, not assumed.
-TESTED_VERSION = (0, 159)
+# The exact build every fact in ../reference/codex-manual.md was measured on.
+# Move it only after `remeasure.py --live` passes on the new build.
+TESTED_VERSION = "0.159.3"
+
+# Depth 0 (d-ah-20260930-134221). `agents.enabled=false` wins over the
+# catalogue's per-model multi_agent_version and over a resumed thread's, but
+# only while the multi_agent_v2 feature is off. `--disable multi_agent` costs
+# nothing and is kept.
+DEPTH0_ARGS = ("-c", "agents.enabled=false",
+               "--disable", "multi_agent_v2",
+               "--disable", "multi_agent")
+
+# The plugin and MCP surface an exec worker does not need (d-ah-20261005-000855,
+# see the manual §7). Measured 2026-10-03 against the default and against
+# --ignore-user-config: this removes the plugin-install and MCP-resource tools
+# and keeps the owner's skill disables, where --ignore-user-config dropped
+# them and put 13 skills into the context. The node_repl key names a server
+# in the owner's config.toml; remeasure.py fails if it disappears.
+TOOL_ARGS = ("--disable", "plugins", "--disable", "apps",
+             "-c", "mcp_servers.node_repl.enabled=false")
 
 EVENT_THREAD = "thread.started"
 EVENT_TURN_COMPLETED = "turn.completed"
 EVENT_TURN_FAILED = "turn.failed"
 EVENT_ERROR = "error"
-ITEM_AGENT_MESSAGE = "agent_message"
 
-# The plan-allowance stop, as the CLI prints it on a ChatGPT sign-in.
-USAGE_LIMIT_MARK = "hit your usage limit"
+STDIN_NOTICE = "Reading additional input from stdin"
+TIMEOUT = 1800
 
-# Depth 0 (d-ah-20260930-134221, superseding d-ah-20260930-042117). In rust-v0.159.0
-# `Config::multi_agent_version_override` returns V2 when the multi_agent_v2
-# feature is on, else Disabled when `agents.enabled` is false, and that
-# override wins over the catalogue's per-model `multi_agent_version` and over
-# the version a resumed thread recorded. Measured 2026-09-30: an exec with
-# these switches ran `multi_agent_version: disabled` with no agent tools.
-# `--disable multi_agent` is kept too; it costs nothing.
-DEPTH0_ARGS = ("-c", "agents.enabled=false",
-               "--disable", "multi_agent_v2",
-               "--disable", "multi_agent")
+# What each failure kind means for the caller's next move.
+NEXT = {
+    "version": "run scripts/remeasure.py --live against that binary; move "
+               "TESTED_VERSION only when every check passes, or pass the tested binary as bin",
+    "binary": "install codex or pass the path of the tested binary as bin",
+    "argument": "fix the call as the ERROR line says; the client does not guess",
+    "schema": "express that part of the schema without the named keyword "
+              "(anyOf, or a flatter object); Structured Outputs refuses it",
+    "schema-refused": "the API refused a schema strict_schema() passed: add the "
+                      "construct to UNSUPPORTED in client.py and remeasure",
+    "auth": "ask the owner to run `codex login` once; nothing here signs in",
+    "usage-limit": "the owner's plan allowance is spent; wait for the time the "
+                   "message names. Do not switch to an API key",
+    "timeout": "rerun with a longer timeout",
+    "turn-failed": "the model's turn failed with the message shown; rerun once, "
+                   "and report it if it repeats",
+    "exit": "codex exited before a turn completed; the stderr tail says why",
+    "protocol": "keep stdout and stderr; the stream is not what the tested "
+                "codex writes, so run scripts/remeasure.py --live",
+    "payload": "the turn completed but wrote no usable answer file; keep "
+               "stdout and run scripts/remeasure.py --live",
+}
+
 
 class CodexOpsError(RuntimeError):
-    """A dispatch this module refuses to build."""
+    """A dispatch this module refused, or a run that failed.
+
+    kind is a key of NEXT. run carries what a failed run did produce (thread
+    id, usage), or None when nothing was launched.
+    """
+
+    def __init__(self, kind, message, run=None):
+        super().__init__(f"{kind}: {message}")
+        self.kind = kind
+        self.message = message
+        self.next = NEXT[kind]
+        self.run = run
+
+    def report(self):
+        return f"ERROR: {self}\nNEXT: {self.next}"
+
+
+@dataclass
+class Run:
+    """What one codex exec produced."""
+    code: int = 0
+    stdout: str = ""
+    stderr: str = ""
+    thread_id: str | None = None
+    usage: list = field(default_factory=list)
+    payload: object = None   # the -o answer: parsed JSON with a schema, text without
 
 
 def codex_home():
@@ -77,13 +138,11 @@ def codex_home():
 
 
 def auth_env(env, home=None):
-    """Return env with CODEX_HOME pinned to the real codex home.
+    """env with CODEX_HOME pinned to the real codex home.
 
-    A caller that isolates HOME hides
-    `~/.codex/auth.json` and codex answers "Not logged in". Measured
-    2026-09-30: HOME isolated plus CODEX_HOME at the real directory is
-    logged in. Note what comes with it: the owner's config.toml, AGENTS.md,
-    hooks, rules and MCP servers load too, as on any codex run.
+    A caller that isolates HOME would otherwise hide auth.json, and codex
+    answers "Not logged in". The owner's config.toml, AGENTS.md, hooks,
+    rules and MCP servers load with it, as on any codex run.
     """
     out = dict(env)
     out["CODEX_HOME"] = str(home or codex_home())
@@ -94,130 +153,290 @@ _VERSIONS = {}
 
 
 def check_version(bin="codex", env=None, timeout=30):
-    """Return `bin --version`'s version string, or raise CodexOpsError.
+    """The version string of bin, or CodexOpsError unless it is TESTED_VERSION.
 
-    Refuses a binary whose (major, minor) is not TESTED_VERSION, one that
-    fails, and one that prints no version. Cached per binary for the life of
-    the process. Callers run this before building any dispatch.
+    Cached per resolved file and its mtime, so a binary replaced under the
+    same name is probed again. Every builder here calls it.
     """
-    if bin in _VERSIONS:
-        return _VERSIONS[bin]
+    path = shutil.which(bin) or bin
     try:
-        proc = subprocess.run([bin, "--version"], capture_output=True, text=True,
+        key = (os.path.realpath(path), os.stat(path).st_mtime_ns)
+    except OSError as exc:
+        raise CodexOpsError("binary", f"{bin}: {exc}") from exc
+    if key in _VERSIONS:
+        return _VERSIONS[key]
+    try:
+        proc = subprocess.run([path, "--version"], capture_output=True, text=True,
                               timeout=timeout, env=env, stdin=subprocess.DEVNULL,
                               check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise CodexOpsError(f"`{bin} --version` failed: {exc}") from exc
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)", proc.stdout or "")
+        raise CodexOpsError("binary", f"`{bin} --version` failed: {exc}") from exc
+    match = re.search(r"\d+\.\d+\.\d+", proc.stdout or "")
     if proc.returncode != 0 or not match:
-        raise CodexOpsError(
-            f"`{bin} --version` exit {proc.returncode}: "
-            f"{(proc.stdout or proc.stderr or '').strip()[:200]}")
-    found = tuple(int(g) for g in match.groups())
-    if found[:2] != TESTED_VERSION:
-        tested = ".".join(map(str, TESTED_VERSION))
-        raise CodexOpsError(
-            f"codex {match.group(0)} at {bin} is untested; codex-ops is "
-            f"measured on {tested}.x (re-measure before moving TESTED_VERSION)")
-    _VERSIONS[bin] = match.group(0)
-    return _VERSIONS[bin]
+        raise CodexOpsError("binary", f"`{bin} --version` exit {proc.returncode}: "
+                            f"{(proc.stdout or proc.stderr or '').strip()[:200]}")
+    if match.group(0) != TESTED_VERSION:
+        raise CodexOpsError("version", f"found codex {match.group(0)} at {path}; "
+                            f"tested {TESTED_VERSION}")
+    _VERSIONS[key] = match.group(0)
+    return _VERSIONS[key]
 
 
-def _pins(model, effort, compact_percent):
-    if not model or not effort:
-        raise CodexOpsError(
-            "codex model and effort are pinned at the dispatch site and "
-            "cannot be empty (d-ah-20260806-007)")
-    if compact_percent is None or not 0 <= int(compact_percent) <= 100:
-        raise CodexOpsError(
-            f"compaction threshold must be 0..100, got {compact_percent!r}")
-    return ["-m", model,
-            "-c", f"model_reasoning_effort={effort}",
-            "-c", f"model_post_turn_compact_threshold_percent={int(compact_percent)}"]
+def _pins():
+    return ["-m", MODEL, "-c", f"model_reasoning_effort={EFFORT}",
+            "-c", f"model_post_turn_compact_threshold_percent={COMPACT_PERCENT}"]
 
 
-def exec_command(prompt, *, sandbox, model=MODEL, effort=EFFORT,
-                 cwd=None, schema_path=None, last_message_path=None,
-                 resume=None, compact_percent=COMPACT_PERCENT, bin="codex"):
-    """argv for `codex exec`, or `codex exec resume <id>` when resume is set.
+def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
+              resume=None, bin="codex"):
+    """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
-    Depth 0 is always on: there is no dispatch here without DEPTH0_ARGS.
-    Run check_version() first, and close stdin when running it.
+    For a caller that runs the process itself: run it with cwd=cwd, stdin
+    closed and env=auth_env(...), then hand the result to outcome().
+    run_exec() does all of that.
 
-    The resume form is not the fresh one plus a flag: `exec resume` takes
-    neither `--sandbox` nor `-C` (measured on 0.156.1 and 0.159.0), so the
-    sandbox goes through `-c sandbox_mode=` and the working directory is the
-    one the session was opened in.
+    `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
+    rather than the one the session opened in (measured 2026-10-03), so the
+    sandbox goes through -c and the cwd only through the process.
     """
-    if sandbox not in SANDBOXES:
-        raise CodexOpsError(f"sandbox must be one of {SANDBOXES}, got {sandbox!r}")
+    if access not in ACCESS:
+        raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
+    if not prompt or not str(prompt).strip():
+        raise CodexOpsError("argument", "the prompt is empty")
+    if not cwd or not Path(cwd).is_dir():
+        raise CodexOpsError("argument", f"cwd must be an existing directory, got {cwd!r}")
+    # Absolute, because the process also starts in cwd: a relative -C would
+    # resolve a second time from there.
+    cwd = Path(cwd).resolve()
+    if resume is not None and not str(resume).strip():
+        raise CodexOpsError("argument", "resume is an empty thread id")
+    for name, p in (("schema_path", schema_path), ("last_message_path", last_message_path)):
+        if p is not None and not Path(p).parent.is_dir():
+            raise CodexOpsError("argument", f"{name}'s directory does not exist: {p}")
+    check_version(bin)
     cmd = [bin, "exec"]
     if resume:
         cmd += ["resume", str(resume)]
-    if sandbox == BYPASS:
+    if access == BYPASS:
         cmd.append(BYPASS_FLAG)
     elif resume:
-        cmd += ["-c", f"sandbox_mode={sandbox}"]
+        cmd += ["-c", f"sandbox_mode={access}"]
     else:
-        cmd += ["--sandbox", sandbox]
+        cmd += ["--sandbox", access]
+    # Callers choose their cwd on purpose, and seats runs in empty non-git
+    # directories, which codex refuses without this flag.
     cmd += ["--skip-git-repo-check", "--json"]
     if schema_path:
         cmd += ["--output-schema", str(schema_path)]
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
-    cmd += _pins(model, effort, compact_percent)
-    cmd += list(DEPTH0_ARGS)
-    if cwd and not resume:
+    cmd += _pins() + list(DEPTH0_ARGS) + list(TOOL_ARGS)
+    if not resume:
         cmd += ["-C", str(cwd)]
-    cmd.append(prompt)
+    cmd.append(str(prompt))
     return cmd
 
 
-def tui_args(model=MODEL, effort=EFFORT, compact_percent=COMPACT_PERCENT):
-    """Arguments after `codex` for an interactive worker (herdr's spawn).
+def tui_args(bin="codex"):
+    """Arguments after `codex` for an interactive worker in a herdr pane.
 
-    Approvals and sandbox bypassed: nobody sits at the pane
-    (d-ah-20260930-034248). Nothing else contains it; codex has no deny
-    flags and this repo installs no forbidden rules (d-ah-20260930-041326).
+    The pins, depth 0, and approvals and sandbox bypassed: nobody sits at the
+    pane (d-ah-20260930-034248). Checks the version.
     """
-    return _pins(model, effort, compact_percent) + list(DEPTH0_ARGS) + [BYPASS_FLAG]
+    check_version(bin)
+    return _pins() + list(DEPTH0_ARGS) + [BYPASS_FLAG]
+
+
+def _subprocess_runner(argv, *, cwd, env, timeout):
+    proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, timeout=timeout, check=False)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
+             bin="codex", env=None, runner=None):
+    """Run one codex exec and return its Run, or raise CodexOpsError.
+
+    schema is a plain JSON Schema dict; it goes through strict_schema() and
+    Run.payload is the parsed answer. Without it, Run.payload is the answer
+    text. runner(argv, cwd=, env=, timeout=) -> (code, stdout, stderr) is for
+    tests.
+
+    A Run means the turn completed and wrote its answer. It does not mean the
+    task succeeded: a command the sandbox refused still ends in exit 0, so the
+    caller checks its own postcondition.
+    """
+    runner = runner or _subprocess_runner
+    with tempfile.TemporaryDirectory(prefix="codex-ops-") as tmp:
+        schema_path = None
+        if schema is not None:
+            schema_path = Path(tmp) / "schema.json"
+            schema_path.write_text(json.dumps(strict_schema(schema)), encoding="utf-8")
+        answer = Path(tmp) / "answer.out"
+        argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
+                         last_message_path=answer, resume=resume, bin=bin)
+        try:
+            code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=auth_env(env or os.environ),
+                                    timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
+        return outcome(code, out, err, answer, structured=schema is not None)
+
+
+# ---- reading what a run produced ------------------------------------------
+
+def iter_events(stdout):
+    """Each JSON object event of a --json stream, skipping what is not one.
+
+    Lenient, for reading a stream outcome() already judged. LF only: a U+2028
+    inside a JSON string must not split an event.
+    """
+    for line in (stdout or "").split("\n"):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def _strict_events(stdout):
+    """The events of stdout, or None when a non-empty line is not JSON."""
+    events = []
+    for line in (stdout or "").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return None
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def _error_text(err):
+    """The message of an error value. A refused request nests the API's JSON
+    error, pretty-printed, inside the message string (measured 2026-10-03)."""
+    if isinstance(err, dict):
+        err = err.get("message") or json.dumps(err)
+    if isinstance(err, str):
+        try:
+            inner = json.loads(err)
+        except ValueError:
+            inner = None
+        if isinstance(inner, dict):
+            nested = inner.get("error", inner)
+            err = (nested.get("message") if isinstance(nested, dict) else None) or err
+    return str(err) if err else ""
+
+
+def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
+    """Judge a finished codex exec: a Run, or CodexOpsError naming the kind.
+
+    An `error` event fails the run only when no turn.completed follows it: the
+    CLI also reports retries on that type. Unknown event types are ignored,
+    since the CLI adds them; a line that is not JSON is a protocol failure,
+    and so is exit 0 without turn.completed.
+    """
+    run = Run(code=code, stdout=stdout or "", stderr=stderr or "")
+    events = _strict_events(run.stdout)
+    if events is None:
+        raise CodexOpsError("protocol", "a stdout line is not JSON", run)
+    failure, pending, completed = "", "", False
+    for event in events:
+        kind = event.get("type")
+        if kind == EVENT_THREAD and isinstance(event.get("thread_id"), str):
+            run.thread_id = event["thread_id"]
+        elif kind == EVENT_TURN_FAILED:
+            failure = _error_text(event.get("error")) or kind
+        elif kind == EVENT_ERROR:
+            pending = _error_text(event.get("message") or event.get("error")) or kind
+        elif kind == EVENT_TURN_COMPLETED:
+            pending, completed = "", True
+            if isinstance(event.get("usage"), dict):
+                run.usage.append(event["usage"])
+    err_tail = " | ".join([l for l in run.stderr.splitlines()
+                           if l.strip() and STDIN_NOTICE not in l][-3:])[:400]
+    text = failure or pending or (err_tail if code else "")
+    seen = run.stdout + run.stderr
+    if "hit your usage limit" in seen:
+        raise CodexOpsError("usage-limit", text or "plan allowance spent", run)
+    if "Not logged in" in seen:
+        raise CodexOpsError("auth", "codex is not signed in", run)
+    if "invalid_json_schema" in seen:
+        raise CodexOpsError("schema-refused", text[:400], run)
+    if failure or pending:
+        raise CodexOpsError("turn-failed", text[:400], run)
+    if code != 0:
+        raise CodexOpsError("exit", f"exit {code}: {text}", run)
+    if not completed:
+        raise CodexOpsError("protocol", "exit 0 without turn.completed", run)
+    if last_message_path is not None:
+        try:
+            raw = Path(last_message_path).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise CodexOpsError("payload", f"no answer file: {exc}", run) from exc
+        if not raw:
+            raise CodexOpsError("payload", "the answer file is empty", run)
+        if structured:
+            try:
+                run.payload = json.loads(raw)
+            except ValueError as exc:
+                raise CodexOpsError("payload", f"answer is not JSON: {raw[:200]}", run) from exc
+        else:
+            run.payload = raw
+    return run
+
+
+# ---- the strict schema -----------------------------------------------------
+
+# Keywords Structured Outputs refuses (allOf measured 2026-10-03; the rest per
+# the OpenAI docs). Refused here, before a paid run.
+UNSUPPORTED = ("allOf", "not", "if", "then", "else", "dependentRequired",
+               "dependentSchemas", "patternProperties")
 
 
 def strict_schema(schema):
-    """A copy of schema in the strict form `--output-schema` accepts.
+    """A copy of schema in the strict form --output-schema accepts.
 
-    Every object needs `additionalProperties: false` and `required` naming
-    every property, at every depth; otherwise the run fails with
-    `invalid_json_schema`. A property the original left out of `required`
-    becomes nullable before it is made required, so the model answers null
-    instead of inventing a value; the caller reads null as absent. `$defs`,
-    `definitions`, combinators and conditionals are walked too, so an object
-    reached through `$ref` is hardened. Never mutates the argument.
+    Every object gets `additionalProperties: false` and `required` naming
+    every property, at every depth. A property the original left out of
+    `required` becomes nullable first, so the model answers null instead of
+    inventing a value; the caller reads null as absent. `$defs` and
+    `definitions` are walked, so an object reached through `$ref` is
+    hardened. A keyword in UNSUPPORTED raises CodexOpsError with its path.
+    Never mutates the argument.
     """
     node = copy.deepcopy(schema)
 
-    def harden(obj):
+    def harden(obj, path):
+        if isinstance(obj, list):
+            for i, sub in enumerate(obj):
+                harden(sub, f"{path}[{i}]")
+            return
         if not isinstance(obj, dict):
             return
+        for key in UNSUPPORTED:
+            if key in obj:
+                raise CodexOpsError("schema", f"unsupported `{key}` at {path}")
         props = obj.get("properties")
         if isinstance(props, dict):
             had = set(obj.get("required") or ())
             for name in list(props):
-                harden(props[name])
+                harden(props[name], f"{path}.properties.{name}")
                 if name not in had:
                     props[name] = _nullable(props[name])
             obj["additionalProperties"] = False
             obj["required"] = list(props)
-        for key in ("items", "prefixItems", "anyOf", "oneOf", "allOf",
-                    "not", "if", "then", "else"):
-            child = obj.get(key)
-            for sub in child if isinstance(child, list) else [child]:
-                harden(sub)
+        for key in ("items", "prefixItems", "anyOf", "oneOf"):
+            if key in obj:
+                harden(obj[key], f"{path}.{key}")
         for key in ("$defs", "definitions"):
-            for sub in (obj.get(key) or {}).values():
-                harden(sub)
+            for name, sub in (obj.get(key) or {}).items():
+                harden(sub, f"{path}.{key}.{name}")
 
-    harden(node)
+    harden(node, "$")
     return node
 
 
@@ -231,112 +450,11 @@ def _nullable(schema):
                 schema[key] = schema[key] + [{"type": "null"}]
             return schema
     kind = schema.get("type")
-    if isinstance(kind, str) and "$ref" not in schema:
-        if kind != "null":
-            schema["type"] = [kind, "null"]
-        if isinstance(schema.get("enum"), list) and None not in schema["enum"]:
-            schema["enum"] = schema["enum"] + [None]
-        return schema
-    if isinstance(kind, list) and "$ref" not in schema:
-        if "null" not in kind:
-            schema["type"] = kind + ["null"]
+    if isinstance(kind, (str, list)) and "$ref" not in schema:
+        kinds = [kind] if isinstance(kind, str) else list(kind)
+        if "null" not in kinds:
+            schema["type"] = kinds + ["null"]
         if isinstance(schema.get("enum"), list) and None not in schema["enum"]:
             schema["enum"] = schema["enum"] + [None]
         return schema
     return {"anyOf": [schema, {"type": "null"}]}
-
-
-def iter_events(stdout):
-    """Yield each JSON object event of a `--json` stream.
-
-    LF only: a U+2028 inside a JSON string must not split an event. A non-JSON
-    line is skipped, since the stream is the CLI's and not the worker's.
-    """
-    for line in (stdout or "").split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except (TypeError, ValueError):
-            continue
-        if isinstance(event, dict):
-            yield event
-
-
-def parse_events(stdout):
-    """(thread_id, failure) from the stream; failure is None on success.
-
-    `turn.failed` is always a failure. An `error` event counts only when no
-    `turn.completed` follows it: the CLI also reports retries on that event
-    type, and a run that recovered and completed is not a hole.
-    """
-    thread_id = None
-    failure = None
-    pending = None
-    for event in iter_events(stdout):
-        kind = event.get("type")
-        if kind == EVENT_THREAD:
-            tid = event.get("thread_id")
-            if isinstance(tid, str) and tid.strip():
-                thread_id = tid
-        elif kind == EVENT_TURN_FAILED:
-            failure = _error_text(event.get("error")) or kind
-        elif kind == EVENT_ERROR:
-            pending = _error_text(event.get("message") or event.get("error")) or kind
-        elif kind == EVENT_TURN_COMPLETED:
-            pending = None
-    return thread_id, failure or pending
-
-
-def _error_text(err):
-    if isinstance(err, dict):
-        err = err.get("message") or json.dumps(err)
-    return str(err) if err else None
-
-
-def turn_usages(stdout):
-    """The `usage` dict of every turn.completed event, in order."""
-    return [e["usage"] for e in iter_events(stdout)
-            if e.get("type") == EVENT_TURN_COMPLETED and isinstance(e.get("usage"), dict)]
-
-
-def last_agent_message(stdout):
-    """Text of the last completed agent_message item, or None."""
-    text = None
-    for event in iter_events(stdout):
-        item = event.get("item")
-        if (event.get("type") == "item.completed" and isinstance(item, dict)
-                and item.get("type") == ITEM_AGENT_MESSAGE
-                and isinstance(item.get("text"), str)):
-            text = item["text"]
-    return text
-
-
-def read_last_message(path):
-    """JSON payload from the `-o` file. Raises CodexOpsError with the reason."""
-    try:
-        raw = Path(path).read_text(encoding="utf-8").strip()
-    except OSError as exc:
-        raise CodexOpsError(f"no last message written: {exc}") from exc
-    if not raw:
-        raise CodexOpsError("last message is empty")
-    try:
-        return json.loads(raw)
-    except ValueError as exc:
-        raise CodexOpsError(f"last message is not JSON: {raw[:400]}") from exc
-
-
-def hole(code, stdout="", stderr=""):
-    """One-line reason a run failed, or None when it did not."""
-    _, failure = parse_events(stdout)
-    text = failure or ""
-    if not text and code != 0:
-        lines = [l for l in (stderr or "").splitlines()
-                 if l.strip() and "Reading additional input from stdin" not in l]
-        text = " | ".join(lines[-3:])[:400]
-    if code == 0 and not failure:
-        return None
-    if USAGE_LIMIT_MARK in (text + (stderr or "")):
-        return f"usage-limit: {text}"
-    return f"exit {code}: {text}" if code else f"turn failed: {text}"

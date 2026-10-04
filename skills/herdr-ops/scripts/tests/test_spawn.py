@@ -159,7 +159,7 @@ class SpawnTests(unittest.TestCase):
             {"match": ["tab", "create"], "stdout": F.tab_create()},
             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
         ])
-        self._fake_codex(fake, "echo 'codex-cli 0.159.0'\n")
+        self._fake_codex(fake, f"echo 'codex-cli {codex_client.TESTED_VERSION}'\n")
         code, out, _, err = self._spawn_codex(fake)
         self.assertEqual(code, 0, (out, err))
         self.assertEqual((out["result"]["model"], out["result"]["effort"]), (codex_client.MODEL, codex_client.EFFORT))
@@ -178,7 +178,7 @@ class SpawnTests(unittest.TestCase):
         code, out, raw, err = self._spawn_codex(fake)
         self.assertEqual(code, 2, (raw, err))
         self.assertEqual(out["error"]["code"], "codex_refused")
-        self.assertIn("untested", out["error"]["message"])
+        self.assertIn("0.158.0", out["error"]["message"])
         self.assertNotIn("Traceback", err)
         self.assertEqual(fake.calls(), [])
         self.assertFalse(os.path.exists(self.ledger))

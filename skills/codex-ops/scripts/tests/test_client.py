@@ -1,6 +1,7 @@
 """The codex client other skills link to (d-ah-20260930-041326)."""
 import json
 import os
+import re
 import shutil
 import sys
 import pytest
@@ -14,31 +15,57 @@ def test_pins_are_one_pair():
     assert client.EFFORT == "medium"
 
 
-def fake_codex(tmp_path, out, code=0):
-    path = tmp_path / "codex"
+def test_the_compaction_pin_sits_under_the_reachable_ceiling():
+    """Every model's window is 272000 and the effective ceiling 95% of it
+    (remeasure.py checks both). A pin above 95 is dead letter; one far below
+    compacts a seat earlier than the host ever did."""
+    assert 85 <= client.COMPACT_PERCENT <= 95
+    assert 230_000 <= client.COMPACT_PERCENT / 100 * 272_000 <= 258_400
+
+
+def fake_codex(tmp_path, out, code=0, name="codex"):
+    path = tmp_path / name
     path.write_text(f"#!/bin/sh\necho '{out}'\nexit {code}\n", encoding="utf-8")
     path.chmod(0o755)
     return str(path)
 
 
-def test_check_version_accepts_the_tested_minor_and_caches(tmp_path):
+@pytest.fixture
+def tested(monkeypatch):
+    """check_version answers the tested build without running codex."""
+    monkeypatch.setattr(client, "check_version", lambda bin="codex", **_: client.TESTED_VERSION)
+
+
+def test_check_version_wants_the_exact_tested_build(tmp_path):
     client._VERSIONS.clear()
-    bin = fake_codex(tmp_path, "codex-cli 0.159.4")
-    assert client.check_version(bin) == "0.159.4"
+    bin = fake_codex(tmp_path, f"codex-cli {client.TESTED_VERSION}")
+    assert client.check_version(bin) == client.TESTED_VERSION
+    major, minor, patch = client.TESTED_VERSION.split(".")
+    other = fake_codex(tmp_path, f"codex-cli {major}.{minor}.{int(patch) + 1}", name="other")
+    with pytest.raises(client.CodexOpsError) as err:
+        client.check_version(other)
+    assert err.value.kind == "version" and "remeasure.py" in err.value.next
+
+
+def test_check_version_reprobes_a_replaced_binary(tmp_path):
+    client._VERSIONS.clear()
+    bin = fake_codex(tmp_path, f"codex-cli {client.TESTED_VERSION}")
+    client.check_version(bin)
+    os.utime(bin, ns=(1, 1))
     os.remove(bin)
-    assert client.check_version(bin) == "0.159.4"
+    fake_codex(tmp_path, "codex-cli 0.158.0")
+    with pytest.raises(client.CodexOpsError, match="0.158.0"):
+        client.check_version(bin)
 
 
-def test_check_version_refuses_other_versions_and_broken_binaries(tmp_path):
+def test_check_version_refuses_broken_and_missing_binaries(tmp_path):
     client._VERSIONS.clear()
-    with pytest.raises(client.CodexOpsError, match="untested"):
-        client.check_version(fake_codex(tmp_path, "codex-cli 0.158.0"))
-    client._VERSIONS.clear()
-    (tmp_path / "codex").unlink()
-    with pytest.raises(client.CodexOpsError, match="exit 3"):
+    with pytest.raises(client.CodexOpsError) as err:
         client.check_version(fake_codex(tmp_path, "boom", code=3))
-    with pytest.raises(client.CodexOpsError, match="failed"):
+    assert err.value.kind == "binary" and "exit 3" in str(err.value)
+    with pytest.raises(client.CodexOpsError) as err:
         client.check_version(str(tmp_path / "missing"))
+    assert err.value.kind == "binary"
 
 
 def test_live_codex_is_the_tested_version():
@@ -46,55 +73,85 @@ def test_live_codex_is_the_tested_version():
     if shutil.which("codex") is None:
         pytest.skip("no codex on PATH")
     client._VERSIONS.clear()
-    assert client.check_version()
+    assert client.check_version() == client.TESTED_VERSION
 
 
-def test_exec_command_fresh_form():
-    cmd = client.exec_command("p", sandbox=client.READ_ONLY, cwd="/w", schema_path="/s.json",
-                              last_message_path="/o.json")
+def test_report_is_an_error_line_and_a_next_line():
+    err = client.CodexOpsError("usage-limit", "try again at 5pm")
+    assert err.report() == f"ERROR: usage-limit: try again at 5pm\nNEXT: {client.NEXT['usage-limit']}"
+    with pytest.raises(KeyError):
+        client.CodexOpsError("no-such-kind", "x")
+
+
+def test_exec_argv_fresh_form(tested, tmp_path):
+    schema = tmp_path / "s.json"
+    schema.write_text("{}")
+    cmd = client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path, schema_path=schema,
+                           last_message_path=tmp_path / "o.json")
     assert cmd[:4] == ["codex", "exec", "--sandbox", "read-only"]
     assert cmd[-1] == "p"
-    assert ["-m", "gpt-6.1-sol"] == cmd[cmd.index("-m"):cmd.index("-m") + 2]
-    assert "model_reasoning_effort=medium" in cmd
+    assert cmd[cmd.index("-m"):cmd.index("-m") + 2] == ["-m", client.MODEL]
+    assert f"model_reasoning_effort={client.EFFORT}" in cmd
     assert "model_post_turn_compact_threshold_percent=90" in cmd
-    assert "agents.enabled=false" in cmd
     i = cmd.index("agents.enabled=false")
     assert cmd[i - 1:i + 5] == list(client.DEPTH0_ARGS)
-    assert cmd[cmd.index("-C") + 1] == "/w"
-    assert cmd[cmd.index("--output-schema") + 1] == "/s.json"
-    assert cmd[cmd.index("-o") + 1] == "/o.json"
+    assert cmd[i + 5:i + 11] == list(client.TOOL_ARGS)
+    assert cmd[cmd.index("-C") + 1] == str(tmp_path)
+    assert cmd[cmd.index("--output-schema") + 1] == str(schema)
+    assert cmd[cmd.index("-o") + 1] == str(tmp_path / "o.json")
     assert client.BYPASS_FLAG not in cmd
 
 
-def test_exec_command_resume_form_has_no_sandbox_flag_and_no_cd():
-    cmd = client.exec_command("p", sandbox=client.WORKSPACE_WRITE,
-                              cwd="/w", resume="t-1")
+def test_exec_argv_resume_form_has_no_sandbox_flag_and_no_cd(tested, tmp_path):
+    cmd = client.exec_argv("p", access=client.WORKSPACE_WRITE, cwd=tmp_path, resume="t-1")
     assert cmd[:4] == ["codex", "exec", "resume", "t-1"]
     assert "--sandbox" not in cmd and "-C" not in cmd
     assert "sandbox_mode=workspace-write" in cmd
-    # The override beats the version the resumed thread recorded.
     assert "agents.enabled=false" in cmd
+    assert "mcp_servers.node_repl.enabled=false" in cmd
 
 
-def test_exec_command_bypass():
-    cmd = client.exec_command("p", sandbox=client.BYPASS)
+def test_exec_argv_bypass(tested, tmp_path):
+    cmd = client.exec_argv("p", access=client.BYPASS, cwd=tmp_path)
     assert client.BYPASS_FLAG in cmd and "--sandbox" not in cmd
 
 
-def test_exec_command_refuses_missing_pins_and_bad_sandbox():
-    with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, model="")
-    with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, effort=None)
-    with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox="danger-full-access")
-    with pytest.raises(client.CodexOpsError):
-        client.exec_command("p", sandbox=client.READ_ONLY, compact_percent=150)
+def test_exec_argv_takes_no_model_or_effort(tested, tmp_path):
+    with pytest.raises(TypeError):
+        client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path, model="x")
+    with pytest.raises(TypeError):
+        client.tui_args("gpt-x", "high")
 
 
-def test_tui_args_bypass_with_depth0():
-    args = client.tui_args(model="gpt-6.1-sol")
-    assert args[:2] == ["-m", "gpt-6.1-sol"]
+@pytest.mark.parametrize("kwargs, says", [
+    ({"access": "danger-full-access"}, "access"),
+    ({"prompt": "  "}, "prompt"),
+    ({"cwd": "/no/such/dir"}, "cwd"),
+    ({"resume": ""}, "resume"),
+    ({"schema_path": "/no/such/dir/s.json"}, "schema_path"),
+    ({"last_message_path": "/no/such/dir/o.json"}, "last_message_path"),
+])
+def test_exec_argv_refuses_a_bad_call(tested, tmp_path, kwargs, says):
+    call = {"prompt": "p", "access": client.READ_ONLY, "cwd": tmp_path, **kwargs}
+    prompt = call.pop("prompt")
+    with pytest.raises(client.CodexOpsError) as err:
+        client.exec_argv(prompt, **call)
+    assert err.value.kind == "argument" and says in str(err.value)
+
+
+def test_builders_check_the_version(monkeypatch, tmp_path):
+    def refuse(bin="codex", **_):
+        raise client.CodexOpsError("version", "found codex 0.158.0")
+    monkeypatch.setattr(client, "check_version", refuse)
+    for build in (lambda: client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path),
+                  client.tui_args):
+        with pytest.raises(client.CodexOpsError, match="0.158.0"):
+            build()
+
+
+def test_tui_args_bypass_with_depth0(tested):
+    args = client.tui_args()
+    assert args[:2] == ["-m", client.MODEL]
     assert args[-1] == client.BYPASS_FLAG
     assert "agents.enabled=false" in args and "multi_agent_v2" in args
     assert "exec" not in args
@@ -139,46 +196,151 @@ def test_strict_schema_makes_optional_fields_nullable_and_walks_defs():
     assert thing["properties"]["z"]["type"] == ["integer", "null"]
 
 
+def test_strict_schema_refuses_what_structured_outputs_refuses():
+    schema = {"type": "object", "properties": {
+        "a": {"type": "object", "properties": {"b": {"allOf": [{"type": "string"}]}}}}}
+    with pytest.raises(client.CodexOpsError) as err:
+        client.strict_schema(schema)
+    assert err.value.kind == "schema" and "$.properties.a.properties.b" in str(err.value)
+    # A property merely named like a keyword is not the keyword.
+    client.strict_schema({"type": "object", "properties": {"not": {"type": "string"}}})
+
+
+def line(**event):
+    return json.dumps(event)
+
+
 STREAM = "\n".join([
-    json.dumps({"type": "thread.started", "thread_id": "t-9"}),
-    "not json",
-    json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "one"}}),
-    json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "two x"}}),
-    json.dumps({"type": "turn.completed", "usage": {"input_tokens": 5}}),
+    line(type="thread.started", thread_id="t-9"),
+    line(type="turn.started"),
+    line(type="item.completed", item={"type": "agent_message", "text": "two x"}),
+    line(type="turn.completed", usage={"input_tokens": 5}),
 ])
 
 
-def test_stream_reading():
-    assert client.parse_events(STREAM) == ("t-9", None)
-    assert client.last_agent_message(STREAM) == "two x"
-    assert client.turn_usages(STREAM) == [{"input_tokens": 5}]
-    failed = STREAM + "\n" + json.dumps({"type": "turn.failed", "error": {"message": "boom"}})
-    assert client.parse_events(failed) == ("t-9", "boom")
+def test_outcome_reads_thread_usage_and_payload(tmp_path):
+    answer = tmp_path / "o.json"
+    answer.write_text('{"k": 1}')
+    run = client.outcome(0, STREAM, "", answer)
+    assert (run.thread_id, run.usage, run.payload) == ("t-9", [{"input_tokens": 5}], {"k": 1})
+    answer.write_text("plain words\n")
+    assert client.outcome(0, STREAM, "", answer, structured=False).payload == "plain words"
 
 
-def test_error_event_followed_by_completion_is_not_a_failure():
-    retry = json.dumps({"type": "error", "message": "Reconnecting... 1/5"})
-    done = json.dumps({"type": "turn.completed", "usage": {}})
-    assert client.parse_events(retry + "\n" + done) == (None, None)
-    assert client.parse_events(done + "\n" + retry) == (None, "Reconnecting... 1/5")
+def kind_of(*args, **kwargs):
+    with pytest.raises(client.CodexOpsError) as err:
+        client.outcome(*args, **kwargs)
+    return err.value.kind
 
 
-def test_hole_names_usage_limit_and_skips_stdin_notice():
-    assert client.hole(0, STREAM) is None
+def test_outcome_fails_closed_on_the_stream(tmp_path):
+    assert kind_of(0, STREAM + "\nnot json", "") == "protocol"
+    assert kind_of(0, STREAM.rsplit("\n", 1)[0], "") == "protocol"
+    assert kind_of(0, "", "") == "protocol"
+    unknown = STREAM + "\n" + line(type="some.new.event")
+    assert client.outcome(0, unknown, "").thread_id == "t-9"
+
+
+def test_outcome_retry_error_then_completion_is_not_a_failure():
+    retry = line(type="error", message="Reconnecting... 1/5")
+    done = line(type="turn.completed", usage={})
+    assert client.outcome(0, retry + "\n" + done, "").usage == [{}]
+    assert kind_of(0, done + "\n" + retry, "") == "turn-failed"
+
+
+def test_outcome_names_each_failure(tmp_path):
+    failed = STREAM + "\n" + line(type="turn.failed", error={"message": "boom"})
+    assert kind_of(0, failed, "") == "turn-failed"
     err = "Reading additional input from stdin...\nYou've hit your usage limit. Visit ..."
-    assert client.hole(1, "", err).startswith("usage-limit:")
-    assert client.hole(2, "", "Reading additional input from stdin...\nbad flag") == "exit 2: bad flag"
+    assert kind_of(1, "", err) == "usage-limit"
+    assert kind_of(1, "", "Not logged in") == "auth"
+    # As 0.159.3 prints a refused schema: the API's error, pretty-printed,
+    # inside the event's message (measured 2026-10-03).
+    api = json.dumps({"type": "error", "error": {"code": "invalid_json_schema",
+                                                 "message": "bad"}}, indent=2)
+    refused = "\n".join([line(type="thread.started", thread_id="t"),
+                          line(type="error", message=api),
+                          line(type="turn.failed", error={"message": api})])
+    with pytest.raises(client.CodexOpsError) as caught:
+        client.outcome(1, refused, "Reading additional input from stdin...\n")
+    assert caught.value.kind == "schema-refused" and caught.value.message == "bad"
+    with pytest.raises(client.CodexOpsError) as caught:
+        client.outcome(2, "", "Reading additional input from stdin...\nbad flag")
+    assert caught.value.kind == "exit" and caught.value.message == "exit 2: bad flag"
 
 
-def test_read_last_message(tmp_path):
-    path = tmp_path / "o.json"
-    with pytest.raises(client.CodexOpsError, match="no last message"):
-        client.read_last_message(path)
-    path.write_text('{"k": 1}', encoding="utf-8")
-    assert client.read_last_message(path) == {"k": 1}
-    path.write_text("nope", encoding="utf-8")
-    with pytest.raises(client.CodexOpsError, match="not JSON"):
-        client.read_last_message(path)
+def test_outcome_payload_failures_keep_the_run(tmp_path):
+    answer = tmp_path / "o.json"
+    with pytest.raises(client.CodexOpsError) as err:
+        client.outcome(0, STREAM, "", answer)
+    assert err.value.kind == "payload" and err.value.run.thread_id == "t-9"
+    answer.write_text("")
+    assert kind_of(0, STREAM, "", answer) == "payload"
+    answer.write_text("nope")
+    assert kind_of(0, STREAM, "", answer) == "payload"
+
+
+def test_run_exec_owns_the_process(tested, tmp_path):
+    seen = {}
+
+    def runner(argv, *, cwd, env, timeout):
+        seen.update(argv=argv, cwd=cwd, env=env, timeout=timeout)
+        schema = json.loads(open(argv[argv.index("--output-schema") + 1]).read())
+        seen["schema"] = schema
+        open(argv[argv.index("-o") + 1], "w").write('{"answer": "a", "note": null}')
+        return 0, STREAM, "Reading additional input from stdin..."
+
+    schema = {"type": "object", "properties": {"answer": {"type": "string"},
+                                               "note": {"type": "string"}}, "required": ["answer"]}
+    run = client.run_exec("p", access=client.READ_ONLY, cwd=tmp_path, schema=schema,
+                          runner=runner, env={"HOME": "/x"}, timeout=7)
+    assert run.payload == {"answer": "a", "note": None} and run.thread_id == "t-9"
+    assert seen["cwd"] == str(tmp_path) and seen["timeout"] == 7
+    assert seen["env"]["CODEX_HOME"] and seen["env"]["HOME"] == "/x"
+    assert seen["schema"] == client.strict_schema(schema)
+
+
+def test_run_exec_resume_runs_in_cwd(tested, tmp_path):
+    seen = {}
+
+    def runner(argv, *, cwd, env, timeout):
+        seen.update(argv=argv, cwd=cwd)
+        open(argv[argv.index("-o") + 1], "w").write("done")
+        return 0, STREAM, ""
+
+    run = client.run_exec("p", access=client.WORKSPACE_WRITE, cwd=tmp_path, resume="t-9",
+                          runner=runner)
+    assert run.payload == "done" and seen["cwd"] == str(tmp_path)
+    assert "-C" not in seen["argv"]
+
+
+def test_a_relative_cwd_is_made_absolute(tested, tmp_path, monkeypatch):
+    (tmp_path / "w").mkdir()
+    monkeypatch.chdir(tmp_path)
+    seen = {}
+
+    def runner(argv, *, cwd, env, timeout):
+        seen.update(argv=argv, cwd=cwd)
+        open(argv[argv.index("-o") + 1], "w").write("x")
+        return 0, STREAM, ""
+
+    client.run_exec("p", access=client.READ_ONLY, cwd="w", runner=runner)
+    want = str((tmp_path / "w").resolve())
+    assert seen["cwd"] == want and seen["argv"][seen["argv"].index("-C") + 1] == want
+
+
+def test_run_exec_timeout_is_a_kind(tested, tmp_path):
+    def runner(argv, **_):
+        raise client.subprocess.TimeoutExpired(argv, 1)
+    with pytest.raises(client.CodexOpsError) as err:
+        client.run_exec("p", access=client.READ_ONLY, cwd=tmp_path, runner=runner, timeout=1)
+    assert err.value.kind == "timeout"
+
+
+def test_every_kind_has_a_next_move():
+    import inspect
+    kinds = set(re.findall(r'CodexOpsError\("([a-z-]+)"', inspect.getsource(client)))
+    assert kinds <= set(client.NEXT), kinds - set(client.NEXT)
 
 
 # The callers of this client name codex only as a runtime they chose, call

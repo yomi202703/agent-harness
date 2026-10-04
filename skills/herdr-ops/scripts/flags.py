@@ -100,15 +100,16 @@ def grok_args(model: str, effort: str = DEFAULT_EFFORT, write: bool = False) -> 
     return args
 
 
-def codex_args(
-    model: str = codex_client.MODEL,
-    effort: str = codex_client.EFFORT,
-) -> list[str]:
+def codex_args(model: str | None = None, effort: str | None = None) -> list[str]:
     # The argv is codex-ops' `tui_args`, not built here (d-ah-20260930-041326,
-    # d-ah-20260930-034248); codex-ops says what it holds and what bounds the
-    # worker. `check_version` raises CodexOpsError when it refuses the binary.
-    codex_client.check_version()
-    return codex_client.tui_args(model, effort)
+    # d-ah-20260930-034248); its model and effort are the client's pin. A
+    # caller may restate the pin but not change it. Both refusals, and the
+    # binary's, are CodexOpsError.
+    if (model, effort) != (model and codex_client.MODEL, effort and codex_client.EFFORT):
+        raise codex_client.CodexOpsError(
+            "argument", f"codex runs codex-ops' pin {codex_client.MODEL}/{codex_client.EFFORT}, "
+            f"not {model or codex_client.MODEL}/{effort or codex_client.EFFORT}")
+    return codex_client.tui_args()
 
 
 def claude_args(model: str | None = None) -> list[str]:
@@ -133,8 +134,8 @@ def args_for(
         return grok_args(model, effort or DEFAULT_EFFORT, write=write)
     if kind == "codex":
         # Omitted model and effort land on codex-ops' pin, not on grok's
-        # DEFAULT_EFFORT.
-        return codex_args(model or codex_client.MODEL, effort or codex_client.EFFORT)
+        # DEFAULT_EFFORT; another model or effort is refused.
+        return codex_args(model, effort)
     if kind == "claude":
         if effort:
             raise ValueError("effort")

@@ -1,6 +1,6 @@
 # codex manual
 
-The measurement ledger behind `../SKILL.md`. Each fact carries how it was learned: `measured` (a live run), `local` (a command with no model call), `help` (`--help` text), `docs` (learn.chatgpt.com, or openai/codex at tag `rust-v0.159.0`). A launcher that parses from memory breaks silently when the CLI changes, and the fix starts by measuring again.
+The measurement ledger behind `../scripts/client.py`, for whoever changes the client. `../scripts/remeasure.py` re-runs the checks a release can break; this file keeps the dates and the reasons. Each fact carries how it was learned: `measured` (a live run), `local` (a command with no model call), `help` (`--help` text), `docs` (learn.chatgpt.com, or openai/codex at tag `rust-v0.159.0`). A launcher that parses from memory breaks silently when the CLI changes, and the fix starts by measuring again.
 
 ## Contents
 
@@ -20,7 +20,7 @@ The measurement ledger behind `../SKILL.md`. Each fact carries how it was learne
 
 ## 1. Versions
 
-- codex-cli 0.159.0, Homebrew cask, on darwin arm64. `client.TESTED_VERSION` is `(0, 159)`, and `check_version()` refuses any other minor. 0.160 and 0.161 were alpha only on 2026-09-30 (docs).
+- codex-cli 0.159.3, Homebrew cask, on darwin arm64. `client.TESTED_VERSION` is `"0.159.3"`, and `check_version()` refuses any other build, patch included. `remeasure.py --live` passed 38 of 38 on 0.159.3 on 2026-10-03, and 39 of 39 after `TOOL_ARGS` on 2026-10-05 (measured). Facts below dated 2026-09-30 were measured on 0.159.0; the suite re-confirmed each one it covers.
 - Another codex build on the machine (0.158.0) shares `~/.codex/` (local, 2026-09-30: it rewrote `models_cache.json`).
 - Changes from 0.156 to 0.159 that matter here (docs). 0.156 added `/usage`. 0.157 added GPT-6 Sol and Luna. 0.158 extended `.git` protection to every writable root. 0.159 protects `.aws`. None of these changed an `exec` flag this repo uses.
 
@@ -39,7 +39,8 @@ The measurement ledger behind `../SKILL.md`. Each fact carries how it was learne
 ```
 
 - `thread_id` is the session id and the resume handle.
-- `turn.failed` and `error` events carry failures (docs). `hole()` reads both. A top-level `error` is not always fatal. exec emits every server error notification as one, including those with `will_retry: true` (`exec/src/event_processor_with_jsonl_output.rs:456`), and itself treats only the non-retrying ones as failure (`exec/src/lib.rs:1264`) (source, rust-v0.159.0). So `parse_events` holds an `error` as pending and clears it when a later `turn.completed` arrives. A `turn.failed` always counts. Non-fatal errors also appear as `error` items, which `hole()` ignores.
+- `turn.failed` and `error` events carry failures (docs). `outcome()` reads both. A top-level `error` is not always fatal. exec emits every server error notification as one, including those with `will_retry: true` (`exec/src/event_processor_with_jsonl_output.rs:456`), and itself treats only the non-retrying ones as failure (`exec/src/lib.rs:1264`) (source, rust-v0.159.0). So `outcome()` holds an `error` as pending and clears it when a later `turn.completed` arrives. A `turn.failed` always counts, exit 0 or not. Non-fatal errors also appear as `error` items, which `outcome()` ignores.
+- Every stdout line was JSON, on completed runs and on a refused schema alike (measured 2026-10-03), so `outcome()` treats a non-JSON line as a protocol failure, and exit 0 without `turn.completed` as one too. A refused request carries the API's JSON error, pretty-printed, as the string inside the `error` event's and the `turn.failed` event's message; `outcome()` unwraps it to the API's own message.
 - `usage` is tokens only, with no dollar figure. Per-turn versus cumulative usage on a multi-turn run is unmeasured. seats sums it, because summing cannot understate.
 - A command blocked by the sandbox or by a rule produced no `command_execution` item (measured 2026-09-30).
 - Unknown `type` values are ignored rather than failed on, because the CLI adds event types.
@@ -63,7 +64,7 @@ The schema goes to the API with `strict: true`. An ordinary JSON Schema fails wi
  'additionalProperties' is required to be supplied and to be false."},"status":400}
 ```
 
-Every object needs `additionalProperties: false`, and `required` has to name every property. Optional is spelled as a null union (docs). `strict_schema()` converts a copy. A property the original left out of `required` becomes nullable before it is required, so the model can answer null instead of inventing a value. It also walks `$defs`, `definitions`, the combinators and the conditionals, so an object reached through `$ref` is hardened. A caller reads null as absent and checks its own looser schema on the way back, as seats does. Confirmed working on `gpt-6.1-sol` 2026-09-30 (measured).
+Every object needs `additionalProperties: false`, and `required` has to name every property. Optional is spelled as a null union (docs). `strict_schema()` converts a copy. A property the original left out of `required` becomes nullable before it is required, so the model can answer null instead of inventing a value. It also walks `$defs`, `definitions`, `anyOf` and `oneOf`, so an object reached through `$ref` is hardened. `allOf` in an otherwise strict schema was refused with `invalid_json_schema` (measured 2026-10-03); `not`, `if`/`then`/`else`, `dependentRequired`, `dependentSchemas` and `patternProperties` are unsupported per the OpenAI Structured Outputs docs. `strict_schema()` refuses all of them locally (`client.UNSUPPORTED`), before a paid run. A caller reads null as absent and checks its own looser schema on the way back, as seats does. Confirmed working on `gpt-6.1-sol` 2026-09-30 (measured).
 
 ## 5. Depth 0
 
@@ -86,9 +87,9 @@ Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 ## 6. Sandbox and approvals
 
 - `exec` levels: `read-only` (the default), `workspace-write`, `danger-full-access`. `--dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) removes both the sandbox and approvals (help). The client exposes `read-only`, `workspace-write` and `bypass`.
-- `exec` has no `-a` and no `--full-auto` ("unexpected argument", local). Its approval policy is `never`, so a command needing escalation fails instead of asking.
+- `exec` refuses `-a` and `--full-auto` ("unexpected argument", local, 0.159.3). The root command takes `-a`, as `codex -a never exec`; the client does not pass it, because an exec rollout already records `approval_policy: never` (measured 2026-10-03). A command needing escalation fails instead of asking. Current OpenAI docs describe `--full-auto` and a global `-a` on exec; 0.159.3 does not match them, so trust `--help` of the installed build.
 - `read-only` refused a file write with `operation not permitted`, and the run still exited 0 (measured 2026-09-30).
-- `workspace-write` keeps `.git`, `.agents`, `.codex` and `.aws` read-only at the OS level and turns network off (docs). `sandbox_workspace_write.network_access=true` turns it on, and with it push. `--add-dir` adds writable roots.
+- `workspace-write` kept `.git`, `.agents`, `.codex` and `.aws` read-only and network off; a plain write in the cwd landed (measured 2026-10-03, remeasure.py). Current docs list the first three and no longer `.aws`, so `.aws` rests on the measurement only. `sandbox_workspace_write.network_access=true` turns it on, and with it push. `--add-dir` adds writable roots.
 - A path outside `-C` under a sandbox fails quietly. doc-roles-3 phase 5 went `blocked` on an external validator, and a report write outside the tree read as `protocol_violation` (TODO rows 30 and 31).
 
 ## 7. Auth and what loads
@@ -96,6 +97,8 @@ Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 - `codex login status`: "Logged in using ChatGPT". No API key is stored (local).
 - HOME without `~/.codex` answers "Not logged in". HOME isolated with `CODEX_HOME` at the real directory is logged in (local, 2026-09-30).
 - Plugin and MCP tools are not shell commands, so the `read-only` and `workspace-write` sandbox does not cover them (docs). On 2026-09-30 the owner's config enabled 12 plugins and the `node_repl` MCP server, and an exec rollout carried the plugin skill list and the `codex_apps` instructions (local). This repo does not restrict them.
+- A run that fails or stalls before its first turn is usually something this home loads: an MCP server that fails to start, or a hook that errors. Its message is in stderr. `--ignore-user-config` is the way to tell; it keeps auth, which still comes from `CODEX_HOME` (measured 2026-10-03).
+- The client does not pass `--ignore-user-config`: it also drops the owner's `[[skills.config]] enabled = false` entries (about 100), and a run with it listed 13 skills in its context, codex-ops, grill and herdr-ops among them, for 860 more input tokens (measured 2026-10-03, the model listing its own tools and skills, n=1 per arm). The client passes `TOOL_ARGS` instead: `--disable plugins --disable apps -c mcp_servers.node_repl.enabled=false`. Against the default that removed `list_available_plugins_to_install`, `request_plugin_install` and the three MCP-resource tools, kept the skill disables, and cut input from 13618 to 12281 tokens (same measurement). The default exec already had no Gmail, Drive or Calendar tool. `-c mcp_servers.node_repl.enabled=false` needs node_repl defined in the owner's config.toml: combined with `--ignore-user-config` it failed with "invalid transport in `mcp_servers.node_repl`" (measured 2026-10-05), and remeasure.py checks the server is still defined.
 - Every run loads `~/.codex/config.toml`, `AGENTS.md` (global, then each directory from the repo root down to the cwd, capped at 32 KiB), hooks (only those trusted by hash; untrusted ones are skipped headlessly), rules, MCP servers and `~/.agents/skills` (docs). `--ignore-user-config` and `--ignore-rules` exist (help). An untrusted project's `.codex/` config, hooks and rules are skipped (docs).
 - Profiles are separate files, `$CODEX_HOME/<name>.config.toml`. `[profiles.X]` tables are ignored since 0.134 (docs).
 
@@ -107,6 +110,7 @@ Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 - Matching is on leading argv words. `git -c k=v commit`, `git -C dir commit`, `$(...)`, and git called from a script all pass. `zsh -lc '...'` is unwrapped before matching.
 - Never write `allow` for git: an allow rule skips the sandbox (docs).
 - `codex execpolicy check --rules <path> <cmd>...` prints the verdict as JSON and exits 0 even when the verdict is forbidden (local).
+- MCP servers take `enabled_tools` and `disabled_tools` (docs, not measured here). They do not reach shell commands.
 - This repo installs no rules (d-ah-20260930-041326). This section is the prepared answer if a worker ever acts outside its brief.
 
 ## 9. Plan limits
@@ -122,8 +126,9 @@ The owner's plan is ChatGPT Pro $100, a usage level of 5x Plus in Codex (docs, O
 
 ## 10. Resume and compaction
 
-- `codex exec resume <id>` continues the same thread and does not fork (measured 2026-09-24). It takes neither `--sandbox`, `-C`, `-p` nor `--add-dir` (help, 0.156.1 and 0.159.0). It does take `-c`, `--enable/--disable` and the bypass flag.
-- `-c model_post_turn_compact_threshold_percent=90` is accepted, and 150 is refused as "must be between 0 and 100" (measured 2026-09-24).
+- `codex exec resume <id>` continues the same thread and does not fork (measured 2026-09-24, again 2026-10-03). It takes neither `--sandbox`, `-C`, `-p` nor `--add-dir` (help, 0.156.1, 0.159.0 and 0.159.3). It does take `-c`, `--enable/--disable`, the bypass flag, `--output-schema`, `-o` and `--ignore-user-config`.
+- A resume runs in the process's cwd, not the one the session opened in. On 2026-10-03 a resume launched from `skills/codex-ops/scripts/` wrote its files there and its turn context recorded that directory (measured, 0.159.3). `run_exec()` therefore starts the process in the caller's `cwd`.
+- `-c model_post_turn_compact_threshold_percent=90` is accepted, and 150 is refused as "must be between 0 and 100" (measured 2026-09-24). The key is not in the current published configuration reference (docs, 2026-10-03); that it still takes effect on 0.159.3 is unmeasured.
 - `context_window` is 272000 for every model. 9 of 10 models list `max_context_window` 872000, which is not reachable. `effective_context_window_percent` is 95, putting the real ceiling at about 258400. 90% leaves headroom at about 244800 (local, 2026-09-24 and 2026-09-30).
 
 ## 11. Workers in a herdr pane

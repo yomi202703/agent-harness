@@ -74,38 +74,17 @@ PROMPT = (
 
 
 def probe_a_codex():
-    """Send the flat schema through codex-ops' exec_command and report what came back."""
-    hardened = codex_client.strict_schema(PROBE_SCHEMA)
-    tmp = tempfile.mkdtemp(prefix="probe-v2-")
-    schema_path = os.path.join(tmp, "schema.json")
-    last_path = os.path.join(tmp, "last.json")
-    with open(schema_path, "w", encoding="utf-8") as handle:
-        json.dump(hardened, handle)
+    """Send the flat schema through codex-ops' run_exec and report what came back."""
     try:
-        codex_client.check_version()
+        run = codex_client.run_exec(PROMPT, access=codex_client.READ_ONLY,
+                                    cwd=tempfile.mkdtemp(prefix="probe-v2-"),
+                                    schema=PROBE_SCHEMA, timeout=300)
     except codex_client.CodexOpsError as exc:
-        print(f"  FAIL: codex-ops refused: {exc}")
+        print(f"  FAIL: {exc.report()}")
         return False
-    cmd = codex_client.exec_command(
-        PROMPT, sandbox=codex_client.READ_ONLY,
-        schema_path=schema_path, last_message_path=last_path)
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300,
-                          stdin=subprocess.DEVNULL)
-    print(f"  exit {proc.returncode}")
-    if "invalid_json_schema" in (proc.stdout or ""):
-        print("  FAIL: codex rejected the flat schema")
-        for line in (proc.stdout or "").split("\n"):
-            if "invalid_json_schema" in line:
-                print(f"    {line[:400]}")
-        return False
-    try:
-        with open(last_path, encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, ValueError) as exc:
-        print(f"  FAIL: no usable payload: {exc}")
-        return False
+    payload = run.payload
     print(f"  payload: {json.dumps(payload)[:400]}")
-    ok = isinstance(payload.get("findings"), list) and payload["findings"]
+    ok = isinstance(payload, dict) and isinstance(payload.get("findings"), list) and payload["findings"]
     print("  PASS" if ok else "  FAIL: findings empty or wrong type")
     return bool(ok)
 

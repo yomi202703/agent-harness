@@ -124,7 +124,7 @@ REGISTRY: dict[str, Runtime] = {
         # codex-ops client (d-ah-20260930-041326).
         model=codex_client.MODEL,
         effort=codex_client.EFFORT,
-        resumable=True,          # codex-ops' exec_command(resume=...)
+        resumable=True,          # codex-ops' run_exec(resume=...)
         note="The panel's standing runtime since 2026-09-21. codex.py builds"
              " every command through codex-ops' client, which also pins the"
              " compaction threshold, so compact_var stays None. A seat's tools"

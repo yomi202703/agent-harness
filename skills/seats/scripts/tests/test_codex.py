@@ -8,6 +8,7 @@ absent instrument, which is the failure shape this harness has been bitten by
 before.
 """
 import json
+import os
 
 import pytest
 
@@ -49,15 +50,20 @@ def runner_writing(payload, stream=OK_STREAM, code=0, stderr=""):
     return run
 
 
-def test_command_runs_read_only_and_carries_the_schema_file():
-    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read", "grep"])
-    assert cmd[:2] == ["codex", "exec"]
+def test_a_seat_runs_read_only_and_carries_the_schema_file():
+    seen = {}
+
+    def spy(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            handle.write('{"findings": []}')
+        return 0, OK_STREAM, ""
+
+    assert codex.run_codex_worker("do it", VALID_SCHEMA, "seats:x", tools=["read", "grep"],
+                                  runner=spy).ok
+    cmd = seen["cmd"]
     assert cmd[cmd.index("--sandbox") + 1] == "read-only"
-    assert cmd[cmd.index("--output-schema") + 1] == "/tmp/s.json"
-    assert cmd[cmd.index("-o") + 1] == "/tmp/o.json"
-    assert "--json" in cmd
-    assert cmd[-1] == "do it"
+    assert "--output-schema" in cmd and cmd[-1] == "do it"
 
 
 def test_an_editing_seat_gets_workspace_write_and_nothing_else_does():
@@ -155,7 +161,7 @@ def test_a_missing_last_message_file_is_a_hole():
         return 0, OK_STREAM, ""
     res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
     assert not res.ok
-    assert "last message" in res.error
+    assert "no answer file" in res.error
 
 
 def test_an_unknown_event_type_does_not_fail_the_run():
@@ -163,7 +169,9 @@ def test_an_unknown_event_type_does_not_fail_the_run():
     stream = _stream(
         {"type": "thread.started", "thread_id": THREAD},
         {"type": "item.started", "item": {"type": "reasoning"}},
-    ) + "not json at all\n"
+        {"type": "some.future.event"},
+        {"type": "turn.completed", "usage": {}},
+    )
     res = codex.run_codex_worker(
         "b", VALID_SCHEMA, "seats:x",
         runner=runner_writing({"findings": []}, stream=stream),
@@ -202,8 +210,10 @@ def test_the_working_directory_reaches_the_command():
     res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run,
                                  cwd="/tmp")
     assert res.ok
-    assert seen["cwd"] == "/tmp"
-    assert seen["cmd"][seen["cmd"].index("-C") + 1] == "/tmp"
+    # The client resolves cwd, so /tmp arrives as its real path.
+    real = os.path.realpath("/tmp")
+    assert seen["cwd"] == real
+    assert seen["cmd"][seen["cmd"].index("-C") + 1] == real
 
 
 def test_the_schema_file_the_cli_reads_is_the_strict_form_of_the_one_given():
@@ -273,36 +283,6 @@ def test_looked_at_stays_optional_in_what_the_launcher_accepts_back():
     assert res.ok
 
 
-def test_the_model_and_effort_are_pinned_on_every_command():
-    """d-ah-20260806-007 (superseded by d-ah-20260930-041326): a bare `codex exec` inherits ~/.codex/config.toml,
-    and the transcript then reads as though the intended setting was used.
-    grok.py and opus.py carry their model as a constant; this one must too."""
-    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"])
-    assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
-    assert codex.EFFORT == "medium"
-    assert f"model_reasoning_effort={codex.EFFORT}" in cmd
-    assert cmd[cmd.index(f"model_reasoning_effort={codex.EFFORT}") - 1] == "-c"
-
-
-def test_an_explicit_model_and_effort_reach_the_command_line():
-    """The client pins one pair, but an explicit argument still wins."""
-    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              model="gpt-6-sol", effort="high")
-    assert cmd[cmd.index("-m") + 1] == "gpt-6-sol"
-    assert "model_reasoning_effort=high" in cmd
-
-
-def test_an_empty_model_or_effort_is_refused_rather_than_omitted():
-    """An omitted flag is not a neutral default: it hands the dispatch to the
-    host's config, which is the failure the pin exists to stop."""
-    for kwargs in ({"model": None}, {"model": ""}, {"effort": None},
-                   {"effort": ""}):
-        with pytest.raises(codex_client.CodexOpsError):
-            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                **kwargs)
-
-
 def test_the_pin_survives_the_whole_run_path():
     """Not just build_command: what run_codex_worker actually launches."""
     seen = {}
@@ -332,18 +312,14 @@ def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):
                     "usage": {"input_tokens": 200, "cached_input_tokens": 20,
                               "output_tokens": 6}}),
     ])
-    assert codex.usage_from_events(stream) == {
+    usages = [e["usage"] for e in codex_client.iter_events(stream) if "usage" in e]
+    assert codex.usage_total(usages) == {
         "input_tokens": 300, "cached_input_tokens": 30, "output_tokens": 11,
     }
 
 
-def test_codex_usage_from_events_absent_is_none():
-    stream = json.dumps({"type": "thread.started", "thread_id": "t1"})
-    assert codex.usage_from_events(stream) is None
-
-
 def test_run_codex_worker_returns_tokens_on_success():
-    """run_codex_worker itself must set WorkerResult.tokens, not only usage_from_events."""
+    """run_codex_worker itself must set WorkerResult.tokens, not only usage_total."""
     stream = _stream(
         {"type": "thread.started", "thread_id": THREAD},
         {"type": "turn.started"},
@@ -399,37 +375,6 @@ def test_codex_result_carries_no_model_receipt():
     assert res.resolved_model is None
 
 
-def test_resume_continues_a_thread_and_drops_the_flags_resume_refuses():
-    """`codex exec resume` takes neither -s/--sandbox nor -C/--cd (measured
-    2026-09-24, codex-cli 0.156.1). Emitting either is an exit-2 seat, so the
-    resumed form is built apart from the plain one rather than by appending a
-    flag to it."""
-    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"], cwd="/somewhere",
-                              resume="01a0d2be-3c64-7430-8446-15e5ad23e5da")
-    assert cmd[:4] == ["codex", "exec", "resume",
-                       "01a0d2be-3c64-7430-8446-15e5ad23e5da"]
-    assert "--sandbox" not in cmd
-    assert "-C" not in cmd
-    assert cmd[-1] == "do it"
-
-
-def test_resume_still_pins_the_sandbox_the_model_and_the_effort():
-    """The pin is the point of the launcher: a resumed seat that let the
-    host's config answer would be the d-ah-20260806-007 (superseded by d-ah-20260930-041326) failure with an extra
-    step. -c carries what the flag cannot."""
-    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                              tools=["read"], resume="t1")
-    assert "sandbox_mode=read-only" in cmd
-    assert cmd[cmd.index("sandbox_mode=read-only") - 1] == "-c"
-    assert cmd[cmd.index("-m") + 1] == "gpt-6.1-sol"
-    assert f"model_reasoning_effort={codex.EFFORT}" in cmd
-
-    write = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                tools=["edit"], resume="t1")
-    assert "sandbox_mode=workspace-write" in write
-
-
 def test_resume_reaches_the_command_line_through_the_worker():
     """rounds.py passes resume as an opts cell; dispatch forwards it only if
     the launcher's signature names it. It has to name it."""
@@ -453,63 +398,6 @@ def test_the_runtime_row_says_codex_can_be_resumed():
     import runtimes
     assert runtimes.get("codex").resumable is True
     assert "codex" in runtimes.resumable_names()
-
-
-def test_both_forms_pin_the_compaction_threshold():
-    """A seat that compacts at the host's default has had its own history
-    summarised by something no run record names. Pinned for the same reason
-    the model and the effort are (d-ah-20260806-007, superseded by d-ah-20260930-041326)."""
-    pin = f"model_post_turn_compact_threshold_percent={codex.COMPACT_PERCENT}"
-    plain = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                tools=["read"])
-    resumed = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                  tools=["read"], resume="t1")
-    for cmd in (plain, resumed):
-        assert pin in cmd
-        assert cmd[cmd.index(pin) - 1] == "-c"
-
-
-def test_a_threshold_outside_the_range_is_a_caller_bug_not_a_dead_seat():
-    """codex answers 150 with `exit 1: ... must be between 0 and 100`
-    (measured 2026-09-24). Reaching the CLI with it would file a caller bug in
-    the run record as a seat that died."""
-    for bad in (None, -1, 101, 150):
-        with pytest.raises(codex_client.CodexOpsError):
-            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
-                                compact_percent=bad)
-
-
-def test_the_compaction_pin_survives_the_whole_run_path():
-    seen = {}
-
-    def spy(cmd, timeout, cwd=None):
-        seen["cmd"] = cmd
-        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
-            json.dump({"findings": []}, handle)
-        return 0, OK_STREAM, ""
-
-    res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy,
-                                 resume="t9", compact_percent=20)
-    assert res.ok
-    assert "model_post_turn_compact_threshold_percent=20" in seen["cmd"]
-
-
-def test_the_pin_compacts_later_than_the_host_ever_did():
-    """A percentage is only as big as the window under it, so a threshold
-    borrowed from a runtime with a wider context window silently compacts a
-    codex seat far earlier than anything it has ever done.
-
-    Measured 2026-09-24 with `codex debug models` on codex-cli 0.156.1: every
-    model in the live catalogue reports context_window 272000 with
-    supports_experimental_context false, and effective_context_window_percent
-    95. So the reachable ceiling is about 258400 tokens and a pin above 95 is
-    dead letter, while across the 355 rollouts under ~/.codex/sessions for
-    2026-09-22..24 not one carries a compaction record under the stock
-    default. The pin has to sit high enough that it does not manufacture a
-    compaction the host would never have performed."""
-    assert 85 <= codex.COMPACT_PERCENT <= 95
-    # Stated as tokens as well, because the percentage alone hides what moved.
-    assert 230_000 <= codex.COMPACT_PERCENT / 100 * 272_000 <= 258_400
 
 
 def test_compact_env_stays_none_for_codex_because_the_pin_is_a_flag():
@@ -544,10 +432,10 @@ def test_depth0_reaches_the_command_through_the_worker():
 def test_a_refused_binary_is_a_hole_and_launches_nothing(monkeypatch):
     """A seat run on a CLI codex-ops has not measured would read as one that
     ran under the measured contract."""
-    def refuse():
-        raise codex_client.CodexOpsError("codex 0.158.0 at codex is untested")
+    def refuse(bin="codex", **_):
+        raise codex_client.CodexOpsError("version", "found codex 0.158.0; tested 0.159.3")
 
-    monkeypatch.setattr(codex, "preflight", refuse)
+    monkeypatch.setattr(codex_client, "check_version", refuse)
     calls = []
 
     def run(cmd, timeout, cwd=None):
@@ -557,7 +445,7 @@ def test_a_refused_binary_is_a_hole_and_launches_nothing(monkeypatch):
     res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
     assert not res.ok
     assert res.payload is None
-    assert "codex-ops refused" in res.error and "untested" in res.error
+    assert "codex-ops refused" in res.error and "0.158.0" in res.error
     assert calls == []
 
 

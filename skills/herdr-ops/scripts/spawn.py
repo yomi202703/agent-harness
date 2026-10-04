@@ -97,7 +97,8 @@ def main(argv: list[str] | None = None) -> None:
         try:
             agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort, write=args.write)
         except flags.CodexOpsError as exc:
-            # codex-ops refused the dispatch (untested binary, empty pin).
+            # codex-ops refused the dispatch (untested binary, a model or effort
+            # other than its pin).
             # A refusal, not a crash: nothing is created yet.
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
         except ValueError as exc:

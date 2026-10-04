@@ -8,7 +8,7 @@ import flags
 class FlagsTests(unittest.TestCase):
     def setUp(self):
         # No test runs the real `codex --version`; a refusal test patches again.
-        patcher = mock.patch.object(codex_client, "check_version", return_value="0.159.0")
+        patcher = mock.patch.object(codex_client, "check_version", return_value=codex_client.TESTED_VERSION)
         self.check = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -35,10 +35,12 @@ class FlagsTests(unittest.TestCase):
 
     def test_flags_model_is_the_callers(self):
         self.assertEqual(flags.grok_args("other-model", effort="low")[0:4], ["-m", "other-model", "--effort", "low"])
-        self.assertEqual(
-            flags.codex_args("other-model", effort="low")[0:4],
-            ["-m", "other-model", "-c", "model_reasoning_effort=low"],
-        )
+        # codex's model is codex-ops' pin: restating it is fine, changing it is refused.
+        self.assertEqual(flags.codex_args(codex_client.MODEL, codex_client.EFFORT), flags.codex_args())
+        with self.assertRaises(flags.CodexOpsError):
+            flags.codex_args("other-model")
+        with self.assertRaises(flags.CodexOpsError):
+            flags.codex_args(effort="low")
         with self.assertRaises(ValueError):
             flags.args_for("grok")
 
@@ -52,13 +54,12 @@ class FlagsTests(unittest.TestCase):
     def test_flags_codex_args_pinned(self):
         # The argv is codex-ops' tui_args, byte for byte; nothing is added here.
         a = flags.codex_args()
-        self.assertEqual(a, codex_client.tui_args(codex_client.MODEL, codex_client.EFFORT))
+        self.assertEqual(a, codex_client.tui_args())
         self.assertEqual(a[a.index("-m") + 1], codex_client.MODEL)
         self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", a)
         self.assertEqual(flags.args_for("codex"), a)
         # Omitted effort is the codex pin, not grok's DEFAULT_EFFORT.
-        self.assertEqual(flags.args_for("codex", model="caller-model"),
-                         flags.codex_args("caller-model", codex_client.EFFORT))
+        self.assertEqual(flags.args_for("codex", model=codex_client.MODEL), a)
 
     def test_flags_codex_args_depth0_and_bypass(self):
         a = flags.codex_args()
@@ -72,6 +73,6 @@ class FlagsTests(unittest.TestCase):
 
     def test_flags_codex_refusal_propagates(self):
         with mock.patch.object(codex_client, "check_version",
-                               side_effect=codex_client.CodexOpsError("codex 0.158.0 at codex is untested")):
+                               side_effect=codex_client.CodexOpsError("version", "found codex 0.158.0")):
             with self.assertRaises(flags.CodexOpsError):
-                flags.args_for("codex", model="x")
+                flags.args_for("codex")

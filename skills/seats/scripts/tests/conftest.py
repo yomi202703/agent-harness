@@ -10,8 +10,9 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _no_real_codex_binary(monkeypatch):
-    """codex.run_codex_worker checks the binary with `codex --version`. No
-    test here may run it, so every test passes the check; a test about the
-    refusal patches it again."""
-    import codex
-    monkeypatch.setattr(codex, "preflight", lambda: "0.159.0")
+    """codex-ops' run_exec checks the binary with `codex --version`. No test
+    here may run it, so every test passes the check; a test about the refusal
+    patches it again."""
+    import codex_client
+    monkeypatch.setattr(codex_client, "check_version",
+                        lambda bin="codex", **_: codex_client.TESTED_VERSION)
