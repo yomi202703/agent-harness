@@ -88,6 +88,7 @@ class SmokeDiagnosticsTests(unittest.TestCase):
 
     def test_step_sets_trace_for_deliver_and_pin_check(self):
         fake = F.FakeHerdr([
+            {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
             {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
             {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
             {"match": ["status", "--json"], "stderr": F.err("offline"), "exit": 1},

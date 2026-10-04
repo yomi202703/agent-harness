@@ -66,7 +66,7 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | deliver | `blocked` | the prompt was rejected or a later `agent get` observed blocked; no re-prompt was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
 | deliver | `agent_not_ready` | start has not reached `interactive_ready`; spawn should have waited. Clean up and respawn rather than busy-looping prompts. |
 | deliver | `agent_prompt_stalled` | two prompts, no `working` or `done` within `--timeout-ms`, and `agent get` still reads idle/ready. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |
-| deliver | `delivery_unconfirmed` | the wait did not confirm delivery and `agent get` failed or returned a state other than idle/ready/working/done/blocked. No re-prompt was sent; inspect the agent and report before deciding to retry. |
+| deliver | `delivery_unconfirmed` | the wait did not confirm delivery and `agent get` failed or returned a state other than idle/ready/working/done/blocked, or the pane remains `done` from before this prompt. No re-prompt was sent; inspect the agent and report before deciding to retry. |
 | wait_report | `needs_decision` | the worker appended `needs-decision:` to `<report>.status`. Put `line` to the owner; send the answer with `deliver.py`; rerun the wait with `--status-from <status_lines>`. An orchestra relays a child's question in its own status file the same way. |
 | wait_report | `worker_blocked` | the worker appended `blocked:`. Show the owner `line`; whether the worker can go on is theirs. Resume as for `needs_decision`, or clean up. |
 | wait_report | `blocked` | as for deliver. |

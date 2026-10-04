@@ -21,7 +21,8 @@
   Routine scalars, writer identity/commit fields, report metrics and status
   lines are retained preferentially. If their combined size still exceeds the
   cap, largest lower-priority fields are pruned deterministically; the full
-  values always remain in the detail file. `smoke_live.py` reads that file when
+  values remain in the detail file when it can be written. An `OSError` leaves
+  `detail_path: null` and a short `detail_error`, while stdout stays bounded. `smoke_live.py` reads that file when
   it needs full results and sets `HERDR_OPS_TRACE=<run dir>/trace.jsonl` for
   every step, including delivery and the pin check. Blocked diagnostics include
   both recent output (which may be refused) and the visible approval screen.

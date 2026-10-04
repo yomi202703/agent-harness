@@ -130,7 +130,7 @@ def compose_brief(report: str, task: str, writer: bool = False) -> str:
 _OUTPUT_FIELDS = frozenset((
     "id", "code", "attempts", "prompts", "wait_s", "start_s", "writer", "writers",
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
-    "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by",
+    "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status",
 ))
 
 
@@ -144,16 +144,22 @@ def output_line(envelope: dict, verb: str) -> str:
         return full
     trace_path = os.environ.get("HERDR_OPS_TRACE", _trace_path)
     directory = os.path.dirname(os.path.abspath(trace_path)) if trace_path else runs_root()
-    os.makedirs(directory, exist_ok=True)
     detail = os.path.join(directory, f"detail-{verb}-{os.getpid()}.json")
-    with open(detail, "w", encoding="utf-8") as fh:
-        fh.write(full)
+    detail_error = None
+    try:
+        os.makedirs(directory, exist_ok=True)
+        with open(detail, "w", encoding="utf-8") as fh:
+            fh.write(full)
+    except OSError as exc:
+        detail = None
+        detail_error = str(exc)[:100]
+
 
     def reduce(value, key=""):
         if isinstance(value, str):
             return value if len(value) <= 200 else value[:197] + "..."
         if isinstance(value, dict):
-            if key not in ("", "result", "error", "writer", "hookSpecificOutput") and len(encode(value).encode()) > 200:
+            if key not in ("", "result", "error", "writer") and len(encode(value).encode()) > 200:
                 return {"count": len(value)}
             return {k: reduce(v, k) for k, v in value.items()}
         if isinstance(value, list):
@@ -166,6 +172,8 @@ def output_line(envelope: dict, verb: str) -> str:
 
     reduced = reduce(envelope)
     reduced["detail_path"] = detail
+    if detail_error is not None:
+        reduced["detail_error"] = detail_error
     reduced["bytes_suppressed"] = 0
     if verb == "measure":
         reduced["truncated"] = True
@@ -182,7 +190,7 @@ def output_line(envelope: dict, verb: str) -> str:
         def visit(value, path=()):
             if isinstance(value, dict):
                 for k, v in value.items():
-                    if k in ("id", "code", "detail_path", "bytes_suppressed", "truncated"):
+                    if k in ("id", "code", "detail_path", "detail_error", "bytes_suppressed", "truncated"):
                         continue
                     if k not in ("result", "error"):
                         candidates.append((k in _OUTPUT_FIELDS, -len(encode(v).encode()), path + (k,), value, k))

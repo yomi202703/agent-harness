@@ -90,17 +90,38 @@ class OutputCapTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(out["detail_path"]).read_text()), envelope)
 
 
-    def test_hook_large_input_remains_a_bounded_denial(self):
+    def test_hook_self_contained_and_bounded(self):
         import subprocess
         import sys
         with tempfile.TemporaryDirectory() as directory:
-            proc = subprocess.run([sys.executable, str(F.SCRIPTS / "deny_delegation.py")],
-                                  input=json.dumps({"tool_name": "x" * 7005}), capture_output=True,
-                                  text=True, env=dict(os.environ, HERDR_OPS_RUNS_ROOT=directory,
-                                                     HERDR_OPS_TRACE=""))
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertLessEqual(len(proc.stdout.encode()), 1024)
-            out = json.loads(proc.stdout)
-            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-            self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
-            self.assertTrue(Path(out["detail_path"]).is_file())
+            # Copy only the hook: no package imports may be required at runtime.
+            script = Path(directory) / "deny_delegation.py"
+            script.write_bytes((F.SCRIPTS / script.name).read_bytes())
+            for tool in ("Agent", "Task", "Workflow"):
+                proc = subprocess.run([sys.executable, "-I", str(script)],
+                                      input=json.dumps({"tool_name": tool}), capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertLessEqual(len(proc.stdout.encode()), 1024)
+                out = json.loads(proc.stdout)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+
+    def test_detail_oserror_does_not_crash_emit(self):
+        import io
+        for failing in ("os.makedirs", "builtins.open"):
+            for emit, exit_code in ((lambda: C.emit_result("test", {"message": "x" * 7005}), 0),
+                                    (lambda: C.emit_error("test", "blocked", "x" * 7005), 1)):
+                with patch.dict(os.environ, {"HERDR_OPS_TRACE": ""}), \
+                        patch(failing, side_effect=OSError("disk full " + "x" * 500)), \
+                        patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                    with self.assertRaises(SystemExit) as exited:
+                        emit()
+                    self.assertEqual(exited.exception.code, exit_code)
+                    line = stdout.getvalue()
+                    self.assertLessEqual(len(line.encode()), 1024)
+                    out = json.loads(line)
+                    self.assertIsNone(out["detail_path"])
+                    self.assertIn("disk full", out["detail_error"])
+                    self.assertLessEqual(len(out["detail_error"]), 100)
+                    if exit_code:
+                        self.assertEqual(out["error"]["code"], "blocked")

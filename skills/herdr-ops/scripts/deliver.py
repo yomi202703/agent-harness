@@ -55,10 +55,17 @@ def main(argv: list[str] | None = None) -> None:
     else:
         text = args.text
 
+    prior = C.run_herdr(["agent", "get", args.target], 30)
+    prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+    if prior["exit"] != 0 or prior_status is None:
+        C.emit_error(VERB, "delivery_unconfirmed", "cannot establish prior agent status; no prompt sent")
+    if prior_status == "blocked":
+        C.emit_error(VERB, "blocked", "agent was blocked before delivery; no prompt sent")
+
     prompts = 0
     t0 = time.monotonic()
     def delivered(confirmed_by=None):
-        result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts}
+        result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts, "prior_status": prior_status}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
         C.emit_result(VERB, result)
@@ -78,17 +85,21 @@ def main(argv: list[str] | None = None) -> None:
             waited = wait_working(args.target, args.timeout_ms)
         if waited["exit"] == 0 and "result" in waited["json"]:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
-            if status in ("working", "done"):
+            if status == "working" or (status == "done" and prior_status != "done"):
                 delivered()
         # A timeout may miss a fast working -> done transition. Never repeat a
         # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
         if observed["exit"] == 0:
-            if status in ("working", "done"):
-                delivered("agent_get")
             if status == "blocked":
                 C.emit_error(VERB, "blocked", "agent get observed blocked; no re-prompt sent")
+            if status == "working" or (status == "done" and prior_status != "done"):
+                delivered("agent_get")
+            if prior_status == "done":
+                if status is not None and status != "done":
+                    delivered("agent_get")
+                C.emit_error(VERB, "delivery_unconfirmed", "agent remains done from its prior turn; no re-prompt sent")
             if status in ("idle", "ready"):
                 if round_no == 1:
                     continue

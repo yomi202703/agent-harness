@@ -36,6 +36,7 @@ class TraceTests(unittest.TestCase):
         fake = self.fake([
             {'match': ['tab', 'create'], 'stdout': F.tab_create()},
             {'match': ['agent', 'start'], 'stdout': F.agent_start()},
+            {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
             {'match': ['agent', 'prompt'], 'stdout': F.agent_info('idle'), 'count': -1},
             {'match': ['agent', 'wait'], 'stderr': F.err('timeout'), 'exit': 1},
             {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
@@ -64,10 +65,12 @@ class TraceTests(unittest.TestCase):
              [{'match': ['tab', 'create'], 'stdout': F.tab_create()},
               {'match': ['agent', 'start'], 'stdout': F.agent_start()}]),
             ('deliver.py', ['--target', 'w1', '--text', '日本語'],
-             [{'match': ['agent', 'prompt'], 'stdout': F.agent_info('idle')},
+             [{'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
+            {'match': ['agent', 'prompt'], 'stdout': F.agent_info('idle')},
               {'match': ['agent', 'wait'], 'stdout': F.agent_info('working')}]),
             ('deliver.py', ['--target', 'w1', '--text', 'hello'],
-             [{'match': ['agent', 'prompt'], 'stderr': F.err('agent_blocked'), 'exit': 1}]),
+             [{'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
+            {'match': ['agent', 'prompt'], 'stderr': F.err('agent_blocked'), 'exit': 1}]),
         ]:
             with self.subTest(script=script, entries=entries):
                 # An explicitly empty override has no writable destination.
