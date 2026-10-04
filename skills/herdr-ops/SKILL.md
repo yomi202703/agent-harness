@@ -43,11 +43,15 @@ A reader runs in your cwd. A writer gets `--write` and its own worktree and bran
 
 ## Read next
 
-- Before the first run of a session, any writer, `--kind codex`/`claude`, or a flag not shown above: `reference/operations.md` (Hot path, Readers and writers, Recipe).
-- On any error code from a script: `reference/operations.md` (What the scripts refuse), then `reference/recipes.md` (b).
-- On `needs_decision`, `worker_blocked`, or after a restart or compaction: `reference/operations.md` (Asking mid-task and surviving a restart); run `pending.py` first.
-- Before writing a brief: `reference/recipes.md` (a), (a1) for a writer.
-- Before an orchestra: `reference/operations.md` (The orchestra), `reference/recipes.md` (a2).
-- After a `pin_mismatch` or upgrade, or after changing scripts: `reference/recipes.md` (c), `reference/contract-0.9.0.md`, `scripts/smoke_live.py`.
-- On a stuck pane or a state you cannot explain: `reference/contract-0.9.0.md`, then `reference/model.md` §5.
-- When unsure whether a call is yours to make: `reference/operations.md` (What is judgment, not script).
+Read only the one file named; `reference/ops/` files are single sections, never read together.
+
+- Before a writer: `reference/ops/readers-writers.md`, then `reference/ops/recipe-writer.md`.
+- Before `--kind codex` or `claude`, or a `--model`/`--effort` question: `reference/ops/recipe-kinds.md`.
+- Before writing a brief: `reference/recipes.md` (a); (a1) for a writer.
+- On a script error code: `reference/ops/refusals.md`, then `reference/recipes.md` (b).
+- On `needs_decision`/`worker_blocked`, or after a restart or compaction: `reference/ops/mid-task-restart.md`; run `pending.py` first.
+- When a hot-path rule above needs its reason or a flag not shown (waits, splits, exit 2): `reference/ops/hot-path.md`.
+- Before an orchestra: `reference/ops/orchestra.md`, `reference/recipes.md` (a2).
+- After a `pin_mismatch`, an upgrade or a script change: `reference/recipes.md` (c); `reference/ops/read-next-full.md` for `smoke_live.py`.
+- On a stuck pane: `reference/model.md` §5, then `reference/contract-0.9.0.md`.
+- When unsure a call is yours: `reference/ops/judgment.md`.
