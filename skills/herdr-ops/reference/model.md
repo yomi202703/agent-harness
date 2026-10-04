@@ -1,6 +1,6 @@
 # herdr model
 
-How herdr is built underneath the scripts: objects and IDs, where agent state comes from, the CLI and socket surfaces, persistence, and triage. This file carries forward the still-true parts of the retired global herdr manual, which was measured on herdr 0.7.5 / protocol 17. `contract-0.9.0.md` is the authority for anything version-specific and wins wherever the two differ. The hot path, the scripts and their error codes are in `SKILL.md`. The briefs, the orchestrator branches and the upgrade procedure are in `recipes.md`. Neither is repeated here.
+How herdr is built underneath the scripts: objects and IDs, where agent state comes from, the CLI and socket surfaces, persistence, and triage. This file carries forward the still-true parts of the retired global herdr manual, which was measured on herdr 0.7.5 / protocol 17. `contract-0.9.0.md` is the authority for anything version-specific and wins wherever the two differ. The hot path, the scripts and their error codes are in `operations.md` (summarised in `SKILL.md`). The briefs, the orchestrator branches and the upgrade procedure are in `recipes.md`. Neither is repeated here.
 
 A row marked "0.7.5, not re-measured" was measured on herdr 0.7.5 / protocol 17 and has not been run again on 0.9.0. Treat it as the best available description, not a 0.9.0 fact.
 
@@ -35,7 +35,7 @@ For a stable handle, spawn under a name and address by that name. `spawn.py --na
 
 ### 1.3 Self-addressing
 
-SKILL.md's hot path lists the whole `HERDR_*` set. Values have this shape:
+operations.md's hot path lists the whole `HERDR_*` set. Values have this shape:
 
 ```
 HERDR_ENV=1
@@ -155,7 +155,7 @@ Output is one JSON object on stdout: `{"id":"cli:<group>:<verb>","result":{…}}
 
 Some CLI-side validation errors are not JSON at all. On 0.7.5, for example, `pane read --source bogus` printed `Error: Custom { kind: Other, error: "invalid read source: bogus" }`. Handle both forms. Piping herdr into another command reports that command's exit status, not herdr's.
 
-Leaf contracts that are not in SKILL.md or the contract (0.7.5 usage strings, not re-measured; confirm with `--help`):
+Leaf contracts that are not in operations.md or the contract (0.7.5 usage strings, not re-measured; confirm with `--help`):
 
 ```
 herdr agent read    <target> [--source visible|recent|recent-unwrapped] [--lines N] [--format text|ansi]
@@ -187,12 +187,12 @@ What lives only on the socket and matters to an orchestrator:
 - `events.subscribe` / `events.wait`, the push model. For their name forms and replay behaviour, see contract §7. On 0.7.5 (not re-measured) there were 25 event kinds, and `pane_output_changed` carried only `pane_id`, `revision` and `workspace_id`, with no text. No method returns a finished turn, and `session.snapshot` is layout.
 - `layout.export` / `layout.apply` use a recursive `LayoutNode`, so one call replaces a sequence of splits. They have never been round-tripped.
 - `plugin.*` (11 methods on 0.7.5), `agent.view.*`, `pane.graphics.*`, `popup.close` and `client.window_title.*` are known by name only.
-- `integration.list`, `pane.scroll`, copy and selection are socket-only on 0.9.0 (contract §12). Never call `command.invoke` (SKILL.md).
+- `integration.list`, `pane.scroll`, copy and selection are socket-only on 0.9.0 (contract §12). Never call `command.invoke` (SKILL.md, operations.md).
 
 Socket calls that differ from their CLI leaf:
 
 - `agent.start` does not wait. The CLI blocks until `interactive_ready`, and contract §2 measured ~4 s on 0.9.0. A socket `agent.start` returned at once with `launch_pending: true`, `agent_status: "unknown"` and no `interactive_ready`, and an immediate `agent.prompt` got `agent_not_ready` (0.7.5, 1/1, not re-measured). A socket client must poll `agent.get` for `interactive_ready` itself.
-- `pane.split` names the pane to split `target_pane_id`, not `pane_id` (`PaneSplitParams`: `direction` is required; `target_pane_id`, `workspace_id`, `cwd`, `env`, `focus` and `ratio` are optional). `pane.close` does use `pane_id`. On protocol 17 an unknown field was dropped silently. The split landed on the focused pane in another workspace and repo, and the result was an ordinary exit-0 `pane_info`. Whether protocol 22 rejects unknown params is unmeasured. So validate params against the schema's `$defs` before the first call, and treat any returned `pane_info` as unverified until its `workspace_id` is the one you meant. `pane split` is a house deny on the CLI (SKILL.md).
+- `pane.split` names the pane to split `target_pane_id`, not `pane_id` (`PaneSplitParams`: `direction` is required; `target_pane_id`, `workspace_id`, `cwd`, `env`, `focus` and `ratio` are optional). `pane.close` does use `pane_id`. On protocol 17 an unknown field was dropped silently. The split landed on the focused pane in another workspace and repo, and the result was an ordinary exit-0 `pane_info`. Whether protocol 22 rejects unknown params is unmeasured. So validate params against the schema's `$defs` before the first call, and treat any returned `pane_info` as unverified until its `workspace_id` is the one you meant. `pane split` is a house deny on the CLI (SKILL.md, operations.md).
 
 ### 3.3 Wire protocol
 
@@ -241,7 +241,7 @@ With `--remote`, agents run remotely and survive a local disconnect. `--handoff`
 ~/.local/state/herdr/agent-detection/status.toml     manifest fetch status
 ```
 
-`herdr config check` validates the config. `server reload-config` and `server update-agent-manifests` are house denies (SKILL.md).
+`herdr config check` validates the config. `server reload-config` and `server update-agent-manifests` are house denies (SKILL.md, operations.md).
 
 ## 5. Triage for a run that looks stuck
 
@@ -249,7 +249,7 @@ Cheapest check first. For a script's error code, the branch is in recipes (b). T
 
 1. A wait on `idle` alone after the worker finished. An unfocused finished pane is `done` (contract §3). Pass all three `--until` values, or wait on the file.
 2. The wait returned but the pane still shows work. Background work is invisible to detection (§2.2, contract §5). Wait on the report file.
-3. `blocked`. This is a human-facing dialog, not an error (SKILL.md).
+3. `blocked`. This is a human-facing dialog, not an error (SKILL.md, operations.md).
 4. Detection looks wrong. Run `agent explain`, then `pane read --source detection` (§2.3). Evidence unrelated to the screen means the manifest and the agent version do not match. Updating manifests is an owner action.
 5. `agent_not_found`. The target was addressed by kind, the name is unknown, or the tab is gone (§1.2).
 6. `herdr status`: `compatible` / `endpoint_compatible` (§4.1). `pin_check.py` covers this.

@@ -111,7 +111,7 @@ Grok resume is unmeasured until the owner names `herdr integration install grok`
 
 ## 10. Multi-client and machine
 
-Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in SKILL.md's hot path. The v0.9.1 vendor card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set. `Bash(herdr pane split*)` is in `HOUSE_DENIES`. That form was not executed on this binary.
+Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in operations.md's hot path. The v0.9.1 vendor card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set. `Bash(herdr pane split*)` is in `HOUSE_DENIES`. That form was not executed on this binary.
 
 ## 11. Grok 1.0.24 flags (from probe-tab shells, `grok -p`)
 
