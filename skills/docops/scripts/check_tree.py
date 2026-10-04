@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observe repository completeness separately from the three-role commit gate."""
+"""Observe repository completeness separately from the four-role commit gate."""
 import argparse
 import json
 from pathlib import Path
@@ -59,6 +59,11 @@ def inspect(root):
             # on-tree evidence is the corresponding directory, not guessed work.
             required = present
             condition = f'{note}; on-tree evidence exists: {required}'
+        elif name == 'docs/failures/':
+            # Created by the first filing, never ahead of it: a repository with
+            # no broken premise on record has nothing to hold there.
+            required = present
+            condition = f'a failure has been filed: {required}'
         items.append(dict(name=name, state=('present' if present else 'absent')
                           if required else 'not-required', condition=condition))
     return items

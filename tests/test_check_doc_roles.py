@@ -29,6 +29,7 @@ class CheckDocRolesTests(unittest.TestCase):
             "| always-loaded knowledge | `AGENTS.md` | every time | outside fact | facts |",
             "| what is next | `docs/TODO.jsonl` | when needed | next work | body, p, done |",
             "| why | `docs/decisions/units/` | when needed | decision | record |",
+            "| what went wrong | `docs/failures/` | at collection | broken premise | record |",
         ]
         tree_lines = tree or [
             "<repo>/",

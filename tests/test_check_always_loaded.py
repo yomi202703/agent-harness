@@ -245,6 +245,24 @@ class CheckAlwaysLoadedTests(unittest.TestCase):
             f"- rule ({self.unit_id})\n\n```text\nrepo/\n└── docs/\n```\n")
         self.assertEqual(checker.check_files([path], self.root).returncode, 0)
 
+    def test_a_bullet_ends_at_the_blank_line_before_the_next_section(self) -> None:
+        """The heading, table and paragraph that follow a section's last bullet
+        are the next section's, and the table is already a block of its own.
+        Measured 2026-10-05: the language-policy bullet of the global layer
+        carried the whole role table and sat within one row of the cap."""
+        table = "| a | b |\n| --- | --- |\n" + f"| {'t' * 600} | x ({self.unit_id}) |\n"
+        path = self.write(
+            "section.md",
+            f"- short rule ({self.unit_id})\n\n## Next\n\n{table}\n"
+            f"Trailing paragraph {'p' * 500} ({self.unit_id})\n")
+        result = checker.check_files([path], self.root)
+        self.assertEqual(result.returncode, 0, result.violations)
+        self.assertEqual(checker._bullets(path.read_text())[0], f"- short rule ({self.unit_id})\n")
+
+    def test_an_indented_paragraph_after_a_blank_line_stays_in_the_bullet(self) -> None:
+        text = f"- rule ({self.unit_id})\n\n  still the item\n\nNot the item\n"
+        self.assertEqual(checker._bullets(text), [f"- rule ({self.unit_id})\n\n  still the item\n"])
+
     def test_adjacent_bullets_are_not_merged_into_one_block(self) -> None:
         """A block splitter over bullets would weaken the per-bullet cap.
 

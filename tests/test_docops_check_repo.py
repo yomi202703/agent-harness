@@ -47,7 +47,7 @@ class RepoTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         payload = json.loads(result.stdout)
         self.assertEqual(payload['root'], str(self.root))
-        self.assertEqual(len(payload['checks']), 3)
+        self.assertEqual(len(payload['checks']), 4)
         self.assertEqual(payload['checks'][1]['state'], 'skipped')
 
     def test_frozen_prose_pointer_passes_through_phase_one_grammar(self):
@@ -77,7 +77,7 @@ class RepoTest(unittest.TestCase):
         result = self.run_check()
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines(),
-                         [str(self.root), f'{self.root}: all three checks skipped; nothing to judge'])
+                         [str(self.root), f'{self.root}: all checks skipped; nothing to judge'])
 
     def test_missing_agents_does_not_skip_todo(self):
         (self.root / 'docs').mkdir()

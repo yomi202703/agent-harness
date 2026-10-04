@@ -1,6 +1,6 @@
 ---
 name: docops
-description: Check the three documentation governance roles in any git repository, observe its directory shape, and verify migrations or read-only fleet sweeps.
+description: Check the four documentation governance roles in any git repository, observe its directory shape, and verify migrations or read-only fleet sweeps.
 ---
 
 # docops
@@ -14,9 +14,9 @@ prose. This skill performs checks; it does not authorize editing or migrating a
 repository.
 
 Run `python3 <skill>/scripts/check_repo.py --root <repo> [--json]`.
-Omitting `--root` finds the git toplevel from the working directory. Exactly three
-checks run: root AGENTS.md pointers and size, docs/TODO.jsonl format, and decision
-unit/relation records. Ledger discovery is confined to this root, in order:
+Omitting `--root` finds the git toplevel from the working directory. Exactly four
+checks run: root AGENTS.md pointers and size, docs/TODO.jsonl format, decision
+unit/relation records, and failure records (`docs/failures/`, added 2026-10-05). Ledger discovery is confined to this root, in order:
 `docs/decisions`, `report/decisions`, `decisions`. Each absent target independently
 skips. An existing AGENTS.md without a usable ledger is an evaluation error.
 Exit 0 means passed or skipped, 1 means a violation, and 2 means an evaluation

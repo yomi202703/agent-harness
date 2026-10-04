@@ -26,10 +26,13 @@ import governance_docs
 GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
 INDEX_DOC = governance_docs.ALWAYS_LOADED
 
+# Four rows since 2026-10-05, when `docs/failures/` joined as the fourth role
+# (d-ah-20261005-013713); three before that (d-ah-20260807-003).
 EXPECTED_ROLE_FILES = (
     "AGENTS.md",
     "docs/TODO.jsonl",
     "docs/decisions/units",
+    "docs/failures",
 )
 # Four role names this repository retired.  Two of them are also live directory
 # names now, so each is excluded where it is part of the live path and nowhere
@@ -101,13 +104,13 @@ def _rule_two(path: Path, section: list[tuple[int, str]]) -> list[str]:
     counts = {
         name: sum(name in line for _, line in rows) for name in EXPECTED_ROLE_FILES
     }
-    if len(rows) == 3 and all(count == 1 for count in counts.values()):
+    if len(rows) == len(EXPECTED_ROLE_FILES) and all(count == 1 for count in counts.values()):
         return []
     line = section[0][0] if section else 1
     measured = ", ".join(f"{name}={counts[name]}" for name in EXPECTED_ROLE_FILES)
     return [
         f"{path}:{line}: rule 2: documentation governance must contain exactly "
-        f"three role rows ({measured}; rows={len(rows)})"
+        f"{len(EXPECTED_ROLE_FILES)} role rows ({measured}; rows={len(rows)})"
     ]
 
 

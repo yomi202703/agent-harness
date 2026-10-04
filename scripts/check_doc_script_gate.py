@@ -60,6 +60,10 @@ SCRIPT_RULES = (
     # the field list, the relation types and the confirmation syntax were all
     # restated in prose with nothing stopping a second copy.
     ScriptRule("scripts/check_decision_records.py"),
+    # The failure record's form (fields, id shape, provenance keys, the refused
+    # fields, append-only) is this validator's; the reference shows the body a
+    # filer writes, as the decisions reference shows the unit, and says why.
+    ScriptRule("scripts/check_failure_records.py"),
     # No forbidden pattern, and the reason is particular to this one. The rules
     # it enforces are read off the repository shape the always-loaded layer
     # draws, and that drawing has to stay: a reader creating a repository needs

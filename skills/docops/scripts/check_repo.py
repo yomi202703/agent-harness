@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the three documentation-role checks against one repository."""
+"""Run the documentation-role checks (four since 2026-10-05) against one repository."""
 import argparse
 import json
 from pathlib import Path
@@ -8,6 +8,7 @@ import sys
 
 INSTALL_ROOT = Path(__file__).resolve().parents[3]
 LEDGER_DIRS = ('docs/decisions', 'report/decisions', 'decisions')
+FAILURE_DIRS = ('docs/failures', 'report/failures', 'failures')
 
 
 def repo_root(value=None):
@@ -22,6 +23,7 @@ def repo_root(value=None):
 def run_checks(root, no_staged_only=False):
     # Never walk out of this repository looking for a parent's ledger.
     decisions = next((root / name for name in LEDGER_DIRS if (root / name).exists()), None)
+    failures = next((root / name for name in FAILURE_DIRS if (root / name).exists()), None)
     agents, todo = root / 'AGENTS.md', root / 'docs/TODO.jsonl'
     specs = [
         ('always-loaded', agents, [str(agents), '--decisions-root',
@@ -29,8 +31,11 @@ def run_checks(root, no_staged_only=False):
         ('todo', todo, [str(todo)]),
         ('decision-records', decisions, ['--root', str(decisions or root / 'docs/decisions')] +
          (['--no-staged-only'] if no_staged_only else [])),
+        ('failure-records', failures, ['--dir', str(failures or root / 'docs/failures')] +
+         (['--no-staged-only'] if no_staged_only else [])),
     ]
-    scripts = ('check_always_loaded.py', 'check_todo.py', 'check_decision_records.py')
+    scripts = ('check_always_loaded.py', 'check_todo.py', 'check_decision_records.py',
+               'check_failure_records.py')
     checks = []
     for (name, target, arguments), script in zip(specs, scripts):
         argv = [sys.executable, str(INSTALL_ROOT / 'scripts' / script), *arguments]
@@ -42,7 +47,7 @@ def run_checks(root, no_staged_only=False):
             code = result.returncode if result.returncode in (0, 1, 2) else 2
             lines = []
             for line in (result.stdout + result.stderr).splitlines():
-                if not line.strip() or (code == 0 and line.startswith('TODO-OK ')):
+                if not line.strip() or (code == 0 and line.startswith(('TODO-OK ', 'FAILURES-OK '))):
                     continue
                 # Keep a delegated diagnostic intact when already rooted here.
                 if not (line.startswith(str(root) + '/') or line.startswith(str(root) + ':')):
@@ -75,7 +80,7 @@ def main(argv=None):
     else:
         print(root)
         if all(check['state'] == 'skipped' for check in checks):
-            print(f'{root}: all three checks skipped; nothing to judge')
+            print(f'{root}: all checks skipped; nothing to judge')
         for check in checks:
             for line in check['lines']:
                 print(line)

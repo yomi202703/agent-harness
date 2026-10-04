@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Collect failure records from the fleet into the hub, through the scanner.
+
+This is the one step of the failures role that reads another repository, and
+it runs only on the owner's word. Each repository files its own failures under
+`docs/failures/` (`check_failure_records.py` is the form); this script copies
+the committed ones into agent-harness's `docs/failures/collected.jsonl` after
+`leak_scan.sh` has passed the exact bytes that will be appended, so nothing
+private crosses a repository boundary without the detectors having seen it.
+Design: `_dev/plan/failures-design.md`; the role: `governance-failures.md`.
+
+    collect.py collect --repos ~/Projects/TDF,~/Projects/trawl [--rescan]
+    collect.py review  f-ah-20261005-012844 --became check=skills/codex-ops/scripts/remeasure.py
+    collect.py reject  f-ah-20261005-013019 --reason "a fix in epistemic language"
+    collect.py digest
+
+What `collect` does, and the reasons that are not obvious from the code:
+
+- Only committed records are read, as the HEAD blob and not the working tree,
+  so what the scanner saw is what the hub stores and a record still being
+  written is not copied half done.
+- Reconciliation is a set difference on (repository, id, sha256), never a
+  clock watermark. An older id can arrive later through a merge, a restored
+  repository or a fleet member added today, and a watermark would skip it
+  silently, which is the one failure this system must not have.
+- The scanner runs over the serialised event fields, written to a scratch
+  file, with the origin repository as working directory so its own denylist
+  applies. A record that trips a detector is `withheld`: the hub gets the id,
+  the repository and the detector's fingerprint lines, never the text. The
+  scanner's own output is fingerprints only (masked values, file:line), which
+  is why those lines may be stored.
+- Every event carries the scanner revision and the denylist hash it passed
+  under. A pass is not permanent clearance: `--rescan` re-runs every record
+  whose latest verdict was reached under a different policy and appends the
+  new verdict. Nothing is ever edited or removed from the log.
+- Nothing is written into a repository being read. `git status` there is the
+  same before and after, and the tests hold that.
+
+`review` and `reject` append the two states the review session produces.
+`became` is `check=<path>`, `policy=<unit>`, `env=<unit>` or `open`: what the
+failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
+the review's worklist: unreviewed records by repository with their premises,
+the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+HUB_DEFAULT = SKILL.parents[1]
+sys.path.insert(0, str(HUB_DEFAULT / "scripts"))
+
+import check_failure_records as form  # noqa: E402  # pyright: ignore[reportMissingImports]
+
+SCANNER_DEFAULT = SKILL / "leak_scan.sh"
+LOG_REL = Path("docs/failures") / form.LOG_NAME
+FIELDS = form.RECORD_FIELDS_IN_EVENT
+
+NEXT = {
+    "withheld": "open the record in its own repository at the file:line the fingerprint names, "
+                "redact or move the private value, file a new record (the old one is immutable), "
+                "and run collect again; a withheld record is still cited by id",
+    "scanner-error": "run `sh {scanner} doctor` in the repository named; the scanner could not read "
+                     "or could not enumerate, and a blind pass is not a pass",
+    "unknown": "the review starts with these: a record whose source or decision is UNKNOWN was "
+               "filed without a search, and the review does the search",
+    "invalid": "the record fails the form in its own repository; run "
+               "`python3 scripts/check_failure_records.py --root <repo>` there",
+}
+
+
+def git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(("git", "-C", str(root), *args), capture_output=True, text=True, check=False)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def read_log(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    events = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if raw.strip():
+            events.append(json.loads(raw))
+    return events
+
+
+def append(path: Path, event: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n"
+    with open(path, "a", encoding="utf-8") as stream:
+        stream.write(line)
+
+
+def scanner_revision(scanner: Path) -> str:
+    """The scanner's last commit in the hub, else the sha256 of its bytes."""
+    done = git(scanner.parent, "log", "-1", "--format=%h", "--", scanner.name)
+    rev = done.stdout.strip() if done.returncode == 0 else ""
+    return rev or hashlib.sha256(scanner.read_bytes()).hexdigest()[:12]
+
+
+def denylist_hash(repo: Path, scanner: Path) -> str:
+    """One hash over every denylist the scanner would load for `repo`, in the
+    scanner's own order (global, git common dir, repo root); `none` when there
+    is none. Which files, and in which order, is the scanner's contract."""
+    candidates = [scanner.parent / ".leak-denylist"]
+    common = git(repo, "rev-parse", "--git-common-dir")
+    if common.returncode == 0 and common.stdout.strip():
+        candidates.append((repo / common.stdout.strip()).resolve() / "leak-denylist")
+    candidates.append(repo / ".leak-denylist")
+    digest = hashlib.sha256()
+    found = False
+    for path in candidates:
+        if path.is_file():
+            found = True
+            digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()[:12] if found else "none"
+
+
+def committed_records(repo: Path) -> dict[str, bytes]:
+    """`{id: blob bytes}` for every failure record in HEAD."""
+    directory = None
+    for rel in form.FAILURE_DIRS:
+        if git(repo, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
+            directory = rel
+            break
+    if directory is None:
+        return {}
+    listing = git(repo, "ls-tree", "-r", "--name-only", "-z", f"HEAD:{directory}")
+    out: dict[str, bytes] = {}
+    for name in listing.stdout.split("\0"):
+        if not name.endswith(".md") or name in form.SKIP_NAMES or "/" in name:
+            continue
+        blob = subprocess.run(("git", "-C", str(repo), "show", f"HEAD:{directory}/{name}"),
+                              capture_output=True, check=False)
+        if blob.returncode == 0:
+            out[name[:-3]] = blob.stdout
+    return out
+
+
+def parse_blob(record_id: str, blob: bytes, scratch: Path) -> tuple[dict[str, str] | None, list[str]]:
+    path = scratch / f"{record_id}.md"
+    path.write_bytes(blob)
+    record, issues = form.parse_record(path)
+    issues.extend(form.check_record(record))
+    if issues:
+        return None, [issue.message for issue in issues]
+    return {name: record.fields[name] for name in FIELDS}, []
+
+
+def scan(scanner: Path, repo: Path, record_id: str, fields: dict[str, str], scratch: Path) -> tuple[int, list[str]]:
+    """Run the scanner over the bytes that would be appended. Returns the exit
+    code and the fingerprint lines with the scratch path replaced by the id."""
+    payload = scratch / f"{record_id}.json"
+    payload.write_text(json.dumps(fields, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    listing = scratch / f"{record_id}.list"
+    listing.write_text(str(payload) + "\n", encoding="utf-8")
+    done = subprocess.run(("sh", str(scanner), "--files-from", str(listing)),
+                          cwd=repo, capture_output=True, text=True, check=False)
+    lines = []
+    for line in (done.stdout + done.stderr).splitlines():
+        if str(payload) in line or (line.startswith("[") and "]" in line and not line.startswith(("[SCAN-SET]", "[DENY-INSTRUMENT]", "[STALE-"))):
+            lines.append(line.replace(str(payload), record_id).strip())
+    return done.returncode, lines
+
+
+def latest_verdicts(events: list[dict]) -> dict[tuple[str, str, str], dict]:
+    """The last collected/withheld event per (repo, id, sha256)."""
+    out: dict[tuple[str, str, str], dict] = {}
+    for event in events:
+        if event["state"] in ("collected", "withheld"):
+            out[(event["repo"], event["id"], event["sha256"])] = event
+    return out
+
+
+def collect(args: argparse.Namespace) -> int:
+    hub = Path(args.hub).expanduser().resolve()
+    scanner = Path(args.scanner).expanduser().resolve()
+    log = hub / LOG_REL
+    repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
+    events = read_log(log)
+    verdicts = latest_verdicts(events)
+    scanner_rev = scanner_revision(scanner)
+    counts: dict[str, Counter] = defaultdict(Counter)
+    withheld: list[str] = []
+    unknown: list[str] = []
+    invalid: list[str] = []
+    errors: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="collect-") as tmp:
+        scratch = Path(tmp)
+        for repo in repos:
+            if git(repo, "rev-parse", "--show-toplevel").returncode != 0:
+                errors.append(f"{repo}: not a git repository")
+                continue
+            policy = denylist_hash(repo, scanner)
+            for record_id, blob in sorted(committed_records(repo).items()):
+                sha = hashlib.sha256(blob).hexdigest()
+                key = (str(repo), record_id, sha)
+                previous = verdicts.get(key)
+                if previous is not None:
+                    same_policy = previous["scanner"] == scanner_rev and previous["denylist"] == policy
+                    if same_policy or not args.rescan:
+                        counts[str(repo)]["unchanged"] += 1
+                        continue
+                fields, problems = parse_blob(record_id, blob, scratch)
+                if fields is None:
+                    invalid.append(f"{repo}/{record_id}: " + "; ".join(problems))
+                    counts[str(repo)]["invalid"] += 1
+                    continue
+                code, fingerprint = scan(scanner, repo, record_id, fields, scratch)
+                base = dict(repo=str(repo), id=record_id, at=now(), sha256=sha,
+                            scanner=scanner_rev, denylist=policy)
+                if code == 0:
+                    append(log, dict(base, state="collected", fields=fields))
+                    counts[str(repo)]["collected"] += 1
+                    if fields["source"].startswith(form.UNKNOWN) or fields["decision"] == form.UNKNOWN:
+                        unknown.append(record_id)
+                elif code == 1:
+                    append(log, dict(base, state="withheld", fingerprint=fingerprint))
+                    counts[str(repo)]["withheld"] += 1
+                    withheld.append(f"{record_id} ({repo.name}): " + " | ".join(fingerprint))
+                else:
+                    errors.append(f"{repo}/{record_id}: scanner exit {code}: " + " | ".join(fingerprint))
+                    counts[str(repo)]["error"] += 1
+
+    for repo in repos:
+        tally = counts[str(repo)]
+        summary = ", ".join(f"{state} {n}" for state, n in sorted(tally.items())) or "nothing committed"
+        print(f"{repo}: {summary}")
+    for line in withheld:
+        print(f"withheld: {line}")
+    for line in invalid:
+        print(f"invalid: {line}")
+    for line in errors:
+        print(f"ERROR: {line}")
+    if unknown:
+        print("unknown source or decision: " + ", ".join(unknown))
+    if errors:
+        print("NEXT: " + NEXT["scanner-error"].format(scanner=scanner))
+        return 2
+    if withheld:
+        print("NEXT: " + NEXT["withheld"])
+    elif invalid:
+        print("NEXT: " + NEXT["invalid"])
+    elif unknown:
+        print("NEXT: " + NEXT["unknown"])
+    return 1 if withheld or invalid else 0
+
+
+def _find_collected(events: list[dict], record_id: str, repo: str | None) -> dict | None:
+    hits = [e for e in events if e["state"] == "collected" and e["id"] == record_id
+            and (repo is None or e["repo"] == repo)]
+    if not hits:
+        return None
+    if len({e["repo"] for e in hits}) > 1:
+        raise SystemExit(f"{record_id} was collected from more than one repository; pass --repo")
+    return hits[-1]
+
+
+def review(args: argparse.Namespace, state: str) -> int:
+    hub = Path(args.hub).expanduser().resolve()
+    log = hub / LOG_REL
+    events = read_log(log)
+    collected = _find_collected(events, args.id, args.repo)
+    if collected is None:
+        print(f"ERROR: {args.id} has no collected event in {log}", file=sys.stderr)
+        print("NEXT: collect it first; a review event answers a collected one", file=sys.stderr)
+        return 1
+    event = dict(repo=collected["repo"], id=args.id, state=state, at=now(),
+                 sha256=collected["sha256"], scanner=collected["scanner"], denylist=collected["denylist"])
+    if state == "reviewed":
+        if not form.BECAME_RE.match(args.became):
+            print(f"ERROR: became {args.became!r} is not check=<path>, policy=<unit>, env=<unit> or open",
+                  file=sys.stderr)
+            return 1
+        event["became"] = args.became
+    else:
+        if len(args.reason.strip()) < 20:
+            print("ERROR: a rejection carries its reason in at least 20 characters; it is the whole "
+                  "record of why this is not a failure", file=sys.stderr)
+            return 1
+        event["reason"] = args.reason.strip()
+    append(log, event)
+    print(f"{state}: {args.id}")
+    return 0
+
+
+def digest(args: argparse.Namespace) -> int:
+    hub = Path(args.hub).expanduser().resolve()
+    events = read_log(hub / LOG_REL)
+    collected: dict[tuple[str, str], dict] = {}
+    answered: set[tuple[str, str]] = set()
+    became: Counter = Counter()
+    open_ids: list[str] = []
+    for event in events:
+        key = (event["repo"], event["id"])
+        if event["state"] == "collected":
+            collected[key] = event
+        elif event["state"] in ("reviewed", "rejected"):
+            answered.add(key)
+            if event["state"] == "reviewed":
+                kind = event["became"].split("=", 1)[0]
+                became[kind] += 1
+                if kind == "open":
+                    open_ids.append(event["id"])
+            else:
+                became["rejected"] += 1
+    pending = [e for k, e in collected.items() if k not in answered]
+    print("# Failures digest\n")
+    print(f"collected {len(collected)}, answered {len(answered)}, pending {len(pending)}, open {len(open_ids)}\n")
+    if became:
+        print("## What reviewed failures became\n")
+        for kind, n in sorted(became.items()):
+            print(f"- {kind}: {n}")
+        print()
+    if open_ids:
+        print("## Open shapes (seen, no check yet)\n")
+        for record_id in open_ids:
+            print(f"- {record_id}")
+        print()
+    print("## Pending review\n")
+    by_repo: dict[str, list[dict]] = defaultdict(list)
+    for event in pending:
+        by_repo[event["repo"]].append(event)
+    for repo, items in sorted(by_repo.items()):
+        print(f"### {repo}\n")
+        for event in items:
+            f = event["fields"]
+            flags = []
+            if f["source"].startswith(form.UNKNOWN):
+                flags.append("source UNKNOWN")
+            if f["decision"] == form.UNKNOWN:
+                flags.append("decision UNKNOWN")
+            tail = f" ({', '.join(flags)})" if flags else ""
+            print(f"- {event['id']}{tail}: {f['premise']}")
+            print(f"  broke: {f['broke']}")
+        print()
+    return 0
+
+
+def gate(args: argparse.Namespace) -> int:
+    """Phase 1 of the design ends when enough records exist across enough
+    repositories for the form to have been shaped by real cases. Counted from
+    the committed records, like `collect`, so a record still being written is
+    not counted."""
+    repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
+    counts = {str(repo): len(committed_records(repo)) for repo in repos}
+    total = sum(counts.values())
+    with_records = sum(1 for n in counts.values() if n)
+    for repo, n in counts.items():
+        print(f"{repo}: {n}")
+    print(f"records {total} (gate {args.min_records}), repositories {with_records} (gate {args.min_repos})")
+    if total >= args.min_records and with_records >= args.min_repos:
+        print("FAILURES-GATE-OK")
+        return 0
+    print("NEXT: file the next contradicted premise you meet with `new_decision.py failure`; "
+          "the form is settled only against real records")
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Collect, review and digest failure records.")
+    parser.add_argument("--hub", default=str(HUB_DEFAULT), help="the agent-harness checkout holding the log")
+    sub = parser.add_subparsers(dest="command", required=True)
+    c = sub.add_parser("collect", help="copy committed records from the fleet through the scanner")
+    c.add_argument("--repos", required=True, help="comma-separated repositories, as docops sweep_fleet takes them")
+    c.add_argument("--scanner", default=str(SCANNER_DEFAULT))
+    c.add_argument("--rescan", action="store_true", help="re-run verdicts reached under another scanner or denylist")
+    r = sub.add_parser("review", help="record what a collected failure became")
+    r.add_argument("id")
+    r.add_argument("--became", required=True, help="check=<path> | policy=<unit> | env=<unit> | open")
+    r.add_argument("--repo", default=None)
+    j = sub.add_parser("reject", help="record that a collected record is not a failure")
+    j.add_argument("id")
+    j.add_argument("--reason", required=True)
+    j.add_argument("--repo", default=None)
+    sub.add_parser("digest", help="the review's worklist, as markdown")
+    g = sub.add_parser("gate", help="whether the fleet holds enough committed records for phase 1 to end")
+    g.add_argument("--repos", required=True)
+    g.add_argument("--min-records", type=int, default=10)
+    g.add_argument("--min-repos", type=int, default=3)
+    args = parser.parse_args(argv)
+    if args.command == "gate":
+        return gate(args)
+    if args.command == "collect":
+        return collect(args)
+    if args.command == "review":
+        return review(args, "reviewed")
+    if args.command == "reject":
+        return review(args, "rejected")
+    return digest(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

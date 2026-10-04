@@ -116,13 +116,41 @@ def _preview(text: str) -> str:
 
 
 def _bullets(text: str) -> list[str]:
-    """Return top-level bullets, including continuation and nested lines."""
+    """Return top-level bullets, including continuation and nested lines.
+
+    A bullet ends where Markdown ends the list item: at the next top-level
+    bullet, at a heading, at a fence, or at a blank line whose next non-blank
+    line is not indented. Until 2026-10-05 it ran to the next `- ` wherever
+    that was, so the last bullet of one section carried the heading, the table
+    and the paragraph of the next, and the role table was measured twice --
+    once as a block and once inside the language-policy bullet above it. The
+    two together sat under the cap by a margin smaller than one table row,
+    which the fourth governance role needed (d-ah-20261005-013713). What
+    follows a bullet after a blank line is still measured: `_unbulleted_blocks`
+    collects it as a block of its own.
+    """
     lines = text.splitlines(keepends=True)
-    starts = [index for index, line in enumerate(lines) if line.startswith("- ")]
+    fenced = _fenced(lines)
     result: list[str] = []
-    for position, start in enumerate(starts):
-        end = starts[position + 1] if position + 1 < len(starts) else len(lines)
-        result.append("".join(lines[start:end]))
+    index = 0
+    while index < len(lines):
+        if fenced[index] or not lines[index].startswith("- "):
+            index += 1
+            continue
+        end = index + 1
+        while end < len(lines):
+            following = lines[end]
+            if fenced[end] or following.startswith("- ") or following.startswith("#"):
+                break
+            if not following.strip():
+                look = end + 1
+                while look < len(lines) and not lines[look].strip():
+                    look += 1
+                if look >= len(lines) or fenced[look] or not lines[look][:1].isspace():
+                    break
+            end += 1
+        result.append("".join(lines[index:end]))
+        index = end
     return result
 
 

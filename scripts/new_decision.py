@@ -20,9 +20,14 @@ Usage, from anywhere inside a repository that keeps a unit-form ledger:
 
     python3 scripts/new_decision.py unit < body.md
     python3 scripts/new_decision.py relation < body.md
+    python3 scripts/new_decision.py failure [--observed WHEN] [--run LOCATOR] < body.md
 
 The body on stdin is the field list without the title line and without the
-`id` field; both are written from the allocated id. The record is validated
+`id` field; both are written from the allocated id. A failure record lives in
+`failures/` beside the decisions root, takes the ledger's namespace with an
+`f-` letter, and has `observed=` and `git=` added to its provenance here, so
+the filer never looks them up: `observed=` defaults to the filing date and
+`git=` is the HEAD revision plus the worktree when there is one. The record is validated
 before any file is created, so a defective body costs no id and leaves
 nothing behind. The path of the new record is printed on stdout.
 
@@ -41,6 +46,7 @@ import collections
 import errno
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -49,12 +55,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_decision_records as checker
+import check_failure_records as failure_checker
 
 # Kind: the directory it lives in, the letter its ids start with, and the
 # kind that shares its namespace.
 KINDS = {
     "unit": ("units", "d", "relation"),
     "relation": ("relations", "r", "unit"),
+    # Beside the decisions root, not inside it: `docs/failures/` is the fourth
+    # governance role, and the namespace is read off the units directory.
+    "failure": ("../failures", "f", "unit"),
 }
 
 # A record id: namespace prefix, then the date, then the suffix. The prefix is
@@ -127,6 +137,12 @@ def validate(kind: str, record_id: str, text: str) -> list[str]:
     throwaway one, so endpoint resolution is not checked here; the live
     validator run after the write is what settles that.
     """
+    if kind == "failure":
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"{record_id}.md"
+            path.write_text(text, encoding="utf-8")
+            issues, _ = failure_checker.validate_dir(Path(tmp), staged_only=False)
+        return [f"{record_id}: {issue.message}" for issue in issues]
     prefix = ID_RE.match(record_id).group(1)
     sibling = ("r-" + prefix[2:]) if kind == "unit" else ("d-" + prefix[2:])
     unit_prefix, relation_prefix = (
@@ -188,9 +204,55 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
     )
 
 
+def git_locator(start: Path) -> str:
+    """`<short sha>` plus `@<worktree name>` when the tree is a linked worktree,
+    or UNKNOWN outside git. Captured, not asked for: the filer's answer to
+    "which revision" is a memory and this is a measurement."""
+    def git(*args: str) -> str | None:
+        try:
+            done = subprocess.run(("git", "-C", str(start), *args),
+                                  capture_output=True, text=True, check=False)
+        except OSError:
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    sha = git("rev-parse", "--short", "HEAD")
+    if sha is None:
+        return "UNKNOWN"
+    common = git("rev-parse", "--git-common-dir")
+    top = git("rev-parse", "--show-toplevel")
+    if common and top and Path(start, common).resolve().parent != Path(top).resolve():
+        return f"{sha}@{Path(top).name}"
+    return sha
+
+
+def with_captured(body: str, observed: str, locator: str, run: str | None) -> str:
+    """Append the tool-captured provenance keys the body does not carry."""
+    lines = body.rstrip("\n").split("\n")
+    for index, line in enumerate(lines):
+        if line.startswith("- provenance:"):
+            extra = []
+            if "observed=" not in line:
+                extra.append(f"observed={observed}")
+            if "git=" not in line:
+                extra.append(f"git={locator}")
+            if run and "run=" not in line:
+                extra.append(f"run={run}")
+            if extra:
+                lines[index] = line.rstrip().rstrip(";") + "; " + "; ".join(extra)
+            return "\n".join(lines) + "\n"
+    return body
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=sorted(KINDS), help="what to write")
+    parser.add_argument("--observed", default=None,
+                        help="failure only: when reality contradicted the premise "
+                             "(default: today), which is not the filing time the id carries")
+    parser.add_argument("--run", default=None,
+                        help="failure only: a locator for the run, test or session the "
+                             "observation came from; records from one run share it")
     parser.add_argument(
         "--root",
         type=Path,
@@ -214,8 +276,10 @@ def main(argv: list[str] | None = None) -> int:
             "pass --root"
         )
     subdir, letter, sibling = KINDS[args.kind]
-    directory = root / subdir
-    if not directory.is_dir():
+    directory = Path(os.path.normpath(root / subdir))
+    if args.kind == "failure":
+        directory.mkdir(exist_ok=True)
+    elif not directory.is_dir():
         raise SystemExit(f"{directory} does not exist")
     prefix = args.prefix
     if prefix is None:
@@ -244,6 +308,11 @@ def main(argv: list[str] | None = None) -> int:
             "the body carries an 'id' field; the id is allocated here, "
             "so write the body without one"
         )
+    if args.kind == "failure":
+        observed = args.observed or f"{datetime.now():%Y-%m-%d}"
+        body = with_captured(body, observed, git_locator(Path.cwd()), args.run)
+    elif args.observed or args.run:
+        raise SystemExit("--observed and --run belong to the failure kind")
 
     path = allocate(directory, prefix, body, args.kind, datetime.now())
     print(path)

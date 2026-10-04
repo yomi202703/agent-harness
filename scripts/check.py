@@ -28,6 +28,10 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/skillctl.py", "validate", "--all"],
         [sys.executable, "scripts/check_decision_records.py"],
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
+        # Added 2026-10-05 with the fourth governance role (d-ah-20261005-013713):
+        # one record per premise that reality contradicted, append-only like the
+        # ledger, and the hub's collection log beside them.
+        [sys.executable, "scripts/check_failure_records.py"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
         # Runs each row's `done` and prints the satisfied ones. It exits 0
         # whether or not any row is stale (no --exit-on-satisfied), because a

@@ -40,6 +40,8 @@ ROLE_DOCS = (
     Path("harness/global/reference/governance-decisions.md"),
     Path("harness/global/reference/governance-todo.md"),
     Path("harness/global/reference/governance-faq.md"),
+    # Added 2026-10-05 with the fourth role (d-ah-20261005-013713).
+    Path("harness/global/reference/governance-failures.md"),
 )
 
 GOVERNANCE_DOCS = (ALWAYS_LOADED, *ROLE_DOCS)

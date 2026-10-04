@@ -62,6 +62,13 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(items['docs/sources.md']['state'], 'absent')
 
+    def test_failures_directory_is_asked_for_only_once_filed(self):
+        _, items = self.inspect()
+        self.assertEqual(items['docs/failures/']['state'], 'not-required')
+        (self.root / 'docs/failures').mkdir(parents=True)
+        _, items = self.inspect()
+        self.assertEqual(items['docs/failures/']['state'], 'present')
+
     def test_module_directory_and_invalid_root(self):
         module = self.root / 'custom_module'
         module.mkdir()

@@ -17,6 +17,7 @@
 │   │   ├── README.md                 freeze pointer, once the repo leaves the prose ledger
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
+│   ├── failures/                     what went wrong; one record per broken premise
 │   └── sources.md                    origin index; only after a sweep of outside material
 ├── _dev/                             drafts, only when the repo has any; never gitignored wholesale
 │   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
@@ -39,7 +40,9 @@
 | always-loaded knowledge | the repository root `AGENTS.md` | at the start of every session, without being asked | when a fact from outside the tree is learned | facts no command in the tree can reproduce: who is inside the company, a form's printed variants, a client's convention, or an engine's quirk |
 | what is next | `docs/TODO.jsonl` | before choosing what to work on, and before reporting work finished | when the next work is decided | one work item per line, each carrying the observation that shows it is done |
 | why it was decided | `docs/decisions/units/` | before changing a rule, a default or a path this repository already settled | when a decision is reached | one append-only fixed-field record per decision, and the relations between them |
-The three roles were settled by (d-ah-20260807-003); the reading conditions above were written down on 2026-10-01 (d-ah-20261001-214241).
+| what went wrong | `docs/failures/` | by leak-check `collect` on the owner's word, and when a check goes red | when a premise being relied on is contradicted | one append-only record per broken premise: the premise, its source, how it broke, the decision it realised; never the cause or the fix (d-ah-20261005-013713) |
+
+The first three roles were settled by (d-ah-20260807-003) and their reading conditions written down on 2026-10-01 (d-ah-20261001-214241); the fourth was added on 2026-10-05 (d-ah-20261005-013713).
 
 ## Authoring a rule
 
@@ -55,4 +58,5 @@ Each line below is read only when the job it names is in hand. Nothing here is l
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or a relation record, and when a field will not fill honestly. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a repository's TODO queue to choose the next item, before writing to it, and when judging whether a line belongs on the queue at all. (d-ah-20261001-214241, d-ah-20261001-221932)
+- Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` when something you relied on turned out false and you are about to file it, and before collecting or reviewing failure records. (d-ah-20261005-013713)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule looks arbitrary and you want the reason, or when a repository is crossing a threshold the rule names. (d-ah-20261001-214241)
