@@ -587,18 +587,15 @@ class Run:
         return items, skipped, screening
 
     def _generate(self, port: str) -> tuple[list[dict], int, dict | None]:
-        skipped, screening = 0, None
-        if port in ("ripple", "ripple_rerun"):
-            # The rerun follows 3c's uncommitted edits: drift_scan's default
-            # scope is staged plus working, which is everything since C0.
-            arg = [self.scope_range()] if port == "ripple" else []
-            d = sh(["sh", str(REFERENCE / "drift_scan.sh"), *arg], cwd=self.repo)
-            items = cand.ripple(d.stdout)
-        elif port == "supersession":
-            items = cand.supersession(self.repo, self.scope_range().split("..")[0])
-        else:
-            items, skipped, screening = cand.deadcode(self.repo, self.target)
-        return items, skipped, screening
+        if port == "ripple":
+            return cand.ripple(self.repo, [self.scope_range()])
+        if port == "ripple_rerun":
+            # The rerun follows 3c's uncommitted edits: HEAD against the
+            # working tree is everything since C0.
+            return cand.ripple(self.repo, ["HEAD"])
+        if port == "supersession":
+            return cand.supersession(self.repo, self.scope_range().split("..")[0])
+        return cand.deadcode(self.repo, self.target)
 
     def _step_ripple(self) -> None:
         self._cleanup_step("ripple")
