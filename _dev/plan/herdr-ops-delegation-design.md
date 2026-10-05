@@ -27,6 +27,7 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261005-115508 | stdout capped at 1024 B with overflow to a detail file; `deliver.py --task-file` composes the brief; at most one re-send, only while the pane is still idle, else `delivery_unconfirmed` |
 | d-ah-20261005-115509 | SKILL.md is the interface contract (≤4096 B); detail lives in `reference/ops/` section files named one per Read next line |
 | d-ah-20261005-115510 | the cancelled worker kind removed; kinds are claude (default) and codex; herdr and git prohibitions are held by the brief for every kind |
+| d-ah-20261005-124716 | the writer smoke reuses one fixed, marked repository; `--trust-setup` leaves one tab per kind where the owner answers the folder-trust dialog once; a blocked start records `trust_needed` |
 
 ## Shape of the change
 
@@ -87,4 +88,4 @@ Unchanged in shape. A child that writes is spawned with `--write` by the orchest
 
 - Unit tests with `fake_herdr.py` plus a temporary git repository: `--write` cuts a worktree on `deleg/*`, symlinks `data/` and `.env`, passes it as `--cwd`, refuses outside a work tree, refuses a farm repository without `--lane`.
 - `worktrees.py close` refuses an unmerged branch without `--discard` and a dirty worktree.
-- `smoke_live.py --write` runs a writer round against a scratch repository (built; d-ah-20261003-101500). Open since d-ah-20261005-115510: claude and codex reach the folder-trust dialog in its untrusted scratch repository, so the writer round has no kind that runs unattended.
+- `smoke_live.py --write` runs a writer round against a scratch repository (built; d-ah-20261003-101500). Since d-ah-20261005-124716 it runs in a fixed repository the owner trusted once per kind; claude and codex each passed 2 of 2 writer rounds unattended on 2026-10-05.
