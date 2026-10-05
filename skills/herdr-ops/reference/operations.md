@@ -8,6 +8,7 @@ Read by section, never whole: open only the one file under `ops/` that `SKILL.md
 - `ops/recipe-kinds.md`: `--kind`, `--model`, `--effort` and the argv per kind (claude, codex).
 - `ops/recipe-full.md`: the recipe block with the brief inline.
 - `ops/recipe-writer.md`: writer flags, result fields, `worktrees.py` after a writer.
+- `ops/multiwait.md`: run batches, sequence acknowledgement, keyed answers, pause and recovery.
 - `ops/mid-task-restart.md`: `needs-decision`/`blocked` status lines, `pending.py`, `--report`, holds and timeouts.
 - `ops/orchestra.md`: fan-out by nesting.
 - `ops/refusals.md`: what each script's exit 0 means and its error codes.

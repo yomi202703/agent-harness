@@ -43,14 +43,19 @@ class PendingTests(unittest.TestCase):
         fake = self._fake([{"match": ["tab", "list", "--workspace", "w8T"], "stdout": F.tab_list(["w8T:tA"])}])
         code, out, _, _ = F.run("pending.py", ["--root", self.root], fake.env())
         self.assertEqual(code, 0, out)
+        if out.get("detail_path"):
+            with open(out["detail_path"], encoding="utf-8") as fh:
+                out = json.load(fh)
         runs = out["result"]["runs"]
         self.assertEqual([r["run_id"] for r in runs], ["a"])
         w1, w2 = runs[0]["workers"]
-        self.assertTrue(w1["tab_alive"])
+        self.assertIsNone(w1["tab_alive"])
         self.assertFalse(w1["report_exists"])
         self.assertEqual(w1["status_lines"], 2)
         self.assertEqual(w1["last_wake"], "needs-decision: drop the column?")
-        self.assertFalse(w2["tab_alive"])
+        self.assertIsNone(w2["tab_alive"])
+        self.assertEqual(fake.calls(), [])
+        self.assertEqual(len(runs[0]["open_questions"]), 1)
         self.assertNotIn("report_exists", w2)
 
     def test_outside_herdr_skips_tab_check(self):

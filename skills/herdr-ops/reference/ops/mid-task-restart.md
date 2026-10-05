@@ -1,9 +1,24 @@
-<!-- herdr-ops operations, one section; moved verbatim from SKILL.md. -->
-## Asking mid-task and surviving a restart
+# Asking mid-task and surviving a restart
 
-A worker that needs the owner appends `needs-decision: <question>` to `<report>.status` and ends its turn; one that cannot continue appends `blocked: <why>`. Any other line, `paused:` included, is record only. `wait_report.py` reads that file before the pane, so the wait ends as `needs_decision` or `worker_blocked` instead of `protocol_violation`, carrying `line` and `status_lines`. Put the question to the owner, send the answer with `deliver.py`, and start the wait again with `--status-from <status_lines>` so the answered line does not wake it twice. (d-ah-20261003-095546)
+Run `pending.py` first after restart or compaction. It reads disk only: saved
+attempt identity, active workers, all open questions, unacked events and actual
+waiter lock ownership. Runs under `HERDR_OPS_RUNS_ROOT` (default
+`~/.local/state/herdr-ops/runs/`) are discoverable; other ledgers need
+`--created-file`. Even cleaned runs remain visible while durable work is open.
 
-Runs live under `~/.local/state/herdr-ops/runs/` (`HERDR_OPS_RUNS_ROOT` overrides) and `spawn.py --report` records each worker's report path in the ledger. After a restart or a compaction, before anything else, run `python3 $S/pending.py`: every run whose ledger `cleanup.py` has not marked `cleaned_at`, each worker with `tab_alive`, `report_exists`, `status_lines`, `last_wake` and, for a writer, its branch and commit count. Resume each wait from there or clean the run up. Which wake lines were already answered is not recorded; read the pane (`herdr agent read <target> --source visible`) when it is unclear. A `close_failed` cleanup leaves no mark, so the run stays listed. (d-ah-20261003-095548)
+For multiple workers, use the sequence/ack and keyed-answer recipe in
+[multiwait.md](multiwait.md). Fresh waiters omit `--after-seq` so unhandled
+batches replay. Status byte cursors and open questions survive compaction;
+reports never silently resolve questions. Keep the named live waiter when a
+second call refuses; dead process locks release automatically.
 
-`--report` must be an absolute path (the script refuses a relative one with exit 2). The settled check is held, never skipped: a pane that reads `idle`/`done` for `--hold-ms` (3 s) with no file is `protocol_violation`, the only code that ends the commonest failure, a worker that finishes its turn and writes nothing. There is one hold and no ledger flag lengthens it. `wait_report.py` has no deadline unless you pass `--timeout-ms`: a report wait lasts as long as the task does, which nothing here can know in advance. It prints a heartbeat line per minute to stderr carrying how long the pane has been settled. The handshake bounds are different and stay: `spawn.py` and `deliver.py` bound operations measured in seconds (start ~4.4 s, prompt to `working` ~0.5 s). Those, the poll and the retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
+Single-worker `wait_report.py` remains compatible: owner question lines end
+as `needs_decision` / `worker_blocked`, carrying `line` and `status_lines`.
+After delivering the owner's answer, resume with `--status-from <status_lines>`.
+That diagnostic path does not record answers; use wait_any for durable keyed
+closure or background jobs. Its `protocol_violation` is a held-settle diagnostic,
+not a run-level terminal verdict. Report publication is the only completion.
 
+Spawn and deliver bound their handshakes; wait_any and wait_report have no
+default deadline. New grace/poll settings are design defaults, not measured
+herdr numbers. All measured transport claims remain in contract-0.9.0.md.

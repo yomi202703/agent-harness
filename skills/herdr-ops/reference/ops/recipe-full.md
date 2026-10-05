@@ -1,14 +1,12 @@
-<!-- herdr-ops operations, one section; moved verbatim from SKILL.md. -->
-## Recipe: the full block, task file
+# Recipe: a run ledger
 
-```bash
-S=~/.claude/skills/herdr-ops/scripts
-RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
-python3 $S/pin_check.py                                  || exit 1
-python3 $S/spawn.py       --kind claude --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
-# Write the task to "$RUN/task.txt"; deliver composes the protocol.
-python3 $S/deliver.py --target w1 --task-file "$RUN/task.txt" --report "$RUN/report.md" || exit 1
-python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # in the background; add --status-from N to resume
-python3 $S/cleanup.py     --created-file "$RUN/ledger.json"
-```
+The default recipe is in SKILL.md; read [multiwait.md](multiwait.md) before
+running more than one worker. Spawn each on the same ledger, omit --report for
+fresh attempt paths, deliver with --created-file, and run one background
+wait_any. Re-arm immediately above the returned last_seq and ack through that
+cutoff only after handling all events through it. Questions require the owner
+and --resolve-key after confirmed answer delivery. Cleanup is last; review
+and retained writer worktrees still follow recipe-writer.md.
 
+For one foreground-only worker or diagnostics, use wait_report with the report
+path returned by spawn. Its --status-from remains a manual line-count cursor.

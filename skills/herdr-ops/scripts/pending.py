@@ -1,42 +1,31 @@
 #!/usr/bin/env python3
-"""List the workers a delegating agent left running, after it lost its context.
+"""Recover active attempts, questions, unacked events and waiter ownership from disk.
 
-Reads every `<runs root>/*/ledger.json` (`_common.runs_root()`, or
-`HERDR_OPS_RUNS_ROOT`) that has no `cleaned_at`, plus any `--created-file`
-named. For each worker it reports what can be read without asking anyone:
-whether its tab is still in `tab list`, whether its report exists, the status
-file's line count and its last wake line (`needs-decision:` / `blocked:`), and a
-writer's branch and commit count. Which wake lines were already answered is
-not recorded anywhere; a wait resumed from here passes `--status-from` equal to
-`status_lines` once the question is answered.
-
-Read-only: it closes, prompts and deletes nothing. Outside a herdr pane the
-tab check is skipped and `tab_alive` is null.
+No herdr or git subprocesses; tab_alive remains unknown. Saved writer identity
+is copied from the ledger. Cleaned runs stay visible while durable work is open.
 """
 from __future__ import annotations
 
 import argparse
 import glob
 import os
-import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _common as C  # noqa: E402
-import cleanup  # noqa: E402
+import _common as C
+import _run_state as R
+import wait_any as A
 
 VERB = "pending"
 
 
-def worker_row(entry: dict, live: set[str] | None) -> dict:
-    row = {
-        "name": entry.get("name"),
-        "kind": entry.get("kind"),
-        "tab_id": entry.get("tab_id"),
-        "started": entry.get("started"),
-        "tab_alive": None if live is None else str(entry.get("tab_id")) in live,
-        "report": entry.get("report"),
-    }
+def worker_row(entry, state, cleaned=False):
     report = entry.get("report")
+    worker = state["workers"].get(R.attempt(entry), {})
+    row = {"name": entry.get("name"), "kind": entry.get("kind"), "tab_id": entry.get("tab_id"),
+           "started": entry.get("started"), "tab_alive": None, "report": report,
+           "attempt_id": R.attempt(entry), "terminal": worker.get("terminal"),
+           "active": not cleaned and not worker.get("terminal") and not (report and os.path.isfile(report)),
+           "paused": worker.get("paused", False)}
     if report:
         row["report_exists"] = os.path.isfile(report)
         lines = C.read_status(report)
@@ -45,39 +34,40 @@ def worker_row(entry: dict, live: set[str] | None) -> dict:
         row["last_wake"] = wakes[-1] if wakes else None
         row["last_status"] = lines[-1] if lines else None
     if entry.get("writer"):
-        row["writer"] = cleanup.writer_state(entry)
+        row["writer"] = entry["writer"]
     return row
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="pending.py", description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--root", default=None)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root")
     parser.add_argument("--created-file", action="append", default=[])
     args = parser.parse_args(argv)
-
     root = os.path.abspath(args.root) if args.root else C.runs_root()
     paths = sorted(glob.glob(os.path.join(root, "*", "ledger.json")))
     paths += [os.path.abspath(p) for p in args.created_file if os.path.abspath(p) not in paths]
-    in_herdr = os.environ.get("HERDR_ENV") == "1"
-    tabs: dict[str | None, set[str] | None] = {}
-
     runs = []
     for path in paths:
-        ledger = C.load_ledger(path)
-        if ledger is None or ledger.get("cleaned_at"):
-            continue
-        workspace = ledger.get("workspace")
-        if in_herdr and workspace not in tabs:
-            live, failure = cleanup.list_tabs(workspace)
-            tabs[workspace] = None if failure is not None else live
-        live = tabs.get(workspace) if in_herdr else None
-        runs.append({
-            "created_file": path,
-            "run_id": ledger.get("run_id"),
-            "started_at": ledger.get("started_at"),
-            "workspace": workspace,
-            "workers": [worker_row(e, live) for e in ledger.get("created", [])],
-        })
+        try:
+            ledger = C.load_ledger(path)
+            if ledger is None:
+                continue
+            directory = R.run_dir(path)
+            state, history = R.snapshot(directory, ledger["run_id"])
+            unacked = [e for e in history if e["seq"] > state["ack_seq"]]
+            observed, _ = A.scan(ledger, state, 0, observe_panes=False)
+            questions = list(observed["open_questions"].values())
+            if ledger.get("cleaned_at") and not (unacked or questions):
+                continue
+            workers = [worker_row(e, state, bool(ledger.get("cleaned_at"))) for e in ledger.get("created", [])]
+            runs.append({"created_file": path, "run_id": ledger["run_id"], "started_at": ledger.get("started_at"),
+                "workspace": ledger.get("workspace"), "workers": workers,
+                "active_workers": [w["name"] for w in workers if w["active"]],
+                "open_questions": questions, "unacked_events": unacked,
+                "waiter": R.waiter_info(directory)})
+        except (OSError, ValueError, KeyError) as exc:
+            runs.append({"created_file": path, "unreadable": str(exc)})
+    # The common overflow file retains the entire disk-derived view.
     C.emit_result(VERB, {"root": root, "runs": runs})
 
 

@@ -20,19 +20,12 @@ which nothing here can know in advance. Pass `--timeout-ms` when the caller has
 a bound of its own. While waiting, one heartbeat line per minute goes to stderr
 so an unbounded wait is still visible; stdout stays one JSON object.
 
-The settled check is held, never skipped. A pane reads `done` while work it
-started in the background is still running (contract-0.9.0.md §5, measured: a
-background `sleep 20` left the pane `done` with the sleep alive), so a worker
-that fans out by starting OS subprocesses would settle before its children did.
-That shape is not supported here and gets no longer hold: a worker that must fan
-out is briefed as the orchestra and spawns its children through spawn.py into
-tabs of their own, where each child is a pane `agent get` can read and a report
-file of its own. The orchestra's pane is then one more worker to this loop, and
-the single `--hold-ms` applies to it (nested run of d-ah-20260915-011, n=1:
-the orchestra's pane read `working` on every probe for 345 s, its two
-foreground `wait_report.py` calls of 7.2 s and 17.5 s included, and never
-settled before its report; a foreground call of minutes is still unmeasured). An earlier 30-minute hold selected by a ledger flag, derived from
-the house fan-out skill's launcher timeout, was retired with that shape.
+This is the compatible single-worker diagnostic path for foreground-only
+briefs: protocol_violation diagnoses a held settle without a report, but never
+writes run-level terminal state. Pane idle/done cannot prove detached work
+finished (contract §5). For background work or multiple workers use wait_any.py:
+it emits a nonterminal stalled_suspect and understands paused declarations.
+--status-from remains accepted here; the run-level path persists byte cursors.
 """
 from __future__ import annotations
 

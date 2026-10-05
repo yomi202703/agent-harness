@@ -21,7 +21,7 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 - Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow` (d-ah-20261003-095547). `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.
 - Scripts print one JSON line, capped at 1024 bytes (overflow at `detail_path`); validated `review_summary.py` envelopes retain all findings within 4096 bytes. An error carries `code`, `message` and `next`: do what `next` says.
-- `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. `deliver.py` and `wait_report.py` stop on `blocked`. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
+- `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. `deliver.py` and `wait_report.py` stop on `blocked`; `wait_any.py` batches it. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
 
 ## Yours
 
@@ -35,12 +35,16 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 S=~/.claude/skills/herdr-ops/scripts
 RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
 python3 $S/pin_check.py || exit 1
-python3 $S/spawn.py --kind claude --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
-# task.txt contains the task; deliver adds the report protocol
-python3 $S/deliver.py --target w1 --task-file "$RUN/task.txt" --report "$RUN/report.md" || exit 1
-python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # background
+python3 $S/spawn.py --name w1 --created-file "$RUN/ledger.json" || exit 1
+# task.txt contains the task; deliver adds the report/attempt protocol
+python3 $S/deliver.py --target w1 --created-file "$RUN/ledger.json" --task-file "$RUN/task.txt" || exit 1
+# Repeat spawn/deliver for other workers on this ledger.
+python3 $S/wait_any.py --created-file "$RUN/ledger.json"  # one background task
+# Re-arm with --after-seq <batch last_seq>; ack through that seq after handling.
 python3 $S/cleanup.py --created-file "$RUN/ledger.json"
 ```
+
+Use `wait_any.py` by default for more than one worker. Read `reference/ops/multiwait.md` for batches, immediate re-arm, post-handling ack and keyed answers. `wait_report.py --target <pane> --report <path>` remains the single-worker/diagnostic path; use `wait_any` for background jobs too.
 
 ## Readers and writers
 

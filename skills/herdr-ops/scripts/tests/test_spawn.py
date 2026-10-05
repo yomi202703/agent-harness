@@ -128,7 +128,7 @@ class SpawnTests(unittest.TestCase):
         entry = led["created"][0]
         base = {"tab_id", "pane_id", "name", "kind", "model", "effort", "started", "created_at", "write", "cwd"}
         # status_before is recorded only when the reader's cwd is in a git work tree.
-        self.assertTrue(base <= set(entry) <= base | {"status_before"}, set(entry))
+        self.assertTrue(base <= set(entry) <= base | {"status_before", "run_id", "worker_id", "attempt_id", "report", "status_file"}, set(entry))
         self.assertFalse(entry["write"])
         self.assertEqual(entry["model"], "caller-model")
         self.assertIsNone(entry["effort"])

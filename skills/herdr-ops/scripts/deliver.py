@@ -6,9 +6,12 @@ import argparse
 import os
 import sys
 import time
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _run_state as R  # noqa: E402
+import wait_any as A  # noqa: E402
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -31,6 +34,9 @@ def main(argv: list[str] | None = None) -> None:
     group.add_argument("--text-file")
     group.add_argument("--task-file")
     parser.add_argument("--report")
+    parser.add_argument("--created-file")
+    parser.add_argument("--attempt-id")
+    parser.add_argument("--resolve-key")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
@@ -38,6 +44,34 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(argv)
+    if args.resolve_key and not args.created_file:
+        parser.error("--resolve-key requires --created-file")
+    # Older callers pass only --report. Recover spawn identity from either
+    # the run directory or its per-attempt child, without requiring a new flag.
+    if args.task_file and args.report and not args.created_file:
+        directory = os.path.dirname(os.path.abspath(args.report))
+        for candidate in (os.path.join(directory, "ledger.json"),
+                          os.path.join(os.path.dirname(directory), "ledger.json")):
+            nearby = C.load_ledger(candidate)
+            if nearby and any(os.path.realpath(e.get("report", "")) == os.path.realpath(args.report)
+                              for e in nearby.get("created", [])):
+                args.created_file = candidate
+                break
+    ledger = C.load_ledger(args.created_file) if args.created_file else None
+    selected = None
+    if ledger:
+        entries = [e for e in ledger.get("created", [])
+                   if args.target in (e.get("name"), e.get("pane_id"))
+                   and (not args.report or os.path.realpath(e.get("report", "")) == os.path.realpath(args.report))
+                   and (not args.attempt_id or R.attempt(e) == args.attempt_id)]
+        if len(entries) != 1:
+            C.emit_error(VERB, "question_not_found", "target/report must identify one ledger attempt", exit_code=2)
+        selected = entries[0]
+        args.attempt_id = R.attempt(selected)
+        if args.task_file and not args.report:
+            args.report = selected.get("report")
+    elif args.created_file:
+        C.emit_error(VERB, "question_not_found", "ledger not found", exit_code=2)
     if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
@@ -53,8 +87,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.task_file is not None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
             task = fh.read()
-            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch)
-                    if args.reviewer else C.compose_brief(args.report, task, args.writer))
+            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id)
+                    if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)
         with open(os.path.join(directory, "brief.txt"), "w", encoding="utf-8") as fh:
@@ -65,6 +99,20 @@ def main(argv: list[str] | None = None) -> None:
     else:
         text = args.text
 
+    question = None
+    if args.resolve_key:
+        try:
+            with R.lock(R.run_dir(args.created_file) / "state.lock"):
+                state, _ = R.load(R.run_dir(args.created_file), ledger["run_id"])
+                state, events = A.scan(ledger, state, 0, observe_panes=False)
+                R.commit(R.run_dir(args.created_file), state, events)
+                question = R.question(state, ledger.get("created", []), args.target, args.resolve_key)
+        except (OSError, ValueError, KeyError) as exc:
+            C.emit_error(VERB, "question_not_found", str(exc), exit_code=2)
+
+    # A ledger binds the attempt to its pane even if a later worker reuses a name.
+    if selected:
+        args.target = selected.get("pane_id") or args.target
     prior = C.run_herdr(["agent", "get", args.target], 30)
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
     if prior["exit"] != 0 or prior_status is None:
@@ -78,6 +126,18 @@ def main(argv: list[str] | None = None) -> None:
         result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts, "prior_status": prior_status}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
+        if question:
+            directory = R.run_dir(args.created_file)
+            receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
+            close_info = {"question_key": question["question_key"], "question_event": question["event_id"],
+                          "delivery_ok": True, "resend": False}
+            try:
+                R.atomic_json(receipt, {**close_info, "confirmed_at": C.now_iso(), "target": args.target})
+                R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
+            except (OSError, ValueError, KeyError) as exc:
+                C.emit_error(VERB, "delivery_close_failed", f"delivery ok, close failed: {exc}; do not resend",
+                             extra={**close_info, "close_failed": True, "receipt": str(receipt)})
+            result.update(close_info, resolved_key=question["question_key"], receipt=str(receipt))
         C.emit_result(VERB, result)
 
     for round_no in (1, 2):
