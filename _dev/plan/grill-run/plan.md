@@ -593,3 +593,38 @@ gate, which halts while a sibling lane has a live process. Generation g6 is disp
 checkout of 2d8897fb; the unit of this round is d-ah-20261005-155016. Measured for open item 7: seven, four, eight,
 six, eight; a second round without progress is a plateau. Pending for the owner, one per turn: P-f, P-h,
 P-i, P-j.
+
+Round 6 (2026-10-05): generation g6 over 2d8897fb returned 68 findings. The attacker seat did not land on
+Codex, which refused the brief twice with a content flag (「possible cybersecurity risk」; the brief carries
+the round-5 unit's talk of mutations, symlinks and holes), and landed on the third dispatch as a fallback
+run on Opus (`--substitute-runtime codex=opus`, the seats rule; destinations `g6-r1`, `g6-r2`, three of the
+four dispatches the retry bound allows); the other six seats landed first. Five groups are actionable,
+smaller than round 5's eight: progress under open item 7's written rule (raw: seven, four, eight, six,
+eight, five; code defects alone: seven, three, five, five, seven, three). A correction to the round-5
+paragraph, found by the ChatGPT eye: round 3 (eight after four) was also a round without progress, as the
+round-3 paragraph said at the time, so round 5 was the first of the current streak and not the first ever;
+the plateau rule, two consecutive, has never fired. Three are code defects, each reproduced by the main
+session on 2d8897fb: A34 a setext underline makes the whole preceding paragraph the heading, so a
+Validation line inside that paragraph is heading text (`Validation: x`, `trailing`, `---` passed); A35 a
+fence opened on a continuation line of a list item ends with the item, so a plan after an unclosed one is
+visible (it was refused with every section missing) and the item's hidden lines stay hidden; A36 a `*.json`
+entry of a dispatch directory that is not a readable file once symlinks are followed (dangling, loop,
+directory) is malformed (the admitted code skipped it silently through `is_file()`, against its own
+every-`*.json` rule; the assumption seat's cyclic-symlink crash does not occur on Python 3.14, where
+`resolve()` raises nothing). Two are gaps of the oracle: A38 a result whose `ok` is missing or not a
+boolean is refused by the code, but no sealed case built one, and a mutation counting a missing `ok` as
+landed stayed green on the sealed check and on the 80 generation tests (so the worker adds tests too);
+A39 a record whose `generation` is not the GEN it is checked under is refused by the code, but every
+record the sealed check wrote carried its own GEN, and a mutation dropping the line stayed green on the
+sealed check (the tests caught it). The sealed check gained section (h), seen red on the unfixed tree
+(receipt `phase0/red-r8.json`, tree 537cef3f; A38 and A39 green there as expected), and lane
+grill-run-p0i opens from main after that commit, the four owned files identical to 2d8897fb (`git diff`
+empty, asserted before opening). Dropped with a reason in the ledger: a phase heading inside a block
+quote is not plan structure, as a list item's is not (A25); the briefs file's content is Phase 3's to
+validate. Two new plan-text points for the owner: P-k, observation (a) of the sealed check reads this plan
+file, which the main session writes while a lane is open under P-e, so the hazard P-e names is reachable
+through the plan (the practised answer, re-running the sealed check and the tests on the merge result
+before the lane closes, is not yet a written rule); P-l, a phase heading outside the Phases section
+satisfies the check (`## Phases` empty, `### Phase 1: a` under `## Appendix` passed), and whether phase
+headings count only inside Phases is a rule the plan does not state. Pending for the owner, one per turn:
+P-f, P-h, P-i, P-j, P-k, P-l.

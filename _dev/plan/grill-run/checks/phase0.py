@@ -102,6 +102,25 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           other (1, seven cases). The admitted code already did this; A16 removed the files instead, so a
           checker that trusted every non-attacker result stayed green.
       The run helper gets a timeout (120 s) so a candidate that does not terminate is red, not a hang.
+  (h) the g6 fault cases (audit round 6; A37 is plan text before the owner, P-l, and pins nothing):
+      A34 a setext underline makes the whole preceding paragraph the heading (CommonMark 4.3), so a
+          Validation line inside that paragraph is heading text and does not serve the phase (1, naming
+          it); after a blank line only the lines below the blank are the heading (0); a Validation line
+          directly over the underline is heading text (1, the consequence A28 left unpinned);
+      A35 a fence opened on a continuation line of a list item (indented to the item's content) belongs to
+          the item: its lines are hidden, and it ends when the item ends at a line indented less, which is
+          then read normally (0 for a plan after it with no closing fence; 1 naming the visible phase and
+          not the hidden one); a closed one is unchanged (0);
+      A36 a `*.json` entry of a dispatch directory that is not a readable file once symlinks are followed
+          (a dangling symlink, a symlink loop, a directory) is malformed (2, `could not read JSON`, naming
+          the entry): the admitted code skipped such an entry silently, against its own every-`*.json` rule;
+      A38 a result whose `ok` is missing or not a JSON boolean is malformed (2, `boolean 'ok'`): the
+          admitted code did this; no case built such a result, so a checker counting a missing `ok` as
+          landed stayed green;
+      A39 a record whose `generation` is not the GEN it is checked under is malformed (2, `key
+          'generation'`), including `g9.record.json` symlinked to another generation's record: the admitted
+          code did this; every record the check wrote carried its own GEN, so a checker without the line
+          stayed green.
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -565,6 +584,72 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 2 or "path escapes the run directory" not in err:
             failures.append(f"(g) A31 symlinked briefs file outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the run directory`")
+
+    # (h) the g6 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(h) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(h) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(h) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        # A34: a setext underline takes the whole paragraph as heading text
+        plan_case("A34", "setext-multi-line", sections + "### Phase 1: a\nValidation: `x`\ntrailing\n---\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A34", "setext-multi-line-eq", sections + "### Phase 1: a\nValidation: `x`\ntrailing\n===\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A34", "setext-after-blank", sections + "### Phase 1: a\nValidation: `x`\n\ntrailing\n---\n", 0)
+        plan_case("A34", "setext-validation-underlined", sections + "### Phase 1: a\nValidation: x\n---\n", 1, "Phase 1: a", "no Validation line")
+        # A35: a fence on a continuation line of a list item ends with the item
+        plan_case("A35", "list-fence-continuation-unclosed", "- example\n  ```\n  content\n" + four, 0)
+        plan_case("A35", "list-fence-continuation-closed", "- example\n  ```\n  content\n  ```\n" + four, 0)
+        plan_case("A35", "list-fence-continuation-hides", "- example\n  ```\n  ### Phase 9: x\n" + sections + "### Phase 1: a\n",
+                  1, "Phase 1: a", "no Validation line", absent=("Phase 9",))
+        # A36: a *.json entry that is not a readable file is malformed
+        rd = t / "run"
+        for name, make in (("dangling", lambda p: p.symlink_to(p.parent / "nowhere.json")),
+                           ("loop", lambda p: p.symlink_to(p)),
+                           ("dir", lambda p: p.mkdir())):
+            seven_ok(rd / "g9")
+            record(rd, "g9")
+            entry = rd / "g9" / f"zz-{name}.json"
+            make(entry)
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2 or "could not read JSON" not in err or entry.name not in err:
+                failures.append(f"(h) A36 {name} *.json entry returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON` naming {entry.name}")
+            if entry.is_dir():
+                entry.rmdir()
+            else:
+                entry.unlink()
+        # A38: a result whose ok is missing or not a boolean is malformed
+        for name, body in (("missing-ok", '{"seat": "attacker#0"}'),
+                           ("string-ok", '{"seat": "attacker#0", "ok": "true"}'),
+                           ("int-ok", '{"seat": "attacker#0", "ok": 1}')):
+            seven_ok(rd / "g9")
+            record(rd, "g9")
+            (rd / "g9" / "02-attacker.json").write_text(body + "\n")
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2 or "boolean 'ok'" not in err:
+                failures.append(f"(h) A38 {name} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `boolean 'ok'`")
+        # A39: the record's generation must be the GEN it is checked under
+        seven_ok(rd / "g9")
+        (rd / "g9.record.json").write_text('{"generation": "g1", "commit": null, "dispatch_dirs": ["g9"], "holes": []}\n')
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "key 'generation'" not in err:
+            failures.append(f"(h) A39 record naming generation g1 returned {code}, stderr {err.strip()[:120]!r}; want 2 and `key 'generation'`")
+        (rd / "g9.record.json").unlink()
+        record(rd, "g1", dispatch_dirs=["g9"])
+        (rd / "g9.record.json").symlink_to(rd / "g1.record.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "key 'generation'" not in err:
+            failures.append(f"(h) A39 g9.record.json symlinked to g1's record returned {code}, stderr {err.strip()[:120]!r}; want 2 and `key 'generation'`")
 
     for f in failures:
         print(f, file=sys.stderr)
