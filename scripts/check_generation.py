@@ -17,29 +17,39 @@ to a file inside RUN_DIR is read as the record.  The record is a JSON object wit
 ``dispatch_dirs`` (directory names relative to RUN_DIR), ``holes`` (seat
 names the record declares missing) and, optionally, ``briefs`` (a mapping
 from a dispatch dir name to ``{"path": ..., "sha256": ...}``, the path
-relative to RUN_DIR).
+relative to RUN_DIR).  Every entry of ``holes`` must be one of the seven seat
+names (the part before ``#``); any other makes the record malformed (exit 2,
+``<record>: unknown hole: <name>``, one line per unknown entry).
+
+Every JSON file the check reads, the record and each result file, must not
+repeat a key inside an object: one that does is malformed (exit 2, ``<file>:
+duplicate key: <key>``, the first repeated key), since a reader keeping the
+last value would let a contradictory ``ok`` pass silently.
 
 Every name in ``dispatch_dirs`` and every ``path`` under ``briefs`` must be a
 relative path without a ``..`` segment that resolves inside RUN_DIR; one that
-does not makes the record malformed (exit 2, ``<record>: path escapes the run
-directory: <name>``).
+does not, a symlink whose target lies outside RUN_DIR included, makes the
+record malformed (exit 2, ``<record>: path escapes the run directory:
+<name>``).
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
-that file lies inside it.  A ``*.json`` entry that is a symlink is resolved
-first; one whose target lies outside RUN_DIR makes the record malformed (exit
-2, ``<record>: path escapes the run directory: <dispatch dir>/<entry>``),
-before the entry is parsed; one whose target stays inside RUN_DIR is read as
-a result.  Each result is a JSON object with at least ``seat`` (such as
-``attacker#2``; the seat name is the part before ``#``) and ``ok`` (boolean).
+that file lies inside it.  A result file that is a symlink is resolved first;
+one whose target lies outside RUN_DIR makes the record malformed (exit 2,
+``<record>: path escapes the run directory: <dispatch dir>/<entry>``), before
+any entry of the directory is parsed; one whose target stays inside RUN_DIR is
+read as a result.  ``ledger.json`` is never read, so a symlinked one is neither
+resolved nor refused; the briefs file is covered by the rule above.  Each
+result is a JSON object with at least ``seat`` (such as ``attacker#2``; the
+seat name is the part before ``#``) and ``ok`` (boolean).
 
 Exit 0 only when, across all result files of all dispatch dirs, every one of
 the seven seats has at least one result with ``ok`` true.  Otherwise exit 1
-with ``missing seat: <name>`` on stderr for each missing seat.  Holes are
-derived from the results, never from the record; but a seat the record
-declares in ``holes`` that has an ``ok`` true result contradicts the results,
-and the record is malformed (exit 2, ``<record>: declared hole has a landed
-result: <seat>``).
+with ``missing seat: <name>`` on stderr for each missing seat; a seat whose
+only result says ``ok`` false is missing.  Holes are derived from the results,
+never from the record; but a seat the record declares in ``holes`` that has an
+``ok`` true result contradicts the results, and the record is malformed (exit
+2, ``<record>: declared hole has a landed result: <seat>``).
 
 Every entry in ``briefs`` must name a readable file whose sha256 matches,
 whether ``commit`` is null or not: an entry whose file is absent or whose
@@ -79,9 +89,31 @@ class RecordError(Exception):
     """The record or a dispatch directory could not be read, or the record is malformed."""
 
 
+class DuplicateKeyError(ValueError):
+    """A JSON object repeats a key; ``key`` is the first one repeated."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"duplicate key: {key}")
+        self.key = key
+
+
+def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Build a JSON object, refusing a repeated key (``json.loads`` would keep the last value)."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateKeyError(key)
+        result[key] = value
+    return result
+
+
 def _load_json(path: Path) -> object:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(
+            path.read_text(encoding="utf-8"), object_pairs_hook=_object_without_duplicates
+        )
+    except DuplicateKeyError as error:
+        raise RecordError(f"{path}: duplicate key: {error.key}") from error
     except (OSError, UnicodeError, ValueError) as error:
         raise RecordError(f"{path}: could not read JSON: {error}") from error
 
@@ -130,6 +162,9 @@ def load_record(run_dir: Path, generation: str) -> dict[str, object]:
         raise RecordError(f"{path}: key 'dispatch_dirs' must be a list of strings")
     if not _is_list_of_str(record["holes"]):
         raise RecordError(f"{path}: key 'holes' must be a list of strings")
+    unknown = [hole for hole in record["holes"] if seat_name(hole) not in SEATS]
+    if unknown:
+        raise RecordError("\n".join(f"{path}: unknown hole: {hole}" for hole in unknown))
 
     briefs = record.get("briefs")
     if briefs is not None:
@@ -169,32 +204,32 @@ def result_files(
 ) -> list[Path]:
     """Every ``*.json`` directly in the dir except the ledger and the ``skip`` file.
 
-    With ``run_dir`` given, a ``*.json`` entry that is a symlink resolving
-    outside RUN_DIR raises RecordError naming ``<name>/<entry>`` (``name`` is
-    the dispatch dir as the record spells it) on behalf of ``record_path``.
+    With ``run_dir`` given, a result file (a ``*.json`` entry other than the
+    ledger and the ``skip`` file) that is a symlink resolving outside RUN_DIR
+    raises RecordError naming ``<name>/<entry>`` (``name`` is the dispatch dir
+    as the record spells it) on behalf of ``record_path``.  The ledger is never
+    read and so never checked; the ``skip`` file's containment is the record's
+    briefs-path rule.
     """
     try:
         entries = sorted(dispatch_dir.iterdir())
     except OSError as error:
         raise RecordError(f"{dispatch_dir}: could not read directory: {error}") from error
-    if run_dir is not None:
-        root = run_dir.resolve()
-        for entry in entries:
-            if entry.suffix == ".json" and entry.is_symlink():
-                if not entry.resolve().is_relative_to(root):
-                    escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
-                    raise RecordError(
-                        f"{record_path}: path escapes the run directory: {escaped}"
-                    )
     resolved_skip = skip.resolve() if skip is not None else None
-    return [
+    candidates = [
         entry
         for entry in entries
-        if entry.is_file()
-        and entry.suffix == ".json"
+        if entry.suffix == ".json"
         and entry.name != LEDGER_NAME
         and (resolved_skip is None or entry.resolve() != resolved_skip)
     ]
+    if run_dir is not None:
+        root = run_dir.resolve()
+        for entry in candidates:
+            if entry.is_symlink() and not entry.resolve().is_relative_to(root):
+                escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
+                raise RecordError(f"{record_path}: path escapes the run directory: {escaped}")
+    return [entry for entry in candidates if entry.is_file()]
 
 
 def landed_seats(
