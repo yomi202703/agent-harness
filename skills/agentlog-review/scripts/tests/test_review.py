@@ -269,7 +269,7 @@ class ReviewTests(unittest.TestCase):
             for loc in [row['locator'], *row['related']]:
                 raw = json.loads((self.root / loc['file']).read_text().splitlines()[loc['line'] - 1])
                 self.assertEqual(raw['uuid'], loc['uuid'])
-        self.assertIn('additional findings', (self.out / 'report.md').read_text())
+        self.assertIn('agentlog.db', (self.out / 'report.md').read_text())
         self.assertNotIn('|', escaped('a|b'))
         self.assertFalse((self.out / 'report.md.tmp').exists())
 

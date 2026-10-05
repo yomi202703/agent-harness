@@ -74,7 +74,7 @@ Human MCP instruction names alone cannot prove a tool namespace mapping.
 ## Files and reporting
 
 CLI `scripts/review.py --root DIR --out DIR [--since YYYY-MM-DD] [--project NAME]`.
-Root defaults to ~/.claude/projects; out defaults to ~/.local/state/agentlog-review.
+Root defaults to ~/.claude/projects; development always overrides it with the frozen root; out defaults to ~/.local/state/agentlog-review.
 Project matches exact encoded directory name or exact logged cwd basename.
 Since selects parent sessions with any event on/after UTC date; analyze complete
 selected parent/child history so filtering does not create artificial rereads.
@@ -91,7 +91,7 @@ count and findings.jsonl pointer; detection itself is never truncated.
 
 ## Rejected alternatives and limitations
 
-No packages/database: per-file streaming JSON decoding and compact retained
+v1 rejected packages/database: per-file streaming JSON decoding and compact retained
 semantic events suffice. No last-snapshot-only messages (drops tool blocks),
 no usage-per-row (double counts), no grep-based MCP use (counts inventories),
 no installed-set audit (not log evidence), no threshold tuning to manufacture
@@ -177,3 +177,80 @@ The before/after evaluation below uses the same frozen snapshot, default policy,
 No finding-count or session-coverage change is expected without offset-0 calls
 in this snapshot. Both runs have zero parse errors and zero locator breakage;
 every primary/related physical locator is audited (15,765 pointers per run).
+
+## v1.1 lane 3: page identity, SQLite and bounded summaries (2026-10-05)
+
+This section supersedes v1's no-database choice and every-session reporting.
+Detection remains deterministic, standard-library-only, with no model calls.
+Decision units belong to the owner after integration; this lane owns this design
+and the skill only.
+
+1. Read identity uses requested lines or PDF pages, never conflating those bases.
+   Parse positive inclusive ranges and comma lists into disjoint union intervals;
+   count intersecting pages once. Invalid page values have canonical JSON identity
+   only; identical invalid values may repeat with unknown overlap, never merge
+   with valid page intervals or other invalid values. Writes/compaction still
+   invalidate residency within a context. An omitted pages argument is a line
+   request, not an inferred all-pages PDF request.
+2. SQLite schema version 1 is rebuilt into `agentlog.db.tmp`, closed and renamed
+   each run. Preserve per-file sessions and context identities, calls/inputs,
+   reads, offers/use and findings. Add results separately: multiple distinct
+   results and unpaired outputs must not disappear through a one-call join.
+   The call byte total sums paired results; results retains per-result kind.
+   Findings keep complete row JSON and related pointers, plus a nullable call FK;
+   configuration findings have no call. First/last timestamps are per-file
+   observed extrema. A missing main file leaves a nested parent FK null.
+3. The database contains private tool inputs. Refuse output within any Git tree
+   (including this repository's worktrees) or input root, after path resolution;
+   keep the existing executable `safe_output` guard. No warning-only alternative.
+   Parsed prompts/result bodies, message usage and mutation events are not copied
+   into SQLite: tool inputs, result sizes/errors, read bounds, findings and
+   locators supply query evidence; metrics.json supplies usage and diagnostics.
+4. Index context/ordinal, locators, session groups, read paths, offer names and
+   category/project/session/call joins. Document `fleet_configuration`,
+   `output_by_project`, `rereads_by_file` views and candidate-specific queries.
+   Offer/use union is by project/parent session across children; unoffered use
+   counts too. Fleet never-used means offered somewhere and used nowhere in the
+   selected scope, not an installed-skill claim.
+5. Report examples and counts come from SQLite. Rank sessions by combined
+   reread/repeat_call/retry_loop counts, then all findings; show these categories
+   first in every selected session. Named `report_limit=10` is top sessions and
+   rows per category/ranking, overridden by `--report-limit`. Fleet configuration
+   lists all names in normal output. Complete rows stay in the db and JSONL.
+6. Target a 512 KiB maximum UTF-8 summary. Normal size is O(N² + fleet names)
+   because there are N sessions and N rows per category; a whole-line byte budget
+   with a final evidence pointer enforces the ceiling even for large names,
+   locators or inventories. A ceiling-truncated configuration table is complete
+   in the database view. Outputs are individually atomic, not a set transaction.
+7. Keep the permissive named detection default `output_bytes=8000`, overridden
+   by `--output-bytes`; introduce `report_output_bytes=32768`, overridden by
+   `--report-output-bytes`, for strictly-above-floor human rankings. This keeps
+   false-positive-over-false-negative detection while making the volume ranking
+   selective. Separate observed image/document `media`, remaining PDF Reads
+   `pdf`, and `text_or_other`. Media encoding volume is not token consumption.
+8. Datasette is an optional local viewer; sqlite3 CLI or Python sqlite3 suffices.
+
+### Frozen-snapshot measurements
+
+The supplied snapshot has 162 main + 151 nested files (313 total), not the
+owner's separate live run's 220 + 169. No live projects were read. The same
+snapshot baseline used v1 at this lane's base, default policy, with zero parse
+errors: reread 368, repeat_call 841, retry_loop 872, oversized_output 3926,
+unused_config 2879. Page identity changes reread to 333 (-35); all other category
+counts remain unchanged. There are 62 page-bearing Read calls.
+
+Across 51,535 distinct results: p50=684, p75=2364, p90=6168, p95=12120,
+p99=269617 UTF-8/canonical-JSON bytes (sorted lower-order percentile).
+Above 8,000 bytes: 3,926; above 32,768: 1,141; above 65,536: 883;
+above 131,072: 791. By observed kind, media has 936 results (933 above 8,000;
+921 above 32,768), text/other has 50,536 (2,993 above 8,000; only 220 above
+32,768), and PDF without observed media has 63 (none above either floor).
+Only 3 text/other results exceed 65,536, so that alternative would bury most
+large text candidates. These measurements justify 32 KiB for report ranking
+while retaining the lower detection floor. These are encoding bytes, not waste.
+
+The final default run took 24.87 seconds, with zero parse errors. Database:
+124,436,480 bytes; report: 855 lines / 281,935 bytes, 10 per-session sections,
+no ceiling truncation. SQLite integrity_check is ok; foreign_key_check has zero
+violations. It retains 51,537 calls and 8,851 findings. Evaluation artifacts and
+count-only distribution evidence are under external local state, never Git.

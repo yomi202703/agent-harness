@@ -37,6 +37,63 @@ def read_range(arguments):
     return start, start + limit - 1 if limit is not None else None
 
 
+def read_identity(arguments):
+    """Return basis and disjoint inclusive intervals; opaque pages match only themselves."""
+    if 'pages' not in arguments:
+        bounds = read_range(arguments)
+        return ('lines', (bounds,)) if bounds else None
+    value = arguments['pages']
+    if isinstance(value, str):
+        intervals = []
+        for part in value.split(','):
+            match = re.fullmatch(r'\s*([1-9]\d*)\s*(?:-\s*([1-9]\d*)\s*)?', part)
+            if not match:
+                break
+            start, end = int(match[1]), int(match[2] or match[1])
+            if end < start:
+                break
+            intervals.append((start, end))
+        else:
+            merged = []
+            for start, end in sorted(intervals):
+                if merged and start <= merged[-1][1] + 1:
+                    merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+                else:
+                    merged.append((start, end))
+            return 'pages', tuple(merged)
+    return 'opaque_pages', canonical(value)
+
+
+def read_overlap(a, b):
+    if a[0] != b[0]:
+        return 0
+    if a[0] == 'opaque_pages':
+        return None if a[1] == b[1] else 0
+    total = 0
+    for x in a[1]:
+        for y in b[1]:
+            common = overlap(x, y)
+            if common is None:
+                return None
+            total += common
+    return total
+
+
+def output_kind(call, value):
+    """Separate observable media/PDF payloads; never infer bytes saved."""
+    def media(v):
+        if isinstance(v, dict):
+            return v.get('type') in ('image', 'document') or any(media(x) for x in v.values())
+        return isinstance(v, list) and any(media(x) for x in v)
+    if media(value):
+        return 'media'
+    args = call.data['arguments'] if call else {}
+    path = args.get('file_path', '')
+    if call and call.data['name'] == 'Read' and isinstance(path, str) and path.lower().endswith('.pdf'):
+        return 'pdf'
+    return 'text_or_other'
+
+
 def overlap(a, b):
     ends = [v for v in (a[1], b[1]) if v is not None]
     return max(0, min(ends) - max(a[0], b[0]) + 1) if ends else None
@@ -133,7 +190,7 @@ def detect(transcript, policy):
             call = call_info[0] if call_info else None
             tool = call.data['name'] if call else '(unpaired)'
             if size > policy.output_bytes:
-                rows.append(finding('oversized_output', transcript, e, {'tool': tool, 'bytes': size},
+                rows.append(finding('oversized_output', transcript, e, {'tool': tool, 'bytes': size, 'output_kind': output_kind(call, e.data.get('content'))},
                                     [call.locator] if call else []))
             if not call:
                 continue
@@ -144,17 +201,20 @@ def detect(transcript, policy):
             if tool == 'Read' and not failed and call_info[1] == s['epoch']:
                 args = call.data['arguments']
                 path = path_identity(args, call.data['cwd'])
-                bounds = read_range(args)
+                bounds = read_identity(args)
                 if (not path or bounds is None or call_info[3] != s['versions'][path]
                         or call.locator['tool_use_id'] in s['realized']):
                     continue
                 s['realized'].add(call.locator['tool_use_id'])
                 for old_bounds, old in reversed(s['reads'][path]):
-                    common = overlap(bounds, old_bounds)
+                    common = read_overlap(bounds, old_bounds)
                     if common is None or common >= policy.reread_min_overlap:
                         rows.append(finding('reread', transcript, call,
-                                            {'path': path, 'range': bounds, 'previous_range': old_bounds,
-                                             'overlap_lines': common, 'range_basis': 'requested'}, [old.locator]))
+                                            {'path': path, 'range': bounds[1][0] if bounds[0] == 'lines' else bounds[1],
+                                             'previous_range': old_bounds[1][0] if bounds[0] == 'lines' else old_bounds[1],
+                                             'overlap_lines': common if bounds[0] == 'lines' else None,
+                                             'overlap_pages': common if bounds[0] == 'pages' else None,
+                                             'range_basis': bounds[0], 'pages': args.get('pages')}, [old.locator]))
                         break
                 s['reads'][path].append((bounds, call))
     return rows, output_total, offers, used, visible
@@ -176,5 +236,7 @@ def detect_session(transcripts, policy):
         if r['category'] == 'oversized_output':
             r['details']['session_output_share'] = r['details']['bytes'] / total if total else 0
     return rows, {'tool_result_bytes': total, 'offered': len(offers), 'explicitly_used': len(used),
+                  'configuration': [{'kind': k, 'name': n, 'offered': (k, n) in offers,
+                                    'used': (k, n) in used} for k, n in sorted(offers.keys() | used)],
                   'visibility': {k: 'partial inventory observed' if k in visible else 'cannot-see: no explicit inventory'
                                  for k in ('skill', 'mcp')}}

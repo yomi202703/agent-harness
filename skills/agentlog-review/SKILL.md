@@ -21,12 +21,29 @@ threshold overrides. Outputs must be outside Git repositories and the input root
 A refusal prints ERROR and NEXT; follow NEXT. Parse errors leave a partial report
 and return a nonzero status.
 
-Open `report.md`: fleet category counts, top sessions/files, biggest outputs,
-unused offered configuration, then each session's findings. `findings.jsonl`
-retains every candidate and physical source locator; `metrics.json` records
-coverage, parse diagnostics, thresholds, usage and configuration visibility.
-The report limits examples, not detection. Give the owner the report path and
-coverage, and distinguish candidates from measured waste.
+Open `report.md`: fleet counts, signal-ranked top sessions, capped category
+examples, separate text/PDF/media output rankings, and offered versus used
+skills/MCP servers across the selected fleet. `--report-limit` chooses top-N
+(default 10); `--report-output-bytes` chooses the output ranking floor (32 KiB).
+The lower detection floor remains `--output-bytes=8000`. The summary has a
+512 KiB ceiling; its omission notice points to complete evidence.
+
+`agentlog.db` is rebuilt each run and retains tool inputs, context/parent
+identity, result sizes, requested reads, configuration usage and findings.
+`findings.jsonl` retains every candidate and physical source locator;
+`metrics.json` records coverage, diagnostics, thresholds and inventory visibility.
+Give the owner output paths and coverage; distinguish candidates from waste.
+
+Query the database with sqlite3 (or Python's standard-library sqlite3).
+[reference/database.md](reference/database.md) describes its schema and views.
+Datasette is an optional local viewer, never a dependency.
+
+```bash
+sqlite3 ~/.local/state/agentlog-review/agentlog.db \
+  'SELECT kind,name,offered_sessions FROM fleet_configuration WHERE never_used=1;'
+sqlite3 ~/.local/state/agentlog-review/agentlog.db \
+  'SELECT * FROM rereads_by_file ORDER BY rereads DESC LIMIT 10;'
+```
 
 Missing configuration inventories mean **cannot-see**, never found-none.
 Invocations establish use, not usefulness. The logs cannot establish semantic
