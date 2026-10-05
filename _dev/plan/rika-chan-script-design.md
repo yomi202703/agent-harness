@@ -1,19 +1,22 @@
 # rika-chan as a script — design
 
-Status: Phase A accepted by the owner on 2026-10-05 (「OK」 after the consultation summary). Decision: d-ah-20261005-015057 removed the repo-tidying passes first, so this design covers only what is left.
+Status: Phase N set by the owner on 2026-10-05, replacing the port model of Phases A to B2. Decision: d-ah-20261005-015057 removed the repo-tidying passes first, so this design covers only what is left.
 
 ## Goal
 
-The owner's words: 「これを完全にスクリプトに落とそうと思っている」. Read "completely scripted" as: no agent decides what happens next. A Python orchestrator owns ordering, gates, commits, verification, run state, resume and the DONE block. Judgment (3a/3b/3c, skill-shape reading rules, the disposition of findings) enters only through typed ports: a JSON request goes out, and a JSON answer comes back and is validated.
+The owner's words: 「これを完全にスクリプトに落とそうと思っている」, and later the same day 「llmなしで極限までできると思っている.今,llmを使う構成であること自体が間違いだ。」. So `rika.py` runs with no model in the loop, neither a headless call nor the in-session agent. It fixes what has exactly one correct fix, checks every fix with the repository's own verify command, and keeps only the fixes that stay green.
 
-A port is filled by the in-session agent, which follows the pass's reference doc. Ports do not become LLM functions: the owner removed that phase on 2026-10-05 (「Phase C削除」), because the in-session agent already fills them and a headless call adds a process, a schema round trip and a patch validator without improving the judgment. What improves the judgment is narrowing what the port is asked to read, which is the generators' job.
+A finding without one correct fix is not reported. The owner: 「自動で直せないものは気づいたやつが直すべきだな.常に過渡期であるから.」. The tree is always in transition, so a list of unfixed findings is stale when it arrives and grows into a backlog nobody owns. Whoever meets such a finding while working fixes it. Blind-sweep leaves the pipeline (「blind-sweep→外してください」): an independent model reading the tree is its whole value, and no script replaces that.
+
+With no port left, nothing needs a skill. `SKILL.md` is retired, and the tool moves under `scripts/` with `--help` as its interface. Phases A to B2 below are kept as the record of how the generators got their precision; the port model they describe is superseded by Phase N.
 
 ## Phases
 
 - A (this design): deterministic skeleton over the existing primitives. Every judgment step is a port the agent fills. Value: the procedure can no longer reorder itself, skip a gate, or forget the baseline.
 - B (done 2026-10-05, see "Phase B" below): each cleanup pass gets a candidate generator, and the request carries candidates. `unobserved` is derived from coverage, not reported by the agent. A hook preflight runs before any work.
 - B2 (done 2026-10-05, see "Phase B2" below): the generators classify before they admit, so a candidate reaches the port only when it is internal by every fact the script could establish.
-- C: removed on 2026-10-05 (see Goal).
+- C: removed on 2026-10-05 (「Phase C削除」). LLM functions behind the ports added a process and a schema round trip without improving the judgment.
+- N (set 2026-10-05, see "Phase N" below): no model at all. Every port is removed. The generators' `review` tier becomes the set the script acts on, and everything else is dropped. The skill retires.
 
 ## Phase A shape
 
@@ -89,3 +92,41 @@ The owner, after the first real run: 「誤検知異様に多いな...これ自�
   - 3b: one candidate per identity. A rename that keeps the basename does not search the basename, nor does a deletion whose basename another tracked file still carries. A removed definition re-added in another file is screened as `moved`. A hit counts only where it uses the name: in code a call, an import or an attribute of its module, outside comments, strings and files that bind the same name; in prose a backticked name or a call.
   - Measured: xlsx-jsf 3a on the C0 commit of the first run: 2 subjects, 1 review (the `AGENTS.md` contract, the candidate the CRLF finding needed); the completed plan that was the only old candidate is gone. xlsx-jsf 3b over 20 commits: 2 review, both true (`README.md` still sends the reader to the deleted `_dev/STATUS.md`). agent-harness 3a over 60 commits: 70 subjects, 1 review. agent-harness 3b over 150 commits (the exsource removal): 456 subjects, 16 review; 10 of those are closed lane contracts under `contracts/`, records this repository keeps live, and 2 are identifiers that are English words (`capture`, `make`), the residue a lexical generator keeps.
 - Next: the SKILL.md gaps a blind read found; a repository config only if `contracts/`-style records recur in another repository.
+
+## Phase N
+
+Set by the owner on 2026-10-05 (see Goal). It supersedes the port model, and the B2 "Next" line above with it.
+
+### Steps
+
+| step | rule |
+| --- | --- |
+| resolve, leak audit, hook preflight | unchanged |
+| concurrency | `parallel_probe.py` exit 1 blocks unless `--allow-concurrent` was given at start: the owner's answer moves from a port to a flag. Exit 2 still blocks. |
+| C0, baseline | unchanged. A run with no verify command (none given, none detected) applies no fix that needs one (see Fixes). |
+| fixes | in order: path rewrites, identifier rewrites, deletions. Each fix is applied alone, verified, and kept or restored. |
+| close | unchanged: what stayed green is committed after `leak_scan.sh --staged`. |
+
+Removed: the `blind_sweep`, `ripple`, `ripple_rerun`, `supersession`, `deadcode`, `skill_shape` and `disposition` ports, `submit`, answer schemas, coverage and `unobserved` dispositions. The skill-shape gate stays where it already acts, the write hook `harness/hooks/shape_guard.py`.
+
+### Fixes
+
+Each fix has exactly one correct form, and that form is decided by git or a parser, never by reading prose.
+
+- Path rewrite: the scope's renames, from `git diff -M` status `R`, where the old path is no longer tracked and the new one is. An exact occurrence of the old path in a current-role doc (the B2 roles; history and governing docs are never edited) becomes the new path. Neither basenames nor extensionless aliases are rewritten: they are not unique. No verify command is needed, because no code changes.
+- Identifier rewrite: a definition removed and another added in the same file within the scope, with an identical body apart from the name. A code-shaped occurrence of the old name (the B2 `code_shaped` rule) in a current-role doc becomes the new name. Code needs nothing: the verify run at C0 already shows whether code still names the old one.
+- Deletion: each 3c `review` subject, one at a time. A file is removed. A definition's span comes from a parser: Python's `ast` (decorators included), and for JS/TS the repository's own `typescript` package run through `node`. When the package is absent, JS/TS definitions are not deleted. The verify command runs after each deletion. A new failure against the baseline restores that deletion and moves on. A repository with no verify command gets no deletion.
+
+Dropped without a report: 3a signature changes and governing-contract candidates, 3b residue with no successor, 3c subjects outside `review`, and deletions that went red. The DONE block names what was fixed and the commit.
+
+### Retirement
+
+- Move `rika.py`, `candidates.py` and their tests to `scripts/`. The reference docs that instructed ports are deleted, and so is `drift_scan.sh`, which nothing calls. `shape_gate.py`, `detect.sh` and `detector_rules.py` move to `scripts/` with the hook and tests that load them.
+- Repoint: `harness/hooks/shape_guard.py`, `tests/test_shape_gate.py`, `tests/test_detector_rules.py`, `tests/test_write_guards.py`, the leak-check hooks and `leak_scan.sh` (their fallback to `skills/rika-chan/reference/leak_scan.sh` is dead), `registry.toml` (`[skills.rika-chan]`, and leak-check's `requires`), the researcher agent descriptions, `WINDOWS.md`, and the comments in `harness/config/hooks.toml`.
+- Unlink the runtime copies through `skillctl`. `docs/TODO.jsonl` row "Retiring `rika-chan`" goes true once `skills/rika-chan/SKILL.md` is gone.
+
+### Lanes
+
+1. N1: remove the ports and blind-sweep, add the concurrency flag, and add deletion with verify-and-restore.
+2. N2: path and identifier rewrites.
+3. N3: move out of `skills/`, repoint, retire the skill.
