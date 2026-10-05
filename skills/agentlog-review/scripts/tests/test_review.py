@@ -108,6 +108,60 @@ class ReviewTests(unittest.TestCase):
                 r.insert(2, self.call(tool, {'notebook_path' if tool == 'NotebookEdit' else 'file_path': '/file'}))
                 self.assertFalse(any(x['category'] == 'reread' for x in self.findings(r)))
 
+    def test_offset_zero_is_line_one_resident_and_reread(self):
+        for ranges in ([{'offset': 0, 'limit': 2}, {'offset': 1, 'limit': 2}],
+                       [{'offset': 1, 'limit': 2}, {'offset': 0, 'limit': 2}],
+                       [{'offset': 0}, {}]):
+            with self.subTest(ranges=ranges):
+                records = self.reads(ranges)
+                for record in records[1::2]:
+                    record['message']['content'][0]['content'] = '     1\tfirst\n     2\tsecond'
+                rows = [r for r in self.findings(records) if r['category'] == 'reread']
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]['details']['range'][0], 1)
+                self.assertEqual(rows[0]['details']['previous_range'][0], 1)
+        self.assertFalse(any(r['category'] == 'reread' for r in self.findings(
+            self.reads([{'offset': 0, 'limit': 2}, {'offset': 3, 'limit': 2}]))))
+        self.assertFalse(any(r['category'] == 'reread' for r in self.findings(
+            self.reads([{'offset': -1}, {}]))))
+
+    def test_child_mutation_is_known_parent_reread_false_positive(self):
+        for tool in ('Write', 'Edit'):
+            with self.subTest(tool=tool):
+                r = self.reads([{}, {}])
+                parent = self.write(r[:2] + [self.call('Agent', {}, 'agent'),
+                                            self.result('agent', 'done')] + r[2:])
+                child = self.write([self.call(tool, {'file_path': '/file'}, 'edit'),
+                                    self.result('edit')], 'project/parent/subagents/agent-c.jsonl')
+                for transcripts in ([parent, child], [child, parent]):
+                    rows = [r for r in detect_session(transcripts, Policy())[0] if r['category'] == 'reread']
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual(rows[0]['locator']['file'], 'project/parent.jsonl')
+                inline = self.write(r[:2] + [self.call(tool, {'file_path': '/file'}, 'inline',
+                                                      isSidechain=True, agentId='child')] + r[2:])
+                rows = [r for r in detect_session([inline], Policy())[0] if r['category'] == 'reread']
+                self.assertEqual(len(rows), 1)
+
+    def test_evaluation_no_pooled_sessions_is_unmeasurable(self):
+        from evaluate import evaluate
+        offer = self.record(type='attachment', attachment={'type': 'skill_listing', 'content': '- demo: D'})
+        self.write([offer] + self.reads([{}, {}]))
+        run(self.root, self.out, Policy())
+        pool = Path(self.tmp.name) / 'pooled.jsonl'
+        pool.write_text(json.dumps({'category': 'unused_config', 'session_id': None, 'locator': {}}) + '\n' +
+                        json.dumps({'category': 'reread', 'session_id': 'parent', 'locator': {}}) + '\n')
+        result = evaluate(self.root, self.out, pool)
+        self.assertEqual(result['breakage'], 0)
+        config = result['coverage']['unused_config']
+        self.assertEqual(config['coverage_status'], 'unmeasurable')
+        self.assertEqual(config['coverage_reason'], 'no pooled sessions to compare with')
+        self.assertIsNone(config['session_share'])
+        self.assertEqual(config['detected_sessions'], 1)
+        self.assertEqual(result['coverage']['reread']['session_share'], 1)
+        self.assertEqual(result['coverage']['reread']['coverage_status'], 'measurable')
+        self.assertIn('unused_config | unmeasurable: no pooled sessions', (self.out / 'evaluation.md').read_text())
+        self.assertIn('coverage is unmeasurable', (self.out / 'report.md').read_text())
+
     def test_different_disjoint_ranges_not_reread(self):
         rows = self.findings(self.reads([{'offset': 1, 'limit': 10}, {'offset': 11, 'limit': 10}]))
         self.assertFalse(any(x['category'] == 'reread' for x in rows))

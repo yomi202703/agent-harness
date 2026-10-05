@@ -64,11 +64,13 @@ def evaluate(root, review, pooled):
     root, review = Path(root).expanduser().resolve(), Path(review).expanduser().resolve()
     safe_output(root, review)
     metrics = json.loads((review / 'metrics.json').read_text())
-    rows = [json.loads(l) for l in (review / 'findings.jsonl').open()]
+    with (review / 'findings.jsonl').open() as stream:
+        rows = [json.loads(l) for l in stream]
     sessions = set(metrics['sessions'])
     checked, errors = audit(root, rows, sessions)
     actual, union, nulls = defaultdict(set), defaultdict(set), Counter()
-    pool = [json.loads(l) for l in Path(pooled).expanduser().open()]
+    with Path(pooled).expanduser().open() as stream:
+        pool = [json.loads(l) for l in stream]
     for row in rows:
         actual[row['category']].add(row['session_id'])
     for row in pool:
@@ -88,12 +90,22 @@ def evaluate(root, review, pooled):
                     native[row['tool'] + ':' + row['native_type']] += n
         coverage[c] = {'matched_sessions': len(actual[c] & union[c]), 'pooled_sessions': len(union[c]),
                        'session_share': len(actual[c] & union[c]) / len(union[c]) if union[c] else None,
+                       'coverage_status': 'measurable' if union[c] else 'unmeasurable',
+                       'coverage_reason': None if union[c] else 'no pooled sessions to compare with',
                        'detected_sessions': len(actual[c]), 'missed_sessions': sorted(missed),
                        'missed_native_attributions': dict(native), 'unattributed_pool_rows': nulls[c]}
     result = {'method': 'distinct real parent sessions; explicit aggregate session references included; union is not gold truth',
               'locator_pointers_checked': checked, 'breakage': len(errors), 'broken_locators': errors,
               'coverage': coverage}
     atomically(review / 'evaluation.json', json.dumps(result, sort_keys=True, indent=2) + '\n')
+    lines = ['# Benchmark session coverage', '', result['method'] + '.', '',
+             '| Category | Session coverage | Detected sessions |', '| --- | --- | ---: |']
+    for c, d in coverage.items():
+        share = (f"{d['matched_sessions']}/{d['pooled_sessions']}" if d['pooled_sessions']
+                 else 'unmeasurable: no pooled sessions to compare with')
+        lines.append(f"| {c} | {share} | {d['detected_sessions']} |")
+    lines += ['', f'Locator breakage: {len(errors)}; pointers checked: {checked}.', '']
+    atomically(review / 'evaluation.md', '\n'.join(lines))
     return result
 
 

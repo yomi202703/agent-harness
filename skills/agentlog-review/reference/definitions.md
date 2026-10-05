@@ -18,7 +18,11 @@ NotebookEdit and edited_text_file attachments invalidate reads. Edits invalidate
 even if unsuccessful, conservatively. Compaction drops all read residency,
 including references to files in retained summaries. An unbounded Read range has
 unknown end; its overlapping count is null when both reads are unbounded. Disjoint
-explicit ranges never count. Symlinks and Bash file accesses are not resolved.
+explicit ranges never count. Offset 0 is normalized to line 1. Symlinks and Bash file accesses are not resolved.
+Mutations invalidate residency only in their own context. A child/inline
+sidechain Write/Edit therefore leaves parent residency intact; a legitimate
+parent reload is a known reread false positive, accepted to avoid losing
+candidates through an inferred cross-context ordering.
 
 An error is is_error, structured error / nonzero exitCode or exit_code, or an
 anchored Bash exit-code/status marker. Words such as error in arbitrary returned
@@ -65,9 +69,11 @@ argument/input/output errors return 2. Each output is replaced atomically.
 
 Run `evaluate.py --root SNAPSHOT --review OUTPUT --pooled POOLED.jsonl` to audit
 primary/related physical locators and compare real-session category coverage.
-It writes evaluation.json under the review directory. Explicit aggregate
+It writes evaluation.json and evaluation.md under the review directory. Explicit aggregate
 session_ids are credited; null/config-only rows stay separate and have no session
-recall denominator. Benchmark-native types, thresholds and scope differ: API
+recall denominator. With no pooled sessions, coverage is explicitly
+unmeasurable (coverage_status and coverage_reason), including unused_config
+on the frozen benchmark; detected-session counts do not establish coverage. Benchmark-native types, thresholds and scope differ: API
 errors without tool retries, rewritten files, repeated user-turn labels, output
 filter opportunities, and external configuration audits are not equivalent.
 Coverage measures overlap with the union, not statistical recall against truth.
