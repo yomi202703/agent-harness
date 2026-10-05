@@ -8,7 +8,11 @@ GEN must be a simple name: not empty, containing no ``/``, and neither ``.``
 nor ``..``.  Any other GEN is refused before anything is read (exit 2,
 ``generation name is not a simple name: <GEN>``).
 
-Reads the generation record ``RUN_DIR/GEN.record.json``, a JSON object with
+Reads the generation record ``RUN_DIR/GEN.record.json``.  When that file is a
+symlink, its resolved target must lie inside RUN_DIR (resolved); otherwise the
+record is malformed (exit 2, ``<record>: path escapes the run directory:
+GEN.record.json``), checked after GEN and before the record is read.  A symlink
+to a file inside RUN_DIR is read as the record.  The record is a JSON object with
 ``generation`` (a string equal to GEN), ``commit`` (a git commit id or null),
 ``dispatch_dirs`` (directory names relative to RUN_DIR), ``holes`` (seat
 names the record declares missing) and, optionally, ``briefs`` (a mapping
@@ -37,11 +41,12 @@ declares in ``holes`` that has an ``ok`` true result contradicts the results,
 and the record is malformed (exit 2, ``<record>: declared hole has a landed
 result: <seat>``).
 
-When ``commit`` is not null, every dispatch dir must have an entry in
-``briefs`` whose sha256 matches the named file: a dir without an entry is exit
-1 with ``brief digest missing: <dispatch dir>``; an entry whose file is absent
-or whose digest differs is exit 1 with ``brief digest mismatch: <dispatch
-dir>``.  With ``commit`` null nothing about briefs is checked.
+Every entry in ``briefs`` must name a readable file whose sha256 matches,
+whether ``commit`` is null or not: an entry whose file is absent or whose
+digest differs is exit 1 with ``brief digest mismatch: <dispatch dir>``.  When
+``commit`` is not null, every dispatch dir must also have an entry in
+``briefs``: a dir without one is exit 1 with ``brief digest missing: <dispatch
+dir>``.  A null ``commit`` waives only that coverage rule.
 
 Exit 2, naming the file, when the record or a dispatch directory cannot be
 read, or the record is not of the shape above.  GEN is checked before the
@@ -103,6 +108,11 @@ def is_contained(run_dir: Path, name: str) -> bool:
 def load_record(run_dir: Path, generation: str) -> dict[str, object]:
     """Read and shape-check ``RUN_DIR/GEN.record.json``, including path containment."""
     path = run_dir / f"{generation}.record.json"
+    if path.is_symlink():
+        root = run_dir.resolve()
+        target = path.resolve()
+        if target == root or not target.is_relative_to(root):
+            raise RecordError(f"{path}: path escapes the run directory: {path.name}")
     record = _load_json(path)
     if not isinstance(record, dict):
         raise RecordError(f"{path}: record is not a JSON object")
@@ -230,11 +240,16 @@ def sha256_of(path: Path) -> str | None:
 
 
 def brief_messages(
-    run_dir: Path, dispatch_dirs: list[str], briefs: dict[str, dict[str, str]] | None
+    run_dir: Path,
+    dispatch_dirs: list[str],
+    briefs: dict[str, dict[str, str]] | None,
+    require_entries: bool = True,
 ) -> list[str]:
     """One line per dispatch dir whose brief entry is missing or whose digest does not match.
 
-    Entries for names outside ``dispatch_dirs`` are still digest-checked, after them.
+    Every present entry is digest-checked; entries for names outside
+    ``dispatch_dirs`` after those inside.  A dispatch dir without an entry is
+    reported only with ``require_entries`` (a non-null commit).
     """
     briefs = briefs or {}
     messages: list[str] = []
@@ -242,7 +257,8 @@ def brief_messages(
     for name in names:
         entry = briefs.get(name)
         if entry is None:
-            messages.append(f"brief digest missing: {name}")
+            if require_entries:
+                messages.append(f"brief digest missing: {name}")
             continue
         digest = sha256_of(run_dir / entry["path"])
         if digest is None or digest.lower() != entry["sha256"].lower():
@@ -278,8 +294,11 @@ def check_generation(run_dir: Path, generation: str) -> list[str]:
         )
 
     messages = [f"missing seat: {seat}" for seat in SEATS if seat not in landed]
-    if record["commit"] is not None:
-        messages.extend(brief_messages(run_dir, dispatch_dirs, briefs))
+    messages.extend(
+        brief_messages(
+            run_dir, dispatch_dirs, briefs, require_entries=record["commit"] is not None
+        )
+    )
     return messages
 
 

@@ -174,7 +174,10 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertEqual(stderr, "brief digest mismatch: g1\n")
 
-    def test_brief_digest_mismatch_with_null_commit_is_not_checked(self) -> None:
+    # A24: a present briefs entry is checked against its file, commit null or not;
+    # a null commit waives only the coverage rule (A1).
+
+    def test_brief_digest_mismatch_with_null_commit_is_still_checked(self) -> None:
         dirs = self.all_seats_landed()
         name, digest = self.write_brief("g1", '{"seat": "coldread"}')
         self.write_record(
@@ -183,9 +186,59 @@ class CheckGenerationTests(unittest.TestCase):
             briefs={"g1": {"path": name, "sha256": digest.replace(digest[0], "x", 1)}},
         )
         returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "brief digest mismatch: g1\n")
+
+    def test_stale_digest_with_null_commit_names_the_dir_as_the_sealed_case_does(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "briefs.json").write_text("[]\n", encoding="utf-8")
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=None,
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "brief digest mismatch: g9\n")
+
+    def test_matching_digest_with_null_commit_passes(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(dispatch_dirs=dirs, commit=None, briefs=self.briefs_for(*dirs))
+        returncode, stdout, stderr = self.run_main()
         self.assertEqual(returncode, 0)
         self.assertEqual(stdout, "")
         self.assertEqual(stderr, "")
+
+    def test_absent_brief_file_with_null_commit_is_a_mismatch(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={"g1": {"path": "briefs-absent.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest mismatch: g1\n")
+
+    def test_null_commit_waives_only_the_coverage_rule(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(dispatch_dirs=dirs, commit=None, briefs=self.briefs_for("g1"))
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_null_commit_mismatch_is_reported_after_missing_seats(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS if seat != "outside"))
+        name, _digest = self.write_brief("g1", "{}")
+        self.write_record(
+            dispatch_dirs=["g1"], commit=None, briefs={"g1": {"path": name, "sha256": "0" * 64}}
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing seat: outside\nbrief digest mismatch: g1\n")
 
     def test_brief_digest_match_with_commit_passes(self) -> None:
         dirs = self.all_seats_landed()
@@ -266,11 +319,17 @@ class CheckGenerationTests(unittest.TestCase):
 
     def test_briefs_file_inside_its_dispatch_dir_is_skipped_with_null_commit(self) -> None:
         dirs = self.all_seats_landed()
-        (self.run_dir / "g1" / "briefs.json").write_text("[]\n", encoding="utf-8")
+        text = "[]\n"
+        (self.run_dir / "g1" / "briefs.json").write_text(text, encoding="utf-8")
         self.write_record(
             dispatch_dirs=dirs,
             commit=None,
-            briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}},
+            briefs={
+                "g1": {
+                    "path": "g1/briefs.json",
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                }
+            },
         )
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 0)
@@ -516,6 +575,61 @@ class CheckGenerationTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main("../elsewhere/g9", run_dir=run_dir)
         self.assertEqual(returncode, 2)
         self.assertEqual(stderr, "generation name is not a simple name: ../elsewhere/g9\n")
+
+    # A20: the record file itself, when a symlink, must resolve inside the run directory.
+
+    def test_record_symlink_escaping_the_run_dir_is_a_malformed_record(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        target = self.write_outside(
+            "g9.record.json",
+            json.dumps({"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}),
+        )
+        link = self.run_dir / "g9.record.json"
+        link.symlink_to(target)
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{link}: path escapes the run directory: g9.record.json\n")
+
+    def test_record_symlink_inside_the_run_dir_is_read_as_the_record(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        records = self.run_dir / "records"
+        records.mkdir()
+        (records / "g9.record.json").write_text(
+            json.dumps({"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}),
+            encoding="utf-8",
+        )
+        (self.run_dir / "g9.record.json").symlink_to(records / "g9.record.json")
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_record_symlink_inside_the_run_dir_is_still_shape_checked(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "real.json").write_text("not JSON", encoding="utf-8")
+        (self.run_dir / "g9.record.json").symlink_to(self.run_dir / "real.json")
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertIn("g9.record.json", stderr)
+        self.assertIn("could not read JSON", stderr)
+
+    def test_record_symlink_containment_is_checked_before_the_record_is_read(self) -> None:
+        target = self.write_outside("broken.json", "not JSON")
+        (self.run_dir / "g9.record.json").symlink_to(target)
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9.record.json\n",
+        )
+
+    def test_gen_check_runs_before_the_record_symlink_is_resolved(self) -> None:
+        target = self.write_outside("g9.record.json", "{}")
+        (self.run_dir / "g9.record.json").symlink_to(target)
+        returncode, _stdout, stderr = self.run_main("g9/")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, "generation name is not a simple name: g9/\n")
 
     def test_plain_gen_names_are_read_as_before(self) -> None:
         for name in ("g9", "g30"):
