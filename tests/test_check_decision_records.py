@@ -225,12 +225,105 @@ class IdentifierTest(TreeFixture):
         self.assertIn("filename", texts.lower())
 
     def test_unit_id_must_use_repo_namespace(self):
+        self.write_unit("d-ah-20260726-001")
         (self.units / "d-other-20260726-001.md").write_text(
             _unit_body("d-other-20260726-001"),
             encoding="utf-8",
         )
         texts = self.issue_texts()
         self.assertIn("namespace", texts.lower())
+
+
+class LedgerNamespaceTest(TreeFixture):
+    def test_repo_prefix_and_matching_relation_pass(self):
+        self.write_unit("d-alb-20260726-001")
+        self.write_unit("d-alb-20260726-143012")
+        self.write_relation(
+            "r-alb-20260726-143013",
+            subject="d-alb-20260726-143012",
+            object_id="d-alb-20260726-001",
+        )
+        self.assertEqual(self.issues(), [])
+
+    def test_mixed_unit_prefixes_fail_without_relations(self):
+        self.write_unit("d-alb-20260726-001")
+        self.write_unit("d-ah-20260726-002")
+        self.assertIn("mixed ledger namespace", self.issue_texts())
+
+    def test_relation_prefix_must_match_units(self):
+        self.write_unit("d-alb-20260726-001")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-alb-20260726-001",
+            object_id="d-alb-20260726-001",
+        )
+        issues = self.issues()
+        self.assertEqual(len(issues), 1)
+        self.assertIn("id prefix 'r-ah-' must match 'r-alb-'", issues[0].message)
+
+    def test_mixed_relation_prefixes_fail_without_units(self):
+        for namespace in ("alb", "ah"):
+            self.write_relation(
+                f"r-{namespace}-20260726-001",
+                subject="UNKNOWN",
+                object_id="UNKNOWN",
+            )
+        self.assertIn("mixed ledger namespace", self.issue_texts())
+
+    def test_namespace_shape_matches_allocator_for_unit_and_relation_kinds(self):
+        import new_decision
+
+        for kind, pattern in (
+            ("d", check_decision_records.UNIT_ID_RE),
+            ("r", check_decision_records.RELATION_ID_RE),
+        ):
+            for namespace in ("ah", "alb", "a", "a1", "123", "longnamespace9",
+                              "", "ALB", "a_b", "a-b"):
+                for suffix in ("001", "143012", "12", "abc"):
+                    record_id = f"{kind}-{namespace}-20260726-{suffix}"
+                    with self.subTest(record_id=record_id):
+                        self.assertEqual(
+                            bool(pattern.match(record_id)),
+                            bool(new_decision.ID_RE.match(record_id)),
+                        )
+        self.assertIsNone(check_decision_records.UNIT_ID_RE.match("r-alb-20260726-001"))
+        self.assertIsNone(check_decision_records.RELATION_ID_RE.match("d-alb-20260726-001"))
+
+    def test_dates_and_versioned_checks_do_not_depend_on_prefix_length(self):
+        for prefix in ("d-a-", "d-alb-", "d-longnamespace9-"):
+            for date in ("20260726", "20260731", "20261002"):
+                unit_id = f"{prefix}{date}-143012"
+                with self.subTest(unit_id=unit_id):
+                    path = self.write_unit(unit_id)
+                    record, _ = check_decision_records.parse_record(path)
+                    self.assertEqual(check_decision_records._record_date(record), date)
+                    text = self.issue_texts()
+                    if date == "20260726":
+                        self.assertEqual(text, "")
+                    else:
+                        self.assertIn("missing field 'confirmation'", text)
+                        self.assertIn("missing 'model='", text)
+                    path.unlink()
+
+    def test_recent_custom_prefix_keeps_content_checks(self):
+        self.write_unit(
+            "d-alb-20261002-143012",
+            overrides={"provenance": "model=fixture", "rejected": "inline option"},
+            extra_lines="- confirmation: UNKNOWN",
+        )
+        text = self.issue_texts()
+        self.assertIn("missing 'date='", text)
+        self.assertIn("missing 'actor='", text)
+        self.assertIn("UNKNOWN with no reason", text)
+        self.assertIn("rejected carries its options on the field line", text)
+
+    def test_recent_custom_prefix_valid_form_passes(self):
+        self.write_unit(
+            "d-alb-20261002-143012",
+            overrides={"provenance": "date=2026-10-02; actor=test; model=fixture"},
+            extra_lines="- confirmation: `python3 scripts/check.py` exits 0.",
+        )
+        self.assertEqual(self.issues(), [])
 
 
 class NestedRelationTest(TreeFixture):
