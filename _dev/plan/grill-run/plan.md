@@ -113,7 +113,11 @@ is written before the lane that it judges opens, so it cannot travel through tha
 Audit loop. Every admitted commit gets a COMPLETE generation before the controller advances, the final
 commit presented for acceptance included (ChatGPT round 2, objection 3). One generation is one audit
 round. Findings the dispatching main session judges actionable (not FAQ-known, not refuted) go to a
-fresh-context repair worker in a new lane opened at the reviewed commit (the phase's lane is already
+fresh-context repair worker in a new lane opened from main after the commit that extends the sealed check
+with the round's cases, the phase's owned files identical to the reviewed commit, asserted by `git diff`
+before the lane opens and named in the plan log (P-f, ruled by the owner 「a」 2026-10-05: this sentence
+used to say "opened at the reviewed commit", which no round did, because the sealed check the lane is
+judged by must sit in the lane's base and is committed on main after the review; the phase's lane is already
 closed); the generation record names that repair lane, the repair is admitted as a new commit, the lane
 closed, and the new commit read by a new generation (ChatGPT round 3, objection 1). Progress is a round whose actionable set is smaller than the round before; a round that
 returns none ends the loop. Two consecutive rounds without progress are a plateau: the remaining set goes
@@ -637,3 +641,8 @@ shape it flagged outside the named cases is left for a later round (`- item` / `
 CommonMark reads a thematic break). Generation g7 is dispatched over the clean checkout of 1779be44; the unit of
 this round is d-ah-20261005-164533. Measured for open item 7: seven, four, eight, six, eight, five. Pending for
 the owner, one per turn: P-f, P-h, P-i, P-j, P-k, P-l.
+
+P-f ruled (2026-10-05, owner's word 「a」, said#19): section 3's repair-lane sentence is brought in line with
+the practised route, from main after the sealed-check commit with the owned files asserted identical to the
+reviewed commit (unit d-ah-20261005-165414). Rows q230, q259 and q320 are resolved. Pending for the owner, one per turn:
+P-h, P-i, P-j, P-k, P-l.
