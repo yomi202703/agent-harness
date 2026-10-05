@@ -73,11 +73,11 @@ def render(rows, metrics, root, limit):
     config = Counter((r['details']['kind'], r['details']['name']) for r in rows if r['category'] == 'unused_config')
     lines += ['', '## Unused offered skills / MCP servers', '', '| Kind | Name | Sessions |', '| --- | --- | ---: |']
     lines.extend(f'| {k} | {escaped(n)} | {v} |' for (k, n), v in config.most_common(limit))
-    lines += ['', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial.', '',
+    lines += ['', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. Unused-config findings are detection counts, not benchmark coverage. With no pooled sessions to compare with, coverage is unmeasurable; evaluate.py reports this explicitly in evaluation.json and evaluation.md.', '',
               '## Known blind spots', '',
               'Cannot establish semantic equivalence across tools, output consumption/usefulness, shortest verified paths, '
               'or marginal waste. Requested Read ranges may exceed returned content. Shell/external edits and unlogged '
-              'branch residency are unknown. Sidechains and child files are separate contexts. No Codex adapter.', '',
+              'branch residency are unknown. Sidechains and child files are separate contexts; their mutations do not invalidate parent reads, so legitimate parent reloads can be reread false positives. No Codex adapter.', '',
               f'Rankings and session examples show at most {limit} rows each. All findings are in findings.jsonl; '
               'diagnostics, thresholds and visibility are in metrics.json. Counts include all detected candidates.', '',
               '## Per-session findings']

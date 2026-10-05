@@ -43,7 +43,7 @@ Human MCP instruction names alone cannot prove a tool namespace mapping.
 - `reread_min_overlap=1` (`--reread-min-overlap`): successful Read calls to a
   lexically normalized absolute file (cwd resolves relative paths), with at least
   this many overlapping requested lines in the same context, unchanged since
-  the earlier read and no compaction. Offset defaults to 1; missing limit means
+  the earlier read and no compaction. Offset defaults to 1 and explicit 0 normalizes to 1; missing limit means
   unbounded/unknown end. Different disjoint ranges never count; partial overlap
   reports both ranges and overlap. Requested ranges can overestimate actual
   returned/truncated content, explicitly a blind spot. Failed/missing results
@@ -111,3 +111,69 @@ session references; null config aggregates are not real sessions. Save miss
 counts by native type and inspect missed sessions against parsed events to
 separate definition/threshold differences from parser omissions. Acceptance and
 farm receipts run after the final commit; receipts are never committed.
+
+## Lane 2 review corrections (2026-10-05)
+
+Offset 0 is accepted as the start of the file, preserving the requested limit
+and unbounded-end convention. The lane contract specifies line-1 normalization;
+this is a detector interpretation, not a claim that a live tool was exercised.
+A count-only sweep of frozen `claude-projects-20261005` found 3,915 Read calls,
+2,977 with no offset and 51 with offset 1, but zero numeric-offset-0 calls.
+The snapshot therefore supplies the tool_use/input and tool_result shapes,
+not direct evidence for zero-offset runtime semantics. Of 3,028 paired results
+for omitted/one offsets, 1,948 expose numbered text beginning at line 1 with a
+tab separator (2,098 string results and 930 structured/list results). Synthetic fixtures use
+those shapes with invented numbered content and test both residency and later
+reread candidacy, bounded/unbounded ranges, disjoint ranges and negative offsets.
+No log content enters Git; count-only evidence is in the external evaluation dir.
+
+Keep independent context residency and document the cross-context mutation gap
+as a known false positive (consistent with d-ah-20261005-153834). A child's
+Write/Edit, including an inline sidechain mutation, does not invalidate a
+parent's successful Read; a legitimate parent reload can therefore be flagged.
+The owner's policy accepts false positives to reduce false negatives. Joining
+child files to returning Agent/Task calls and imposing cross-file ordering would
+need evidence beyond the parser's preserved physical per-file order and parent
+identity, especially with concurrent/background children. We do not infer that
+join to suppress candidates. A synthetic parent Read → Agent return → Read with
+a child Write/Edit preserves the candidate regardless of transcript enumeration
+order; SKILL.md, definitions and the generated report disclose the limitation.
+
+Evaluation compares real parent-session sets, not gold-label recall
+(d-ah-20261005-153835). The lane-1 count-only miss diagnostics attribute the
+misses to definition differences, not parser misses:
+
+- reread: 22 missed sessions; 10 different ranges, 2 ranges plus resets,
+  3 edit/compaction resets and 7 with no successful repeated Read in one context
+  (overwrite/cross-context/missing-result scope).
+- repeat_call: all 44 missed sessions have no identical full-name/canonical-JSON
+  call repeat in one context; native loop fingerprints and turn labels are broader.
+- retry_loop: all 91 missed sessions lack a pair satisfying both the five-call
+  window and 0.6 similarity; 50 have no error result and 54 no later same-tool
+  pair (these counts overlap). API errors, broad loop shapes and corrections
+  without a qualifying tool retry are outside this definition.
+- oversized_output: all 8 missed sessions have results at or below 8,000 bytes;
+  native output-filter savings opportunities do not require that byte threshold.
+- unused_config: zero pooled sessions, with 6 unattributed configuration rows.
+  Session coverage is unmeasurable: there is no session denominator to compare.
+  The 97 detected sessions establish detection volume only. evaluate.py now
+  emits coverage_status/coverage_reason plus a plain-language evaluation.md;
+  the review report also explains the unmeasurable empty-denominator case.
+
+The before/after evaluation below uses the same frozen snapshot, default policy,
+162 parent sessions and 313 files. Outputs stay under
+`~/.local/state/agentlog-review/agentlog-review-1/` (before) and
+`~/.local/state/agentlog-review/agentlog-review-2/` (after). The pooled input is
+`~/.local/state/agentlog-bench/_aggregate/pooled.jsonl`.
+
+| Category | Lane 1 findings | Lane 2 findings | Lane 1 matched/pooled sessions | Lane 2 matched/pooled sessions |
+| --- | ---: | ---: | --- | --- |
+| reread | 368 | 368 | 67/89 | 67/89 |
+| repeat_call | 841 | 841 | 34/78 | 34/78 |
+| retry_loop | 872 | 872 | 53/144 | 53/144 |
+| oversized_output | 3926 | 3926 | 138/146 | 138/146 |
+| unused_config | 2879 | 2879 | unmeasurable: no pooled sessions | unmeasurable: no pooled sessions |
+
+No finding-count or session-coverage change is expected without offset-0 calls
+in this snapshot. Both runs have zero parse errors and zero locator breakage;
+every primary/related physical locator is audited (15,765 pointers per run).

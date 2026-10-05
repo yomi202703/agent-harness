@@ -28,10 +28,12 @@ def path_identity(arguments, cwd):
 def read_range(arguments):
     start = arguments.get('offset', 1)
     limit = arguments.get('limit')
-    if not isinstance(start, int) or start < 1:
+    if not isinstance(start, int) or start < 0:
         return None
     if limit is not None and (not isinstance(limit, int) or limit < 1):
         return None
+    # Claude's start-of-file request is also accepted as offset 0.
+    start = max(1, start)
     return start, start + limit - 1 if limit is not None else None
 
 

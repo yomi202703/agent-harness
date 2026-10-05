@@ -32,6 +32,9 @@ Missing configuration inventories mean **cannot-see**, never found-none.
 Invocations establish use, not usefulness. The logs cannot establish semantic
 equivalence across tools, output consumption, shortest verified paths, marginal
 waste, shell/external mutations or precise branch residency. Read ranges are
-requested bounds and may exceed returned content. Codex logs are deferred.
+requested bounds and may exceed returned content. A child or inline sidechain
+mutation does not invalidate parent Read residency: a legitimate parent reload
+after that mutation can be flagged as a reread (known false positive).
+Codex logs are deferred.
 Read [reference/definitions.md](reference/definitions.md) when interpreting a
 finding, changing thresholds, or comparing to another analyzer.
