@@ -161,6 +161,8 @@ class CheckGenerationTests(unittest.TestCase):
             briefs[directory] = {"path": name, "sha256": digest}
         return briefs
 
+    # A11: a briefs entry whose digest differs from the file is a mismatch naming the dir.
+
     def test_brief_digest_mismatch_with_commit_fails_and_names_dispatch_dir(self) -> None:
         dirs = self.all_seats_landed()
         briefs = self.briefs_for(*dirs)
@@ -356,6 +358,87 @@ class CheckGenerationTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
+
+    # A9: a `*.json` symlink in a dispatch dir must resolve inside the run directory.
+
+    def write_outside(self, name: str, text: str) -> Path:
+        """A file in a second temporary directory, outside the run dir."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        path = Path(outside.name) / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_result_symlink_escaping_the_run_dir_is_a_malformed_record(self) -> None:
+        dirs = self.all_seats_landed()
+        target = self.write_outside("attacker.json", json.dumps({"seat": "attacker#0", "ok": True}))
+        link = self.run_dir / "g1" / "02-attacker.json"
+        link.unlink()
+        link.symlink_to(target)
+        self.write_record(dispatch_dirs=dirs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: g1/02-attacker.json\n",
+        )
+
+    def test_result_symlink_inside_the_run_dir_is_read_as_a_result(self) -> None:
+        dirs = self.all_seats_landed()
+        shared = self.run_dir / "shared-attacker.json"
+        shared.write_text(json.dumps({"seat": "attacker#0", "ok": True}), encoding="utf-8")
+        link = self.run_dir / "g1" / "02-attacker.json"
+        link.unlink()
+        link.symlink_to(shared)
+        self.write_record(dispatch_dirs=dirs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_result_symlink_inside_the_run_dir_still_counts_for_its_seat(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS if seat != "attacker"))
+        shared = self.run_dir / "shared-attacker.json"
+        shared.write_text(json.dumps({"seat": "attacker#0", "ok": True}), encoding="utf-8")
+        (self.run_dir / "g1" / "99-attacker.json").symlink_to(shared)
+        self.write_record(dispatch_dirs=["g1"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_escaping_symlink_is_refused_before_any_entry_is_parsed(self) -> None:
+        dirs = self.all_seats_landed()
+        target = self.write_outside("broken.json", "not JSON")
+        (self.run_dir / "g1" / "00-broken.json").write_text('{"seat": 1}', encoding="utf-8")
+        (self.run_dir / "g1" / "98-escape.json").symlink_to(target)
+        self.write_record(dispatch_dirs=dirs)
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("path escapes the run directory: g1/98-escape.json", stderr)
+        self.assertNotIn("00-broken.json", stderr)
+
+    def test_escaping_symlink_in_a_nested_dispatch_dir_names_the_record_path(self) -> None:
+        self.write_results("gens/g1", *((seat, True) for seat in SEATS))
+        target = self.write_outside("x.json", json.dumps({"seat": "coldread#0", "ok": True}))
+        (self.run_dir / "gens" / "g1" / "50-x.json").symlink_to(target)
+        self.write_record(dispatch_dirs=["gens/g1"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: gens/g1/50-x.json\n",
+        )
+
+    def test_record_containment_is_still_checked_before_symlinks(self) -> None:
+        dirs = self.all_seats_landed()
+        target = self.write_outside("attacker.json", json.dumps({"seat": "attacker#0", "ok": True}))
+        (self.run_dir / "g1" / "98-escape.json").symlink_to(target)
+        self.write_record(dispatch_dirs=dirs + ["../elsewhere"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("path escapes the run directory: ../elsewhere", stderr)
+        self.assertNotIn("98-escape.json", stderr)
 
     def test_missing_seat_and_digest_mismatch_are_both_reported(self) -> None:
         self.write_results("g1", *((seat, True) for seat in SEATS if seat != "outside"))
