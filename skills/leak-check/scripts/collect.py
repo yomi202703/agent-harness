@@ -9,7 +9,7 @@ the committed ones into agent-harness's `docs/failures/collected.jsonl` after
 private crosses a repository boundary without the detectors having seen it.
 Design: `_dev/plan/failures-design.md`; the role: `governance-failures.md`.
 
-    collect.py collect --repos ~/Projects/TDF,~/Projects/trawl [--rescan]
+    collect.py collect --repos ~/Projects/TDF,~/Projects/ivy [--rescan]
     collect.py review  f-ah-20261005-012844 --became check=skills/codex-ops/scripts/remeasure.py
     collect.py reject  f-ah-20261005-013019 --reason "a fix in epistemic language"
     collect.py digest

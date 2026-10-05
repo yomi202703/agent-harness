@@ -43,7 +43,7 @@ The directory is append-only, like the ledger: a committed record is never edite
 Only the owner's word starts it, and only leak-check's `collect` crosses a repository boundary:
 
 ```bash
-python3 ~/harness/agent-harness/skills/leak-check/scripts/collect.py --repos ~/Projects/TDF,~/Projects/trawl
+python3 ~/harness/agent-harness/skills/leak-check/scripts/collect.py --repos ~/Projects/TDF,~/Projects/ivy
 ```
 
 For each repository it lists the committed `docs/failures/*.md`, subtracts the (repository, id, sha256) triples the hub already holds (set reconciliation; no clock watermark, so a record that arrives late through a merge or a restored tree is never skipped), runs `leak_scan.sh` over the exact bytes that would be appended, and appends one event per record to `~/harness/agent-harness/docs/failures/collected.jsonl`: `collected` with the five fields, or `withheld` with the detector's fingerprint and never the text. Each event records the scanner revision and the denylist hash it passed under; `--rescan` re-runs earlier verdicts under a changed policy. It writes nothing into the repository it reads. The report ends with a `NEXT:` line when anything was withheld or when a record's `source` or `decision` is UNKNOWN, which is where the review starts.

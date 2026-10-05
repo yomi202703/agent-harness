@@ -35,8 +35,7 @@
 
 ### 0. 着手前（この Mac だけで完結、無料）
 
-- [ ] remote の無い6本に remote を用意する。これが唯一の前提条件
-      - trawl: PII が無ければ GitHub private
+- [ ] remote の無い5本に remote を用意する。これが唯一の前提条件
       - MSprimary / TDF / pdftomd / recall / personal-recommender: 段階3でデスクトップ側に置く。今は commit だけ済ませる
 - [ ] 未 push を減らす。ivy の main が 117 先行、agent-harness の search-methods が 59先行44遅れ
 - [ ] MSprimary の `feat/business-app-mock` が MacBook にしかないことを確認（firstmate 側のクローンには無い）

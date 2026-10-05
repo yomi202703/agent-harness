@@ -852,9 +852,9 @@ replacement; do not delete owner-authored prose unasked.
   trigger line points at, and the trigger line without its pointer is the
   deliberate violation.
 - Produces: the observation for done_criteria (5). `check_repo.py --root <path>`
-  is run read-only against each of the seven repos this round does not migrate —
+  is run read-only against each of the six repos this round does not migrate —
   `~/Projects/exsource-shelf`, `~/Projects/ivy`,
-  `~/Projects/lab_akatsuki_pipeline`, `~/Projects/trawl`,
+  `~/Projects/lab_akatsuki_pipeline`,
   `~/Projects/vault`, `~/Projects/TDF`,
   `~/harness/xlsx-jsf` — with `--no-staged-only` so no foreign git
   index is read. The sweep is `sweep_fleet.py` from Phase 2, which records argv,
@@ -865,23 +865,23 @@ replacement; do not delete owner-authored prose unasked.
   row's own root; and every other non-empty line of either stream begins with a
   path under that same root — the positive form, which also rejects a leaked
   agent-harness path that belongs to no row. The root-naming property is reachable
-  for all seven rather than only for the ones that report something, because
+  for all six rather than only for the ones that report something, because
   `check_repo.py` names the root it inspected on every human-mode run, passing or
   failing — and this sweep runs that mode — which is what makes done_criteria (5)'s
   「7件すべてが…その repo 自身の path を名指す」 an assertion and not a sample.
-  Passing the rules is not required. No file in any of the seven is written, which
+  Passing the rules is not required. No file in any of the six is written, which
   is a property of `sweep_fleet.py` and is asserted against fixtures in
   `tests/test_docops_sweep_fleet.py`, not against the owner's repos.
 - Produces: `tests/test_docops_fleet_readonly.py` asserts the same property
   against `tempfile` fixture repos rather than against the owner's live repos, so
-  the property stays checked after the seven change.
+  the property stays checked after the six change.
 
 **Acceptance**: the MSprimary commit is refused — non-zero exit, output naming
 `AGENTS.md` — and then, with the violation removed, succeeds with exit 0; both
 outcomes captured as receipt files carrying the exit status, not read off a
-terminal. The seven-repo sweep has seven rows, every one with an exit status in
+terminal. The six-repo sweep has six rows, every one with an exit status in
 {0,1,2}, no `Traceback` in either stream, and **every** row naming its own root —
-which is reachable for all seven, including a repo that passes every check, because
+which is reachable for all six, including a repo that passes every check, because
 `check_repo.py` names the root it inspected on every run. No line of either stream
 names a path under another row's root.
 
@@ -890,8 +890,8 @@ names a path under another row's root.
 cd ~/harness/agent-harness
 python3 -m unittest -q tests.test_docops_fleet_readonly
 python3 scripts/check.py
-python3 skills/docops/scripts/sweep_fleet.py --repos "$HOME/Projects/exsource-shelf,$HOME/Projects/ivy,$HOME/Projects/lab_akatsuki_pipeline,$HOME/Projects/trawl,$HOME/Projects/vault,$HOME/Projects/TDF,$HOME/harness/xlsx-jsf" --out /tmp/docops-fleet.json
-python3 skills/docops/scripts/sweep_fleet.py --check /tmp/docops-fleet.json --expect-rows 7
+python3 skills/docops/scripts/sweep_fleet.py --repos "$HOME/Projects/exsource-shelf,$HOME/Projects/ivy,$HOME/Projects/lab_akatsuki_pipeline,$HOME/Projects/vault,$HOME/Projects/TDF,$HOME/harness/xlsx-jsf" --out /tmp/docops-fleet.json
+python3 skills/docops/scripts/sweep_fleet.py --check /tmp/docops-fleet.json --expect-rows 6
 python3 -c "assert int(open('/tmp/docops-refused-rc.txt').read().strip()) != 0; assert 'AGENTS.md' in open('/tmp/docops-refused-out.txt',encoding='utf-8').read(); assert int(open('/tmp/docops-cleared-rc.txt').read().strip()) == 0"
 ```
 All five exit 0. The fourth line is where done_criteria (5) is actually decided,
@@ -906,13 +906,13 @@ commit must exit non-zero with `AGENTS.md` in its output, and the cleared commit
 must exit 0. An earlier draft tested only that the receipt files were non-empty,
 which a commit failing for an unrelated reason also satisfies.
 `_dev/plan/docops-fleet-observations.md` is written from
-`/tmp/docops-fleet.json` as the human-readable record; the JSON is what is checked. The seven-repo sweep's own evidence is
+`/tmp/docops-fleet.json` as the human-readable record; the JSON is what is checked. The six-repo sweep's own evidence is
 `_dev/plan/docops-fleet-observations.md`, which records for each repo the argv,
 the exit status and the first diagnostic line; it is a recorded observation, not
-a check, because the seven repos are outside this round's scope and their content
+a check, because the six repos are outside this round's scope and their content
 moves without this plan.
 
-**Escalation**: one item — if a read-only run against one of the seven writes
+**Escalation**: one item — if a read-only run against one of the six writes
 anything, stop and report before touching the next repo. A check that mutates a
 repo it was asked only to read is not a scoping bug, it is a data loss risk.
 
@@ -921,7 +921,7 @@ repo it was asked only to read is not a scoping bug, it is a data loss risk.
   contract; an existing `docs/TODO.jsonl` or decisions root in that same repo is
   still checked and may still report a violation. A row with exit 0 and zero
   diagnostics is valid only when all three of that repo's targets are absent. This
-  is why the assertion above requires at least one row across the seven to carry a
+  is why the assertion above requires at least one row across the six to carry a
   diagnostic: all eight repos have an `AGENTS.md`, so a sweep in which nothing was
   reported anywhere means the checks did not run.
 - If `check_decision_records.py` still reads a git index with `--no-staged-only`,

@@ -113,7 +113,6 @@ STATUS_FILE="$MANIFEST_DIR/preflight-status-$STAMP.txt"
     "$HOME/Projects/pdftomd" \
     "$HOME/Projects/personal-recommender" \
     "$HOME/Projects/recall" \
-    "$HOME/Projects/trawl" \
     "$HOME/Projects/agent-swarm" \
     "$HOME/Projects/mcp_v2" \
     "$HOME/Projects/tabby-claude-status" \
@@ -184,7 +183,7 @@ git add -A
 git commit -m "wip: pre-migration snapshot $(date +%Y-%m-%d)" || true
 
 # --- other PII / no-remote repos: commit dirt if any ---
-for repo in TDF pdftomd personal-recommender recall trawl; do
+for repo in TDF pdftomd personal-recommender recall; do
   cd "$HOME/Projects/$repo"
   git status -sb
   if [ -n "$(git status --porcelain)" ]; then
@@ -263,7 +262,7 @@ cd "$HOME/harness/firstmate"
 git bundle create "$BUNDLE_DIR/firstmate-all.bundle" --all
 
 # MSprimary and other no-remote repos: full bundle (also used if bare push later fails)
-for repo in MSprimary TDF pdftomd personal-recommender recall trawl; do
+for repo in MSprimary TDF pdftomd personal-recommender recall; do
   cd "$HOME/Projects/$repo"
   git bundle create "$BUNDLE_DIR/${repo}-all.bundle" --all
 done
@@ -295,7 +294,6 @@ cat > "$LIST" <<'EOF'
 ~/Projects/pdftomd
 ~/Projects/personal-recommender
 ~/Projects/recall
-~/Projects/trawl
 ~/Projects/ivy
 ~/Projects/lab_akatsuki_pipeline
 ~/Projects/agent-swarm
@@ -494,7 +492,7 @@ fi
   2>&1 | tee "$LOGDIR/rsync-treehouse-b7e6f3-$STAMP.log"
 
 # 4) Projects working copies
-for name in MSprimary TDF pdftomd personal-recommender recall trawl ivy \
+for name in MSprimary TDF pdftomd personal-recommender recall ivy \
             lab_akatsuki_pipeline agent-swarm mcp_v2 tabby-claude-status \
             tabby-scroll-fix consult-cockpit ai-wiki-skill; do
   "$RSYNC" "${RSYNC_FLAGS[@]}" \
@@ -691,7 +689,7 @@ grep -R "~" data state config 2>/dev/null | head -50 || echo "no mac paths in pr
 ---
 
 
-Three classes.
+Two classes.
 
 ## Class A - GitHub (or Bitbucket) remotes: prefer verify rsync copy, re-point remotes, restore missing tips from bundles
 
@@ -885,50 +883,6 @@ done
 ```
 
 Mac continues to use remote name `guest`. Until 4.12, new commits the owner cares about should still be made on the Mac and pushed to `guest`, or made on guest and pulled back to Mac. Prefer Mac-first until cutover.
-
-## Class C - trawl: PII check before any GitHub private remote
-
-trawl is believed clean. Verify before creating any GitHub repo.
-
-```bash
-# SHELL: bash on GUEST (or MAC; same tree)
-cd "$HOME/Projects/trawl"
-
-# 1) Quick secret / PII heuristics on tracked + recent files
-# Fail the check if any hit looks like real personal data (not docs mentioning the word "email").
-rg -n --hidden --glob '!.git' \
-  -e '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' \
-  -e 'AKIA[0-9A-Z]{16}' \
-  -e '-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----' \
-  -e '\b\d{3}-\d{2}-\d{4}\b' \
-  -e 'api[_-]?key\s*[:=]\s*['\''\"][^'\''\"]{8,}' \
-  -e 'password\s*[:=]\s*['\''\"][^'\''\"]+' \
-  . || true
-
-# 2) List high-risk filenames
-find . -type f \( -iname '*credential*' -o -iname '*.pem' -o -iname '*secret*' -o -iname '*.env' \) -not -path './.git/*'
-
-# 3) Human summary for owner
-git log --oneline -5
-du -sh .
-```
-
-- If the check finds real PII or secrets: treat trawl like Class B (bare on guest only). Do not create a GitHub repo.
-- If the check is clean (only false positives in docs, or no hits): OWNER ACTION creates a GitHub private repo under the owner's account (browser), then:
-
-```bash
-# SHELL: bash on GUEST after owner creates empty private repo yomi202703/trawl
-cd "$HOME/Projects/trawl"
-git remote add origin git@github.com:yomi202703/trawl.git
-# or https://github.com/yomi202703/trawl.git
-git push -u origin --all
-git push --tags || true
-```
-
-Until OWNER ACTION finishes GitHub creation, keep trawl as rsynced local-only (still safe; Mac copy remains).
-
-- VERIFY (clean GitHub path): `git ls-remote origin` returns heads.
-- VERIFY (bare path if PII found): same as Class B with `~/git-bare/trawl.git`.
 
 ---
 
@@ -1198,7 +1152,7 @@ Run all of the following on the guest unless labeled MAC. Every line must pass.
 set -e
 test -d "$HOME/harness/firstmate/.git"
 test -d "$HOME/harness/agent-harness/.git"
-for name in MSprimary TDF pdftomd recall personal-recommender trawl ivy lab_akatsuki_pipeline; do
+for name in MSprimary TDF pdftomd recall personal-recommender ivy lab_akatsuki_pipeline; do
   test -e "$HOME/Projects/$name/.git"
 done
 
