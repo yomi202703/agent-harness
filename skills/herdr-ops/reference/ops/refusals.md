@@ -11,7 +11,7 @@
 | `pending.py` | every uncleaned ledger under the runs root, plus any `--created-file`, listed with each worker's tab, report and status. Read-only; outside herdr `tab_alive` is null | none of its own |
 | `worktrees.py` | `list`: every `deleg/*` branch; `close`: the worktree removed and the branch deleted. Git only, no herdr call | `unmerged`, `dirty`, `no_branch`, `git_failed`; JSON exit 2 `not_git`, `no_into`, `not_deleg` |
 
-Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.
+Every error envelope also carries `next`, the move for its code, from `_common.NEXT`; this table is the longer form. Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.
 
 
 All JSON stdout lines are capped at 1024 bytes, including the newline. Overflow

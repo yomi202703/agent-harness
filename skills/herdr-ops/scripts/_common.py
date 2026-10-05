@@ -2,8 +2,11 @@
 
 Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
 `{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
-`{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ...}}` on exit 1.
-Exit 2 is usage. Nothing here talks to a pane the caller did not name.
+`{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ..., "next": ...}}`
+on exit 1. Exit 2 is usage. `next` is the move for that code, from NEXT below,
+so the orchestrator reads what to do from the envelope and not from a table in
+a reference file (sweep of 2026-10-05). Nothing here talks to a pane the caller
+did not name.
 """
 from __future__ import annotations
 
@@ -100,6 +103,74 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 
 
 # ---------------------------------------------------------------- output
+#
+# The move for each error code, carried as `next` in the envelope. Each entry
+# stays under 200 characters so output_line never shortens it. A code not
+# listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
+
+NEXT = {
+    "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
+    "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
+                    "then move the pin in one commit.",
+    "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
+    "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
+    "occupied": "The pane already runs an agent and is in the ledger: run cleanup.py --created-file, then spawn once "
+                "more under another --name.",
+    "timeout": "spawn: the tab is in the ledger; run cleanup.py --created-file, then spawn once more. wait_report: run "
+               "herdr agent explain <target>; the report file stays the completion signal.",
+    "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
+             "the owner herdr agent explain <target>; do not retry blindly.",
+    "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
+                  "repository, not the script.",
+    "worktree_exists": "Run worktrees.py list; close the stale one with worktrees.py close --into <base> (the owner's "
+                       "word when unmerged), or pick another --name.",
+    "bad_name": "Pass --name matching ^[a-z][a-z0-9_-]{0,31}$.",
+    "no_workspace": "Run from a herdr pane (HERDR_WORKSPACE_ID set) or pass --workspace <id>.",
+    "effort_unsupported": "Drop --effort; reference/ops/recipe-kinds.md names what each --kind takes.",
+    "model_unsupported": "reference/ops/recipe-kinds.md names the models each --kind takes; codex keeps codex-ops' pin.",
+    "model_and_argv": "Pass --model/--effort or agent argv after --, not both.",
+    "codex_refused": "codex-ops refused the argv (version, model or effort off its pin); read its message and "
+                     "reference/ops/recipe-kinds.md. Nothing was created.",
+    "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
+    "farm_lane_required": "A writer needs a farm lane: pass --worktree <lane> (reference/ops/recipe-writer.md).",
+    "bad_worktree": "--worktree must name an existing farm lane worktree (reference/ops/recipe-writer.md).",
+    "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
+    "report_not_absolute": "Pass --report as an absolute path.",
+    "blocked": "The owner's turn: show them herdr agent explain <target> and herdr agent read <target> --source "
+               "visible; never answer the dialog with send-keys.",
+    "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
+    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Show the owner herdr agent read "
+                            "<target> --source visible.",
+    "delivery_unconfirmed": "Do not re-prompt. Run herdr agent explain <target> and decide with the owner whether "
+                            "the task arrived.",
+    "needs_decision": "The owner's turn: show them the line, send their answer in the worker's pane, then resume "
+                      "wait_report with --status-from <status_lines>.",
+    "worker_blocked": "The owner's turn: show them the line; never answer it yourself. Once they have answered in the "
+                      "pane, resume wait_report with --status-from <status_lines>.",
+    "died": "The pane is gone and no report exists: run cleanup.py --created-file, tell the owner, and spawn again "
+            "only on their word.",
+    "protocol_violation": "The worker settled without the report file: read herdr agent read <target> --source "
+                          "visible; re-deliver the protocol once, or show the owner.",
+    "close_failed": "Some ledger tabs are still open: run cleanup.py once more, then show the owner the ids; never "
+                    "close a tab by id yourself.",
+    "unmerged": "The branch has commits not in --into. Merging is the owner's act: show them branch, worktree and "
+                "diff stat and stop; --discard only on their word.",
+    "dirty": "The worktree has uncommitted changes: show the owner; never discard them yourself.",
+    "no_branch": "worktrees.py list names the deleg/* branches that exist.",
+    "no_into": "Pass --into <base branch>; HEAD is detached so there is no default.",
+    "not_deleg": "Only deleg/* branches close here; a farm lane closes with close_lane.py.",
+    "not_live": "Set HERDR_OPS_LIVE=1 to run the live smoke on purpose; it spends panes.",
+    "pin_failed": "Read pin_check.py's envelope inside the message and follow its next.",
+    "spawn_failed": "The smoke stopped at spawn; that step's envelope is in the message. Fix it before reading "
+                    "further steps.",
+    "spawn_timeout_twice": "spawn timed out in two runs; that step's envelope is in the message. Measure the pane "
+                           "(herdr agent explain) before any retry.",
+    "stale_close_failed": "A previous smoke left tabs: run cleanup.py --created-file on the stale ledger named, "
+                          "then rerun.",
+    "smoke_failed": "A stage count is short of --runs: read summary.json in the run directory and the failing "
+                    "step's stdout.",
+}
+NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of codes and reference/recipes.md (b) the moves."
 
 
 STDOUT_CAP = 1024
@@ -130,7 +201,7 @@ def compose_brief(report: str, task: str, writer: bool = False) -> str:
 _OUTPUT_FIELDS = frozenset((
     "id", "code", "attempts", "prompts", "wait_s", "start_s", "writer", "writers",
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
-    "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status",
+    "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
 ))
 
 
@@ -215,7 +286,7 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
 
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
-    error = {"code": code, "message": message, **(extra or {})}
+    error = {"code": code, "message": message, "next": NEXT.get(code, NEXT_DEFAULT), **(extra or {})}
     line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)
     sys.stdout.flush()
