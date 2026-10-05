@@ -1,0 +1,19 @@
+# Writing run: the owner asked that the retired trawl repository
+# (d-ah-20261005-113755) be removed from the always-on-host findings inventory
+# too, although that line is a dated measurement. It sits outside lane
+# trawl-refs-1's contract, so it gets a lane of its own.
+lane = "trawl-refs-2"
+owned_paths = [
+  "_dev/plan/always-on-host/always-on-host-findings.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/trawl-refs-2.toml",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "no-trawl-in-findings"
+command = ["sh", "-c", "! git grep -n -w trawl -- _dev/plan/always-on-host/always-on-host-findings.md"]
