@@ -27,7 +27,7 @@ MacBook Air の上でエージェント群を走らせているため、蓋を�
 
 remote を一つも持たない（このMacのディスク1枚にしか存在しない）:
 
-- MSprimary, TDF, pdftomd, personal-recommender, recall, trawl
+- MSprimary, TDF, pdftomd, personal-recommender, recall
 
 未 push が溜まっているもの:
 
