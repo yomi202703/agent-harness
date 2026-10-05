@@ -506,3 +506,22 @@ the admitted commit (unit d-ah-20261005-143827). Pending for the owner: P-b, P-d
 P-b ruled (2026-10-05, 「B」): done criterion 1 is amended to the practised order, the sealed check
 seen red before the phase's code and green after integration (unit d-ah-20261005-144002). Pending for the owner:
 P-d, P-e, P-f, P-h.
+
+Phase 0 audit round 4 (g4 over 5a4d1d23, 63 findings, every one dispositioned, record COMPLETE): six
+actionable groups, A20 to A25, named in sealed-check section (f). Five are code defects reproduced on
+5a4d1d23: A20 the record file itself as a symlink reads outside RUN_DIR, A21 the HTML block kinds other
+than comments hide headings, A22 a bare `##` is not seen as a heading, A24 a briefs entry present with a
+null commit is never digest-checked, A25 an indented Validation line is refused while indented headings
+are accepted (main's default: one to three spaces count, a list item does not). One is a gap of the oracle
+alone: A23 each section missing alone. The ChatGPT eye landed on its fourth and last dispatch (timeout at
+the seats skill's fixed 900 seconds, a closed CDP socket, a second timeout, then ten findings, all
+corroborations); the record names all four of its dispatch directories. Measured for open item 7: seven,
+four, eight, six, progress by the written rule (the actionable set); counted as code defects alone the
+rounds read seven, three, five, five, which would be a plateau, so the metric goes to the owner as P-h.
+Two more plan-text points: P-f, the repair lane opens from main after the sealed-check commit, not at the
+reviewed commit as section 3 says, with the phase's owned files identical to the reviewed commit (asserted
+now for rounds 2 and 3, `git diff` empty); P-e is widened by g4 to cover every commit the main session
+makes directly (sealed check, plan log, decisions, contracts, registry). The sealed check gained section
+(f), seen red on the unfixed tree (receipt `phase0/red-r5.json`, tree b22bceb7; A23 green there as
+expected), and lane grill-run-p0f opens from main after that commit. Pending for the owner, one per turn:
+P-d, P-e, P-f, P-h.

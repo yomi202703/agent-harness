@@ -55,6 +55,27 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           before anything is read, exit 2, stderr `generation name is not a simple name: <GEN>`;
       A19 a closing fence may be followed by spaces or tabs (CommonMark 4.5), so a block closed by a fence
           with a trailing tab is closed (0).
+  (f) generation g4 (2026-10-05) over 5a4d1d23, repair round 4:
+      A20 the record file `RUN_DIR/GEN.record.json`, when it is a symlink, must resolve inside RUN_DIR:
+          otherwise the record is malformed (2, `path escapes the run directory`); a symlink whose target
+          stays inside RUN_DIR is read (0);
+      A21 the other HTML block kinds of CommonMark 4.6 hide their lines as comment blocks (A13) do: type 1
+          (`<pre`, `<script`, `<style`, `<textarea`, through the line with the closing tag), types 3 to 5
+          (`<?` to `?>`, `<!X` to `>`, `<![CDATA[` to `]]>`), type 6 (a block-level tag such as `<div`,
+          through the next blank line) and type 7 (a complete tag alone on a line, through the next blank
+          line); a plan whose sections sit inside one is refused (1, naming all four); the same sections
+          after a `<div>` and a blank line count (0);
+      A22 an ATX heading is one to six `#` followed by a space, a tab or the end of the line (CommonMark
+          4.2): a bare `##` is a heading and ends a phase block, so a phase whose Validation line follows
+          one is reported (1); `##\tWhat` satisfies the What section (0);
+      A23 a plan missing exactly one of the four sections is refused naming that section and no other
+          (1, four cases). The admitted code already did this; the earlier cases removed all four at once
+          or Open items alone;
+      A24 a briefs entry that is present is always checked against its file, commit null or not: a
+          differing digest is `brief digest mismatch: <dir>` (1), a matching one passes (0); a null
+          commit waives only the requirement that every dispatch directory have an entry;
+      A25 a Validation line indented one to three spaces counts (CommonMark paragraph indent, as A14
+          for headings) (0); four spaces or a list item (`- Validation:`) do not (1).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -357,6 +378,77 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(e) A18 the plain name g9 returned {code}, not 0: {err.strip()[:120]!r}")
+
+    # (f) the g4 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(f) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(f) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(f) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        all_four = ("missing section: What", "missing section: Done criteria", "missing section: Open items",
+                    "missing section: Phases")
+        # A21: the other HTML block kinds hide their lines
+        for name, open_, close in (("pre", "<pre>\n", "</pre>\n"), ("script", "<script>\n", "</script>\n"),
+                                   ("style", "<style>\n", "</style>\n"), ("php", "<?php\n", "?>\n"),
+                                   ("doctype", "<!DOCTYPE html\n", ">\n"), ("cdata", "<![CDATA[\n", "]]>\n"),
+                                   ("div", "<div>\n", "</div>\n"), ("custom", "<custom>\n", "</custom>\n")):
+            plan_case("A21", f"html-{name}", open_ + four + close, 1, *all_four, "no phase headings")
+        plan_case("A21", "html-div-blank", "<div>\n</div>\n\n" + four, 0)
+        plan_case("A21", "html-custom-blank", "<custom>\n\n" + four, 0)
+        plan_case("A21", "html-pre-after-blank", "<pre>\n\n" + four + "</pre>\n", 1, *all_four)
+        # A22: a bare ## is a heading
+        plan_case("A22", "bare-heading", four + "##\nValidation: `x`\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A22", "tab-heading", "##\tWhat\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n", 0)
+        # A23: each section missing alone is named alone
+        for missing in ("What", "Done criteria", "Open items", "Phases"):
+            text = "".join(f"## {s}\n" for s in ("What", "Done criteria", "Open items", "Phases") if s != missing)
+            text += "### Phase 1: a\nValidation: `x`\n"
+            others = tuple(f"missing section: {s}" for s in ("What", "Done criteria", "Open items", "Phases") if s != missing)
+            plan_case("A23", f"missing-{missing.replace(' ', '-')}", text, 1, f"missing section: {missing}", absent=others)
+        # A25: an indented Validation line counts; four spaces or a list item do not
+        plan_case("A25", "validation-indented", sections + "### Phase 1: a\n   Validation: `x`\n", 0)
+        plan_case("A25", "validation-four-spaces", sections + "### Phase 1: a\n    Validation: `x`\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A25", "validation-list-item", sections + "### Phase 1: a\n- Validation: `x`\n", 1, "Phase 1: a", "no Validation line")
+        # A20: the record file itself as a symlink
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        outside = t / "elsewhere"
+        outside.mkdir()
+        (outside / "g9.record.json").write_text(json.dumps({"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}) + "\n")
+        (rd / "g9.record.json").symlink_to(outside / "g9.record.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "path escapes the run directory" not in err:
+            failures.append(f"(f) A20 record symlinked outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the run directory`")
+        (rd / "g9.record.json").unlink()
+        (rd / "records").mkdir()
+        (rd / "records" / "g9.record.json").write_text((outside / "g9.record.json").read_text())
+        (rd / "g9.record.json").symlink_to(rd / "records" / "g9.record.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(f) A20 record symlinked inside RUN_DIR returned {code}, not 0: {err.strip()[:120]!r}")
+        (rd / "g9.record.json").unlink()
+        # A24: a present briefs entry is checked even with a null commit
+        bf = rd / "g9" / "briefs.json"
+        bf.write_text("[]\n")
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 1 or "brief digest mismatch: g9" not in err:
+            failures.append(f"(f) A24 stale digest with a null commit returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest mismatch: g9`")
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(f) A24 matching digest with a null commit returned {code}, not 0: {err.strip()[:120]!r}")
 
     for f in failures:
         print(f, file=sys.stderr)
