@@ -8,11 +8,13 @@ import json
 import os
 from pathlib import Path
 import sys
+import sqlite3
 import time
 from urllib.parse import quote
 
 from detectors import CATEGORIES, Policy, detect_session
 from parser import ClaudeParser
+from database import Database
 
 
 def atomically(path, text):
@@ -40,7 +42,7 @@ def pointer(loc, root):
 def describe(r, root):
     d = r['details']
     if r['category'] == 'reread':
-        text = f"{d['path']} ranges {d['previous_range']} → {d['range']}; overlap {d['overlap_lines'] or 'unbounded'} lines"
+        text = f"{d['path']} {d.get('range_basis', 'lines')} ranges {d['previous_range']} → {d['range']}; overlap {d.get('overlap_pages') if d.get('range_basis') == 'pages' else d['overlap_lines']}"
     elif r['category'] == 'oversized_output':
         text = f"{d['tool']}: {d['bytes']:,} bytes; {d['session_output_share']:.1%} of session tool output"
     elif r['category'] == 'unused_config':
@@ -53,95 +55,139 @@ def describe(r, root):
     return f"- **{r['category']}** {escaped(text)} — {pointer(r['locator'], root)}" + (f"; earlier: {related}" if related else '')
 
 
-def render(rows, metrics, root, limit):
-    counts = Counter(r['category'] for r in rows)
+REPORT_MAX_BYTES = 512 * 1024
+REPORT_OUTPUT_BYTES = 32768
+
+
+def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
+    """Only SQL-selected examples enter the bounded human summary."""
+    def selected(sql, params=()):
+        return db.execute(sql, params).fetchall()
+
+    def examples(sql, params):
+        return [describe(json.loads(row[0]), root) for row in selected(sql, params)]
+
+    counts = dict(selected('SELECT category,count(*) FROM findings GROUP BY category'))
     lines = ['# Agent log review', '', 'Detection candidates, not measured wasted tokens or improvement proposals.', '',
              f"Parsed {metrics['main_files']} main files and {metrics['subagent_files']} nested files; "
              f"{metrics['parse_errors']} parse errors; {metrics['wall_seconds']:.2f} seconds.", '',
-             '| Category | Findings |', '| --- | ---: |']
-    lines.extend(f'| {c} | {counts[c]} |' for c in CATEGORIES)
+             '| Category | Findings | Sessions |', '| --- | ---: | ---: |']
+    for c in CATEGORIES:
+        sessions = selected('SELECT count(*) FROM (SELECT DISTINCT project,session FROM findings WHERE category=?)', (c,))[0][0]
+        lines.append(f'| {c} | {counts.get(c, 0)} | {sessions} |')
     lines += ['', 'Policy defaults/overrides: `' + json.dumps(metrics['policy'], sort_keys=True) + '`.', '',
-              '## Top sessions', '', '| Session | Findings |', '| --- | ---: |']
-    sessions = Counter(r['session_id'] for r in rows)
-    lines.extend(f'| {escaped(sid)} | {n} |' for sid, n in sessions.most_common(limit))
-    files = Counter(r['details']['path'] for r in rows if r['category'] == 'reread')
+              f'Top-N={limit}; output ranking floor={output_bytes:,} bytes. Detection floor remains '
+              f"{metrics['policy']['output_bytes']:,} bytes. Summary hard ceiling: {REPORT_MAX_BYTES:,} UTF-8 bytes.", '',
+              'Complete evidence: [agentlog.db](agentlog.db), [findings.jsonl](findings.jsonl); diagnostics in metrics.json.', '',
+              '## Top sessions by signal candidates', '', '| Project | Session | Signal | Total |', '| --- | --- | ---: | ---: |']
+    top = selected("""SELECT project,session,sum(category IN ('reread','repeat_call','retry_loop')) signal,count(*) total
+                       FROM findings GROUP BY project,session ORDER BY signal DESC,total DESC,project,session LIMIT ?""", (limit,))
+    lines.extend(f'| {escaped(proj)} | {escaped(sid)} | {signal} | {total} |' for proj, sid, signal, total in top)
+    for c in CATEGORIES[:3]:
+        lines += ['', f'## Top {c} candidates', '']
+        order = "coalesce(json_extract(details_json,'$.overlap_pages'),json_extract(details_json,'$.overlap_lines'),0)" if c == 'reread' else "coalesce(json_extract(details_json,'$.count'),json_extract(details_json,'$.similarity'),0)"
+        lines += examples(f'SELECT row_json FROM findings WHERE category=? ORDER BY {order} DESC,id LIMIT ?', (c, limit))
     lines += ['', '## Top files reread', '', '| File | Rereads |', '| --- | ---: |']
-    lines.extend(f'| {escaped(p)} | {n} |' for p, n in files.most_common(limit))
-    lines += ['', '## Biggest outputs', '']
-    biggest = sorted((r for r in rows if r['category'] == 'oversized_output'), key=lambda r: -r['details']['bytes'])
-    lines.extend(describe(r, root) for r in biggest[:limit])
-    config = Counter((r['details']['kind'], r['details']['name']) for r in rows if r['category'] == 'unused_config')
-    lines += ['', '## Unused offered skills / MCP servers', '', '| Kind | Name | Sessions |', '| --- | --- | ---: |']
-    lines.extend(f'| {k} | {escaped(n)} | {v} |' for (k, n), v in config.most_common(limit))
-    lines += ['', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. Unused-config findings are detection counts, not benchmark coverage. With no pooled sessions to compare with, coverage is unmeasurable; evaluate.py reports this explicitly in evaluation.json and evaluation.md.', '',
+    lines.extend(f'| {escaped(path)} | {n} |' for path, n in selected('SELECT path,rereads FROM rereads_by_file ORDER BY rereads DESC,path LIMIT ?', (limit,)))
+    for kind in ('text_or_other', 'pdf', 'media'):
+        lines += ['', f'## Biggest outputs: {kind}', '']
+        lines += examples("""SELECT row_json FROM findings WHERE category='oversized_output'
+                              AND json_extract(details_json,'$.output_kind')=? AND json_extract(details_json,'$.bytes')>?
+                              ORDER BY json_extract(details_json,'$.bytes') DESC,id LIMIT ?""", (kind, output_bytes, limit))
+    lines += ['', '## Fleet offered versus used skills / MCP servers', '',
+              '| Kind | Name | Offered sessions | Used sessions | Never used |', '| --- | --- | ---: | ---: | --- |']
+    lines.extend(f'| {k} | {escaped(n)} | {o} | {u} | {"yes" if never else "no"} |'
+                 for k, n, o, u, never in selected('SELECT * FROM fleet_configuration ORDER BY never_used DESC,offered_sessions DESC,kind,name'))
+    lines += ['', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. '
+              'Used sessions include uses without a recorded offer. Never used means offered somewhere and invoked nowhere in this selected fleet. '
+              'With no pooled sessions to compare with, coverage is unmeasurable; evaluate.py reports this explicitly.', '',
               '## Known blind spots', '',
-              'Cannot establish semantic equivalence across tools, output consumption/usefulness, shortest verified paths, '
-              'or marginal waste. Requested Read ranges may exceed returned content. Shell/external edits and unlogged '
-              'branch residency are unknown. Sidechains and child files are separate contexts; their mutations do not invalidate parent reads, so legitimate parent reloads can be reread false positives. No Codex adapter.', '',
-              f'Rankings and session examples show at most {limit} rows each. All findings are in findings.jsonl; '
-              'diagnostics, thresholds and visibility are in metrics.json. Counts include all detected candidates.', '',
-              '## Per-session findings']
-    by_session = defaultdict(list)
-    for r in rows:
-        by_session[r['session_id']].append(r)
-    for sid, details in sorted(metrics['sessions'].items()):
-        found = by_session[sid]
-        lines += ['', f'### {escaped(sid)}', '',
-                  'Counts: ' + ', '.join(f'{c}={Counter(r["category"] for r in found)[c]}' for c in CATEGORIES) + '.',
-                  'Visibility: ' + '; '.join(f'{k}: {v}' for k, v in details['visibility'].items()) + '.', '']
-        lines.extend(describe(r, root) for r in found[:limit])
-        if len(found) > limit:
-            lines.append(f'- {len(found) - limit} additional findings in findings.jsonl.')
-        if not found:
-            lines.append('No candidates found by the observable detectors.')
-    return '\n'.join(lines) + '\n'
+              'Cannot establish semantic equivalence across tools, output consumption/usefulness, shortest verified paths, or marginal waste. '
+              'Requested Read ranges may exceed returned content. Shell/external edits and unlogged branch residency are unknown. '
+              'Sidechains and child files are separate contexts; their mutations do not invalidate parent reads, so legitimate parent reloads '
+              'can be reread false positives. No Codex adapter.', '', '## Per-session findings']
+    for proj, sid, _, total in top:
+        lines += ['', f'### {escaped(proj)} / {escaped(sid)}', '']
+        for c in CATEGORIES:
+            count = selected('SELECT count(*) FROM findings WHERE project=? AND session=? AND category=?', (proj, sid, c))[0][0]
+            lines += [f'#### {c}: {count}', '']
+            extra = " AND json_extract(details_json,'$.bytes')>?" if c == 'oversized_output' else ''
+            params = (proj, sid, c, output_bytes, limit) if extra else (proj, sid, c, limit)
+            shown = examples('SELECT row_json FROM findings WHERE project=? AND session=? AND category=?' + extra + ' ORDER BY id LIMIT ?', params)
+            lines += shown
+            if count > len(shown):
+                lines.append(f'- {count - len(shown)} additional findings in agentlog.db / findings.jsonl.')
+    # Bound adversarially long names/locators and large configuration inventories too.
+    notice = '\nSummary byte ceiling reached; query agentlog.db / findings.jsonl for remaining rows.\n'
+    budget = REPORT_MAX_BYTES - len(notice.encode('utf-8'))
+    kept, size = [], 0
+    for line in lines:
+        encoded = (line + '\n').encode('utf-8')
+        if size + len(encoded) > budget:
+            return ''.join(kept) + notice
+        kept.append(line + '\n')
+        size += len(encoded)
+    return ''.join(kept)
 
 
-def run(root, out, policy, since=None, project=None, report_limit=20, parser=None):
+def run(root, out, policy, since=None, project=None, report_limit=10, parser=None, report_output_bytes=REPORT_OUTPUT_BYTES):
     start = time.monotonic()
     root, out = Path(root).expanduser().resolve(), Path(out).expanduser().resolve()
     if not root.is_dir():
         raise ValueError('input root is not a directory')
     safe_output(root, out)
-    grouped = defaultdict(list)
-    adapter = parser or ClaudeParser()
-    for path in sorted(root.rglob('*.jsonl')):
-        parts = path.relative_to(root).parts
-        sid = parts[parts.index('subagents') - 1] if 'subagents' in parts else path.stem
-        proj = parts[0] if len(parts) > 1 else ''
-        grouped[(proj, sid)].append(path)
-    rows = []
-    metrics = {'schema_version': 1, 'root': str(root), 'policy': asdict(policy), 'sessions': {},
-               'main_files': 0, 'subagent_files': 0, 'parse_errors': 0, 'diagnostics': [],
-               'unsupported_metadata': {}, 'usage': {}, 'sidechain_records': 0,
-               'filters': {'since': since, 'project': project}, 'report_limit': report_limit}
-    metadata, usage = Counter(), Counter()
-    for (proj, sid), paths in sorted(grouped.items()):
-        transcripts = [adapter.parse(path, root) for path in paths]
-        if project and project != proj and not any(project in t.cwd_names for t in transcripts):
-            continue
-        if since and not any(any(x[:10] >= since for x in t.timestamps) for t in transcripts):
-            continue
-        found, stats = detect_session(transcripts, policy)
-        rows.extend(found)
-        metrics['sessions'][sid] = {**stats, 'project': proj, 'files': [t.path for t in transcripts]}
-        for t in transcripts:
-            metrics['subagent_files' if t.child else 'main_files'] += 1
-            metrics['parse_errors'] += len(t.errors)
-            metrics['diagnostics'].extend(t.errors)
-            metrics['sidechain_records'] += t.sidechain_records
-            metadata.update(t.metadata)
-            usage.update(t.usage)
-    metrics['unsupported_metadata'] = dict(metadata)
-    metrics['usage'] = dict(usage)
-    metrics['findings'] = {c: Counter(r['category'] for r in rows)[c] for c in CATEGORIES}
-    metrics['session_count'] = len(metrics['sessions'])
-    metrics['wall_seconds'] = time.monotonic() - start
     out.mkdir(parents=True, exist_ok=True)
-    atomically(out / 'findings.jsonl', ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in rows))
-    atomically(out / 'metrics.json', json.dumps(metrics, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
-    atomically(out / 'report.md', render(rows, metrics, root, report_limit))
-    return metrics
+    store = Database(out / 'agentlog.db.tmp')
+    try:
+        grouped = defaultdict(list)
+        adapter = parser or ClaudeParser()
+        for path in sorted(root.rglob('*.jsonl')):
+            parts = path.relative_to(root).parts
+            sid = parts[parts.index('subagents') - 1] if 'subagents' in parts else path.stem
+            proj = parts[0] if len(parts) > 1 else ''
+            grouped[(proj, sid)].append(path)
+        rows = []
+        metrics = {'schema_version': 1, 'root': str(root), 'policy': asdict(policy), 'sessions': {},
+                   'main_files': 0, 'subagent_files': 0, 'parse_errors': 0, 'diagnostics': [],
+                   'unsupported_metadata': {}, 'usage': {}, 'sidechain_records': 0,
+                   'filters': {'since': since, 'project': project}, 'report_limit': report_limit, 'report_output_bytes': report_output_bytes}
+        metadata, usage = Counter(), Counter()
+        for (proj, sid), paths in sorted(grouped.items()):
+            transcripts = [adapter.parse(path, root) for path in paths]
+            if project and project != proj and not any(project in t.cwd_names for t in transcripts):
+                continue
+            if since and not any(any(x[:10] >= since for x in t.timestamps) for t in transcripts):
+                continue
+            found, stats = detect_session(transcripts, policy)
+            store.add_session(transcripts, found, stats)
+            rows.extend(found)
+            metrics['sessions'][sid] = {**stats, 'project': proj, 'files': [t.path for t in transcripts]}
+            for t in transcripts:
+                metrics['subagent_files' if t.child else 'main_files'] += 1
+                metrics['parse_errors'] += len(t.errors)
+                metrics['diagnostics'].extend(t.errors)
+                metrics['sidechain_records'] += t.sidechain_records
+                metadata.update(t.metadata)
+                usage.update(t.usage)
+        metrics['unsupported_metadata'] = dict(metadata)
+        metrics['usage'] = dict(usage)
+        metrics['findings'] = {c: Counter(r['category'] for r in rows)[c] for c in CATEGORIES}
+        metrics['session_count'] = len(metrics['sessions'])
+        metrics['wall_seconds'] = time.monotonic() - start
+        out.mkdir(parents=True, exist_ok=True)
+        atomically(out / 'findings.jsonl', ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in rows))
+        report = render(store.db, metrics, root, report_limit, report_output_bytes)
+        store.close()
+        os.replace(out / 'agentlog.db.tmp', out / 'agentlog.db')
+        atomically(out / 'report.md', report)
+        metrics['wall_seconds'] = time.monotonic() - start
+        metrics['database_bytes'] = (out / 'agentlog.db').stat().st_size
+        metrics['report_bytes'] = len(report.encode('utf-8'))
+        metrics['report_lines'] = len(report.splitlines())
+        atomically(out / 'metrics.json', json.dumps(metrics, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
+        return metrics
+    finally:
+        store.close()
 
 
 def main(argv=None):
@@ -152,16 +198,17 @@ def main(argv=None):
     p.add_argument('--project', help='exact project directory or logged cwd basename')
     for name, default in asdict(Policy()).items():
         p.add_argument('--' + name.replace('_', '-'), type=float if isinstance(default, float) else int, default=default)
-    p.add_argument('--report-limit', type=int, default=20)
+    p.add_argument('--report-limit', type=int, default=10, help='top sessions and rows per category')
+    p.add_argument('--report-output-bytes', type=int, default=REPORT_OUTPUT_BYTES, help='output ranking floor; detection uses --output-bytes')
     args = p.parse_args(argv)
     policy = Policy(**{k: getattr(args, k) for k in asdict(Policy())})
-    if (min(policy.reread_min_overlap, policy.repeat_min_count, policy.retry_window, policy.output_bytes, args.report_limit) < 1
+    if (min(policy.reread_min_overlap, policy.repeat_min_count, policy.retry_window, policy.output_bytes, args.report_limit, args.report_output_bytes) < 1
             or policy.repeat_min_count < 2 or not 0 <= policy.retry_similarity <= 1):
         print('ERROR: invalid policy threshold\nNEXT: use positive thresholds, repeat count >=2 and similarity in [0,1]', file=sys.stderr)
         return 2
     try:
-        metrics = run(args.root, args.out, policy, args.since, args.project, args.report_limit)
-    except (OSError, ValueError) as exc:
+        metrics = run(args.root, args.out, policy, args.since, args.project, args.report_limit, report_output_bytes=args.report_output_bytes)
+    except (OSError, ValueError, sqlite3.Error) as exc:
         print(f'ERROR: {exc}\nNEXT: check --root and choose a writable --out outside the input root and Git repositories', file=sys.stderr)
         return 2
     print(json.dumps({k: metrics[k] for k in ('main_files', 'subagent_files', 'parse_errors', 'findings', 'wall_seconds')}))
