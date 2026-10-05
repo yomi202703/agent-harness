@@ -688,3 +688,13 @@ runtime (g6's attacker, on Opus) is a state section 3's Failures rule does not n
 carries no field for, while the ChatGPT eye corroborates recording the model that actually ran; 勧め: the
 record carries each seat's runtime and model and names a fallback run, the generation stays COMPLETE.
 Pending for the owner, one per turn: P-i, P-j, P-k, P-l, P-m.
+
+Round 7 admitted at f8b31a85 (merge of lane grill-run-p0j at 8ad735a2, two worker commits, green on the first
+run; sealed check green on the merge, 267 tests, 7.9 s now that no FIFO waits out a timeout). The lane opened
+on the eleventh try of the farm's collision gate. The worker's doubts were accepted; one existing test that
+asserted the behaviour A45 changes was rewritten, not removed; a shape left for a later round if a seat names
+it: every list marker ends a paragraph here, where CommonMark lets only a bullet or a `1.` item interrupt
+one. Generation g8 is dispatched over the clean checkout of f8b31a85; the unit of this round is d-ah-20261005-175014.
+Measured for open item 7: seven, four, eight, six, eight, five, six; if g8's set is not smaller than six the
+loop has plateaued and its remainder goes to the owner. Pending for the owner, one per turn: P-i, P-j, P-k,
+P-l, P-m.
