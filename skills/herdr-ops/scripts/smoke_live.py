@@ -8,8 +8,14 @@ unless `HERDR_OPS_LIVE=1` (exit 2) and `HERDR_ENV=1` (`not_in_herdr`). Writes
 -- spawn, deliver, report, cleanup -- and no created tab is left in the
 workspace.
 
-`--write` makes every run a writer round against a scratch repository built
-under `<out>/repo` (one commit, an ignored `data/input.txt`). The worker copies
+`--write` reuses `~/.local/state/herdr-ops/smoke-repo`; `--repo PATH` overrides
+`HERDR_OPS_SMOKE_REPO`, which overrides that default. A new repo has one commit,
+a committed marker and ignored `data/input.txt`. Existing paths must be marked
+Git roots, clean on main, with no deleg/* branches; nothing is removed to repair
+them. Use `--trust-setup` once per kind: it leaves one reader tab for the owner
+to answer the folder-trust dialog, then run the printed cleanup command. No keys
+are sent. Startup blocks add `trust_needed: {repo, kind}` to summary.json; normal
+writer runs still clean up. Both modes require HERDR_OPS_LIVE=1. The worker copies
 that input into `smoke-<n>.txt` and commits it on its `deleg/*` branch; a fifth
 counted stage, `write`, holds only when `data` was linked, the branch is one or
 more commits ahead with nothing uncommitted, the committed file carries the
@@ -25,6 +31,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -81,16 +88,40 @@ def save_diagnostics(run_dir: str, target: str, name: str) -> None:
 
 
 SMOKE_INPUT = "HOSMOKE_INPUT_7d3f"
+REPO_MARKER = ".herdr-ops-smoke-repo"
+DEFAULT_REPO = "~/.local/state/herdr-ops/smoke-repo"
 
 
 def git(cwd: str, *argv: str) -> str:
-    return subprocess.run(["git", "-C", cwd, *argv], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "-C", cwd, *argv], capture_output=True, text=True, check=True,
+                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).stdout
 
 
 def make_repo(path: str) -> str:
-    """A fresh scratch repository: one commit, `data/` ignored and holding the input."""
-    shutil.rmtree(path, ignore_errors=True)
-    os.makedirs(os.path.join(path, "data"))
+    """Create once, or validate a marked scratch root without changing it."""
+    path = os.path.abspath(os.path.expanduser(path))
+    if os.path.lexists(path):
+        try:
+            root = git(path, "rev-parse", "--show-toplevel").strip()
+            if (git(path, "rev-parse", "--is-inside-work-tree").strip() != "true"
+                    or os.path.realpath(root) != os.path.realpath(path)
+                    or not os.path.isfile(os.path.join(root, REPO_MARKER))):
+                raise ValueError("not a marked Git work tree root")
+            branches = git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads/deleg/").splitlines()
+            problems = []
+            if branches:
+                problems.append("leftover branches: " + ", ".join(branches))
+            if git(path, "symbolic-ref", "--short", "HEAD").strip() != "main":
+                problems.append("must be on main")
+            if git(path, "status", "--porcelain").strip():
+                problems.append("main tree is dirty")
+            if problems:
+                raise ValueError("; ".join(problems))
+        except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+            C.emit_error(VERB, "smoke_repo_refused", f"{path}: {exc}; existing path left untouched", exit_code=2)
+        return path
+    os.makedirs(path)
+    os.mkdir(os.path.join(path, "data"))
     git(path, "init", "-q", "-b", "main")
     with open(os.path.join(path, ".gitignore"), "w", encoding="utf-8") as fh:
         fh.write("data/\n")
@@ -98,9 +129,45 @@ def make_repo(path: str) -> str:
         fh.write("herdr-ops smoke repository\n")
     with open(os.path.join(path, "data", "input.txt"), "w", encoding="utf-8") as fh:
         fh.write(SMOKE_INPUT + "\n")
-    git(path, "add", ".gitignore", "README.md")
+    with open(os.path.join(path, REPO_MARKER), "w", encoding="utf-8") as fh:
+        fh.write("herdr-ops smoke repository\n")
+    git(path, "add", ".gitignore", "README.md", REPO_MARKER)
     git(path, "-c", "user.name=smoke", "-c", "user.email=smoke@users.noreply.github.com", "commit", "-q", "-m", "smoke base")
     return path
+
+
+def startup_blocked(rec: dict) -> bool:
+    """Recognize startup refusals, including spawn's wrapped herdr error."""
+    error = (rec.get("stdout") or {}).get("error") or {}
+    code = error.get("code")
+    message = str(error.get("message", ""))
+    return code == "blocked" or (
+        code in {"error", "agent_not_ready"} and "blocked" in message
+        and (code == "agent_not_ready" or "agent_not_ready" in message or "code=blocked" in message)
+    )
+
+
+def trust_setup(out: str, repo: str, args: argparse.Namespace) -> None:
+    """Leave exactly one reader tab and its ledger for the owner."""
+    directory = tempfile.mkdtemp(prefix="trust-setup-", dir=out)
+    ledger = os.path.join(directory, "ledger.json")
+    name = "hotrust" + os.path.basename(directory).rsplit("-", 1)[-1]
+    spawn_args = ["--kind", args.kind, "--name", name, "--cwd", repo, "--created-file", ledger]
+    if args.model:
+        spawn_args += ["--model", args.model]
+    if args.effort:
+        spawn_args += ["--effort", args.effort]
+    sp = step(directory, "spawn", spawn_args)
+    if sp["exit"] != 0 and not startup_blocked(sp):
+        C.emit_error(VERB, "spawn_failed", f"{sp['stdout']}; cleanup.py --created-file {ledger}")
+    entries = (C.load_ledger(ledger) or {}).get("created") or []
+    worker = entries[-1] if entries else result_of(sp)
+    C.emit_result(VERB, {
+        "repo": repo, "kind": args.kind, "tab_id": worker.get("tab_id"),
+        "name": worker.get("name", name), "created_file": ledger,
+        "instruction": "the owner answers the folder-trust dialog in this pane, then runs "
+                       f"cleanup.py --created-file {ledger}",
+    })
 
 
 def writer_brief(n: int, report: str) -> str:
@@ -167,16 +234,29 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
-    parser.add_argument("--write", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true")
+    mode.add_argument("--trust-setup", action="store_true")
+    parser.add_argument("--repo", default=None)
     args = parser.parse_args(argv)
     C.require_herdr_env()
     if os.environ.get("HERDR_OPS_LIVE") != "1":
         C.emit_error(VERB, "not_live", "set HERDR_OPS_LIVE=1 to run the live smoke", exit_code=2)
 
     out = os.path.abspath(args.out)
+    repo = None
+    if args.write or args.trust_setup:
+        repo_path = os.path.abspath(os.path.expanduser(args.repo or os.environ.get("HERDR_OPS_SMOKE_REPO") or DEFAULT_REPO))
+        repo_real, out_real = os.path.realpath(repo_path), os.path.realpath(out)
+        if os.path.commonpath([repo_real, out_real]) in {repo_real, out_real}:
+            C.emit_error(VERB, "smoke_repo_refused", "--out and the smoke repository must not overlap; paths left untouched", exit_code=2)
+        repo = make_repo(repo_path)
     os.makedirs(out, exist_ok=True)
     C.set_trace_path(os.path.join(out, "summary.json"))
     C.begin()
+    if args.trust_setup:
+        trust_setup(out, repo, args)
+        return
     summary_path = os.path.join(out, "summary.json")
     if os.path.exists(summary_path):
         os.remove(summary_path)
@@ -202,7 +282,6 @@ def main(argv: list[str] | None = None) -> None:
         "leftover_tabs": [], "attempts": [], "prompts": [], "deliver_wait_s": [], "report_wait_s": [],
     }
     ledgers: list[str] = []
-    repo = make_repo(os.path.join(out, "repo")) if args.write else None
 
     def brief_text(n: int, report: str) -> str:
         if args.write:
@@ -254,6 +333,8 @@ def main(argv: list[str] | None = None) -> None:
                 write_summary(out, summary)
                 C.emit_error(VERB, "spawn_timeout_twice", f"run-{n}: {sp['stdout']}")
         if sp["exit"] != 0:
+            if repo and startup_blocked(sp):
+                summary["trust_needed"] = {"repo": repo, "kind": args.kind}
             cl = step(run_dir, "cleanup", ["--created-file", ledger])
             if repo:
                 close_writers(run_dir, repo, result_of(cl))
@@ -263,6 +344,8 @@ def main(argv: list[str] | None = None) -> None:
         summary["attempts"].append(result_of(sp).get("attempts"))
 
         dl = step(run_dir, "deliver", ["--target", name, "--text-file", brief])
+        if repo and startup_blocked(dl):
+            summary["trust_needed"] = {"repo": repo, "kind": args.kind}
         if dl["exit"] == 0:
             summary["deliver_ok"] += 1
             summary["prompts"].append(result_of(dl).get("prompts"))
