@@ -1,0 +1,16 @@
+# rika-chan Phase B2 step two: the ripple (3a) and supersession (3b) generators classify
+# before they admit. 3a: changed interface anchors searched in current docs, plus one
+# contract candidate per governing doc over the changed scope; history docs screened.
+# 3b: alias discipline, per-file removed definitions, hit roles. Owner go 2026-10-05.
+lane = "rika-b2-2"
+owned_paths = ["skills/rika-chan/scripts/**", "skills/rika-chan/reference/ripple-check.md", "skills/rika-chan/reference/supersession.md", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "rika-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/rika-chan/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
