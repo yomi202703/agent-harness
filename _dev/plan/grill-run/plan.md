@@ -137,14 +137,15 @@ stop/continue/defer formulations (q985, q988, q989).
 
 ## 4. Phases
 
-Each phase names Targets and one Validation command. The validation is the candidate sealed check;
+Each phase names Targets and one Validation line (q44, ruled 2026-10-05: a `Validation:` line with
+something after the colon, a command or a named observation). The validation is the candidate sealed check;
 it is written before the phase's worker starts and seen red.
 
 ### Phase 0: the two checks the mock could not do by hand
 
 Targets (a): `scripts/check_plan.py PLAN` exits 0 only when the plan has the four sections open
-item 2 names and every `### Phase` heading is followed by a `Validation:` line; it names the missing
-piece on stderr. This is grill-run's start condition (q1042).
+item 2 names and every `### Phase` heading is followed by a `Validation:` line carrying something
+after the colon (q44, ruled 2026-10-05); it names the missing piece on stderr. This is grill-run's start condition (q1042).
 Validation (a): `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0, and returns 1
 on a copy with the Open items section removed.
 
@@ -239,8 +240,10 @@ Each carries the table's current default. The discussion settles them; the owner
    it names what is built, its done criteria and its open questions? RULED by the owner (「B」,
    2026-10-05, after the ChatGPT round 1 position): grill-run starts only when one script confirms
    the plan has a What section, a Done criteria section, an Open items section (an empty one is
-   written as empty), and a Phases section with a Validation command per phase. Section presence
-   only; no semantic judgment. The script is `scripts/check_plan.py`, Phase 0.
+   written as empty), and a Phases section with a Validation line per phase. Section presence
+   only; no semantic judgment. The script is `scripts/check_plan.py`, Phase 0. "Validation line"
+   RULED by the owner (「はい」, 2026-10-05, q44): a `Validation:` line with something after the
+   colon, a command or a named observation; no command is required (Phase 5's line names none).
 3. q1044: are the table's hand-off items carried into this plan whole, or re-selected? RULED by the
    owner (「B」, 2026-10-05): every hand-off item gets a recorded disposition, incorporated (where),
    deferred (until what), or dropped (why). Section 6 is that record; the 73 ledger notes marked
@@ -449,3 +452,10 @@ checks receipts against the lane HEAD tree and runs nothing on the merge result;
 the sealed check on bd8a6e16 by hand. The sealed check gained section (d) with A8 to A11, seen red on
 the unfixed tree (receipt `phase0/red-r3.json`, tree 3d44d8af; A11 green there as expected), and lane
 grill-run-p0d opens from main after that commit.
+
+q44 ruled (2026-10-05, 「はい」): the per-phase Validation is a `Validation:` line with something after
+the colon, a command or a named observation; open item 2, section 4's preamble and Targets (a) are
+amended to that wording (unit d-ah-20261005-130849). The code consequence (a bare `Validation:` does not
+count) is sealed-check case A12 for the next repair lane; lane grill-run-p0d had opened at 1b60e808 with
+its sealed check fixed before the ruling arrived, so it repairs A8 to A11 only. Pending for the owner, one
+per turn: P-c (Targets (b) wording vs A1), P-a (section 3 unit placement), P-b (done criterion 1 wording).
