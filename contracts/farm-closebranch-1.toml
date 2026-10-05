@@ -1,0 +1,19 @@
+# Writing run: close_lane.py deletes the lane's branch once its commits are in the target, so closing a lane leaves no lane/<name> ref behind.
+lane = "farm-closebranch-1"
+owned_paths = [
+  "harness/farm/close_lane.py",
+  "tests/test_farm_close_lane.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/farm-closebranch-1.toml",
+  "registry.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+]
+
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "unittest", "tests.test_farm_close_lane", "tests.test_farm_integrate", "-q"]
