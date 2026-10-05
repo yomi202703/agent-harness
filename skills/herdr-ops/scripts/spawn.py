@@ -63,7 +63,7 @@ def pane_occupied(pane_id: str, kind: str) -> bool:
     return False
 
 
-def main(argv: list[str] | None = None) -> None:
+def _main(argv: list[str] | None = None) -> None:
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
     parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
@@ -97,6 +97,9 @@ def main(argv: list[str] | None = None) -> None:
     label = args.label or args.name
     if agent_args is not None and (args.model or args.effort):
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
+    # Refuse a conflicting run before client updates or worker creation.
+    with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
+        R.admit_ledger(args.created_file, C.load_ledger(args.created_file))
     codex_update = None
     if agent_args is None and args.kind == "codex":
         # Update before the pane starts, never from the TUI's own prompt
@@ -134,7 +137,9 @@ def main(argv: list[str] | None = None) -> None:
     # Serialize allocation through tab/start publication: concurrent spawns cannot
     # overwrite the ledger or allocate each other's report/status channels.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
-        ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
+        existing_ledger = C.load_ledger(args.created_file)
+        ledger = existing_ledger or C.new_ledger(workspace)
+        R.admit_ledger(args.created_file, ledger)
         attempt_id = uuid.uuid4().hex
         allocate_report = args.report is None
         args.report = os.path.realpath(args.report or str(
@@ -163,6 +168,12 @@ def main(argv: list[str] | None = None) -> None:
             cwd = writer["worktree"]
         elif W.repo_root(cwd) is not None:
             status_before = W.porcelain(cwd)
+
+        # Persist the identity before reserving ownership so failed allocation
+        # can retry with this same ledger rather than an orphan reservation.
+        if existing_ledger is None:
+            R.atomic_json(args.created_file, ledger)
+        R.admit_ledger(args.created_file, ledger, claim=True)
 
         with C.stage("tab_create"):
             tab = C.run_herdr(
@@ -250,6 +261,15 @@ def main(argv: list[str] | None = None) -> None:
                 C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}")
             C.emit_error(VERB, "error", f"agent start failed: code={code} {start['json']}")
         C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    try:
+        _main(argv)
+    except R.RunIdentityMismatch as exc:
+        C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        C.emit_error(VERB, "local_state_failed", f"local allocation/ledger failed: {exc}; preserve run files")
 
 
 if __name__ == "__main__":

@@ -70,6 +70,33 @@ class RunTests(unittest.TestCase):
     def state(self):
         return R.read_json(self.root / "wait-state.json")
 
+    def test_legacy_second_ledger_refuses_without_recovering_journal(self):
+        self.status("needs-decision: [key=choice] choose")
+        self.wait()
+        state = self.state()
+        R.atomic_json(self.root / "wait-journal.json", {"state": state, "events": []})
+        other = self.root / "reviewer-ledger.json"
+        other.write_text(json.dumps({"run_id": "review", "created": []}))
+        paths = [self.root / name for name in ("wait-state.json", "events.jsonl", "wait-journal.json")]
+        before = [p.read_bytes() for p in paths]
+        for extra in ([], ["--ack-through", "1"], ["--close-key", "w1-a:choice", "--question-event", "old"]):
+            code, out, _, _ = F.run("wait_any.py", ["--created-file", str(other), *extra], self.fake.env())
+            self.assertEqual((code, out["error"]["code"]), (1, "run_identity_mismatch"))
+            self.assertIn("separate directory", out["error"]["next"])
+            self.assertEqual([p.read_bytes() for p in paths], before)
+        self.assertEqual(len(self.wait()["events"]), 1)  # rightful owner still replays
+
+    def test_missing_corrupt_and_unsupported_state_are_local_failures(self):
+        missing = self.root / "missing.json"
+        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(missing)], self.fake.env())
+        self.assertEqual((code, out["error"]["code"]), (1, "ledger_missing"))
+        for content in ("broken", json.dumps({**R.initial_state("r"), "version": 2})):
+            (self.root / "wait-state.json").write_text(content)
+            code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
+            self.assertEqual((code, out["error"]["code"]), (1, "local_state_failed"))
+            self.assertNotIn("herdr call failed", out["error"]["next"])
+        self.assertEqual(self.fake.calls(), [])
+
     def test_two_reports_one_batch(self):
         self.worker("w2")
         self.report(0)
@@ -389,6 +416,67 @@ class AllocationTests(unittest.TestCase):
 
     def spawn(self, *extra):
         return F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger), "--cwd", str(self.root), *map(str, extra)], self.fake.env())
+
+    def test_writer_wait_ack_then_reviewer_ledger_refused_at_spawn(self):
+        # Explicit argv avoids client updates; all worker operations use fake herdr.
+        code, out, _, _ = self.spawn("--kind", "codex", "--", "codex")
+        self.assertEqual(code, 0, out)
+        writer = json.loads(self.ledger.read_text())["created"][0]
+        Path(writer["report"]).write_text("writer done")
+        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
+        self.assertEqual(code, 0, out)
+        cutoff = out["result"]["last_seq"]
+        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger), "--ack-through", str(cutoff)], self.fake.env())
+        self.assertEqual(code, 0, out)
+        saved = (self.root / "wait-state.json").read_bytes()
+        calls = self.fake.calls()
+        reviewer = self.root / "reviewer-ledger.json"
+        code, out, _, _ = F.run("spawn.py", ["--kind", "claude", "--name", "r1",
+            "--created-file", str(reviewer), "--report", str(self.root / "review.md")], self.fake.env())
+        self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
+        self.assertIn("separate directory", out["error"]["next"])
+        self.assertEqual(self.fake.calls(), calls)
+        self.assertFalse(reviewer.exists())
+        self.assertEqual((self.root / "wait-state.json").read_bytes(), saved)
+        # A reviewer in its own directory succeeds; the writer still completes.
+        reviewer = self.root / "reviewer" / "ledger.json"
+        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file", str(reviewer),
+            "--cwd", str(self.root)], self.fake.env())
+        self.assertEqual(code, 0, out)
+        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
+        self.assertEqual(out["result"]["kind"], "run_complete")
+
+    def test_second_ledger_refused_before_wait_and_legacy_directory_adopted(self):
+        self.assertEqual(self.spawn()[0], 0)
+        (self.root / "run-owner.json").unlink()  # pre-fix directory, no wait state
+        calls = self.fake.calls()
+        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file",
+            str(self.root / "reviewer-ledger.json")], self.fake.env())
+        self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
+        self.assertEqual(self.fake.calls(), calls)
+        self.assertEqual(self.spawn()[0], 0)  # same legacy ledger remains usable
+        self.assertTrue((self.root / "run-owner.json").exists())
+
+    def test_owner_record_protects_non_json_ledger_names(self):
+        self.ledger = self.root / "workers.ledger"
+        self.assertEqual(self.spawn()[0], 0)
+        (self.root / "run-owner.json").unlink()  # discover legacy names by content
+        calls = self.fake.calls()
+        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file",
+            str(self.root / "reviewers.ledger")], self.fake.env())
+        self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
+        self.assertEqual(self.fake.calls(), calls)
+
+    def test_failed_tab_allocation_can_retry_with_reserved_ledger(self):
+        failed = F.FakeHerdr([{"match": ["tab", "create"],
+            "stdout": F.err("failed"), "exit": 1}])
+        self.addCleanup(failed.close)
+        code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger),
+            "--cwd", str(self.root)], failed.env())
+        self.assertEqual((code, out["error"]["code"]), (1, "error"))
+        reserved = json.loads(self.ledger.read_text())["run_id"]
+        self.assertEqual(self.spawn()[0], 0)
+        self.assertEqual(json.loads(self.ledger.read_text())["run_id"], reserved)
 
     def test_allocates_unique_attempt_report_status_and_brief_identity(self):
         self.assertEqual(self.spawn()[0], 0)

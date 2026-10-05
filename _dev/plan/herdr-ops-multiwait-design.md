@@ -141,3 +141,46 @@ pass --created-file explicitly, using the exact ledger attempt id.
 Answer validation first reconciles complete new disk status spans under the
 state lock, so pending-view questions can be answered before a waiter scan.
 This flushes their durable event records before recording the resolution.
+
+## Live-run repair: directory ownership (2026-10-05)
+
+The owner supplied f-ah-20261005-153841 and f-ah-20261005-153842: after a
+writer result was waited and acked, a second reviewer ledger in the same
+directory got a different run_id and failed against the writer's wait state.
+The generic NEXT incorrectly claimed that a herdr call had failed.
+
+Choose one run identity per ledger directory, enforced by spawn before client
+updates and rechecked under ledger.lock before any report directory, worktree
+or tab allocation. A durable run-owner.json records run_id and the original
+ledger path; this reservation persists even if worker creation fails. Reuse
+that ledger to retry, or use another directory. A new empty ledger is durably
+published before its owner reservation so even failed tab creation can retry. Ownership persists after ack
+and cleanup. The same run_id may use another ledger path, but separate worker
+sets should use separate directories: the wait state is still run-wide.
+
+For legacy directories with no owner record, discover sibling JSON-format ledgers
+by their run_id/created fields plus wait-state.json and wait-journal.json.
+Spawning into the owning ledger adopts the directory without changing existing
+state, events, cursors or lock inodes. Discovery uses file content regardless of filename; unrelated text/binary
+files are ignored. New owner records cover all filenames.
+A directory containing conflicting legacy identities refuses further spawn;
+existing ledgers remain readable and the ledger owning the wait state still
+replays and acks it. No automatic migration or deletion is authorized.
+
+Reject per-ledger wait namespaces: migrating existing state and stable lock
+inodes while a waiter or answer delivery is active risks splitting ownership
+and losing replay guarantees. Reject wait-only refusal as the primary guard:
+it discovers the mistake after creating and delivering work to a reviewer.
+Keep wait-time run_identity_mismatch for already-existing conflicting ledgers;
+validate before recovering any journal so the wrong ledger changes no durable
+transaction files. Unsupported versions, corrupt files, filesystem failures
+and scan/output persistence failures use local_state_failed; absent ledgers
+use ledger_missing. Each code has its own NEXT; actual herdr call failures
+retain error. Answer-key validation also separates identity and local state
+failures from question_not_found.
+
+The writer recipe now uses $RUN/reviewer/ledger.json, with its report still
+at $RUN/review.md; all reviewer recovery and acknowledgement use that ledger.
+Regression tests use fake herdr for spawn → writer result → wait → ack → second
+spawn refusal, separate reviewer directory success, legacy adoption, arbitrary
+new ledger filenames, wrong-ledger journal preservation and local error codes.

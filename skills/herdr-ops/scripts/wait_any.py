@@ -172,7 +172,7 @@ def main(argv=None):
     try:
         ledger = C.load_ledger(args.created_file)
         if ledger is None:
-            C.emit_error(VERB, "error", "ledger does not exist; pass the run's --created-file")
+            C.emit_error(VERB, "ledger_missing", "ledger does not exist; pass the run's --created-file")
         if args.close_key:
             R.close_question(directory, ledger["run_id"], args.close_key, args.question_event)
             C.emit_result(VERB, {"closed_key": args.close_key, "resend": False})
@@ -215,8 +215,10 @@ def main(argv=None):
                 C.sleep(delay)
     except R.LockBusy:
         C.emit_error(VERB, "waiter_exists", "another wait_any holds this run's lock")
-    except (OSError, ValueError, KeyError) as exc:
-        C.emit_error(VERB, "error", f"run state/scan failed: {exc}; events remain unacked")
+    except R.RunIdentityMismatch as exc:
+        C.emit_error(VERB, "run_identity_mismatch", str(exc))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        C.emit_error(VERB, "local_state_failed", f"run state/scan failed: {exc}; events remain unacked")
 
 
 if __name__ == "__main__":
