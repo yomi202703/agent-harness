@@ -2619,7 +2619,8 @@ def test_an_unknown_runtime_flag_says_so_without_naming_the_variable(
 
 
 # --- the capability clause -------------------------------------------------
-# Step 2 of the capability change (d-ah-20261001-184733): having a tool and
+# Step 2 of the capability change (d-ah-20261001-184733, superseded by
+# d-ah-20261005-153304, in part by d-ah-20261005-160448): having a tool and
 # using it are different, and until now nothing told the seat which it was
 # expected to do. The clause is appended by the dispatcher, from the seat's
 # catalogue row, so it says the same thing for every question.
