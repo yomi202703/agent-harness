@@ -127,7 +127,7 @@ class ScopeTests(TreeFixture):
 
     def test_drafts_and_dated_logs_are_out_of_scope(self) -> None:
         for relative in ("_dev/plan/x.md", "docs/archive/x.md",
-                         "docs/superpowers/plans/x.md", "docs/STATUS.md"):
+                         "docs/superpowers/plans/x.md"):
             with self.subTest(relative=relative):
                 self.write(relative, "cites d-ah-20260101-001\n")
                 self.assertEqual(self.check().returncode, 0, relative)

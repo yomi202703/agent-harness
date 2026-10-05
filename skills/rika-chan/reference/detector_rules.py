@@ -135,10 +135,6 @@ def audit_files(paths) -> dict:
     return out
 
 
-def scan_files(paths) -> list[tuple]:
-    return audit_files(paths)["hits"]
-
-
 def report(hits, limit: int = 15, audit: dict | None = None) -> list[str]:
     """Grouped candidate lines, plus any suppression that needs attention.
 

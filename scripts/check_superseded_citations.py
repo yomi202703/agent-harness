@@ -19,7 +19,7 @@ What is out of scope, and why each one is history rather than an oversight:
     append-only rule exists to prevent.
   - `_dev/` -- drafts and frozen archives, written against the ledger as it
     stood. `docs/archive/` is the same case.
-  - `docs/STATUS.md` and `docs/superpowers/` -- dated entries. The date is on
+  - `docs/superpowers/` -- dated entries. The date is on
     the line, so the reader already knows which ledger the citation was true of.
 
 A unit may be superseded in part: two of this repository's relations supersede
@@ -57,7 +57,7 @@ EXCLUDED_PREFIXES = (
     "docs/superpowers/",
     "_dev/",
 )
-EXCLUDED_FILES = ("docs/STATUS.md",)
+EXCLUDED_FILES: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
