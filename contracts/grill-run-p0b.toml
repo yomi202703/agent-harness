@@ -1,0 +1,36 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), second lane. The first,
+# grill-run-p0, named the whole repository suite as an acceptance and that suite was red at the base
+# for a cause outside the lane (f-ah-20261005-120320); the contract could not be edited (anchored) and
+# the lane could not close (unintegrated commit), so on the owner's word it was closed by hand and the
+# worker's commit kept as tag grill-run-p0-worker. This lane re-enters that commit under a contract
+# whose acceptances are the phase's own observations: the sealed check (written by the dispatching
+# main session before the first lane opened, seen red, forbidden to the worker) and the phase's two
+# test modules. The whole suite is scripts/check.py's business at the repository gate, not a lane's.
+# docs/decisions is not owned (lane doc-script-gate-1 owns docs/decisions/units/*.md); the phase's
+# decision unit is written on main after integration (plan.md section 8, Phase 0 execution note).
+lane = "grill-run-p0b"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]
