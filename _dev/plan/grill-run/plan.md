@@ -730,3 +730,15 @@ tree (receipt `phase0/red-r10.json`, tree 9fb6875c; A49 green there as expected;
 helper's 120 s timeout), and lane grill-run-p0k opens from main after that commit, the four owned files
 identical to f8b31a85 (`git diff` empty, asserted before opening). Pending for the owner, one per turn: P-i,
 P-j, P-k, P-l, P-m.
+
+Round 8 admitted at b24ef127 (merge of lane grill-run-p0k at d650526f, two worker commits, green on the first
+run; sealed check green on the merge, 318 tests, run by hand). The lane opened on the first try of the farm's
+collision gate, against three open lanes of other sessions. The worker's doubts were accepted; the brief's
+claim that CommonMark and the fallback agree on the bare-marker fixtures was wrong (CommonMark ends an empty
+item at a blank line, which would make the indented-plan fixture pass), the worker followed the sealed pin,
+and the pin is carried as an unknown; three existing tests pinning the inside-RUN_DIR reading A50 changes
+were rewritten, not removed, and a bare marker right after a paragraph line is paragraph text (an empty item
+cannot interrupt a paragraph). Generation g9 is dispatched over the clean checkout of the commit that closes
+the lane; the unit of this round is d-ah-20261005-183822. Measured for open item 7: seven, four, eight, six,
+eight, five, six, five; if g9's set is not smaller than five the round is without progress and a new streak
+begins. Pending for the owner, one per turn: P-i, P-j, P-k, P-l, P-m.
