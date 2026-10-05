@@ -130,3 +130,183 @@ class SmokeDiagnosticsTests(unittest.TestCase):
                 else:
                     self.assertNotIn("--model", spawn)
                 self.assertEqual(emit.call_args.args[1]["model"], expected_model)
+
+
+class FixedSmokeRepoTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="ho-fixed-")
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+
+    def run_fake(self, entries, args, **env):
+        fake = F.FakeHerdr(entries)
+        self.addCleanup(fake.close)
+        server = F.PingServer(F.PING_OK)
+        self.addCleanup(server.close)
+        result = F.run("smoke_live.py", ["--out", str(self.base / "out"), *args],
+                       fake.env(HERDR_OPS_LIVE="1", HERDR_SOCKET_PATH=server.path,
+                                HOME=str(self.base), **env))
+        return result, fake
+
+    def setup_entries(self, blocked=False):
+        return [
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start"],
+             "stdout": F.err("agent_not_ready", "blocked during startup") if blocked else F.agent_start(),
+             "exit": 1 if blocked else 0},
+        ]
+
+    def test_default_created_once_and_reused(self):
+        repo = self.base / ".local/state/herdr-ops/smoke-repo"
+        for i in range(2):
+            (code, out, _, _), fake = self.run_fake(self.setup_entries(), ["--trust-setup"])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["result"]["repo"], str(repo))
+            head = git(str(repo), "rev-parse", "HEAD")
+            if i == 0:
+                before = head
+                (repo / "data/input.txt").write_text("retained input\n")
+            else:
+                self.assertEqual(head, before)
+                self.assertEqual((repo / "data/input.txt").read_text(), "retained input\n")
+            self.assertEqual(git(str(repo), "rev-list", "--count", "HEAD"), "1")
+            self.assertIn(S.REPO_MARKER, git(str(repo), "ls-tree", "--name-only", "HEAD"))
+            self.assertEqual(git(str(repo), "status", "--porcelain"), "")
+
+    def test_env_override_and_flag_wins(self):
+        for flag in (False, True):
+            with self.subTest(flag=flag):
+                env_repo = self.base / ("env-flag" if flag else "env")
+                flag_repo = self.base / "flag"
+                args = ["--trust-setup"] + (["--repo", str(flag_repo)] if flag else [])
+                (code, out, _, _), _ = self.run_fake(self.setup_entries(), args,
+                                                   HERDR_OPS_SMOKE_REPO=str(env_repo))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out["result"]["repo"], str(flag_repo if flag else env_repo))
+                if flag:
+                    self.assertFalse(env_repo.exists())
+
+    def test_refuses_unmarked_git_root_without_touching_it(self):
+        repo = self.base / "unmarked"
+        repo.mkdir()
+        git(str(repo), "init", "-q", "-b", "main")
+        sentinel = repo / "keep.txt"
+        sentinel.write_text("keep\n")
+        before = git(str(repo), "status", "--porcelain")
+        (code, out, _, _), fake = self.run_fake([], ["--write", "--repo", str(repo)])
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out["error"]["code"], "smoke_repo_refused")
+        self.assertEqual(fake.calls(), [])
+        self.assertEqual(sentinel.read_text(), "keep\n")
+        self.assertEqual(git(str(repo), "status", "--porcelain"), before)
+        self.assertFalse((self.base / "out").exists())
+
+    def test_refuses_non_git_path(self):
+        repo = self.base / "plain-file"
+        repo.write_text("keep")
+        (code, out, _, _), fake = self.run_fake([], ["--trust-setup", "--repo", str(repo)])
+        self.assertEqual(code, 2, out)
+        self.assertEqual(repo.read_text(), "keep")
+        self.assertEqual(fake.calls(), [])
+
+    def test_refuses_leftover_branches_and_names_them(self):
+        repo = S.make_repo(str(self.base / "repo"))
+        for name in ("deleg/left-1", "deleg/left-2"):
+            git(repo, "branch", name)
+        (code, out, _, _), fake = self.run_fake([], ["--write", "--repo", repo])
+        self.assertEqual(code, 2, out)
+        for name in ("deleg/left-1", "deleg/left-2"):
+            self.assertIn(name, out["error"]["message"])
+            self.assertIn(name, git(repo, "branch", "--list"))
+        self.assertEqual(fake.calls(), [])
+
+    def test_refuses_repo_inside_output_before_cleanup(self):
+        repo = S.make_repo(str(self.base / "out/run-1"))
+        head = git(repo, "rev-parse", "HEAD")
+        (code, out, _, _), fake = self.run_fake([], ["--write", "--repo", repo])
+        self.assertEqual(code, 2, out)
+        self.assertIn("must not overlap", out["error"]["message"])
+        self.assertEqual(git(repo, "rev-parse", "HEAD"), head)
+        self.assertEqual(fake.calls(), [])
+
+    def test_requires_clean_main(self):
+        for state in ("dirty", "other", "detached"):
+            with self.subTest(state=state):
+                repo = S.make_repo(str(self.base / state))
+                if state == "dirty":
+                    (Path(repo) / "stray").write_text("keep")
+                elif state == "other":
+                    git(repo, "checkout", "-qb", "other")
+                else:
+                    git(repo, "checkout", "-q", "--detach")
+                before = git(repo, "status", "--porcelain")
+                (code, out, _, _), fake = self.run_fake([], ["--write", "--repo", repo])
+                self.assertEqual(code, 2, out)
+                self.assertEqual(git(repo, "status", "--porcelain"), before)
+                self.assertEqual(fake.calls(), [])
+
+    def test_requires_root_even_with_nested_marker(self):
+        repo = Path(S.make_repo(str(self.base / "repo")))
+        nested = repo / "data"
+        (nested / S.REPO_MARKER).write_text("marker")
+        (code, out, _, _), fake = self.run_fake([], ["--write", "--repo", str(nested)])
+        self.assertEqual(code, 2, out)
+        self.assertEqual(fake.calls(), [])
+
+    def test_trust_setup_leaves_one_reader_and_never_sends_keys(self):
+        for blocked in (False, True):
+            with self.subTest(blocked=blocked):
+                (code, out, stdout, _), fake = self.run_fake(self.setup_entries(blocked),
+                                                           ["--trust-setup", "--kind", "claude"])
+                self.assertEqual(code, 0, out)
+                self.assertEqual(len(stdout.splitlines()), 1)
+                result = out["result"]
+                self.assertEqual(result["tab_id"], "w8T:tR")
+                ledger = json.loads(Path(result["created_file"]).read_text())
+                self.assertEqual(len(ledger["created"]), 1)
+                self.assertFalse(ledger["created"][0]["write"])
+                self.assertNotIn("cleaned_at", ledger)
+                self.assertIn("the owner answers the folder-trust dialog in this pane, then runs cleanup.py --created-file ", result["instruction"])
+                calls = fake.calls()
+                self.assertEqual([c[:2] for c in calls], [["tab", "create"], ["agent", "start"]])
+                create = calls[0]
+                self.assertEqual(create[create.index("--cwd") + 1], result["repo"])
+                self.assertFalse(list(Path(result["created_file"]).parent.glob("brief*")))
+
+    def test_trust_setup_requires_live_opt_in(self):
+        fake = F.FakeHerdr([])
+        self.addCleanup(fake.close)
+        code, out, _, _ = F.run("smoke_live.py", ["--out", str(self.base / "out"), "--trust-setup"],
+                               fake.env(HERDR_OPS_LIVE=None, HOME=str(self.base)))
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out["error"]["code"], "not_live")
+        self.assertEqual(fake.calls(), [])
+        self.assertFalse((self.base / ".local").exists())
+
+    def test_writer_startup_blocks_report_trust_and_clean_up(self):
+        for stage in ("spawn", "deliver"):
+            with self.subTest(stage=stage):
+                entries = [{"match": ["status", "--json"], "stdout": json.dumps(F.STATUS_OK)}]
+                entries += self.setup_entries(blocked=stage == "spawn")
+                if stage == "deliver":
+                    entries += [
+                        {"match": ["agent", "get"], "stdout": F.agent_info("blocked")},
+                        {"match": ["agent", "explain"], "stdout": F.ok({})},
+                        {"match": ["agent", "read"], "stdout": "trust dialog", "count": 2},
+                    ]
+                entries += [
+                    {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR"])},
+                    {"match": ["tab", "close", "w8T:tR"], "stdout": F.TAB_CLOSE_OK},
+                    {"match": ["tab", "list"], "stdout": F.tab_list([]), "count": -1},
+                ]
+                repo = str(self.base / stage)
+                (code, out, _, _), fake = self.run_fake(entries, ["--write", "--repo", repo, "--runs", "1"])
+                self.assertEqual(code, 1, out)
+                summary = json.loads((self.base / "out/summary.json").read_text())
+                self.assertEqual(summary["trust_needed"], {"repo": repo, "kind": "claude"})
+                ledger = json.loads((self.base / "out/run-1/ledger.json").read_text())
+                self.assertIn("cleaned_at", ledger)
+                self.assertEqual(git(repo, "branch", "--list", "deleg/*"), "")
+                self.assertEqual(git(repo, "status", "--porcelain"), "")
+                self.assertIn(["tab", "close", "w8T:tR"], fake.calls())
+                self.assertFalse(any(c[:2] in (["pane", "send-keys"], ["agent", "prompt"]) for c in fake.calls()))

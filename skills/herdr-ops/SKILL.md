@@ -15,11 +15,11 @@ hooks:
 
 # herdr-ops
 
-The owner talks to you; workers you start on herdr do the work. You discuss, brief, review and report — no file reads, retries or test output in this context (d-ah-20261003-084907). Numbers and codes were measured on herdr 0.9.0 / protocol 22; the scripts refuse any other version.
+The owner talks to you; workers you start on herdr do the work. You discuss, brief, review and report — no file reads, retries or test output in this context (d-ah-20261003-084907). Scripts pin herdr 0.9.0 / protocol 22 and refuse other versions.
 
 ## Held by code
 
-- Two hooks run for the session once this skill is in use. `deny_delegation.py` refuses `Agent`, `Task` and `Workflow` (d-ah-20261003-095547). `deny_herdr_commands.py` refuses the herdr calls whose blast radius is the whole server (`server stop`, `update`, `pane split`, `workspace create/close`, `--machine`, the socket method `command.invoke`; its header holds the list) and any herdr group or leaf run with no arguments, read-only ones included (`herdr tab list` is refused, `herdr tab list --json` passes, and `pending.py` lists your own workers); `--help` passes.
+- Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow` (d-ah-20261003-095547). `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.
 - Every script prints one JSON line of at most 1024 bytes (overflow at `detail_path`); read stdout whole. An error carries `code`, `message` and `next`: do what `next` says.
 - Outside `HERDR_ENV=1` every script stops (`not_in_herdr`), and `pin_check.py` fails closed on a version off the pin. `cleanup.py` closes only its ledger's tabs. `deliver.py` and `wait_report.py` stop on `blocked`. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
 
@@ -42,15 +42,13 @@ python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # background
 python3 $S/cleanup.py --created-file "$RUN/ledger.json"
 ```
 
-Each script prints one JSON line, at most 1024 bytes; overflow is saved at `detail_path`. Read stdout whole.
-
 ## Readers and writers
 
 A reader runs in your cwd. A writer gets `--write` and its own worktree and branch (a farm lane via `--worktree`); review `git diff <base_commit>..<branch>` yourself, then report branch, worktree and diff stat to the owner.
 
 ## Read next
 
-Read only the one file named; `reference/ops/` files are single sections, never read together.
+Read the named file; `reference/ops/` files are single sections, never read together.
 
 - Before a writer: `reference/ops/readers-writers.md`, then `reference/ops/recipe-writer.md`.
 - Before `--kind codex` or `claude`, or a `--model`/`--effort` question: `reference/ops/recipe-kinds.md`.
