@@ -1,5 +1,7 @@
 # Grok operating manual
 
+Checked 2026-10-05 against grok 1.0.46 (`2765805b9442`) by `scripts/remeasure.py`, local checks only: version, the flag surface in `--help` (`-p, --single`, `--tools`, `--disallowed-tools`, `--deny`, `--json-schema`, `--output-format`, `--reasoning-effort` with `--effort` as its alias, `--cwd`, `--max-turns`, `--resume`), the effort menu refused before any API call (`xhigh, high, medium, low`, exit 1 with a JSON `{"type":"error"}` on stdout), `grok models` naming `grok-4.7` as default, `grok inspect --json`. The live checks were not run: the owner's account answered every `-p` with its free-tier usage limit (exit 1, the same JSON error shape), the plan having been cancelled. Every live fact below therefore stands at the version it names. The wiring itself now lives in `scripts/client.py`; `reference/faq.md` was folded into its `NEXT` table the same day.
+
 Read this before sizing a grok dispatch, before wiring one, and before reading a failed-looking run as a model failure. The common failure here is not grok returning bad work: it is a task sized to a prejudice, or a launch wired wrong and the wreckage read as incompetence.
 
 ## Contents

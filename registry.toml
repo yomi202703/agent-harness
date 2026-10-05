@@ -22,8 +22,9 @@ source = "skills/seats"
 # grok session opening grok seats is not a shape this was designed for.
 targets = ["claude"]
 # the `outside` seat runs ask.py through scripts/chatgpt_client.py; the codex
-# runtime builds its argv through scripts/codex_client.py.
-requires = ["chatgpt-app", "codex-ops"]
+# and grok runtimes build their argv through scripts/codex_client.py and
+# scripts/grok_client.py.
+requires = ["chatgpt-app", "codex-ops", "grok-ops"]
 
 [skills.work-report]
 source = "skills/work-report"

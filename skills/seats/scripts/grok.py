@@ -64,6 +64,7 @@ import subprocess
 # right. Those encode failures already paid for elsewhere (a schema that
 # demands nothing; a cancelled run with a text placeholder). Do not "clean up"
 # these imports by re-copying the functions into this module.
+import grok_client as gx
 import runtimes
 from worker import (
     WorkerResult,
@@ -225,54 +226,28 @@ def deny_rules_for(permission):
 
 def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
                   permission="read", resume=None):
-    """Build a grok -p command with no --permission-mode flag.
+    """The argv of one grok worker, built by grok-ops' client.
 
-    tools, when given, is an iterable of abstract catalogue tokens mapped to
-    grok CLI names and emitted as --tools <comma-separated>. When tools is
-    None or empty the flag is omitted entirely (grok --help: "Built-in tools
-    to allow (comma-separated)").
+    seats chooses here: the abstract tool tokens (mapped to filter names by
+    map_tools), the deny rules its permission implies, and the session to
+    resume. The client owns the rest - the pin, depth 0, the contract route
+    (schema in the prompt, --output-format json; seats has never passed
+    --json-schema since the 2026-08-24 suppression, grok-manual.md 4.6), the
+    tool-token and deny-rule checks. model and effort stay as parameters so
+    the runtimes row can be compared against the pin: a different value is
+    refused, never honoured (d-ah-20260930-041326 for the codex twin).
     """
     _validate_schema(schema)
-    try:
-        schema_json = json.dumps(schema)
-    except (TypeError, ValueError) as exc:
+    if (model, effort) != (gx.MODEL, gx.EFFORT):
         raise ValueError(
-            "schema must be JSON serialisable "
-            f"(argument 'schema'): {exc}"
-        ) from exc
-    # The schema rides in the prompt, not in --json-schema. Measured
-    # 2026-08-24 on grok 1.0.5 (grok-manual.md 4.6): --json-schema forces the
-    # structured reply on the FIRST turn, before any tool call, so a seat
-    # that must read files returns a schema-shaped blank instead -- payload
-    # valid, looked_at empty, ~60 output tokens. Nine of ten schema-flag
-    # dispatches that day were that shape (three seats blind across two
-    # waves, six scouts, one canary that wrote "I need to search first"
-    # INTO the schema); the tenth returned findings and is the reason the
-    # single-turn guard in run_grok_worker exists rather than a version
-    # check. Under the prompt contract + --output-format json, nine of nine
-    # dispatches ran real multi-turn tool use the same day. Re-derive after
-    # a CLI upgrade; if --json-schema is fixed, the flag route is better
-    # (the CLI then owns the parse).
-    contract = (
-        "\n\nOUTPUT CONTRACT: the LAST thing in your reply must be exactly"
-        " one JSON object, no code fence, no prose after it, matching this"
-        " JSON Schema:\n" + schema_json + "\n"
-    )
-    cmd = [
-        "grok", "-p", prompt + contract,
-        "-m", model,
-        "--effort", effort,
-        "--output-format", "json",
-    ]
-    if resume:
-        cmd.extend(["--resume", str(resume)])
+            f"grok runs at the client's pin {gx.MODEL}/{gx.EFFORT}; "
+            f"{model}/{effort} is not a choice a seat makes")
     mapped = map_tools(tools)
-    if mapped:
-        cmd.extend(["--tools", ",".join(mapped)])
-    cmd.extend(["--disallowed-tools", _NO_SUBAGENT])
-    for rule in deny_rules_for(permission):
-        cmd.extend(["--deny", rule])
-    return cmd
+    try:
+        return gx.single_argv(prompt, tools=mapped or None, schema=schema,
+                              deny=deny_rules_for(permission), resume=resume)
+    except gx.GrokOpsError as exc:
+        raise ValueError(exc.report()) from exc
 
 
 def _subprocess_runner(cmd, timeout, cwd=None, env=None):
