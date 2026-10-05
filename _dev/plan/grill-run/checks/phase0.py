@@ -76,6 +76,32 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           commit waives only the requirement that every dispatch directory have an entry;
       A25 a Validation line indented one to three spaces counts (CommonMark paragraph indent, as A14
           for headings) (0); four spaces or a list item (`- Validation:`) do not (1).
+  (g) generation g5 (2026-10-05) over d4807882, repair round 5:
+      A26 a backtick fence opener whose info string contains a backtick is not a fence (CommonMark 4.5):
+          the line is text and a phase heading after it is visible (1, naming the phase); a tilde fence
+          opener may carry a backtick in its info string and is a fence (0);
+      A27 a fence opened inside a list item (a list marker `-`, `+`, `*` or digits with `.` or `)`,
+          then one to four spaces, then the fence) hides its lines like a top-level fence: a plan that
+          is entirely such a block is refused (1, naming all four and `no phase headings`); the block
+          closes on a matching fence indented to the item's content, and the plan after it counts (0);
+      A28 a setext heading (CommonMark 4.3: a paragraph line followed by a line of `=` or `-` alone,
+          at most three spaces in) is a heading of level 1 or 2 and ends a phase block, so a Validation
+          line after it does not serve the phase (1, naming it); a `---` line after a blank line is a
+          thematic break and ends nothing (0);
+      A29 a result file or the record whose JSON object repeats a key is malformed (2, `duplicate key:
+          <key>`): Python's reader would keep the last value and a contradictory `ok` would pass silently;
+      A30 a kind-7 HTML block (A21) cannot interrupt a paragraph (CommonMark 4.6): a complete tag on the
+          line after a text line is text, and a phase heading after it is visible (1, naming the phase);
+          after a blank line it starts the block (0); a kind-6 tag (`<div>`) may interrupt a paragraph (0);
+      A31 the containment refusal of A9 covers the files the check reads, the result files and the
+          briefs file named by the record: a symlinked `ledger.json` resolving outside RUN_DIR is not
+          read and not refused (0); a symlinked briefs file resolving outside RUN_DIR is refused (2);
+      A32 a declared hole that is not one of the seven seat names is malformed (2, `unknown hole:
+          <name>`): a misspelt hole beside seven landed results used to pass;
+      A33 a seat whose only result says `ok: false` is `missing seat: <seat>`, naming that seat and no
+          other (1, seven cases). The admitted code already did this; A16 removed the files instead, so a
+          checker that trusted every non-attacker result stayed green.
+      The run helper gets a timeout (120 s) so a candidate that does not terminate is red, not a hang.
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -105,7 +131,10 @@ SEATS = ("coldread", "assumption", "attacker", "citation", "refuter", "outside",
 
 
 def run(*argv: str) -> tuple[int, str]:
-    r = subprocess.run([sys.executable, *argv], cwd=ROOT, capture_output=True, text=True)
+    try:
+        r = subprocess.run([sys.executable, *argv], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return 124, "timed out after 120 s"
     return r.returncode, r.stderr
 
 
@@ -449,6 +478,93 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(f) A24 matching digest with a null commit returned {code}, not 0: {err.strip()[:120]!r}")
+
+    # (g) the g5 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(g) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(g) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(g) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        all_four = ("missing section: What", "missing section: Done criteria", "missing section: Open items",
+                    "missing section: Phases")
+        validated = sections + "### Phase 1: a\nValidation: `x`\n"
+        # A26: a backtick fence opener with a backtick in its info string is not a fence
+        plan_case("A26", "fence-bad-info", validated + "```bad`info\n### Phase 2: b\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A26", "fence-tilde-bad-info", validated + "~~~bad`info\n### Phase 2: b\n~~~\n", 0)
+        # A27: a fence inside a list item hides its lines
+        plan_case("A27", "list-fenced-plan",
+                  "- ```markdown\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n  ### Phase 1: a\n  Validation: x\n  ```\n",
+                  1, *all_four, "no phase headings")
+        plan_case("A27", "ordered-list-fenced-plan",
+                  "1. ```\n   ## What\n   ## Done criteria\n   ## Open items\n   ## Phases\n   ### Phase 1: a\n   Validation: x\n   ```\n",
+                  1, *all_four, "no phase headings")
+        plan_case("A27", "list-fence-closed", "- ```\n  x\n  ```\n" + four, 0)
+        # A28: setext headings end a phase block; a thematic break does not
+        plan_case("A28", "setext-h2", sections + "### Phase 1: a\n\nOther section\n-------------\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A28", "setext-h1", sections + "### Phase 1: a\n\nOther section\n=============\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A28", "thematic-break", sections + "### Phase 1: a\n\n---\nValidation: x\n", 0)
+        # A30: a kind-7 HTML block cannot interrupt a paragraph; kind 6 can
+        plan_case("A30", "html-custom-interrupt", sections + "### Phase 1: a\nValidation: x\ntext\n<custom>\n### Phase 2: b\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A30", "html-custom-after-blank", sections + "### Phase 1: a\nValidation: x\n\n<custom>\n### Phase 2: b\n", 0)
+        plan_case("A30", "html-div-interrupt", sections + "### Phase 1: a\nValidation: x\ntext\n<div>\n### Phase 2: b\n", 0)
+        # A29: a repeated key in a result or the record is malformed
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        (rd / "g9" / "00-coldread.json").write_text('{"seat": "coldread#0", "ok": false, "ok": true}\n')
+        record(rd, "g9")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "duplicate key: ok" not in err:
+            failures.append(f"(g) A29 result with a repeated `ok` key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: ok`")
+        seven_ok(rd / "g9")
+        (rd / "g9.record.json").write_text('{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "holes": ["attacker"]}\n')
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "duplicate key: holes" not in err:
+            failures.append(f"(g) A29 record with a repeated `holes` key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: holes`")
+        # A32: an unknown hole name is malformed
+        for bad in ("chatgpt", "opus-refuter"):
+            record(rd, "g9", holes=[bad])
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2 or f"unknown hole: {bad}" not in err:
+                failures.append(f"(g) A32 hole {bad!r} beside seven landed results returned {code}, stderr {err.strip()[:120]!r}; want 2 and `unknown hole: {bad}`")
+        # A33: a seat whose only result is ok:false is missing
+        for i, seat in enumerate(SEATS):
+            seven_ok(rd / "g9")
+            (rd / "g9" / f"{i:02d}-{seat}.json").write_text(json.dumps({"seat": f"{seat}#0", "ok": False, "error": "x"}) + "\n")
+            record(rd, "g9")
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 1 or f"missing seat: {seat}" not in err:
+                failures.append(f"(g) A33 {seat} ok:false returned {code}, stderr {err.strip()[:120]!r}; want 1 and `missing seat: {seat}`")
+            others = [s for s in SEATS if s != seat and s in err]
+            if others:
+                failures.append(f"(g) A33 {seat} ok:false also named {others}")
+        # A31: containment covers what is read; a symlinked ledger.json is neither
+        seven_ok(rd / "g9")
+        record(rd, "g9")
+        outside = t / "elsewhere"
+        outside.mkdir()
+        (outside / "ledger.json").write_text("{}\n")
+        (rd / "g9" / "ledger.json").symlink_to(outside / "ledger.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(g) A31 symlinked ledger.json outside RUN_DIR returned {code}, not 0: {err.strip()[:120]!r}")
+        (rd / "g9" / "ledger.json").unlink()
+        (outside / "briefs.json").write_text("[]\n")
+        (rd / "g9" / "briefs.json").symlink_to(outside / "briefs.json")
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(b"[]\n").hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "path escapes the run directory" not in err:
+            failures.append(f"(g) A31 symlinked briefs file outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the run directory`")
 
     for f in failures:
         print(f, file=sys.stderr)

@@ -210,8 +210,9 @@ plan.
 Targets: `phase.py` opens a lane (`harness/farm/open_lane.py`), hands the phase's Targets to a
 fresh-context worker, reads the doubts the worker reports in its result (the only way a doubt inside
 a worker reaches the dispatcher: q731), records the sealed oracle's receipts, runs
-`integrate.sh --check-only`, writes the decision unit and the change description from the diff into
-the lane, and closes the lane. One worker run is one attempt; progress is a receipt that was red
+`integrate.sh --check-only`, closes the lane once it is admitted, and writes the decision unit and the
+change description from the diff on main, naming the admitted commit (the route P-a ruled, section 3;
+this sentence used to say "into the lane" and was brought in line on 2026-10-05 after g5 named it). One worker run is one attempt; progress is a receipt that was red
 turning green with none turning red; two consecutive attempts without progress stop the phase and hand
 it to the owner, the attempt count and the receipt states kept in the run's state directory
 (d-ah-20261001-205920 part 3; ChatGPT round 2). The irreversibility gate of section 3 runs here, before
@@ -559,3 +560,29 @@ P-e ruled (2026-10-05, 「OK」): section 3's main-write sentence is narrowed to
 forbids the worker, never the open phase's sealed check or contract, and the commits the main session
 makes directly are listed (unit d-ah-20261005-151611). The round 2 write at 4f3433e8 falls within the narrowed sentence.
 Pending for the owner: P-f, P-h.
+
+Round 5 (2026-10-05): generation g5 over d4807882 returned 63 findings, all seven seats landing on their
+first dispatch, the ChatGPT eye included. Eight groups are actionable, not smaller than round 4's six, so
+this is the first round without progress under open item 7's written rule (raw: seven, four, eight, six,
+eight; code defects alone: seven, three, five, five, seven, which under that metric has been a plateau
+since round 4, the P-h question). Seven are code defects, each reproduced by the main session on
+d4807882: A26 a backtick fence opener whose info string carries a backtick is not a fence (a phase after it
+was hidden); A27 a fence opened inside a list item hides its lines (a plan that is entirely such a block
+passed, and a closed one before the plan made the plan invisible); A28 a setext heading ends a phase block
+(a Validation line was borrowed across one); A29 a repeated JSON key in a result or the record is
+malformed (the last value won silently); A30 a kind-7 HTML block cannot interrupt a paragraph (a phase
+after `text` and `<custom>` was hidden); A31 the containment refusal covers only what the check reads (a
+symlinked `ledger.json` was refused though never read); A32 a hole that is not one of the seven seat names
+is malformed (`holes: ["chatgpt"]` beside seven landed results passed). One is a gap of the oracle alone:
+A33 a seat whose only result is `ok: false` is missing; the admitted code refuses it, but the sealed check
+had removed files instead, so a mutation trusting every non-attacker result stayed green (reproduced on a
+scratch copy). The sealed check gained section (g) and a 120 s timeout on its run helper (q268), seen
+red on the unfixed tree (receipt `phase0/red-r7.json`, tree d9d566bb; A33 green there as expected), and
+lane grill-run-p0h opens from main after that commit, the four owned files identical to d4807882 (`git
+diff` empty, asserted before opening). Phase 4's Targets are brought in line with P-a (the unit and the
+change description are written on main after integration and close, not into the lane), which g5 found
+still saying the old route. Two new plan-text points for the owner: P-i, Targets (b) conditions the
+digest rule on `commit` while A24 (round 4) checks every present entry, so text or code follows the other;
+P-j, done criterion 1 as amended by P-b describes sections (a) and (b) only, while the audit-round
+sections (c) to (g) are written after the code exists and seen red on the pre-repair tree before each
+repair lane. Pending for the owner, one per turn: P-f, P-h, P-i, P-j.
