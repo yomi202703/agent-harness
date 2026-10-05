@@ -469,3 +469,22 @@ open item 7: seven groups, then four.
 
 P-c ruled (2026-10-05, 「OK」): Targets (b) is amended to the admitted A1 behaviour (unit
 d-ah-20261005-132029). Pending for the owner: P-a, then P-b.
+
+Phase 0 audit round 3 (g3 over 920ef83e, 66 findings, every one dispositioned, record COMPLETE): eight
+actionable groups, A12 to A19, named in sealed-check section (e). Five are code defects reproduced on
+920ef83e: A12 (q44's code consequence, carried from round 2), A13 an HTML comment block hides the
+headings inside it, A14 an ATX heading indented one to three spaces is not seen, A18 GEN is used as a path
+and a traversal name reads a record outside RUN_DIR, A19 a tab after a closing fence keeps the block open.
+Three are gaps of the oracle alone, green on the admitted code: A15 a phase with no Validation line at
+all, A16 the missing-seat case for every seat (the earlier cases exercised three), A17 the briefs-path
+half of A2. Measured for open item 7: seven, four, eight; round 3 is the first round whose actionable set
+did not shrink (four of the eight are new code defects, three oracle gaps, one carried). Two more plan-text
+points for the owner: P-d, Targets (a) is vacuous over a plan with zero phase headings while A5 refuses
+such a plan, so either the wording names the requirement or A5 goes; P-e, commit 4f3433e8 (the q44 ruling
+and its unit) was written on main while lane grill-run-p0d was open, against section 3's sentence "the
+main session never writes the main tree while a phase is open"; the sentence's cited hazard is two
+writers on one file, which the lane contract's forbidden paths already prevent, so the sentence is either
+over-wide or was breached, and the owner rules which. One refuter claim was dropped as a misquotation of
+d-ah-20261005-012321. The sealed check gained section (e), seen red on the unfixed tree (receipt
+`phase0/red-r4.json`, tree 2ec5d6e3; A15 to A17 green there as expected), and lane grill-run-p0e opens
+from main after that commit. Pending for the owner, one per turn: P-a, P-b, P-d, P-e.

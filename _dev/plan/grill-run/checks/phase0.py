@@ -34,6 +34,27 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           is refused with `no phase headings` (1);
       A11 a briefs entry whose digest differs from the file is `brief digest mismatch: <dir>` (1). The
           admitted code already did this; the case closes a gap of the oracle, not of the code.
+  (e) generation g3 (2026-10-05) over 920ef83e, repair round 3:
+      A12 a `Validation:` line with nothing, or only spaces, after the colon does not count (q44, ruled
+          2026-10-05): the phase is reported `<heading>: no Validation line` (1); `Validation (x):` with
+          nothing after the colon likewise (1);
+      A13 lines of an HTML comment block (CommonMark 4.6, type 2: from a line whose first non-space
+          characters, at most three spaces in, are `<!--`, through the first line containing `-->`) are
+          neither headings nor Validation lines (1, naming all four and `no phase headings`); a comment
+          opened and closed on one line hides only that line (0); inside a fenced block `<!--` is content (0);
+      A14 an ATX heading indented one to three spaces is a heading (CommonMark 4.2): an indented
+          `### Phase` heading without a Validation line is reported (1, naming it), an indented `## What`
+          satisfies its section (0); four spaces of indent make an indented code line, not a heading (1);
+      A15 a phase heading with no Validation line at all is reported `<heading>: no Validation line` (1).
+          The admitted code already did this; the case closes a gap of the oracle, not of the code;
+      A16 every one of the seven seats missing is `missing seat: <seat>` naming that seat and no other (1).
+          The admitted code already did this; the earlier cases exercised three seats only;
+      A17 a briefs path that escapes RUN_DIR (`..` or absolute) is a malformed record (2). The admitted
+          code already did this (A2); the earlier case constructed the dispatch-directory half only;
+      A18 GEN must be a simple name (not empty, no `/`, not `.` or `..`): otherwise the record is refused
+          before anything is read, exit 2, stderr `generation name is not a simple name: <GEN>`;
+      A19 a closing fence may be followed by spaces or tabs (CommonMark 4.5), so a block closed by a fence
+          with a trailing tab is closed (0).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -264,6 +285,78 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 1 or "brief digest mismatch: g9" not in err:
             failures.append(f"(d) A11 stale digest returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest mismatch: g9`")
+
+    # (e) the g3 fault cases, synthetic
+    sections = "## What\n## Done criteria\n## Open items\n## Phases\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(e) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(e) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(e) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        # A12 and A15: a phase without a usable Validation line is named
+        for name, vline in (("bare", "Validation:\n"), ("spaces", "Validation:   \n"),
+                            ("paren-bare", "Validation (manual):\n"), ("none", "some text\n")):
+            label = "A15" if name == "none" else "A12"
+            plan_case(label, f"validation-{name}", sections + "### Phase 1: a\n" + vline, 1,
+                      "Phase 1: a", "no Validation line")
+        plan_case("A12", "validation-filled", sections + "### Phase 1: a\nValidation: seen red\n", 0)
+        # A13: HTML comment blocks hide their lines
+        plan_case("A13", "comment-all", "<!--\n" + four + "-->\n", 1,
+                  "missing section: What", "missing section: Done criteria", "missing section: Open items",
+                  "missing section: Phases", "no phase headings")
+        plan_case("A13", "comment-indented", "   <!--\n" + four + "-->\n", 1, "no phase headings")
+        plan_case("A13", "comment-one-line", "<!-- a note -->\n" + four, 0)
+        plan_case("A13", "comment-in-fence", "```\n<!--\n```\n" + four, 0)
+        # A14: indented ATX headings are headings; four spaces are not
+        plan_case("A14", "indented-phase", four + "   ### Phase 2: b\ntext\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A14", "indented-section", " ## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n", 0)
+        plan_case("A14", "four-space-section", "    ## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n", 1,
+                  "missing section: What", absent=("Done criteria", "Open items", "Phases"))
+        # A19: tabs may follow a closing fence
+        plan_case("A19", "fence-tab-closer", "```\nx\n```\t\n" + four, 0)
+        plan_case("A19", "fence-space-closer", "```\nx\n``` \n" + four, 0)
+        # A16: every seat missing is named, alone
+        rd = t / "run"
+        for i, seat in enumerate(SEATS):
+            seven_ok(rd / "g9")
+            (rd / "g9" / f"{i:02d}-{seat}.json").unlink()
+            record(rd, "g9")
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 1 or f"missing seat: {seat}" not in err:
+                failures.append(f"(e) A16 missing {seat} returned {code}, stderr {err.strip()[:120]!r}; want 1 and `missing seat: {seat}`")
+            others = [s for s in SEATS if s != seat and s in err]
+            if others:
+                failures.append(f"(e) A16 missing {seat} also named {others}")
+        # A17: a briefs path that escapes RUN_DIR
+        seven_ok(rd / "g9")
+        for name, path in (("dotdot", "../g9/briefs.json"), ("absolute", str(t / "g9" / "briefs.json"))):
+            record(rd, "g9", commit="abc", briefs={"g9": {"path": path, "sha256": "0" * 64}})
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2:
+                failures.append(f"(e) A17 briefs path {name} returned {code}, not 2: {err.strip()[:120]!r}")
+        # A18: GEN must be a simple name
+        elsewhere = t / "elsewhere"
+        seven_ok(elsewhere / "g9")
+        record(elsewhere, "g9")
+        for bad in ("../elsewhere/g9", "g9/", ".", ""):
+            code, err = run("scripts/check_generation.py", str(rd), bad)
+            if code != 2 or "generation name is not a simple name" not in err:
+                failures.append(f"(e) A18 GEN {bad!r} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `generation name is not a simple name`")
+        record(rd, "g9")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(e) A18 the plain name g9 returned {code}, not 0: {err.strip()[:120]!r}")
 
     for f in failures:
         print(f, file=sys.stderr)
