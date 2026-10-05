@@ -535,3 +535,9 @@ integration against the tag `grill-run-p0f-work` that keeps the two commits; the
 (built from the four sections and a phase with no Validation line before the bare `##`), the sealed check
 seen red again on the unrepaired tree (receipt `phase0/red-r6.json`), and lane grill-run-p0g opens for a
 worker who brings the two commits over and verifies them.
+
+Round 4 admitted at d4807882 (merge of lane grill-run-p0g at eae7a4fe, the two commits of lane
+grill-run-p0f brought over by a second worker and green on the first run; sealed check green on the
+merge, 132 tests). Both lanes opened on the first try. Generation g5 is dispatched over the clean checkout
+of d4807882; the unit of this round is d-ah-20261005-150735. Measured for open item 7: seven, four, eight,
+six. Pending for the owner, one per turn: P-d, P-e, P-f, P-h.
