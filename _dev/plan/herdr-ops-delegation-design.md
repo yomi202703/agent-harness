@@ -18,7 +18,7 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261003-085908 | any git repository from the start; farm lane where `harness/farm/` exists, plain git worktree elsewhere; a writer outside a git work tree is refused |
 | d-ah-20261003-090732 | the data directory is `data/` and holds inputs only; delegation symlinks it whole; trees that deviate are fixed on their own queues (TDF: TODO row p3) |
 | d-ah-20261003-091530 | dependencies are linked like the data directory: `data`, `.env`, `.venv`, `node_modules`, each only if the main tree ignores it |
-| d-ah-20261003-091100 | a `--write` worker may commit on its own branch; push stays denied (held by the brief since d-ah-20261005-115510); the delegating agent reads the diff before reporting, and that is the final check before the owner merges |
+| d-ah-20261003-091100 | a `--write` worker may commit on its own branch; push stays denied (held by the brief since d-ah-20261005-115510); its clause that the delegating agent reads the diff is superseded by d-ah-20261005-130403 |
 | d-ah-20261003-095546 | a worker asks mid-task by appending `needs-decision:` / `blocked:` to `<report>.status`; `wait_report.py` ends as `needs_decision` / `worker_blocked` and resumes with `--status-from` |
 | d-ah-20261003-095547 | invoking herdr-ops turns on a frontmatter PreToolUse hook refusing `Agent`, `Task` and `Workflow` for the session; `hooks` admitted to skillctl's key set |
 | d-ah-20261003-095548 | runs live under `~/.local/state/herdr-ops/runs/`; `spawn.py --report` records the report; `pending.py` lists uncleaned runs after a restart; `cleanup.py` marks `cleaned_at` |
@@ -28,6 +28,7 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261005-115509 | SKILL.md is the interface contract (≤4096 B); detail lives in `reference/ops/` section files named one per Read next line |
 | d-ah-20261005-115510 | the cancelled worker kind removed; kinds are claude (default) and codex; herdr and git prohibitions are held by the brief for every kind |
 | d-ah-20261005-124716 | the writer smoke reuses one fixed, marked repository; `--trust-setup` leaves one tab per kind where the owner answers the folder-trust dialog once; a blocked start records `trust_needed` |
+| d-ah-20261005-130403 (supersedes the diff-reading clause of 091100) | a reviewer reader in the writer's worktree, briefed by `deliver.py --reviewer`, returns a verdict of at most 1500 B checked by `review_summary.py`; the delegating agent never reads the diff or test output |
 
 ## Shape of the change
 
@@ -62,7 +63,7 @@ The recipe runs `wait_report.py` in the background (Claude Code: Bash `run_in_ba
 
 ### 4. Report and hand-off for a writer
 
-On completion the delegating agent reads `git diff base..branch` itself first; that review is the final check before the owner merges. It then reports to the owner: branch, worktree path, `git diff --stat base..branch`, and the result of the repository's checks if the brief named any. It does not merge.
+On completion a reviewer reader is spawned in the writer's worktree and briefed with `deliver.py --reviewer --base <base> --branch <branch>`; its bounded verdict, validated by `review_summary.py`, is the final check before the owner merges (d-ah-20261005-130403). The delegating agent reads only that verdict, never the diff or test output, and reports branch, worktree path, the verdict and its diffstat. It does not merge.
 
 ### 5. A reader that wrote
 
