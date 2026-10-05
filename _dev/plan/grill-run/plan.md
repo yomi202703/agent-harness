@@ -429,3 +429,23 @@ sealed check green, 58 tests). The farm halted the lane's opening while a siblin
 live process (collision check c, no path overlap) and its merge while another session held staged
 changes in the main work tree; both cleared by waiting. Generation g2 is dispatched over the clean
 checkout of bd8a6e16; the unit of this round is d-ah-20261005-124535.
+
+Phase 0 audit round 2 (2026-10-05): generation g2 over bd8a6e16 is COMPLETE (same seven seats; sixty
+findings). Four actionable groups, down from seven, each reproduced by the main session on bd8a6e16:
+A8 a fence closes only on a fence of the same character, at least as long, with no info string (a tilde
+fence, a shorter fence or an info-string fence inside an open block was closing it); A9 a `*.json`
+symlink in a dispatch directory whose target lies outside the run directory was read as a result (A2
+checked the record's names, not the directory's contents); A10 `### Phasebook` and `### Phases` counted
+as phase headings; A11 the sealed check carried no stale-digest case, so a digest comparison stubbed to
+pass would have stayed green (the admitted code refuses the case; the gap was the oracle's). The rest:
+FAQ-known (q44 re-raised by two seats, re-send 1 of 4; Phase 3 carries; fixture outside the tree, now
+conceded as pinned), confirmed citations, one citation refuted by its own seat, eye corroborations with
+two sources unverified (403). Two more plan-text points for the owner: `Validation:` with nothing after
+the colon passes (folds into q44, recommendation sharpened to "a non-empty line, no command required");
+and Targets (b) reads "When the record carries `commit` and brief digests" where the A1 repair makes a
+non-null commit alone demand a digest per dispatch directory, so round 1 over-read the text (P-c:
+amend Targets (b) to the admitted behaviour, or revert A1). One farm note for the record: integration
+checks receipts against the lane HEAD tree and runs nothing on the merge result; the main session ran
+the sealed check on bd8a6e16 by hand. The sealed check gained section (d) with A8 to A11, seen red on
+the unfixed tree (receipt `phase0/red-r3.json`, tree 3d44d8af; A11 green there as expected), and lane
+grill-run-p0d opens from main after that commit.

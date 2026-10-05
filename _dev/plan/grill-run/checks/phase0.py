@@ -23,6 +23,17 @@ Exit 0 only when every observation below holds; every failing one is printed to 
       A5 a plan with the four sections and no `### Phase` heading is refused (1);
       A6 a record declaring a hole its results contradict is malformed (2);
       A7 the briefs file named by the record, lying inside its dispatch directory, is not a result (0).
+  (d) generation g2 (2026-10-05) over bd8a6e16, repair round 2:
+      A8 a fence closes only on a fence of the same character, at least as long as the opener, with
+         nothing but spaces after it (CommonMark 4.5): a tilde fence, a shorter fence or a fence carrying
+         an info string inside an open block does not close it (1); a longer closer does (0);
+      A9 a `*.json` symlink in a dispatch directory whose target resolves outside RUN_DIR is a malformed
+         record (2, naming the entry); one whose target stays inside RUN_DIR is read as a result (0);
+      A10 `### Phase` counts as a phase heading only when followed by the end of the line or a character
+          that is not a letter or digit: a plan whose only candidate is `### Phasebook` or `### Phases`
+          is refused with `no phase headings` (1);
+      A11 a briefs entry whose digest differs from the file is `brief digest mismatch: <dir>` (1). The
+          admitted code already did this; the case closes a gap of the oracle, not of the code.
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -195,6 +206,64 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(c) A7 briefs file inside its dispatch dir returned {code}, not 0: {err.strip()[:120]}")
+
+    # (d) the g2 fault cases, synthetic
+    four = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        # A8
+        for name, text in (("tilde", "```markdown\n~~~\n" + four + "```\n"),
+                           ("shorter", "````\n```\n" + four + "````\n"),
+                           ("info-string", "```text\n```markdown\n" + four + "```\n")):
+            p = t / f"fence-{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != 1:
+                failures.append(f"(d) A8 check_plan.py let a {name} fence close an open block: returned {code}, not 1")
+            for section in ("What", "Done criteria", "Open items", "Phases"):
+                if f"missing section: {section}" not in err:
+                    failures.append(f"(d) A8 {name}: did not report `missing section: {section}`")
+        p = t / "fence-longer-closer.md"
+        p.write_text("```\nx\n````\n" + four)
+        code, err = run("scripts/check_plan.py", str(p))
+        if code != 0:
+            failures.append(f"(d) A8 check_plan.py refused a block closed by a longer fence: {err.strip()[:200]}")
+        # A10
+        for name, head in (("Phasebook", "### Phasebook\n"), ("Phases", "### Phases\n")):
+            p = t / f"phase-{name}.md"
+            p.write_text("## What\n## Done criteria\n## Open items\n## Phases\n" + head + "Validation: `x`\n")
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != 1 or "no phase headings" not in err:
+                failures.append(f"(d) A10 check_plan.py on `{head.strip()}` returned {code}, stderr {err.strip()[:120]!r}; want 1 and `no phase headings`")
+        # A9
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        record(rd, "g9")
+        outside = t / "outside"
+        outside.mkdir()
+        target = outside / "attacker.json"
+        target.write_text(json.dumps({"seat": "attacker#0", "ok": True}) + "\n")
+        (rd / "g9" / "02-attacker.json").unlink()
+        (rd / "g9" / "02-attacker.json").symlink_to(target)
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "path escapes the run directory" not in err or "02-attacker.json" not in err:
+            failures.append(f"(d) A9 symlinked result outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 naming the entry")
+        (rd / "g9" / "02-attacker.json").unlink()
+        inside = rd / "shared-attacker.json"
+        inside.write_text(target.read_text())
+        (rd / "g9" / "02-attacker.json").symlink_to(inside)
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(d) A9 symlinked result inside RUN_DIR returned {code}, not 0: {err.strip()[:120]}")
+        # A11
+        (rd / "g9" / "02-attacker.json").unlink()
+        (rd / "g9" / "02-attacker.json").write_text(target.read_text())
+        bf = rd / "g9" / "briefs.json"
+        bf.write_text("[]\n")
+        record(rd, "g9", commit="abc", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 1 or "brief digest mismatch: g9" not in err:
+            failures.append(f"(d) A11 stale digest returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest mismatch: g9`")
 
     for f in failures:
         print(f, file=sys.stderr)
