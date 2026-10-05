@@ -200,9 +200,9 @@ class CheckPlanTests(unittest.TestCase):
         )
 
     def test_validation_line_only_inside_a_fence_leaves_the_phase_unvalidated(self) -> None:
-        for fence in ("```", "~~~~", "   ```python"):
-            with self.subTest(fence=fence):
-                phase = f"### Phase 3: generation runner\n\n{fence}\nValidation: `x`\n{fence}\n\n"
+        for opener, closer in (("```", "```"), ("~~~~", "~~~~"), ("   ```python", "```")):
+            with self.subTest(fence=opener):
+                phase = f"### Phase 3: generation runner\n\n{opener}\nValidation: `x`\n{closer}\n\n"
                 plan = (
                     "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\n" + phase
                     + SECTION_OPEN + SECTION_DONE
@@ -226,6 +226,108 @@ class CheckPlanTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
+
+    # A8: a fence closes only on a fence of the same character, at least as long as the
+    # opener, with nothing but spaces after it (CommonMark 4.5).
+
+    ALL_FOUR_AND_A_PHASE = (
+        "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n"
+    )
+    ALL_HIDDEN = (
+        "missing section: What\nmissing section: Done criteria\n"
+        "missing section: Open items\nmissing section: Phases\nno phase headings\n"
+    )
+
+    def test_a_tilde_fence_does_not_close_a_backtick_block(self) -> None:
+        plan = "```markdown\n~~~\n" + self.ALL_FOUR_AND_A_PHASE + "```\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_backtick_fence_does_not_close_a_tilde_block(self) -> None:
+        plan = "~~~\n```\n" + self.ALL_FOUR_AND_A_PHASE + "~~~\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_shorter_fence_does_not_close_a_longer_block(self) -> None:
+        plan = "````\n```\n" + self.ALL_FOUR_AND_A_PHASE + "````\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_fence_with_an_info_string_does_not_close_a_block(self) -> None:
+        plan = "```text\n```markdown\n" + self.ALL_FOUR_AND_A_PHASE + "```\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_block_closed_by_a_longer_fence_passes(self) -> None:
+        plan = "```\nx\n````\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_closing_fence_may_carry_trailing_spaces_and_indentation(self) -> None:
+        plan = "~~~python\nx\n   ~~~   \n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_block_left_open_runs_to_the_end_of_the_file(self) -> None:
+        plan = "# plan\n\n```\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_the_opening_fence_may_carry_an_info_string(self) -> None:
+        plan = self.valid_plan() + "```markdown\n## ignored\n### Phase 9: ignored\n```\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A10: `### Phase` is a phase heading only at the end of the line or before a
+    # character that is not a letter or digit.
+
+    def test_phasebook_and_phases_level_three_headings_are_not_phase_headings(self) -> None:
+        for head in ("### Phasebook\n", "### Phases\n", "### Phase1: a\n"):
+            with self.subTest(head=head.strip()):
+                plan = (
+                    "## What\n## Done criteria\n## Open items\n## Phases\n" + head
+                    + "Validation: `x`\n"
+                )
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "no phase headings\n")
+
+    def test_phase_followed_by_a_non_alphanumeric_character_or_the_end_is_a_phase_heading(
+        self,
+    ) -> None:
+        for head in ("### Phase: a\n", "### Phase\n", "### Phase 1: a\n", "### Phase-2\n"):
+            with self.subTest(head=head.strip()):
+                plan = (
+                    "## What\n## Done criteria\n## Open items\n## Phases\n" + head
+                    + "Validation: `x`\n"
+                )
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_phase_heading_without_validation_still_names_itself(self) -> None:
+        plan = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase: a\n\nx\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase: a: no Validation line\n")
+
+    def test_a_phasebook_heading_still_ends_the_preceding_phase_block(self) -> None:
+        plan = (
+            "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\n" + PHASE_3_NO_VALIDATION
+            + "### Phasebook\n\nValidation: `x`\n\n" + PHASE_1 + SECTION_OPEN + SECTION_DONE
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 3: generation runner: no Validation line\n")
 
     # A5: a plan without any phase heading is refused.
 

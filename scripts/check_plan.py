@@ -14,15 +14,23 @@ piece on stderr:
    name exactly or continues it with a character that is not a letter or
    digit: ``## 5. Open items for this discussion`` counts, ``## Open itemsXYZ``
    does not.  A missing one is reported as ``missing section: Open items``.
-2. At least one ``### Phase`` heading is present; a plan without any is
-   reported as ``no phase headings``.
-3. Every ``### Phase`` heading is followed, before the next heading of level 1
-   to 3, by at least one line matching ``^Validation(\\s*\\([^)]*\\))?:``.  A
-   phase without one is reported as ``<heading text>: no Validation line``.
+2. At least one phase heading is present; a plan without any is reported as
+   ``no phase headings``.  A level-3 heading is a phase heading when the text
+   after ``### `` is ``Phase`` followed by the end of the line or by a
+   character that is not a letter or digit: ``### Phase 1: a``, ``### Phase: a``
+   and ``### Phase`` count, ``### Phasebook`` and ``### Phases`` do not.
+3. Every phase heading is followed, before the next heading of level 1 to 3,
+   by at least one line matching ``^Validation(\\s*\\([^)]*\\))?:``.  A phase
+   without one is reported as ``<heading text>: no Validation line``.
 
 Lines inside a fenced code block are neither headings nor Validation lines.  A
 fence is a line whose first non-space characters, at most three spaces in, are
-three or more backticks or tildes; the block ends at the next fence line.
+three or more backticks or tildes (CommonMark 4.5).  An opening fence may carry
+an info string.  The block ends only at a closing fence: a fence of the same
+character, at least as long as the opener, with nothing but spaces after the
+fence characters.  Any other line inside the block, including a fence of the
+other character, a shorter fence or a fence carrying an info string, is content.
+A block left open runs to the end of the file.
 
 Exit 2, with the reason on stderr, when PLAN cannot be read.  This is a check
 of presence only: nothing here judges what the sections say.  Nothing is
@@ -47,24 +55,45 @@ SECTION_NAME_RE = re.compile(r"^##\s+(?:\d+\.\s*)?")
 # A heading of level 1 to 3 ends a phase's block; level 4 and deeper do not.
 HEADING_1_TO_3_RE = re.compile(r"^#{1,3} ")
 VALIDATION_RE = re.compile(r"^Validation(\s*\([^)]*\))?:")
-# A fence opens or closes a code block: up to three spaces, then three or more
-# backticks or tildes.
+# A fence opens a code block: up to three spaces, then three or more backticks
+# or tildes, optionally followed by an info string.
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# A fence closes a block only when nothing but spaces follows the fence
+# characters; the character and length are checked against the opener.
+CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}) *$")
 
 NO_PHASES_MESSAGE = "no phase headings"
 
 
 def unfenced_lines(lines: list[str]) -> list[str]:
-    """The lines outside fenced code blocks; the fence lines themselves are dropped."""
+    """The lines outside fenced code blocks; the fence lines themselves are dropped.
+
+    CommonMark 4.5: an open block closes only on a fence of the same character,
+    at least as long as the opener, carrying nothing but spaces after it.  Any
+    other line inside the block is content; a block left open runs to the end.
+    """
     kept: list[str] = []
-    fenced = False
+    opener: str | None = None
     for line in lines:
-        if FENCE_RE.match(line):
-            fenced = not fenced
-            continue
-        if not fenced:
+        if opener is None:
+            match = FENCE_RE.match(line)
+            if match:
+                opener = match.group(1)
+                continue
             kept.append(line)
+            continue
+        match = CLOSING_FENCE_RE.match(line)
+        if match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener):
+            opener = None
     return kept
+
+
+def is_phase_heading(line: str) -> bool:
+    """Whether a line is ``### Phase`` followed by the end or a non-alphanumeric character."""
+    if not line.startswith(PHASE_PREFIX):
+        return False
+    rest = line[len(PHASE_PREFIX):]
+    return rest == "" or not rest[0].isalnum()
 
 
 def section_name(line: str) -> str:
@@ -92,7 +121,7 @@ def missing_sections(lines: list[str]) -> list[str]:
 
 
 def has_phase_heading(lines: list[str]) -> bool:
-    return any(line.startswith(PHASE_PREFIX) for line in lines)
+    return any(is_phase_heading(line) for line in lines)
 
 
 def phases_without_validation(lines: list[str]) -> list[str]:
@@ -108,7 +137,7 @@ def phases_without_validation(lines: list[str]) -> list[str]:
     for line in lines:
         if HEADING_1_TO_3_RE.match(line):
             close()
-            if line.startswith(PHASE_PREFIX):
+            if is_phase_heading(line):
                 heading = line[len("### "):].strip()
                 validated = False
             else:
