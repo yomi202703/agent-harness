@@ -1,0 +1,26 @@
+# Writing run: the four minor findings of the agentlog-review-1 review (verdict ok). A Read with
+# offset 0 is treated as starting at line 1; the cross-context invalidation gap (a subagent's edit
+# does not invalidate the parent's earlier Read) is listed as a blind spot or closed; the design doc
+# records the session-coverage numbers and the misses' reasons; unused_config's coverage is stated
+# as unmeasurable. docs/decisions is not owned; any unit is written on main after integration.
+lane = "agentlog-review-2"
+owned_paths = [
+  "skills/agentlog-review/**",
+  "_dev/plan/agentlog-review-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
