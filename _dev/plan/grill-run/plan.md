@@ -119,7 +119,11 @@ before the lane opens and named in the plan log (P-f, ruled by the owner 「a」
 used to say "opened at the reviewed commit", which no round did, because the sealed check the lane is
 judged by must sit in the lane's base and is committed on main after the review; the phase's lane is already
 closed); the generation record names that repair lane, the repair is admitted as a new commit, the lane
-closed, and the new commit read by a new generation (ChatGPT round 3, objection 1). Progress is a round whose actionable set is smaller than the round before; a round that
+closed, and the new commit read by a new generation (ChatGPT round 3, objection 1). Progress is a round whose actionable set is smaller than the round before; the
+actionable set counts every group the round sends to the repair lane, code defects, sealed-check gaps and
+test gaps alike, and the code defects are counted beside it in the record for the Phase 4 cap, not in
+its place (P-h, ruled by the owner 「A」 2026-10-05: the metric was written before the loop ran and is not
+changed while it runs; under code defects alone the loop would have plateaued at round 5); a round that
 returns none ends the loop. Two consecutive rounds without progress are a plateau: the remaining set goes
 to the owner as unresolved. The loop carries no numeric round cap until the mock has measured how
 many rounds its own phases take; then the measured maximum plus one is fixed as a Phase 4 parameter,
@@ -646,3 +650,7 @@ P-f ruled (2026-10-05, owner's word 「a」, said#19): section 3's repair-lane s
 the practised route, from main after the sealed-check commit with the owned files asserted identical to the
 reviewed commit (unit d-ah-20261005-165414). Rows q230, q259 and q320 are resolved. Pending for the owner, one per turn:
 P-h, P-i, P-j, P-k, P-l.
+
+P-h ruled (2026-10-05, owner's word 「A」, said#20): the progress metric stays the actionable set, every group
+sent to the repair lane; code defects are counted beside it in each record for the Phase 4 cap (unit d-ah-20261005-165834).
+Rows q232, q260, q321, q351 and q380 are resolved. Pending for the owner, one per turn: P-i, P-j, P-k, P-l.
