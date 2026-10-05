@@ -424,3 +424,8 @@ on the unfixed tree (receipt `phase0/red-r2.json`, tree d80ff160), and the repai
 opens from main after that commit, so its base carries the extended check; the four owned files at the
 base are byte-identical to e59d7cfd. The closed lane grill-run-p0b's branch ref, left by
 `close_lane.py`, was deleted (its commit is in main) because the collision gate reads refs.
+Repair admitted at bd8a6e16 (merge of lane grill-run-p0c at c4882606; one worker attempt, two commits;
+sealed check green, 58 tests). The farm halted the lane's opening while a sibling lane's worktree had a
+live process (collision check c, no path overlap) and its merge while another session held staged
+changes in the main work tree; both cleared by waiting. Generation g2 is dispatched over the clean
+checkout of bd8a6e16; the unit of this round is d-ah-20261005-124535.
