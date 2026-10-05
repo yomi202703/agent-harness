@@ -1,0 +1,16 @@
+# rika-chan Phase B2 step one: the deadcode (3c) generator classifies lexically isolated
+# subjects before admitting them, and only proved-internal ones reach the agent as review
+# candidates. Foundations: strict git runner, content-addressed ids, known/unknown facts.
+# Owner go 2026-10-05 on the step-one scope after two ChatGPT consultations.
+lane = "rika-b2-1"
+owned_paths = ["skills/rika-chan/scripts/**", "skills/rika-chan/reference/deadcode.md", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "rika-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/rika-chan/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
