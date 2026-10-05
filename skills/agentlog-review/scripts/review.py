@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import date
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -57,6 +58,7 @@ def describe(r, root):
 
 REPORT_MAX_BYTES = 512 * 1024
 REPORT_OUTPUT_BYTES = 32768
+REPORT_SESSION_CAP = 3
 
 
 def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
@@ -66,6 +68,31 @@ def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
 
     def examples(sql, params):
         return [describe(json.loads(row[0]), root) for row in selected(sql, params)]
+
+    def grouped(category, project=None, session=None):
+        where = 'category=?'
+        params = [category]
+        if project is not None:
+            where += ' AND project=? AND session=?'
+            params += [project, session]
+        sql = f"""WITH ranked AS (SELECT *, row_number() OVER
+                  (PARTITION BY project,session ORDER BY occurrence_count DESC,context,tool_name,input_json) session_rank
+                  FROM grouped_calls WHERE {where})
+                  SELECT project,session,context,tool_name,input_json,occurrence_count,finding_count,first_locator_json,last_locator_json
+                  FROM ranked WHERE session_rank<=? ORDER BY occurrence_count DESC,project,session,context,tool_name,input_json LIMIT ?"""
+        cap = REPORT_SESSION_CAP if project is None else limit
+        rows = selected(sql, (*params, cap, limit))
+        return [f"- **{category}** {escaped(tool)} signature {hashlib.sha256((tool + chr(0) + args).encode()).hexdigest()[:12]}: {count} occurrences ({n} candidate findings); "
+                f"session {escaped(proj)} / {escaped(sid)}; context {escaped(context)}; "
+                f"first {pointer(json.loads(first), root)}; last {pointer(json.loads(last), root)}"
+                for proj, sid, context, tool, args, count, n, first, last in rows]
+
+    def ranked_examples(where, params, order):
+        return examples(f"""WITH ranked AS (SELECT *, row_number() OVER
+                         (PARTITION BY project,session ORDER BY {order} DESC,id) session_rank
+                         FROM findings WHERE {where})
+                         SELECT row_json FROM ranked WHERE session_rank<=? ORDER BY {order} DESC,id LIMIT ?""",
+                        (*params, REPORT_SESSION_CAP, limit))
 
     counts = dict(selected('SELECT category,count(*) FROM findings GROUP BY category'))
     lines = ['# Agent log review', '', 'Detection candidates, not measured wasted tokens or improvement proposals.', '',
@@ -77,7 +104,8 @@ def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
         lines.append(f'| {c} | {counts.get(c, 0)} | {sessions} |')
     lines += ['', 'Policy defaults/overrides: `' + json.dumps(metrics['policy'], sort_keys=True) + '`.', '',
               f'Top-N={limit}; output ranking floor={output_bytes:,} bytes. Detection floor remains '
-              f"{metrics['policy']['output_bytes']:,} bytes. Summary hard ceiling: {REPORT_MAX_BYTES:,} UTF-8 bytes.", '',
+              f"{metrics['policy']['output_bytes']:,} bytes. Top-list per-session cap={REPORT_SESSION_CAP} rows; "
+              f"repeat/retry rows group tool + canonical input per context, ranked by occurrence count. Summary hard ceiling: {REPORT_MAX_BYTES:,} UTF-8 bytes.", '',
               'Complete evidence: [agentlog.db](agentlog.db), [findings.jsonl](findings.jsonl); diagnostics in metrics.json.', '',
               '## Top sessions by signal candidates', '', '| Project | Session | Signal | Total |', '| --- | --- | ---: | ---: |']
     top = selected("""SELECT project,session,sum(category IN ('reread','repeat_call','retry_loop')) signal,count(*) total
@@ -86,24 +114,23 @@ def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
     for c in CATEGORIES[:3]:
         lines += ['', f'## Top {c} candidates', '']
         order = "coalesce(json_extract(details_json,'$.overlap_pages'),json_extract(details_json,'$.overlap_lines'),0)" if c == 'reread' else "coalesce(json_extract(details_json,'$.count'),json_extract(details_json,'$.similarity'),0)"
-        lines += examples(f'SELECT row_json FROM findings WHERE category=? ORDER BY {order} DESC,id LIMIT ?', (c, limit))
+        lines += (ranked_examples('category=?', (c,), order) if c == 'reread' else grouped(c))
     lines += ['', '## Top files reread', '', '| File | Rereads |', '| --- | ---: |']
     lines.extend(f'| {escaped(path)} | {n} |' for path, n in selected('SELECT path,rereads FROM rereads_by_file ORDER BY rereads DESC,path LIMIT ?', (limit,)))
     for kind in ('text_or_other', 'pdf', 'media'):
         lines += ['', f'## Biggest outputs: {kind}', '']
-        lines += examples("""SELECT row_json FROM findings WHERE category='oversized_output'
-                              AND json_extract(details_json,'$.output_kind')=? AND json_extract(details_json,'$.bytes')>?
-                              ORDER BY json_extract(details_json,'$.bytes') DESC,id LIMIT ?""", (kind, output_bytes, limit))
+        lines += ranked_examples("category='oversized_output' AND json_extract(details_json,'$.output_kind')=? AND json_extract(details_json,'$.bytes')>?",
+                                 (kind, output_bytes), "json_extract(details_json,'$.bytes')")
     lines += ['', '## Fleet offered versus used skills / MCP servers', '',
-              '| Kind | Name | Offered sessions | Used sessions | Never used |', '| --- | --- | ---: | ---: | --- |']
-    lines.extend(f'| {k} | {escaped(n)} | {o} | {u} | {"yes" if never else "no"} |'
-                 for k, n, o, u, never in selected('SELECT * FROM fleet_configuration ORDER BY never_used DESC,offered_sessions DESC,kind,name'))
-    lines += ['', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. '
+              '| Kind | Name | Offered sessions | Used sessions | Offered but unused sessions | Never used |', '| --- | --- | ---: | ---: | ---: | --- |']
+    lines.extend(f'| {k} | {escaped(n)} | {o} | {u} | {unused} | {"yes" if never else "no"} |'
+                 for k, n, o, u, unused, never in selected('SELECT * FROM fleet_configuration ORDER BY offered_unused_sessions DESC,offered_sessions DESC,kind,name LIMIT ?', (limit,)))
+    lines += ['', f'Fleet table capped at {limit} rows by offered-but-unused sessions; query fleet_configuration in agentlog.db for all rows.', '', 'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. '
               'Used sessions include uses without a recorded offer. Never used means offered somewhere and invoked nowhere in this selected fleet. '
               'With no pooled sessions to compare with, coverage is unmeasurable; evaluate.py reports this explicitly.', '',
               '## Known blind spots', '',
               'Cannot establish semantic equivalence across tools, output consumption/usefulness, shortest verified paths, or marginal waste. '
-              'Requested Read ranges may exceed returned content. Shell/external edits and unlogged branch residency are unknown. '
+              'Read coverage uses returned line numbers when available; fallback requested bounds may exceed returned content. PDF reads without pages do not match later page requests. Shell/external edits and unlogged branch residency are unknown. '
               'Sidechains and child files are separate contexts; their mutations do not invalidate parent reads, so legitimate parent reloads '
               'can be reread false positives. No Codex adapter.', '', '## Per-session findings']
     for proj, sid, _, total in top:
@@ -113,10 +140,19 @@ def render(db, metrics, root, limit, output_bytes=REPORT_OUTPUT_BYTES):
             lines += [f'#### {c}: {count}', '']
             extra = " AND json_extract(details_json,'$.bytes')>?" if c == 'oversized_output' else ''
             params = (proj, sid, c, output_bytes, limit) if extra else (proj, sid, c, limit)
-            shown = examples('SELECT row_json FROM findings WHERE project=? AND session=? AND category=?' + extra + ' ORDER BY id LIMIT ?', params)
+            shown = (grouped(c, proj, sid) if c in ('repeat_call', 'retry_loop') else
+                     examples('SELECT row_json FROM findings WHERE project=? AND session=? AND category=?' + extra + ' ORDER BY id LIMIT ?', params))
             lines += shown
-            if count > len(shown):
-                lines.append(f'- {count - len(shown)} additional findings in agentlog.db / findings.jsonl.')
+            eligible = count
+            unit = 'findings'
+            if c in ('repeat_call', 'retry_loop'):
+                eligible = selected('SELECT count(*) FROM grouped_calls WHERE project=? AND session=? AND category=?', (proj, sid, c))[0][0]
+                unit = 'signature groups'
+            elif c == 'oversized_output':
+                eligible = selected("SELECT count(*) FROM findings WHERE project=? AND session=? AND category=? AND json_extract(details_json,'$.bytes')>?", (proj, sid, c, output_bytes))[0][0]
+                lines.append(f'- {count - eligible} findings at or below the output ranking floor in agentlog.db / findings.jsonl.')
+            if eligible > len(shown):
+                lines.append(f'- {eligible - len(shown)} additional {unit} omitted by row cap in agentlog.db / findings.jsonl.')
     # Bound adversarially long names/locators and large configuration inventories too.
     notice = '\nSummary byte ceiling reached; query agentlog.db / findings.jsonl for remaining rows.\n'
     budget = REPORT_MAX_BYTES - len(notice.encode('utf-8'))
@@ -137,8 +173,9 @@ def run(root, out, policy, since=None, project=None, report_limit=10, parser=Non
         raise ValueError('input root is not a directory')
     safe_output(root, out)
     out.mkdir(parents=True, exist_ok=True)
-    store = Database(out / 'agentlog.db.tmp')
+    store = None
     try:
+        store = Database(out / 'agentlog.db.tmp')
         grouped = defaultdict(list)
         adapter = parser or ClaudeParser()
         for path in sorted(root.rglob('*.jsonl')):
@@ -187,7 +224,9 @@ def run(root, out, policy, since=None, project=None, report_limit=10, parser=Non
         atomically(out / 'metrics.json', json.dumps(metrics, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
         return metrics
     finally:
-        store.close()
+        if store is not None:
+            store.close()
+        (out / 'agentlog.db.tmp').unlink(missing_ok=True)
 
 
 def main(argv=None):
