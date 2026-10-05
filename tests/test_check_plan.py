@@ -1124,6 +1124,198 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, self.ALL_HIDDEN)
 
+    # A40: a list item's marker line and continuation lines (indented to its
+    # content, blank lines included) are the item's content, not plan structure
+    # (CommonMark 5.2); once the item ends at a less-indented line the plan is
+    # read normally, and an indented line with no item open is top-level.
+
+    def test_a_validation_line_inside_a_list_item_does_not_serve_the_phase(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_phase_heading_inside_a_list_item_is_not_a_phase_heading(self) -> None:
+        plan = self.SECTIONS + "- note\n  ### Phase 1: a\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "no phase headings\n")
+
+    def test_a_plan_indented_under_a_list_item_is_the_items_content(self) -> None:
+        plan = (
+            "- example\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n"
+            "  ### Phase 1: a\n  Validation: x\n"
+        )
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_an_unindented_heading_ends_the_item_and_is_read_normally(self) -> None:
+        plan = self.SECTIONS + "- note\n\n### Phase 1: a\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_an_indented_validation_line_with_no_item_open_is_top_level(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\ntext\n\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_blank_line_does_not_end_the_item_so_the_line_after_it_is_still_content(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n\n  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_after_the_item_ended_serves_the_phase(self) -> None:
+        for after in ("Validation: x\n", " Validation: x\n", "text\nValidation: x\n"):
+            with self.subTest(after=repr(after)):
+                plan = self.SECTIONS + "### Phase 1: a\n- note\n  more\n" + after
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_every_marker_shape_makes_its_continuation_lines_content(self) -> None:
+        for marker, indent in (("- ", 2), ("+ ", 2), ("* ", 2), ("1. ", 3), ("12) ", 4), ("-   ", 4), ("   - ", 5)):
+            with self.subTest(marker=marker):
+                pad = " " * indent
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "note\n" + pad + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_section_heading_inside_a_list_item_satisfies_no_section(self) -> None:
+        plan = "- note\n  ## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: What\n")
+
+    def test_a_heading_inside_a_list_item_does_not_end_the_phase_block(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ## Notes\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_nested_items_content_is_content_until_the_outer_item_ends(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\nValidation: z\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_setext_underline_inside_a_list_item_is_content(self) -> None:
+        # Indented to the item, `---` under `text` is the item's content, not a
+        # heading that ends the phase block, so the top-level Validation line
+        # after the item still serves the phase.
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  text\n  ---\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_inside_a_list_item_still_hides_its_lines_past_the_item(self) -> None:
+        # The fence is read on the item's content lines (A35), so the lines it
+        # hides stay hidden until a less-indented line ends both.
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ```\n  more\n  ```\n  tail\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = "- note\n  ```\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A41: a block-quote line or a list-marker line starts a container and ends
+    # the paragraph above it (CommonMark 4.3, 5.1, 5.2), so a `---` after one is a
+    # thematic break, not a setext underline of the lines above.
+
+    def test_a_rule_after_a_block_quote_line_is_a_thematic_break(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\n---\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_rule_after_a_list_marker_line_is_a_thematic_break(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n- item\n---\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_validation_line_after_an_item_and_a_rule_serves_the_phase(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- item\n---\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_text_line_then_a_rule_is_still_a_setext_heading(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\ntext\n---\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_an_equals_underline_after_a_container_line_is_no_setext_underline_either(self) -> None:
+        for between in ("> note\n", "- item\n", "1. item\n", "   > note\n"):
+            with self.subTest(between=repr(between)):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + between + "===\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_block_quote_line_indented_four_spaces_is_not_a_block_quote(self) -> None:
+        # Four spaces after a paragraph line continue the paragraph, so the rule
+        # under `    > note` is a setext underline of the whole paragraph.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n    > note\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_text_after_a_block_quote_line_continues_its_paragraph_so_a_rule_is_a_break(self) -> None:
+        # CommonMark lazy continuation: the paragraph is the block quote's, and no
+        # underline in the plan closes it.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\ntext\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_paragraph_after_a_blank_line_below_a_block_quote_is_underlineable_again(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\n\ntext\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "### Phase 1: a\n> note\n\nValidation: x\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_heading_inside_a_block_quote_is_still_not_a_heading_and_ends_no_block(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n> ### Phase 9: x\n> ## What\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "> ### Phase 9: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "no phase headings\n")
+
+    def test_a_complete_tag_after_a_block_quote_line_is_still_text(self) -> None:
+        # Unchanged for block quotes: a kind-7 tag cannot interrupt the quote's paragraph.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\n<custom>\n### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
     def test_absent_file_exits_two(self) -> None:
         returncode, stdout, stderr = self.run_main(self.base / "absent.md")
         self.assertEqual(returncode, 2)
