@@ -1,0 +1,26 @@
+# Writing run: agentlog-review v1.2 after the owner's second live run (2026-10-05). A Read with no
+# limit is credited only with the lines its output actually carried, so paging through a truncated
+# read is no longer a reread; repeat_call and retry_loop findings are grouped per call signature in
+# the report; the four minors from the agentlog-review-3 review are closed. Still detection and
+# report only, no LLM. docs/decisions is not owned; any unit is written on main after integration.
+lane = "agentlog-review-4"
+owned_paths = [
+  "skills/agentlog-review/**",
+  "_dev/plan/agentlog-review-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
