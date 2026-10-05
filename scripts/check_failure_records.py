@@ -62,6 +62,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -219,8 +220,15 @@ def check_record(record: Record, namespace: re.Pattern[str] = ID_RE) -> list[Iss
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess | None:
+    # A hook in a linked worktree inherits GIT_DIR with no GIT_WORK_TREE, and git
+    # then takes the -C directory as the top level: every staged file of the
+    # tree resolved into docs/failures. Dropping both lets git find the worktree
+    # from the directory itself; GIT_INDEX_FILE stays, since a partial commit
+    # stages into a temporary index the hook has to read.
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     try:
-        return subprocess.run(("git", "-C", str(root), *args), capture_output=True, text=True, check=False)
+        return subprocess.run(("git", "-C", str(root), *args), capture_output=True, text=True,
+                              check=False, env=env)
     except OSError:
         return None
 
