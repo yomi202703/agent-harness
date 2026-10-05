@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -161,6 +163,29 @@ class AppendOnlyTests(unittest.TestCase):
         issues = checker.staged_rewrites(self.dir)
         self.assertTrue(any("does not extend the committed one" in i.message for i in issues))
 
+
+    def test_a_linked_worktree_hook_sees_only_its_own_records(self) -> None:
+        # In a linked worktree git hands hooks GIT_DIR and no GIT_WORK_TREE, so
+        # `git -C docs/failures` took that directory as the top level and a
+        # staged WINDOWS.md at the root read as a rewritten failure record.
+        tree = self.root / "lane"
+        git(self.root, "worktree", "add", "-q", str(tree))
+        notes = tree / "WINDOWS.md"
+        notes.write_text("one\n", encoding="utf-8")
+        git(tree, "add", "WINDOWS.md")
+        git(tree, "commit", "-q", "--no-verify", "-m", "notes")
+        notes.write_text("two\n", encoding="utf-8")
+        git(tree, "add", "WINDOWS.md")
+        gitdir = git(tree, "rev-parse", "--absolute-git-dir").strip()
+        lane_dir = tree / "docs" / "failures"
+        with mock.patch.dict(os.environ, {"GIT_DIR": gitdir,
+                                          "GIT_INDEX_FILE": gitdir + "/index"}):
+            self.assertEqual(checker.staged_rewrites(lane_dir), [])
+            record = lane_dir / "f-ah-20261005-012844.md"
+            record.write_text(record.read_text().replace("UNKNOWN", "NONE"), encoding="utf-8")
+            git(tree, "add", "-A")
+            issues = checker.staged_rewrites(lane_dir)
+        self.assertTrue(any("rewrites a committed failure record" in i.message for i in issues))
 
 class NewDecisionFailureTests(unittest.TestCase):
     """`new_decision.py failure` files beside the ledger with the captured keys."""

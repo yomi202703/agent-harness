@@ -44,11 +44,10 @@ KIND_ORDER = ("catalog", "report", "synthesis", "zero_check", "closure")
 # a pass needs the defect to be absent. A run whose promoted classes are all
 # still present therefore produces no check at all, and requiring one made that
 # run unable to record its closure - the ordinary shape of a run that found
-# real work lost the record of what stayed open and why. Nothing is weakened by
-# excusing it here: `class_closure.record_closure` independently refuses a
-# `fixed` resolution whose class has no persisted passing check, so the
-# guarantee lives where the claim is made rather than in this ordering rule.
-# Finalization still demands a check when any class is `fixed`, and when
+# real work lost the record of what stayed open and why. Excusing it here does
+# not let a `fixed` claim through without a check: finalization still demands a
+# check when any class is `fixed` (`class_closure.record_closure`, which also
+# refused one per class, was deleted with blind-sweep in rika N3), and when
 # nothing is open (a quiet run gets its node from `vacuous-check`). A run
 # whose every promoted class is present or preserve has nothing to check and
 # finalizes with those classes named as open.
