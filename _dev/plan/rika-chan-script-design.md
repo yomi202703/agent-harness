@@ -127,6 +127,8 @@ Dropped without a report: 3a signature changes and governing-contract candidates
 
 ### Lanes
 
-1. N1: remove the ports and blind-sweep, add the concurrency flag, and add deletion with verify-and-restore.
+1. N1 (done 2026-10-05): remove the ports and blind-sweep, add the concurrency flag, and add deletion with verify-and-restore.
+   - CLI: `rika.py run <path>`, `resume <run-id>`, `report <run-id>`; exit 0 DONE, 1 BLOCKED, 2 error. The npm verify command chains the package's `typecheck` and `lint` scripts before `test`, because a deletion can break types or lint while every test passes. Generation repeats after any round that kept a deletion, so a second-order orphan goes in the next round.
+   - Measured on a clone of xlsx-jsf at 730d24e (before the three functions were deleted by hand): 3 deletions kept, the same three, 0 restored, in about 25 s of verify per deletion. With no `upstream/HEAD` in the clone, every subject was `unknown` and nothing was deleted; once it was set, the two upstream-identical files stayed protected. A type import the deletion left unused stayed, because neither the repository's lint nor its typecheck flags it.
 2. N2: path and identifier rewrites.
 3. N3: move out of `skills/`, repoint, retire the skill.

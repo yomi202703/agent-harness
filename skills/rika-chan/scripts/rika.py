@@ -1,34 +1,39 @@
 #!/usr/bin/env python3
-"""rika-chan orchestrator: the fixed pipeline as a state machine.
+"""rika: repository maintenance with no model in the loop.
 
-The script owns ordering, gates, commits, verification, run state and the DONE
-block. Judgment enters only through ports: `next` stops with exit 3 and prints
-a request, the caller does the work the pass's reference doc describes, and
-`submit` hands back an answer that is validated before the run moves on. The
-filler is the in-session agent.
+The script owns every step: the leak audit, the hook preflight, the C0
+checkpoint, the verify baseline, the fixes and the close commit. It applies
+only fixes with exactly one correct form, checks each one alone with the
+repository's own verify command, and keeps it only when that stays green.
+A finding without one correct fix is not reported: whoever meets it fixes it.
 
-The cleanup ports carry candidates generated here (candidates.py). The answer
-gives every candidate id a disposition, and the pass's unobserved count is
-computed from those dispositions, not reported by the filler.
+Fixes, in order:
+  deletion  each reachability subject the generator proved internal
+            (candidates.deadcode, tier `review`) is deleted, verified, and
+            restored when the verify command goes red. Generation repeats
+            until a round keeps nothing, so a second-order orphan goes too.
+            A definition's span comes from a parser: Python's ast, and for
+            JS/TS the repository's own `typescript` package through node.
+            No verify command, or a red baseline whose failures cannot be
+            compared, means no deletion.
 
 usage:
-  rika.py start <path> [--only G,..] [--disable G,..] [--skip-blind-sweep REASON]
-                       [--verify-cmd CMD] [--trailer LINE]...
-  rika.py next <run-id>
-  rika.py submit <run-id> <port> <answer.json>
+  rika.py run <path> [--allow-concurrent] [--verify-cmd CMD] [--trailer LINE]...
+  rika.py resume <run-id>
   rika.py report <run-id>
 
-groups for --only / --disable: blind-sweep, cleanup, skill-shape
-
-exit: 0 DONE, 1 BLOCKED, 2 usage or internal error, 3 awaiting a port
+exit: 0 DONE, 1 BLOCKED, 2 usage or internal error
 """
 from __future__ import annotations
 
+import ast
+import base64
 import fcntl
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,26 +44,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import candidates as cand  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-SKILL = HERE.parent
-HARNESS = SKILL.parent.parent
+HARNESS = HERE.parent.parent.parent
 PRIMS = HARNESS / "scripts"
-REFERENCE = SKILL / "reference"
 
-EXIT_DONE, EXIT_BLOCKED, EXIT_ERROR, EXIT_AWAIT = 0, 1, 2, 3
-GROUPS = ("blind-sweep", "cleanup", "skill-shape")
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+EXIT_DONE, EXIT_BLOCKED, EXIT_ERROR = 0, 1, 2
+MAX_ROUNDS = 10
 
 # Fixed order. Each name is a method `_step_<name>` on Run.
-STEPS = ("leak_audit", "concurrency", "hook_preflight", "blind_init", "blind_wait", "c0",
-         "baseline", "ripple", "supersession", "deadcode", "ripple_rerun",
-         "skill_shape", "verify", "disposition", "close")
-
-CLEANUP = {
-    "ripple": ("3a", "掃除 3a 整合追従", "ripple-check.md"),
-    "supersession": ("3b", "掃除 3b 残骸", "supersession.md"),
-    "deadcode": ("3c", "掃除 3c 到達性", "deadcode.md"),
-    "ripple_rerun": ("3a-rerun", "掃除 3a 再走", "ripple-check.md"),
-}
+STEPS = ("leak_audit", "concurrency", "hook_preflight", "c0", "baseline", "deletion", "close")
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -69,11 +62,6 @@ def _env_path(name: str, default: Path) -> Path:
 def state_root() -> Path:
     return _env_path("RIKA_STATE_ROOT",
                      Path.home() / ".local/state/agent-harness/rika-chan")
-
-
-def blind_root() -> Path:
-    return _env_path("RIKA_BLIND_ROOT",
-                     Path.home() / ".local/state/agent-harness/blind-sweep")
 
 
 def leak_cmd() -> list[str]:
@@ -97,12 +85,6 @@ class Blocked(Exception):
     def __init__(self, code: str, reason: str):
         super().__init__(f"{code}: {reason}")
         self.code, self.reason = code, reason
-
-
-class Await(Exception):
-    def __init__(self, port: str, request: dict):
-        super().__init__(port)
-        self.port, self.request = port, request
 
 
 def sh(cmd, cwd: Path | None = None, shell: bool = False,
@@ -143,110 +125,96 @@ def resolve_target(path: str) -> tuple[Path, Path]:
     return real, Path(p.stdout.strip())
 
 
-# --- answer validation -------------------------------------------------------
+# --- definition spans --------------------------------------------------------
 
-def _require(ans: dict, key: str, kind, enum=None) -> None:
-    if key not in ans:
-        raise ValueError(f"missing key {key!r}")
-    v = ans[key]
-    if kind is int and (isinstance(v, bool) or not isinstance(v, int) or v < 0):
-        raise ValueError(f"{key!r} must be a non-negative integer")
-    if kind is not int and not isinstance(v, kind):
-        raise ValueError(f"{key!r} must be {kind.__name__}")
-    if enum and v not in enum:
-        raise ValueError(f"{key!r} must be one of {sorted(enum)}")
-    if kind is str and not v.strip():
-        raise ValueError(f"{key!r} must not be empty")
+def py_span(text: str, name: str) -> tuple[int, int] | str:
+    """1-based inclusive lines of the top-level def or class `name`,
+    decorators included; a string says why there is none."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as exc:
+        return f"python parse failed: {exc.msg}"
+    hits = [n for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and n.name == name]
+    if len(hits) != 1:
+        return f"{len(hits)} top-level definitions named {name}"
+    n = hits[0]
+    start = min([n.lineno] + [d.lineno for d in n.decorator_list])
+    return start, n.end_lineno or n.lineno
 
 
-PASS_SCHEMA = {"status": "RAN | CLEAN | UNKNOWN", "unobserved": "int >= 0",
-               "unobserved_detail": "str (what could not be observed; '-' when 0)",
-               "summary": "str (one line: what was done)",
-               "removed_identifiers": "[str] (identifiers deleted or renamed away)"}
-DISPOSITIONS = ("acted", "dismissed", "surfaced", "unobserved")
-CLEANUP_SCHEMA = {
-    "status": "RAN | CLEAN | UNKNOWN",
-    "candidates": "{<id>: {disposition: acted | dismissed | surfaced | unobserved, "
-                  "note: str}} ── every id in the request, no other",
-    "extra_unobserved": "int >= 0 (what the reference counts as unobserved that is not "
-                        "a candidate, e.g. intent that could not be traced)",
-    "unobserved_detail": "str (breakdown of extra_unobserved; '-' when 0)",
-    "summary": "str (one line: what was done, including anything found outside the candidates)",
-    "removed_identifiers": "[str] (identifiers deleted or renamed away)"}
-SCHEMAS = {
-    "concurrency": {"proceed": "bool", "owner_words": "str (the owner's reply, quoted)"},
-    "blind_sweep": {"outcome": "verdict | bootstrap | blocked",
-                    "coverage": "str (included/skipped/failed/unassigned)",
-                    "reason": "str (bootstrap blocker or block reason; '-' for verdict)"},
-    "pass": PASS_SCHEMA,
-    "cleanup": CLEANUP_SCHEMA,
-    "deadcode": {**CLEANUP_SCHEMA, "reintroduced_inconsistency":
-                 "bool (did 3c's deletions break a reference 3a must follow)"},
-    "disposition": {"destination": "mechanism | reference | decision | none",
-                    "ref": "str|null (repo path, or decision unit id)",
-                    "note": "str"},
+# Run by node with the repository's own typescript. Overloads are one span
+# when they are contiguous statements. A span must own its lines: nothing
+# else may share its first or last line.
+TS_SPAN = r"""
+const [file, name] = process.argv.slice(1);
+const path = require('path');
+let ts;
+try {
+  ts = require(require.resolve('typescript', {paths: [path.dirname(file)]}));
+} catch (e) { console.log(JSON.stringify({error: 'no typescript package'})); process.exit(0); }
+const text = require('fs').readFileSync(file, 'utf8');
+const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+const named = st => {
+  if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st)
+       || ts.isTypeAliasDeclaration(st) || ts.isEnumDeclaration(st)) && st.name) return st.name.text;
+  if (ts.isVariableStatement(st)) {
+    const ds = st.declarationList.declarations;
+    if (ds.length === 1 && ts.isIdentifier(ds[0].name)) return ds[0].name.text;
+  }
+  return null;
+};
+const idx = sf.statements.map((st, i) => named(st) === name ? i : -1).filter(i => i >= 0);
+if (!idx.length || idx[idx.length - 1] - idx[0] !== idx.length - 1) {
+  console.log(JSON.stringify({error: `${idx.length} statements named ${name}, not contiguous`}));
+  process.exit(0);
 }
+const first = sf.statements[idx[0]], last = sf.statements[idx[idx.length - 1]];
+const s = first.getStart(sf, true), e = last.end;
+const lineOf = p => sf.getLineAndCharacterOfPosition(p).line;
+const ls = sf.getLineStarts();
+const before = text.slice(ls[lineOf(s)], s);
+const endLine = lineOf(e);
+const after = text.slice(e, endLine + 1 < ls.length ? ls[endLine + 1] : text.length);
+if (before.trim() || after.replace(/;/g, '').trim()) {
+  console.log(JSON.stringify({error: 'span shares a line with other code'}));
+  process.exit(0);
+}
+console.log(JSON.stringify({start: lineOf(s) + 1, end: endLine + 1}));
+"""
 
 
-def _validate_candidates(ans: dict, ids: list[str]) -> None:
-    if "unobserved" in ans:
-        raise ValueError("'unobserved' is computed by the orchestrator from the candidate "
-                         "dispositions; report what is not a candidate as 'extra_unobserved'")
-    got = ans.get("candidates")
-    if not isinstance(got, dict):
-        raise ValueError("'candidates' must be an object keyed by candidate id")
-    missing = [i for i in ids if i not in got]
-    unknown = sorted(set(got) - set(ids))
-    if missing or unknown:
-        raise ValueError(f"'candidates' must cover exactly the request's ids; missing "
-                         f"{missing[:10]}{'...' if len(missing) > 10 else ''}, unknown {unknown[:10]}")
-    for i, v in got.items():
-        if not isinstance(v, dict) or v.get("disposition") not in DISPOSITIONS:
-            raise ValueError(f"candidate {i}: disposition must be one of {list(DISPOSITIONS)}")
-        note = v.get("note")
-        if not isinstance(note, str):
-            raise ValueError(f"candidate {i}: 'note' must be a string")
-        if v["disposition"] in ("surfaced", "unobserved") and not note.strip():
-            raise ValueError(f"candidate {i}: a {v['disposition']} candidate needs a note")
-    _require(ans, "extra_unobserved", int)
-    if ans["status"] == "CLEAN" and any(v["disposition"] == "acted" for v in got.values()):
-        raise ValueError("status CLEAN with an acted candidate; a pass that edited is RAN")
+def ts_span(path: Path, name: str) -> tuple[int, int] | str:
+    node = shutil.which("node")
+    if not node:
+        return "node not found"
+    p = sh([node, "-e", TS_SPAN, str(path), name], timeout=120)
+    try:
+        out = json.loads(p.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return f"node exit {p.returncode}: {tail(p.stderr, 3)}"
+    return out["error"] if "error" in out else (out["start"], out["end"])
 
 
-def validate(port: str, ans: dict, ids: list[str] | None = None) -> None:
-    if not isinstance(ans, dict):
-        raise ValueError("answer must be a JSON object")
-    if port == "concurrency":
-        _require(ans, "proceed", bool)
-        _require(ans, "owner_words", str)
-    elif port == "blind_sweep":
-        _require(ans, "outcome", str, {"verdict", "bootstrap", "blocked"})
-        _require(ans, "coverage", str)
-        _require(ans, "reason", str)
-    elif port in ("ripple", "supersession", "deadcode", "ripple_rerun", "skill_shape"):
-        _require(ans, "status", str, {"RAN", "CLEAN", "UNKNOWN"})
-        if port == "skill_shape":
-            _require(ans, "unobserved", int)
-        else:
-            _validate_candidates(ans, ids or [])
-        _require(ans, "unobserved_detail", str)
-        _require(ans, "summary", str)
-        ids = ans.setdefault("removed_identifiers", [])
-        if not isinstance(ids, list) or not all(isinstance(i, str) and i.strip() for i in ids):
-            raise ValueError("'removed_identifiers' must be a list of non-empty strings")
-        if port == "deadcode":
-            _require(ans, "reintroduced_inconsistency", bool)
-    elif port == "disposition":
-        _require(ans, "destination", str, {"mechanism", "reference", "decision", "none"})
-        _require(ans, "note", str)
-        ref = ans.get("ref")
-        if ans["destination"] == "none":
-            if ref not in (None, ""):
-                raise ValueError("'ref' must be null when destination is none")
-        elif not isinstance(ref, str) or not ref.strip():
-            raise ValueError("'ref' is required for this destination")
-    else:
-        raise ValueError(f"unknown port {port!r}")
+def cut_lines(text: str, start: int, end: int, comment: str) -> str:
+    """Remove lines start..end (1-based, inclusive), the comment block directly
+    above them, and the blank lines the cut would double."""
+    lines = text.splitlines(keepends=True)
+    s, e = start - 1, end
+    while s > 0 and lines[s - 1].lstrip().startswith(comment):
+        s -= 1
+    pre = 0
+    while s - pre > 0 and not lines[s - pre - 1].strip():
+        pre += 1
+    post = 0
+    while e + post < len(lines) and not lines[e + post].strip():
+        post += 1
+    if s == 0 or e == len(lines) or e + post == len(lines):
+        # At either edge of the file no blank line separates anything.
+        drop_before = pre if e + post == len(lines) else 0
+        return "".join(lines[:s - drop_before] + lines[e + post:])
+    return "".join(lines[:s] + lines[e + min(pre, post):])
 
 
 # --- the run -----------------------------------------------------------------
@@ -269,21 +237,8 @@ class Run:
     def save(self) -> None:
         atomic_write(self.path, self.s)
 
-    # selection
-    def group_state(self, group: str) -> str | None:
-        if group in self.s["disabled"]:
-            return "DISABLED"
-        if self.s["only"] and group not in self.s["only"]:
-            return "SKIPPED"
-        return None
-
-    def set_pass(self, name: str, status: str, summary: str,
-                 unobserved: int | None = 0, detail: str = "-", **extra) -> None:
-        self.s["passes"][name] = {"status": status, "summary": summary,
-                                  "unobserved": unobserved, "detail": detail, **extra}
-
-    def answer(self, port: str) -> dict | None:
-        return self.s["answers"].get(port)
+    def set_pass(self, name: str, status: str, summary: str) -> None:
+        self.s["passes"][name] = {"status": status, "summary": summary}
 
     # driver
     def advance(self) -> int:
@@ -293,40 +248,15 @@ class Run:
             step = STEPS[self.s["cursor"]]
             try:
                 getattr(self, f"_step_{step}")()
-            except Await as a:
-                self.s["awaiting"] = {"port": a.port, "request": a.request}
-                self.save()
-                atomic_write(self.dir / f"request-{a.port}.json", a.request)
-                return EXIT_AWAIT
             except Blocked as b:
                 self.s["blocked"] = {"step": step, "code": b.code, "reason": b.reason}
                 self.save()
                 return EXIT_BLOCKED
-            self.s["awaiting"] = None
             self.s["cursor"] += 1
             self.save()
         return EXIT_DONE
 
-    def await_port(self, port: str, schema_key: str, request: dict) -> dict:
-        ans = self.answer(port)
-        if ans is not None:
-            return ans
-        request = {**request, "answer_schema": SCHEMAS[schema_key],
-                   "submit": f"python3 {HERE / 'rika.py'} submit {self.s['run_id']} "
-                             f"{port} <answer.json>"}
-        raise Await(port, request)
-
     # --- git helpers ---
-    def changed_since(self, rev: str) -> list[tuple[str, str]]:
-        out = git(self.repo, "diff", "-M", "--name-status", rev)
-        rows = []
-        for line in out.splitlines():
-            parts = line.split("\t")
-            rows.append((parts[0][0], parts[-1]))
-        for p in git(self.repo, "ls-files", "--others", "--exclude-standard").splitlines():
-            rows.append(("A", p))
-        return rows
-
     def commit(self, phase: str, title: str) -> str | None:
         """Commit everything with run trailers; None when there is nothing."""
         marker = [f"Rika-Run: {self.s['run_id']}", f"Rika-Phase: {phase}"]
@@ -352,24 +282,8 @@ class Run:
         self.s["pending"] = None
         return git(self.repo, "rev-parse", "HEAD").strip()
 
-    def scope_range(self) -> str:
-        start = self.s["start_head"]
-        has_parent = sh(["git", "-C", str(self.repo), "rev-parse", "--verify", "-q",
-                         f"{start}~1"]).returncode == 0
-        base = f"{start}~1" if has_parent else EMPTY_TREE
-        return f"{base}..{self.s['c0']}"
-
-    def scope_files(self) -> list[str]:
-        files = set(git(self.repo, "diff", "--name-only", self.scope_range()).split())
-        files |= {p for _, p in self.changed_since(self.s["c0"])}
-        center = self.target.relative_to(self.repo).as_posix() if self.target != self.repo else ""
-        return sorted(f for f in files if not center or f == center or f.startswith(center + "/"))
-
     # --- steps ---
     def _step_leak_audit(self) -> None:
-        if self.s["only"]:
-            self.set_pass("leak-check", "SKIPPED", "narrow run: no full-tracked audit")
-            return
         p = sh(leak_cmd() + ["--tracked"], cwd=self.repo)
         if p.returncode != 0:
             raise Blocked("LEAK_TRACKED", f"leak_scan --tracked exit {p.returncode}: a committed "
@@ -378,33 +292,27 @@ class Run:
         self.set_pass("leak-check", "CLEAN", "全数監査 clean(既知種のみ)")
 
     def _step_concurrency(self) -> None:
-        if "concurrency" not in self.s["answers"]:
-            p = sh(probe_cmd() + [str(self.repo)])
-            if p.returncode == 0:
-                self.s["answers"]["concurrency"] = {"proceed": True, "owner_words": "-",
-                                                    "probe": "quiet"}
-                return
-            if p.returncode != 1:
-                raise Blocked("PROBE_UNMEASURED", f"parallel_probe exit {p.returncode}: "
-                              f"exclusivity could not be measured\n{tail(p.stdout + p.stderr)}")
-            self.await_port("concurrency", "concurrency", {
-                "why": "another writer is visible; ask the owner whether to run anyway",
-                "probe": tail(p.stdout, 30)})
-        if not self.s["answers"]["concurrency"]["proceed"]:
-            raise Blocked("OWNER_STOP", "owner chose not to run beside another writer")
+        p = sh(probe_cmd() + [str(self.repo)])
+        if p.returncode == 0:
+            return
+        if p.returncode != 1:
+            raise Blocked("PROBE_UNMEASURED", f"parallel_probe exit {p.returncode}: "
+                          f"exclusivity could not be measured\n{tail(p.stdout + p.stderr)}")
+        if not self.s["allow_concurrent"]:
+            raise Blocked("CONCURRENT", "another writer is visible; rerun with "
+                          f"--allow-concurrent only if the owner said so\n{tail(p.stdout, 30)}")
+        self.set_pass("並走", "RAN", "another writer visible; --allow-concurrent given")
 
     def _step_hook_preflight(self) -> None:
         """Run the commit hooks before any work, against the set C0 will stage.
 
         The hooks gate both commits this run makes. A hook that is already red
-        on the tree as it stands would otherwise let every pass run and then
+        on the tree as it stands would otherwise let every fix run and then
         refuse the close commit. The staged set is simulated in a throwaway
         index, so the real index is not touched. A hook that only reads the
         staged diff sees the dirty tree here; one that reads the run's own
         later edits can still refuse at close.
         """
-        if "hooks" in self.s["passes"]:
-            return
         real = git(self.repo, "rev-parse", "--git-path", "index").strip()
         real = (self.repo / real) if not os.path.isabs(real) else Path(real)
         with tempfile.TemporaryDirectory() as tmp:
@@ -420,76 +328,11 @@ class Run:
             raise Blocked("HOOK_PREFLIGHT", f"the pre-commit hook refuses the tree as it stands "
                           f"(exit {p.returncode}); every commit this run makes would be refused. "
                           f"Fix it or ask the owner, then rerun.\n{tail(p.stdout + p.stderr)}")
-        self.set_pass("hooks", "CLEAN", "pre-commit hook green on the C0 set", unobserved=None)
-
-    def _step_blind_init(self) -> None:
-        st = self.group_state("blind-sweep")
-        if self.s["skip_blind_sweep"]:
-            st = "DISABLED"
-        if st:
-            why = (f"owner skip: {self.s['skip_blind_sweep']}" if self.s["skip_blind_sweep"]
-                   else "特定パス走行で名指しなし" if st == "SKIPPED" else "owner 指示")
-            self.set_pass("blind-sweep", st, why, unobserved=None)
-            self.s["gate"] = st.lower()
-            return
-        if self.s.get("blind"):
-            return
-        root = blind_root()
-        root.mkdir(parents=True, exist_ok=True)
-        p = sh([sys.executable, str(PRIMS / "blind_sweep.py"), "init", str(root),
-                self.s["run_id"], str(self.target)])
-        if p.returncode != 0:
-            raise Blocked("BLIND_INIT", tail(p.stderr or p.stdout))
-        init = json.loads(p.stdout)
-        self.s["blind"] = {"root": str(root), "run_id": self.s["run_id"],
-                           "manifest_hash": init["manifest_hash"], "files": init["files"]}
-
-    def _step_blind_wait(self) -> None:
-        if self.s.get("gate"):
-            return
-        b = self.s["blind"]
-        ans = self.await_port("blind_sweep", "blind_sweep", {
-            "why": "drive the blind-sweep cycle to finalize; edit nothing under the target",
-            "reference": str(REFERENCE / "blind-sweep.md"),
-            "cli": f"python3 {PRIMS / 'blind_sweep.py'} <cmd> {b['root']} {b['run_id']} ...",
-            "lane_prompt": f"python3 {PRIMS / 'lane_prompt.py'} {b['root']} {b['run_id']} <lane>",
-            "target": str(self.target), "files": b["files"]})
-        if ans["outcome"] == "blocked":
-            raise Blocked("BLIND_SWEEP", ans["reason"])
-        if ans["outcome"] == "bootstrap":
-            self.set_pass("blind-sweep", "RAN", f"blocked(bootstrap):{ans['reason']}・次走行で verdict",
-                          unobserved=None, coverage=ans["coverage"])
-            self.s["gate"] = "bootstrap"
-            return
-        doc = json.loads((Path(b["root"]) / b["run_id"] / "run.json").read_text(encoding="utf-8"))
-        final = doc.get("final")
-        if not isinstance(final, dict) or final.get("manifest_hash") != b["manifest_hash"]:
-            raise Blocked("BLIND_NO_VERDICT", "outcome verdict submitted but the run holds no "
-                          "finalize verdict bound to the init snapshot")
-        self._assert_target_unmoved()
-        verdict = "clean" if final.get("clean") else f"open {final.get('open')}"
-        self.set_pass("blind-sweep", "RAN", f"{ans['coverage']} ── verdict {verdict}",
-                      unobserved=None)
-        self.s["gate"] = "verdict"
-
-    def _assert_target_unmoved(self) -> None:
-        sys.path.insert(0, str(PRIMS))
-        from evidence_state import snapshot  # noqa: E402
-        try:
-            now = snapshot(self.target)["manifest_hash"]
-        except Exception as exc:  # SnapshotUnstable and friends
-            raise Blocked("TARGET_MOVING", str(exc))
-        if now != self.s["blind"]["manifest_hash"]:
-            raise Blocked("ORDER", "target changed between blind-sweep init and C0; the "
-                          "verdict no longer describes the tree. Rerun from the top.")
+        self.set_pass("hooks", "CLEAN", "pre-commit hook green on the C0 set")
 
     def _step_c0(self) -> None:
         if self.s.get("c0"):
             return
-        if self.s.get("gate") not in ("verdict", "bootstrap", "skipped", "disabled"):
-            raise Blocked("ORDER", "C0 reached without a blind-sweep verdict, bootstrap or skip")
-        if self.s["gate"] == "verdict":
-            self._assert_target_unmoved()
         sha = self.commit("C0", f"rika-chan: checkpoint C0 ({self.s['run_id']})")
         self.s["c0"] = sha or git(self.repo, "rev-parse", "HEAD").strip()
         self.s["c0_seed"] = sha is None
@@ -498,16 +341,20 @@ class Run:
         if self.s.get("verify_cmd"):
             return self.s["verify_cmd"]
         r = self.repo
-        # package.json's own test script first: a `tests/` directory says
-        # nothing about the language, and pytest over a TypeScript tree
-        # collects nothing (exit 5) and records a red baseline.
+        # package.json's own scripts first: a `tests/` directory says nothing
+        # about the language, and pytest over a TypeScript tree collects
+        # nothing (exit 5) and records a red baseline. A deletion can break
+        # the types or leave an unused import while every test still passes,
+        # so typecheck and lint run before the tests when the package has them.
         pkg = r / "package.json"
         if pkg.is_file():
             try:
-                if json.loads(pkg.read_text()).get("scripts", {}).get("test"):
-                    return "npm test --silent"
+                scripts = json.loads(pkg.read_text()).get("scripts", {})
             except ValueError:
-                pass
+                scripts = {}
+            if scripts.get("test"):
+                steps = [f"npm run -s {k}" for k in ("typecheck", "lint") if scripts.get(k)]
+                return " && ".join(steps + ["npm test --silent"])
         if any((r / f).is_file() for f in ("pytest.ini", "conftest.py")) or (
                 (r / "tests").is_dir() and any((r / "tests").rglob("*.py"))):
             return "python3 -m pytest -q -rfE -p no:cacheprovider"
@@ -518,6 +365,7 @@ class Run:
 
     def _run_verify(self, label: str) -> dict:
         cmd = self._verify_command()
+        assert cmd, "verify runs only when a command exists"
         p = sh(cmd, cwd=self.repo, shell=True)
         out = p.stdout + p.stderr
         (self.dir / f"verify-{label}.log").write_text(out, encoding="utf-8")
@@ -526,181 +374,100 @@ class Run:
                 "parsed": cmd.startswith("python3 -m pytest")}
 
     def _step_baseline(self) -> None:
-        if self.group_state("cleanup") or "baseline" in self.s:
+        if "baseline" in self.s:
             return
         self.s["baseline"] = self._run_verify("baseline") if self._verify_command() else None
 
-    def _cleanup_step(self, port: str) -> None:
-        code, label, ref = CLEANUP[port]
-        st = self.group_state("cleanup")
-        if st:
-            self.set_pass(port, st, "owner 指示" if st == "DISABLED" else "名指しなし")
-            return
-        if port in self.s["passes"]:
-            return
-        cands, skipped, screening = self._candidates(port)
-        full = self.dir / f"candidates-{port}.json"
-        request = {"pass": code, "reference": str(REFERENCE / ref),
-                   "center": str(self.target), "radius": str(self.repo),
-                   "c0": self.s["c0"], "scope_range": self.scope_range(),
-                   "candidates_total": len(cands), "candidates_file": str(full),
-                   "candidates": cand.brief(cands),
-                   "why": "run this pass per its reference, starting from the candidates; "
-                          "give every candidate id a disposition; edit the tree directly; "
-                          "ambiguous items are surfaced, not acted on"}
-        if skipped:
-            request["unscanned_files"] = skipped
-        if screening:
-            # Counts only: a screened subject is not the filler's to read.
-            request["screening"] = {k: v for k, v in screening.items() if k != "screened"}
-        ans = self.await_port(port, "deadcode" if port == "deadcode" else "cleanup", request)
-        disp = [v["disposition"] for v in ans["candidates"].values()]
-        n = {d: disp.count(d) for d in DISPOSITIONS}
-        unobs = n["unobserved"] + ans["extra_unobserved"] + skipped
-        detail = (f"候補 unobserved {n['unobserved']} / 候補外 {ans['extra_unobserved']}"
-                  f"({ans['unobserved_detail']})" + (f" / 未走査 {skipped} files" if skipped else ""))
-        tally = (f"候補 {len(cands)}: acted {n['acted']} / dismissed {n['dismissed']} / "
-                 f"surfaced {n['surfaced']} / unobserved {n['unobserved']}"
-                 + (f"; 選別で外した {screening['raw'] - screening['review']}"
-                    f"(protected {screening['protected']} / shadow {screening['shadow']})"
-                    if screening else ""))
-        self.set_pass(port, ans["status"], f"{ans['summary']} ── {tally}", unobs, detail)
-        self.s["removed_identifiers"] += ans["removed_identifiers"]
+    def _green(self, post: dict) -> bool:
+        """Green, or red only where the baseline already was."""
+        if post["exit"] == 0:
+            return True
+        base = self.s["baseline"]
+        return bool(base["parsed"] and post["parsed"] and post["failed"]
+                    and not set(post["failed"]) - set(base["failed"]))
 
-    def _candidates(self, port: str) -> tuple[list[dict], int, dict | None]:
-        """Generated once per port and kept, so a resubmit is checked against
-        the same ids the request showed. The screened subjects go to the
-        run directory only."""
-        kept = self.s.setdefault("candidates", {}).get(port)
-        if kept is not None:
-            return kept["items"], kept["skipped"], kept.get("screening")
-        try:
-            items, skipped, screening = self._generate(port)
-        except cand.GitError as exc:
-            # An empty list from a failed git call would read as "nothing to
-            # look at"; the run stops instead.
-            raise Blocked("CANDIDATES", f"{port}: {exc}") from exc
-        self.s["candidates"][port] = {"items": items, "skipped": skipped, "screening": screening}
-        atomic_write(self.dir / f"candidates-{port}.json",
-                     {"items": items, "skipped": skipped, "screening": screening})
+    def _step_deletion(self) -> None:
+        if "3c 削除" in self.s["passes"]:
+            return
+        base = self.s.get("baseline")
+        if base is None:
+            self.set_pass("3c 削除", "SKIPPED", "verify command なし: 削除しない")
+            return
+        if base["exit"] != 0 and not base["parsed"]:
+            self.set_pass("3c 削除", "SKIPPED",
+                          f"`{base['cmd']}` が C0 で赤、失敗を比較できない: 削除しない")
+            return
+        d = self.s.setdefault("deletion", {"round": 0, "tried": {}, "inflight": None})
+        if d["inflight"]:
+            # Interrupted between the edit and its verdict: the edit is undone
+            # and the subject is tried again.
+            self._restore(d["inflight"])
+            d["inflight"] = None
+            self.save()
+        while d["round"] < MAX_ROUNDS:
+            try:
+                review = cand.deadcode(self.repo, self.target)[0]
+            except cand.GitError as exc:
+                raise Blocked("CANDIDATES", f"deadcode: {exc}") from exc
+            todo = [c for c in review if c["id"] not in d["tried"]]
+            if not todo:
+                break
+            kept_before = sum(v["outcome"] == "kept" for v in d["tried"].values())
+            for c in todo:
+                d["tried"][c["id"]] = self._try_delete(c)
+                self.save()
+            d["round"] += 1
+            self.save()
+            if sum(v["outcome"] == "kept" for v in d["tried"].values()) == kept_before:
+                break
+        tried = d["tried"].values()
+        kept = [v["subject"] for v in tried if v["outcome"] == "kept"]
+        n = {k: sum(v["outcome"] == k for v in tried) for k in ("restored", "no_span")}
+        self.set_pass("3c 削除", "RAN" if kept else "CLEAN",
+                      f"削除 {len(kept)} 件{': ' + ', '.join(kept) if kept else ''} ── "
+                      f"赤で戻した {n['restored']} / 範囲を取れず {n['no_span']}")
+
+    def _try_delete(self, c: dict) -> dict:
+        if c["kind"] == "file":
+            rel, subject = c["name"], c["name"]
+        else:
+            rel = c["where"].rsplit(":", 1)[0]
+            subject = f"{rel}:{c['name']}"
+        path = self.repo / rel
+        raw = path.read_bytes()
+        saved = {"path": rel, "bytes": base64.b64encode(raw).decode(),
+                 "mode": path.stat().st_mode & 0o777}
+        if c["kind"] == "file":
+            new = None
+        else:
+            text = raw.decode("utf-8")
+            span = (py_span(text, c["name"]) if rel.endswith(".py")
+                    else ts_span(path, c["name"]))
+            if isinstance(span, str):
+                return {"subject": subject, "outcome": "no_span", "why": span}
+            new = cut_lines(text, *span, "#" if rel.endswith(".py") else "//")
+        d = self.s["deletion"]
+        d["inflight"] = saved
         self.save()
-        return items, skipped, screening
+        if new is None:
+            git(self.repo, "rm", "-q", "--", rel)
+        else:
+            path.write_text(new, encoding="utf-8")
+        post = self._run_verify(f"del-{len(d['tried']) + 1}")
+        if self._green(post):
+            d["inflight"] = None
+            return {"subject": subject, "outcome": "kept"}
+        self._restore(saved)
+        d["inflight"] = None
+        return {"subject": subject, "outcome": "restored",
+                "why": f"`{post['cmd']}` exit {post['exit']}"}
 
-    def _generate(self, port: str) -> tuple[list[dict], int, dict | None]:
-        if port == "ripple":
-            return cand.ripple(self.repo, [self.scope_range()])
-        if port == "ripple_rerun":
-            # The rerun follows 3c's uncommitted edits: HEAD against the
-            # working tree is everything since C0.
-            return cand.ripple(self.repo, ["HEAD"])
-        if port == "supersession":
-            return cand.supersession(self.repo, self.scope_range().split("..")[0])
-        return cand.deadcode(self.repo, self.target)
-
-    def _step_ripple(self) -> None:
-        self._cleanup_step("ripple")
-
-    def _step_supersession(self) -> None:
-        self._cleanup_step("supersession")
-
-    def _step_deadcode(self) -> None:
-        self._cleanup_step("deadcode")
-
-    def _step_ripple_rerun(self) -> None:
-        dead = self.answer("deadcode")
-        if not dead or not dead["reintroduced_inconsistency"]:
-            return
-        self._cleanup_step("ripple_rerun")
-
-    def _step_skill_shape(self) -> None:
-        st = self.group_state("skill-shape")
-        if st:
-            self.set_pass("skill-shape", st, "owner 指示" if st == "DISABLED" else "名指しなし")
-            return
-        if "skill-shape" in self.s["passes"]:
-            return
-        docs = [f for f in self.scope_files() if (self.repo / f).is_file() and (
-            Path(f).name == "SKILL.md" or ("/reference/" in f"/{f}" and f.endswith(".md")))]
-        if not docs:
-            self.set_pass("skill-shape", "SKIPPED", "scope に SKILL.md / reference/*.md の変更なし")
-            return
-        skills = set()
-        for f in docs:
-            d = (self.repo / f).parent
-            while d != self.repo and not (d / "SKILL.md").is_file():
-                d = d.parent
-            if (d / "SKILL.md").is_file():
-                skills.add(d)
-        gate = {str(d): tail(sh([sys.executable, str(REFERENCE / "shape_gate.py"), "skill",
-                                 str(d)]).stdout, 40) for d in sorted(skills)}
-        det = sh(["sh", str(REFERENCE / "detect.sh"), *docs], cwd=self.repo)
-        ans = self.await_port("skill_shape", "pass", {
-            "pass": "skill-shape", "reference": str(REFERENCE / "skill-shape.md"),
-            "docs": docs, "shape_gate": gate, "detect": tail(det.stdout, 80),
-            "why": "fix structural violations; judge detector hits (use vs mention)"})
-        self.set_pass("skill-shape", ans["status"], ans["summary"], ans["unobserved"],
-                      ans["unobserved_detail"])
-        self.s["removed_identifiers"] += ans["removed_identifiers"]
-
-    def _step_verify(self) -> None:
-        rows = self.changed_since(self.s["c0"])
-        # Any change outside prose can break behaviour, not only a delete or a
-        # rename: a cleanup pass that fixes a bug edits code in place.
-        structural = [p for k, p in rows if k in ("D", "R") or not p.endswith(".md")]
-        ids = sorted(set(self.s["removed_identifiers"]))
-        if not structural and not ids:
-            self.set_pass("検証", "SKIPPED", "コード変更・削除・移動・改名なし")
-            return
-        changed = [p for _, p in rows]
-        if self._verify_command():
-            post = self._run_verify("post")
-            base = self.s.get("baseline")
-            label = f"`{post['cmd']}` exit {post['exit']}"
-            if post["exit"] == 0:
-                self.set_pass("検証", "CLEAN", f"{label} ── green")
-                return
-            if base is None or base["exit"] == 0:
-                raise Blocked("VERIFY_RED", f"{label}; baseline was green. Changed since C0 "
-                              f"{self.s['c0'][:8]}: {changed}. Revert the cause, then rerun.")
-            if post["parsed"] and base["parsed"]:
-                new = sorted(set(post["failed"]) - set(base["failed"]))
-                if new:
-                    raise Blocked("VERIFY_RED", f"{label}; new failures {new}")
-                self.set_pass("検証", "CLEAN", f"{label} ── baseline も赤・新規失敗 0")
-                return
-            self.set_pass("検証", "UNKNOWN", f"{label} ── baseline も赤で失敗を比較できない",
-                          unobserved=1, detail="baseline red, failures not comparable")
-            return
-        if not ids:
-            self.set_pass("検証", "UNKNOWN", "テスト・build なし、削除した識別子の申告もなし",
-                          unobserved=1, detail="no verify command, no identifiers")
-            return
-        hits = {}
-        for ident in ids:
-            p = sh(["git", "-C", str(self.repo), "grep", "-n", "-w", "-F", "-e", ident, "--",
-                    ".", ":(exclude,glob)**/decisions/**", ":(exclude,glob)**/archive/**"])
-            if p.stdout.strip():
-                hits[ident] = p.stdout.splitlines()[:5]
-        if hits:
-            raise Blocked("VERIFY_RESIDUE", f"removed identifiers still referenced: {hits}")
-        self.set_pass("検証", "CLEAN", f"残参照ゼロ(git grep -w): {ids}")
-
-    def _step_disposition(self) -> None:
-        if "発見の行き先" in self.s["passes"]:
-            return
-        ans = self.await_port("disposition", "disposition", {
-            "why": "place what this run learned in exactly one place, or none",
-            "order": "(a) fix a mechanism (b) a pass reference, forward voice "
-                     "(c) a decision unit; otherwise none",
-            "passes": {k: v["summary"] for k, v in self.s["passes"].items()}})
-        dest, ref = ans["destination"], ans.get("ref")
-        if dest in ("mechanism", "reference") and not (self.repo / ref).exists() \
-                and not Path(ref).exists():
-            raise Blocked("DISPOSITION", f"{dest} ref {ref!r} does not exist")
-        if dest == "decision" and not list(self.repo.glob(f"**/decisions/units/{ref}.md")):
-            raise Blocked("DISPOSITION", f"decision unit {ref!r} not found")
-        self.set_pass("発見の行き先", "RAN" if dest != "none" else "CLEAN",
-                      f"{dest} {ref}" if dest != "none" else "なし")
+    def _restore(self, saved: dict) -> None:
+        path = self.repo / saved["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(saved["bytes"]))
+        path.chmod(saved["mode"])
+        git(self.repo, "add", "--", saved["path"])
 
     def _step_close(self) -> None:
         if "締め commit" in self.s["passes"]:
@@ -714,57 +481,42 @@ class Run:
 def render(s: dict) -> str:
     p = s["passes"]
 
-    def line(name: str, label: str) -> str:
+    def line(name: str) -> str:
         r = p.get(name)
-        if not r:
-            return f"- {label}: (未到達)"
-        obs = "" if r["unobserved"] is None else f" ── 未観測 {r['unobserved']}({r['detail']})"
-        return f"- {label}: {r['status']} ── {r['summary']}{obs}"
+        return f"- {name}: {r['status']} ── {r['summary']}" if r else f"- {name}: (未到達)"
 
-    unknown = sum(1 for r in p.values() if r["status"] == "UNKNOWN")
-    scope = "総合" if not s["only"] else ",".join(s["only"])
-    head = (f"BLOCKED rika-chan({scope}) ── {s['blocked']['step']}: {s['blocked']['code']}: "
-            f"{s['blocked']['reason']}" if s.get("blocked")
-            else f"DONE rika-chan({scope}) ── UNKNOWN {unknown}件")
+    head = (f"BLOCKED rika-chan ── {s['blocked']['step']}: {s['blocked']['code']}: "
+            f"{s['blocked']['reason']}" if s.get("blocked") else "DONE rika-chan")
     c0 = s.get("c0")
     ck = (f"- checkpoint: clean・種=直近commit {c0[:8]}" if c0 and s.get("c0_seed")
           else f"- checkpoint: C0 {c0[:8]}" if c0 else "- checkpoint: (未到達)")
-    rows = [head, f"- run: {s['run_id']} ── {s['target']}", line("hooks", "hook preflight"),
-            line("blind-sweep", "blind-sweep"), ck, line("leak-check", "leak-check")]
-    for port, (_, label, _) in CLEANUP.items():
-        if port != "ripple_rerun" or port in p:
-            rows.append(line(port, label))
-    for name in ("skill-shape", "検証", "発見の行き先", "締め commit"):
-        rows.append(line(name, name))
+    rows = [head, f"- run: {s['run_id']} ── {s['target']}", line("leak-check")]
+    if "並走" in p:
+        rows.append(line("並走"))
+    rows += [line("hooks"), ck, line("3c 削除"), line("締め commit")]
     return "\n".join(rows)
 
 
 # --- CLI ---------------------------------------------------------------------
 
-def _groups(raw: str | None) -> list[str]:
-    if not raw:
-        return []
-    out = [g.strip() for g in raw.split(",") if g.strip()]
-    bad = [g for g in out if g not in GROUPS]
-    if bad:
-        raise SystemExit(f"unknown group(s) {bad}; known: {', '.join(GROUPS)}")
-    return out
-
-
-def cmd_start(argv: list[str]) -> int:
+def cmd_run(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="rika.py start")
+    ap = argparse.ArgumentParser(prog="rika.py run")
     ap.add_argument("path")
-    ap.add_argument("--only")
-    ap.add_argument("--disable")
-    ap.add_argument("--skip-blind-sweep", metavar="REASON")
+    ap.add_argument("--allow-concurrent", action="store_true",
+                    help="proceed when another writer is visible (the owner's call)")
     ap.add_argument("--verify-cmd")
-    ap.add_argument("--trailer", action="append", default=[])
+    ap.add_argument("--trailer", action="append", default=[],
+                    help="one whole commit trailer line; repeat for more")
     a = ap.parse_args(argv)
     try:
         target, repo = resolve_target(a.path)
     except Blocked as b:
         print(f"BLOCKED rika-chan ── {b.code}: {b.reason}")
+        return EXIT_BLOCKED
+    head = sh(["git", "-C", str(repo), "rev-parse", "HEAD"])
+    if head.returncode != 0:
+        print("BLOCKED rika-chan ── RESOLVE: repository has no commit yet")
         return EXIT_BLOCKED
     base = f"{repo.name}-{time.strftime('%Y%m%d-%H%M%S')}"
     run_id, n = base, 0
@@ -775,75 +527,44 @@ def cmd_start(argv: list[str]) -> int:
         except FileExistsError:
             n += 1
             run_id = f"{base}{chr(ord('a') + n - 1)}"
-    head = sh(["git", "-C", str(repo), "rev-parse", "HEAD"])
-    if head.returncode != 0:
-        print("BLOCKED rika-chan ── RESOLVE: repository has no commit yet")
-        return EXIT_BLOCKED
-    state = {"schema": 1, "run_id": run_id, "repo": str(repo), "target": str(target),
-             "start_head": head.stdout.strip(), "only": _groups(a.only),
-             "disabled": _groups(a.disable), "skip_blind_sweep": a.skip_blind_sweep,
+    state = {"schema": 2, "run_id": run_id, "repo": str(repo), "target": str(target),
+             "start_head": head.stdout.strip(), "allow_concurrent": a.allow_concurrent,
              "verify_cmd": a.verify_cmd, "trailers": a.trailer, "cursor": 0,
-             "answers": {}, "passes": {}, "removed_identifiers": [], "awaiting": None,
-             "blocked": None, "pending": None, "gate": None, "blind": None, "c0": None}
+             "passes": {}, "blocked": None, "pending": None, "c0": None}
     atomic_write(state_root() / run_id / "state.json", state)
-    print(json.dumps({"run_id": run_id, "repo": str(repo), "target": str(target),
-                      "next": f"python3 {HERE / 'rika.py'} next {run_id}"},
-                     ensure_ascii=False))
-    return EXIT_DONE
+    print(f"run {run_id} ── resume with: python3 {HERE / 'rika.py'} resume {run_id}",
+          file=sys.stderr)
+    return cmd_resume(run_id)
 
 
-def cmd_next(run_id: str) -> int:
+def cmd_resume(run_id: str) -> int:
     run = Run(run_id)
     code = run.advance()
-    if code == EXIT_AWAIT:
-        print(json.dumps({"run_id": run_id, "await": run.s["awaiting"]["port"],
-                          "request": run.s["awaiting"]["request"]},
-                         ensure_ascii=False, indent=1))
-    else:
-        print(render(run.s))
+    print(render(run.s))
     return code
 
 
-def cmd_submit(run_id: str, port: str, file: str) -> int:
-    run = Run(run_id)
-    waiting = (run.s.get("awaiting") or {}).get("port")
-    if waiting != port:
-        print(f"run {run_id} is not awaiting {port!r} (awaiting: {waiting})", file=sys.stderr)
-        return EXIT_ERROR
-    ans = json.loads(Path(file).read_text(encoding="utf-8"))
-    ids = [c["id"] for c in run.s.get("candidates", {}).get(port, {}).get("items", [])]
-    try:
-        validate(port, ans, ids)
-    except ValueError as exc:
-        print(f"answer refused: {exc}", file=sys.stderr)
-        return EXIT_ERROR
-    run.s["answers"][port] = ans
-    run.save()
-    print(json.dumps({"recorded": port, "next": f"python3 {HERE / 'rika.py'} next {run_id}"}))
-    return EXIT_DONE
-
-
 def main(argv: list[str]) -> int:
-    if not argv:
-        print((__doc__ or "").split("usage:")[1].strip(), file=sys.stderr)
-        return EXIT_ERROR
+    usage = (__doc__ or "").split("usage:")[1].strip()
+    if not argv or argv[0] in ("-h", "--help"):
+        print(usage, file=sys.stderr)
+        return EXIT_ERROR if not argv else EXIT_DONE
     cmd, rest = argv[0], argv[1:]
     try:
-        if cmd == "start":
-            return cmd_start(rest)
-        if cmd == "next" and len(rest) == 1:
-            return cmd_next(rest[0])
-        if cmd == "submit" and len(rest) == 3:
-            return cmd_submit(*rest)
+        if cmd == "run":
+            return cmd_run(rest)
+        if cmd == "resume" and len(rest) == 1:
+            return cmd_resume(rest[0])
         if cmd == "report" and len(rest) == 1:
-            print(render(Run(rest[0]).s))
+            print(render(json.loads((state_root() / rest[0] / "state.json")
+                                    .read_text(encoding="utf-8"))))
             return EXIT_DONE
     except FileNotFoundError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_ERROR
-    print((__doc__ or "").split("usage:")[1].strip(), file=sys.stderr)
+    print(usage, file=sys.stderr)
     return EXIT_ERROR
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:]))
