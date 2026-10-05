@@ -50,24 +50,31 @@ characters.  Any other line inside the block, including a fence of the other
 character, a shorter fence or a fence carrying an info string, is content.  A
 block left open runs to the end of the file.
 
-A fence may open inside a list item (CommonMark 5.2).  A list item starts at
-its marker line: at most three spaces past the enclosing item's content indent
-(none at the top level), a list marker (``-``, ``+``, ``*``, or one to nine
-digits followed by ``.`` or ``)``), one to four spaces, then text; a thematic
-break such as ``- - -`` is not a marker line.  The item's content indent is the
-marker's indent plus its width plus the spaces that follow it.  Blank lines do
-not end the item; a line indented at least the content indent continues it; the
-first non-blank line indented less ends it (and every enclosing item it is also
-indented less than) and is read normally.  A fence opener of the shape above
-sitting at the content indent, plus at most three spaces, opens a fenced block
-inside the item, whether it is the text of the marker line (``- ````) or stands
-on a continuation line of the item.  Lines inside are hidden as in a top-level
+A list item's lines are the item's, not the plan's (CommonMark 5.2).  A list
+item starts at its marker line: at most three spaces past the enclosing item's
+content indent (none at the top level), a list marker (``-``, ``+``, ``*``, or
+one to nine digits followed by ``.`` or ``)``), one to four spaces, then text; a
+thematic break such as ``- - -`` is not a marker line.  The item's content
+indent is the marker's indent plus its width plus the spaces that follow it.
+Blank lines do not end the item; a line indented at least the content indent
+continues it; the first non-blank line indented less ends it (and every
+enclosing item it is also indented less than) and is read normally.  The marker
+line and every line inside the item are the item's content: none is a section
+heading, a phase heading, a Validation line or a setext underline for the plan,
+so ``- note`` followed by ``  Validation: x`` leaves the phase without a
+Validation line, and a plan indented two spaces under ``- example`` is no plan.
+Such lines are still read for fences, as below, and for nested marker lines.  A
+line indented one to three spaces with no list item open is top-level, as a
+heading or a Validation line indented that way is.
+
+A fence may open inside a list item.  A fence opener of the shape above sitting
+at the content indent, plus at most three spaces, opens a fenced block inside
+the item, whether it is the text of the marker line (``- ````) or stands on a
+continuation line of the item.  Lines inside are hidden as in a top-level
 block, blank lines included.  The block closes on a closing fence (as above)
 indented by the content indent plus at most three spaces; it also ends at the
 first non-blank line indented less than the content indent, which ended the
-list item and is read normally; or at the end of the file.  Section headings
-and Validation lines inside a list item that is not a fence are not treated
-here.
+list item and is read normally; or at the end of the file.
 
 A setext heading (CommonMark 4.3) is a paragraph followed by an underline: a
 line of one or more ``=`` (level 1) or one or more ``-`` (level 2), indented at
@@ -83,7 +90,16 @@ text and not a Validation line, and a two-line paragraph is judged as one
 heading, never line by line; the heading ends a phase block like an ATX heading
 of level 1 to 3, and a level-2 one satisfies a section as a ``##`` heading does.
 A line of ``-`` after a blank line, with no paragraph before it, is a thematic
-break and ends nothing.
+break and ends nothing.  A block-quote line (``>`` at most three spaces in,
+CommonMark 5.1) or a list item's marker line (CommonMark 5.2) starts a container
+and ends the paragraph above it, so a ``---`` or ``===`` after one is not a
+setext underline of the lines above: ``Validation: x``, ``> note``, ``---``
+leaves the Validation line standing and the ``---`` is a thematic break.  The
+container's own paragraph is open for the lines that follow (a text line after
+``> note`` continues it, CommonMark's lazy continuation, and a kind-7 HTML tag
+there is still text), but no underline closes it: it lies inside the container,
+not in the plan.  Nothing else changes for a block quote: ``> ### Phase 9: x``
+is not a phase heading and ends no block.
 
 Lines of an HTML block are dropped the same way (CommonMark 4.6, all seven
 kinds).  Outside any block, a line whose first non-space characters, at most
@@ -169,6 +185,9 @@ LEADING_SPACES_RE = re.compile(r"^ *")
 # A setext heading underline (CommonMark 4.3): ``=`` for level 1, ``-`` for
 # level 2, at most three spaces in, followed only by spaces or tabs.
 SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+# A block-quote line (CommonMark 5.1): ``>`` at most three spaces in.  It
+# starts a container and ends the paragraph above it for the setext rule.
+BLOCK_QUOTE_RE = re.compile(r"^ {0,3}>")
 # A thematic break (CommonMark 4.1): three or more ``*``, ``-`` or ``_``,
 # spaces or tabs between them allowed.  A ``-`` line after a paragraph line is
 # a setext underline instead.
@@ -359,6 +378,14 @@ def unfenced_lines(lines: list[str]) -> list[str]:
     is the paragraph's lines stripped and joined by a single space, and the
     underline is dropped.  Any other line inside a block is content; a block
     left open runs to the end.
+
+    CommonMark 5.1 and 5.2: a list item's marker line and every line inside the
+    item (blank, or indented at least its content indent) are the item's content
+    and are dropped; they are read only for fences and nested marker lines.  A
+    marker line or a block-quote line ends the paragraph above it: the lines that
+    follow may continue the container's own paragraph (lazy continuation, so an
+    indented line or a kind-7 tag there is text), but no setext underline closes
+    that paragraph, since it lies inside the container.
     """
     kept: list[str] = []
     opener: str | None = None
@@ -366,7 +393,11 @@ def unfenced_lines(lines: list[str]) -> list[str]:
     html_end: tuple[str, ...] | None = None
     # Content indents of the open list items, the innermost last.
     items: list[int] = []
-    # Index in ``kept`` of the first line of the open paragraph, or None.
+    # Whether a paragraph is open: the previous kept line continues one.
+    in_paragraph = False
+    # Index in ``kept`` of the first line of the open paragraph when a setext
+    # underline may close it; None when no paragraph is open or the open one
+    # belongs to a block quote or a list item.
     paragraph_start: int | None = None
     for line in lines:
         if html_end is not None:
@@ -404,37 +435,55 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                 list_fence = (fence, base)  # a fence on a continuation line of the item
             else:
                 opener = fence
-            paragraph_start = None
+            in_paragraph, paragraph_start = False, None
             continue
         marker_fence = list_fence_opener(relative)
         if marker_fence is not None:
             fence, indent = marker_fence
             list_fence = (fence, base + indent)
             items.append(base + indent)
-            paragraph_start = None
+            in_paragraph, paragraph_start = False, None
+            continue
+        if items:
+            # Inside an open list item: the line is the item's content, read
+            # only for a nested marker line and for the item's paragraph state.
+            if BLANK_LINE_RE.match(line):
+                in_paragraph, paragraph_start = False, None
+            else:
+                indent = list_item_indent(relative)
+                if indent is not None:
+                    items.append(base + indent)
+                in_paragraph, paragraph_start = True, None
             continue
         if paragraph_start is not None and SETEXT_UNDERLINE_RE.match(line):
             level = 1 if line.lstrip(" ").startswith("=") else 2
             text = " ".join(kept_line.strip() for kept_line in kept[paragraph_start:])
             del kept[paragraph_start:]
             kept.append("#" * level + " " + text)
-            paragraph_start = None
+            in_paragraph, paragraph_start = False, None
             continue
-        end = html_block_end(line, in_paragraph=paragraph_start is not None)
+        end = html_block_end(line, in_paragraph=in_paragraph)
         if end is not None:
             if end == () or not html_block_closes(line, end):
                 html_end = end
-            paragraph_start = None
+            in_paragraph, paragraph_start = False, None
+            continue
+        indent = list_item_indent(line)
+        if indent is not None:
+            # A marker line opens an item and ends the paragraph above it; the
+            # item's own paragraph is open but no underline in the plan closes it.
+            items.append(indent)
+            in_paragraph, paragraph_start = True, None
             continue
         kept.append(line)
-        if is_paragraph_line(line, after_paragraph=paragraph_start is not None):
-            if paragraph_start is None:
+        if BLOCK_QUOTE_RE.match(line):
+            in_paragraph, paragraph_start = True, None
+        elif is_paragraph_line(line, after_paragraph=in_paragraph):
+            if not in_paragraph:
                 paragraph_start = len(kept) - 1
+            in_paragraph = True
         else:
-            paragraph_start = None
-        indent = list_item_indent(relative)
-        if indent is not None:
-            items.append(base + indent)
+            in_paragraph, paragraph_start = False, None
     return kept
 
 
