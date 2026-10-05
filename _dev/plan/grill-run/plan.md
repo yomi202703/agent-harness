@@ -459,3 +459,9 @@ amended to that wording (unit d-ah-20261005-130849). The code consequence (a bar
 count) is sealed-check case A12 for the next repair lane; lane grill-run-p0d had opened at 1b60e808 with
 its sealed check fixed before the ruling arrived, so it repairs A8 to A11 only. Pending for the owner, one
 per turn: P-c (Targets (b) wording vs A1), P-a (section 3 unit placement), P-b (done criterion 1 wording).
+
+Round 2 admitted at 920ef83e (merge of lane grill-run-p0d at 829f5ed8; one worker attempt, two commits;
+sealed check green on the merge, 76 tests). The lane waited six minutes on collision check (c);
+`close_lane.py` now deletes the landed branch (farm-closebranch-1, another session). Generation g3 is
+dispatched over the clean checkout of 920ef83e; the unit of this round is d-ah-20261005-131458. Measured for
+open item 7: seven groups, then four.
