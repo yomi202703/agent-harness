@@ -1,0 +1,30 @@
+# Writing run: check_decision_records.py hardcodes the `d-ah-` unit prefix (UNIT_ID_RE, _check_id_shape),
+# while new_decision.py and governance-decisions.md line 36 let a repo carry its own namespace prefix.
+# Observed 2026-10-05 in ~/Projects/agentlog-bench: units written with --prefix d-alb- were refused by the
+# commit gate. The validator is the side that disagrees with the settled rule; the worker makes it accept
+# any well-formed namespace prefix, consistent within one ledger and matching its relation prefix.
+# docs/decisions is not owned; the unit is written on main after integration.
+lane = "decision-prefix-1"
+owned_paths = [
+  "scripts/check_decision_records.py",
+  "tests/test_check_decision_records.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "_dev/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+  "scripts/new_decision.py",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "decision-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_decision_records", "tests.test_new_decision", "-q"]
+
+[[acceptance]]
+name = "own-ledger"
+command = ["python3", "scripts/check_decision_records.py"]
