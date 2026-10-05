@@ -1,0 +1,29 @@
+# Writing run: herdr-ops waits on many workers through one run-level waiter instead of one background
+# job per worker. Driven by the 13-worker agentlog-bench run of 2026-10-05 (an aggregate shell `wait` hid
+# finished workers and a pending question; a claude worker's backgrounded build read `done` and was called
+# protocol_violation; two workers sharing a report path shared a .status file), a ChatGPT design review,
+# and a study of kunchenguid/firstmate's fleet watcher (run dir 20261005T132318-kunchen). The owner said
+# "go" to five changes: wait_any, nonterminal stall, keyed questions closed on answer delivery, per-attempt
+# report paths allocated by spawn, and a disk-derived pending view. docs/decisions is not owned; the
+# units are written on main after integration.
+lane = "herdr-multiwait-1"
+owned_paths = [
+  "skills/herdr-ops/**",
+  "_dev/plan/herdr-ops-multiwait-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
