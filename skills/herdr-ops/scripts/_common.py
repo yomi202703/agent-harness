@@ -3,10 +3,11 @@
 Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
 `{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
 `{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ..., "next": ...}}`
-on exit 1. Exit 2 is usage. `next` is the move for that code, from NEXT below,
-so the orchestrator reads what to do from the envelope and not from a table in
-a reference file (sweep of 2026-10-05). Nothing here talks to a pane the caller
-did not name.
+on exit 1. Exit 2 is usage. `next` is the move for that code, from NEXT below.
+Validated review summaries retain all fields within 4096 bytes; other output
+is capped at 1024 bytes with overflow saved to a detail file. The orchestrator
+reads what to do from the envelope and not from a table in a reference file
+(sweep of 2026-10-05). Nothing here talks to a pane the caller did not name.
 """
 from __future__ import annotations
 
@@ -135,6 +136,7 @@ NEXT = {
     "farm_lane_required": "A writer needs a farm lane: pass --worktree <lane> (reference/ops/recipe-writer.md).",
     "bad_worktree": "--worktree must name an existing farm lane worktree (reference/ops/recipe-writer.md).",
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
+    "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
     "report_not_absolute": "Pass --report as an absolute path.",
     "blocked": "The owner's turn: show them herdr agent explain <target> and herdr agent read <target> --source "
                "visible; never answer the dialog with send-keys.",
@@ -196,6 +198,22 @@ def compose_brief(report: str, task: str, writer: bool = False) -> str:
     ) + task
 
 
+def compose_reviewer_brief(report: str, task: str, base: str, branch: str) -> str:
+    return PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+        "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
+        "checkout, reset, merge, push or rebase; do not touch herdr. "
+        "The report and status files are the only permitted writes.\n"
+        f"Read `git diff {base}..{branch}` and the commit messages in that range. "
+        "Judge correctness against the task below and run the checks it names.\n"
+        "Write the report in this exact shape, at most 1500 bytes in total:\n"
+        "line 1: verdict: ok or verdict: changes-needed or verdict: blocking\n"
+        "line 2: checks: <name>=<pass|fail> ... (or checks: none named)\n"
+        "line 3: diffstat: <files> files, +<added> -<deleted>\n"
+        "then at most 5 lines: - [blocking|minor] <path>:<line> <one-sentence finding>\n"
+        "No diff hunks, no test output, no code blocks.\n\n"
+    ) + task
+
+
 # Prefer the fields consumed by smoke_live and the documented recipe. If even
 # these exceed the physical cap, deterministic pruning leaves the full record
 # in detail_path. No bounded line can preserve arbitrarily many scalar fields.
@@ -212,7 +230,9 @@ def output_line(envelope: dict, verb: str) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
 
     full = encode(envelope)
-    if len(full.encode("utf-8")) <= STDOUT_CAP:
+    # A validated review is already bounded to 1500 bytes; preserve all findings.
+    cap = 4096 if verb == "review_summary" else STDOUT_CAP
+    if len(full.encode("utf-8")) <= cap:
         return full
     trace_path = os.environ.get("HERDR_OPS_TRACE", _trace_path)
     directory = os.path.dirname(os.path.abspath(trace_path)) if trace_path else runs_root()

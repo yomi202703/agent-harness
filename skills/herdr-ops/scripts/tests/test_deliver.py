@@ -194,3 +194,57 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "delivery_unconfirmed")
         self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"]])
+
+
+class ReviewerDeliveryTests(unittest.TestCase):
+    def test_brief(self):
+        import _common as C
+        brief = C.compose_reviewer_brief('/tmp/report.md', 'Fix empty input; run unit.', 'abc123', 'lane/example')
+        self.assertIn('git diff abc123..lane/example', brief)
+        self.assertIn('commit messages', brief)
+        self.assertIn('do not edit, commit, stage, checkout, reset, merge, push or rebase; do not touch herdr.', brief)
+        self.assertIn('1500 bytes', brief)
+        for part in ('verdict: ok', 'verdict: changes-needed', 'verdict: blocking',
+                     'checks: <name>=<pass|fail>', 'checks: none named',
+                     'diffstat: <files> files, +<added> -<deleted>',
+                     'at most 5 lines', '- [blocking|minor] <path>:<line>',
+                     'No diff hunks, no test output, no code blocks.',
+                     '/tmp/report.md.tmp', '/tmp/report.md.status', 'needs-decision:', 'blocked:'):
+            self.assertIn(part, brief)
+        self.assertTrue(brief.endswith('Fix empty input; run unit.'))
+
+    def test_argument_rules(self):
+        complete = ['--target', 'r1', '--reviewer', '--base', 'abc123', '--branch', 'lane/example',
+                    '--task-file', '/tmp/task.txt', '--report', '/tmp/report.md']
+        fake = F.FakeHerdr([])
+        self.addCleanup(fake.close)
+        for flag in ('--base', '--branch', '--task-file', '--report'):
+            args = complete.copy()
+            index = args.index(flag)
+            del args[index:index + 2]
+            with self.subTest(flag=flag):
+                code, _, _, stderr = F.run('deliver.py', args, fake.env())
+                self.assertEqual(code, 2)
+                self.assertIn('requir', stderr)
+        code, _, _, _ = F.run('deliver.py', complete + ['--writer'], fake.env())
+        self.assertEqual(code, 2)
+        self.assertEqual(fake.calls(), [])
+
+    def test_delivers_reviewer_task(self):
+        import _common as C
+        with tempfile.TemporaryDirectory() as directory:
+            task = Path(directory) / 'task.txt'
+            task.write_text('Fix empty input; run unit.')
+            report = str(Path(directory) / 'report.md')
+            brief = C.compose_reviewer_brief(report, task.read_text(), 'abc123', 'lane/example')
+            fake = F.FakeHerdr([
+                {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
+                {'match': ['agent', 'prompt', 'r1', brief], 'stdout': F.agent_info('idle')},
+                {'match': ['agent', 'wait'], 'stdout': WORKING},
+            ])
+            self.addCleanup(fake.close)
+            code, out, _, _ = F.run('deliver.py', ['--target', 'r1', '--reviewer', '--base', 'abc123',
+                '--branch', 'lane/example', '--task-file', str(task), '--report', report], fake.env())
+            self.assertEqual(code, 0, out)
+            self.assertEqual((Path(directory) / 'brief.txt').read_text(), brief)
+            self.assertEqual(fake.calls()[1][3], brief)

@@ -31,20 +31,30 @@ def main(argv: list[str] | None = None) -> None:
     group.add_argument("--text-file")
     group.add_argument("--task-file")
     parser.add_argument("--report")
-    parser.add_argument("--writer", action="store_true")
+    role = parser.add_mutually_exclusive_group()
+    role.add_argument("--writer", action="store_true")
+    role.add_argument("--reviewer", action="store_true")
+    parser.add_argument("--base")
+    parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(argv)
+    if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
+        parser.error("--reviewer requires --base, --branch, --task-file and --report")
+    if not args.reviewer and (args.base is not None or args.branch is not None):
+        parser.error("--base and --branch require --reviewer")
     C.set_trace_path(args.report if args.report and os.path.isabs(args.report) else None)
     C.begin()
     C.require_herdr_env()
 
     if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
         C.emit_error(VERB, "report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
-    if args.task_file is None and (args.report is not None or args.writer):
-        parser.error("--report and --writer require --task-file")
+    if args.task_file is None and (args.report is not None or args.writer or args.reviewer):
+        parser.error("--report, --writer and --reviewer require --task-file")
     if args.task_file is not None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
-            text = C.compose_brief(args.report, fh.read(), args.writer)
+            task = fh.read()
+            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch)
+                    if args.reviewer else C.compose_brief(args.report, task, args.writer))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)
         with open(os.path.join(directory, "brief.txt"), "w", encoding="utf-8") as fh:
