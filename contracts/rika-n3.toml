@@ -2,7 +2,9 @@
 # scripts/rika/ with their tests in tests/; the skill-shape gate files move to
 # scripts/skill_shape/; port reference docs, drift_scan.sh and deadcode-setup.sh are
 # deleted; the skill's _dev moves to _dev/archive/rika-chan-skill/; every dependent is
-# repointed and the registry entry removed. Owner go 2026-10-05 on Phase N.
+# repointed and the registry entry removed. The blind-sweep tools nothing uses since N1
+# (blind_sweep, lane_prompt, class_closure, observation_dag, the researcher agent) are
+# deleted too (owner 「a」, 2026-10-05). Owner go 2026-10-05 on Phase N.
 lane = "rika-n3"
 owned_paths = ["skills/rika-chan/**", "scripts/rika/**", "scripts/skill_shape/**",
                "tests/test_rika.py", "tests/test_rika_candidates.py", "tests/test_rika_rewrite.py",
@@ -10,7 +12,12 @@ owned_paths = ["skills/rika-chan/**", "scripts/rika/**", "scripts/skill_shape/**
                "harness/hooks/shape_guard.py", "harness/config/hooks.toml",
                "skills/leak-check/hooks/pre-commit", "skills/leak-check/hooks/pre-push",
                "skills/leak-check/leak_scan.sh", "registry.toml", "WINDOWS.md",
-               "_dev/archive/rika-chan-skill/**", "_dev/plan/rika-chan-script-design.md"]
+               "_dev/archive/rika-chan-skill/**", "_dev/plan/rika-chan-script-design.md",
+               "scripts/blind_sweep.py", "scripts/lane_prompt.py", "scripts/class_closure.py",
+               "scripts/observation_dag.py", "tests/test_e2e_blind_sweep.py",
+               "tests/test_lane_prompt.py", "tests/test_class_closure.py",
+               "tests/test_observation_dag.py", "tests/test_render_harness.py",
+               "harness/agents/claude/researcher.md", "harness/agents/codex/researcher.toml"]
 forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
 on_deviation = "stop_and_report"
 
