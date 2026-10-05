@@ -139,6 +139,26 @@ Exit 0 only when every observation below holds; every failing one is printed to 
       A45 the briefs file the record names must parse as a JSON list (2, `not a JSON list`, with the
           digest matching): the admitted code let a record name a seat result as a directory's briefs file
           and so silence that result; the real briefs files are lists.
+  (j) the g8 fault cases (audit round 8):
+      A46 lazy continuation (CommonMark 5.1, 5.2): an unindented paragraph line right after a list item's
+          or a block quote's paragraph line continues that paragraph and is the container's, not the
+          plan's (1, naming the phase, for `- note` then `Validation: x`, for `- note`, `  more`, then
+          `Validation: x`, and for `> note` then `Validation: x`); after a blank line the container has
+          ended and the line is the plan's (0, both shapes);
+      A47 a bare list marker (`-` alone, an item that starts with a blank line) opens the item with a
+          content indent of marker width plus one, so an indented plan or Validation line under it is the
+          item's (1, as for A40); the admitted code required text on the marker line;
+      A48 a record file that is not a regular file once symlinks are followed is refused before it is
+          opened (2, `not a regular file`): A44 guarded the result entries and the briefs file, and a FIFO at
+          `RUN_DIR/GEN.record.json` still made the admitted code block forever;
+      A49 a briefs file that is a JSON list and repeats a key in one of its objects is malformed (2,
+          `duplicate key: <key>`, with the digest matching): the admitted code did this; no case built one;
+      A50 a result entry must resolve inside its own dispatch directory: a symlink resolving elsewhere inside
+          RUN_DIR (another generation's dispatch directory, or RUN_DIR itself) is refused (2, `path escapes
+          the dispatch directory`, naming the entry), because another generation's result could otherwise
+          discharge a seat that never landed. This replaces A9's inside-RUN_DIR case, which pinned the
+          opposite from round 1 and is the premise of failure record f-ah-20261005-180809; a symlink
+          resolving inside its own dispatch directory is still read (0).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -361,8 +381,17 @@ def main() -> int:
         inside.write_text(target.read_text())
         (rd / "g9" / "02-attacker.json").symlink_to(inside)
         code, err = run("scripts/check_generation.py", str(rd), "g9")
+        # Until round 8 this case wanted 0 (a symlink resolving anywhere inside RUN_DIR was read); A50 and
+        # failure record f-ah-20261005-180809 turned it: a result resolves inside its own dispatch directory.
+        if code != 2 or "path escapes the dispatch directory" not in err or "02-attacker.json" not in err:
+            failures.append(f"(d) A9/A50 symlinked result inside RUN_DIR but outside its dispatch directory returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the dispatch directory` naming the entry")
+        (rd / "g9" / "02-attacker.json").unlink()
+        (rd / "g9" / "attacker-real.json").write_text(target.read_text())
+        (rd / "g9" / "02-attacker.json").symlink_to(rd / "g9" / "attacker-real.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
-            failures.append(f"(d) A9 symlinked result inside RUN_DIR returned {code}, not 0: {err.strip()[:120]}")
+            failures.append(f"(d) A9/A50 symlinked result inside its own dispatch directory returned {code}, not 0: {err.strip()[:120]}")
+        (rd / "g9" / "attacker-real.json").unlink()
         # A11
         (rd / "g9" / "02-attacker.json").unlink()
         (rd / "g9" / "02-attacker.json").write_text(target.read_text())
@@ -762,6 +791,62 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(i) A45 list briefs file with a matching digest returned {code}, not 0: {err.strip()[:120]!r}")
+
+    # (j) the g8 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(j) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(j) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(j) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        all_four = ("missing section: What", "missing section: Done criteria", "missing section: Open items",
+                    "missing section: Phases")
+        # A46: lazy continuation lines belong to the container
+        plan_case("A46", "list-lazy", sections + "### Phase 1: a\n- note\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A46", "list-lazy-more", sections + "### Phase 1: a\n- note\n  more\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A46", "quote-lazy", sections + "### Phase 1: a\n> note\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A46", "list-blank-then-validation", sections + "### Phase 1: a\n- note\n\nValidation: x\n", 0)
+        plan_case("A46", "quote-blank-then-validation", sections + "### Phase 1: a\n> note\n\nValidation: x\n", 0)
+        # A47: a bare list marker opens an item
+        plan_case("A47", "empty-marker-validation", sections + "### Phase 1: a\n-\n  Validation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A47", "empty-marker-plan",
+                  "-\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n  ### Phase 1: a\n  Validation: x\n",
+                  1, *all_four, "no phase headings")
+        # A48: a record that is not a regular file is refused before it is opened
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        os.mkfifo(rd / "g9.record.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "not a regular file" not in err:
+            failures.append(f"(j) A48 FIFO record returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
+        (rd / "g9.record.json").unlink()
+        # A49: a list briefs file with a repeated key is malformed
+        bf = rd / "g9" / "briefs.json"
+        bf.write_text('[{"seat": "attacker", "seat": "x", "brief": "y"}]\n')
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "duplicate key: seat" not in err:
+            failures.append(f"(j) A49 list briefs file with a repeated key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: seat`")
+        bf.unlink()
+        # A50: a result entry resolves inside its own dispatch directory
+        seven_ok(rd / "g1")
+        seven_ok(rd / "g9")
+        (rd / "g9" / "02-attacker.json").unlink()
+        (rd / "g9" / "02-attacker.json").symlink_to(Path("..") / "g1" / "02-attacker.json")
+        record(rd, "g9")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "path escapes the dispatch directory" not in err or "02-attacker.json" not in err:
+            failures.append(f"(j) A50 result symlinked into another generation's dispatch directory returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the dispatch directory` naming the entry")
 
     for f in failures:
         print(f, file=sys.stderr)

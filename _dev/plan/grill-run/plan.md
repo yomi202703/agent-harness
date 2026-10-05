@@ -698,3 +698,35 @@ one. Generation g8 is dispatched over the clean checkout of f8b31a85; the unit o
 Measured for open item 7: seven, four, eight, six, eight, five, six; if g8's set is not smaller than six the
 loop has plateaued and its remainder goes to the owner. Pending for the owner, one per turn: P-i, P-j, P-k,
 P-l, P-m.
+
+Round 8 (2026-10-05): generation g8 over f8b31a85 returned 50 findings. Codex refused the attacker brief
+twice with the same content flag as in g6 (「possible cybersecurity risk」), and the seat landed on its third
+dispatch as a fallback run on Opus (`g8-r1`, `g8-r2`; P-m's shape again); the ChatGPT eye landed on its
+third dispatch too, the first two replies being a single object the seats skill could not read as findings
+(`g8-ext-chatgpt-r1`, `-r2`); the other five seats landed first. Five groups are actionable, smaller than
+round 7's six: progress under the metric P-h fixed (raw: seven, four, eight, six, eight, five, six, five;
+code defects alone: seven, three, five, five, seven, three, five, four), so the streak that round 7 began is
+over. Four are code defects, each reproduced by the main session on f8b31a85: A46 lazy continuation
+(CommonMark 5.1, 5.2), an unindented paragraph line right after a list item's or a block quote's paragraph
+is the container's (`- note` then `Validation: x`, and `> note` then `Validation: x`, both passed; the
+round-7 worker's docstring stated the rule its code did not follow, and one of its tests pinned the opposite);
+A47 a bare list marker (an item that starts with a blank line) never opened the item, so an indented plan
+or Validation line under `-` alone counted as the plan's; A48 a FIFO at `RUN_DIR/GEN.record.json` still
+blocked the checker, A44 having guarded the result entries and the briefs file but not the record; A50 a
+result symlink resolving inside RUN_DIR but into another generation's dispatch directory discharged a seat
+that never landed in this one (`g7/02-attacker.json -> ../g6-r1/02-attacker.json` passed), so a result
+entry must resolve inside its own dispatch directory. A50 turns a sealed case: round 1's A9 pinned that a
+symlink resolving anywhere inside RUN_DIR is read, and that premise is filed as failure record
+f-ah-20261005-180809 before the case is changed (as round 4's A22 was, f-ah-20261005-150259); rows q23 and
+q31 of round 1 had carried dispatch-set membership to Phase 3, which is the record writer's half, while the
+filesystem half is the check's. One is a gap of the oracle: A49 the briefs reader refuses a repeated key,
+but no sealed case built a list briefs file with one, and a mutation removing the refusal stayed green on the
+sealed check (the tests caught it). Dropped with a reason in the ledger: a JSON array named as a directory's
+briefs file is what a briefs file is (the digest binds it); the eyes' corroborations; a stat-then-open race
+and an input-size bound, noted as unknowns. Folded into P-i: the briefs file's shape (the seats skill's
+list of seat and brief, which Phase 2's briefs.py must write to dispatch at all) is stated nowhere in the
+plan, and the Targets (b) amendment names it. The sealed check gained section (j), seen red on the unfixed
+tree (receipt `phase0/red-r10.json`, tree 9fb6875c; A49 green there as expected; the FIFO record case waited out the run
+helper's 120 s timeout), and lane grill-run-p0k opens from main after that commit, the four owned files
+identical to f8b31a85 (`git diff` empty, asserted before opening). Pending for the owner, one per turn: P-i,
+P-j, P-k, P-l, P-m.
