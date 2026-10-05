@@ -100,7 +100,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
     # Refuse a conflicting run before client updates or worker creation.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
-        R.admit_ledger(args.created_file, C.load_ledger(args.created_file))
+        R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
     codex_update = None
     if agent_args is None and args.kind == "codex":
         # Update before the pane starts, never from the TUI's own prompt
@@ -138,7 +138,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
     # Serialize allocation through tab/start publication: concurrent spawns cannot
     # overwrite the ledger or allocate each other's report/status channels.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
-        existing_ledger = C.load_ledger(args.created_file)
+        existing_ledger = load_admission_ledger(args.created_file)
         ledger = existing_ledger or C.new_ledger(workspace)
         R.admit_ledger(args.created_file, ledger)
         attempt_id = uuid.uuid4().hex
@@ -161,11 +161,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
         writer: dict | None = None
         status_before: list[str] | None = None
         if args.write:
-            try:
-                with C.stage("worktree_link" if args.worktree else "worktree_cut"):
-                    writer = W.prepare_writer(cwd, args.name, args.worktree)
-            except W.WorktreeError as exc:
-                C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
+            with C.stage("worktree_link" if args.worktree else "worktree_cut"):
+                writer = W.prepare_writer(cwd, args.name, args.worktree)
             resources["writer"] = writer
             cwd = writer["worktree"]
         elif W.repo_root(cwd) is not None:
@@ -266,19 +263,32 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
         C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}")
 
 
+def load_admission_ledger(path):
+    with R.admission_source(path):
+        ledger = C.load_ledger(path)
+        if ledger is not None and not R.is_ledger(ledger):
+            raise ValueError("expected ledger object with run_id and created list")
+        return ledger
+
+
 def main(argv: list[str] | None = None) -> None:
     resources = {}
     try:
         _main(argv, resources)
     except R.RunIdentityMismatch as exc:
         C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+    except W.WorktreeError as exc:
+        if getattr(exc, "writer", None):
+            resources["writer"] = exc.writer
+        allocation_error(exc.code, str(exc), resources,
+                         exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
     except C.HerdrCallError as exc:
         allocation_error("error", str(exc), resources)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         allocation_error("local_state_failed", f"local allocation/ledger failed: {exc}", resources)
 
 
-def allocation_error(code: str, message: str, resources: dict) -> None:
+def allocation_error(code: str, message: str, resources: dict, exit_code: int = 1) -> None:
     kept = []
     if resources.get("tab_id") or resources.get("pane_id"):
         kept.append(f"tab {resources.get('tab_id')}, pane {resources.get('pane_id')}")
@@ -286,7 +296,7 @@ def allocation_error(code: str, message: str, resources: dict) -> None:
         writer = resources["writer"]
         kept.append(f"worktree {writer['worktree']} on {writer['branch']}")
     recovery = f" Kept {'; '.join(kept)}; inspect before retrying." if kept else ""
-    C.emit_error(VERB, code, message + recovery,
+    C.emit_error(VERB, code, message + recovery, exit_code=exit_code,
                  extra={**resources, "next": C.NEXT[code] + recovery})
 
 

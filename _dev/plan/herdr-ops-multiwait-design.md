@@ -199,3 +199,26 @@ Nothing is automatically closed or removed. run_identity_mismatch is a usage
 refusal (exit 2) consistently in spawn, wait_any and deliver; local failures
 and herdr failures exit 1. Regression tests inject failures only with fake
 herdr and temporary local files; they never invoke the live service.
+
+
+## Admission and git failure review repair (lane/herdr-waitany-3)
+
+Marker-only discovery is a hint: skip full-read/UTF-8/JSON failures and JSON
+with a non-ledger shape (anything other than an object carrying run_id and a
+created list). A brief quoting both keys, including task.txt from the live
+spawn refusal, cannot reserve a directory. A valid marker-discovered ledger
+still contributes its identity and refuses conflicting spawns. The selected
+ledger and authoritative ledger names remain strict, including wrong shapes;
+run-owner.json and durable wait files remain authoritative. Admission read,
+parse, shape and owner-publication errors name the offending path. These
+predicates and error envelopes are enforced by _run_state.py and spawn.py tests.
+
+Use the existing git_failed code for git subprocess launch OSError as well as
+checked nonzero exits. _worktree.git labels at the backend boundary, including
+check=False probes; spawn's reader probes and worktrees.py list/close therefore
+share the label and repository-focused NEXT. Local run file errors retain
+local_state_failed and herdr calls retain error. prepare_writer attaches its
+captured worktree identity to a subsequent git failure; spawn includes the
+kept writer, tab and pane facts in its envelope and NEXT. No failure removes
+resources. Tests inject git launch failures before allocation, after a writer
+cut, and in worktrees list/close, using temporary files and fake herdr only.

@@ -549,8 +549,82 @@ W.prepare_writer = lambda *a: writer
         def open_file(path, *a, **kw):
             if path == sibling: raise PermissionError("unreadable ledger")
             return real_open(path, *a, **kw)
-        with patch.object(Path, "open", open_file), self.assertRaises(PermissionError):
+        with patch.object(Path, "open", open_file), self.assertRaises(PermissionError) as refused:
             R.admit_ledger(self.ledger, None)
+        self.assertIn(str(sibling), str(refused.exception))
+
+    def test_marker_brief_invalid_utf8_and_wrong_shape_do_not_veto_spawn(self):
+        (self.root / "task.txt").write_text(
+            'This brief quotes "run_id" and "created"; it is not ledger JSON.\n')
+        (self.root / "report.md").write_bytes(b'"run_id" "created" \xff')
+        (self.root / "brief.json").write_text(json.dumps({"run_id": "quoted", "created": "example"}))
+        (self.root / "quoted.json").write_text('["run_id", "created"]')
+        code, out, _, stderr = self.spawn()
+        self.assertEqual(code, 0, (out, stderr))
+        self.assertEqual(len(self.fake.calls()), 2)
+
+    def test_marker_only_full_read_failure_is_skipped(self):
+        brief = self.root / "task.txt"
+        brief.write_text('"run_id" "created"')
+        real_read = R.read_json
+        def read(path, *a, **kw):
+            if path == brief:
+                raise PermissionError("cannot read full file")
+            return real_read(path, *a, **kw)
+        with patch.object(R, "read_json", side_effect=read):
+            R.admit_ledger(self.ledger, None)
+
+    def test_authoritative_admission_failures_name_path(self):
+        cases = {"other.ledger": ['brief "run_id" "created"', '{}'],
+                 "run-owner.json": ['broken', '{}', '{"run_id": "r"}'],
+                 "wait-state.json": ['broken', '{"version": 9}'],
+                 "wait-journal.json": ['broken', '{}'],
+                 "ledger.json": ['broken', '[]']}
+        for name, contents in cases.items():
+            for content in contents:
+                with self.subTest(name=name, content=content):
+                    path = self.root / name
+                    path.write_text(content)
+                    code, out, _, stderr = self.spawn()
+                    self.assertEqual((code, out["error"]["code"]), (1, "local_state_failed"), stderr)
+                    self.assertIn(str(path), out["error"]["message"])
+                    self.assertEqual(self.fake.calls(), [])
+                    path.unlink()
+
+    def test_git_launch_failure_in_writer_and_reader_is_git_failed(self):
+        for writer in (False, True):
+            with self.subTest(writer=writer):
+                setup = """import _worktree as W
+def fail(*a, **kw): raise OSError('git executable unavailable')
+W.subprocess.run = fail
+"""
+                args = ["--created-file", self.ledger, "--name", "w1", "--cwd", self.root]
+                code, out, stderr = launch_fault("spawn", args + (["--write"] if writer else []), self.fake, setup)
+                self.assertEqual((code, out["error"]["code"]), (1, "git_failed"), stderr)
+                self.assertIn("rev-parse", out["error"]["message"])
+                self.assertIn("repository", out["error"]["next"])
+                self.assertEqual(self.fake.calls(), [])
+
+    def test_git_failure_after_worktree_creation_keeps_writer(self):
+        setup = """import _worktree as W
+from pathlib import Path
+writer = {"worktree": str(Path(sys.argv[3]).parent / "kept"), "branch": "deleg/kept"}
+Path(writer["worktree"]).mkdir(parents=True)
+W.repo_root = lambda *a: Path(writer["worktree"])
+W.main_root = lambda p: p
+W.is_farm = lambda p: False
+W.cut = lambda *a: writer
+def fail(*a, **kw): raise OSError('git unavailable after cut')
+W.subprocess.run = fail
+"""
+        code, out, stderr = launch_fault("spawn", ["--created-file", self.ledger, "--name", "w1",
+            "--cwd", self.root, "--write"], self.fake, setup)
+        error = out["error"]
+        self.assertEqual((code, error["code"]), (1, "git_failed"), stderr)
+        self.assertEqual(error["writer"]["branch"], "deleg/kept")
+        self.assertTrue(Path(error["writer"]["worktree"]).exists())
+        self.assertIn(error["writer"]["worktree"], error["next"])
+        self.assertEqual(self.fake.calls(), [])
 
     def test_writer_wait_ack_then_reviewer_ledger_refused_at_spawn(self):
         # Explicit argv avoids client updates; all worker operations use fake herdr.
