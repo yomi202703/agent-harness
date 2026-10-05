@@ -12,7 +12,11 @@ Reads the generation record ``RUN_DIR/GEN.record.json``.  When that file is a
 symlink, its resolved target must lie inside RUN_DIR (resolved); otherwise the
 record is malformed (exit 2, ``<record>: path escapes the run directory:
 GEN.record.json``), checked after GEN and before the record is read.  A symlink
-to a file inside RUN_DIR is read as the record.  The record is a JSON object with
+to a file inside RUN_DIR is read as the record.  Once symlinks are followed the
+record must be a regular file or a directory: a FIFO, a socket or a device is
+refused before it is opened (exit 2, ``<record>: not a regular file``), since
+opening a FIFO with no writer would block forever; a directory fails on reading
+(``could not read JSON``).  The record is a JSON object with
 ``generation`` (a string equal to GEN), ``commit`` (a git commit id or null),
 ``dispatch_dirs`` (directory names relative to RUN_DIR), ``holes`` (seat
 names the record declares missing) and, optionally, ``briefs`` (a mapping
@@ -37,13 +41,21 @@ the name shown as a Python literal), checked before containment.
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
-that file lies inside it.  A result file that is a symlink is resolved first;
-one whose target lies outside RUN_DIR makes the record malformed (exit 2,
-``<record>: path escapes the run directory: <dispatch dir>/<entry>``), before
-any entry of the directory is parsed; one whose target stays inside RUN_DIR is
-read as a result.  ``ledger.json`` is never read, so a symlinked one is neither
-resolved nor refused, and a FIFO of that name changes nothing; the briefs file
-is covered by the rule above.  Every result entry is read, whatever it is: one
+that file lies inside it.  A result file that is a symlink is resolved first
+and must resolve inside its own dispatch directory (``RUN_DIR/<dispatch dir>``,
+resolved): one whose target lies outside RUN_DIR makes the record malformed
+(exit 2, ``<record>: path escapes the run directory: <dispatch dir>/<entry>``);
+one whose target lies inside RUN_DIR but outside its dispatch directory, in
+another generation's dispatch directory or at RUN_DIR's root, is malformed too
+(exit 2, ``<record>: path escapes the dispatch directory: <dispatch
+dir>/<entry>``), since another generation's result could otherwise discharge a
+seat that never landed; RUN_DIR containment is judged first, and both before
+any entry of the directory is parsed.  One whose target stays inside its own
+dispatch directory is read as a result.  The briefs file's rule is unchanged:
+it may sit anywhere inside RUN_DIR.  ``ledger.json`` is never read, so a
+symlinked one is neither resolved nor refused, and a FIFO of that name changes
+nothing; the briefs file is covered by the rule above.  Every result entry is
+read, whatever it is: one
 that is not a readable file once symlinks are followed (a dangling symlink, a
 symlink loop, a directory) makes the record malformed (exit 2, ``<entry>: could
 not read JSON: <error>``), as a file holding no JSON does; no ``*.json`` entry
@@ -214,6 +226,9 @@ def load_record(run_dir: Path, generation: str) -> dict[str, object]:
         target = path.resolve()
         if target == root or not target.is_relative_to(root):
             raise RecordError(f"{path}: path escapes the run directory: {path.name}")
+    # A FIFO at the record path would block the open forever (A48); a directory
+    # passes here and fails on reading, as for a result entry.
+    refuse_special_file(path)
     record = _load_json(path)
     if not isinstance(record, dict):
         raise RecordError(f"{path}: record is not a JSON object")
@@ -278,11 +293,15 @@ def result_files(
     """Every ``*.json`` directly in the dir except the ledger and the ``skip`` file.
 
     With ``run_dir`` given, a result file (a ``*.json`` entry other than the
-    ledger and the ``skip`` file) that is a symlink resolving outside RUN_DIR
-    raises RecordError naming ``<name>/<entry>`` (``name`` is the dispatch dir
-    as the record spells it) on behalf of ``record_path``.  The ledger is never
-    read and so never checked; the ``skip`` file's containment is the record's
-    briefs-path rule.
+    ledger and the ``skip`` file) that is a symlink must resolve inside its own
+    dispatch directory (``dispatch_dir``, resolved): one resolving outside
+    RUN_DIR raises RecordError ``path escapes the run directory``, one
+    resolving elsewhere inside RUN_DIR (another dispatch directory, or a file
+    at RUN_DIR's root) raises ``path escapes the dispatch directory``, each
+    naming ``<name>/<entry>`` (``name`` is the dispatch dir as the record
+    spells it) on behalf of ``record_path``; RUN_DIR containment is judged
+    first.  The ledger is never read and so never checked; the ``skip`` file's
+    containment is the record's briefs-path rule (inside RUN_DIR).
 
     Every remaining entry is returned, whether or not it is a readable file: a
     dangling symlink, a symlink loop or a directory named ``*.json`` is a result
@@ -307,10 +326,16 @@ def result_files(
     ]
     if run_dir is not None:
         root = run_dir.resolve()
+        home = dispatch_dir.resolve()
         for entry in candidates:
-            if entry.is_symlink() and not entry.resolve().is_relative_to(root):
-                escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
+            if not entry.is_symlink():
+                continue
+            target = entry.resolve()
+            escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
+            if not target.is_relative_to(root):
                 raise RecordError(f"{record_path}: path escapes the run directory: {escaped}")
+            if target == home or not target.is_relative_to(home):
+                raise RecordError(f"{record_path}: path escapes the dispatch directory: {escaped}")
     for entry in candidates:
         refuse_special_file(entry)
     return candidates
@@ -325,8 +350,8 @@ def landed_seats(
     """Seat names with at least one ``ok: true`` result across the dispatch dirs.
 
     The briefs file the record names for a dispatch dir is not read as a result.
-    A ``*.json`` symlink whose target escapes RUN_DIR raises RecordError before
-    any entry of its directory is parsed.
+    A ``*.json`` symlink whose target escapes RUN_DIR, or its own dispatch
+    directory, raises RecordError before any entry of its directory is parsed.
     """
     landed: set[str] = set()
     for name in dispatch_dirs:
