@@ -1,0 +1,27 @@
+# Writing run: two failures from the first live wait_any run (f-ah-20261005-153841, f-ah-20261005-153842).
+# wait_any on a second ledger in a run directory whose wait state belongs to another ledger exits with
+# the generic "error" code, whose next says a herdr call failed. It gets its own error code and a next
+# that names the cause and the move; whether a run directory admits several ledgers, or spawn refuses
+# a second run_id there, is the writer's design call, recorded in the design doc. docs/decisions is
+# not owned; units are written on main after integration.
+lane = "herdr-waitany-2"
+owned_paths = [
+  "skills/herdr-ops/**",
+  "_dev/plan/herdr-ops-multiwait-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
