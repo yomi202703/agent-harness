@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-MODULE = (Path(__file__).resolve().parents[1] / "skills" / "rika-chan"
-          / "reference" / "detector_rules.py")
+MODULE = (Path(__file__).resolve().parents[1] / "scripts" / "skill_shape"
+          / "detector_rules.py")
 SPEC = importlib.util.spec_from_file_location("detector_rules", MODULE)
 detector_rules = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural gate for the rika-chan passes: the checks that need no judgment.
+"""Structural gate for skills: the checks that need no judgment.
 
 This script is the authority on every rule it implements. A reference doc that
 states such a rule in prose states it twice, and the copy drifts; the doc keeps

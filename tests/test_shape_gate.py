@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "skills/rika-chan/reference/shape_gate.py"
+GATE = ROOT / "scripts/skill_shape/shape_gate.py"
 _spec = importlib.util.spec_from_file_location("shape_gate", GATE)
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)

@@ -167,11 +167,10 @@ default_timeout = 10
 [hooks.matchers]
 PostToolUse = "Edit|Write"
 
-# Skill-shape violations surfaced at the write. Runs rika-chan's structural
-# gate on the skill the written file belongs to and reports what is anchored
-# on that file, so a violation never survives to be explored: rika-chan's
-# skill-shape pass keeps the judgment no gate can make instead of re-deriving
-# the structural facts. Every rule it surfaces decides on a fact rather than a
+# Skill-shape violations surfaced at the write. Runs the structural gate in
+# scripts/skill_shape/ on the skill the written file belongs to and reports
+# what is anchored on that file, so a violation never survives to be explored.
+# Every rule it surfaces decides on a fact rather than a
 # reading, so there is no false-positive rate to measure first. Declared here
 # 2026-09-20 for the same reason as render-guard -- installed, unnamed,
 # untested. Fails OPEN and never blocks; promotion to a PreToolUse refusal is

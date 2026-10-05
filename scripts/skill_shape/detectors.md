@@ -1,8 +1,8 @@
-<!-- 正典 detector 表 ── AI-writing tell と forward-voice の平文検出器を1箇所に。skill-shape の ship gate がここを参照する。手順の真実はこの1箇所(散在させない)。 -->
+<!-- 正典 detector 表 ── AI-writing tell と forward-voice の平文検出器を1箇所に。shape-guard hook と detect.sh がここを参照する。手順の真実はこの1箇所(散在させない)。 -->
 
 # detectors
 
-The plain-text detectors for AI-writing tells and forward-voice violations. skill-shape's ship gate applies this list; state each detector once here, reference it there, never restate the greps inline. The model runs each grep itself and judges each hit; a detector emits a candidate list, never an auto-edit.
+The plain-text detectors for AI-writing tells and forward-voice violations. The shape-guard hook (`harness/hooks/shape_guard.py`) and `detect.sh` apply this list; state each detector once here, reference it there, never restate the greps inline. The model runs each grep itself and judges each hit; a detector emits a candidate list, never an auto-edit.
 
 Run `sh detect.sh <files>` (or `--staged`) to apply the existence-class rows (bold-emphasis, em-dash, history-voice, hedging, negative-no-positive) in one pass instead of assembling the greps from memory. The occurrence/context rows (weak-in-critical, show-dont-tell) need section structure, so read them from the table below rather than the runner.
 

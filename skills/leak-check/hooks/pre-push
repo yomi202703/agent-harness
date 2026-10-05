@@ -15,9 +15,7 @@ here="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
 for cand in \
   "$here/leak_scan.sh" \
   "$top/skills/leak-check/leak_scan.sh" \
-  "$HOME/.claude/skills/leak-check/leak_scan.sh" \
-  "$top/skills/rika-chan/reference/leak_scan.sh" \
-  "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
+  "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
 # scanner 不在は「clean」ではない ── remote に届く直前の backstop を skip で通さない。

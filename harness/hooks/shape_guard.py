@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """PostToolUse Edit|Write guard ── surface skill-shape violations at the write.
 
-Runs the rika-chan structural gate on the skill the written file belongs to and
-reports what is anchored on that file. Catching it here means the violation
-never survives to be explored: rika-chan's skill-shape pass keeps the judgment
-that no gate can make, and stops re-deriving the structural facts.
+Runs the structural gate (`scripts/skill_shape/`) on the skill the written file
+belongs to and reports what is anchored on that file. Catching it here means
+the violation never survives to be explored. This hook is where the gate acts;
+no later pass re-derives the structural facts.
 
 stdlib only, and it never blocks. Exit 2 is what puts the message in front of
 the model on PostToolUse; the write has already happened, so nothing is undone.
@@ -32,7 +32,7 @@ import pathlib
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-GATE_DIR = REPO / "skills" / "rika-chan" / "reference"
+GATE_DIR = REPO / "scripts" / "skill_shape"
 sys.path.insert(0, str(GATE_DIR))
 
 # A whole-tree rule is not anchored on one file, so it is reported when the

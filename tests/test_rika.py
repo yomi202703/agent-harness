@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-RIKA = Path(__file__).resolve().parents[1] / "rika.py"
+RIKA = Path(__file__).resolve().parents[1] / "scripts" / "rika" / "rika.py"
 sys.path.insert(0, str(RIKA.parent))
 import rika  # noqa: E402
 
