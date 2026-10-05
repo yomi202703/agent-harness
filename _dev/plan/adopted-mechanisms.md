@@ -18,7 +18,7 @@ grill: `_dev/archive/grill/adopted-mechanisms.md`(2026-07-17 決着)。出自: s
 ## 触ってはいけない線
 
 - promotion gate・SKILL.md の doctrine 本体を弱めない(gate CLI は判定の「置き場」であって規律の変更ではない)。
-- trawl の契約・bench 凍結データ・vault の既存 frontmatter 契約(追加のみ)。
+- bench 凍結データ・vault の既存 frontmatter 契約(追加のみ)。
 - global CLAUDE.md への追記は 1 行まで。
 - gaps.py の既存出力を変えない(gate は gaps.py の消費者)。
 

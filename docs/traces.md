@@ -58,7 +58,7 @@ Already conforming:
 - ivy strikes (`.ivy/*.strikes.md`): writer = the ivy view page, consumer = the
   session at start; fold rule = read, fold into the docs, truncate to 0. A
   fold-on-read trace with no ttl.
-- vault freshness TTL (arxiv `refresh_ttl` frontmatter + `trawl gc`):
+- vault freshness TTL (arxiv `refresh_ttl` frontmatter):
   writer = the ingesting cycle, consumer = the next cycle's P0; decay = TTL
   expiry reopens the node as frontier, gc prunes unreferenced raw artifacts.
 

@@ -20,7 +20,7 @@ Two jobs, one scanner. `S=~/harness/agent-harness/skills/leak-check` is this ski
 The failures role (`~/harness/agent-harness/harness/global/reference/governance-failures.md`) keeps one record per contradicted premise in each repository's `docs/failures/`. This skill is the only thing that moves them across a repository boundary, and only when the owner says so. The order is collect, digest, then one review event per record:
 
 ```bash
-python3 $S/scripts/collect.py collect --repos ~/Projects/TDF,~/Projects/trawl   # the repositories the owner named
+python3 $S/scripts/collect.py collect --repos ~/Projects/TDF,~/Projects/ivy   # the repositories the owner named
 python3 $S/scripts/collect.py digest                                            # what is pending, grouped; the ids come from here
 python3 $S/scripts/collect.py review <f-id> --became check=<path> | policy=<d-id> | env=<d-id> | open
 python3 $S/scripts/collect.py reject <f-id> --reason "<why this is not a failure, 20+ characters>"
