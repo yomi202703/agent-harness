@@ -13,8 +13,8 @@ outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
 
-`--report` records the worker's report path in its ledger entry. Nothing here
-reads it; pending.py does, after the delegating agent lost its own context.
+`--report` overrides a fresh per-attempt report path allocated beside the ledger.
+Report/status channels cannot overlap another live entry or an existing report.
 """
 from __future__ import annotations
 
@@ -23,9 +23,11 @@ import os
 import re
 import sys
 import time
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _run_state as R  # noqa: E402
 import _worktree as W  # noqa: E402
 import flags  # noqa: E402
 
@@ -129,98 +131,125 @@ def main(argv: list[str] | None = None) -> None:
             args.model = args.model or flags.codex_client.MODEL
             args.effort = args.effort or flags.codex_client.EFFORT
 
-    writer: dict | None = None
-    status_before: list[str] | None = None
-    if args.write:
-        try:
-            with C.stage("worktree_link" if args.worktree else "worktree_cut"):
-                writer = W.prepare_writer(cwd, args.name, args.worktree)
-        except W.WorktreeError as exc:
-            C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
-        cwd = writer["worktree"]
-    elif W.repo_root(cwd) is not None:
-        status_before = W.porcelain(cwd)
+    # Serialize allocation through tab/start publication: concurrent spawns cannot
+    # overwrite the ledger or allocate each other's report/status channels.
+    with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
+        ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
+        attempt_id = uuid.uuid4().hex
+        allocate_report = args.report is None
+        args.report = os.path.realpath(args.report or str(
+            R.run_dir(args.created_file) / f"{args.name}-{attempt_id}" / "report.md"))
+        channels = {args.report, os.path.realpath(args.report + ".status")}
+        if os.path.exists(args.report):
+            C.emit_error(VERB, "report_in_use", "final report already exists; allocate a fresh attempt", exit_code=2)
+        if not ledger.get("cleaned_at"):
+            for previous in ledger.get("created", []):
+                prior_report = previous.get("report")
+                if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
+                        previous.get("status_file") or prior_report + ".status")}:
+                    C.emit_error(VERB, "report_in_use", "report/status channel belongs to another live ledger entry", exit_code=2)
+        else:
+            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
+        if allocate_report:
+            os.makedirs(os.path.dirname(args.report), exist_ok=True)
+        writer: dict | None = None
+        status_before: list[str] | None = None
+        if args.write:
+            try:
+                with C.stage("worktree_link" if args.worktree else "worktree_cut"):
+                    writer = W.prepare_writer(cwd, args.name, args.worktree)
+            except W.WorktreeError as exc:
+                C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
+            cwd = writer["worktree"]
+        elif W.repo_root(cwd) is not None:
+            status_before = W.porcelain(cwd)
 
-    ledger = C.load_ledger(args.created_file) or C.new_ledger(workspace)
-
-    with C.stage("tab_create"):
-        tab = C.run_herdr(
-            ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
-            TAB_TIMEOUT_S,
-        )
-    if tab["exit"] != 0:
-        kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
-        C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}")
-    result = tab["json"].get("result") or {}
-    pane_id = (result.get("root_pane") or {}).get("pane_id")
-    tab_id = (result.get("tab") or {}).get("tab_id")
-    if not pane_id or not tab_id:
-        C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}")
-
-    entry = {
-        "tab_id": tab_id,
-        "pane_id": pane_id,
-        "name": args.name,
-        "kind": args.kind,
-        "model": args.model,
-        "effort": args.effort,
-        "started": False,
-        "created_at": C.now_iso(),
-        "write": args.write,
-        "cwd": cwd,
-    }
-    if args.report is not None:
-        entry["report"] = args.report
-    if writer is not None:
-        entry["writer"] = writer
-    if status_before is not None:
-        entry["status_before"] = status_before
-    ledger.setdefault("created", []).append(entry)
-    C.write_ledger(args.created_file, ledger)
-
-    start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
-    if agent_args:
-        start_argv += ["--", *agent_args]
-    t0 = time.monotonic()
-    attempts = 0
-    while attempts < BUSY_ATTEMPTS:
-        if attempts > 0:
-            if pane_occupied(pane_id, args.kind):
-                C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)")
-            C.sleep(BUSY_INTERVAL_S)
-        attempts += 1
-        with C.stage("agent_start", attempt=attempts):
-            start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
-        if start["exit"] == 0 and "result" in start["json"]:
-            entry["started"] = True
-            C.write_ledger(args.created_file, ledger)
-            C.emit_result(
-                VERB,
-                {
-                    "tab_id": tab_id,
-                    "pane_id": pane_id,
-                    "name": args.name,
-                    "kind": args.kind,
-                    "model": args.model,
-                    "effort": args.effort,
-                    "attempts": attempts,
-                    "start_s": round(time.monotonic() - t0, 3),
-                    "write": args.write,
-                    "cwd": cwd,
-                    **({"writer": writer} if writer is not None else {}),
-                    **({"codex_update": codex_update} if codex_update is not None else {}),
-                },
+        with C.stage("tab_create"):
+            tab = C.run_herdr(
+                ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
+                TAB_TIMEOUT_S,
             )
-        code = C.error_code(start)
-        if code in {"agent_pane_busy", "agent_name_not_found"}:
-            C.trace("retry" if code == "agent_pane_busy" and attempts < BUSY_ATTEMPTS else "start_error",
-                    error_code=code, attempt=attempts)
-        if code == "agent_pane_busy":
-            continue
-        if code == "timeout":
-            C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}")
-        C.emit_error(VERB, "error", f"agent start failed: code={code} {start['json']}")
-    C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}")
+        if tab["exit"] != 0:
+            kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
+            C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}")
+        result = tab["json"].get("result") or {}
+        pane_id = (result.get("root_pane") or {}).get("pane_id")
+        tab_id = (result.get("tab") or {}).get("tab_id")
+        if not pane_id or not tab_id:
+            C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}")
+
+        entry = {
+            "tab_id": tab_id,
+            "pane_id": pane_id,
+            "name": args.name,
+            "kind": args.kind,
+            "model": args.model,
+            "effort": args.effort,
+            "started": False,
+            "created_at": C.now_iso(),
+            "write": args.write,
+            "cwd": cwd,
+            "run_id": ledger["run_id"],
+            "worker_id": args.name,
+            "attempt_id": attempt_id,
+            "report": args.report,
+            "status_file": args.report + ".status",
+        }
+        if writer is not None:
+            entry["writer"] = writer
+        if status_before is not None:
+            entry["status_before"] = status_before
+        ledger.setdefault("created", []).append(entry)
+        C.write_ledger(args.created_file, ledger)
+
+        start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
+        if agent_args:
+            start_argv += ["--", *agent_args]
+        t0 = time.monotonic()
+        attempts = 0
+        while attempts < BUSY_ATTEMPTS:
+            if attempts > 0:
+                if pane_occupied(pane_id, args.kind):
+                    C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)")
+                C.sleep(BUSY_INTERVAL_S)
+            attempts += 1
+            with C.stage("agent_start", attempt=attempts):
+                start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
+            if start["exit"] == 0 and "result" in start["json"]:
+                entry["started"] = True
+                C.write_ledger(args.created_file, ledger)
+                C.emit_result(
+                    VERB,
+                    {
+                        "tab_id": tab_id,
+                        "pane_id": pane_id,
+                        "name": args.name,
+                        "kind": args.kind,
+                        "model": args.model,
+                        "effort": args.effort,
+                        "attempts": attempts,
+                        "start_s": round(time.monotonic() - t0, 3),
+                        "write": args.write,
+                        "cwd": cwd,
+                        "run_id": ledger["run_id"],
+                        "worker_id": args.name,
+                        "attempt_id": attempt_id,
+                        "report": args.report,
+                        "status_file": args.report + ".status",
+                        **({"writer": writer} if writer is not None else {}),
+                        **({"codex_update": codex_update} if codex_update is not None else {}),
+                    },
+                )
+            code = C.error_code(start)
+            if code in {"agent_pane_busy", "agent_name_not_found"}:
+                C.trace("retry" if code == "agent_pane_busy" and attempts < BUSY_ATTEMPTS else "start_error",
+                        error_code=code, attempt=attempts)
+            if code == "agent_pane_busy":
+                continue
+            if code == "timeout":
+                C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}")
+            C.emit_error(VERB, "error", f"agent start failed: code={code} {start['json']}")
+        C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}")
 
 
 if __name__ == "__main__":

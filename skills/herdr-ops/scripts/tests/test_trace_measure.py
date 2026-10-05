@@ -78,10 +78,15 @@ class TraceTests(unittest.TestCase):
                 disabled = self.run_fixed(script, args, self.fake(entries), '')
                 traced = self.run_fixed(script, args, self.fake(entries), str(self.trace))
                 unwritable = self.run_fixed(script, args, self.fake(entries), str(self.root))
-                self.assertEqual((disabled.returncode, disabled.stdout, disabled.stderr),
-                                 (traced.returncode, traced.stdout, traced.stderr))
-                self.assertEqual((disabled.returncode, disabled.stdout, disabled.stderr),
-                                 (unwritable.returncode, unwritable.stdout, unwritable.stderr))
+                def comparable(proc):
+                    out = json.loads(proc.stdout)
+                    # Attempts deliberately allocate new identities even for
+                    # identical observations. Tracing must not change other fields.
+                    for key in ('attempt_id', 'report', 'status_file'):
+                        out.get('result', {}).pop(key, None)
+                    return proc.returncode, out, proc.stderr
+                self.assertEqual(comparable(disabled), comparable(traced))
+                self.assertEqual(comparable(disabled), comparable(unwritable))
 
     def test_absent_env_and_no_anchor_produce_no_trace(self):
         with patch.dict(os.environ, {}, clear=True):

@@ -1,0 +1,221 @@
+"""Durable run events, scan transactions and advisory locks (local filesystem).
+
+Call mutation helpers under state.lock. Complete events are append-only;
+recovery repairs only a torn last record, using the fsynced scan journal.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import copy
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import uuid
+
+import _common as C
+
+
+class LockBusy(Exception):
+    pass
+
+
+def run_dir(ledger_path):
+    return Path(ledger_path).absolute().parent
+
+
+def read_json(path, default=None):
+    try:
+        with Path(path).open(encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return copy.deepcopy(default)
+
+
+def sync_dir(directory):
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as fh:
+            json.dump(value, fh, ensure_ascii=False)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        sync_dir(path.parent)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+@contextmanager
+def lock(path, blocking=True, owner=None):
+    """Never unlink lock files: doing so lets two processes lock different inodes."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError:
+            raise LockBusy(str(path)) from None
+        try:
+            if owner is not None:
+                fh.seek(0)
+                fh.truncate()
+                json.dump(owner, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            yield fh
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def waiter_info(directory):
+    path = Path(directory) / "wait.lock"
+    try:
+        with path.open("r") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                try:
+                    owner = json.load(fh)
+                except ValueError:
+                    owner = None
+                return {"held": True, "owner": owner}
+            fcntl.flock(fh, fcntl.LOCK_UN)
+    except FileNotFoundError:
+        pass
+    return {"held": False, "owner": None}
+
+
+def attempt(entry):
+    if entry.get("attempt_id"):
+        return entry["attempt_id"]
+    identity = {k: entry.get(k) for k in ("name", "pane_id", "tab_id", "created_at", "report")}
+    return "legacy-" + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def initial_state(run_id):
+    return {"version": 1, "run_id": run_id, "last_seq": 0, "ack_seq": 0,
+            "workers": {}, "open_questions": {}}
+
+
+def event_log(directory, repair=False):
+    path = Path(directory) / "events.jsonl"
+    events = []
+    try:
+        with path.open("rb+" if repair else "rb") as fh:
+            while True:
+                position = fh.tell()
+                line = fh.readline()
+                if not line:
+                    break
+                if not line.endswith(b"\n"):
+                    if repair:
+                        fh.seek(position)
+                        fh.truncate()
+                        fh.flush()
+                        os.fsync(fh.fileno())
+                    break
+                event = json.loads(line)
+                if event["seq"] != len(events) + 1:
+                    raise ValueError("event sequence is not contiguous")
+                events.append(event)
+    except FileNotFoundError:
+        pass
+    return events
+
+
+def snapshot(directory, run_id):
+    """Disk-only consistent transaction view; does not repair or create files."""
+    directory = Path(directory)
+    journal = read_json(directory / "wait-journal.json")
+    state = journal["state"] if journal else read_json(directory / "wait-state.json", initial_state(run_id))
+    if state["version"] != 1 or state["run_id"] != run_id:
+        raise ValueError("wait state version/run identity mismatch")
+    events = event_log(directory)
+    if journal:
+        known = {e["event_id"] for e in events}
+        events += [e for e in journal["events"] if e["event_id"] not in known]
+    return state, events
+
+
+def recover(directory):
+    directory = Path(directory)
+    journal_path = directory / "wait-journal.json"
+    journal = read_json(journal_path)
+    if journal is None:
+        return
+    events = event_log(directory, repair=True)
+    known = {e["event_id"] for e in events}
+    missing = [e for e in journal["events"] if e["event_id"] not in known]
+    with (directory / "events.jsonl").open("a", encoding="utf-8") as fh:
+        for event in missing:
+            if event["seq"] != len(events) + 1:
+                raise ValueError("journal/event sequence mismatch")
+            fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+            events.append(event)
+        fh.flush()
+        os.fsync(fh.fileno())
+    atomic_json(directory / "wait-state.json", journal["state"])
+    journal_path.unlink()
+    sync_dir(directory)
+
+
+def commit(directory, state, events):
+    """Publish intent, persist events, then advance cursors/ack/questions."""
+    directory = Path(directory)
+    atomic_json(directory / "wait-journal.json", {"state": state, "events": events})
+    recover(directory)
+
+
+def load(directory, run_id):
+    recover(directory)
+    state, events = snapshot(directory, run_id)
+    if state["last_seq"] != len(events):
+        raise ValueError("state/event sequence mismatch; preserve files for inspection")
+    return state, events
+
+
+def question(state, entries, target, key):
+    eligible = {attempt(e) for e in entries if target in (e.get("name"), e.get("pane_id"))}
+    matches = [q for k, q in state["open_questions"].items()
+               if q["attempt_id"] in eligible and (k == key or q["key"] == key)]
+    if len(matches) != 1:
+        raise ValueError("key must identify exactly one open question for this target")
+    return matches[0]
+
+
+def close_question(directory, run_id, key, event_id):
+    with lock(Path(directory) / "state.lock"):
+        state, _ = load(directory, run_id)
+        current = state["open_questions"].get(key)
+        if current is None:
+            return  # idempotent close
+        if current["event_id"] != event_id:
+            raise ValueError("a newer question occupies this key; old answer cannot close it")
+        del state["open_questions"][key]
+        commit(directory, state, [])
+
+
+def emit_batch(verb, result, directory):
+    """No lossy event reduction: a full batch or explicit immutable detail pointer."""
+    envelope = {"id": f"herdr-ops:{verb}", "result": result}
+    full = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")) + "\n"
+    if len(full.encode()) <= C.STDOUT_CAP:
+        C.emit_result(verb, result)
+    path = Path(directory) / f"detail-{verb}-{uuid.uuid4().hex}.json"
+    atomic_json(path, envelope)  # fail before printing an apparently complete batch
+    C.emit_result(verb, {"kind": result.get("kind", "pending"), "overflow": True,
+                        "detail_path": str(path), "event_count": len(result.get("events", [])),
+                        "last_seq": result.get("last_seq"), "events": []})

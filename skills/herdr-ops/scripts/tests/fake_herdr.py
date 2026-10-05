@@ -22,27 +22,31 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 
 FAKE_SRC = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, fcntl
 script = os.environ["FAKE_HERDR_SCRIPT"]
 log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
 with open(log, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(argv) + "\n")
-with open(script, "r", encoding="utf-8") as fh:
-    entries = json.load(fh)
-for entry in entries:
-    prefix = entry["match"]
-    count = entry.get("count", 1)
-    if argv[: len(prefix)] == prefix and count != 0:
-        if count > 0:
-            entry["count"] = count - 1
-        with open(script, "w", encoding="utf-8") as fh:
-            json.dump(entries, fh)
-        sys.stdout.write(entry.get("stdout", ""))
-        sys.stderr.write(entry.get("stderr", ""))
-        sys.exit(entry.get("exit", 0))
-sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
-sys.exit(1)
+# A killed waiter's CLI child can briefly overlap its successor. Serialize
+# the scripted responses so the double cannot fabricate torn-state errors.
+with open(script + ".lock", "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(script, "r", encoding="utf-8") as fh:
+        entries = json.load(fh)
+    for entry in entries:
+        prefix = entry["match"]
+        count = entry.get("count", 1)
+        if argv[: len(prefix)] == prefix and count != 0:
+            if count > 0:
+                entry["count"] = count - 1
+            with open(script, "w", encoding="utf-8") as fh:
+                json.dump(entries, fh)
+            sys.stdout.write(entry.get("stdout", ""))
+            sys.stderr.write(entry.get("stderr", ""))
+            sys.exit(entry.get("exit", 0))
+    sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
+    sys.exit(1)
 '''
 
 BASE_ENV = {

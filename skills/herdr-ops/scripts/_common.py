@@ -110,6 +110,11 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
 
 NEXT = {
+    "waiter_exists": "Use pending.py to inspect the run waiter; do not start a second waiter or remove its lock file.",
+    "bad_ack": "Acknowledge only a handled batch through its last_seq; do not acknowledge future events.",
+    "report_in_use": "Use a fresh run ledger or omit --report to allocate a new attempt path.",
+    "question_not_found": "Run pending.py; pass --created-file and the exact question_key for the intended target.",
+    "delivery_close_failed": "Delivery succeeded: close the saved question record using wait_any --close-key and --question-event; do not resend the answer.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
                     "then move the pin in one commit.",
@@ -183,7 +188,11 @@ PROTOCOL_TEMPLATE = (
     "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
     "close nothing you did not create. If you need a decision from me, append one line "
     "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
-    "append `blocked: <why>` there. I answer in this pane."
+    "append `blocked: <why>` there. I answer in this pane. "
+    "Questions may use `needs-decision: [key=<slug>] <question>` or "
+    "`blocked: [key=<slug>] <why>`; use distinct keys for distinct questions. "
+    "Before ending a turn with a job still running, append "
+    "`paused: <job> until <condition>`; append activity when you resume."
 )
 WRITER_PROTOCOL = (
     "Work and commit only in your assigned worktree; do not push, merge or rebase, "
@@ -192,14 +201,20 @@ WRITER_PROTOCOL = (
 )
 
 
-def compose_brief(report: str, task: str, writer: bool = False) -> str:
-    return PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+def protocol_attempt(report: str, attempt_id: str | None = None) -> str:
+    # Standalone legacy callers have no ledger handshake; keep a deterministic
+    # report-bound identity. Ledger delivery supplies spawn's actual attempt id.
+    return attempt_id or "legacy-report-" + uuid.uuid5(uuid.NAMESPACE_URL, os.path.realpath(report)).hex[:16]
+
+
+def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None) -> str:
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
 
-def compose_reviewer_brief(report: str, task: str, base: str, branch: str) -> str:
-    return PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None) -> str:
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
         "The report and status files are the only permitted writes.\n"
@@ -221,6 +236,8 @@ _OUTPUT_FIELDS = frozenset((
     "id", "code", "attempts", "prompts", "wait_s", "start_s", "writer", "writers",
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
+    "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
+    "delivery_ok", "close_failed", "resend", "question_key", "question_event", "receipt",
 ))
 
 
@@ -249,7 +266,7 @@ def output_line(envelope: dict, verb: str) -> str:
 
     def reduce(value, key=""):
         if isinstance(value, str):
-            return value if len(value) <= 200 else value[:197] + "..."
+            return value if key == "detail_path" or len(value) <= 200 else value[:197] + "..."
         if isinstance(value, dict):
             if key not in ("", "result", "error", "writer") and len(encode(value).encode()) > 200:
                 return {"count": len(value)}
@@ -472,9 +489,9 @@ def write_ledger(path: str, ledger: dict) -> None:
 # A worker appends one `<kind>: <text>` line per event to `<report>.status`,
 # beside the report. Two kinds are the delegating agent's turn and end a wait:
 # `needs-decision` (the worker asked and ended its turn) and `blocked` (it
-# cannot continue). Every other line, `paused:` included, is kept as record and
-# wakes nobody. Lines are counted, so a wait resumed with the count it was
-# handed never wakes twice on the same question.
+# cannot continue). The single-worker diagnostic counts lines and treats pause
+# as record only. wait_any instead persists byte cursors, keys and an open set,
+# surfaces all new status lines, and uses pause to suppress stall suspicion.
 
 WAKE_KINDS = ("needs-decision", "blocked")
 

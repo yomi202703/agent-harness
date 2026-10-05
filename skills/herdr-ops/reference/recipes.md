@@ -37,8 +37,10 @@ sections under <abs skill dir>/reference/ops/ (especially orchestra.md,
 readers-writers.md and refusals.md). Run the recipe from
 <abs skill dir>/scripts/ for every worker you need.
 Spawn each worker into a new tab with spawn.py, one ledger file at
-<abs run dir>/ledger.json, one report file per worker under <abs run dir>/,
-and wait on each report with wait_report.py. Run cleanup.py on your ledger
+<abs run dir>/ledger.json, fresh attempt report paths allocated by spawn.py under <abs run dir>/,
+and wait on the ledger with wait_any.py. Follow ops/multiwait.md: immediately
+re-arm above each batch last_seq and ack only after handling; relay owner
+questions with keys, then close the exact key after confirmed answer delivery. Run cleanup.py on your ledger
 before you write your own report. Never spawn a worker any other way, and
 never touch a tab your ledger does not name.
 
@@ -47,6 +49,9 @@ contain>
 ```
 
 The orchestra reads the same SKILL.md you do, so its scripts and pins are yours; nothing in the brief restates them. `<abs skill dir>` is the installed path the orchestra's runtime can read (`~/.claude/skills/herdr-ops` and `~/.agents/skills/herdr-ops` both link to the canonical package). A child that itself needs children is briefed as an orchestra again; depth is bounded by the brief, not by a flag.
+
+For direct multi-worker runs, use `reference/ops/multiwait.md`; the following
+wait_report rows are the compatible single-worker diagnostic path.
 
 ## (b) Orchestrator order and the branch for each code
 
@@ -70,7 +75,7 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | wait_report | `worker_blocked` | the worker appended `blocked:`. Show the owner `line`; whether the worker can go on is theirs. Resume as for `needs_decision`, or clean up. |
 | wait_report | `blocked` | as for deliver. |
 | wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no file landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
-| wait_report | `protocol_violation` | the worker went `idle`/`done` for `--hold-ms` (3 s) with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. If the worker was told to fan out inside its pane, that is the cause: a pane reads `done` while work it backgrounded is still running (contract §5). Rebrief it as an orchestra, (a2). |
+| wait_report | `protocol_violation` | the worker went `idle`/`done` for `--hold-ms` (3 s) with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. For a worker with declared background jobs use wait_any instead: a pane reads `done` while work it backgrounded is still running (contract §5). Rebrief it as an orchestra, (a2). |
 | wait_report | `--created-file`, `--subagent-hold-ms` | argparse rejects them as unknown (exit 2, usage on stderr, empty stdout); both went with the ledger-selected long hold. |
 | wait_report | `timeout` | only reachable when the caller passed `--timeout-ms`; no file within it. Do not treat as complete, and do not treat it as a verdict on the worker either: a worker that stopped reaches `died`, `blocked` or `protocol_violation` on its own, so a bound that expired means the pane was still reading `working` when it did. That is not the same as knowing the worker is making progress — herdr reports the pane, not the task. Read the pane, then decide whether to keep waiting (rerun `wait_report.py` with no bound) or clean up. |
 | wait_report | `error` | `agent get` failed with a code other than `agent_not_found`; the message carries it. Not a timeout. |

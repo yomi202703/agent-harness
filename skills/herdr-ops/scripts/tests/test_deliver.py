@@ -200,6 +200,7 @@ class ReviewerDeliveryTests(unittest.TestCase):
     def test_brief(self):
         import _common as C
         brief = C.compose_reviewer_brief('/tmp/report.md', 'Fix empty input; run unit.', 'abc123', 'lane/example')
+        self.assertIn('Worker attempt: legacy-report-', brief)
         self.assertIn('git diff abc123..lane/example', brief)
         self.assertIn('commit messages', brief)
         self.assertIn('do not edit, commit, stage, checkout, reset, merge, push or rebase; do not touch herdr.', brief)
