@@ -33,6 +33,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DESCRIPTION_CAP = 1024
+# Claude Code's own frontmatter keys a skill here may carry beside name and
+# description. `hooks` scopes a hook to the skill (d-ah-20261003-095547).
+OPTIONAL_KEYS = frozenset({"hooks"})
+# reference/<file> or reference/<group>/<file>: one-section files grouped in
+# one subdirectory (herdr-ops reference/ops/, settled 2026-10-03) are still
+# read whole from a pointer; a second level is where partial reads begin.
+REFERENCE_DEPTH = 2
 BODY_CAP = 30 * 1024
 TOC_REQUIRED_OVER = 100
 TOC_WINDOW = 15
@@ -109,12 +116,13 @@ def check_skill(skill_dir: Path) -> list[Finding]:
     if keys is None:
         out.append(violation("S1", f"{skill_md}:1", "no frontmatter block"))
     else:
-        extra = sorted(set(keys) - {"name", "description"})
+        extra = sorted(set(keys) - {"name", "description"} - OPTIONAL_KEYS)
         missing = sorted({"name", "description"} - set(keys))
         if extra:
             out.append(violation("S1", f"{skill_md}:1",
                                  f"frontmatter carries {', '.join(extra)}; "
-                                 "exactly name + description"))
+                                 "name + description, plus only "
+                                 f"{', '.join(sorted(OPTIONAL_KEYS))}"))
         if missing:
             out.append(violation("S1", f"{skill_md}:1",
                                  f"frontmatter missing {', '.join(missing)}"))
@@ -142,10 +150,11 @@ def check_skill(skill_dir: Path) -> list[Finding]:
         for path in sorted(ref.rglob("*")):
             if any(part in SKIP_DIRS for part in path.parts):
                 continue
-            if path.is_file() and path.parent != ref:
+            if path.is_file() and len(path.relative_to(ref).parts) > REFERENCE_DEPTH:
                 out.append(violation("S5", str(path),
-                                     "reference/ is one level deep from SKILL.md"))
-        for path in sorted(ref.glob("*.md")):
+                                     "reference/ holds files and at most one "
+                                     "level of subdirectories"))
+        for path in sorted([*ref.glob("*.md"), *ref.glob("*/*.md")]):
             lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
             if len(lines) > TOC_REQUIRED_OVER:
                 head = lines[:TOC_WINDOW]
@@ -334,12 +343,12 @@ def _self_test() -> int:
             expect(got, rule, False, f"good-skill/{rule}")
 
         bad = root / "bad_Skill"
-        (bad / "reference" / "deep").mkdir(parents=True)
+        (bad / "reference" / "deep" / "deeper").mkdir(parents=True)
         (bad / "empty").mkdir()
         (bad / "SKILL.md").write_text(
             "---\nname: wrong-name\ndescription: " + "x" * 1100
             + "\nversion: 3\n---\nsee [gone](nope.md)\n", encoding="utf-8")
-        (bad / "reference" / "deep" / "d.md").write_text("# d\n", encoding="utf-8")
+        (bad / "reference" / "deep" / "deeper" / "d.md").write_text("# d\n", encoding="utf-8")
         (bad / "reference" / "long.md").write_text(
             "# long\n" + "\n".join(f"line {i}" for i in range(120)),
             encoding="utf-8")

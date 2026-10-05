@@ -40,7 +40,7 @@ Test each line: does the executor do something different because of it? If not, 
 ## Directory
 SKILL.md is the only guaranteed-loaded file. Everything else is optional, added by necessity: no empty scaffolding.
 - scripts/ only if code runs; reference/ for read-at-runtime knowledge; templates/ for emitted artifacts.
-- Keep reference/ one level deep from SKILL.md: deeper nesting gets partially read. A long reference file opens with a short table of contents. A deterministic procedure goes in a script, not prose: a script is executed, not loaded, so it costs no context.
+- Keep reference/ to files and at most one level of subdirectories (`reference/<group>/<file>`), each pointed to from SKILL.md: deeper nesting gets partially read. A long reference file opens with a short table of contents. A deterministic procedure goes in a script, not prose: a script is executed, not loaded, so it costs no context.
 - Keep maintenance material and generated data out of the runtime path and out of version control.
 - To change an existing layout, move files reversibly (branch, preserve history, follow every reference, verify): never delete-and-recreate.
 
