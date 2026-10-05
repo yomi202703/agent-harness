@@ -1174,9 +1174,12 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
 
     def test_a_validation_line_after_the_item_ended_serves_the_phase(self) -> None:
+        # Rewritten for A46: an unindented line directly after the item's
+        # paragraph is lazy continuation and the item's; the item's paragraph
+        # ends at the blank line, after which the lines are the plan's.
         for after in ("Validation: x\n", " Validation: x\n", "text\nValidation: x\n"):
             with self.subTest(after=repr(after)):
-                plan = self.SECTIONS + "### Phase 1: a\n- note\n  more\n" + after
+                plan = self.SECTIONS + "### Phase 1: a\n- note\n  more\n\n" + after
                 returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
                 self.assertEqual(returncode, 0)
                 self.assertEqual(stderr, "")
@@ -1203,11 +1206,17 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
     def test_a_nested_items_content_is_content_until_the_outer_item_ends(self) -> None:
-        plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\nValidation: z\n"
+        # Rewritten for A46: `Validation: z` directly under the item's paragraph
+        # is lazy continuation and the item's; after a blank line it is the plan's.
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\n\nValidation: z\n"
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
         plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  - b\n    Validation: x\n  Validation: y\nValidation: z\n"
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
@@ -1223,11 +1232,21 @@ class CheckPlanTests(unittest.TestCase):
 
     def test_a_fence_inside_a_list_item_still_hides_its_lines_past_the_item(self) -> None:
         # The fence is read on the item's content lines (A35), so the lines it
-        # hides stay hidden until a less-indented line ends both.
-        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ```\n  more\n  ```\n  tail\nValidation: x\n"
+        # hides stay hidden until a less-indented line ends both.  Rewritten for
+        # A46: `  tail` opens the item's paragraph, so the Validation line is
+        # the plan's only after a blank line (or directly after the closing fence).
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ```\n  more\n  ```\n  tail\n\nValidation: x\n"
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ```\n  more\n  ```\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ```\n  more\n  ```\n  tail\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
         plan = "- note\n  ```\n" + self.ALL_FOUR_AND_A_PHASE
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 0)
@@ -1315,6 +1334,254 @@ class CheckPlanTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
+    # A46: lazy continuation (CommonMark 5.1, 5.2).  An unindented paragraph line
+    # directly after a list item's or a block quote's paragraph line continues
+    # that paragraph and is the container's, not the plan's; after a blank line
+    # the container's paragraph has ended and the line is the plan's.
+
+    def test_a_validation_line_directly_after_a_list_items_text_is_the_items(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_directly_after_an_indented_continuation_line_is_the_items(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  more\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_directly_after_a_block_quote_line_is_the_quotes(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n> note\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_after_a_list_item_and_a_blank_line_is_the_plans(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_validation_line_after_a_block_quote_and_a_blank_line_is_the_plans(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n> note\n\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_lazy_continuation_follows_every_marker_shape_and_a_lazy_line(self) -> None:
+        for marker in ("- ", "+ ", "* ", "1. ", "12) ", "   - ", "> ", "   > "):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "note\ntext\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_lazy_line_may_be_indented_any_amount(self) -> None:
+        for lazy in (" Validation: x\n", "   Validation: x\n", "    Validation: x\n"):
+            with self.subTest(lazy=repr(lazy)):
+                plan = self.SECTIONS + "### Phase 1: a\n> note\n" + lazy
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_heading_fence_rule_or_html_block_ends_the_containers_paragraph(self) -> None:
+        for container in ("- note\n", "> note\n"):
+            for between in ("#### Notes\n", "```\ncode\n```\n", "---\n", "***\n", "<!-- note -->\n", "<div>\n\n"):
+                with self.subTest(container=container.strip(), between=repr(between)):
+                    plan = self.SECTIONS + "### Phase 1: a\n" + container + between + "Validation: x\n"
+                    returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                    self.assertEqual(returncode, 0)
+                    self.assertEqual(stderr, "")
+
+    def test_a_phase_heading_directly_after_a_containers_paragraph_is_still_a_heading(self) -> None:
+        for container in ("- note\n", "> note\n"):
+            with self.subTest(container=container.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + container + "### Phase 2: b\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
+    def test_a_section_heading_as_lazy_text_is_impossible_so_it_satisfies_its_section(self) -> None:
+        # An ATX heading is never lazy continuation; it ends the container.
+        plan = "- note\n## What\n> note\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_rule_after_a_lazy_line_is_a_thematic_break(self) -> None:
+        for container in ("- note\n", "> note\n"):
+            with self.subTest(container=container.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + container + "text\n---\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+                plan = self.SECTIONS + "### Phase 1: a\n" + container + "text\n---\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_lazy_line_is_no_setext_underline_target(self) -> None:
+        # `Validation: y` is lazy, so the `---` under it is a thematic break and
+        # not a setext underline of a paragraph of the plan; nothing is hidden,
+        # but nothing serves the phase either.
+        for container in ("- note\n", "> note\n"):
+            with self.subTest(container=container.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\n" + container + "Validation: y\n---\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_lazy_marker_or_quote_line_starts_a_new_container(self) -> None:
+        # `- item` after `> note` is a new list item: its Validation text is the
+        # item's; `> note` after `- item` is a new quote.  A later unindented
+        # Validation line is lazy of the new container.
+        for first, second in (("> note\n", "- Validation: y\n"), ("- item\n", "> Validation: y\n")):
+            with self.subTest(first=first.strip(), second=second.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\n" + first + second + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_lazy_line_keeps_the_item_open_for_indented_lines(self) -> None:
+        # The item did not end at the lazy line, so `  Validation: y` is still content.
+        plan = self.SECTIONS + "### Phase 1: a\n- note\ntext\n  Validation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_block_quote_whose_content_is_not_a_paragraph_leaves_no_paragraph_open(self) -> None:
+        for quote in ("> ## Notes\n", ">\n", "> ---\n", "> ```\n", "> <div>\n", "> -\n"):
+            with self.subTest(quote=repr(quote)):
+                plan = self.SECTIONS + "### Phase 1: a\n" + quote + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_block_quote_holding_a_list_item_or_a_nested_quote_leaves_its_paragraph_open(self) -> None:
+        for quote in ("> - item\n", "> > note\n", ">note\n", "> note\n> more\n"):
+            with self.subTest(quote=repr(quote)):
+                plan = self.SECTIONS + "### Phase 1: a\n" + quote + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_blank_quote_line_ends_the_quotes_paragraph(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n> note\n>\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_quote_inside_a_list_item_takes_lazy_lines_too(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  > note\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_an_item_whose_last_content_line_is_a_heading_takes_no_lazy_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n  ## Notes\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A47: a bare list marker (`-`, `+`, `*`, or digits with `.` or `)`, alone on
+    # its line) opens an item whose content indent is the marker's width plus
+    # one (CommonMark 5.2: an item that begins with a blank line), so indented
+    # lines under it are the item's as A40 says.
+
+    def test_a_validation_line_indented_under_a_bare_marker_is_the_items(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n-\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_plan_indented_under_a_bare_marker_and_a_blank_line_is_the_items(self) -> None:
+        plan = (
+            "-\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n"
+            "  ### Phase 1: a\n  Validation: x\n"
+        )
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_every_bare_marker_shape_opens_an_item_of_marker_width_plus_one(self) -> None:
+        for marker, indent in (("-", 2), ("+", 2), ("*", 2), ("1.", 3), ("12)", 4), ("   -", 5), ("-  ", 2), ("-\t", 2)):
+            with self.subTest(marker=repr(marker)):
+                pad = " " * indent
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "\n" + pad + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_line_indented_less_than_the_bare_markers_content_indent_ends_the_item(self) -> None:
+        for after in ("Validation: x\n", " Validation: x\n", "\nValidation: x\n"):
+            with self.subTest(after=repr(after)):
+                plan = self.SECTIONS + "### Phase 1: a\n-\n" + after
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_bare_marker_takes_no_lazy_line(self) -> None:
+        # The item begins with a blank line: no paragraph is open, so an unindented
+        # line directly under the marker is the plan's.
+        plan = self.SECTIONS + "### Phase 1: a\n-\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_at_the_bare_markers_content_indent_is_the_items_fence(self) -> None:
+        plan = "-\n  ```\n" + "".join("  " + line + "\n" for line in self.ALL_FOUR_AND_A_PHASE.splitlines())
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+        plan = "-\n  ```\n  hidden\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_bare_marker_nested_in_an_item_opens_a_nested_item(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n\n  -\n    Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_thematic_break_is_still_not_a_bare_marker(self) -> None:
+        for rule in ("---\n", "***\n", "___\n", "- - -\n", "* * *\n", "-  -  -\n"):
+            with self.subTest(rule=repr(rule)):
+                plan = self.SECTIONS + "### Phase 1: a\n\n" + rule + "  Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_lone_dash_after_a_paragraph_line_is_still_a_setext_underline(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n-\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_bare_marker_after_a_paragraph_line_of_the_plan_is_paragraph_text(self) -> None:
+        # An empty item cannot interrupt a paragraph (CommonMark 5.2), so `*`
+        # continues the paragraph and `  Validation: y` is the plan's too.
+        for marker in ("*\n", "+\n", "1.\n"):
+            with self.subTest(marker=marker.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\ntext\n" + marker + "  Validation: y\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_bare_marker_after_an_items_paragraph_is_a_sibling_item(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n-\n  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
 
     def test_absent_file_exits_two(self) -> None:
         returncode, stdout, stderr = self.run_main(self.base / "absent.md")
