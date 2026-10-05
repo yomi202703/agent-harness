@@ -1,12 +1,12 @@
 # herdr-ops delegation: design
 
-Status: implemented 2026-10-03 without a plan stage, on the owner's word (「plan使う必要ないです。も実装しちゃって」). Live smoke of `--write` passed 2/2 with grok on 2026-10-03 (d-ah-20261003-101500).
+Status: implemented 2026-10-03 without a plan stage, on the owner's word (「plan使う必要ないです。も実装しちゃって」). Live smoke of `--write` passed 2/2 on 2026-10-03 (d-ah-20261003-101500) with a worker kind since removed (d-ah-20261005-115510); a claude reader smoke passed 3/3 on 2026-10-05. Traces, bounded output, safe re-delivery and the SKILL.md split were added on 2026-10-05 (below).
 
 ## What this is for
 
 The owner talks to one agent. That agent discusses, briefs, and reports; it does not do the work. Work goes to workers it starts on herdr, in the shape of kunchenguid/firstmate (captain = owner, first mate = the conversational agent, crew = herdr workers). The reason is efficiency: the agent that discusses keeps a context free of file reads, retries and test output, and the owner can watch or type into any worker's pane.
 
-Why herdr workers and not in-process subagents: a subagent can also run in the background and also returns only a summary, so parallelism and context separation alone do not decide it. What does is that a herdr worker is visible and can be typed into, outlives the conversational agent's compaction or restart, can be grok, codex or claude, and is bounded per worker by its own argv. Short read-only lookups can stay subagents.
+Why herdr workers and not in-process subagents: a subagent can also run in the background and also returns only a summary, so parallelism and context separation alone do not decide it. What does is that a herdr worker is visible and can be typed into, outlives the conversational agent's compaction or restart, can be claude or codex, and is bounded per worker by its own argv. Short read-only lookups can stay subagents.
 
 ## Decided
 
@@ -18,11 +18,15 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261003-085908 | any git repository from the start; farm lane where `harness/farm/` exists, plain git worktree elsewhere; a writer outside a git work tree is refused |
 | d-ah-20261003-090732 | the data directory is `data/` and holds inputs only; delegation symlinks it whole; trees that deviate are fixed on their own queues (TDF: TODO row p3) |
 | d-ah-20261003-091530 | dependencies are linked like the data directory: `data`, `.env`, `.venv`, `node_modules`, each only if the main tree ignores it |
-| d-ah-20261003-091100 | a `--write` worker may commit on its own branch (grok: `Bash(git commit *)` dropped from the argv for writers only); push stays denied; the delegating agent reads the diff before reporting, and that is the final check before the owner merges |
+| d-ah-20261003-091100 | a `--write` worker may commit on its own branch; push stays denied (held by the brief since d-ah-20261005-115510); the delegating agent reads the diff before reporting, and that is the final check before the owner merges |
 | d-ah-20261003-095546 | a worker asks mid-task by appending `needs-decision:` / `blocked:` to `<report>.status`; `wait_report.py` ends as `needs_decision` / `worker_blocked` and resumes with `--status-from` |
 | d-ah-20261003-095547 | invoking herdr-ops turns on a frontmatter PreToolUse hook refusing `Agent`, `Task` and `Workflow` for the session; `hooks` admitted to skillctl's key set |
 | d-ah-20261003-095548 | runs live under `~/.local/state/herdr-ops/runs/`; `spawn.py --report` records the report; `pending.py` lists uncleaned runs after a restart; `cleanup.py` marks `cleaned_at` |
 | d-ah-20261003-101500 | `smoke_live.py --write` is the standing writer check; the status channel, `pending.py` and the deny hook measured live |
+| d-ah-20261005-115507 | every script appends a best-effort trace beside the run; `measure.py` summarises; spawn time is `agent start` (~4 s), script-side calls are milliseconds |
+| d-ah-20261005-115508 | stdout capped at 1024 B with overflow to a detail file; `deliver.py --task-file` composes the brief; at most one re-send, only while the pane is still idle, else `delivery_unconfirmed` |
+| d-ah-20261005-115509 | SKILL.md is the interface contract (≤4096 B); detail lives in `reference/ops/` section files named one per Read next line |
+| d-ah-20261005-115510 | the cancelled worker kind removed; kinds are claude (default) and codex; herdr and git prohibitions are held by the brief for every kind |
 
 ## Shape of the change
 
@@ -83,4 +87,4 @@ Unchanged in shape. A child that writes is spawned with `--write` by the orchest
 
 - Unit tests with `fake_herdr.py` plus a temporary git repository: `--write` cuts a worktree on `deleg/*`, symlinks `data/` and `.env`, passes it as `--cwd`, refuses outside a work tree, refuses a farm repository without `--lane`.
 - `worktrees.py close` refuses an unmerged branch without `--discard` and a dirty worktree.
-- `smoke_live.py --write` runs a writer round against a scratch repository (built; d-ah-20261003-101500).
+- `smoke_live.py --write` runs a writer round against a scratch repository (built; d-ah-20261003-101500). Open since d-ah-20261005-115510: claude and codex reach the folder-trust dialog in its untrusted scratch repository, so the writer round has no kind that runs unattended.
