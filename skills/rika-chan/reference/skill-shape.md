@@ -1,4 +1,4 @@
-<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。rika-chan のパス: 名指し単独走行のほか、総合走行でも step 0 の scope に作成・実質変更された SKILL.md がある時にその1枚を対象に走る(無ければ自己スキップ)。手順の真実はこの1箇所。 -->
+<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。rika-chan のパス: 名指し単独走行のほか、総合走行でも rika.py が scope に作成・実質変更された SKILL.md / reference を見つけた時に `skill_shape` port で走る。手順の真実はこの1箇所。 -->
 
 # skill-shape
 

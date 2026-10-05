@@ -1,6 +1,6 @@
 # supersession pass (residue)
 
-Loaded by rika-chan for the supersession pass, on the shared git scope from step 0. Find what still assumes a superseded world, classify how to treat it, then act only where the current truth is unambiguous. The evidence model is "it points at a world that no longer exists": the inverse of reachability's "nothing references it".
+Loaded by rika-chan for the supersession pass, on the scope the `supersession` port request names. Find what still assumes a superseded world, classify how to treat it, then act only where the current truth is unambiguous. The evidence model is "it points at a world that no longer exists": the inverse of reachability's "nothing references it".
 
 Lenses (collect candidates):
 
