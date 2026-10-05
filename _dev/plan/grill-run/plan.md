@@ -1,0 +1,390 @@
+# grill-run: plan
+
+Draft 3, ACCEPTED by the owner 2026-10-05 (「OK」, after the explanation phase; Drafts 1 and 2 same day; ChatGPT rounds 1 to 4 folded in, see section 8). Authors: the owner (ivymee), the main session (Claude, refuter) and ChatGPT.
+This file is the precondition of grill-run (d-ah-20261005-000617). It is written by the main
+session; the owner speaks and never edits files; ChatGPT's contributions arrive as replies and are
+folded in by the main session. Owner's words are quoted verbatim in Japanese.
+
+Hand-off it builds on: grill table agent-harness-3f162f04de-wAZ-p1 (ledger q1 to q1150,
+57 owner utterances, `~/.local/state/agent-harness/grill/agent-harness-3f162f04de-wAZ-p1/state.json`),
+run directory `~/.claude/seats-rounds/grill-wAZ-external-20261001/` (g1 to g30, faq-g8 to faq-g30),
+decisions d-ah-20261001-205920, d-ah-20261005-000617, d-ah-20261005-012321, and the `grill-run:` row of
+`docs/TODO.jsonl`.
+
+## 1. What
+
+One skill, `skills/grill-run`, that takes a `plan.md` and drives the work to a tree the owner accepts:
+phase workers write, seven seats read every generation, and the owner is asked only what the seats
+could not settle. grill is deleted (「grillrunだけを極めたらいい」, said#50); grill-plan and grill-exec
+fold into this skill (d-ah-20261001-205920).
+
+Before the skill exists, the same loop runs as a mock: the main session hand-connects the existing
+tools (seats, codex-ops, chatgpt-app, farm) in the flow below. The mock's first job is building
+grill-run itself (「grillrunの構築をgrillrunもどき自身でやりたい」, said#51). It is adopted when it has
+worked; redundancy clean-up comes after adoption (said#45).
+
+## 2. Why
+
+- Over 30 generations the table was corrected by seat findings 6 times on the owner's side and 35
+  times on the main session's side; outside eyes and a different-vendor refuter found things the
+  tree seats did not. The seats are worth their cost.
+- The question-by-question frame-forging that grill did was work the owner, the main session and
+  ChatGPT settle in a plan discussion (said#48, said#50). So the asking tool goes; the
+  verify-every-generation tool stays.
+- d-ah-20261001-205920 measured the plan-audit loop that grill-plan ran: it caught none of seven
+  executed defects. grill-run therefore carries a thin plan, a sealed oracle, fresh-context workers,
+  a bounded post-hoc audit and a cleanup pass.
+
+## 3. How it runs
+
+Generation. A generation is one dispatch of all seven seats: coldread, assumption, attacker,
+citation, the Opus refuter, and the two outside eyes (ChatGPT `outside`, Codex `external`). It is
+triggered when a question or a contradiction arises, or when the main session judges it should ask
+the owner (said#37, said#38). The seats run first; only what they leave unresolved reaches the owner.
+
+Inputs per seat.
+- Tree seats (assumption, attacker, citation, refuter): the tree after the change, the standing
+  hypothesis (plan), and the FAQ. attacker has outcome withheld as the catalogue says.
+- coldread: the owner's recorded words and the paths in scope only. It never sees the table or FAQ.
+- Outside eyes: no tree, no diff, no FAQ. They receive the generation's decision unit text (what was
+  changed and why). A generation without a decision unit gets a change description written by the
+  dispatching main session from the diff, never by the phase worker (said#30, said#33). The question
+  they are asked is aimed at that generation's material, not at a fixed rule (ledger q1048).
+- API credentials reach the Codex eye by name only, read from the environment; values are never
+  written. The outside eyes do not read the repository by any route, including `gh api`.
+
+FAQ. The ledger of questions with their dispositions and reasons, seat names removed, the owner's
+words appended verbatim, kept outside the repository under the state directory. A tree seat that
+re-raises an FAQ-known question is re-run with that FAQ answer injected (said#25). An outside eye
+that re-raises one is re-sent the FAQ entries (question and answer) stacked on its brief, repeated
+until the eye returns only new findings or none (said#28). Re-sent entries were never re-submitted
+over 30 generations; the deepest re-send was three. The re-send loop carries a bound (open item 6):
+reaching it is a named state, `re-send exhausted`, whose remaining findings go to the owner as
+unresolved; it is never reported as convergence.
+
+FAQ-known is a judgment, not a key. The source page narrows the candidates (same page on the ledger);
+the finding is FAQ-known only when it makes the same point as the entry. Two defects on one page are
+two findings. The runner proposes candidates by page; the dispatching main session decides and writes
+the reason in the ledger note, as the table did (ChatGPT round 1, objection 4; devgeta ADR-0017,
+"Duplicates are kept, not merged": location is not identity).
+
+Failures. A failed tree seat is a hole: the generation record names the missing seat, the generation
+proceeds, and the hole is told to the owner in the explanation phase. A generation with a hole is
+INCOMPLETE: it does not count as the generation section 7 requires and does not pass Phase 0. The
+two outside eyes and the Opus refuter are retried to a new destination (said#19, said#22); the table
+never let a generation stand without them. (ChatGPT round 1, objection 1; cjairm/devgeta ADR-0017,
+2026-08-06, treats a reviewer that reports nothing as a retried, then recorded, state.) The retry is a
+dispatch loop, distinct from the FAQ re-send: a retry answers a seat that did not land, a re-send answers
+a seat that landed with FAQ-known findings. A seat is dispatched at most 4 times per generation (the
+table's longest was three tries, the g30 refuter; measured maximum plus one, the rule the owner set for
+open item 6). Reaching it is a named state, `seat-retry exhausted`: the seat is a hole and the generation
+INCOMPLETE; it is never reported as `re-send exhausted` or as convergence (ChatGPT round 2, objection 2;
+fullsend ADR 0105, 2026-09-05, ends the run on a timed-out iteration instead of retrying it through
+validation). Before dispatch, the
+runtimes are probed (Codex build admitted, ChatGPT reachable), because two of the table's five Codex
+failures were a config pin drift and one ChatGPT failure was a leftover window (q1118, q1133).
+
+Writing route. One worker per phase, fresh context, inside a farm lane worktree; the tree is
+admitted by `harness/farm/integrate.sh`, whose acceptance receipts are of the sealed oracle: one to
+three checks derived from the done criteria, written by someone other than the worker, seen red on
+the unfixed tree first, never weakened (d-ah-20261005-012321). A generation reads a fixed commit;
+the worker halts while the seats read. The seats read a clean checkout of that commit: the runner refuses
+to dispatch when `git status --porcelain` of the review root shows tracked or untracked residue, and the
+record carries the checkout path and that check, because a commit names git objects, not the bytes a
+seat read (ChatGPT round 2, objection 1; kamp-us/phoenix issue 5117, 2026-08-09: a SHA on a verdict is
+an assertion, the bytes are whatever was served at read time). The generation record carries that commit and the sha256 of
+every brief file it dispatched, so a seat result is a result of this generation only when it sits in
+one of the record's dispatch directories; seat result files themselves carry no commit (checked:
+seats' result keys are ok, payload, tokens, runtime and the like) (ChatGPT round 1, objection 3). The decision unit and the change description are written by
+the dispatching main session, never by the worker (said#30, said#33), into the lane's `docs/decisions/`
+after the worker halts and before `integrate.sh`, so the admitted commit carries the code and its unit
+and the main session never writes the main tree while a phase is open (ChatGPT round 2, objection 4;
+NousResearch/hermes-agent issue 71175, 2026-07-25, two writers on one worktree).
+
+Audit loop. Every admitted commit gets a COMPLETE generation before the controller advances, the final
+commit presented for acceptance included (ChatGPT round 2, objection 3). One generation is one audit
+round. Findings the dispatching main session judges actionable (not FAQ-known, not refuted) go to a
+fresh-context repair worker in a new lane opened at the reviewed commit (the phase's lane is already
+closed); the generation record names that repair lane, the repair is admitted as a new commit, the lane
+closed, and the new commit read by a new generation (ChatGPT round 3, objection 1). Progress is a round whose actionable set is smaller than the round before; a round that
+returns none ends the loop. Two consecutive rounds without progress are a plateau: the remaining set goes
+to the owner as unresolved. The loop carries no numeric round cap until the mock has measured how
+many rounds its own phases take; then the measured maximum plus one is fixed as a Phase 4 parameter,
+the plateau rule being the stop meanwhile (open item 7, ruled B).
+
+Irreversibility gate. Before executing any action the controller classifies as external or not
+reversible from git (a push that deploys or publishes, a remote deletion, a message sent, a credential or
+permission change, a deletion outside the repository), the controller stops and shows the owner the exact
+action, its scope and its consequence; approval is bound to that action and lapses when the pending
+action changes. The gate sits immediately before the action, in whatever phase it falls, not in a later
+phase. Workers hold no such capability: a lane worker writes its worktree and nothing else, and an
+action of this class it needs is returned in its result as a pending action, the way doubts are (q731),
+for the controller to put through the gate and execute (ChatGPT round 3, objection 2) (ChatGPT round 2,
+item 7 part 6 and objection 5; Bindschaedler et al., arXiv 2610.00037, 2026-09-02,
+approval as a transactional record checked before the external action runs). In the mock the controller
+is the main session.
+
+Explanation phase. Before the owner is asked to accept, the main session explains what it built,
+why and how it runs, in the owner's language, and the owner corrects (said#36, said#37).
+
+Stop rules. Numbers are measured before they are fixed (said#27, the owner asking whether a claim
+was measured). The table's measurements are now in hand (section 2 and the re-send depth above); the audit rounds a
+phase needs are not yet measured, since the table never wrote a phase. Candidates on the shelf: the
+table's own re-send depth (max 3, never re-submitted), Qwen Code's hard review-address cap raised
+from 5 to 10 on 40 PRs (q1136), its three-consecutive-non-convergence pause (q1137), gentle-ai's two
+fix rounds (q1144), gh-review-loop's three re-reviews (q1146), optimal-stopping and
+stop/continue/defer formulations (q985, q988, q989).
+
+## 4. Phases
+
+Each phase names Targets and one Validation command. The validation is the candidate sealed check;
+it is written before the phase's worker starts and seen red.
+
+### Phase 0: the two checks the mock could not do by hand
+
+Targets (a): `scripts/check_plan.py PLAN` exits 0 only when the plan has the four sections open
+item 2 names and every `### Phase` heading is followed by a `Validation:` line; it names the missing
+piece on stderr. This is grill-run's start condition (q1042).
+Validation (a): `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0, and returns 1
+on a copy with the Open items section removed.
+
+Targets (b): `scripts/check_generation.py RUN_DIR GEN` reads the generation record (for the wAZ run, a
+hand-written record listing the generation's dispatch directories, since none was kept then) and exits
+0 only when the dispatch set holds one `ok: true` result for each of the seven seats, naming on stderr
+every seat that is missing. When the record carries `commit` and brief digests, it also checks that
+every dispatch directory's briefs file matches a recorded digest.
+Validation: `python3 scripts/check_generation.py ~/.claude/seats-rounds/grill-wAZ-external-20261001 g30`
+returns 0; the same command on `g10` returns 1 naming `refuter` and `outside` (both joined from g11);
+on `g17` returns 1 naming `attacker` (a hole, the fault case the check must tell apart from a complete
+generation). This is Validation (b).
+
+### Phase 1: state: ledger, said, FAQ
+
+Targets: `skills/grill-run/scripts/state.py` holding questions (id, text, status, note, and for a
+seat finding its seat, assertion and verify verdict, kept whole, not cut at 500 bytes: q44, q90,
+q814), the owner's words verbatim, the per-generation counters the table kept by hand (owner-side
+fixes, main-side fixes, FAQ-known count, brief size per seat, refuter assertion-null: q391, q426,
+q471), and a FAQ renderer that drops seat names and appends the owner's words. State lives under
+`~/.local/state/agent-harness/grill-run/<table>/`, one table; cross-table FAQ is deferred (section 6).
+Validation: `python3 -m pytest skills/grill-run/scripts/tests/test_state.py -q`.
+
+### Phase 2: briefs
+
+Targets: `briefs.py` writes the per-seat briefs from state (section 3 inputs), aims the outside eyes'
+question at the generation's decision unit text, and refuses any brief carrying a generation tag or
+seat identity (`\[g\d+ [a-z0-9-]+(?:#\d+)*\]`).
+Validation: `python3 -m pytest skills/grill-run/scripts/tests/test_briefs.py -q`.
+
+### Phase 3: generation runner
+
+Targets: `generation.py` probes runtimes (Codex build admitted, ChatGPT reachable, contrast runtime
+resolves: q336, q1119), dispatches the three sets through seats' `dispatch.py`, each seat a fresh
+session (no resume: q161), each eye from an empty cwd with its own runtime (q158, q348), every
+destination outside the review root until all seats land (q202, q317), with per-seat time limits
+(the Opus refuter exceeds an hour: q1110), retries the outside eyes and the refuter to a new
+destination, diffs coldread's reconstruction against the plan by script (q527), proposes FAQ-known
+candidates by source page for the main session to decide (section 3), injects or re-sends per
+section 3, and writes the generation record (commit, brief digests, dispatch directories, holes)
+that Phase 0 checks.
+Validation: `python3 -m pytest skills/grill-run/scripts/tests/test_generation.py -q` over fake
+dispatch results covering a failed tree seat (INCOMPLETE), a retried eye, re-send exhaustion, an
+FAQ re-raise, and a result whose brief digest does not match the record; then
+`python3 scripts/check_generation.py <mock run dir> g1` returns 0 after one real generation over this
+plan.
+
+### Phase 4: writing route
+
+Targets: `phase.py` opens a lane (`harness/farm/open_lane.py`), hands the phase's Targets to a
+fresh-context worker, reads the doubts the worker reports in its result (the only way a doubt inside
+a worker reaches the dispatcher: q731), records the sealed oracle's receipts, runs
+`integrate.sh --check-only`, writes the decision unit and the change description from the diff into
+the lane, and closes the lane. One worker run is one attempt; progress is a receipt that was red
+turning green with none turning red; two consecutive attempts without progress stop the phase and hand
+it to the owner, the attempt count and the receipt states kept in the run's state directory
+(d-ah-20261001-205920 part 3; ChatGPT round 2). The irreversibility gate of section 3 runs here, before
+the action, for every classified action in Targets, in Validation commands, and in the pending actions
+workers return; workers themselves hold no capability of that class.
+Validation: `bash harness/farm/integrate.sh <lane> --repo . --check-only` returns 0 on the mock's own
+first lane and 1 when a receipt is removed.
+
+### Phase 5: owner gate and explanation
+
+Targets: the loop asks the owner only questions the generation left unresolved, one per turn, and
+runs the explanation phase before acceptance.
+Validation: UNKNOWN until Phase 3 has run: the observation is a generation record whose unresolved
+set is exactly the questions put to the owner.
+
+### Phase 6: adoption
+
+Targets: `skills/grill-run/SKILL.md`, registry entry, grill-plan and grill-exec folded in and removed.
+Validation: `test -f skills/grill-run/SKILL.md && python3 scripts/check.py`.
+
+### Phase 7: cleanup
+
+Targets: removals only, named when Phase 6 has landed (said#45: redundancy clean-up after adoption):
+the mock's hand-kept state, tool copies the symlinked clients replaced, and dead references. Its lane,
+receipt, admitted commit and COMPLETE generation are the same as every phase's (d-ah-20261001-205920
+part 5; ChatGPT round 2).
+Validation: every Validation of Phases 0 to 6 still reproduces its stated outcome (Phase 0's include
+red cases), and `test ! -e` on each path the phase removed (ChatGPT round 3, objection 3).
+
+## 5. Open items for this discussion (first items, from the hand-off)
+
+Each carries the table's current default. The discussion settles them; the owner rules.
+
+1. q992: does the plan discussion itself (owner, main, ChatGPT) run the seven seats, the outside
+   research, the FAQ and the explanation phase? Default: no generation over the discussion; the
+   first generation runs over the plan once it exists (Phase 3 validation).
+2. q1042: may grill-run start as soon as `plan.md` exists, or only after the main session confirms
+   it names what is built, its done criteria and its open questions? RULED by the owner (「B」,
+   2026-10-05, after the ChatGPT round 1 position): grill-run starts only when one script confirms
+   the plan has a What section, a Done criteria section, an Open items section (an empty one is
+   written as empty), and a Phases section with a Validation command per phase. Section presence
+   only; no semantic judgment. The script is `scripts/check_plan.py`, Phase 0.
+3. q1044: are the table's hand-off items carried into this plan whole, or re-selected? RULED by the
+   owner (「B」, 2026-10-05): every hand-off item gets a recorded disposition, incorporated (where),
+   deferred (until what), or dropped (why). Section 6 is that record; the 73 ledger notes marked
+   「grillrun の項目」「handoff の項目」「実装項目」 (q1149) are all there.
+4. q993: grill-run has no ledger implementation and no source of the owner's verbatim words.
+   Default: Phase 1; until it lands, the mock keeps them by hand in the state directory.
+5. q1147: does a new page of a repository already on the ledger count as FAQ-known? Default: exact
+   page only; the same bound re-raised from another page is new and costs one entry.
+6. Re-send bound (from ChatGPT round 1, objection 2): how many re-sends before `re-send exhausted`?
+   RULED by the owner (「B」, 2026-10-05): the measured maximum plus one, so 4, fixed in Phase 3 as a
+   parameter; exhaustion carries the remaining findings to the owner and is never called convergence. The owner's rule 「繰り返して潰していく」 (said#28) is kept
+   up to the bound. kunchenguid/no-mistakes issue 683 (2026-08-07, already on the ledger as q458,
+   q649, q1139) records 27 re-reviews over 8.2 hours with almost all-new findings each round when a
+   loop had no termination condition; that loop re-reviewed changing code, ours re-sends over fixed
+   material, so the bound is a guard, not the expected exit.
+
+7. Placement of d-ah-20261001-205920's six parts (from the hand-off, q712, q895, q960). Five are
+   placed after ChatGPT round 2 refined the Draft 2 defaults, none dropped: (1) thin plan = this file,
+   as `check_plan.py` admits it (Phase 0), not only its Phases; (2) sealed oracle = Phase 4's receipts;
+   (3) fresh context per phase with a stop after two attempts without progress = Phase 4, attempt and
+   progress defined there; (5) cleanup pass = Phase 7, removals only, with its own Validation; (6)
+   pre-execution review at the irreversibility boundary = the gate of section 3, immediately before the
+   classified action, with the class wider than "git cannot undo it". Part (4), the bounded post-hoc
+   audit, is section 3's audit loop. Draft 2 said the seven-seat generation is the audit, bounded by the
+   re-send bound and one owner question per turn; ChatGPT round 2 refuted that (the re-send bound lives
+   inside one generation and bounds nothing across rounds; one question per turn serialises, it does
+   not bound) and the main session agreed. Its numeric cap was RULED by the owner (「B」, 2026-10-05): no
+   cap until the mock has measured how many rounds its own phases take, then measured maximum plus one
+   as a Phase 4 parameter, the plateau rule (two rounds without progress) being the stop meanwhile
+   (said#27, and the rule the owner set for item 6). The alternative, the decision's own three rounds
+   fixed now, was taken from a loop that re-reviewed changing code (no-mistakes issue 683), not measured
+   on a phase of this kind. This supersedes the "two-to-three-round" number of d-ah-20261001-205920; the
+   supersede is written as a decision unit when the plan is accepted.
+
+ChatGPT's positions in round 1: accepts the defaults of 1, 4 and 5; rejects 2 (wants a preflight that
+the plan names what is built, its done criteria, its open questions as an explicit set, and a
+Validation per phase, before any seat runs); rejects 3 (re-select, with a recorded disposition for
+every hand-off item: incorporated, deferred, or dropped with reason). The main session's recommendation: 2
+is decidable by one script if it checks section presence only, and that is what section 7 and Phase
+3's validation already assume; 3 is what section 6 half-does, so the change is to give every item a
+disposition. Both are the owner's to rule.
+
+## 6. Hand-off dispositions (q1044, ruled B)
+
+Every ledger note marked as a grill-run item, grouped by what it asks for. INCORPORATED names the
+section or phase; DEFERRED names what it waits for; DROPPED gives the reason.
+
+| items | what they ask for | disposition |
+| --- | --- | --- |
+| q38 q44 q61 q90 q125 q814 | finding to ledger conversion keeping seat, assertion, verdict, URL; the 500-byte cap cut findings | INCORPORATED Phase 1 |
+| q21 q23 q59 | the outside eye researches from a brief that withholds the implementation | INCORPORATED section 3 (decision unit text, no repository) |
+| q28 q527 | coldread's reconstruction compared with the plan by script, not by eye | INCORPORATED Phase 3 |
+| q75 | the runner collects tree and diff, dispatches, ingests findings, as one script | INCORPORATED Phase 3 |
+| q118 q122 q126 q133 | seats' verifier refuses command_result for new Python or shell scripts | DROPPED for grill-run: execution evidence is the sealed oracle run by integrate.sh (Phase 4), not a seat's command_result; the allowlist is seats' own item |
+| q124 q127 | a generation reads one fixed commit; untracked changes escape the fingerprint | INCORPORATED section 3 (clean checkout of the recorded commit, dispatch refused on residue) and Phase 0 (commit and digests in the record) |
+| q155 q158 q164 q182 q321 | Codex as the external eye can read the repository through shell | INCORPORATED Phase 3 (empty cwd) and section 3 (no repository by any route); the over-grant itself is seats' item |
+| q161 q248 | a resumed session carries earlier findings and seats' convergence gate | INCORPORATED Phase 3 (fresh session per generation) |
+| q187 | lane worktree open and close | INCORPORATED Phase 4 |
+| q202 q317 q320 | a slower seat can read another seat's output or the mandatory FAQ reveals identities | INCORPORATED Phase 3 (destinations outside the review root) and section 3 (FAQ without seat names) |
+| q312 q316 | an FAQ that persists across tables | DEFERRED until a second grill-run table exists; Phase 1 holds one table |
+| q319 q359 | delivering the FAQ to an eye that holds no file | DROPPED: said#28 took the FAQ out of the eyes; re-send carries the entries in the brief |
+| q336 q409 | contrast runtime fixed in the environment breaks a runtime switch | INCORPORATED Phase 3 (probe) |
+| q339 q340 | retry policy for repeated eye failures; a retry to the same destination erases the hole | INCORPORATED section 3 (new destination per retry, holes recorded, at most 4 dispatches per seat per generation, `seat-retry exhausted` is a hole, a loop distinct from the FAQ re-send) |
+| q348 | an eye dispatched alone with its runtime, since the default runtime cannot grant tree tools | INCORPORATED Phase 3 |
+| q391 q426 q471 q474 q539 | per-generation counters: overlap count, brief size paired with zero findings | INCORPORATED Phase 1 (counters) |
+| q401 q489 q552 q1133 | chatgpt client reply repair (broken JSON, needle newlines) and the closed-window claim | DROPPED from grill-run: chatgpt-app's and seats' items; Phase 3's probe detects, does not fix |
+| q412 | the FAQ sits outside the review root, so a seat cannot assert on it | DROPPED: seats need not assert on the FAQ; a re-raise is handled by injection (said#25) |
+| q563 q566 q762 q1000 | what the eyes receive when outcome is withheld; a unit's why is a list; an owner candidate not yet in a slot never reaches the eyes | INCORPORATED section 3 (decision unit or change description, question aimed at the generation's material, q1048) |
+| q653 | leftover text in a generated brief | INCORPORATED Phase 2 (briefs from templates, tested) |
+| q658 | the explanation phase every time, not once | INCORPORATED section 3 |
+| q712 q895 q960 | d-ah-20261001-205920's bounded two-to-three-round post-hoc audit, cleanup pass and pre-execution review at the irreversibility boundary, against the re-send rule | cleanup INCORPORATED Phase 7; pre-execution review INCORPORATED section 3 (irreversibility gate); the audit loop INCORPORATED section 3 with its plateau rule, its numeric cap measured first (open item 7, ruled B) |
+| q731 | a doubt inside a phase worker has no way to the dispatcher | INCORPORATED Phase 4 (worker reports doubts in its result) |
+| q735 | whether a change description written after the fact is enough | DEFERRED to Phase 4's first run |
+| q868 q1113 | retrying a dead seat against seats' rounds hard rule; the supersede of 「grill は変えない」 | DROPPED: the rounds rule binds one dispatch, grill-run retries by a new dispatch; the supersede is written (d-ah-20261005-000617) |
+| q900 q902 | the brief vocabulary lacks url_resolves, the only assertion a web-only seat can make | INCORPORATED Phase 2 |
+| q959 | how equivalent questions are recognised for a re-send | INCORPORATED section 3 (page narrows, main decides, reason in the note) |
+| q967 | read every ledger row and note at the plan stage | INCORPORATED: this section is that reading |
+| q985 q988 | stop-rule candidates | INCORPORATED section 3 and open item 6 |
+| q1110 | per-seat time limits | INCORPORATED Phase 3 |
+| q1119 | runtime probe before dispatch | INCORPORATED Phase 3 |
+| q1141 | tool copies go stale; import live clients | INCORPORATED Phase 6 (symlinked clients, registry requires) |
+| q1147 | FAQ-known across pages | open item 5 |
+| q869 q902 q1149 | measurement rows that only point at the items above | INCORPORATED by the rows they point at |
+
+All six parts of d-ah-20261001-205920 are placed (open item 7, ruled B on the audit loop's cap).
+
+## 7. Done criteria (the oracle is derived from these)
+
+- Phase 0's check is red on g10 and on g17, and green on g30 of the wAZ run, before any grill-run
+  code is written.
+- One real generation of seven seats has run over this plan, is COMPLETE (no hole), and its record
+  passes Phase 0.
+- Every admitted commit of Phases 0 to 7, and the final commit presented for acceptance, has a COMPLETE
+  generation bound to it (Phase 0's commit is read by the first real generation, Phase 3's validation); an INCOMPLETE generation informs but does not discharge this (ChatGPT round 2,
+  objection 3).
+- Every Validation command of Phases 0 to 7 passes, and every phase whose worker ran has its sealed
+  check seen red on the unfixed tree first (ChatGPT round 1, objection 5; its source, the 0xenzyme
+  agent-harness changelog, is a real page but says nothing specific to this, so the criterion stands
+  on section 3's writing route, not on the source).
+- Phase 3's fault cases (failed seat, retried eye, re-send exhaustion, FAQ re-raise, stale digest) are
+  tested, not only the happy path (ChatGPT round 1, frame objection).
+- The owner has heard the explanation and accepted (said#36). Acceptance comes after the criteria
+  above, it does not replace them.
+
+## 8. Discussion log
+
+Round 1 (2026-10-05, ChatGPT 最新/max, conversation 6ac280aa; prompt and reply under the main
+session's scratchpad `plan-rounds/`). Five objections and one frame objection; the main session as
+refuter opened all four cited pages: devgeta ADR-0017 (2026-08-06) and no-mistakes issue 683
+(2026-08-07) say what ChatGPT says they say; Consiliency/agent-harness issue 88 (2026-07-03, an
+unrelated repository that shares this one's name) asks for a review gate bound to the PR head SHA
+with explicit leg waivers, which is the shape adopted in section 3; the 0xenzyme changelog is real
+but does not support objection 5, which stands on its own. Folded in: objections 1, 3, 4, 5 and the
+frame, as marked above; objection 2 became open item 6 because it touches the owner's rule said#28.
+Items 2, 3 and 6 ruled B by the owner the same day; 1, 4 and 5 stand on their defaults, which ChatGPT accepted.
+
+Round 2 (2026-10-05, ChatGPT 最新/max, conversation 6ac2fef1; the first send was refused, every window
+busy, and re-sent). Asked about open item 7 per part, new objections on sections 3, 4, 6, 7, wrong folds
+of round 1, and readiness. Answer: part 2 accepted, parts 1, 3, 4, 5, 6 refined; five objections; no
+wrong fold; not ready, blocker part 4. The main session as refuter opened the four cited pages: fullsend
+ADR 0105 (2026-09-05) and hermes-agent issue 71175 (2026-07-25) say what ChatGPT says; arXiv 2610.00037
+(Bindschaedler et al., 2026-09-02) is about approval gates before irreversible external actions, as
+cited; kamp-us/phoenix issue 5117 (2026-08-09) makes the point used here (a SHA on a verdict is an
+assertion about bytes read elsewhere) but about an API race, and says itself it is not about dirty
+worktrees, so the dirty-worktree reading is the main session's, not the source's. Folded in: parts 1, 3,
+5, 6 and objections 1 to 5, as marked above. Part 4 became the open question of item 7, since the
+decision's 2 to 3 rounds and said#27 (measure before fixing) pull apart; the 4-dispatch retry bound of
+objection 2 was set by the rule the owner gave for item 6 and is written as a default. Item 7 ruled B
+by the owner the same day. Open items 1, 4 and 5 stand on their defaults; 2, 3, 6 and 7 are ruled.
+
+Round 3 (2026-10-05, ChatGPT 最新/max, conversation 6ac301e9). Asked whether round 2 was folded
+correctly, for up to three objections to the text changed since, and for readiness. Answer: ten of
+eleven points folded correctly; objection 3 was not, because section 7 said Phases 1 to 7 while
+section 3 covers every admitted commit (fixed: Phases 0 to 7). Three new objections, no sources: the
+audit repair's lane lifecycle (folded: new lane at the reviewed commit, named in the record), the gate's
+reach into worker tool calls (folded: workers hold no irreversible capability and return pending
+actions), and Phase 7's "returns 0" against Phase 0's red cases (folded: reproduces its stated outcome).
+Not ready; blocker was the Phase 0 coverage, now fixed. The reply's JSON carried unescaped quotes and was
+read raw (chatgpt-app's item, q401).
+
+Round 4 (2026-10-05, ChatGPT 最新/max, conversation 6ac3038b). The three round-3 folds and the
+round-2 objection 3 fix confirmed correct; ready: yes, no blocker. The discussion closes here unless the
+owner's explanation phase reopens it. Prompts and replies of all four rounds are under the main
+session's scratchpad `plan-rounds/`.
+
+Explanation phase (2026-10-05): the main session explained what, why, how it runs, the phase order and
+the day's rulings in Japanese; the owner accepted without correction (「OK」). Phase 0 starts.

@@ -1,0 +1,34 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), the two checks the
+# hand-run mock could not do by hand: scripts/check_plan.py and scripts/check_generation.py.
+# One fresh-context worker writes the two scripts and their tests. The sealed check is
+# _dev/plan/grill-run/checks/phase0.py, written by the dispatching main session before the lane
+# opened and seen red; it is forbidden to the worker. docs/decisions is owned so the dispatching
+# main session can write the phase's decision unit into the lane after the worker halts; the
+# worker itself does not write there (plan.md section 3, said#30 and said#33).
+lane = "grill-run-p0"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+  "docs/decisions/units/**",
+  "docs/decisions/relations/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+
+[[acceptance]]
+name = "repo-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
