@@ -1,0 +1,23 @@
+# rika-chan Phase N3: the skill retires. rika.py, candidates.py and rewrite.py move to
+# scripts/rika/ with their tests in tests/; the skill-shape gate files move to
+# scripts/skill_shape/; port reference docs, drift_scan.sh and deadcode-setup.sh are
+# deleted; the skill's _dev moves to _dev/archive/rika-chan-skill/; every dependent is
+# repointed and the registry entry removed. Owner go 2026-10-05 on Phase N.
+lane = "rika-n3"
+owned_paths = ["skills/rika-chan/**", "scripts/rika/**", "scripts/skill_shape/**",
+               "tests/test_rika.py", "tests/test_rika_candidates.py", "tests/test_rika_rewrite.py",
+               "tests/test_shape_gate.py", "tests/test_detector_rules.py", "tests/test_write_guards.py",
+               "harness/hooks/shape_guard.py", "harness/config/hooks.toml",
+               "skills/leak-check/hooks/pre-commit", "skills/leak-check/hooks/pre-push",
+               "skills/leak-check/leak_scan.sh", "registry.toml", "WINDOWS.md",
+               "_dev/archive/rika-chan-skill/**", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "repo-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]

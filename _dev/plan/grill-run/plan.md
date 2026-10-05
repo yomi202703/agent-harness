@@ -628,3 +628,12 @@ before the lane closes, is not yet a written rule); P-l, a phase heading outside
 satisfies the check (`## Phases` empty, `### Phase 1: a` under `## Appendix` passed), and whether phase
 headings count only inside Phases is a rule the plan does not state. Pending for the owner, one per turn:
 P-f, P-h, P-i, P-j, P-k, P-l.
+
+Round 6 admitted at 1779be44 (merge of lane grill-run-p0i at 3b3792c2, two worker commits, green on the first
+run; sealed check green on the merge, 218 tests). The lane opened on the first try of the farm's collision
+gate. The worker's doubts were accepted, among them that the brief's claim that a two-line setext heading never
+equals a section name was wrong (`Open` / `items` / `---` is the Open items section, as `## Open items` is); one
+shape it flagged outside the named cases is left for a later round (`- item` / `---` becomes a heading where
+CommonMark reads a thematic break). Generation g7 is dispatched over the clean checkout of 1779be44; the unit of
+this round is d-ah-20261005-164533. Measured for open item 7: seven, four, eight, six, eight, five. Pending for
+the owner, one per turn: P-f, P-h, P-i, P-j, P-k, P-l.
