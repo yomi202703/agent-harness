@@ -18,7 +18,7 @@ def write_ledger(root, run, entries, **extra):
 
 
 def entry(tab, name, report=None):
-    e = {"tab_id": tab, "pane_id": tab.replace(":t", ":p"), "name": name, "kind": "grok", "started": True,
+    e = {"tab_id": tab, "pane_id": tab.replace(":t", ":p"), "name": name, "kind": "claude", "started": True,
          "created_at": "2026-10-03T00:00:00+00:00", "write": False, "cwd": "/"}
     if report:
         e["report"] = report
@@ -87,7 +87,7 @@ class SpawnReportTests(unittest.TestCase):
         fake = F.FakeHerdr([{"match": ["tab", "create"], "stdout": F.tab_create()},
                             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()}])
         self.addCleanup(fake.close)
-        return F.run("spawn.py", ["--kind", "grok", "--model", "m", "--name", "w1", "--created-file", self.ledger,
+        return F.run("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
                                   "--report", report], fake.env())
 
     def test_report_recorded(self):

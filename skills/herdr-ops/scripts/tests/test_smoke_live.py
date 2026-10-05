@@ -107,3 +107,26 @@ class SmokeDiagnosticsTests(unittest.TestCase):
             full = {"id": "herdr-ops:spawn", "result": {"writer": {"linked": ["data"] * 100}}}
             path.write_text(json.dumps(full))
             self.assertEqual(S.result_of({"stdout": {"detail_path": str(path), "result": {}}}), full["result"])
+
+    def test_smoke_defaults_and_optional_model_forwarding(self):
+        for extra, expected_model in (([], None), (["--model", "caller-model"], "caller-model")):
+            with self.subTest(model=expected_model), tempfile.TemporaryDirectory() as directory:
+                calls = []
+                def step(run_dir, script, args, record_as=None):
+                    calls.append((script, args))
+                    if script == "wait_report":
+                        report = args[args.index("--report") + 1]
+                        Path(report).write_text("HOSMOKE_1_OK w8T:pV\n")
+                    return {"exit": 0, "stdout": {"result": {"attempts": 1, "wait_s": 0}}}
+                with patch.dict(os.environ, {"HERDR_ENV": "1", "HERDR_WORKSPACE_ID": "w8T", "HERDR_TAB_ID": "w8T:t1", "HERDR_OPS_LIVE": "1"}), \
+                        patch.object(S, "step", side_effect=step), \
+                        patch.object(S.C, "run_herdr", return_value={"json": {"result": {"tabs": []}}}), \
+                        patch.object(S.C, "emit_result") as emit:
+                    S.main(["--out", directory, "--runs", "1", *extra])
+                spawn = next(args for script, args in calls if script == "spawn")
+                self.assertEqual(spawn[spawn.index("--kind") + 1], "claude")
+                if expected_model:
+                    self.assertEqual(spawn[spawn.index("--model") + 1], expected_model)
+                else:
+                    self.assertNotIn("--model", spawn)
+                self.assertEqual(emit.call_args.args[1]["model"], expected_model)

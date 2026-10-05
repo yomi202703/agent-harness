@@ -28,7 +28,7 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 S=~/.claude/skills/herdr-ops/scripts
 RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
 python3 $S/pin_check.py || exit 1
-python3 $S/spawn.py --kind grok --model "$MODEL" --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
+python3 $S/spawn.py --kind claude --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
 # task.txt contains the task; deliver adds the report protocol
 python3 $S/deliver.py --target w1 --task-file "$RUN/task.txt" --report "$RUN/report.md" || exit 1
 python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # background

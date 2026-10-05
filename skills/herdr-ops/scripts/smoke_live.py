@@ -164,8 +164,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="smoke_live.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--out", required=True)
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--kind", default="grok")
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--kind", default="claude")
+    parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> None:
         ledger = os.path.join(run_dir, "ledger.json")
         report = os.path.join(run_dir, "report.md")
         brief = os.path.join(run_dir, "brief.txt")
-        name = f"hosmoke{n}" if args.kind == "grok" else f"ho{args.kind}{n}"
+        name = f"hosmoke{n}"
         with open(brief, "w", encoding="utf-8") as fh:
             fh.write(brief_text(n, report))
         ledgers.append(ledger)
@@ -229,11 +229,13 @@ def main(argv: list[str] | None = None) -> None:
         summary["herdr"] = result_of(pin).get("client", {}).get("version")
         summary["protocol"] = result_of(pin).get("client", {}).get("protocol")
 
-        spawn_args = ["--kind", args.kind, "--model", args.model, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}",
+        spawn_args = ["--kind", args.kind, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}",
                       "--report", report]
         if repo:
             spawn_args += ["--write", "--cwd", repo]
             head_before = git(repo, "rev-parse", "HEAD").strip()
+        if args.model:
+            spawn_args += ["--model", args.model]
         if args.effort:
             spawn_args += ["--effort", args.effort]
         sp = step(run_dir, "spawn", spawn_args)

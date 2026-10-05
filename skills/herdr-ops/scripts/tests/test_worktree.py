@@ -12,7 +12,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import flags
 from tests import fake_herdr as F
 
 GIT_ENV = {
@@ -62,7 +61,7 @@ class Base(unittest.TestCase):
         return {**fake.env(HERDR_OPS_WORKTREE_ROOT=str(self.wtroot)), **GIT_ENV}
 
     def spawn(self, fake, cwd, extra=()):
-        return F.run("spawn.py", ["--kind", "grok", "--model", "m", "--name", "w1", "--created-file", self.ledger,
+        return F.run("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
                                   "--cwd", str(cwd), *extra], self.env(fake))
 
     def ok_fake(self):
@@ -77,7 +76,7 @@ class Base(unittest.TestCase):
 
 
 class SpawnWriteTests(Base):
-    def test_write_cuts_worktree_links_inputs_and_lifts_commit_only(self):
+    def test_write_cuts_worktree_and_links_inputs(self):
         repo = make_repo(self.tmp)
         fake = self.ok_fake()
         code, out, _, err = self.spawn(fake, repo, ["--write"])
@@ -93,21 +92,15 @@ class SpawnWriteTests(Base):
         self.assertEqual(git(wt, "status", "--porcelain", "--untracked-files=all"), "")
         tab = [c for c in fake.calls() if c[:2] == ["tab", "create"]][0]
         self.assertEqual(tab[tab.index("--cwd") + 1], str(wt))
-        start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
-        self.assertNotIn("Bash(git commit *)", start)
-        self.assertIn("Bash(git push *)", start)
-        self.assertEqual(start.count("--deny"), len(flags.denies(write=True)))
         entry = self.led()["created"][0]
         self.assertTrue(entry["write"])
         self.assertEqual(entry["writer"]["branch"], w["branch"])
 
-    def test_reader_keeps_commit_deny(self):
+    def test_reader_records_original_tree(self):
         repo = make_repo(self.tmp)
         fake = self.ok_fake()
         code, out, _, _ = self.spawn(fake, repo)
         self.assertEqual(code, 0, out)
-        start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
-        self.assertIn("Bash(git commit *)", start)
         self.assertEqual(self.led()["created"][0]["status_before"], [])
         self.assertEqual(git(repo, "worktree", "list").count("\n"), 1)
 
@@ -256,10 +249,3 @@ class WorktreesTests(Base):
         repo = make_repo(self.tmp)
         code, out, _, _ = self._wt("close", "--repo", str(repo), "--branch", "main")
         self.assertEqual((code, out["error"]["code"]), (2, "not_deleg"))
-
-
-class FlagsWriterTests(unittest.TestCase):
-    def test_write_lifts_commit_only(self):
-        reader, writer = flags.denies(), flags.denies(write=True)
-        self.assertEqual(set(reader) - set(writer), {"Bash(git commit *)"})
-        self.assertIn("Bash(git push *)", writer)

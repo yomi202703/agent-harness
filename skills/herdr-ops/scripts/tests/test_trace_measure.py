@@ -42,7 +42,7 @@ class TraceTests(unittest.TestCase):
             {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
             {'match': ['agent', 'wait'], 'stdout': F.agent_info('working')},
         ])
-        spawn = self.run_fixed('spawn.py', ['--kind', 'grok', '--model', 'caller-model', '--name', 'w1',
+        spawn = self.run_fixed('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
                                '--created-file', str(self.root / 'created.json')], fake)
         deliver = self.run_fixed('deliver.py', ['--target', 'w1', '--text', 'hello'], fake, str(self.trace))
         self.assertEqual((spawn.returncode, deliver.returncode), (0, 0))
@@ -60,7 +60,7 @@ class TraceTests(unittest.TestCase):
 
     def test_stdout_bytes_and_exit_unchanged(self):
         for script, args, entries in [
-            ('spawn.py', ['--kind', 'grok', '--model', 'caller-model', '--name', 'w1',
+            ('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
                           '--created-file', str(self.root / 'ledger' / 'created.json')],
              [{'match': ['tab', 'create'], 'stdout': F.tab_create()},
               {'match': ['agent', 'start'], 'stdout': F.agent_start()}]),
@@ -105,7 +105,7 @@ class TraceTests(unittest.TestCase):
             ])
             trace = self.root / code
             trace.mkdir()
-            proc = self.run_fixed('spawn.py', ['--kind', 'grok', '--model', 'caller-model', '--name', 'w1',
+            proc = self.run_fixed('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
                                   '--created-file', str(trace / 'created.json')], fake)
             rows = measure.read_trace(trace)
             result = measure.aggregate([rows])

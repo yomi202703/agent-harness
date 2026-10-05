@@ -12,39 +12,16 @@ class FlagsTests(unittest.TestCase):
         self.check = patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_flags_grok_args_depth0(self):
-        a = flags.grok_args("caller-model")
-        for pair in (("-m", "caller-model"), ("--effort", "high"), ("--disallowed-tools", "Agent")):
-            i = a.index(pair[0])
-            self.assertEqual(a[i + 1], pair[1])
-        self.assertIn("--always-approve", a)
-        rules = flags.MEASURED_DENIES + flags.HOUSE_DENIES
-        # Derived, not hardcoded: a literal here drifts from the lists beside it.
-        self.assertEqual(a.count("--deny"), len(rules))
-        self.assertEqual(len(set(rules)), len(rules))
-        for rule in rules:
-            self.assertIn(rule, a)
-        self.assertNotIn("--permission-mode", a)
-        self.assertNotIn("--tools", a)
-
-    def test_flags_grok_args_takes_no_depth_switch(self):
-        # Depth 0 has no off switch: the argv builder takes nothing that could open the Agent tool.
-        with self.assertRaises(TypeError):
-            flags.grok_args("caller-model", allow_depth=True)  # type: ignore[call-arg]
-        self.assertEqual(flags.args_for("grok", model="caller-model"), flags.grok_args("caller-model"))
-
-    def test_flags_model_is_the_callers(self):
-        self.assertEqual(flags.grok_args("other-model", effort="low")[0:4], ["-m", "other-model", "--effort", "low"])
+    def test_flags_codex_rejects_model_or_effort_changes(self):
         # codex's model is codex-ops' pin: restating it is fine, changing it is refused.
         self.assertEqual(flags.codex_args(codex_client.MODEL, codex_client.EFFORT), flags.codex_args())
         with self.assertRaises(flags.CodexOpsError):
             flags.codex_args("other-model")
         with self.assertRaises(flags.CodexOpsError):
             flags.codex_args(effort="low")
-        with self.assertRaises(ValueError):
-            flags.args_for("grok")
 
     def test_flags_claude_args_empty(self):
+        self.assertEqual(flags.args_for("claude"), [])
         self.assertEqual(flags.claude_args(), [])
         self.assertEqual(flags.claude_args("caller-model"), ["--model", "caller-model"])
         self.assertEqual(flags.args_for("claude", model="caller-model"), ["--model", "caller-model"])
@@ -58,7 +35,7 @@ class FlagsTests(unittest.TestCase):
         self.assertEqual(a[a.index("-m") + 1], codex_client.MODEL)
         self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", a)
         self.assertEqual(flags.args_for("codex"), a)
-        # Omitted effort is the codex pin, not grok's DEFAULT_EFFORT.
+        # Omitted effort is the codex pin.
         self.assertEqual(flags.args_for("codex", model=codex_client.MODEL), a)
 
     def test_flags_codex_args_depth0_and_bypass(self):
@@ -76,3 +53,9 @@ class FlagsTests(unittest.TestCase):
                                side_effect=codex_client.CodexOpsError("version", "found codex 0.158.0")):
             with self.assertRaises(flags.CodexOpsError):
                 flags.args_for("codex")
+
+    def test_flags_other_kind(self):
+        self.assertEqual(flags.args_for("custom"), [])
+        for kwargs in ({"model": "m"}, {"effort": "low"}):
+            with self.assertRaisesRegex(ValueError, "kind"):
+                flags.args_for("custom", **kwargs)

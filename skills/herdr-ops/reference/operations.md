@@ -5,7 +5,7 @@ Read by section, never whole: open only the one file under `ops/` that `SKILL.md
 - `ops/purpose.md`: the purpose paragraph and the delegation-deny hook.
 - `ops/readers-writers.md`: readers, writers, worktrees, linked files, merging, closing worktrees.
 - `ops/hot-path.md`: `HERDR_ENV`, `pin_check`, the never-call list, cleanup, `blocked`, completion, waits, spawning, stdout and exit codes.
-- `ops/recipe-kinds.md`: `--kind`, `--model`, `--effort` and the argv per kind (grok, codex, claude).
+- `ops/recipe-kinds.md`: `--kind`, `--model`, `--effort` and the argv per kind (claude, codex).
 - `ops/recipe-full.md`: the recipe block with the brief inline.
 - `ops/recipe-writer.md`: writer flags, result fields, `worktrees.py` after a writer.
 - `ops/mid-task-restart.md`: `needs-decision`/`blocked` status lines, `pending.py`, `--report`, holds and timeouts.
