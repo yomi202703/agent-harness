@@ -883,6 +883,186 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "missing seat: refuter\n")
 
+    # A36: a `*.json` entry that is not a readable file once symlinks are followed
+    # (a dangling symlink, a symlink loop, a directory) is a malformed record.
+
+    def test_a_dangling_result_symlink_is_a_malformed_record_naming_the_entry(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        entry = self.run_dir / "g9" / "zz-dangling.json"
+        entry.symlink_to(self.run_dir / "g9" / "nowhere.json")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertTrue(stderr.startswith(f"{entry}: could not read JSON: "), stderr)
+        self.assertEqual(stderr.count("\n"), 1)
+
+    def test_a_result_symlink_loop_is_a_malformed_record_naming_the_entry(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        entry = self.run_dir / "g9" / "zz-loop.json"
+        entry.symlink_to(entry)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertTrue(stderr.startswith(f"{entry}: could not read JSON: "), stderr)
+        self.assertEqual(stderr.count("\n"), 1)
+
+    def test_a_directory_named_json_is_a_malformed_record_naming_the_entry(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        entry = self.run_dir / "g9" / "zz-dir.json"
+        entry.mkdir()
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertTrue(stderr.startswith(f"{entry}: could not read JSON: "), stderr)
+        self.assertEqual(stderr.count("\n"), 1)
+
+    def test_an_unreadable_entry_is_refused_even_when_every_seat_landed(self) -> None:
+        for name, make in (
+            ("zz-dangling.json", lambda p: p.symlink_to(p.parent / "nowhere.json")),
+            ("zz-loop.json", lambda p: p.symlink_to(p)),
+            ("zz-dir.json", lambda p: p.mkdir()),
+        ):
+            with self.subTest(entry=name):
+                dirs = self.all_seats_landed()
+                entry = self.run_dir / "g1-ext" / name
+                make(entry)
+                self.write_record(dispatch_dirs=dirs)
+                returncode, _stdout, stderr = self.run_main()
+                self.assertEqual(returncode, 2)
+                self.assertIn("could not read JSON", stderr)
+                self.assertIn(name, stderr)
+                self.assertNotIn("missing seat", stderr)
+                if entry.is_dir():
+                    entry.rmdir()
+                else:
+                    entry.unlink()
+
+    def test_a_dangling_symlink_pointing_outside_the_run_dir_is_a_containment_refusal(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        outside = Path(self.write_outside("present.json", "{}").parent)
+        (self.run_dir / "g9" / "zz-dangling.json").symlink_to(outside / "nowhere.json")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9/zz-dangling.json\n",
+        )
+
+    def test_the_containment_refusal_runs_before_an_unreadable_entry_is_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "00-dangling.json").symlink_to(self.run_dir / "g9" / "nowhere.json")
+        target = self.write_outside("attacker.json", json.dumps({"seat": "attacker#0", "ok": True}))
+        (self.run_dir / "g9" / "zz-escape.json").symlink_to(target)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9/zz-escape.json\n",
+        )
+        self.assertNotIn("could not read JSON", stderr)
+
+    def test_a_directory_named_ledger_json_is_still_not_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        ledger = self.run_dir / "g9" / "ledger.json"
+        ledger.unlink()
+        ledger.mkdir()
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A38: a result whose `ok` is missing or not a JSON boolean is malformed.
+
+    def test_a_result_without_ok_or_with_a_non_boolean_ok_is_a_malformed_record(self) -> None:
+        for label, body in (
+            ("missing ok", '{"seat": "attacker#0"}'),
+            ("string ok", '{"seat": "attacker#0", "ok": "true"}'),
+            ("integer ok", '{"seat": "attacker#0", "ok": 1}'),
+        ):
+            with self.subTest(case=label):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                broken = self.run_dir / "g9" / "02-attacker.json"
+                broken.write_text(body + "\n", encoding="utf-8")
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(
+                    stderr,
+                    f"{broken}: result must be a JSON object with string 'seat' and boolean 'ok'\n",
+                )
+
+    def test_a_result_with_a_null_ok_or_a_non_string_seat_is_a_malformed_record(self) -> None:
+        for label, body in (
+            ("null ok", '{"seat": "attacker#0", "ok": null}'),
+            ("integer seat", '{"seat": 1, "ok": true}'),
+            ("missing seat", '{"ok": true}'),
+            ("not an object", '["attacker#0", true]'),
+        ):
+            with self.subTest(case=label):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                broken = self.run_dir / "g9" / "02-attacker.json"
+                broken.write_text(body + "\n", encoding="utf-8")
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, _stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(
+                    stderr,
+                    f"{broken}: result must be a JSON object with string 'seat' and boolean 'ok'\n",
+                )
+
+    # A39: the record's `generation` must be the GEN it is checked under.
+
+    def test_a_record_naming_another_generation_is_a_malformed_record(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        record = self.run_dir / "g9.record.json"
+        record.write_text(
+            json.dumps({"generation": "g1", "commit": None, "dispatch_dirs": ["g9"], "holes": []}),
+            encoding="utf-8",
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{record}: key 'generation' is 'g1', not 'g9'\n")
+
+    def test_a_record_symlinked_to_another_generations_record_is_a_malformed_record(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record(generation="g1", dispatch_dirs=["g9"])
+        link = self.run_dir / "g9.record.json"
+        link.symlink_to(self.run_dir / "g1.record.json")
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{link}: key 'generation' is 'g1', not 'g9'\n")
+
+    def test_a_generation_that_is_not_a_string_is_a_malformed_record(self) -> None:
+        for value in (9, None, ["g9"]):
+            with self.subTest(generation=value):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                record = self.run_dir / "g9.record.json"
+                record.write_text(
+                    json.dumps({"generation": value, "commit": None, "dispatch_dirs": ["g9"], "holes": []}),
+                    encoding="utf-8",
+                )
+                returncode, _stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stderr, f"{record}: key 'generation' is {value!r}, not 'g9'\n")
+
+    def test_the_generation_mismatch_is_refused_before_dispatch_dirs_are_read(self) -> None:
+        record = self.run_dir / "g9.record.json"
+        record.write_text(
+            json.dumps({"generation": "g1", "commit": None, "dispatch_dirs": ["g9-gone"], "holes": []}),
+            encoding="utf-8",
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{record}: key 'generation' is 'g1', not 'g9'\n")
+
     def test_absent_record_exits_two_and_names_it(self) -> None:
         returncode, stdout, stderr = self.run_main("g9")
         self.assertEqual(returncode, 2)

@@ -39,7 +39,11 @@ one whose target lies outside RUN_DIR makes the record malformed (exit 2,
 ``<record>: path escapes the run directory: <dispatch dir>/<entry>``), before
 any entry of the directory is parsed; one whose target stays inside RUN_DIR is
 read as a result.  ``ledger.json`` is never read, so a symlinked one is neither
-resolved nor refused; the briefs file is covered by the rule above.  Each
+resolved nor refused; the briefs file is covered by the rule above.  Every
+result entry is read, whatever it is: one that is not a readable file once
+symlinks are followed (a dangling symlink, a symlink loop, a directory) makes
+the record malformed (exit 2, ``<entry>: could not read JSON: <error>``), as a
+file holding no JSON does; no ``*.json`` entry is skipped silently.  Each
 result is a JSON object with at least ``seat`` (such as ``attacker#2``; the
 seat name is the part before ``#``) and ``ok`` (boolean).
 
@@ -210,6 +214,12 @@ def result_files(
     as the record spells it) on behalf of ``record_path``.  The ledger is never
     read and so never checked; the ``skip`` file's containment is the record's
     briefs-path rule.
+
+    Every remaining entry is returned, whether or not it is a readable file: a
+    dangling symlink, a symlink loop or a directory named ``*.json`` is a result
+    entry too, and reading it fails in ``_load_json`` with ``could not read
+    JSON`` naming the entry.  Filtering on ``is_file()`` here would skip such an
+    entry silently, against the every-``*.json`` rule.
     """
     try:
         entries = sorted(dispatch_dir.iterdir())
@@ -229,7 +239,7 @@ def result_files(
             if entry.is_symlink() and not entry.resolve().is_relative_to(root):
                 escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
                 raise RecordError(f"{record_path}: path escapes the run directory: {escaped}")
-    return [entry for entry in candidates if entry.is_file()]
+    return candidates
 
 
 def landed_seats(
