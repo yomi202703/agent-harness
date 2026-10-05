@@ -1,4 +1,5 @@
 """Synthetic v1.1 regressions: page overlap, evidence joins and bounded reports."""
+from contextlib import closing
 import json
 import sqlite3
 from unittest import TestCase
@@ -47,10 +48,10 @@ class PageTests(V11Tests):
         self.write([offer] + self.reads([{'pages': '1,3-5'}, {'pages': '4'}]))
         self.write([self.call('Skill', {'skill': 'demo'})], 'project/parent/subagents/agent-c.jsonl')
         run(self.root, self.out, Policy())
-        with sqlite3.connect(self.out / 'agentlog.db') as db:
+        with closing(sqlite3.connect(self.out / 'agentlog.db')) as db:
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
             self.assertEqual(db.execute('SELECT nested,parent IS NOT NULL FROM sessions ORDER BY nested').fetchall(), [(0, 0), (1, 1)])
             self.assertEqual(db.execute("SELECT offered_sessions,used_sessions,never_used FROM fleet_configuration WHERE name='demo'").fetchone(), (1, 1, 0))
             self.assertEqual(db.execute("SELECT never_used FROM fleet_configuration WHERE name='never'").fetchone(), (1,))
@@ -60,7 +61,7 @@ class PageTests(V11Tests):
             self.assertEqual(db.execute('SELECT sum(result_bytes) FROM tool_calls').fetchone()[0], 4)
             self.assertEqual(json.loads(db.execute("SELECT input_json FROM tool_calls WHERE tool_name='Read' ORDER BY id LIMIT 1").fetchone()[0])['pages'], '1,3-5')
         metrics = run(self.root, self.out, Policy(), project='absent')
-        with sqlite3.connect(self.out / 'agentlog.db') as db:
+        with closing(sqlite3.connect(self.out / 'agentlog.db')) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM tool_calls').fetchone()[0], 0)
         self.assertEqual(metrics['session_count'], 0)
 
@@ -76,7 +77,7 @@ class PageTests(V11Tests):
         self.assertIn('additional findings', report)
         self.assertLess(report.index('#### reread'), report.index('#### oversized_output'))
         self.assertIn('Biggest outputs: pdf', report)
-        with sqlite3.connect(self.out / 'agentlog.db') as db:
+        with closing(sqlite3.connect(self.out / 'agentlog.db')) as db:
             self.assertEqual(set(x[0] for x in db.execute('SELECT output_kind FROM results')), {'text_or_other', 'pdf', 'media'})
             # One pathological name cannot make a summary exceed its ceiling.
             db.execute("INSERT INTO offers VALUES('project','parent','skill',?,1,0)", ('z' * REPORT_MAX_BYTES,))

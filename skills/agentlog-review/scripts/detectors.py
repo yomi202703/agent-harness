@@ -64,6 +64,19 @@ def read_identity(arguments):
     return 'opaque_pages', canonical(value)
 
 
+def covered_read(call, result=None):
+    requested = read_identity(call.data['arguments'])
+    if result is None:
+        return requested, 'requested_missing_result'
+    if error_result(result.data, 'Read'):
+        return requested, 'requested_error'
+    coverage = result.data.get('line_coverage', {})
+    if requested and requested[0] == 'lines' and coverage.get('ranges'):
+        return ('lines', tuple(tuple(x) for x in coverage['ranges'])), coverage['basis']
+    return requested, ('requested_pages' if requested and requested[0] != 'lines'
+                       else 'requested_no_line_numbers')
+
+
 def read_overlap(a, b):
     if a[0] != b[0]:
         return 0
@@ -201,22 +214,23 @@ def detect(transcript, policy):
             if tool == 'Read' and not failed and call_info[1] == s['epoch']:
                 args = call.data['arguments']
                 path = path_identity(args, call.data['cwd'])
-                bounds = read_identity(args)
+                bounds, coverage_basis = covered_read(call, e)
                 if (not path or bounds is None or call_info[3] != s['versions'][path]
                         or call.locator['tool_use_id'] in s['realized']):
                     continue
                 s['realized'].add(call.locator['tool_use_id'])
-                for old_bounds, old in reversed(s['reads'][path]):
+                for old_bounds, old, old_basis in reversed(s['reads'][path]):
                     common = read_overlap(bounds, old_bounds)
                     if common is None or common >= policy.reread_min_overlap:
                         rows.append(finding('reread', transcript, call,
-                                            {'path': path, 'range': bounds[1][0] if bounds[0] == 'lines' else bounds[1],
-                                             'previous_range': old_bounds[1][0] if bounds[0] == 'lines' else old_bounds[1],
+                                            {'path': path, 'range': bounds[1][0] if bounds[0] == 'lines' and len(bounds[1]) == 1 else bounds[1],
+                                             'previous_range': old_bounds[1][0] if bounds[0] == 'lines' and len(old_bounds[1]) == 1 else old_bounds[1],
                                              'overlap_lines': common if bounds[0] == 'lines' else None,
                                              'overlap_pages': common if bounds[0] == 'pages' else None,
-                                             'range_basis': bounds[0], 'pages': args.get('pages')}, [old.locator]))
+                                             'range_basis': bounds[0], 'coverage_basis': coverage_basis, 'previous_coverage_basis': old_basis,
+                                             'requested_range': read_identity(args)[1], 'pages': args.get('pages')}, [old.locator]))
                         break
-                s['reads'][path].append((bounds, call))
+                s['reads'][path].append((bounds, call, coverage_basis))
     return rows, output_total, offers, used, visible
 
 

@@ -254,3 +254,81 @@ The final default run took 24.87 seconds, with zero parse errors. Database:
 no ceiling truncation. SQLite integrity_check is ok; foreign_key_check has zero
 violations. It retains 51,537 calls and 8,851 findings. Evaluation artifacts and
 count-only distribution evidence are under external local state, never Git.
+
+## v1.2 lane 4: returned coverage and grouped summaries (2026-10-05)
+
+This section supersedes requested-line residency and ungrouped human rankings
+above. The owner supplied the two systematic problems; no live log was inspected.
+Decision units remain owner work after integration; this lane owns only the skill
+and this design. Executable behavior resides in parser.py, detectors.py,
+database.py and review.py, with synthetic regressions in test_v12.py.
+
+- Derive disjoint inclusive covered line intervals at parse time from numbered
+  string/text-block results (tab or arrow separator), or an explicit shown /
+  returned-lines notice. Detectors credit these intervals, so continuation past a
+  truncated no-limit output is paging. Keep requested interval arrays separately
+  in reads; start/end stay requested compatibility columns. Unnumbered, failed
+  and absent results retain marked requested fallback; failed/absent results do
+  not establish residency. No returned body enters SQLite.
+- Schema version 2 rebuilds the store and adds requested_ranges_json,
+  covered_ranges_json, coverage_basis and grouped_calls. Group per category,
+  context, full tool name and canonical input JSON. Repeat counts include initial
+  calls; retry counts include qualifying retries. first/last locator JSON and
+  finding_count distinguish grouped evidence from per-occurrence findings, which
+  remain complete and retain JSON schema version 1. A short signature digest is
+  presentation only, never grouping identity.
+- Rank grouped human examples by occurrence count. Cap every fleet candidate /
+  output-kind list at three rows per project/parent session, before selecting
+  top-N. Per-session grouped examples retain the configurable N cap. Fleet
+  category and session counts still mean emitted per-occurrence findings.
+- Cap the fleet configuration table at N names ranked by sessions actually
+  offered but unused, not offered sessions minus unoffered uses; point to the
+  uncapped fleet_configuration view. Distinguish output findings at/below the
+  ranking floor from eligible findings cut by row caps, and grouped signature
+  omissions from individual candidate totals.
+- Retain PDF-without-pages versus explicit-pages separation as an explicit known
+  blind spot: no evidence establishes full-page residency for the omitted form.
+- Close and remove agentlog.db.tmp in finally, including construction exceptions;
+  retain the previous published database on pre-replacement failure. Individually
+  atomic output files are still not a single transaction.
+
+### Frozen comparison
+
+Both runs use only claude-projects-20261005, default policies, 162 main + 151
+nested files and zero parse errors. External output directories are
+~/.local/state/agentlog-review/agentlog-review-4-before/ and
+~/.local/state/agentlog-review/agentlog-review-4-after/; no log content is committed.
+
+| Category | Before | After |
+| --- | ---: | ---: |
+| reread | 333 | 274 |
+| repeat_call | 841 | 841 |
+| retry_loop | 872 | 872 |
+| oversized_output | 3926 | 3926 |
+| unused_config | 2879 | 2879 |
+
+The top ten repeat examples previously represented one session and one signature;
+now they represent six sessions and eight distinct tool/input signatures (ten
+context groups). The after top ten rereads all have bounded observed previous
+coverage: genuine overlaps remain, including a 1-699 read followed by 232-263,
+and 700-1299 followed by 700-729. The no-limit-read/continuation-only pattern is
+absent. Snapshot Read coverage uses numbered results for 2,830 calls; 983 are
+unnumbered fallback, 41 errors, and 61 requested page identities. These are
+coverage bases, not claims of useful output or wasted tokens.
+
+Tests cover invented 1-699 / 700-1299 / 1300-1929 paging plus genuine rereading,
+structured text and arrow prefixes, explicit notices and error fallback, sparse
+numbered coverage, context isolation, first/last locators and grouping counts,
+three-row fleet concentration, output-floor/cap omissions, bounded inventories,
+and injected render/construction failures without private temporary residue.
+
+The baseline top ten rereads were all continuations beyond the preceding
+numbered output's last line; the after top ten have zero unbounded previous
+ranges. Physical locator audits pass with zero breakage: 15,695 pointers before,
+15,577 after. Both SQLite integrity checks are ok and foreign-key violations are
+zero. Report size changed from 281,935 bytes / 855 lines to 284,420 bytes / 706
+lines (below the 524,288-byte ceiling); run wall times were 27.30 and 32.14 seconds.
+Remaining limits include requested-bound fallback on 983 unnumbered Read results,
+requested PDF coverage, per-context mutations only, and first-successful-result
+residency when a call has multiple distinct results. These are candidates, not
+measured waste; the report's counts still include all per-occurrence rows.

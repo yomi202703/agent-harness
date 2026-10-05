@@ -1,16 +1,17 @@
 """Rebuilt SQLite evidence store. Raw arguments are private local-state data."""
+import json
 import sqlite3
 from collections import defaultdict
 
-from detectors import content_size, error_result, path_identity, read_identity, output_kind
+from detectors import content_size, error_result, path_identity, read_identity, covered_read, output_kind
 from parser import canonical
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = '''
 PRAGMA foreign_keys=ON;
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 CREATE TABLE schema_version (version INTEGER NOT NULL);
-INSERT INTO schema_version VALUES (1);
+INSERT INTO schema_version VALUES (2);
 CREATE TABLE sessions (
  id INTEGER PRIMARY KEY, session TEXT NOT NULL, project TEXT NOT NULL,
  file TEXT UNIQUE NOT NULL, nested INTEGER NOT NULL, parent INTEGER REFERENCES sessions(id),
@@ -33,7 +34,9 @@ CREATE TABLE results (
 CREATE INDEX results_call ON results(call);
 CREATE TABLE reads (
  call INTEGER NOT NULL REFERENCES tool_calls(id), path TEXT, range_basis TEXT,
- start INTEGER, end INTEGER, pages_json TEXT, PRIMARY KEY(call, start));
+ start INTEGER, end INTEGER, pages_json TEXT,
+ requested_ranges_json TEXT NOT NULL, covered_ranges_json TEXT NOT NULL, coverage_basis TEXT NOT NULL,
+ PRIMARY KEY(call, start));
 CREATE INDEX reads_path ON reads(path, range_basis);
 CREATE TABLE offers (
  project TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
@@ -47,6 +50,7 @@ CREATE INDEX findings_category ON findings(category, project, session);
 CREATE INDEX findings_call ON findings(call);
 CREATE VIEW fleet_configuration AS
  SELECT kind, name, sum(offered) offered_sessions, sum(used) used_sessions,
+        sum(offered=1 AND used=0) offered_unused_sessions,
         CASE WHEN sum(offered)>0 AND sum(used)=0 THEN 1 ELSE 0 END never_used
  FROM offers GROUP BY kind, name;
 CREATE VIEW output_by_project AS
@@ -56,6 +60,26 @@ CREATE VIEW output_by_project AS
 CREATE VIEW rereads_by_file AS
  SELECT json_extract(details_json, '$.path') path, count(*) rereads
  FROM findings WHERE category='reread' GROUP BY path;
+CREATE VIEW grouped_calls AS
+ WITH ranked AS (
+ SELECT f.category,f.project,f.session,f.context,t.tool_name,t.input_json,
+        t.ordinal,f.locator_json,
+        row_number() OVER (PARTITION BY f.category,f.context,t.tool_name,t.input_json ORDER BY t.ordinal) first_rank,
+        row_number() OVER (PARTITION BY f.category,f.context,t.tool_name,t.input_json ORDER BY t.ordinal DESC) last_rank
+ FROM findings f JOIN tool_calls t ON t.id=f.call
+ WHERE f.category IN ('repeat_call','retry_loop'))
+ SELECT category,project,session,context,tool_name,input_json,count(*) finding_count,
+        CASE WHEN category='retry_loop' THEN count(*) ELSE
+        (SELECT count(*) FROM tool_calls t WHERE t.context=r.context
+         AND t.tool_name=r.tool_name AND t.input_json=r.input_json) END occurrence_count,
+        CASE WHEN category='repeat_call' THEN
+          (SELECT json_object('file',t.file,'line',t.line,'uuid',t.uuid,'tool_use_id',t.tool_use_id)
+           FROM tool_calls t WHERE t.context=r.context AND t.tool_name=r.tool_name AND t.input_json=r.input_json
+           ORDER BY t.ordinal LIMIT 1)
+        ELSE max(CASE WHEN first_rank=1 THEN locator_json END) END first_locator_json,
+        max(CASE WHEN last_rank=1 THEN locator_json END) last_locator_json
+ FROM ranked r GROUP BY category,context,tool_name,input_json;
+
 '''
 
 
@@ -64,7 +88,11 @@ class Database:
         self.path = path
         path.unlink(missing_ok=True)
         self.db = sqlite3.connect(path)
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.executescript(SCHEMA)
+        except BaseException:
+            self.db.close()
+            raise
 
     def add_session(self, transcripts, rows, stats):
         db = self.db
@@ -97,9 +125,10 @@ class Database:
                         if basis not in ('lines', 'pages'):
                             ranges = ((None, None),)
                         for start, end in ranges:
-                            db.execute('INSERT INTO reads VALUES(?,?,?,?,?,?)',
+                            db.execute('INSERT INTO reads VALUES(?,?,?,?,?,?,?,?,?)',
                                        (cid, path_identity(e.data['arguments'], e.data['cwd']), basis, start, end,
-                                        canonical(e.data['arguments'].get('pages'))))
+                                        canonical(e.data['arguments'].get('pages')), canonical(identity[1] if identity else None),
+                                        canonical(identity[1] if identity else None), 'requested_missing_result'))
                 elif e.kind == 'result':
                     cid, call = calls.get((e.context, loc['tool_use_id']), (None, None))
                     size = content_size(e.data.get('content', ''))
@@ -111,6 +140,15 @@ class Database:
                         db.execute('UPDATE tool_calls SET result_bytes=coalesce(result_bytes,0)+?, is_error=max(coalesce(is_error,0),?), output_kind=? WHERE id=?',
                                    (size, failed, kind, cid))
                         locators[canonical(loc)] = cid
+                        if call.data['name'] == 'Read':
+                            identity, basis = covered_read(call, e)
+                            # Preserve every distinct result's intervals as a union.
+                            previous = db.execute('SELECT covered_ranges_json,coverage_basis FROM reads WHERE call=? LIMIT 1', (cid,)).fetchone()
+                            ranges = identity[1] if identity else None
+                            if identity and identity[0] == 'lines' and previous and previous[1].startswith('result_') and basis.startswith('result_'):
+                                ranges = sorted(set(tuple(x) for x in json.loads(previous[0])) | set(ranges))
+                            db.execute('UPDATE reads SET covered_ranges_json=?,coverage_basis=? WHERE call=?',
+                                       (canonical(ranges), basis, cid))
             for row in rows:
                 if row['locator']['file'] != t.path:
                     continue

@@ -13,6 +13,33 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
 
 
+def returned_lines(value):
+    """Extract inclusive coverage only; never export the returned body."""
+    if isinstance(value, str):
+        texts = [value]
+    elif isinstance(value, list):
+        texts = [x['text'] for x in value if isinstance(x, dict)
+                 and x.get('type') == 'text' and isinstance(x.get('text'), str)]
+    else:
+        texts = []
+    numbers = sorted({int(m[1]) for text in texts
+                      for m in re.finditer(r'^\s*([1-9]\d*)(?:\t|→)', text, re.M)})
+    if numbers:
+        ranges = []
+        for n in numbers:
+            if ranges and n == ranges[-1][1] + 1:
+                ranges[-1] = (ranges[-1][0], n)
+            else:
+                ranges.append((n, n))
+        return {'ranges': ranges, 'basis': 'result_line_numbers'}
+    # Only an explicit returned/shown interval proves coverage; a total-file
+    # line count or a request to use offset/limit does not.
+    ranges = [(int(m[1]), int(m[2])) for text in texts for m in
+              re.finditer(r'(?i)(?:showing|returned) lines\s+(\d+)\s*[-–]\s*(\d+)', text)
+              if 0 < int(m[1]) <= int(m[2])]
+    return {'ranges': ranges, 'basis': 'result_notice' if ranges else 'requested_no_line_numbers'}
+
+
 @dataclass
 class Event:
     kind: str
@@ -183,7 +210,7 @@ class ClaudeParser:
                         key = (context, block.get('tool_use_id'), signature)
                         if key not in seen_results and not duplicate:
                             seen_results.add(key)
-                            emit('result', dict(block), block.get('tool_use_id'))
+                            emit('result', {**block, 'line_coverage': returned_lines(block.get('content'))}, block.get('tool_use_id'))
                     elif typ == 'text' and not duplicate and r.get('type') in ('user', 'system'):
                         value = block.get('text', '')
                         if isinstance(value, str):
