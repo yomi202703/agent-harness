@@ -1,0 +1,16 @@
+# rika-chan Phase N1: no model in the loop. Remove every port and blind-sweep, move the
+# concurrency answer to a start flag, and add 3c deletion with verify-and-restore
+# (Python ast spans; JS/TS spans from the repository's own typescript via node).
+# Owner go 2026-10-05; design: _dev/plan/rika-chan-script-design.md "Phase N".
+lane = "rika-n1"
+owned_paths = ["skills/rika-chan/scripts/**", "skills/rika-chan/SKILL.md", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "rika-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/rika-chan/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
