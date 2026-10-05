@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-"""Assert absent paths, independently scoped forbidden literals and valid JSON."""
+"""Assert absent paths, independently scoped forbidden literals and valid JSON.
+
+    python3 verify_migration.py --root REPO [--absent PATH...]
+        [--no-literal TEXT [--scope PATHSPEC...]]... [--json-valid PATH...] [--tracked-only]
+
+--absent fails on a path that exists, a dangling symlink included. Each
+--no-literal opens a group; the --scope pathspecs that follow belong to it alone,
+and a group with no scope searches the whole repository (a --scope with no
+preceding literal is an argument error). Tracked and untracked files are both
+searched, because a migration's own output is not staged yet; gitignored paths
+never are, which keeps the secret environment file uninspected. --tracked-only
+is the commit-boundary reading. --json-valid parses each file.
+
+Exit 0 when every assertion holds, 1 with one line per violation and a closing
+`<root>: NEXT:` line, 2 when git itself failed (an unreadable inventory is never
+a clean migration). Nothing here moves or edits anything.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -32,6 +48,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     failures = []
+    next_line = (f'{root}: NEXT: finish the migration for the paths above and rerun; history that '
+                 f'must keep the literal goes behind a --scope exclusion such as \':!docs/decisions\'')
     for name in args.absent:
         path = root / name
         if path.exists() or path.is_symlink():
@@ -52,7 +70,11 @@ def main(argv=None):
                                  '-e', literal, '--', *scopes], capture_output=True)
         if result.returncode not in (0, 1):
             # Do not turn an unreadable git inventory into a clean migration.
-            raise RuntimeError(f'{root}: git grep failed: {result.stderr.decode(errors="replace")}')
+            print(f'ERROR: {root}: git grep failed: {result.stderr.decode(errors="replace").strip()}',
+                  file=sys.stderr)
+            print(f'{root}: NEXT: --root must be a git work tree; the search inventory is git\'s',
+                  file=sys.stderr)
+            return 2
         for name in result.stdout.decode().split('\0'):
             if name:
                 failures.append(f'{root / name}: contains forbidden literal {literal!r}')
@@ -64,6 +86,8 @@ def main(argv=None):
             failures.append(f'{path}: invalid JSON: {error}')
     for failure in failures:
         print(failure)
+    if failures:
+        print(next_line)
     return int(bool(failures))
 
 

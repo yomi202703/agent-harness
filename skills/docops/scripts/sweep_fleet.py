@@ -1,5 +1,22 @@
 #!/usr/bin/env python3
-"""Record read-only role checks, or judge a previously recorded fleet sweep."""
+"""Record read-only role checks, or judge a previously recorded fleet sweep.
+
+    python3 sweep_fleet.py --repos REPO,REPO,... --out RECORDING.json
+    python3 sweep_fleet.py --check RECORDING.json --expect-rows N
+
+Recording runs check_repo.py --no-staged-only on each repository in the given
+order, writes nothing inside any of them, judges nothing, and refuses before the
+first inspection when --out lies inside one of them. The file is
+{"rows": [{root, argv, exit, stdout, stderr}]} with root an absolute real path.
+
+Judging is an execution audit, not a governance verdict: exit 0 requires exactly
+--expect-rows rows (the count comes from the caller, never from the recording),
+exits in 0/1/2, no Traceback in either stream, the root as the first stdout line,
+and every other nonempty line in either stream starting with a path under that
+root; a foreign root fails even when it is absent from the fleet. A fleet may
+fail its governance rules and pass this audit; read the rows for the rules.
+Exit 1 prints one line per issue and a closing `NEXT:` line.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -68,6 +85,10 @@ def main(argv=None):
             issues = [f'{args.check}: cannot read recording: {error}']
         for issue in issues:
             print(issue)
+        if issues:
+            print('NEXT: the recording is not a clean run of the fleet; rerun --repos with --out outside '
+                  'every repository and judge again with the row count you know, then read the rows '
+                  'for governance violations, which this audit does not judge')
         return int(bool(issues))
     if args.out is None or args.expect_rows is not None:
         parser.error('--repos requires --out and no --expect-rows')

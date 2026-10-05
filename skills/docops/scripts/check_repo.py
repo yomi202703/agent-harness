@@ -1,5 +1,26 @@
 #!/usr/bin/env python3
-"""Run the documentation-role checks (four since 2026-10-05) against one repository."""
+"""Run the documentation-role checks (four since 2026-10-05) against one repository.
+
+    python3 check_repo.py [--root REPO] [--json] [--no-staged-only]
+
+Without --root the git toplevel of the working directory is used. The four
+checks are the always-loaded root AGENTS.md (pointers and size), docs/TODO.jsonl,
+the decision units and relations, and the failure records; each one whose target
+is absent is skipped. Ledger discovery stays inside this root, in order
+docs/decisions, report/decisions, decisions, and the same for failures/. An
+AGENTS.md with no usable ledger is an evaluation error.
+
+Exit 0: passed or skipped. Exit 1: a violation. Exit 2: an evaluation error and
+no violation (a violation wins). Human output starts with the absolute real root
+and every later line starts with a path under it; a non-zero exit ends with a
+`<root>: NEXT:` line naming the move. --json prints one object {root, checks,
+next}; each check has name, argv, exit, lines, state (passed/failed/error/
+skipped), with the delegated stdout and stderr captured into lines.
+
+--no-staged-only is forwarded to the record validators and turns off their
+append-only index guards: for a read-only look at a repository you are not
+committing in. A commit boundary keeps the guards.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -7,6 +28,16 @@ import subprocess
 import sys
 
 INSTALL_ROOT = Path(__file__).resolve().parents[3]
+
+# The caller's move on each non-zero exit. Printed as the last line, after the
+# root, so a sweep's audit (every line starts with a path under the root) and a
+# reader at the terminal both keep it (d-ah-20261003-092159 pattern).
+NEXT = {
+    'root': 'point --root at a git work tree, or run from inside one',
+    1: 'edit the files named above until this command exits 0; nothing here edits them for you',
+    2: 'a check could not be evaluated: give the file named above the ledger it points into '
+       '(docs/decisions, report/decisions or decisions in this root), or remove the pointers',
+}
 LEDGER_DIRS = ('docs/decisions', 'report/decisions', 'decisions')
 FAILURE_DIRS = ('docs/failures', 'report/failures', 'failures')
 
@@ -71,12 +102,16 @@ def main(argv=None):
     except (ValueError, OSError) as error:
         root = Path(args.root or Path.cwd()).resolve()
         line = f'{root}: {error}'
-        payload = dict(root=str(root), checks=[dict(name='root', argv=[], exit=2, lines=[line])])
-        print(json.dumps(payload) if args.json else f'{root}\n{line}')
+        move = f'{root}: NEXT: {NEXT["root"]}'
+        payload = dict(root=str(root), checks=[dict(name='root', argv=[], exit=2, lines=[line])], next=move)
+        print(json.dumps(payload) if args.json else f'{root}\n{line}\n{move}')
         return 2
     checks = run_checks(root, args.no_staged_only)
+    codes = [check['exit'] for check in checks]
+    code = 1 if 1 in codes else 2 if 2 in codes else 0
+    move = f'{root}: NEXT: {NEXT[code]}' if code else None
     if args.json:
-        print(json.dumps(dict(root=str(root), checks=checks), ensure_ascii=False))
+        print(json.dumps(dict(root=str(root), checks=checks, next=move), ensure_ascii=False))
     else:
         print(root)
         if all(check['state'] == 'skipped' for check in checks):
@@ -84,8 +119,9 @@ def main(argv=None):
         for check in checks:
             for line in check['lines']:
                 print(line)
-    codes = [check['exit'] for check in checks]
-    return 1 if 1 in codes else 2 if 2 in codes else 0
+        if move:
+            print(move)
+    return code
 
 
 if __name__ == '__main__':
