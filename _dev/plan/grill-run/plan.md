@@ -586,3 +586,10 @@ digest rule on `commit` while A24 (round 4) checks every present entry, so text 
 P-j, done criterion 1 as amended by P-b describes sections (a) and (b) only, while the audit-round
 sections (c) to (g) are written after the code exists and seen red on the pre-repair tree before each
 repair lane. Pending for the owner, one per turn: P-f, P-h, P-i, P-j.
+
+Round 5 admitted at 2d8897fb (merge of lane grill-run-p0h at d831446c, one worker commit, green on the first
+run; sealed check green on the merge, 184 tests). The lane opened on the fifth try of the farm's collision
+gate, which halts while a sibling lane has a live process. Generation g6 is dispatched over the clean
+checkout of 2d8897fb; the unit of this round is d-ah-20261005-155016. Measured for open item 7: seven, four, eight,
+six, eight; a second round without progress is a plateau. Pending for the owner, one per turn: P-f, P-h,
+P-i, P-j.
