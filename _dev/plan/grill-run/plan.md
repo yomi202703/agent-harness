@@ -750,3 +750,38 @@ P-i ruled (2026-10-05, owner's word 「A」, said#21): Phase 0 Targets (b) follo
 record carries is checked whatever `commit` holds and a non-null `commit` adds the coverage rule; the briefs file's
 shape, the seats skill's list of seat and brief, is written into the same Targets (unit d-ah-20261005-184643). Rows q290, q322,
 q389, q461 and q477 are resolved. Pending for the owner, one per turn: P-j, P-k, P-l, P-m.
+
+Round 9 (2026-10-05): generation g9 over 4eba7b26 returned 66 findings. The tree was the commit that closes lane
+p0k, not the merge b24ef127 that rounds 2 to 8 read; its code paths are identical to the merge (`git diff` empty
+over `scripts`, `tests` and the sealed check), the record names the bytes the seats read, the refuter named the
+slip (q542) and it is filed as failure record f-ah-20261005-185528; g10 returns to the merge commit. Codex refused
+the attacker brief twice with the same content flag as in g6 and g8, and the seat landed on its third dispatch as a
+fallback run on Opus (`g9-r1`, `g9-r2`; P-m's shape a third time); the ChatGPT eye found no clean window on its
+first dispatch and landed on its second (`g9-ext-chatgpt-r1`, twelve corroborations and caveats, none a code
+defect; its caveat that one generation's count is not a shown-repeatable signal is noted to the owner under P-h,
+and its model-substitution source folds into P-m); the other five seats landed first. Six groups are actionable,
+not smaller than round 8's five: a round without progress under the metric P-h fixed (raw: seven, four, eight, six,
+eight, five, six, five, six; code defects alone: seven, three, five, five, seven, three, five, four, five), the
+first of a new streak; a second makes a plateau. One is a gap of the sealed check, closed on main: A56 the check
+fed a labelled Validation line (`Validation (manual):`) bare only, expecting 1, and never one carrying content
+expecting 0, while the real plan's Phase 0 holds a plain line beside its labelled one, so a tree refusing the label
+would have stayed green (the attacker, on its fallback run; the admitted code accepts the form, as A10's case did).
+Five are code defects, each reproduced by the main session on 4eba7b26: A51 a tab after a list marker (CommonMark
+5.2, tabs as columns) was not marker padding, so `-` TAB `note` then an indented `Validation: x` passed where the
+space form was refused; A52 the JSON reader took Python's default constants, so seven results carrying `"payload":
+NaN` passed though NaN is not JSON (RFC 8259); A53 a dispatch directory that is itself a symlink was followed, so
+`RUN_DIR/g9 -> RUN_DIR/g1` with `dispatch_dirs: ["g9"]` read g1's seven regular results, the route one level above
+A50; A54 a FIFO named as PLAN blocked check_plan.py forever, the class A44 and A48 closed in check_generation.py
+only; A55 the sealed A47 fixture of round 8 (a bare marker, a blank line, an indented plan) pinned 1 where
+CommonMark 5.2 lets an item begin with at most one blank line and renders the plan whole, the round-8 worker having
+said so before admission and the refuter (q541) after it; the premise is filed as failure record
+f-ah-20261005-185527 before the case turns to 0, and the code and its docstring follow the spec. Observed at
+disposition for P-k's sake: the sealed check is green on the clean checkout of 4eba7b26 and the plan check 0 on
+main after the P-i amendment (q543: the gap after a lane closes folds into P-k). Dropped with a reason in the
+ledger: the coldread's readings of the record; the eyes' corroborations and the input-size cost (q487's unknown);
+provenance beyond the filesystem (q552), which is the record writer's half. Folded into P-m: the cap of four
+dispatches per seat per generation is an inference from the re-send ruling (q514). P-i was ruled during this
+generation (q508, q509 resolved by it). The sealed check gained section (k), seen red on the unfixed tree (receipt
+`phase0/red-r11.json`, tree 4e314e50; the FIFO plan case waited out the run helper's 120 s timeout), and lane
+grill-run-p0l opens from main after that commit, the four owned files identical to b24ef127 (`git diff` empty,
+asserted before opening). Pending for the owner, one per turn: P-j, P-k, P-l, P-m.

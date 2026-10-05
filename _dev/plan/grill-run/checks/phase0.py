@@ -146,8 +146,11 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           `Validation: x`, and for `> note` then `Validation: x`); after a blank line the container has
           ended and the line is the plan's (0, both shapes);
       A47 a bare list marker (`-` alone, an item that starts with a blank line) opens the item with a
-          content indent of marker width plus one, so an indented plan or Validation line under it is the
-          item's (1, as for A40); the admitted code required text on the marker line;
+          content indent of marker width plus one, so an indented Validation line right under it is the
+          item's (1, as for A40); the admitted code required text on the marker line. Its second fixture,
+          a bare marker, a blank line and an indented plan, pinned 1 in round 8 and pins 0 since round 9:
+          CommonMark 5.2 lets an item begin with at most one blank line, so the item is empty and the plan
+          below it is top-level (failure record f-ah-20261005-185527, A55 below);
       A48 a record file that is not a regular file once symlinks are followed is refused before it is
           opened (2, `not a regular file`): A44 guarded the result entries and the briefs file, and a FIFO at
           `RUN_DIR/GEN.record.json` still made the admitted code block forever;
@@ -159,6 +162,27 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           discharge a seat that never landed. This replaces A9's inside-RUN_DIR case, which pinned the
           opposite from round 1 and is the premise of failure record f-ah-20261005-180809; a symlink
           resolving inside its own dispatch directory is still read (0).
+  (k) the g9 fault cases (audit round 9):
+      A51 a tab after a list marker is marker padding (CommonMark 5.2, tabs as columns), so `-` TAB `note`
+          opens an item and the next text line, indented or not, is the item's paragraph (1, naming the
+          phase, for `-` TAB `note` then `  Validation: x`, and then `Validation: x`); after a blank line the
+          line is the plan's (0); the admitted code admitted spaces only and read the line as the plan's;
+      A52 a result file, or the record, whose JSON holds `NaN`, `Infinity` or `-Infinity` is not JSON (RFC
+          8259) and is refused as unreadable (2, `could not read JSON`): the admitted code took Python's
+          default reader, which accepts them, so seven results carrying `"payload": NaN` passed;
+      A53 a dispatch directory named by the record that is itself a symlink is a malformed record (2,
+          `dispatch directory is a symlink`, naming the directory): `RUN_DIR/g9 -> RUN_DIR/g1` with
+          `dispatch_dirs: ["g9"]` read g1's seven regular results, the route one level above A50;
+      A54 a plan that is not a regular file once symlinks are followed is refused before it is opened
+          (2, `not a regular file`): a FIFO named as PLAN made the admitted check_plan.py block forever,
+          the class A44 and A48 closed in check_generation.py only;
+      A55 the A47 bare-marker fixture turned (see A47): a bare marker, a blank line and an indented plan
+          is a plan (0), the empty item having ended at the blank line; a bare marker directly followed
+          by an indented Validation line is still the item's (1);
+      A56 a labelled Validation line carrying content (`Validation (manual): x`, `Validation(b): x`) is the
+          phase's Validation line (0): until this round the check fed the labelled form bare only (A12,
+          expecting 1), and the real plan's Phase 0 carries a plain line beside its labelled one, so a tree
+          refusing the label stayed green; the admitted code already accepts it (an oracle gap, as A10 was).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -819,9 +843,12 @@ def main() -> int:
         plan_case("A46", "quote-blank-then-validation", sections + "### Phase 1: a\n> note\n\nValidation: x\n", 0)
         # A47: a bare list marker opens an item
         plan_case("A47", "empty-marker-validation", sections + "### Phase 1: a\n-\n  Validation: x\n", 1, "Phase 1: a", "no Validation line")
-        plan_case("A47", "empty-marker-plan",
+        # Round 8 wanted 1 here (the item kept open past the blank line); failure record f-ah-20261005-185527
+        # turned it: CommonMark 5.2 ends an item that begins with a blank line at the next one, and the
+        # indented plan below is top-level (A55).
+        plan_case("A47/A55", "empty-marker-plan",
                   "-\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n  ### Phase 1: a\n  Validation: x\n",
-                  1, *all_four, "no phase headings")
+                  0, absent=all_four + ("no phase headings",))
         # A48: a record that is not a regular file is refused before it is opened
         rd = t / "run"
         seven_ok(rd / "g9")
@@ -847,6 +874,66 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 2 or "path escapes the dispatch directory" not in err or "02-attacker.json" not in err:
             failures.append(f"(j) A50 result symlinked into another generation's dispatch directory returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the dispatch directory` naming the entry")
+
+    # (k) the g9 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(k) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(k) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(k) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        # A51: a tab after the marker is marker padding
+        plan_case("A51", "tab-marker-indented", sections + "### Phase 1: a\n-\tnote\n  Validation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A51", "tab-marker-lazy", sections + "### Phase 1: a\n-\tnote\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A51", "tab-marker-ordered", sections + "### Phase 1: a\n1.\tnote\n  Validation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A51", "tab-marker-blank-then-validation", sections + "### Phase 1: a\n-\tnote\n\nValidation: x\n", 0)
+        # A56: a labelled Validation line with content is accepted (oracle gap named by the g9 attacker)
+        plan_case("A56", "validation-paren-filled", sections + "### Phase 1: a\nValidation (manual): x\n", 0,
+                  absent=("no Validation line",))
+        plan_case("A56", "validation-paren-nospace-filled", sections + "### Phase 1: a\nValidation(b): seen\n", 0,
+                  absent=("no Validation line",))
+        # A54: a plan that is not a regular file is refused before it is opened
+        os.mkfifo(t / "plan.fifo")
+        code, err = run("scripts/check_plan.py", str(t / "plan.fifo"))
+        if code != 2 or "not a regular file" not in err:
+            failures.append(f"(k) A54 FIFO plan returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
+        # A52: NaN and Infinity are not JSON
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        for name, const in (("00-coldread.json", "NaN"), ("01-assumption.json", "Infinity"), ("03-citation.json", "-Infinity")):
+            (rd / "g9" / name).write_text('{"seat": "%s", "ok": true, "payload": %s}\n' % (name[3:-5] + "#0", const))
+            record(rd, "g9")
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2 or "could not read JSON" not in err or name not in err:
+                failures.append(f"(k) A52 result holding {const} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON` naming {name}")
+            seven_ok(rd / "g9")
+        (rd / "g9.record.json").write_text('{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": {}, "cost": NaN}\n')
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "could not read JSON" not in err:
+            failures.append(f"(k) A52 record holding NaN returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON`")
+        # A53: a dispatch directory that is a symlink is a malformed record
+        seven_ok(rd / "g1")
+        (rd / "g9").rename(rd / "g9-real")
+        (rd / "g9").symlink_to(rd / "g1")
+        record(rd, "g9")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "dispatch directory is a symlink" not in err or "g9" not in err:
+            failures.append(f"(k) A53 dispatch directory symlinked to another generation's returned {code}, stderr {err.strip()[:120]!r}; want 2 and `dispatch directory is a symlink` naming g9")
+        (rd / "g9").unlink()
+        (rd / "g9-real").rename(rd / "g9")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(k) A53 control (real dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
 
     for f in failures:
         print(f, file=sys.stderr)
