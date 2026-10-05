@@ -17,6 +17,10 @@ import uuid
 import _common as C
 
 
+class RunIdentityMismatch(ValueError):
+    """The directory is already owned by another run identity."""
+
+
 class LockBusy(Exception):
     pass
 
@@ -105,6 +109,64 @@ def attempt(entry):
     return "legacy-" + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def validate_identity(state, run_id):
+    if state["version"] != 1:
+        raise ValueError("unsupported wait state version")
+    if state["run_id"] != run_id:
+        raise RunIdentityMismatch(
+            f"directory wait state belongs to run {state['run_id']}, not {run_id}")
+
+
+def admit_ledger(ledger_path, ledger, claim=False):
+    """Under ledger.lock, refuse a different run before any worker allocation.
+
+    The owner record covers arbitrary future ledger filenames. Discover legacy
+    JSON ledgers and durable wait state without rewriting or recovering them.
+    """
+    directory = run_dir(ledger_path)
+    run_id = ledger["run_id"] if ledger else None
+    owners = []
+    owner = read_json(directory / "run-owner.json")
+    if owner is not None:
+        owners.append((owner["run_id"], owner["created_file"]))
+    for name in ("wait-state.json", "wait-journal.json"):
+        value = read_json(directory / name)
+        if value is not None:
+            state = value["state"] if name == "wait-journal.json" else value
+            if state["version"] != 1:
+                raise ValueError("unsupported wait state version")
+            owners.append((state["run_id"], str(directory / name)))
+    for path in directory.iterdir():
+        if not path.is_file() or path.name in {
+                "run-owner.json", "wait-state.json", "wait-journal.json",
+                "events.jsonl", "wait.lock", "state.lock", "ledger.lock"}:
+            continue
+        # Known ledger names are authoritative, even when unreadable. Other
+        # legacy names need a cheap header marker before full JSON parsing.
+        named_ledger = path.name == "ledger.json" or path.name.endswith(("-ledger.json", ".ledger"))
+        if not named_ledger:
+            try:
+                with path.open("rb") as fh:
+                    header = fh.read(4096)
+            except OSError:
+                continue  # Unrelated unreadable files do not veto admission.
+            if b'"run_id"' not in header or b'"created"' not in header:
+                continue
+        value = read_json(path)
+        if isinstance(value, dict) and "run_id" in value and isinstance(value.get("created"), list):
+            owners.append((value["run_id"], str(path)))
+    for existing_id, source in owners:
+        if existing_id != run_id:
+            raise RunIdentityMismatch(
+                f"directory belongs to run {existing_id} ({source}); selected ledger run is {run_id or 'new'}")
+    if claim:
+        if run_id is None:
+            raise ValueError("cannot claim a directory without a ledger run_id")
+        if owner is None:
+            atomic_json(directory / "run-owner.json", {
+                "run_id": run_id, "created_file": str(Path(ledger_path).absolute())})
+
+
 def initial_state(run_id):
     return {"version": 1, "run_id": run_id, "last_seq": 0, "ack_seq": 0,
             "workers": {}, "open_questions": {}}
@@ -136,13 +198,18 @@ def event_log(directory, repair=False):
     return events
 
 
-def snapshot(directory, run_id):
-    """Disk-only consistent transaction view; does not repair or create files."""
+def stored_state(directory, run_id):
+    """Validate the authoritative state before recovery or reading event history."""
     directory = Path(directory)
     journal = read_json(directory / "wait-journal.json")
     state = journal["state"] if journal else read_json(directory / "wait-state.json", initial_state(run_id))
-    if state["version"] != 1 or state["run_id"] != run_id:
-        raise ValueError("wait state version/run identity mismatch")
+    validate_identity(state, run_id)
+    return state, journal
+
+
+def snapshot(directory, run_id):
+    """Disk-only consistent transaction view; does not repair or create files."""
+    state, journal = stored_state(directory, run_id)
     events = event_log(directory)
     if journal:
         known = {e["event_id"] for e in events}
@@ -180,6 +247,8 @@ def commit(directory, state, events):
 
 
 def load(directory, run_id):
+    # Validate before journal recovery: a wrong-ledger call must not mutate state.
+    stored_state(directory, run_id)
     recover(directory)
     state, events = snapshot(directory, run_id)
     if state["last_seq"] != len(events):

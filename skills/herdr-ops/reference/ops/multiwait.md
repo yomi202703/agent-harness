@@ -15,7 +15,13 @@ run/worker/attempt ids. Delivery with `--created-file` uses that report and
 puts the attempt identity in the protocol. Report-only task delivery can also
 find the ledger beside the report/attempt directory; standalone legacy briefs
 carry a deterministic report-bound identity. If a name has multiple attempts,
-pass the returned `--attempt-id` or target the pane id. One ledger per run.
+pass the returned `--attempt-id` or target the pane id. One run identity per
+ledger directory: reuse its ledger for additional workers, or use a separate
+directory for another run (for example `$RUN/reviewer/ledger.json`). Spawn
+refuses a conflicting identity as `run_identity_mismatch` before worker
+creation, including after events are acked or a ledger is cleaned. Existing
+wait files are never moved or reset. A legacy conflicting wait call carries
+the same code: use the ledger that owns the state; preserve events and locks.
 Explicit absolute reports remain accepted, but report and status channels
 cannot overlap another uncleaned entry's channels or an existing final report.
 

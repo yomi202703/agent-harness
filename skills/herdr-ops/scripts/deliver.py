@@ -106,9 +106,14 @@ def main(argv: list[str] | None = None) -> None:
                 state, _ = R.load(R.run_dir(args.created_file), ledger["run_id"])
                 state, events = A.scan(ledger, state, 0, observe_panes=False)
                 R.commit(R.run_dir(args.created_file), state, events)
-                question = R.question(state, ledger.get("created", []), args.target, args.resolve_key)
-        except (OSError, ValueError, KeyError) as exc:
-            C.emit_error(VERB, "question_not_found", str(exc), exit_code=2)
+                try:
+                    question = R.question(state, ledger.get("created", []), args.target, args.resolve_key)
+                except ValueError as exc:
+                    C.emit_error(VERB, "question_not_found", str(exc), exit_code=2)
+        except R.RunIdentityMismatch as exc:
+            C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            C.emit_error(VERB, "local_state_failed", str(exc))
 
     # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:

@@ -110,6 +110,9 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
 
 NEXT = {
+    "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
+    "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",
+    "ledger_missing": "Pass --created-file naming the existing run ledger; use pending.py to locate it before waiting or acknowledging.",
     "waiter_exists": "Use pending.py to inspect the run waiter; do not start a second waiter or remove its lock file.",
     "bad_ack": "Acknowledge only a handled batch through its last_seq; do not acknowledge future events.",
     "report_in_use": "Use a fresh run ledger or omit --report to allocate a new attempt path.",
@@ -388,14 +391,18 @@ def _run_herdr(argv: list[str], timeout_s: float) -> dict:
     return {"exit": proc.returncode, "json": parsed, "stdout": proc.stdout, "stderr": proc.stderr}
 
 
+class HerdrCallError(OSError):
+    """A herdr transport/launch failure, distinct from local run files."""
+
+
 def run_herdr(argv: list[str], timeout_s: float) -> dict:
     started = time.monotonic()
     try:
         call = _run_herdr(argv, timeout_s)
-    except OSError:
+    except OSError as exc:
         trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
               exit=None, error_code="oserror")
-        raise
+        raise HerdrCallError(f"herdr {' '.join(argv[:2])} failed: {exc}") from exc
     trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
           exit=call["exit"], error_code=error_code(call))
     return call
