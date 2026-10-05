@@ -1,0 +1,41 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 7.
+# Generation g7 over 1779be44 (the round-6 merge) returned five code defects of the two checkers (A40-A42,
+# A44, A45) and one gap of the sealed check (A43); the sealed check gained section (i) and was seen red on the
+# unfixed tree before this lane opened. A fresh-context worker repairs the four owned files until the
+# extended sealed check and the phase's two test modules are green; acceptances are the phase's own
+# observations (d-ah-20261005-121018). docs/decisions is not owned; the unit is written on main after
+# integration (P-a).
+lane = "grill-run-p0j"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0j.toml",
+  "contracts/grill-run-p0i.toml",
+  "contracts/grill-run-p0h.toml",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]

@@ -654,3 +654,37 @@ P-h, P-i, P-j, P-k, P-l.
 P-h ruled (2026-10-05, owner's word 「A」, said#20): the progress metric stays the actionable set, every group
 sent to the repair lane; code defects are counted beside it in each record for the Phase 4 cap (unit d-ah-20261005-165834).
 Rows q232, q260, q321, q351 and q380 are resolved. Pending for the owner, one per turn: P-i, P-j, P-k, P-l.
+
+Round 7 (2026-10-05): generation g7 over 1779be44 returned 70 findings. The six tree-side seats landed on
+their first dispatch (Codex accepted the attacker brief this time); the ChatGPT eye timed out at the seats
+skill's 900 s and landed on its second dispatch (`g7-ext-chatgpt-r1`); the headless ChatGPT instance the
+run started was stopped afterwards. Six groups are actionable, not smaller than round 6's five: the first
+round without progress of a new streak under open item 7's written rule as P-h fixed it (raw: seven, four,
+eight, six, eight, five, six; code defects alone: seven, three, five, five, seven, three, five); a second
+such round is a plateau. Five are code defects, each reproduced by the main session on 1779be44: A40 the
+continuation lines of a list item are the item's, not the plan's (a Validation line, a phase heading and a
+whole plan indented under `- note` all passed, though A25 says a list item is not a Validation line; round 6
+tracked items but read only the marker line as the item's); A41 a block-quote line or a list-marker line
+ends the paragraph for the setext rule, so a `---` after one is a thematic break (`Validation: x`,
+`> note`, `---` was refused, the Validation line swallowed as heading text; the worker had flagged the
+list shape in round 6); A42 a NUL character in a dispatch name or a briefs path escaped as a `ValueError`
+traceback, exit 1, not a malformed record; A44 a FIFO named `*.json`, or named as the briefs file, made
+check_generation.py block forever (A36 opened every entry without asking whether it is a regular file);
+A45 a record could name a seat result as a directory's briefs file, with that file's digest, and the
+result was then neither read nor refused (a duplicate-key result so named passed; the control was exit 2),
+so the briefs file must parse as a JSON list; this reverses round 6's drop of the briefs-content point,
+which answered content validation, not a record-controlled skip. One is a gap of the oracle: A43 a result
+whose `seat` is missing or not a string is exit 2 by the code, but no sealed case built one, and a mutation
+accepting any seat stayed green on the sealed check (the tests caught it). A37 of round 6, named only in the
+sealed check's section header, is the P-l point (a phase heading outside the Phases section). The sealed
+check gained section (i), seen red on the unfixed tree (receipt `phase0/red-r9.json`, tree d17a4528; A43 green there as
+expected; the two FIFO cases each waited out the run helper's 120 s timeout, so the red run took four and a
+half minutes), and lane grill-run-p0j opens from main after that commit, the four owned files identical to
+1779be44 (`git diff` empty, asserted before opening). Dropped with a reason in the ledger: the farm's
+`harness/verify/run.sh` records HEAD's tree while running against working-directory bytes (every round's
+receipts were made on a worktree whose status was clean, checked first; the farm's to change); the eyes'
+corroborations. One new plan-text point for the owner: P-m, a seat that landed only on a substituted
+runtime (g6's attacker, on Opus) is a state section 3's Failures rule does not name and the record shape
+carries no field for, while the ChatGPT eye corroborates recording the model that actually ran; 勧め: the
+record carries each seat's runtime and model and names a fallback run, the generation stays COMPLETE.
+Pending for the owner, one per turn: P-i, P-j, P-k, P-l, P-m.

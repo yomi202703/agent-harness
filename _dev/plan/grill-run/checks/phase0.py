@@ -121,6 +121,24 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           'generation'`), including `g9.record.json` symlinked to another generation's record: the admitted
           code did this; every record the check wrote carried its own GEN, so a checker without the line
           stayed green.
+  (i) the g7 fault cases (audit round 7):
+      A40 the continuation lines of a list item (indented to the item's content, A27 and A35) are the
+          item's, not the plan's: a Validation line, a phase heading or a section heading there does not
+          count (1, naming what is then missing); once the item has ended at a line indented less, the
+          plan is read normally (0); an indented line with no list item above it is top-level as before (0);
+      A41 a block-quote line (`>`) or a list-marker line ends the paragraph for the setext rule (CommonMark
+          4.3, 5.1, 5.2), so a `---` after one is a thematic break and the Validation line above stands (0,
+          three shapes); `text` then `---` stays a heading (A34);
+      A42 a NUL character in a dispatch name or a briefs path is a malformed record (2, no traceback): the
+          admitted code let `ValueError` escape as a traceback and exit 1;
+      A43 a result whose `seat` is missing or not a string is malformed (2, `string 'seat'`): the admitted
+          code did this; no case built one, so a checker accepting any seat stayed green;
+      A44 a `*.json` entry, or the briefs file the record names, that is not a regular file once symlinks
+          are followed is refused before it is opened (2, `not a regular file`): a FIFO with no writer made
+          the admitted code block forever; the ledger is never opened, so a FIFO `ledger.json` is nothing (0);
+      A45 the briefs file the record names must parse as a JSON list (2, `not a JSON list`, with the
+          digest matching): the admitted code let a record name a seat result as a directory's briefs file
+          and so silence that result; the real briefs files are lists.
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -650,6 +668,100 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 2 or "key 'generation'" not in err:
             failures.append(f"(h) A39 g9.record.json symlinked to g1's record returned {code}, stderr {err.strip()[:120]!r}; want 2 and `key 'generation'`")
+
+    # (i) the g7 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(i) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(i) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(i) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        all_four = ("missing section: What", "missing section: Done criteria", "missing section: Open items",
+                    "missing section: Phases")
+        # A40: a list item's continuation lines are not plan structure
+        plan_case("A40", "list-item-validation", sections + "### Phase 1: a\n- note\n  Validation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A40", "list-item-phase", sections + "- note\n  ### Phase 1: a\n  Validation: x\n", 1, "no phase headings")
+        plan_case("A40", "list-item-plan",
+                  "- example\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n  ### Phase 1: a\n  Validation: x\n",
+                  1, *all_four, "no phase headings")
+        plan_case("A40", "list-item-ended", sections + "- note\n\n### Phase 1: a\nValidation: x\n", 0)
+        plan_case("A40", "indented-no-item", sections + "### Phase 1: a\ntext\n\n  Validation: x\n", 0)
+        # A41: a block-quote or list-marker line ends the paragraph for the setext rule
+        plan_case("A41", "quote-then-rule", sections + "### Phase 1: a\nValidation: x\n> note\n---\n", 0)
+        plan_case("A41", "list-then-rule", sections + "### Phase 1: a\nValidation: x\n- item\n---\n", 0)
+        plan_case("A41", "item-rule-then-validation", sections + "### Phase 1: a\n- item\n---\nValidation: x\n", 0)
+        # A42: a NUL in a dispatch name or briefs path is malformed, not a traceback
+        rd = t / "run"
+        seven_ok(rd / "g9")
+        record(rd, "g9", dispatch_dirs=["g9\u0000"])
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "Traceback" in err:
+            failures.append(f"(i) A42 NUL in a dispatch name returned {code}, stderr {err.strip()[:120]!r}; want 2 and no traceback")
+        record(rd, "g9", briefs={"g9": {"path": "g9/br\u0000iefs.json", "sha256": "0" * 64}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "Traceback" in err:
+            failures.append(f"(i) A42 NUL in a briefs path returned {code}, stderr {err.strip()[:120]!r}; want 2 and no traceback")
+        # A43: a result whose seat is missing or not a string is malformed
+        for name, body in (("missing-seat", '{"ok": true}'), ("int-seat", '{"seat": 7, "ok": true}'),
+                           ("null-seat", '{"seat": null, "ok": true}')):
+            seven_ok(rd / "g9")
+            record(rd, "g9")
+            (rd / "g9" / "02-attacker.json").write_text(body + "\n")
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != 2 or "string 'seat'" not in err:
+                failures.append(f"(i) A43 {name} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `string 'seat'`")
+        # A44: an entry that is not a regular file is refused before it is opened
+        seven_ok(rd / "g9")
+        record(rd, "g9")
+        fifo = rd / "g9" / "zz-fifo.json"
+        os.mkfifo(fifo)
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "not a regular file" not in err or fifo.name not in err:
+            failures.append(f"(i) A44 FIFO *.json entry returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file` naming {fifo.name}")
+        fifo.unlink()
+        bfifo = rd / "g9" / "briefs.json"
+        os.mkfifo(bfifo)
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "not a regular file" not in err:
+            failures.append(f"(i) A44 FIFO briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
+        bfifo.unlink()
+        record(rd, "g9")
+        os.mkfifo(rd / "g9" / "ledger.json")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(i) A44 FIFO ledger.json returned {code}, not 0: {err.strip()[:120]!r}")
+        (rd / "g9" / "ledger.json").unlink()
+        # A45: the briefs file must be a JSON list; a seat result named as briefs is malformed
+        seven_ok(rd / "g9")
+        bad = rd / "g9" / "zz-bad.json"
+        bad.write_text('{"seat": "attacker#1", "ok": false, "ok": true}\n')
+        record(rd, "g9", briefs={"g9": {"path": "g9/zz-bad.json", "sha256": hashlib.sha256(bad.read_bytes()).hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "not a JSON list" not in err:
+            failures.append(f"(i) A45 corrupt result named as the briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a JSON list`")
+        bad.write_text('{"seat": "attacker#1", "ok": true}\n')
+        record(rd, "g9", briefs={"g9": {"path": "g9/zz-bad.json", "sha256": hashlib.sha256(bad.read_bytes()).hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "not a JSON list" not in err:
+            failures.append(f"(i) A45 seat result named as the briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a JSON list`")
+        bad.unlink()
+        bf = rd / "g9" / "briefs.json"
+        bf.write_text('[{"seat": "attacker", "brief": "x"}]\n')
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(i) A45 list briefs file with a matching digest returned {code}, not 0: {err.strip()[:120]!r}")
 
     for f in failures:
         print(f, file=sys.stderr)
