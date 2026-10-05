@@ -80,3 +80,7 @@ source = "skills/codex-ops"
 # claude and codex: seats and herdr-ops link its client (grill did too until its
 # deletion 2026-10-03), and herdr-ops is installed on both, so skillctl requires both here.
 targets = ["claude", "codex"]
+
+[skills.agentlog-review]
+source = "skills/agentlog-review"
+targets = ["claude"]

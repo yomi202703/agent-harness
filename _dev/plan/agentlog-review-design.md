@@ -1,0 +1,113 @@
+# agentlog-review v1 design
+
+## Scope and evidence
+
+Detection and English reporting of Claude Code JSONL only; no model calls or
+improvement proposals. Read the frozen benchmark design, all 13 run notes,
+adapter category/locator mappings and comparison (including the verified
+explanation register). Its union is a coverage reference, not gold labels.
+Broader native categories (API errors, overwrites, repeated turn labels, output
+filter opportunities and external configuration audits) remain distinguishable.
+Use Python standard library only. Development/evaluation always specifies the
+frozen root; never inspect live projects. Synthetic tests alone enter Git.
+
+## Parser interface
+
+`Parser.parse(path, root) -> Transcript` isolates Claude schemas from detectors.
+Transcript contains ordered events, unioned message blocks, request usage,
+identity and diagnostics. Retain one parent session group at a time, bounding
+memory by its transcripts rather than by the fleet.
+Enumerate every JSONL recursively, including workflow journals. The containing
+`<session>/subagents/**` supplies parent identity; each child file is its own
+context. Preserve record sessionId, agentId, parentUuid and isSidechain;
+inline sidechains have independent contexts. Physical order governs execution,
+not timestamp order or a reconstructed single parentUuid branch: branches are
+observable historical work and must not be silently discarded. Compaction
+boundary events retain metadata and reset resident reads; preserved summaries
+and compact_file_reference do not prove that full file contents survived.
+
+Usage requestId and message.id are aliases; union aliases even if introduced
+on different lines. Take per-field maxima within each request, then sum requests.
+Union distinct message blocks; tool IDs additionally deduplicate replayed calls
+within a context. Retain full names, arguments and structured result bodies;
+join by tool_use_id within the context. No input size cap. Malformed JSON/schema
+is counted and located; unsupported metadata types are counted separately.
+No arbitrary string scanning establishes MCP use: only mcp__* tool_use does.
+Skill tool arguments, command-name tags, leading slash commands and invoked_skills
+attachments supply explicit invocations. Skill listings and actual deferred MCP
+tool inventories supply offered configuration; missing inventories are cannot-see.
+Human MCP instruction names alone cannot prove a tool namespace mapping.
+
+## Definitions and named policy defaults (not measurements)
+
+- `reread_min_overlap=1` (`--reread-min-overlap`): successful Read calls to a
+  lexically normalized absolute file (cwd resolves relative paths), with at least
+  this many overlapping requested lines in the same context, unchanged since
+  the earlier read and no compaction. Offset defaults to 1; missing limit means
+  unbounded/unknown end. Different disjoint ranges never count; partial overlap
+  reports both ranges and overlap. Requested ranges can overestimate actual
+  returned/truncated content, explicitly a blind spot. Failed/missing results
+  cannot establish residency. Writes/Edit/MultiEdit/NotebookEdit invalidate the
+  target on invocation, conservatively even if unsuccessful; edited_text_file
+  attachments also invalidate. Shell/external edits cannot be established.
+- `repeat_min_count=2` (`--repeat-min-count`): exact full name plus canonical
+  JSON arguments repeated that many times in a context; emit each occurrence
+  reaching the threshold with earlier locator. Compaction does not erase the
+  history of executed calls. Repeated legitimate polling can be flagged.
+- `retry_window=5` (`--retry-window`): an error result followed by a same-tool
+  call within five subsequent tool calls in the context. `retry_similarity=0.6`
+  (`--retry-similarity`): Jaccard of tokens in canonical JSON arguments, or exact
+  equality. Includes identical retries. Errors use is_error, structured error /
+  nonzero exitCode/exit_code, and anchored Bash Exit code / exit status markers;
+  ordinary words like error in source/output do not suffice. Emit one nearest
+  matching error per retry; no time window, API errors alone are out of scope.
+- `output_bytes=8000` (`--output-bytes`): UTF-8 bytes of string result or compact
+  canonical JSON of structured content, strictly above threshold. Report bytes
+  and share of all distinct tool-result bytes in the parent session, children
+  included. This is output volume, never tokens consumed or marginal waste.
+- `unused_config`: explicitly offered skill/MCP server without explicit invocation
+  anywhere in that parent session, children included. Loaded/invoked skills count
+  as used, not as an inference about their usefulness. Offer locators resolve to
+  the inventory record. No numerical threshold. Visibility is partial even with
+  inventory evidence; never extrapolate to unlogged installed configuration.
+
+## Files and reporting
+
+CLI `scripts/review.py --root DIR --out DIR [--since YYYY-MM-DD] [--project NAME]`.
+Root defaults to ~/.claude/projects; out defaults to ~/.local/state/agentlog-review.
+Project matches exact encoded directory name or exact logged cwd basename.
+Since selects parent sessions with any event on/after UTC date; analyze complete
+selected parent/child history so filtering does not create artificial rereads.
+Refuse output inside input root or a Git repository; replace each output atomically.
+Outputs: findings.jsonl (schema_version, category, session_id, project, context,
+locator containing relative corpus file, physical line, uuid/tool_use_id,
+related locators and category-specific details); metrics.json (coverage,
+diagnostics, thresholds, usage, config visibility, elapsed wall time); report.md
+(fleet counts, top sessions/files, biggest outputs, unused config and every
+session's counts/visibility plus linked finding details). No raw result/prompt
+text is exported. Paths/config names can still be private. Report size is bounded
+by configurable `--report-limit=20` examples per ranking/session, with omitted
+count and findings.jsonl pointer; detection itself is never truncated.
+
+## Rejected alternatives and limitations
+
+No packages/database: per-file streaming JSON decoding and compact retained
+semantic events suffice. No last-snapshot-only messages (drops tool blocks),
+no usage-per-row (double counts), no grep-based MCP use (counts inventories),
+no installed-set audit (not log evidence), no threshold tuning to manufacture
+union coverage. No cross-tool semantic identity, inferred Bash file reads,
+output consumption/usefulness, shortest verified path, or marginal wasted tokens.
+No reliable branch residency beyond explicit context/compaction markers; requested
+Read bounds and unlogged mutations limit residency claims. Codex adapter deferred.
+
+## Validation and evaluation
+
+Synthetic unittest fixtures cover all eight mandatory rules plus invalid JSON,
+error/similarity boundaries, CLI filters, output safety, report escaping and
+locator resolution. Snapshot evaluation writes only external state. Audit every
+primary and related locator against its exact physical record. Compare distinct
+real-session category sets to pooled findings, including explicit aggregate
+session references; null config aggregates are not real sessions. Save miss
+counts by native type and inspect missed sessions against parsed events to
+separate definition/threshold differences from parser omissions. Acceptance and
+farm receipts run after the final commit; receipts are never committed.

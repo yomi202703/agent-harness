@@ -1,0 +1,178 @@
+"""Detectors over the parser interface; policy defaults are intentionally permissive."""
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+import posixpath
+import re
+
+from parser import canonical, mcp_server
+
+CATEGORIES = ('reread', 'repeat_call', 'retry_loop', 'oversized_output', 'unused_config')
+
+
+@dataclass
+class Policy:
+    reread_min_overlap: int = 1
+    repeat_min_count: int = 2
+    retry_window: int = 5
+    retry_similarity: float = 0.6
+    output_bytes: int = 8000
+
+
+def path_identity(arguments, cwd):
+    path = arguments.get('file_path') or arguments.get('notebook_path') or arguments.get('path')
+    if not isinstance(path, str) or not path:
+        return None
+    return posixpath.normpath(path if path.startswith('/') else posixpath.join(cwd, path))
+
+
+def read_range(arguments):
+    start = arguments.get('offset', 1)
+    limit = arguments.get('limit')
+    if not isinstance(start, int) or start < 1:
+        return None
+    if limit is not None and (not isinstance(limit, int) or limit < 1):
+        return None
+    return start, start + limit - 1 if limit is not None else None
+
+
+def overlap(a, b):
+    ends = [v for v in (a[1], b[1]) if v is not None]
+    return max(0, min(ends) - max(a[0], b[0]) + 1) if ends else None
+
+
+def similar(a, b):
+    if a == b:
+        return 1.0
+    x, y = (set(re.findall(r'[\w./-]+', canonical(v).lower())) for v in (a, b))
+    return len(x & y) / len(x | y) if x | y else 0.0
+
+
+def error_result(data, tool):
+    if data.get('is_error'):
+        return True
+    value = data.get('content')
+    if isinstance(value, dict):
+        if value.get('error') or value.get('is_error'):
+            return True
+        if any(isinstance(value.get(k), (int, float)) and value[k] != 0 for k in ('exitCode', 'exit_code')):
+            return True
+    if isinstance(value, list):
+        return any(error_result({'content': x.get('text', x)}, tool) for x in value if isinstance(x, dict))
+    if tool == 'Bash' and isinstance(value, str):
+        return bool(re.search(r'(?im)^\s*(?:Exit code[: ]+|.*?exited with (?:code|status)\s+)([1-9]\d*)\b', value))
+    return False
+
+
+def content_size(value):
+    return len((value if isinstance(value, str) else canonical(value)).encode('utf-8'))
+
+
+def finding(category, transcript, event, details, related=()):
+    return {'schema_version': 1, 'category': category, 'session_id': transcript.session_id,
+            'project': transcript.project, 'context': event.context,
+            'isSidechain': event.sidechain, 'source_session_id': event.source_session,
+            'agent_id': event.agent_id, 'locator': event.locator,
+            'related': list(related), 'details': details}
+
+
+def detect(transcript, policy):
+    rows = []
+    contexts = defaultdict(lambda: {'calls': {}, 'repeats': {}, 'reads': defaultdict(list),
+                                    'errors': [], 'index': 0, 'epoch': 0, 'versions': Counter(), 'realized': set()})
+    output_total = 0
+    offers, used, visible = {}, set(), set()
+    for e in transcript.events:
+        s = contexts[e.context]
+        if e.kind == 'compact':
+            s['reads'].clear()
+            s['epoch'] += 1
+        elif e.kind == 'edit':
+            path = path_identity({'path': e.data['path']}, e.data['cwd'])
+            s['reads'].pop(path, None)
+            s['versions'][path] += 1
+        elif e.kind == 'inventory':
+            visible.add(e.data['kind'])
+        elif e.kind == 'offer':
+            offers.setdefault((e.data['kind'], e.data['name']), (transcript, e))
+        elif e.kind == 'invoke':
+            used.add((e.data['kind'], e.data['name']))
+        elif e.kind == 'call':
+            s['index'] += 1
+            name, args = e.data['name'], e.data['arguments']
+            tid = e.locator['tool_use_id']
+            path = path_identity(args, e.data['cwd'])
+            if name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
+                s['reads'].pop(path, None)
+                s['versions'][path] += 1
+            s['calls'][tid or ('line', e.locator['line'])] = (e, s['epoch'], s['index'], s['versions'][path])
+            server = mcp_server(name)
+            if server:
+                used.add(('mcp', server))
+            if name == 'Skill' and isinstance(args.get('skill'), str):
+                used.add(('skill', args['skill'].lstrip('/')))
+            key = (name, canonical(args))
+            count, previous = s['repeats'].get(key, (0, None))
+            count += 1
+            if count >= policy.repeat_min_count:
+                rows.append(finding('repeat_call', transcript, e, {'tool': name, 'count': count}, [previous.locator]))
+            s['repeats'][key] = (count, e)
+            s['errors'] = [x for x in s['errors'] if s['index'] - x[0] <= policy.retry_window]
+            for index, call, result in reversed(s['errors']):
+                score = similar(args, call.data['arguments'])
+                if name == call.data['name'] and score >= policy.retry_similarity:
+                    rows.append(finding('retry_loop', transcript, e,
+                                        {'tool': name, 'similarity': score, 'call_distance': s['index'] - index},
+                                        [call.locator, result.locator]))
+                    break
+        elif e.kind == 'result':
+            size = content_size(e.data.get('content', ''))
+            output_total += size
+            call_info = s['calls'].get(e.locator['tool_use_id'])
+            call = call_info[0] if call_info else None
+            tool = call.data['name'] if call else '(unpaired)'
+            if size > policy.output_bytes:
+                rows.append(finding('oversized_output', transcript, e, {'tool': tool, 'bytes': size},
+                                    [call.locator] if call else []))
+            if not call:
+                continue
+            failed = error_result(e.data, tool)
+            if failed:
+                # Window starts at the result, not at its potentially distant call.
+                s['errors'].append((s['index'], call, e))
+            if tool == 'Read' and not failed and call_info[1] == s['epoch']:
+                args = call.data['arguments']
+                path = path_identity(args, call.data['cwd'])
+                bounds = read_range(args)
+                if (not path or bounds is None or call_info[3] != s['versions'][path]
+                        or call.locator['tool_use_id'] in s['realized']):
+                    continue
+                s['realized'].add(call.locator['tool_use_id'])
+                for old_bounds, old in reversed(s['reads'][path]):
+                    common = overlap(bounds, old_bounds)
+                    if common is None or common >= policy.reread_min_overlap:
+                        rows.append(finding('reread', transcript, call,
+                                            {'path': path, 'range': bounds, 'previous_range': old_bounds,
+                                             'overlap_lines': common, 'range_basis': 'requested'}, [old.locator]))
+                        break
+                s['reads'][path].append((bounds, call))
+    return rows, output_total, offers, used, visible
+
+
+def detect_session(transcripts, policy):
+    rows, total, offers, used, visible = [], 0, {}, set(), set()
+    for t in transcripts:
+        found, volume, offered, invoked, visibility = detect(t, policy)
+        rows.extend(found)
+        total += volume
+        offers.update({k: v for k, v in offered.items() if k not in offers})
+        used.update(invoked)
+        visible.update(visibility)
+    for key in sorted(offers.keys() - used):
+        t, e = offers[key]
+        rows.append(finding('unused_config', t, e, {'kind': key[0], 'name': key[1], 'basis': 'explicit offer; no explicit invocation'}))
+    for r in rows:
+        if r['category'] == 'oversized_output':
+            r['details']['session_output_share'] = r['details']['bytes'] / total if total else 0
+    return rows, {'tool_result_bytes': total, 'offered': len(offers), 'explicitly_used': len(used),
+                  'visibility': {k: 'partial inventory observed' if k in visible else 'cannot-see: no explicit inventory'
+                                 for k in ('skill', 'mcp')}}
