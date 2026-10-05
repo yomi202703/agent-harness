@@ -397,3 +397,30 @@ lane doc-script-gate-1 owns `docs/decisions/units/*.md`, so this lane's contract
 main after the lane is integrated and closed, which keeps section 3's rule that the main session does
 not write the main tree while a phase is open. The hand-written generation records for g10, g17 and g30
 are `<GEN>.record.json` in the wAZ run directory.
+
+Phase 0 execution note 2 (2026-10-05): the worker (a fresh-context Claude subagent, one attempt) landed
+its four files in one commit; the sealed check went green at that tree and the phase's 31 tests pass.
+The first lane's second acceptance, the whole repository suite, was red at the base for a cause outside
+the lane (f-ah-20261005-120320), the contract could not be edited and the lane could not close, so on
+the owner's word the lane was closed by hand and the commit re-entered through lane grill-run-p0b whose
+acceptances are the phase's own observations (d-ah-20261005-121018). Admitted at c385789f; decision
+units d-ah-20261005-121016 and d-ah-20261005-121018; generation g1 dispatched over the clean checkout
+e59d7cfd (run directory `~/.claude/seats-rounds/grill-run-build-20261005/`). Measured so far for
+open item 7: Phase 0 took one worker attempt; its audit round count is being measured.
+
+Phase 0 audit round 1 (2026-10-05): generation g1 over e59d7cfd is COMPLETE (seven seats, ChatGPT and
+Codex eyes, Opus refuter; record `g1.record.json`, `check_generation.py` 0). Fifty-eight findings on the
+ledger: seven actionable groups A1 to A7 (digest coverage for every dispatch directory as Targets (b)
+says; path containment; fenced code blocks; section-name prefix collision; a plan with no phase heading;
+a declared hole the results contradict; the briefs file inside its dispatch directory), each reproduced
+by the main session; the rest FAQ-known, confirmed citations, carried to Phase 3 (dispatch-set
+membership, commit resolution, result-to-tree binding belong to the record writer) or informational.
+Three plan-text points go to the owner, not into the files: open item 2 says "Validation command" and
+Targets (a) tests a `Validation:` line (Phase 5's line carries no command); section 3 puts the decision
+unit in the lane and Phase 0 wrote it on main (execution note); done criterion 1 says "before any
+grill-run code" where section 3's observation is the sealed check seen red first. The sealed check was
+extended by the main session with the A1 to A7 cases and digest pins of the three wAZ fixtures, seen red
+on the unfixed tree (receipt `phase0/red-r2.json`, tree d80ff160), and the repair lane grill-run-p0c
+opens from main after that commit, so its base carries the extended check; the four owned files at the
+base are byte-identical to e59d7cfd. The closed lane grill-run-p0b's branch ref, left by
+`close_lane.py`, was deleted (its commit is in main) because the collision gate reads refs.
