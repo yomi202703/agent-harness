@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Close a lane: record that it is finished, and take its worktree away.
+"""Close a lane: record that it is finished, and remove its worktree and branch.
+
+A closed lane leaving its ref behind carries the same ambiguity the close
+exists to remove, so its branch goes too when its commits are in the target.
 
 Opening a lane was scripted from the first day; closing one never was. So every
 lane ever opened read as open, and a worktree sitting next to the repository
@@ -91,6 +94,24 @@ def worktree_issues(worktree: Path, target: str) -> list[str]:
     return issues
 
 
+def delete_lane_branch(repo: Path, branch: str, target: str) -> str:
+    """Recheck the lane ref against the target, then attempt only safe deletion."""
+    ref = f"refs/heads/{branch}"
+    exists = _git(repo, "show-ref", "--verify", "--quiet", ref)
+    if exists.returncode != 0:
+        return f"branch kept: {branch} (branch does not exist or cannot be read)"
+    unmerged = _git(repo, "rev-list", "--count", f"{target}..{ref}")
+    if unmerged.returncode != 0 or unmerged.stdout.strip() != "0":
+        reason = ("commits are not in " + target if unmerged.returncode == 0
+                  else "cannot compare against " + target)
+        return f"branch kept: {branch} ({reason})"
+    deleted = _git(repo, "branch", "-d", "--", branch)
+    if deleted.returncode != 0:
+        reason = " ".join(deleted.stderr.split()) or "git branch -d refused"
+        return f"branch kept: {branch} ({reason})"
+    return f"branch deleted: {branch}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Close a lane: record that it is finished, and take its "
@@ -139,7 +160,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    branch_status = ""
     if present and not args.keep_worktree:
+        # open_lane.py creates exactly this ref. Do not delete a different
+        # branch if someone has switched the worktree since opening the lane.
+        branch = f"lane/{args.lane}"
+        checked_out = _git(worktree, "symbolic-ref", "--quiet", "HEAD")
+        lane_checked_out = (checked_out.returncode == 0
+                            and checked_out.stdout.strip() == f"refs/heads/{branch}")
         # `git worktree remove` refuses any untracked file, and the receipt tree
         # is untracked by design -- integrate.py writes it there and reads it
         # back. git cannot tell a receipt from a stray source file, which is
@@ -154,8 +182,13 @@ def main(argv: list[str] | None = None) -> int:
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
     registry_mod.close(registry, args.lane, when)
+    if present and not args.keep_worktree:
+        branch_status = (delete_lane_branch(repo, branch, args.target)
+                         if lane_checked_out else
+                         f"branch kept: {branch} (lane branch was not checked out)")
     print(f"CLOSE-LANE-OK {args.lane} closed_at={when}"
-          + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}"))
+          + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
+          + (f" {branch_status}" if branch_status else ""))
     return 0
 
 
