@@ -151,7 +151,7 @@ def trust_setup(out: str, repo: str, args: argparse.Namespace) -> None:
     """Leave exactly one reader tab and its ledger for the owner."""
     directory = tempfile.mkdtemp(prefix="trust-setup-", dir=out)
     ledger = os.path.join(directory, "ledger.json")
-    name = "hotrust" + os.path.basename(directory).rsplit("-", 1)[-1]
+    name = "hotrust" + os.urandom(12).hex()
     spawn_args = ["--kind", args.kind, "--name", name, "--cwd", repo, "--created-file", ledger]
     if args.model:
         spawn_args += ["--model", args.model]
