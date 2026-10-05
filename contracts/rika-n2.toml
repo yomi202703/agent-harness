@@ -1,0 +1,15 @@
+# rika-chan Phase N2: rewrite renamed paths and identifiers in current-role Markdown docs,
+# from git history alone (rename status for paths, a one-line def-only hunk for identifiers),
+# with chains resolved and ambiguity skipped. Owner go 2026-10-05 on Phase N.
+lane = "rika-n2"
+owned_paths = ["skills/rika-chan/scripts/**", "skills/rika-chan/SKILL.md", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "rika-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/rika-chan/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
