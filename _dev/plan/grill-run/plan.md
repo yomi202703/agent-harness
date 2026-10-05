@@ -335,8 +335,10 @@ All six parts of d-ah-20261001-205920 are placed (open item 7, ruled B on the au
 
 ## 7. Done criteria (the oracle is derived from these)
 
-- Phase 0's check is red on g10 and on g17, and green on g30 of the wAZ run, before any grill-run
-  code is written.
+- Phase 0's sealed check carries three observations of the wAZ run, red on g10, red on g17 and green
+  on g30; the check is written and seen red before Phase 0's code is written, and is green once the
+  phase's lane is integrated (P-b, ruled by the owner 「B」 2026-10-05: the script that makes the three
+  observations is the phase's code, so they cannot be green before it exists).
 - One real generation of seven seats has run over this plan, is COMPLETE (no hole), and its record
   passes Phase 0.
 - Every admitted commit of Phases 0 to 7, and the final commit presented for acceptance, has a COMPLETE
@@ -500,3 +502,7 @@ seven, four, eight; if g4's set is not smaller than eight the loop has plateaued
 P-a ruled (2026-10-05, 「B」): section 3's sentence on the decision unit's place is amended to the
 practice of every Phase 0 round, on main right after integration and close, in the same turn, naming
 the admitted commit (unit d-ah-20261005-143827). Pending for the owner: P-b, P-d, P-e, P-f, P-h.
+
+P-b ruled (2026-10-05, 「B」): done criterion 1 is amended to the practised order, the sealed check
+seen red before the phase's code and green after integration (unit d-ah-20261005-144002). Pending for the owner:
+P-d, P-e, P-f, P-h.
