@@ -447,3 +447,24 @@ class VerifyCommand(RikaCase):
         run = self.start("--skip-blind-sweep", "x")
         self.expect_await(run, "ripple")
         self.assertIsNone(self.state(run)["baseline"])
+
+
+class DeadcodeGenerator(unittest.TestCase):
+    def test_test_files_are_not_candidates_and_ts_exports_are(self):
+        sys.path.insert(0, str(RIKA.parent))
+        import candidates
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(os.path.realpath(td))
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+            (r / "src").mkdir()
+            (r / "src" / "a.spec.ts").write_text("import { used } from './used.ts';\n")
+            (r / "src" / "used.ts").write_text("export function used () {}\n"
+                                               "export function orphanFn () {}\n")
+            subprocess.run(["git", "-C", str(r), "init", "-q"], env=env, check=True)
+            subprocess.run(["git", "-C", str(r), "add", "-A"], env=env, check=True)
+            got, skipped = candidates.deadcode(r, r)
+        names = {(c["kind"], c["name"]) for c in got}
+        self.assertNotIn(("file", "src/a.spec.ts"), names)
+        self.assertIn(("definition", "orphanFn"), names)
+        self.assertNotIn(("definition", "used"), names)
+        self.assertEqual(skipped, 0)

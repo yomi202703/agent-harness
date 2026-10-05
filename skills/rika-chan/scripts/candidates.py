@@ -19,13 +19,17 @@ CODE_EXT = (".py", ".sh", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs",
             ".rs", ".go", ".rb", ".lua")
 # Removed definitions, read from the `-` side of a unified diff. A name that
 # is re-added on the `+` side was moved or edited, not removed.
-DEF_RE = re.compile(r"^\s*(?:async\s+)?(?:def|class|function)\s+([A-Za-z_]\w{2,})"
+DEF_RE = re.compile(r"^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?"
+                    r"(?:def|class|function\*?)\s+([A-Za-z_]\w{2,})"
                     r"|^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_]\w{2,})\s*=\s*"
                     r"(?:async\s*)?(?:function|\()")
 HISTORY = (":(exclude,glob)**/decisions/**", ":(exclude,glob)**/archive/**",
            ":(exclude,glob)**/failures/**")
 INLINE = 40
-MAX_FILES = 200
+MAX_BYTES = 1_000_000
+WORD_RE = re.compile(r"[A-Za-z_]\w*")
+TEST_NAME_RE = re.compile(r"\.(?:spec|test)\.[A-Za-z]+$")
+ENTRY_STEMS = frozenset({"__init__", "__main__", "main", "index", "cli", "setup", "conftest"})
 
 
 def _run(repo: Path, *args: str) -> str:
@@ -82,39 +86,78 @@ def supersession(repo: Path, rng: str) -> list[dict]:
     return out
 
 
+def _is_test(path: str) -> bool:
+    name = Path(path).name
+    return ("/tests/" in f"/{path}" or "/__tests__/" in f"/{path}"
+            or name.startswith("test_") or name.endswith("_test.py")
+            or bool(TEST_NAME_RE.search(name)))
+
+
+def _corpus(repo: Path) -> tuple[dict[str, str], int]:
+    """Every tracked text file outside the history paths, read once.
+
+    One read replaces a `git grep` per name, which is what made the first
+    version cap itself at 200 files. A file too large or unreadable is
+    counted, never silently dropped.
+    """
+    texts, skipped = {}, 0
+    for f in _run(repo, "ls-files", "-z", "--", ".", *HISTORY).split("\0"):
+        if not f:
+            continue
+        try:
+            raw = (repo / f).read_bytes()
+        except OSError:
+            skipped += 1
+            continue
+        if len(raw) > MAX_BYTES:
+            skipped += 1
+            continue
+        if b"\0" in raw[:8192]:
+            continue  # binary: holds no name a reader could follow
+        texts[f] = raw.decode("utf-8", errors="replace")
+    return texts, skipped
+
+
 def deadcode(repo: Path, center: Path) -> tuple[list[dict], int]:
     """Code files and top-level definitions under the center nobody else names.
 
     Language-agnostic and textual: a name that appears only where it is
     defined is a reachability candidate. Entry points, convention loading and
-    cross-repo use all look dead here, which is why this only proposes.
-    Returns the candidates and the number of files left unscanned past the
-    cap, which the orchestrator counts as unobserved.
+    cross-repo use all look dead here, which is why this only proposes. Test
+    files are not candidates: a runner loads them by glob. Returns the
+    candidates and the number of files that could not be read, which the
+    orchestrator counts as unobserved.
     """
+    texts, skipped = _corpus(repo)
+    occurrences: dict[str, int] = {}
+    holders: dict[str, set[str]] = {}
+    for f, text in texts.items():
+        for tok in WORD_RE.findall(text):
+            occurrences[tok] = occurrences.get(tok, 0) + 1
+            holders.setdefault(tok, set()).add(f)
+
+    def named_elsewhere(stem: str, own: str) -> bool:
+        if WORD_RE.fullmatch(stem):
+            return bool(holders.get(stem, set()) - {own})
+        return any(stem in t for f, t in texts.items() if f != own)
+
     rel = "" if center == repo else center.relative_to(repo).as_posix()
-    files = [f for f in _run(repo, "ls-files", "--", rel or ".").splitlines()
-             if f.endswith(CODE_EXT) and "/tests/" not in f"/{f}"
-             and not Path(f).name.startswith("test_")]
-    out, skipped = [], max(0, len(files) - MAX_FILES)
-    for f in files[:MAX_FILES]:
+    files = [f for f in texts if f.endswith(CODE_EXT) and not _is_test(f)
+             and (not rel or f == rel or f.startswith(rel + "/"))]
+    out = []
+    for f in sorted(files):
         stem = Path(f).stem
-        others = [h for h in _grep(repo, stem, word=True) if not h.startswith(f + ":")]
-        if not others and stem not in ("__init__", "main", "index"):
+        if stem not in ENTRY_STEMS and not named_elsewhere(stem, f):
             out.append({"id": f"D{len(out) + 1}", "kind": "file", "name": f})
             continue
-        try:
-            text = (repo / f).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for n, line in enumerate(text.splitlines(), 1):
+        for n, line in enumerate(texts[f].splitlines(), 1):
             if line[:1].isspace():
                 continue
             m = DEF_RE.match(line)
             name = m and (m.group(1) or m.group(2))
-            if not name or name == "main":
+            if not name or name in ENTRY_STEMS:
                 continue
-            hits = _grep(repo, name, word=True)
-            if len(hits) <= 1:
+            if occurrences.get(name, 0) <= 1:
                 out.append({"id": f"D{len(out) + 1}", "kind": "definition",
                             "name": name, "where": f"{f}:{n}"})
     return out, skipped
