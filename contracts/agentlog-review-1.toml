@@ -1,0 +1,27 @@
+# Writing run: a new skill, agentlog-review, that reads the owner's Claude Code logs and reports
+# redundancy (rereads, oversized output, failed-call retries, unused skill/MCP loads) per session and
+# fleet-wide, with no LLM calls. Its scope comes from the 13-tool comparison in
+# ~/Projects/agentlog-bench/_dev/runs/comparison.md ("Implications for the owner's skill").
+# The owner chose "detection + report" for v1; improvement proposals are a later version.
+# Codex logs are deferred. docs/decisions is not owned; units are written on main after integration.
+lane = "agentlog-review-1"
+owned_paths = [
+  "skills/agentlog-review/**",
+  "_dev/plan/agentlog-review-design.md",
+  "registry.toml",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
