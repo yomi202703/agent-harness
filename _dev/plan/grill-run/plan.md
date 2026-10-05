@@ -152,8 +152,9 @@ on a copy with the Open items section removed.
 Targets (b): `scripts/check_generation.py RUN_DIR GEN` reads the generation record (for the wAZ run, a
 hand-written record listing the generation's dispatch directories, since none was kept then) and exits
 0 only when the dispatch set holds one `ok: true` result for each of the seven seats, naming on stderr
-every seat that is missing. When the record carries `commit` and brief digests, it also checks that
-every dispatch directory's briefs file matches a recorded digest.
+every seat that is missing. When the record carries `commit`, every dispatch directory must have a
+recorded brief digest and its briefs file must match it; a missing or differing one is refused (RULED
+by the owner, 「OK」, 2026-10-05, P-c: the text follows the A1 repair of audit round 1).
 Validation: `python3 scripts/check_generation.py ~/.claude/seats-rounds/grill-wAZ-external-20261001 g30`
 returns 0; the same command on `g10` returns 1 naming `refuter` and `outside` (both joined from g11);
 on `g17` returns 1 naming `attacker` (a hole, the fault case the check must tell apart from a complete
@@ -465,3 +466,6 @@ sealed check green on the merge, 76 tests). The lane waited six minutes on colli
 `close_lane.py` now deletes the landed branch (farm-closebranch-1, another session). Generation g3 is
 dispatched over the clean checkout of 920ef83e; the unit of this round is d-ah-20261005-131458. Measured for
 open item 7: seven groups, then four.
+
+P-c ruled (2026-10-05, 「OK」): Targets (b) is amended to the admitted A1 behaviour (unit
+d-ah-20261005-132029). Pending for the owner: P-a, then P-b.
