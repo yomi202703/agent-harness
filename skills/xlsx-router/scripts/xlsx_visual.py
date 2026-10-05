@@ -25,6 +25,7 @@ Vision に直接見せるためのフォールバック。
 """
 import argparse
 import json
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -212,13 +213,34 @@ def main():
     args = p.parse_args()
 
     sheets = [s.strip() for s in args.sheets.split(",")] if args.sheets else None
-    manifest = render(
-        Path(args.file).resolve(),
-        Path(args.out_dir).resolve(),
-        dpi=args.dpi,
-        per_sheet=args.per_sheet,
-        sheets=sheets,
-    )
+    if not Path(args.file).is_file():
+        print(f"ERROR: workbook not found: {args.file}", file=sys.stderr)
+        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        sys.exit(2)
+    if shutil.which("pdftoppm") is None:
+        print("ERROR: pdftoppm (poppler) not found on PATH", file=sys.stderr)
+        print("NEXT: brew install poppler, or answer from the HTML and sidecar.json instead of a render", file=sys.stderr)
+        sys.exit(2)
+    try:
+        find_soffice()
+    except RuntimeError:
+        print("ERROR: soffice (LibreOffice) not found", file=sys.stderr)
+        print("NEXT: brew install --cask libreoffice, or answer from the HTML and sidecar.json instead of a render",
+              file=sys.stderr)
+        sys.exit(2)
+    try:
+        manifest = render(
+            Path(args.file).resolve(),
+            Path(args.out_dir).resolve(),
+            dpi=args.dpi,
+            per_sheet=args.per_sheet,
+            sheets=sheets,
+        )
+    except (RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"ERROR: render failed: {exc}", file=sys.stderr)
+        print("NEXT: if soffice is hung, pkill soffice and retry once with --per-sheet --sheets <name>; "
+              "otherwise answer from the HTML and sidecar.json", file=sys.stderr)
+        sys.exit(2)
     print(json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
 
 

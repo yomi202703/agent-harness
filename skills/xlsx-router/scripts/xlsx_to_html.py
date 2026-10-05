@@ -383,7 +383,9 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
     wb = openpyxl.load_workbook(path, data_only=True)
     names = [sheet] if sheet else list(wb.sheetnames)
     if sheet and sheet not in wb.sheetnames:
-        sys.exit(f"[error] sheet '{sheet}' not found. available: {wb.sheetnames}")
+        print(f"ERROR: sheet {sheet!r} not found; the workbook has {wb.sheetnames}", file=sys.stderr)
+        print("NEXT: pass --sheet with one of those names, exactly as spelled", file=sys.stderr)
+        sys.exit(2)
 
     if out_dir is None and out is None:
         out_dir = path.parent / (path.stem + "_html")
@@ -467,6 +469,9 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
                "out_dir": str(out_dir) if out_dir else None}
     print(json.dumps(out_obj, ensure_ascii=False, indent=2))
     if failed:
+        print("ERROR: at least one sheet is not 100% faithful; its record carries miss_sample_rc_len", file=sys.stderr)
+        print("NEXT: do not answer from that HTML; use xlsx_artifact.sh, which is the entry point, and keep this "
+              "converter for xlsx_visual.py and xlsx_materialize.py only", file=sys.stderr)
         sys.exit(2)
     return out_obj
 
@@ -481,6 +486,10 @@ def main():
     ap.add_argument("--no-verify", action="store_true",
                     help="skip the faithfulness hard gate")
     args = ap.parse_args()
+    if not Path(args.file).is_file():
+        print(f"ERROR: workbook not found: {args.file}", file=sys.stderr)
+        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        sys.exit(2)
     convert(
         Path(args.file).resolve(),
         args.sheet,

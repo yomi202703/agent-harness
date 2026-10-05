@@ -92,6 +92,10 @@ def main():
         "Supply this from your own read of the top rows; default: first non-empty row.",
     )
     args = p.parse_args()
+    if not Path(args.file).is_file():
+        print(f"ERROR: workbook not found: {args.file}", file=sys.stderr)
+        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        sys.exit(2)
 
     out_path = args.out or str(Path(args.file).with_suffix(".sqlite"))
     wanted = set(s.strip() for s in args.tables.split(",")) if args.tables else None
@@ -172,6 +176,8 @@ def main():
     conn.commit()
     conn.close()
     print(out_path)
+    print(f"NEXT: python3 {Path(__file__).parent / 'xlsx_verify.py'} {args.file} {out_path}  # before answering from it",
+          file=sys.stderr)
 
 
 if __name__ == "__main__":

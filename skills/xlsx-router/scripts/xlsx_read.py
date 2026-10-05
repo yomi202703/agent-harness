@@ -29,10 +29,15 @@ def parse_args():
 
 def main():
     a = parse_args()
+    if not Path(a.file).is_file():
+        print(f"ERROR: workbook not found: {a.file}", file=sys.stderr)
+        print("NEXT: pass the path of an existing .xlsx file", file=sys.stderr)
+        sys.exit(2)
     wb = openpyxl.load_workbook(a.file, data_only=True)
     sheet_name = a.sheet if a.sheet else wb.sheetnames[0]
     if sheet_name not in wb.sheetnames:
-        print(f"[error] sheet '{sheet_name}' not found. available: {wb.sheetnames}", file=sys.stderr)
+        print(f"ERROR: sheet {sheet_name!r} not found; the workbook has {wb.sheetnames}", file=sys.stderr)
+        print("NEXT: pass --sheet with one of those names, exactly as spelled", file=sys.stderr)
         sys.exit(2)
     ws = wb[sheet_name]
 

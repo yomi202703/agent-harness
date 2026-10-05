@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""xlsx ↔ SQLite fidelity verifier.
+"""xlsx <-> SQLite fidelity verifier.
 
-Given (xlsx, sqlite), check whether the SQLite plausibly contains the same
-non-empty data + drawings as the xlsx. Schema-agnostic: tolerates column
-name shifts and row reordering. The signal is volume + drawings count.
+Given (xlsx, sqlite), check whether the SQLite plausibly holds the same
+non-empty data and drawings as the xlsx. Schema-agnostic: tolerates column
+name shifts and row reordering. The signal is volume plus drawings count.
 
-Use it both before and after a materializer rewrite to confirm fidelity.
+Run it after every xlsx_materialize.py run and before answering from the
+SQLite; run it before and after a materializer change to confirm fidelity.
 
 Usage:
-    python3 xlsx_verify.py <xlsx> <sqlite>
+    python3 xlsx_verify.py <xlsx> <sqlite> [--min-ratio 0.9]
+
+stdout: one JSON object with the counts and a `verdict` of ok or short.
+The cell ratio (sqlite / xlsx non-empty cells) must reach --min-ratio: the
+header rows leave the data and forward-filled merges add to it, so the floor
+is below 1. The drawings rows must be at least the anchor count (a group
+anchor yields several rows). Exit 0 ok, 1 short (ERROR and NEXT on stderr),
+2 when a file is missing.
 """
 from __future__ import annotations
 
@@ -108,18 +116,44 @@ def verify(xlsx_path: str, db_path: str) -> dict:
     }
 
 
-def main() -> None:
-    p = argparse.ArgumentParser()
+def shortfalls(result: dict, min_ratio: float) -> list[str]:
+    """The verdict's reasons; empty means ok."""
+    cells, draw = result["cells"], result["drawings"]
+    out = []
+    if cells["xlsx_total"] and (cells["ratio"] or 0.0) < min_ratio:
+        out.append(f"cells: sqlite holds {cells['sqlite_total']} of {cells['xlsx_total']} non-empty cells "
+                   f"(ratio {cells['ratio']}, floor {min_ratio})")
+    if draw["sqlite_drawings_rows"] < draw["xlsx_anchor_count"]:
+        out.append(f"drawings: {draw['sqlite_drawings_rows']} rows for {draw['xlsx_anchor_count']} anchors")
+    return out
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("xlsx")
     p.add_argument("sqlite")
-    args = p.parse_args()
-    if not Path(args.xlsx).exists():
-        sys.exit(f"xlsx not found: {args.xlsx}")
-    if not Path(args.sqlite).exists():
-        sys.exit(f"sqlite not found: {args.sqlite}")
+    p.add_argument("--min-ratio", type=float, default=0.9,
+                   help="least sqlite/xlsx non-empty cell ratio that passes (default 0.9)")
+    args = p.parse_args(argv)
+    missing = [f"{kind} not found: {path}" for kind, path in (("xlsx", args.xlsx), ("sqlite", args.sqlite))
+               if not Path(path).exists()]
+    if missing:
+        for line in missing:
+            print(f"ERROR: {line}", file=sys.stderr)
+        print("NEXT: pass the workbook and the SQLite path that xlsx_materialize.py printed", file=sys.stderr)
+        return 2
     result = verify(args.xlsx, args.sqlite)
+    problems = shortfalls(result, args.min_ratio)
+    result["verdict"] = "ok" if not problems else "short"
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if problems:
+        for line in problems:
+            print(f"ERROR: {line}", file=sys.stderr)
+        print("NEXT: re-run xlsx_materialize.py (with --header-rows when the header is not the first non-empty row) "
+              "and verify again; do not answer from this SQLite until the verdict is ok", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
