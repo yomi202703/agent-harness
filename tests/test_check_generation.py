@@ -646,6 +646,243 @@ class CheckGenerationTests(unittest.TestCase):
         for name in ("", ".", "..", "g9/", "/g9", "../g9", "a/b"):
             self.assertFalse(checker.is_simple_name(name), name)
 
+    # A29: a JSON object repeating a key, in a result file or the record, is malformed.
+
+    def test_a_result_repeating_ok_is_a_malformed_record_naming_the_key(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        broken = self.run_dir / "g9" / "00-coldread.json"
+        broken.write_text('{"seat": "coldread#0", "ok": false, "ok": true}\n', encoding="utf-8")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{broken}: duplicate key: ok\n")
+
+    def test_a_record_repeating_holes_is_malformed_naming_the_key(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        record = self.run_dir / "g9.record.json"
+        record.write_text(
+            '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], '
+            '"holes": [], "holes": ["attacker"]}\n',
+            encoding="utf-8",
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{record}: duplicate key: holes\n")
+
+    def test_the_first_repeated_key_is_the_one_named(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        record = self.run_dir / "g9.record.json"
+        record.write_text(
+            '{"generation": "g9", "commit": null, "commit": "x", "dispatch_dirs": ["g9"], '
+            '"holes": [], "holes": []}\n',
+            encoding="utf-8",
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{record}: duplicate key: commit\n")
+
+    def test_a_repeated_key_in_a_nested_object_is_refused_too(self) -> None:
+        dirs = self.all_seats_landed()
+        record = self.run_dir / "g1.record.json"
+        record.write_text(
+            json.dumps({"generation": "g1", "commit": None, "dispatch_dirs": dirs, "holes": []})[:-1]
+            + ', "briefs": {"g1": {"path": "a", "path": "b", "sha256": "0"}}}',
+            encoding="utf-8",
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{record}: duplicate key: path\n")
+
+    def test_a_repeated_key_is_refused_before_the_record_shape_is_judged(self) -> None:
+        record = self.run_dir / "g9.record.json"
+        record.write_text('{"generation": "other", "generation": "g9"}\n', encoding="utf-8")
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{record}: duplicate key: generation\n")
+
+    def test_a_repeated_key_in_the_ledger_or_the_briefs_file_is_not_read(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1" / "ledger.json").write_text('{"a": 1, "a": 2}', encoding="utf-8")
+        text = '{"a": 1, "a": 2}'
+        (self.run_dir / "g1" / "briefs.json").write_text(text, encoding="utf-8")
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={
+                "g1": {
+                    "path": "g1/briefs.json",
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                }
+            },
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_distinct_keys_are_read_as_before(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "00-coldread.json").write_text(
+            '{"seat": "coldread#0", "ok": true, "path": "x", "cost_usd": 0}\n', encoding="utf-8"
+        )
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A31: the symlink refusal covers what the check reads: result files and the
+    # briefs file.  `ledger.json` is never read, so a symlinked one is not refused.
+
+    def test_a_ledger_symlinked_outside_the_run_dir_is_not_refused(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        target = self.write_outside("ledger.json", "{}\n")
+        ledger = self.run_dir / "g9" / "ledger.json"
+        ledger.unlink()
+        ledger.symlink_to(target)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_ledger_symlinked_to_a_missing_target_is_not_refused(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        ledger = self.run_dir / "g9" / "ledger.json"
+        ledger.unlink()
+        ledger.symlink_to(Path(self.write_outside("gone.json", "").parent) / "absent.json")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_briefs_file_symlinked_outside_the_run_dir_is_a_malformed_record(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        target = self.write_outside("briefs.json", "[]\n")
+        (self.run_dir / "g9" / "briefs.json").symlink_to(target)
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(b"[]\n").hexdigest()}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9/briefs.json\n",
+        )
+
+    def test_a_briefs_file_outside_its_dispatch_dir_symlinked_outside_is_refused_too(self) -> None:
+        dirs = self.all_seats_landed()
+        target = self.write_outside("briefs.json", "[]\n")
+        (self.run_dir / "briefs-g1.json").symlink_to(target)
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=COMMIT,
+            briefs={"g1": {"path": "briefs-g1.json", "sha256": hashlib.sha256(b"[]\n").hexdigest()}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: briefs-g1.json\n",
+        )
+
+    def test_a_briefs_file_symlinked_inside_the_run_dir_is_read_for_its_digest(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        shared = self.run_dir / "shared-briefs.json"
+        shared.write_text("[]\n", encoding="utf-8")
+        (self.run_dir / "g9" / "briefs.json").symlink_to(shared)
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(b"[]\n").hexdigest()}},
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_result_symlinked_outside_is_still_refused_beside_a_symlinked_ledger(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        ledger = self.run_dir / "g9" / "ledger.json"
+        ledger.unlink()
+        ledger.symlink_to(self.write_outside("ledger.json", "{}\n"))
+        target = self.write_outside("attacker.json", json.dumps({"seat": "attacker#0", "ok": True}))
+        (self.run_dir / "g9" / "02-attacker.json").unlink()
+        (self.run_dir / "g9" / "02-attacker.json").symlink_to(target)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9/02-attacker.json\n",
+        )
+
+    # A32: every declared hole must be one of the seven seat names.
+
+    def test_an_unknown_hole_is_a_malformed_record_naming_it(self) -> None:
+        for bad in ("chatgpt", "opus-refuter"):
+            with self.subTest(hole=bad):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                self.write_record(generation="g9", dispatch_dirs=["g9"], holes=[bad])
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{self.run_dir / 'g9.record.json'}: unknown hole: {bad}\n")
+
+    def test_every_unknown_hole_is_named_on_its_own_line(self) -> None:
+        self.write_record(dispatch_dirs=self.all_seats_landed(), holes=["chatgpt", "attacker", "Refuter"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        record = self.run_dir / "g1.record.json"
+        self.assertEqual(stderr, f"{record}: unknown hole: chatgpt\n{record}: unknown hole: Refuter\n")
+
+    def test_an_unknown_hole_is_refused_before_dispatch_dirs_are_read(self) -> None:
+        self.write_record(dispatch_dirs=["g1-gone"], holes=["chatgpt"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{self.run_dir / 'g1.record.json'}: unknown hole: chatgpt\n")
+
+    def test_a_hole_with_a_seat_suffix_is_a_known_seat(self) -> None:
+        self.write_results("g1", *((seat, seat != "attacker") for seat in SEATS))
+        self.write_record(dispatch_dirs=["g1"], holes=["attacker#2"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing seat: attacker\n")
+
+    def test_each_seat_name_is_a_known_hole(self) -> None:
+        for hole in SEATS:
+            with self.subTest(hole=hole):
+                self.write_results("g1", *((seat, seat != hole) for seat in SEATS))
+                self.write_record(dispatch_dirs=["g1"], holes=[hole])
+                returncode, _stdout, stderr = self.run_main()
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, f"missing seat: {hole}\n")
+
+    # A33: a seat whose only result says ok false is missing, named alone.
+
+    def test_each_of_the_seven_seats_with_only_a_failed_result_is_named_and_no_other(self) -> None:
+        for failed in SEATS:
+            with self.subTest(seat=failed):
+                directory = f"g1-failed-{failed}"
+                self.write_results(directory, *((seat, seat != failed) for seat in SEATS))
+                self.write_record(dispatch_dirs=[directory])
+                returncode, stdout, stderr = self.run_main()
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"missing seat: {failed}\n")
+
+    def test_a_failed_result_with_an_error_field_is_still_missing(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "04-refuter.json").write_text(
+            json.dumps({"seat": "refuter#0", "ok": False, "error": "x"}), encoding="utf-8"
+        )
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing seat: refuter\n")
+
     def test_absent_record_exits_two_and_names_it(self) -> None:
         returncode, stdout, stderr = self.run_main("g9")
         self.assertEqual(returncode, 2)

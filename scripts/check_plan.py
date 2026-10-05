@@ -41,11 +41,36 @@ Validation line; a list item (``- Validation: x``) is not a Validation line.
 Lines inside a fenced code block are neither headings nor Validation lines.  A
 fence is a line whose first non-space characters, at most three spaces in, are
 three or more backticks or tildes (CommonMark 4.5).  An opening fence may carry
-an info string.  The block ends only at a closing fence: a fence of the same
-character, at least as long as the opener, with nothing but spaces or tabs after
-the fence characters.  Any other line inside the block, including a fence of the
-other character, a shorter fence or a fence carrying an info string, is content.
-A block left open runs to the end of the file.
+an info string, but a backtick fence's info string may not contain a backtick:
+a line such as ```` ```bad`info ```` is ordinary text, not a fence, and a
+heading after it is visible; a tilde fence (``~~~bad`info``) may carry one.
+The block ends only at a closing fence: a fence of the same character, at least
+as long as the opener, with nothing but spaces or tabs after the fence
+characters.  Any other line inside the block, including a fence of the other
+character, a shorter fence or a fence carrying an info string, is content.  A
+block left open runs to the end of the file.
+
+A fence may open inside a list item (CommonMark 5.2): a line of at most three
+spaces, a list marker (``-``, ``+``, ``*``, or one to nine digits followed by
+``.`` or ``)``), one to four spaces and a fence opener of the shape above opens
+a fenced block whose content indent is the marker's indent plus its width plus
+the spaces that follow it.  Lines inside are hidden as in a top-level block,
+blank lines included.  The block closes on a closing fence (as above) indented
+by the content indent plus at most three spaces; it also ends at the first
+non-blank line indented less than the content indent, which ended the list item
+and is read normally; or at the end of the file.  Section headings and
+Validation lines inside a list item that is not a fence are not treated here.
+
+A setext heading (CommonMark 4.3) is a paragraph line followed by an underline:
+a line of one or more ``=`` (level 1) or one or more ``-`` (level 2), indented
+at most three spaces and followed only by spaces or tabs.  A paragraph line is a
+line that is not blank, not a heading, not a fence line, not inside a fenced or
+HTML block, not a thematic break and not an indented code line (four or more
+spaces after a line that is not a paragraph line).  The heading's text is the
+paragraph line, which is therefore not a Validation line; the heading ends a
+phase block like an ATX heading of level 1 to 3, and a level-2 one satisfies a
+section as a ``##`` heading does.  A line of ``-`` after a blank line, with no
+paragraph before it, is a thematic break and ends nothing.
 
 Lines of an HTML block are dropped the same way (CommonMark 4.6, all seven
 kinds).  Outside any block, a line whose first non-space characters, at most
@@ -64,8 +89,11 @@ tag names are case-insensitive:
    line; ends at the next blank line, which is not part of the block.
 7. A complete open or closing tag (any name other than the kind-1 names,
    attributes allowed) followed only by spaces or tabs; ends at the next blank
-   line, as kind 6.  CommonMark forbids this kind to interrupt a paragraph;
-   here it may start on any line, the stricter reading.
+   line, as kind 6.  This kind cannot interrupt a paragraph: when the previous
+   line is a paragraph line (as defined for setext headings above), the tag
+   line is paragraph text and starts no block.  After a blank line, a heading,
+   a thematic break, the start of the file or the end of a fenced or HTML block
+   it starts the block.  Kinds 1 to 6 may interrupt a paragraph.
 
 For kinds 1 to 5 the end condition is checked on the opening line too.  Every
 line of a block, the opening and closing lines included, is dropped, so it is
@@ -111,11 +139,27 @@ HEADING_INDENT_RE = re.compile(r"^ {1,3}(?=\S)")
 # label, a colon, and something other than spaces or tabs after the colon.
 VALIDATION_RE = re.compile(r"^ {0,3}Validation(\s*\([^)]*\))?:[ \t]*[^ \t]")
 # A fence opens a code block: up to three spaces, then three or more backticks
-# or tildes, optionally followed by an info string.
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# or tildes, followed by the info string.  ``fence_opener`` refuses a backtick
+# fence whose info string contains a backtick (CommonMark 4.5).
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # A fence closes a block only when nothing but spaces or tabs follows the fence
 # characters; the character and length are checked against the opener.
 CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+# A fence opener inside a list item (CommonMark 5.2): the marker's indent, the
+# marker, one to four spaces, then the fence and its info string.
+LIST_FENCE_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])( {1,4})(`{3,}|~{3,})(.*)$")
+LEADING_SPACES_RE = re.compile(r"^ *")
+# A setext heading underline (CommonMark 4.3): ``=`` for level 1, ``-`` for
+# level 2, at most three spaces in, followed only by spaces or tabs.
+SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+# A thematic break (CommonMark 4.1): three or more ``*``, ``-`` or ``_``,
+# spaces or tabs between them allowed.  A ``-`` line after a paragraph line is
+# a setext underline instead.
+THEMATIC_BREAK_RE = re.compile(r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
+# Any ATX heading, level 1 to 6, at most three spaces in; never a paragraph line.
+ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}" + HEADING_END)
+# An indented code line (CommonMark 4.4) unless it continues a paragraph.
+INDENTED_CODE_RE = re.compile(r"^(?: {4}|\t)")
 
 # HTML blocks (CommonMark 4.6).  Each kind has a start pattern, matched at most
 # three spaces in, and an end condition: a set of strings one of which the
@@ -164,12 +208,15 @@ BLANK_LINE_RE = re.compile(r"^[ \t]*$")
 NO_PHASES_MESSAGE = "no phase headings"
 
 
-def html_block_end(line: str) -> tuple[str, ...] | None:
+def html_block_end(line: str, in_paragraph: bool = False) -> tuple[str, ...] | None:
     """The end condition of the HTML block ``line`` opens, or None.
 
     The result is the tuple of strings one of which the closing line contains
     (kinds 1 to 5), or the empty tuple for a block that ends at the next blank
-    line (kinds 6 and 7).  Checked only outside any open block.
+    line (kinds 6 and 7).  Checked only outside any open block.  With
+    ``in_paragraph`` (the previous line is a paragraph line) a kind-7 tag line
+    is paragraph text and opens nothing (CommonMark 4.6); kinds 1 to 6 may
+    interrupt a paragraph.
     """
     if HTML_1_START_RE.match(line):
         return HTML_1_END
@@ -183,6 +230,8 @@ def html_block_end(line: str) -> tuple[str, ...] | None:
         return HTML_4_END
     if HTML_6_START_RE.match(line):
         return ()
+    if in_paragraph:
+        return None
     match = HTML_7_START_RE.match(line)
     if match:
         name = (match.group(1) or match.group(2)).lower()
@@ -199,21 +248,80 @@ def html_block_closes(line: str, end: tuple[str, ...]) -> bool:
     return any(marker in folded for marker in end)
 
 
+def fence_opener(line: str) -> str | None:
+    """The fence characters of a fence opener, or None.
+
+    CommonMark 4.5: a backtick fence's info string may not contain a backtick;
+    such a line is text.  A tilde fence's info string may.
+    """
+    match = FENCE_RE.match(line)
+    if not match:
+        return None
+    fence, info = match.group(1), match.group(2)
+    if fence[0] == "`" and "`" in info:
+        return None
+    return fence
+
+
+def list_fence_opener(line: str) -> tuple[str, int] | None:
+    """The fence characters and content indent of a fence opened inside a list item, or None.
+
+    The content indent is the marker's indent plus its width plus the one to
+    four spaces that follow it (CommonMark 5.2).  The fence itself is checked as
+    ``fence_opener`` checks a top-level one.
+    """
+    match = LIST_FENCE_RE.match(line)
+    if not match:
+        return None
+    indent, marker, spaces, fence, info = match.groups()
+    if fence[0] == "`" and "`" in info:
+        return None
+    return fence, len(indent) + len(marker) + len(spaces)
+
+
+def closes_fence(line: str, opener: str) -> bool:
+    """Whether ``line`` is a closing fence for a block opened by ``opener``."""
+    match = CLOSING_FENCE_RE.match(line)
+    return bool(match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener))
+
+
+def is_paragraph_line(line: str, after_paragraph: bool) -> bool:
+    """Whether a kept line outside any block is a paragraph line.
+
+    Not blank, not an ATX heading, not a thematic break, and not an indented
+    code line, which is a line indented four or more spaces that does not
+    continue a paragraph (``after_paragraph``).  Fence lines, setext underlines
+    and HTML block lines never reach this test.
+    """
+    if BLANK_LINE_RE.match(line) or ATX_HEADING_RE.match(line) or THEMATIC_BREAK_RE.match(line):
+        return False
+    if INDENTED_CODE_RE.match(line) and not after_paragraph:
+        return False
+    return True
+
+
 def unfenced_lines(lines: list[str]) -> list[str]:
-    """The lines outside fenced code blocks and HTML blocks.
+    """The lines outside fenced code blocks and HTML blocks, setext headings made ATX.
 
     The fence lines and an HTML block's opening and closing lines are dropped
     with the block.  CommonMark 4.5: an open code block closes only on a fence
     of the same character, at least as long as the opener, carrying nothing but
-    spaces or tabs after it.  CommonMark 4.6: an HTML block of kinds 1 to 5
-    closes at the first line, the opening line included, that contains its end
-    marker; one of kinds 6 and 7 closes at the next blank line, which is kept.
-    Any other line inside either block is content; a block left open runs to
-    the end.
+    spaces or tabs after it; a fence opened inside a list item (CommonMark 5.2)
+    closes on such a fence indented by the item's content indent plus at most
+    three spaces, or ends at the first non-blank line indented less, which is
+    read normally.  CommonMark 4.6: an HTML block of kinds 1 to 5 closes at the
+    first line, the opening line included, that contains its end marker; one of
+    kinds 6 and 7 closes at the next blank line, which is kept; a kind-7 block
+    does not start after a paragraph line.  CommonMark 4.3: a paragraph line
+    followed by a setext underline is replaced by the ATX heading of the same
+    level and text, and the underline is dropped.  Any other line inside a block
+    is content; a block left open runs to the end.
     """
     kept: list[str] = []
     opener: str | None = None
+    list_fence: tuple[str, int] | None = None
     html_end: tuple[str, ...] | None = None
+    paragraph = False  # the last kept line is a paragraph line
     for line in lines:
         if html_end is not None:
             if html_block_closes(line, html_end):
@@ -222,20 +330,41 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                 html_end = None
             continue
         if opener is not None:
-            match = CLOSING_FENCE_RE.match(line)
-            if match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener):
+            if closes_fence(line, opener):
                 opener = None
             continue
-        match = FENCE_RE.match(line)
-        if match:
-            opener = match.group(1)
+        if list_fence is not None:
+            fence, indent = list_fence
+            if BLANK_LINE_RE.match(line):
+                continue
+            if len(LEADING_SPACES_RE.match(line).group(0)) < indent:  # type: ignore[union-attr]
+                list_fence = None  # the list item ended; this line is read normally
+            else:
+                if closes_fence(line[indent:], fence):
+                    list_fence = None
+                continue
+        fence = fence_opener(line)
+        if fence is not None:
+            opener = fence
+            paragraph = False
             continue
-        end = html_block_end(line)
+        list_fence = list_fence_opener(line)
+        if list_fence is not None:
+            paragraph = False
+            continue
+        if paragraph and SETEXT_UNDERLINE_RE.match(line):
+            level = 1 if line.lstrip(" ").startswith("=") else 2
+            kept[-1] = "#" * level + " " + kept[-1].strip()
+            paragraph = False
+            continue
+        end = html_block_end(line, in_paragraph=paragraph)
         if end is not None:
             if end == () or not html_block_closes(line, end):
                 html_end = end
+            paragraph = False
             continue
         kept.append(line)
+        paragraph = is_paragraph_line(line, after_paragraph=paragraph)
     return kept
 
 
