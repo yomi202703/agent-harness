@@ -193,7 +193,9 @@ def _unbulleted_blocks(text: str) -> list[str]:
     fenced = _fenced(lines)
     blocks: list[str] = []
     current: list[str] = []
-    for index, line in enumerate(lines):
+    index = 0
+    while index < len(lines):
+        line = lines[index]
         skip = fenced[index] or line.startswith("#") or not line.strip()
         if skip or line.startswith("- "):
             if current:
@@ -202,12 +204,18 @@ def _unbulleted_blocks(text: str) -> list[str]:
             if line.startswith("- "):
                 # A bullet ends an unbulleted block and is checked by _bullets;
                 # its own continuation lines belong to it, not to a new block.
+                # Until 2026-10-05 this advanced the variable of a `for` loop,
+                # which the loop reassigned, so every continuation line came
+                # back as a block and a wrapped bullet needed its pointer twice.
                 while index + 1 < len(lines) and lines[index + 1].strip() \
+                        and not fenced[index + 1] \
                         and not lines[index + 1].startswith("- ") \
                         and not lines[index + 1].startswith("#"):
                     index += 1
+            index += 1
             continue
         current.append(line)
+        index += 1
     if current:
         blocks.append("".join(current))
     return [block for block in blocks if not block.rstrip().endswith(":")]

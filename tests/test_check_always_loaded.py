@@ -263,6 +263,16 @@ class CheckAlwaysLoadedTests(unittest.TestCase):
         text = f"- rule ({self.unit_id})\n\n  still the item\n\nNot the item\n"
         self.assertEqual(checker._bullets(text), [f"- rule ({self.unit_id})\n\n  still the item\n"])
 
+    def test_a_wrapped_bullets_continuation_is_not_a_block(self) -> None:
+        """The pointer on the bullet's last line covers its first lines too."""
+        self.freeze("## 2026-08-02 fixture\n")
+        text = ("- **A rule that wraps over\n  three lines.** Reasons follow\n"
+                "  here. (decisions 2026-08-02)\n"
+                f"- second wraps\n  again ({self.unit_id})\n")
+        self.assertEqual(checker._unbulleted_blocks(text), [])
+        path = self.write("wrapped.md", text)
+        self.assertEqual(checker.check_files([path], self.root).returncode, 0)
+
     def test_adjacent_bullets_are_not_merged_into_one_block(self) -> None:
         """A block splitter over bullets would weaken the per-bullet cap.
 
