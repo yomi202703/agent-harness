@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import smoke_live as S  # noqa: E402
+from spawn import NAME_RE  # noqa: E402
 
 
 def git(cwd, *argv):
@@ -70,6 +71,23 @@ if __name__ == "__main__":
 
 
 class SmokeDiagnosticsTests(unittest.TestCase):
+    def test_trust_setup_names_are_valid_and_unique_with_uppercase_temp_suffixes(self):
+        args = S.argparse.Namespace(kind="claude", model=None, effort=None)
+        with patch.object(S.tempfile, "mkdtemp", side_effect=["/out/trust-setup-AbCd1234", "/out/trust-setup-XyZ_5678"]), \
+                patch.object(S, "step", return_value={"exit": 0, "stdout": {"result": {}}}) as step, \
+                patch.object(S.C, "load_ledger", return_value={}), \
+                patch.object(S.C, "emit_result"):
+            S.trust_setup("/out", "/repo", args)
+            S.trust_setup("/out", "/repo", args)
+        names = []
+        for call in step.call_args_list:
+            spawn_args = call.args[2]
+            name = spawn_args[spawn_args.index("--name") + 1]
+            self.assertTrue(name.startswith("hotrust"))
+            self.assertIsNotNone(NAME_RE.fullmatch(name), name)
+            names.append(name)
+        self.assertNotEqual(*names)
+
     def test_blocked_diagnostics_include_visible_when_recent_refused(self):
         fake = F.FakeHerdr([
             {"match": ["agent", "explain"], "stdout": F.ok({"reason": "approval"})},
