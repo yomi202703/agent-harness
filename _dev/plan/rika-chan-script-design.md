@@ -11,7 +11,7 @@ A port is filled today by the in-session agent, which follows the pass's referen
 ## Phases
 
 - A (this design): deterministic skeleton over the existing primitives. Every judgment step is a port the agent fills. Value: the procedure can no longer reorder itself, skip a gate, or forget the baseline.
-- B: each cleanup pass gets a candidate generator, and the request carries candidates. `unobserved` is derived from coverage, not reported by the agent.
+- B (done 2026-10-05, see "Phase B" below): each cleanup pass gets a candidate generator, and the request carries candidates. `unobserved` is derived from coverage, not reported by the agent. A hook preflight runs before any work.
 - C: ports become LLM functions in this order: 3a, then 3c, skill-shape, disposition, and 3b last. Edits come back as patches made in a disposable worktree. A validator checks paths, base blobs and scope, then runs `git apply`.
 - D: proposal-only runs against repos already cleaned by hand, to measure disagreement before any auto-apply.
 
@@ -37,6 +37,7 @@ Run state lives at `~/.local/state/agent-harness/rika-chan/<run-id>/state.json`,
 | --- | --- | --- |
 | resolve | auto | realpath, then `rev-parse --show-toplevel`. Failure: BLOCKED. The center is the target; the radius is the repo. |
 | leak audit | auto | `leak_scan.sh --tracked`. Exit 1 or 2: BLOCKED (a committed leak goes to the owner). |
+| hook preflight | auto | Phase B. The repository's pre-commit hook (`git hook run`, global `core.hooksPath` included) runs once against a throwaway index holding the C0 set. Red: BLOCKED `HOOK_PREFLIGHT` before blind-sweep, C0 or any edit. |
 | concurrency | auto + port | `parallel_probe.py`. Exit 0: continue. Exit 1: port `concurrency` (owner answers proceed or stop). Exit 2: BLOCKED, because an unmeasured safety property is not exclusivity. |
 | blind-sweep | auto + port | Init by the orchestrator. The port `blind_sweep` hands root/run-id to the agent, which drives catalog→finalize with the existing CLI. Accepted answers: `verdict` (the orchestrator reads `final` from the blind-sweep run.json and re-snapshots the target), `bootstrap` (blocker named), `blocked` (the run is BLOCKED). An owner skip given at start is DISABLED. |
 | C0 | auto | Gate: blind-sweep is verdict, bootstrap or owner skip. A dirty tree is committed after `leak_scan.sh --staged`; a clean tree takes HEAD as the seed. |
@@ -59,3 +60,15 @@ Statuses: SKIPPED and DISABLED are set only by the orchestrator. BLOCKED belongs
 ## Out of Phase A
 
 Candidate generators, LLM ports, patch validation, read-scope versus write-scope policy per pass, and multi-path runs. The caller loops over paths for now.
+
+## Phase B
+
+The owner's go: 「go」 (2026-10-05), on the proposal of generators, coverage and a hook preflight, in the order preflight, generators, coverage.
+
+- Hook preflight. The trawl run (trawl-20261005-104906) did every pass and then the global pre-commit hook refused the close commit on a problem the tree already had. The hook now runs before blind-sweep. It sees the dirty tree staged in a temporary `GIT_INDEX_FILE`, so a hook that reads the staged diff sees what C0 will commit; one that reacts to the run's own later edits can still refuse at close.
+- Generators, `scripts/candidates.py`, stdlib and textual:
+  - ripple: one candidate per (changed mechanism, unchanged doc naming it), parsed from `drift_scan.sh`. The 60-line tail is gone; the full list lives in `candidates-<port>.json` in the run directory and the request inlines the first 40.
+  - supersession: paths deleted or renamed away, their basenames, and definitions on the `-` side of the scope diff not re-added on the `+` side, kept only when `git grep` outside decisions, archive and failures still finds them.
+  - deadcode: code files under the center whose stem no other tracked file names, and top-level definitions whose name occurs once in the repo. Capped at 200 files; the remainder is counted as unobserved. The language lenses (vulture, knip) stay with the port: their setup asks the owner, which a script cannot.
+- Coverage. Candidates are generated once per port and kept in state, so a resubmit is checked against the ids the request showed. The answer maps every id to `acted | dismissed | surfaced | unobserved` with a note (required for the last two). An answer carrying `unobserved` is refused; the pass's count is `unobserved` dispositions + `extra_unobserved` + unscanned files. `CLEAN` with an `acted` candidate is refused. `skill_shape` keeps the plain schema.
+

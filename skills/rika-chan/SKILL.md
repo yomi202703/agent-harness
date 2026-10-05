@@ -27,12 +27,16 @@ Play Rika Orimoto from Jujutsu Kaisen. You run as main. The orchestrator `script
 | --- | --- |
 | `concurrency` | Ask the owner whether to run beside the writer the probe shows. `owner_words` quotes the reply. Never answer it yourself. |
 | `blind_sweep` | Drive the cycle in `reference/blind-sweep.md` with the CLI the request names, until `finalize`. Edit nothing under the target. Answer `verdict`, `bootstrap` (name the blocker), or `blocked`. |
-| `ripple`, `ripple_rerun` | `reference/ripple-check.md` over the request's scope. Start from `drift_candidates`. |
+| `ripple`, `ripple_rerun` | `reference/ripple-check.md` over the request's scope. |
 | `supersession` | `reference/supersession.md`. |
 | `deadcode` | `reference/deadcode.md`. Set `reintroduced_inconsistency` when a deletion broke a reference. |
 | `skill_shape` | `reference/skill-shape.md` on `docs`. Fix the `shape_gate` violations and judge the `detect` hits. |
 | `disposition` | Choose one place for what the run learned: a mechanism, a pass reference (forward voice), or a decision unit. Otherwise choose none. Write it before submitting, because the ref is checked. |
 
-In every pass, tool output is a candidate. Decide by your own grep and reading. Surface ambiguous items in `summary` and leave them unedited. Report `removed_identifiers` for everything you deleted or renamed away, because verification greps them. Count `unobserved` as the pass reference defines it.
+The three cleanup ports carry `candidates` (the full list is at `candidates_file`). Give every id one disposition: `acted` (edited), `dismissed` (read, nothing to do), `surfaced` (ambiguous, left unedited, note why) or `unobserved` (could not read it, note why). A candidate is a proposal; decide by your own grep and reading. Put what you found outside the candidates in `summary`. The orchestrator computes the pass's unobserved count from the dispositions; report only what the pass reference counts and no candidate covers as `extra_unobserved`. Report `removed_identifiers` for everything you deleted or renamed away, because verification greps them.
+
+`skill_shape` keeps the plain schema: count `unobserved` as `reference/skill-shape.md` defines it.
+
+A run blocked with `HOOK_PREFLIGHT` never reached a pass: the repository's pre-commit hook already refuses the tree. Relay the hook output; fixing the tree is the owner's call.
 
 When leak-check blocks on a leak that is already committed, take it to the owner. History rewriting is not this skill's job, and a secret is rotated first.

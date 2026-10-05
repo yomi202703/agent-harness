@@ -35,6 +35,7 @@ Report the pass's 未観測 count with its breakdown, zero included. What it cou
 - A candidate left in place because no concrete new side could be named. The gate above already turns this into a non-action; the count is what makes the non-action visible instead of silent.
 - A candidate on the cold path whose oracles neither confirmed nor contradicted, so it was presented rather than acted on.
 - A residue class the pass cannot reach at all: cross-repo consumers, and use expressed only in a surface this run did not read.
+Under `rika.py` the removed paths and definitions that something still names arrive as candidates. The first two kinds above are a candidate's `unobserved` disposition when the candidate was generated, and the orchestrator counts it; a residue you found yourself, and the third kind, go in `extra_unobserved`.
 
 ## Sweeping a removed name
 A removed identifier's spelling can be live vocabulary one layer over. Before sweeping a name, open the decision that removed it and read what set was actually removed, then enumerate the adjacent layers that share the spelling (tone, register, macrostructure, genre, status enum), and sweep only the difference. A word-level replace across a repository deletes the neighbours' live vocabulary, and the code keeps compiling.

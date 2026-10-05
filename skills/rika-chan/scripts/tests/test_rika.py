@@ -1,7 +1,7 @@
 """Workflow invariants of rika.py, driven through its CLI over throwaway repos.
 
-Leak scan and the concurrency probe are stubbed by command so each exit code
-can be forced; blind_sweep.py and evidence_state are the real primitives.
+Leak scan, the concurrency probe and the pre-commit hook are stubbed by
+command so each exit code can be forced; blind_sweep.py and evidence_state are the real primitives.
 """
 from __future__ import annotations
 
@@ -35,7 +35,8 @@ class RikaCase(unittest.TestCase):
                     "RIKA_STATE_ROOT": str(self.tmp / "state"),
                     "RIKA_BLIND_ROOT": str(self.tmp / "blind"),
                     "RIKA_LEAK_SCAN": f"sh {stub} {self.codes / 'leak'}",
-                    "RIKA_PROBE": f"sh {stub} {self.codes / 'probe'}"}
+                    "RIKA_PROBE": f"sh {stub} {self.codes / 'probe'}",
+                    "RIKA_HOOK": f"sh {stub} {self.codes / 'hook'}"}
         self.git("init", "-q")
         (self.repo / "keep.txt").write_text("keep\n")
         (self.repo / "mod.py").write_text("def foo_func():\n    return 1\n")
@@ -70,13 +71,19 @@ class RikaCase(unittest.TestCase):
         return self.rika("submit", run, port, str(f))
 
     def answer_pass(self, run: str, port: str, **over) -> None:
-        ans = {"status": "CLEAN", "unobserved": 0, "unobserved_detail": "-",
-               "summary": f"{port} nothing", "removed_identifiers": []}
+        ans = self.cleanup_answer(run, port)
         if port == "deadcode":
             ans["reintroduced_inconsistency"] = False
         ans.update(over)
         p = self.submit(run, port, ans)
         self.assertEqual(p.returncode, 0, p.stderr)
+
+    def cleanup_answer(self, run: str, port: str, disposition: str = "dismissed") -> dict:
+        items = self.state(run).get("candidates", {}).get(port, {}).get("items", [])
+        return {"status": "CLEAN", "extra_unobserved": 0, "unobserved_detail": "-",
+                "summary": f"{port} nothing", "removed_identifiers": [],
+                "candidates": {c["id"]: {"disposition": disposition, "note": "read"}
+                               for c in items}}
 
     def expect_await(self, run: str, port: str) -> dict:
         code, out = self.next(run)
@@ -94,7 +101,8 @@ class HappyPath(RikaCase):
         run = self.start("--skip-blind-sweep", "owner said so", "--verify-cmd", "true",
                          "--trailer", "Co-Authored-By: x <x@example.invalid>")
         req = self.expect_await(run, "ripple")
-        self.assertIn("drift_candidates", req)
+        self.assertIn("candidates", req)
+        self.assertIn("candidates_total", req)
         c0 = self.state(run)["c0"]
         self.assertIn(f"Rika-Run: {run}", self.git("log", "-1", "--format=%B", c0))
         self.assertIn("Rika-Phase: C0", self.git("log", "-1", "--format=%B", c0))
@@ -152,12 +160,12 @@ class Gates(RikaCase):
         run = self.start("--skip-blind-sweep", "x")
         self.expect_await(run, "ripple")
         self.assertEqual(self.submit(run, "deadcode", {}).returncode, 2)
-        bad = self.submit(run, "ripple", {"status": "MAYBE", "unobserved": 0,
-                                          "unobserved_detail": "-", "summary": "s"})
+        bad = self.submit(run, "ripple", {**self.cleanup_answer(run, "ripple"),
+                                          "status": "MAYBE"})
         self.assertEqual(bad.returncode, 2)
         self.assertIn("status", bad.stderr)
-        neg = self.submit(run, "ripple", {"status": "RAN", "unobserved": -1,
-                                          "unobserved_detail": "-", "summary": "s"})
+        neg = self.submit(run, "ripple", {**self.cleanup_answer(run, "ripple"),
+                                          "extra_unobserved": -1})
         self.assertEqual(neg.returncode, 2)
 
     def test_blind_sweep_without_finalize_cannot_claim_verdict(self):
@@ -311,3 +319,110 @@ class Flow(RikaCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HookPreflight(RikaCase):
+    def test_red_hook_blocks_before_any_commit(self):
+        (self.codes / "hook").write_text("1")
+        (self.repo / "dirty.txt").write_text("dirty\n")
+        head = self.git("rev-parse", "HEAD")
+        run = self.start("--skip-blind-sweep", "x")
+        code, out = self.next(run)
+        self.assertEqual(code, 1)
+        self.assertIn("HOOK_PREFLIGHT", out)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertIsNone(self.state(run)["c0"])
+
+    def test_hook_sees_the_c0_set_and_the_real_index_is_untouched(self):
+        seen = self.tmp / "seen.txt"
+        hook = self.tmp / "hook.sh"
+        hook.write_text(f'#!/bin/sh\ngit diff --cached --name-only > "{seen}"\n')
+        self.env["RIKA_HOOK"] = f"sh {hook}"
+        (self.repo / "dirty.txt").write_text("dirty\n")
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.assertIn("dirty.txt", seen.read_text())
+        self.assertIn("hook preflight: CLEAN", self.rika("report", run).stdout)
+
+
+class Candidates(RikaCase):
+    def _remove_foo(self) -> None:
+        (self.repo / "caller.md").write_text("call foo_func here\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "caller")
+        (self.repo / "mod.py").write_text("def other_func():\n    return 2\n")
+        self.git("commit", "-q", "-am", "drop foo_func")
+
+    def test_supersession_proposes_a_removed_name_still_referenced(self):
+        self._remove_foo()
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.answer_pass(run, "ripple")
+        req = self.expect_await(run, "supersession")
+        names = {(c["kind"], c["name"]) for c in req["candidates"]}
+        self.assertIn(("identifier", "foo_func"), names)
+        hit = next(c for c in req["candidates"] if c["name"] == "foo_func")
+        self.assertTrue(any(h.startswith("caller.md:") for h in hit["hits"]))
+        self.assertTrue(Path(req["candidates_file"]).is_file())
+
+    def test_answer_must_cover_every_candidate_and_unobserved_is_computed(self):
+        self._remove_foo()
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.answer_pass(run, "ripple")
+        self.expect_await(run, "supersession")
+        full = self.cleanup_answer(run, "supersession")
+        self.assertTrue(full["candidates"])
+        short = {**full, "candidates": {}}
+        p = self.submit(run, "supersession", short)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("missing", p.stderr)
+        p = self.submit(run, "supersession", {**full, "unobserved": 0})
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("computed", p.stderr)
+        first = next(iter(full["candidates"]))
+        p = self.submit(run, "supersession", {**full, "candidates": {
+            **full["candidates"], first: {"disposition": "unobserved", "note": ""}}})
+        self.assertEqual(p.returncode, 2)
+        acted = {**full, "candidates": {
+            **full["candidates"], first: {"disposition": "acted", "note": "fixed"}}}
+        p = self.submit(run, "supersession", acted)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("CLEAN", p.stderr)
+        ok = {**full, "extra_unobserved": 2, "unobserved_detail": "intent untraced x2",
+              "candidates": {**full["candidates"],
+                             first: {"disposition": "unobserved", "note": "cross-repo"}}}
+        p = self.submit(run, "supersession", ok)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.expect_await(run, "deadcode")
+        row = self.state(run)["passes"]["supersession"]
+        self.assertEqual(row["unobserved"], 3)
+        self.assertIn("unobserved 1", row["summary"])
+
+    def test_deadcode_proposes_an_unreferenced_file(self):
+        (self.repo / "lonely.py").write_text("def lonely_fn():\n    return 0\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "lonely")
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.answer_pass(run, "ripple")
+        self.expect_await(run, "supersession")
+        self.answer_pass(run, "supersession")
+        req = self.expect_await(run, "deadcode")
+        self.assertIn(("file", "lonely.py"),
+                      {(c["kind"], c["name"]) for c in req["candidates"]})
+
+
+class RippleParse(unittest.TestCase):
+    def test_drift_output_becomes_one_candidate_per_pair(self):
+        sys.path.insert(0, str(RIKA.parent))
+        import candidates
+        out = ("drift: doc-code 協調ドリフト候補 1 件(...)\n"
+               "  scripts/a.py\n"
+               "    ↳ 参照 doc(未変更・3回参照): docs/a.md\n"
+               "    ↳ 参照 doc(未変更・1回参照): README.md\n")
+        got = candidates.ripple(out)
+        self.assertEqual([(c["id"], c["mechanism"], c["doc"], c["refs"]) for c in got],
+                         [("R1", "scripts/a.py", "docs/a.md", 3),
+                          ("R2", "scripts/a.py", "README.md", 1)])
+        self.assertEqual(candidates.ripple("drift: 候補なし\n"), [])

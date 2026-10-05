@@ -59,6 +59,7 @@ Report the pass's 未観測 count with its breakdown, zero included. What it cou
 - A delta whose dependents could not be enumerated because the reference direction could not be read (dynamic or convention-based loading, a cross-repo consumer, a string-literal call site with no resolvable target).
 - A doc-code pair from `drift_scan.sh` that could not be paired: the mechanism changed and a referencing doc did not, but which doc explains which mechanism stayed undecided.
 A divergence carried with a `{stale_a | stale_b | uncertain}` hedge is surfaced, not unobserved. `uncertain` there means both sides were read and neither oracle decided; unobserved means the pass could not read one of them at all.
+Under `rika.py` the drift pairs arrive as candidates: a pair that stayed unpaired is that candidate's `unobserved` disposition, and the orchestrator counts it. The first two kinds are not candidates; report them as `extra_unobserved`.
 
 ## 片側だけの照合は同一性を言えない
 Checking that a copy matches an original by confirming every one of the original's files is present and identical cannot see a file that was added. A vendored tree can come back as a full blob match with zero modifications while bytecode written by a lint run during the same session sits inside it, because that comparison never asked the question. What noticed it was the leak scanner, which is not an identity check.
