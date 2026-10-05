@@ -4,17 +4,25 @@
 Usage:
     python3 scripts/check_plan.py PLAN
 
-Exit 0 only when both hold, otherwise exit 1 with one line per missing piece on
-stderr:
+Exit 0 only when all three hold, otherwise exit 1 with one line per missing
+piece on stderr:
 
 1. Four level-2 sections are present.  A section is a line starting with
    ``## ``; its name is the heading text after an optional leading number of
-   the form ``N.``.  The required names begin, case-insensitively, with
-   ``What``, ``Done criteria``, ``Open items`` and ``Phases``.  A missing one is
-   reported as ``missing section: Open items``.
-2. Every ``### Phase`` heading is followed, before the next heading of level 1
+   the form ``N.``.  A heading satisfies a required name (``What``,
+   ``Done criteria``, ``Open items``, ``Phases``) when, case folded, it is that
+   name exactly or continues it with a character that is not a letter or
+   digit: ``## 5. Open items for this discussion`` counts, ``## Open itemsXYZ``
+   does not.  A missing one is reported as ``missing section: Open items``.
+2. At least one ``### Phase`` heading is present; a plan without any is
+   reported as ``no phase headings``.
+3. Every ``### Phase`` heading is followed, before the next heading of level 1
    to 3, by at least one line matching ``^Validation(\\s*\\([^)]*\\))?:``.  A
    phase without one is reported as ``<heading text>: no Validation line``.
+
+Lines inside a fenced code block are neither headings nor Validation lines.  A
+fence is a line whose first non-space characters, at most three spaces in, are
+three or more backticks or tildes; the block ends at the next fence line.
 
 Exit 2, with the reason on stderr, when PLAN cannot be read.  This is a check
 of presence only: nothing here judges what the sections say.  Nothing is
@@ -39,6 +47,24 @@ SECTION_NAME_RE = re.compile(r"^##\s+(?:\d+\.\s*)?")
 # A heading of level 1 to 3 ends a phase's block; level 4 and deeper do not.
 HEADING_1_TO_3_RE = re.compile(r"^#{1,3} ")
 VALIDATION_RE = re.compile(r"^Validation(\s*\([^)]*\))?:")
+# A fence opens or closes a code block: up to three spaces, then three or more
+# backticks or tildes.
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+NO_PHASES_MESSAGE = "no phase headings"
+
+
+def unfenced_lines(lines: list[str]) -> list[str]:
+    """The lines outside fenced code blocks; the fence lines themselves are dropped."""
+    kept: list[str] = []
+    fenced = False
+    for line in lines:
+        if FENCE_RE.match(line):
+            fenced = not fenced
+            continue
+        if not fenced:
+            kept.append(line)
+    return kept
 
 
 def section_name(line: str) -> str:
@@ -46,14 +72,27 @@ def section_name(line: str) -> str:
     return SECTION_NAME_RE.sub("", line, count=1).strip()
 
 
+def satisfies(name: str, required: str) -> bool:
+    """Whether a heading name is ``required`` or continues it past a word boundary."""
+    folded = name.casefold()
+    wanted = required.casefold()
+    if not folded.startswith(wanted):
+        return False
+    rest = folded[len(wanted):]
+    return rest == "" or not rest[0].isalnum()
+
+
 def missing_sections(lines: list[str]) -> list[str]:
     names = [section_name(line) for line in lines if line.startswith(SECTION_PREFIX)]
-    lowered = [name.lower() for name in names]
     return [
         required
         for required in REQUIRED_SECTIONS
-        if not any(name.startswith(required.lower()) for name in lowered)
+        if not any(satisfies(name, required) for name in names)
     ]
+
+
+def has_phase_heading(lines: list[str]) -> bool:
+    return any(line.startswith(PHASE_PREFIX) for line in lines)
 
 
 def phases_without_validation(lines: list[str]) -> list[str]:
@@ -83,8 +122,10 @@ def phases_without_validation(lines: list[str]) -> list[str]:
 
 def check_text(text: str) -> list[str]:
     """Every message the plan text earns; empty when the plan passes."""
-    lines = text.splitlines()
+    lines = unfenced_lines(text.splitlines())
     messages = [f"missing section: {name}" for name in missing_sections(lines)]
+    if not has_phase_heading(lines):
+        messages.append(NO_PHASES_MESSAGE)
     messages.extend(
         f"{heading}: no Validation line" for heading in phases_without_validation(lines)
     )
