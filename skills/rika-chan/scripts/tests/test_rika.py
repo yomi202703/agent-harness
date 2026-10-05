@@ -347,7 +347,7 @@ class HookPreflight(RikaCase):
 
 class Candidates(RikaCase):
     def _remove_foo(self) -> None:
-        (self.repo / "caller.md").write_text("call foo_func here\n")
+        (self.repo / "caller.md").write_text("call `foo_func` here\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "caller")
         (self.repo / "mod.py").write_text("def other_func():\n    return 2\n")
@@ -411,22 +411,6 @@ class Candidates(RikaCase):
         req = self.expect_await(run, "deadcode")
         self.assertIn(("file", "lonely.py"),
                       {(c["kind"], c["name"]) for c in req["candidates"]})
-
-
-class RippleParse(unittest.TestCase):
-    def test_drift_output_becomes_one_candidate_per_pair(self):
-        sys.path.insert(0, str(RIKA.parent))
-        import candidates
-        out = ("drift: doc-code 協調ドリフト候補 1 件(...)\n"
-               "  scripts/a.py\n"
-               "    ↳ 参照 doc(未変更・3回参照): docs/a.md\n"
-               "    ↳ 参照 doc(未変更・1回参照): README.md\n")
-        got = candidates.ripple(out)
-        self.assertEqual([(c["mechanism"], c["doc"], c["refs"]) for c in got],
-                         [("scripts/a.py", "docs/a.md", 3),
-                          ("scripts/a.py", "README.md", 1)])
-        self.assertEqual(got[0]["id"], candidates.cid("R", "pair", "scripts/a.py", "docs/a.md"))
-        self.assertEqual(candidates.ripple("drift: 候補なし\n"), [])
 
 
 class VerifyCommand(RikaCase):

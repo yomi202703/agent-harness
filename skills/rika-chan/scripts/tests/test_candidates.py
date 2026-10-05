@@ -187,13 +187,180 @@ class Classify(unittest.TestCase):
         self.assertIn("alpha_orphan", ids)
 
 
+class ChangeCase(unittest.TestCase):
+    """A seed commit, then one change commit; generators read seed..change."""
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.repo = Path(os.path.realpath(self._td.name)) / "r"
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def change(self, seed: dict[str, str], edits: dict[str, str | None]):
+        build(self.repo, seed)
+        for path, body in edits.items():
+            f = self.repo / path
+            if body is None:
+                git(self.repo, "rm", "-q", path)
+            else:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(body)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "change")
+
+    def ripple(self):
+        review, _, scr = candidates.ripple(self.repo, ["HEAD~1..HEAD"])
+        return review, scr
+
+    def supersession(self):
+        review, _, scr = candidates.supersession(self.repo, "HEAD~1")
+        return review, scr
+
+
+class Ripple(ChangeCase):
+    def test_removed_definition_named_by_a_current_doc_is_reviewed(self):
+        self.change({"tool.py": "def old_api():\n    pass\n",
+                     "docs/use.md": "Call `old_api` to start.\n",
+                     "_dev/plan/x-impl.md": "Step 2: write `old_api`.\n",
+                     "docs/notes.md": "# Notes\n\n## History\n\n`old_api` was added.\n",
+                     "docs/prose.md": "an old_api in passing\n"},
+                    {"tool.py": "def new_api():\n    pass\n"})
+        review, scr = self.ripple()
+        self.assertEqual([(c["kind"], c["anchor"], c["doc"]) for c in review],
+                         [("anchor", "old_api", "docs/use.md")])
+        hist = {c["doc"] for c in scr["screened"] if c["class"] == "history"}
+        self.assertEqual(hist, {"_dev/plan/x-impl.md", "docs/notes.md"})
+
+    def test_a_removed_flag_is_an_anchor(self):
+        self.change({"run.sh": "case $1 in --dry-run) echo;; esac\n",
+                     "README.md": "Pass --dry-run to preview.\n"},
+                    {"run.sh": "case $1 in --preview) echo;; esac\n"})
+        review, _ = self.ripple()
+        self.assertIn(("--dry-run", "README.md"), {(c["anchor"], c["doc"]) for c in review})
+
+    def test_a_changed_signature_needs_a_call_shaped_mention(self):
+        self.change({"lib.py": "def fetch(url):\n    pass\n",
+                     "docs/a.md": "Use `fetch(url)`.\n", "docs/b.md": "fetch is fast.\n"},
+                    {"lib.py": "def fetch(url, timeout):\n    pass\n"})
+        review, _ = self.ripple()
+        self.assertEqual({c["doc"] for c in review}, {"docs/a.md"})
+
+    def test_a_bare_file_mention_is_screened(self):
+        self.change({"lib.py": "x = 1\n", "docs/a.md": "See lib.py.\n"},
+                    {"lib.py": "x = 2\n"})
+        review, scr = self.ripple()
+        self.assertEqual(review, [])
+        self.assertEqual([c["class"] for c in scr["screened"]], ["mention"])
+
+    def test_one_contract_candidate_per_governing_doc_over_changed_code(self):
+        self.change({"src/a.ts": "export const a = 1;\n", "AGENTS.md": "Never rewrite text.\n",
+                     "other/AGENTS.md": "rules\n"},
+                    {"src/a.ts": "export const a = 2;\n"})
+        review, _ = self.ripple()
+        self.assertEqual([(c["kind"], c["doc"], c["changed_files"]) for c in review],
+                         [("contract", "AGENTS.md", ["src/a.ts"])])
+
+    def test_a_governing_doc_changed_in_scope_is_not_a_candidate(self):
+        self.change({"a.py": "x = 1\n", "AGENTS.md": "rules\n"},
+                    {"a.py": "x = 2\n", "AGENTS.md": "rules, updated\n"})
+        review, _ = self.ripple()
+        self.assertEqual(review, [])
+
+
+class Supersession(ChangeCase):
+    def test_deleted_path_named_by_live_config_is_residue_and_by_a_plan_is_history(self):
+        self.change({"old/x.py": "pass\n", "conf.json": '{"run": "old/x.py"}\n',
+                     "main.py": "pass\n"},
+                    {"old/x.py": None})
+        review, scr = self.supersession()
+        self.assertIn(("path", "old/x.py"), {(c["kind"], c["name"]) for c in review})
+        self.change_more({"conf.json": "{}\n", "_dev/plan/p.md": "moved old/x.py\n"})
+        review, scr = self.supersession_from("HEAD~2")
+        self.assertNotIn("old/x.py", {c["name"] for c in review})
+        self.assertIn(("old/x.py", "history"), {(c["name"], c["class"]) for c in scr["screened"]})
+
+    def change_more(self, edits):
+        for path, body in edits.items():
+            f = self.repo / path
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(body)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "more")
+
+    def supersession_from(self, base):
+        review, _, scr = candidates.supersession(self.repo, base)
+        return review, scr
+
+    def test_a_rename_that_keeps_the_basename_does_not_search_it(self):
+        self.change({"a/index.ts": "export const v = 1;\n", "b/index.ts": "x\n",
+                     "docs/d.md": "see a/index.ts\n"},
+                    {"a/index.ts": None, "c/index.ts": "export const v = 1;\n"})
+        review, scr = self.supersession()
+        names = {c["name"] for c in review + scr["screened"]}
+        self.assertNotIn("index.ts", names)
+        self.assertIn("a/index.ts", {c["name"] for c in review})
+
+    def test_a_basename_another_file_still_carries_is_not_searched(self):
+        self.change({"sub/README.md": "x\n", "README.md": "y\n", "docs/a.md": "see README.md\n"},
+                    {"sub/README.md": None})
+        review, scr = self.supersession()
+        self.assertEqual(review, [])
+        self.assertEqual(scr["screened"], [])
+
+    def test_a_common_basename_is_screened(self):
+        self.change({"sub/utils.py": "x = 1\n", "docs/a.md": "see utils.py\n"},
+                    {"sub/utils.py": None})
+        review, scr = self.supersession()
+        self.assertEqual(review, [])
+        self.assertIn(("sub/utils.py", "common_name"), {(c["name"], c["class"]) for c in scr["screened"]})
+
+    def test_prose_words_and_longer_names_do_not_count(self):
+        self.change({"lib/faq.md.py": "pass\n", "tool.py": "def survey():\n    pass\n",
+                     "docs/a.md": "We ran a survey. See governance-faq.md.py\n", "main.py": "pass\n"},
+                    {"lib/faq.md.py": None, "tool.py": "pass\n"})
+        review, scr = self.supersession()
+        self.assertEqual(review, [])
+
+    def test_a_definition_moved_to_another_file_is_screened_and_a_removed_one_is_residue(self):
+        self.change({"a.py": "def shifted():\n    pass\ndef dropped():\n    pass\n",
+                     "b.py": "pass\n",
+                     "docs/x.md": "`shifted` and `dropped()`\n"},
+                    {"a.py": "pass\n", "b.py": "def shifted():\n    pass\n"})
+        review, scr = self.supersession()
+        self.assertEqual({c["name"] for c in review}, {"dropped"})
+        self.assertIn(("shifted", "moved"), {(c["name"], c["class"]) for c in scr["screened"]})
+
+    def test_only_real_uses_in_code_count(self):
+        self.change({"lib.py": "def stale_helper():\n    pass\n",
+                     "noise.py": "# stale_helper used to live in lib\nx = 'stale_helper'\n"
+                                 "import os\nos.stale_helper\n",
+                     "local.py": "def f():\n    stale_helper = 1\n    return stale_helper\n",
+                     "docs/a.md": "`os` and `x` but stale_helper only in prose\n",
+                     "main.py": "pass\n"},
+                    {"lib.py": "pass\n"})
+        review, _ = self.supersession()
+        self.assertEqual(review, [])
+        (self.repo / "caller.py").write_text("from lib import stale_helper\nstale_helper()\n")
+        git(self.repo, "add", "-A")
+        review, _, _ = candidates.supersession(self.repo, "HEAD~1")
+        self.assertEqual([(c["name"], c["count"]) for c in review], [("stale_helper", 2)])
+
+    def test_a_removed_flag_still_documented_is_residue(self):
+        self.change({"run.sh": "[ \"$1\" = --legacy-mode ] && echo\n",
+                     "README.md": "Use --legacy-mode for old files.\n"},
+                    {"run.sh": "echo\n"})
+        review, _ = self.supersession()
+        self.assertIn(("flag", "--legacy-mode"), {(c["kind"], c["name"]) for c in review})
+
+
 class StrictGit(unittest.TestCase):
     def test_a_failed_git_call_raises_instead_of_reading_as_empty(self):
         with tempfile.TemporaryDirectory() as td:
             repo = build(Path(os.path.realpath(td)) / "r", {"a.py": "x = 1\n"})
             with self.assertRaises(candidates.GitError):
                 candidates.supersession(repo, "no-such-rev..HEAD")
-            self.assertEqual(candidates._grep(repo, "absent_token_q", word=True), [])
+            self.assertEqual(candidates._run(repo, "grep", "-e", "absent_token_q", ok=(0, 1)), "")
 
 
 if __name__ == "__main__":
