@@ -1,0 +1,15 @@
+# rika-chan SKILL.md: fill the gaps a blind read found (the <this-skill> placeholder,
+# where the run id comes from, the --trailer and --only/--disable syntax, resuming a
+# run, the terms port and group). Owner go 2026-10-05 (「1埋める」).
+lane = "rika-skill-doc"
+owned_paths = ["skills/rika-chan/SKILL.md", "_dev/plan/rika-chan-script-design.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "shape-gate"
+command = ["python3", "skills/rika-chan/reference/shape_gate.py", "skills/rika-chan"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
