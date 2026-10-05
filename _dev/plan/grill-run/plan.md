@@ -388,3 +388,12 @@ session's scratchpad `plan-rounds/`.
 
 Explanation phase (2026-10-05): the main session explained what, why, how it runs, the phase order and
 the day's rulings in Japanese; the owner accepted without correction (「OK」). Phase 0 starts.
+
+Phase 0 execution note (2026-10-05): the sealed check `_dev/plan/grill-run/checks/phase0.py` went red
+on the unfixed tree (red receipt under `~/.local/state/agent-harness/grill-run/agent-harness-grill-run-build/phase0/`),
+the plan and the check were committed on main (61496dd2), and the lane grill-run-p0 was opened. The open
+lane doc-script-gate-1 owns `docs/decisions/units/*.md`, so this lane's contract does not own
+`docs/decisions`; the phase's decision unit and change description are written by the main session on
+main after the lane is integrated and closed, which keeps section 3's rule that the main session does
+not write the main tree while a phase is open. The hand-written generation records for g10, g17 and g30
+are `<GEN>.record.json` in the wAZ run directory.

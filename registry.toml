@@ -41,18 +41,13 @@ targets = ["claude", "codex"]
 requires = ["rika-chan"]
 
 
-[skills.grill]
-source = "skills/grill"
-targets = ["claude", "codex"]
-# regen's codex engine builds its argv through scripts/codex_client.py.
-requires = ["codex-ops"]
-
 [skills.grill-plan]
 source = "skills/grill-plan"
 # claude only: the audit loop opens seats, and seats itself is claude-only.
 targets = ["claude"]
-# its audit runs grill's scripts and seats' rounds.py.
-requires = ["grill", "seats"]
+# its audit runs seats' rounds.py. grill, whose scripts its input gate ran, was
+# deleted 2026-10-03; the gate now stops (see skills/grill-plan/SKILL.md).
+requires = ["seats"]
 
 [skills.grill-exec]
 source = "skills/grill-exec"
@@ -82,6 +77,6 @@ targets = ["claude", "codex"]
 
 [skills.codex-ops]
 source = "skills/codex-ops"
-# claude and codex: seats, grill and herdr-ops link its client, and
-# grill and herdr-ops are installed on both, so skillctl requires both here.
+# claude and codex: seats and herdr-ops link its client (grill did too until its
+# deletion 2026-10-03), and herdr-ops is installed on both, so skillctl requires both here.
 targets = ["claude", "codex"]
