@@ -4,6 +4,10 @@
 Usage:
     python3 scripts/check_generation.py RUN_DIR GEN
 
+GEN must be a simple name: not empty, containing no ``/``, and neither ``.``
+nor ``..``.  Any other GEN is refused before anything is read (exit 2,
+``generation name is not a simple name: <GEN>``).
+
 Reads the generation record ``RUN_DIR/GEN.record.json``, a JSON object with
 ``generation`` (a string equal to GEN), ``commit`` (a git commit id or null),
 ``dispatch_dirs`` (directory names relative to RUN_DIR), ``holes`` (seat
@@ -40,9 +44,9 @@ or whose digest differs is exit 1 with ``brief digest mismatch: <dispatch
 dir>``.  With ``commit`` null nothing about briefs is checked.
 
 Exit 2, naming the file, when the record or a dispatch directory cannot be
-read, or the record is not of the shape above.  Record shape and containment
-are checked before any dispatch directory is read.  Nothing is printed when
-the exit code is 0.
+read, or the record is not of the shape above.  GEN is checked before the
+record is opened; record shape and containment are checked before any dispatch
+directory is read.  Nothing is printed when the exit code is 0.
 """
 
 from __future__ import annotations
@@ -79,6 +83,11 @@ def _load_json(path: Path) -> object:
 
 def _is_list_of_str(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def is_simple_name(generation: str) -> bool:
+    """Whether GEN is non-empty, free of ``/`` and neither ``.`` nor ``..``."""
+    return generation not in ("", ".", "..") and "/" not in generation
 
 
 def is_contained(run_dir: Path, name: str) -> bool:
@@ -244,9 +253,12 @@ def brief_messages(
 def check_generation(run_dir: Path, generation: str) -> list[str]:
     """Every message the generation earns; empty when it passes.
 
-    Raises RecordError when the record or a dispatch directory cannot be read,
-    the record is malformed, or a declared hole has a landed result.
+    Raises RecordError when GEN is not a simple name (before anything is read),
+    when the record or a dispatch directory cannot be read, the record is
+    malformed, or a declared hole has a landed result.
     """
+    if not is_simple_name(generation):
+        raise RecordError(f"generation name is not a simple name: {generation}")
     record = load_record(run_dir, generation)
     record_path = run_dir / f"{generation}.record.json"
     dispatch_dirs: list[str] = record["dispatch_dirs"]  # type: ignore[assignment]

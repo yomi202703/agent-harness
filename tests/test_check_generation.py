@@ -61,11 +61,11 @@ class CheckGenerationTests(unittest.TestCase):
         self.write_results("g1-ext", ("outside", True), ("external", True))
         return ["g1", "g1-ext"]
 
-    def run_main(self, generation: str = "g1") -> tuple[int, str, str]:
+    def run_main(self, generation: str = "g1", run_dir: Path | None = None) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            returncode = checker.main([str(self.run_dir), generation])
+            returncode = checker.main([str(run_dir or self.run_dir), generation])
         return returncode, stdout.getvalue(), stderr.getvalue()
 
     def test_seven_seats_ok_pass_silently(self) -> None:
@@ -449,6 +449,88 @@ class CheckGenerationTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "missing seat: outside\nbrief digest mismatch: g1\n")
+
+    # A16: every one of the seven seats missing is named alone.
+
+    def test_each_of_the_seven_seats_missing_is_named_and_no_other(self) -> None:
+        for missing in SEATS:
+            with self.subTest(seat=missing):
+                directory = f"g1-without-{missing}"
+                self.write_results(directory, *((seat, True) for seat in SEATS if seat != missing))
+                self.write_record(dispatch_dirs=[directory])
+                returncode, stdout, stderr = self.run_main()
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"missing seat: {missing}\n")
+
+    # A17: a briefs path with `..` or an absolute one is a malformed record (A2 again).
+
+    def test_briefs_path_with_dot_dot_is_a_malformed_record(self) -> None:
+        dirs = self.all_seats_landed()
+        briefs = self.briefs_for(*dirs)
+        briefs["g1"]["path"] = "../g1/briefs.json"
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: ../g1/briefs.json\n",
+        )
+
+    def test_absolute_briefs_path_is_a_malformed_record_even_when_inside(self) -> None:
+        dirs = self.all_seats_landed()
+        briefs = self.briefs_for(*dirs)
+        absolute = str(self.run_dir / briefs["g1"]["path"])
+        briefs["g1"]["path"] = absolute
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: {absolute}\n",
+        )
+
+    # A18: GEN must be a simple name, checked before the record is opened.
+
+    def test_gen_that_is_not_a_simple_name_is_refused_with_exit_two(self) -> None:
+        for bad in ("../elsewhere/g9", "g9/", ".", "..", ""):
+            with self.subTest(gen=bad):
+                returncode, stdout, stderr = self.run_main(bad)
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"generation name is not a simple name: {bad}\n")
+
+    def test_gen_check_runs_before_the_record_is_opened(self) -> None:
+        run_dir = self.run_dir / "run"
+        run_dir.mkdir()
+        elsewhere = self.run_dir / "elsewhere"
+        elsewhere.mkdir()
+        results = [(seat, True) for seat in SEATS]
+        self.write_results("elsewhere/g9", *results)
+        (elsewhere / "g9.record.json").write_text(
+            json.dumps({"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}),
+            encoding="utf-8",
+        )
+        returncode, _stdout, stderr = self.run_main("../elsewhere/g9", run_dir=run_dir)
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, "generation name is not a simple name: ../elsewhere/g9\n")
+
+    def test_plain_gen_names_are_read_as_before(self) -> None:
+        for name in ("g9", "g30"):
+            with self.subTest(gen=name):
+                self.write_record(generation=name, dispatch_dirs=self.all_seats_landed())
+                returncode, stdout, stderr = self.run_main(name)
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_is_simple_name(self) -> None:
+        for name in ("g9", "g30", "g1-ext", "a.b"):
+            self.assertTrue(checker.is_simple_name(name), name)
+        for name in ("", ".", "..", "g9/", "/g9", "../g9", "a/b"):
+            self.assertFalse(checker.is_simple_name(name), name)
 
     def test_absent_record_exits_two_and_names_it(self) -> None:
         returncode, stdout, stderr = self.run_main("g9")
