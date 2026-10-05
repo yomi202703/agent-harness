@@ -141,11 +141,18 @@ def admit_ledger(ledger_path, ledger, claim=False):
                 "run-owner.json", "wait-state.json", "wait-journal.json",
                 "events.jsonl", "wait.lock", "state.lock", "ledger.lock"}:
             continue
-        try:
-            value = read_json(path)
-        except (ValueError, UnicodeError):
-            # Unrelated files are not ledgers; the selected ledger was already read.
-            continue
+        # Known ledger names are authoritative, even when unreadable. Other
+        # legacy names need a cheap header marker before full JSON parsing.
+        named_ledger = path.name == "ledger.json" or path.name.endswith(("-ledger.json", ".ledger"))
+        if not named_ledger:
+            try:
+                with path.open("rb") as fh:
+                    header = fh.read(4096)
+            except OSError:
+                continue  # Unrelated unreadable files do not veto admission.
+            if b'"run_id"' not in header or b'"created"' not in header:
+                continue
+        value = read_json(path)
         if isinstance(value, dict) and "run_id" in value and isinstance(value.get("created"), list):
             owners.append((value["run_id"], str(path)))
     for existing_id, source in owners:

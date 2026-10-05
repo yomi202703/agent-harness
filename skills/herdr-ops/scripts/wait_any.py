@@ -216,7 +216,9 @@ def main(argv=None):
     except R.LockBusy:
         C.emit_error(VERB, "waiter_exists", "another wait_any holds this run's lock")
     except R.RunIdentityMismatch as exc:
-        C.emit_error(VERB, "run_identity_mismatch", str(exc))
+        C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+    except C.HerdrCallError as exc:
+        C.emit_error(VERB, "error", str(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         C.emit_error(VERB, "local_state_failed", f"run state/scan failed: {exc}; events remain unacked")
 

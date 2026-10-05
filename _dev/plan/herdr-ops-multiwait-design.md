@@ -161,8 +161,12 @@ sets should use separate directories: the wait state is still run-wide.
 For legacy directories with no owner record, discover sibling JSON-format ledgers
 by their run_id/created fields plus wait-state.json and wait-journal.json.
 Spawning into the owning ledger adopts the directory without changing existing
-state, events, cursors or lock inodes. Discovery uses file content regardless of filename; unrelated text/binary
-files are ignored. New owner records cover all filenames.
+state, events, cursors or lock inodes. Legacy discovery reads ledger.json,
+*-ledger.json and *.ledger as authoritative ledgers. Other filenames get a
+4096-byte header check for both run_id and created JSON keys before parsing;
+unmarked or unreadable unrelated files are ignored. Legacy arbitrary filenames
+with both keys beyond that header are outside discovery: use the selected
+ledger to claim ownership first. New owner records cover all filenames.
 A directory containing conflicting legacy identities refuses further spawn;
 existing ledgers remain readable and the ledger owning the wait state still
 replays and acks it. No automatic migration or deletion is authorized.
@@ -184,3 +188,14 @@ at $RUN/review.md; all reviewer recovery and acknowledgement use that ledger.
 Regression tests use fake herdr for spawn → writer result → wait → ack → second
 spawn refusal, separate reviewer directory success, legacy adoption, arbitrary
 new ledger filenames, wrong-ledger journal preservation and local error codes.
+
+
+Round-2 failure classification: run_herdr tags launch/transport OSError as
+HerdrCallError, still an OSError for compatible callers. Spawn and wait_any
+catch that tag before local errors and emit error. Local errors after resource
+creation carry tab_id, pane_id and saved writer identity in the envelope and
+name the kept resources in NEXT, including when ledger publication failed.
+Nothing is automatically closed or removed. run_identity_mismatch is a usage
+refusal (exit 2) consistently in spawn, wait_any and deliver; local failures
+and herdr failures exit 1. Regression tests inject failures only with fake
+herdr and temporary local files; they never invoke the live service.

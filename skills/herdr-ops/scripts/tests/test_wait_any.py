@@ -14,6 +14,19 @@ import wait_any as A
 from tests import fake_herdr as F
 
 
+def launch_fault(script, args, fake, setup):
+    """Inject a fault in a child CLI while keeping real calls on fake herdr."""
+    launcher = "import sys, os\nsys.path.insert(0,sys.argv[1])\nimport " + script + " as cli\n" + setup + "\ncli.main(sys.argv[2:])\n"
+    proc = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), *map(str, args)],
+                          env=fake.env(), capture_output=True, text=True)
+    if not proc.stdout:
+        raise AssertionError(proc.stderr)
+    out = json.loads(proc.stdout)
+    if out.get("detail_path"):
+        out = json.loads(Path(out["detail_path"]).read_text())
+    return proc.returncode, out, proc.stderr
+
+
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="ho-multi-")
@@ -81,10 +94,27 @@ class RunTests(unittest.TestCase):
         before = [p.read_bytes() for p in paths]
         for extra in ([], ["--ack-through", "1"], ["--close-key", "w1-a:choice", "--question-event", "old"]):
             code, out, _, _ = F.run("wait_any.py", ["--created-file", str(other), *extra], self.fake.env())
-            self.assertEqual((code, out["error"]["code"]), (1, "run_identity_mismatch"))
+            self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
             self.assertIn("separate directory", out["error"]["next"])
             self.assertEqual([p.read_bytes() for p in paths], before)
         self.assertEqual(len(self.wait()["events"]), 1)  # rightful owner still replays
+
+    def test_identity_mismatch_is_usage_in_spawn_wait_and_deliver(self):
+        R.atomic_json(self.root / "wait-state.json", R.initial_state("r"))
+        other = self.root / "other-ledger.json"
+        other.write_text(json.dumps({"run_id": "other", "created": self.entries}))
+        commands = [
+            ("spawn.py", ["--name", "r1"]),
+            ("wait_any.py", []),
+            ("deliver.py", ["--target", "w1", "--text", "answer", "--resolve-key", "choice"]),
+        ]
+        saved = (self.root / "wait-state.json").read_bytes()
+        for script, args in commands:
+            with self.subTest(script=script):
+                code, out, _, stderr = F.run(script, ["--created-file", str(other), *args], self.fake.env())
+                self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"), stderr)
+                self.assertEqual((self.root / "wait-state.json").read_bytes(), saved)
+        self.assertEqual(self.fake.calls(), [])
 
     def test_missing_corrupt_and_unsupported_state_are_local_failures(self):
         missing = self.root / "missing.json"
@@ -96,6 +126,16 @@ class RunTests(unittest.TestCase):
             self.assertEqual((code, out["error"]["code"]), (1, "local_state_failed"))
             self.assertNotIn("herdr call failed", out["error"]["next"])
         self.assertEqual(self.fake.calls(), [])
+
+    def test_pane_observation_oserror_is_herdr_error(self):
+        # A non-executable fake binary raises PermissionError in subprocess.run.
+        os.chmod(self.fake.bin, 0)
+        code, out, _, stderr = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
+        self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
+        self.assertIn("herdr agent get failed", out["error"]["message"])
+        self.assertEqual(self.fake.calls(), [])
+        self.assertFalse((self.root / "events.jsonl").exists())
+        self.assertNotIn("Local run files", out["error"]["next"])
 
     def test_two_reports_one_batch(self):
         self.worker("w2")
@@ -416,6 +456,101 @@ class AllocationTests(unittest.TestCase):
 
     def spawn(self, *extra):
         return F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger), "--cwd", str(self.root), *map(str, extra)], self.fake.env())
+
+    def test_tab_launch_oserror_is_herdr_error(self):
+        os.chmod(self.fake.bin, 0)
+        code, out, _, stderr = self.spawn()
+        self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
+        self.assertIn("herdr tab create failed", out["error"]["message"])
+        self.assertEqual(self.fake.calls(), [])
+
+    def test_start_launch_oserror_keeps_created_pane_and_writer(self):
+        setup = '''import _common as C, _worktree as W
+from pathlib import Path
+writer = {"worktree": str(Path(sys.argv[3]).parent / "kept"), "branch": "lane/kept"}
+Path(writer["worktree"]).mkdir(parents=True)
+W.prepare_writer = lambda *a: writer
+real = C._run_herdr
+def fail_start(argv, timeout):
+    call = real(argv, timeout)
+    if argv[:2] == ["tab", "create"]: os.chmod(C.HERDR_BIN, 0)
+    return call
+C._run_herdr = fail_start
+'''
+        code, out, stderr = launch_fault("spawn", ["--created-file", self.ledger, "--name", "w1",
+            "--cwd", self.root, "--write"], self.fake, setup)
+        self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
+        entry = json.loads(self.ledger.read_text())["created"][0]
+        error = out["error"]
+        for key in ("tab_id", "pane_id", "writer"):
+            self.assertEqual(error[key], entry[key])
+        self.assertIn(entry["pane_id"], error["next"])
+        self.assertIn(entry["writer"]["worktree"], error["next"])
+        self.assertEqual([c[:2] for c in self.fake.calls()], [["tab", "create"]])
+        self.assertTrue(Path(error["writer"]["worktree"]).exists())
+
+    def test_local_failures_after_creation_keep_resources(self):
+        for phase in ("writer", "tab"):
+            for exception in ("OSError", "ValueError"):
+                with self.subTest(phase=phase, exception=exception):
+                    ledger = self.root / (phase + exception) / "ledger.json"
+                    setup = '''import _common as C, _worktree as W, _run_state as R
+from pathlib import Path
+writer = {"worktree": str(Path(sys.argv[3]).parent / "kept"), "branch": "lane/kept"}
+Path(writer["worktree"]).mkdir(parents=True)
+W.prepare_writer = lambda *a: writer
+'''
+                    setup += f"def fail(*a, **kw): raise {exception}('injected disk failure')\n"
+                    setup += "R.atomic_json = fail" if phase == "writer" else "C.write_ledger = fail"
+                    code, out, stderr = launch_fault("spawn", ["--created-file", ledger, "--name", "w1",
+                        "--cwd", self.root, "--write"], self.fake, setup)
+                    error = out["error"]
+                    self.assertEqual((code, error["code"]), (1, "local_state_failed"), stderr)
+                    self.assertTrue(Path(error["writer"]["worktree"]).exists())
+                    self.assertIn(error["writer"]["worktree"], error["next"])
+                    if phase == "tab":
+                        self.assertIn(error["pane_id"], error["next"])
+                        self.assertIn(error["tab_id"], error["next"])
+                    else:
+                        self.assertNotIn("pane_id", error)
+
+    def test_admission_skips_unrelated_unreadable_and_large_files(self):
+        ledger = {"run_id": "r", "created": []}
+        self.ledger.write_text(json.dumps(ledger))
+        report = self.root / "report.md"
+        report.write_text("report " * 10000)
+        brief = self.root / "brief.json"
+        brief.write_text(json.dumps({"brief": "x" * 10000}))
+        unreadable = self.root / "unreadable.md"
+        unreadable.write_text("unrelated")
+        real_open = Path.open
+        real_read = R.read_json
+        def open_file(path, *a, **kw):
+            if path == unreadable:
+                raise PermissionError("unreadable unrelated file")
+            return real_open(path, *a, **kw)
+        with patch.object(Path, "open", open_file), patch.object(R, "read_json", wraps=real_read) as read:
+            R.admit_ledger(self.ledger, ledger, claim=True)
+        parsed = [Path(call.args[0]) for call in read.call_args_list]
+        for path in (report, brief, unreadable):
+            self.assertNotIn(path, parsed)
+        self.assertEqual(self.spawn()[0], 0)
+
+    def test_legacy_marker_discovery_and_unreadable_named_ledger(self):
+        old = self.root / "arbitrary-name"
+        old.write_text(json.dumps({"run_id": "old", "created": []}))
+        code, out, _, _ = self.spawn()
+        self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
+        self.assertEqual(self.fake.calls(), [])
+        old.unlink()
+        sibling = self.root / "other.ledger"
+        sibling.write_text("{}")
+        real_open = Path.open
+        def open_file(path, *a, **kw):
+            if path == sibling: raise PermissionError("unreadable ledger")
+            return real_open(path, *a, **kw)
+        with patch.object(Path, "open", open_file), self.assertRaises(PermissionError):
+            R.admit_ledger(self.ledger, None)
 
     def test_writer_wait_ack_then_reviewer_ledger_refused_at_spawn(self):
         # Explicit argv avoids client updates; all worker operations use fake herdr.

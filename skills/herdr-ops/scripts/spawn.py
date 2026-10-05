@@ -63,7 +63,8 @@ def pane_occupied(pane_id: str, kind: str) -> bool:
     return False
 
 
-def _main(argv: list[str] | None = None) -> None:
+def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
+    resources = resources if resources is not None else {}
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
     parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
@@ -165,6 +166,7 @@ def _main(argv: list[str] | None = None) -> None:
                     writer = W.prepare_writer(cwd, args.name, args.worktree)
             except W.WorktreeError as exc:
                 C.emit_error(VERB, exc.code, str(exc), exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
+            resources["writer"] = writer
             cwd = writer["worktree"]
         elif W.repo_root(cwd) is not None:
             status_before = W.porcelain(cwd)
@@ -186,6 +188,7 @@ def _main(argv: list[str] | None = None) -> None:
         result = tab["json"].get("result") or {}
         pane_id = (result.get("root_pane") or {}).get("pane_id")
         tab_id = (result.get("tab") or {}).get("tab_id")
+        resources.update(pane_id=pane_id, tab_id=tab_id)
         if not pane_id or not tab_id:
             C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}")
 
@@ -264,12 +267,27 @@ def _main(argv: list[str] | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    resources = {}
     try:
-        _main(argv)
+        _main(argv, resources)
     except R.RunIdentityMismatch as exc:
         C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+    except C.HerdrCallError as exc:
+        allocation_error("error", str(exc), resources)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        C.emit_error(VERB, "local_state_failed", f"local allocation/ledger failed: {exc}; preserve run files")
+        allocation_error("local_state_failed", f"local allocation/ledger failed: {exc}", resources)
+
+
+def allocation_error(code: str, message: str, resources: dict) -> None:
+    kept = []
+    if resources.get("tab_id") or resources.get("pane_id"):
+        kept.append(f"tab {resources.get('tab_id')}, pane {resources.get('pane_id')}")
+    if resources.get("writer"):
+        writer = resources["writer"]
+        kept.append(f"worktree {writer['worktree']} on {writer['branch']}")
+    recovery = f" Kept {'; '.join(kept)}; inspect before retrying." if kept else ""
+    C.emit_error(VERB, code, message + recovery,
+                 extra={**resources, "next": C.NEXT[code] + recovery})
 
 
 if __name__ == "__main__":
