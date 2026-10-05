@@ -1,0 +1,16 @@
+# scripts/evidence_state.py was blind-sweep's run DAG; nothing has imported it since rika N3
+# deleted blind-sweep. It goes with its test, and grill-exec's run.py stops pointing at it
+# for the principle its own verdict constant follows. Owner 2026-10-05: 「evidence_state.pyも消して」.
+lane = "evidence-state-rm-1"
+owned_paths = ["scripts/evidence_state.py", "tests/test_evidence_state.py",
+               "skills/grill-exec/scripts/run.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "repo-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
