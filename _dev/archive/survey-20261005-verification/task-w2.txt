@@ -1,0 +1,26 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument: several agents, each shown a different slice of a repository, each asked "is anything broken, anything odd, any gap an attacker could use", and each expected to return findings that are reproducible rather than prose. Before designing it from zero, the owner wants to know how other people build verification tooling right now. Your slice is below. Report what exists, how it decides, and what a finding looks like in each tool. Do not propose a design.
+
+Your slice: CODE VERIFICATION TOOLING WHERE AN LLM IS EITHER THE PRODUCER OR THE CHECKER, on GitHub.
+Examples of what belongs: LLM-driven test generation, property-based / mutation / fuzz testing steered by models, spec-to-test and spec-to-proof, formal verification with LLMs (Lean, Dafny, Verus, TLA+, Coq), bug-reproduction harnesses (SWE-bench-style and their verifiers), "verifier" or "oracle" repos that re-run candidate patches, static analysis that an agent calls, invariant mining, differential testing of generated code, tools that check an AI edit did not break neighbours.
+
+Hard filters for GitHub entries: last commit (default branch) on or after 2026-09-05, and 10 or more stars. Check both with the API, do not trust the search result's cached numbers:
+  gh search repos "<terms>" --pushed=">=2026-09-05" --stars=">=10" --sort updated --limit 50 --json fullName,stargazersCount,pushedAt,description,url
+  gh api repos/<owner>/<repo>/commits?per_page=1 --jq '.[0].commit.committer.date'
+  gh api repos/<owner>/<repo>/readme --jq .content | base64 -d
+Run at least 12 distinct searches (vary vocabulary: "LLM test generation", "mutation testing LLM", "property based testing AI", "fuzzing LLM", "formal verification LLM", "Lean agent", "Dafny LLM", "SWE-bench verifier", "patch verification", "reproduce bug agent", "regression oracle", "spec to test", "invariant generation"). Shallow-clone into a temporary directory only when the README is not enough. No subagents, no delegation.
+
+For every entry you keep (aim for 12 to 25, no padding; drop anything that fails a filter):
+- name, URL, stars, last commit date
+- subject: what it verifies (a patch, a function, a whole repo, a proof, a generated test)
+- mechanism: how it decides pass/fail (execution, proof checker, oracle, differential run, model judge)
+- evidence shape: is a finding a reproducible artefact (a failing test, a command, a counterexample, a proof obligation) or prose/score only
+- isolation: sandbox, container, worktree, network policy, or none stated
+- who runs it: CI, hook, the agent itself, a human
+- what is withheld from the checker, if anything (hidden tests, held-out cases, blind judge)
+- one line: relevance to the rule "a finding is a command that exits non-zero on the tree today"
+
+Then two short sections: PATTERNS (5 to 10 recurring designs you saw across entries, each with the entries that show it) and GAPS (what nobody in your slice does). End with SEARCHES: every query you ran and how many results survived the filters.
+
+Report in English, markdown, tables for the entries. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.

@@ -1,0 +1,24 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument: several agents, each shown a different slice of a repository, each asked "is anything broken, anything odd, any gap an attacker could use", and each expected to return findings that are reproducible rather than prose. Before designing it from zero, the owner wants to know how practitioners verify agent output and repositories right now. Your slice is below. Report what exists, how it decides, and what a finding looks like. Do not propose a design.
+
+Your slice: THE WEB AND CHATGPT: practitioner writing, vendor documentation, engineering blogs, conference talks and product docs from 2026 (prefer the last three months) on verifying AI-agent output and AI-edited repositories. Vendors to cover at least: OpenAI (evals, Codex review features), Anthropic (Claude Code hooks, review, verification guidance), Google/DeepMind, GitHub (Copilot code review, agent mode checks), Cursor, and three to six startups or independent engineers whose posts describe a concrete verification mechanism.
+
+Two routes, both required:
+1. Web search and fetch directly (your own tools). Cite the URL of everything you keep and note the publication date.
+2. The ChatGPT desktop app through the chatgpt-app skill at ~/.claude/skills/chatgpt-app. Read its SKILL.md first and follow it exactly: run `python3 ~/.claude/skills/chatgpt-app/scripts/ask.py up` once, then 3 to 5 prompts of the form `python3 .../ask.py --new --timeout 900 --meta /tmp/meta-N.json "<prompt>"`, each prompt in English asking for ONE JSON object with fields {sources:[{title,url,date,mechanism,evidence_shape}], patterns:[...], gaps:[...]} about a sub-question (for example: how teams verify coding-agent PRs in 2026; how agent evals decide pass/fail; sandboxing practice for coding agents; what "reproducible finding" means in agent review tooling; adversarial review setups). Read the last balanced JSON object in each reply. Run `python3 .../ask.py down` when you are finished. Never ask the owner to quit their app; never touch their window. Mark every ChatGPT claim as such and confirm each URL it gives by fetching it; drop the ones that do not resolve or do not say what ChatGPT claimed, and count how many you dropped.
+No subagents, no delegation.
+
+For every source you keep (aim for 15 to 30, no padding):
+- title, URL, date, author or vendor, route (web or chatgpt-confirmed)
+- subject: what is verified (an agent's PR, a tool call, a run, a repo)
+- mechanism: how pass/fail is decided (re-execution, tests, judge model, rules, human gate)
+- evidence shape: reproducible artefact (failing test, command, trace) or prose/score
+- isolation: sandbox, container, worktree, network policy, or none stated
+- who runs it: CI, hook, the agent itself, a human
+- what is withheld from the checker, if the design says
+- one line: relevance to the rule "a finding is a command that exits non-zero on the tree today"
+
+Then two short sections: PATTERNS (5 to 10 recurring practices, each with the sources that show it) and GAPS (what practitioners say they cannot do yet). End with SEARCHES: every web query and every ChatGPT prompt you ran, with counts kept and dropped.
+
+Report in English, markdown, a table for the sources. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.

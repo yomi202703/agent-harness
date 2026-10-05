@@ -1,0 +1,26 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument: several agents, each shown a different slice of a repository, each asked "is anything broken, anything odd, any gap an attacker could use", and each expected to return findings that are reproducible rather than prose. Before designing it from zero, the owner wants to know how other people build verification tooling right now. Your slice is below. Report what exists, how it decides, and what a finding looks like in each tool. Do not propose a design.
+
+Your slice: MULTI-AGENT REVIEW AND CODING-AGENT HARNESS GUARDS, on GitHub.
+Examples of what belongs: PR review bots and AI code reviewers, multi-agent critic / debate / adversarial-review systems for code, blind or role-split review designs (what each reviewer is or is not shown), hooks and policy guards for coding agents (Claude Code hooks, Codex rules, Cursor rules, MCP guards), sandbox runners for agents (containers, firejail, gVisor, microVMs, worktree isolation), permission and deny-list enforcement, "harness" repositories that wrap a coding agent with checks, audit trails that make an agent's run replayable.
+
+Hard filters for GitHub entries: last commit (default branch) on or after 2026-09-05, and 10 or more stars. Check both with the API, do not trust the search result's cached numbers:
+  gh search repos "<terms>" --pushed=">=2026-09-05" --stars=">=10" --sort updated --limit 50 --json fullName,stargazersCount,pushedAt,description,url
+  gh api repos/<owner>/<repo>/commits?per_page=1 --jq '.[0].commit.committer.date'
+  gh api repos/<owner>/<repo>/readme --jq .content | base64 -d
+Run at least 12 distinct searches (vary vocabulary: "AI code review", "PR review agent", "multi-agent code review", "adversarial code review", "critic agent", "claude code hooks", "codex hooks", "agent sandbox", "coding agent sandbox", "agent permission guard", "MCP guard", "agent harness", "agent audit log replay"). Shallow-clone into a temporary directory only when the README is not enough. No subagents, no delegation.
+
+For every entry you keep (aim for 12 to 25, no padding; drop anything that fails a filter):
+- name, URL, stars, last commit date
+- subject: what it reviews or guards (a diff, a PR, a tool call, a shell command, a whole run)
+- mechanism: how it decides (model review, rule match, policy engine, re-execution, consensus among reviewers)
+- evidence shape: is a finding a reproducible artefact (a failing check, a blocked command with its rule, a replayable trace) or prose
+- isolation: sandbox, container, worktree, network policy, or none stated
+- who runs it: CI, hook, the agent itself, a human
+- what each reviewer or guard is NOT shown (blind review, role split, withheld context), if the design says
+- one line: relevance to the rule "a finding is a command that exits non-zero on the tree today"
+
+Then two short sections: PATTERNS (5 to 10 recurring designs you saw across entries, each with the entries that show it) and GAPS (what nobody in your slice does). End with SEARCHES: every query you ran and how many results survived the filters.
+
+Report in English, markdown, tables for the entries. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.

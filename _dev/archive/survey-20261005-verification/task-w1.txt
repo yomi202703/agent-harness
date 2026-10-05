@@ -1,0 +1,26 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument: several agents, each shown a different slice of a repository, each asked "is anything broken, anything odd, any gap an attacker could use", and each expected to return findings that are reproducible rather than prose. Before designing it from zero, the owner wants to know how other people build verification tooling right now. Your slice is below. Report what exists, how it decides, and what a finding looks like in each tool. Do not propose a design.
+
+Your slice: VERIFICATION AND ADVERSARIAL EVALUATION OF AI AGENTS AND OF LLM-PRODUCED WORK, on GitHub.
+Examples of what belongs: agent evaluation harnesses, red-teaming / adversarial testing of agents and tools, LLM-as-judge verifiers and their calibration, trajectory checkers, guardrail test suites, "agent CI", scorers that re-run an agent's output, runtime monitors for agents.
+
+Hard filters for GitHub entries: last commit (default branch) on or after 2026-09-05, and 10 or more stars. Check both with the API, do not trust the search result's cached numbers:
+  gh search repos "<terms>" --pushed=">=2026-09-05" --stars=">=10" --sort updated --limit 50 --json fullName,stargazersCount,pushedAt,description,url
+  gh api repos/<owner>/<repo>/commits?per_page=1 --jq '.[0].commit.committer.date'
+  gh api repos/<owner>/<repo>/readme --jq .content | base64 -d
+Run at least 12 distinct searches (vary vocabulary: "agent evaluation", "red team agent", "LLM judge", "agent benchmark harness", "guardrails test", "agent trajectory", "tool-use verification", "agentic eval", "adversarial prompt", "agent security testing", "verifier model", "agent observability eval"). Shallow-clone into a temporary directory only when the README is not enough. No subagents, no delegation.
+
+For every entry you keep (aim for 12 to 25, no padding; drop anything that fails a filter):
+- name, URL, stars, last commit date
+- subject: what it verifies (an agent's trajectory, its final output, a tool call, a repo, a model)
+- mechanism: how it decides pass/fail (re-execution, oracle, judge model, property, diff, human)
+- evidence shape: is a finding a reproducible artefact (a failing test, a command, a transcript with a replay) or prose/score only
+- isolation: sandbox, container, worktree, network policy, or none stated
+- who runs it: CI, hook, the agent itself, a human
+- what the tool withholds from the checker, if anything (blind review, hidden tests, held-out keys)
+- one line: relevance to the rule "a finding is a command that exits non-zero on the tree today"
+
+Then two short sections: PATTERNS (5 to 10 recurring designs you saw across entries, each with the entries that show it) and GAPS (what nobody in your slice does). End with SEARCHES: every query you ran and how many results survived the filters.
+
+Report in English, markdown, tables for the entries. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.

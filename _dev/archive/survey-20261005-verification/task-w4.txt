@@ -1,0 +1,21 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument: several agents, each shown a different slice of a repository, each asked "is anything broken, anything odd, any gap an attacker could use", and each expected to return findings that are reproducible rather than prose. Before designing it from zero, the owner wants to know how researchers frame verification of LLM agents and LLM-produced code right now. Your slice is below. Report what the papers do and what they count as evidence. Do not propose a design.
+
+Your slice: ARXIV, papers submitted on or after 2026-08-05 (the last two months).
+Use the arXiv API directly, for example:
+  curl -s 'http://export.arxiv.org/api/query?search_query=all:%22agent%22+AND+all:%22verification%22+AND+submittedDate:[202608050000+TO+202610052359]&start=0&max_results=50&sortBy=submittedDate&sortOrder=descending'
+The response is Atom XML; parse title, id, published, summary, and the primary category. Respect the API: one request every 3 seconds, max_results at most 100. Run at least 10 distinct queries covering: verification of LLM agents; self-verification and verifier models; test-time verification / best-of-n with verifiers; adversarial evaluation and red-teaming of agents; multi-agent critique and debate for correctness; LLM plus formal methods (Lean, Dafny, Verus, TLA+, Coq, SMT); automated test generation and mutation testing with LLMs; bug reproduction and patch validation (SWE-bench verifiers); agent security (prompt injection against tools, sandbox escapes); evaluation harness design and judge calibration. Read the abstract of every candidate; open the PDF (arxiv.org/pdf/<id>) only for the 8 to 12 most relevant, and read enough to answer the fields below. No subagents, no delegation.
+
+For every paper you keep (aim for 15 to 25, no padding):
+- title, arXiv id, submitted date, primary category, code link if the abstract or page gives one
+- subject: what is verified (agent trajectory, final answer, patch, proof, tool call)
+- mechanism: how pass/fail is decided (execution, proof checker, verifier model, consistency, human)
+- evidence shape: does the method produce a reproducible artefact (a failing test, a counterexample, a proof, a replayable trace) or a score
+- what is withheld from the verifier, if the method depends on it (hidden tests, held-out references, blind critics)
+- the one number the paper leans on (accuracy gain, false-positive rate, cost), with the setting
+- one line: relevance to the rule "a finding is a command that exits non-zero on the tree today"
+
+Then two short sections: PATTERNS (5 to 10 recurring framings across papers, each with the papers that show it) and GAPS (what the literature in your window does not do or admits it cannot). End with SEARCHES: every query you ran and how many results it returned and you kept.
+
+Report in English, markdown, a table for the papers. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.
