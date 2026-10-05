@@ -18,9 +18,12 @@ directory: <name>``).
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
-that file lies inside it.  Each result is a JSON object with at least ``seat``
-(such as ``attacker#2``; the seat name is the part before ``#``) and ``ok``
-(boolean).
+that file lies inside it.  A ``*.json`` entry that is a symlink is resolved
+first; one whose target lies outside RUN_DIR makes the record malformed (exit
+2, ``<record>: path escapes the run directory: <dispatch dir>/<entry>``),
+before the entry is parsed; one whose target stays inside RUN_DIR is read as
+a result.  Each result is a JSON object with at least ``seat`` (such as
+``attacker#2``; the seat name is the part before ``#``) and ``ok`` (boolean).
 
 Exit 0 only when, across all result files of all dispatch dirs, every one of
 the seven seats has at least one result with ``ok`` true.  Otherwise exit 1
@@ -138,12 +141,32 @@ def seat_name(seat: str) -> str:
     return seat.split("#", 1)[0]
 
 
-def result_files(dispatch_dir: Path, skip: Path | None = None) -> list[Path]:
-    """Every ``*.json`` directly in the dir except the ledger and the ``skip`` file."""
+def result_files(
+    dispatch_dir: Path,
+    skip: Path | None = None,
+    run_dir: Path | None = None,
+    name: str | None = None,
+    record_path: Path | None = None,
+) -> list[Path]:
+    """Every ``*.json`` directly in the dir except the ledger and the ``skip`` file.
+
+    With ``run_dir`` given, a ``*.json`` entry that is a symlink resolving
+    outside RUN_DIR raises RecordError naming ``<name>/<entry>`` (``name`` is
+    the dispatch dir as the record spells it) on behalf of ``record_path``.
+    """
     try:
         entries = sorted(dispatch_dir.iterdir())
     except OSError as error:
         raise RecordError(f"{dispatch_dir}: could not read directory: {error}") from error
+    if run_dir is not None:
+        root = run_dir.resolve()
+        for entry in entries:
+            if entry.suffix == ".json" and entry.is_symlink():
+                if not entry.resolve().is_relative_to(root):
+                    escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
+                    raise RecordError(
+                        f"{record_path}: path escapes the run directory: {escaped}"
+                    )
     resolved_skip = skip.resolve() if skip is not None else None
     return [
         entry
@@ -156,18 +179,25 @@ def result_files(dispatch_dir: Path, skip: Path | None = None) -> list[Path]:
 
 
 def landed_seats(
-    run_dir: Path, dispatch_dirs: list[str], briefs: dict[str, dict[str, str]] | None = None
+    run_dir: Path,
+    dispatch_dirs: list[str],
+    briefs: dict[str, dict[str, str]] | None = None,
+    record_path: Path | None = None,
 ) -> set[str]:
     """Seat names with at least one ``ok: true`` result across the dispatch dirs.
 
     The briefs file the record names for a dispatch dir is not read as a result.
+    A ``*.json`` symlink whose target escapes RUN_DIR raises RecordError before
+    any entry of its directory is parsed.
     """
     landed: set[str] = set()
     for name in dispatch_dirs:
         brief_file = None
         if briefs is not None and name in briefs:
             brief_file = run_dir / briefs[name]["path"]
-        for path in result_files(run_dir / name, skip=brief_file):
+        for path in result_files(
+            run_dir / name, skip=brief_file, run_dir=run_dir, name=name, record_path=record_path
+        ):
             result = _load_json(path)
             if not (
                 isinstance(result, dict)
@@ -222,7 +252,7 @@ def check_generation(run_dir: Path, generation: str) -> list[str]:
     dispatch_dirs: list[str] = record["dispatch_dirs"]  # type: ignore[assignment]
     briefs: dict[str, dict[str, str]] | None = record.get("briefs")  # type: ignore[assignment]
 
-    landed = landed_seats(run_dir, dispatch_dirs, briefs)
+    landed = landed_seats(run_dir, dispatch_dirs, briefs, record_path)
 
     contradicted = [
         hole for hole in record["holes"] if seat_name(hole) in landed  # type: ignore[union-attr]
