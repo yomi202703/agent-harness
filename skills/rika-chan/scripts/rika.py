@@ -538,7 +538,7 @@ class Run:
             return
         if port in self.s["passes"]:
             return
-        cands, skipped = self._candidates(port)
+        cands, skipped, screening = self._candidates(port)
         full = self.dir / f"candidates-{port}.json"
         request = {"pass": code, "reference": str(REFERENCE / ref),
                    "center": str(self.target), "radius": str(self.repo),
@@ -550,6 +550,9 @@ class Run:
                           "ambiguous items are surfaced, not acted on"}
         if skipped:
             request["unscanned_files"] = skipped
+        if screening:
+            # Counts only: a screened subject is not the filler's to read.
+            request["screening"] = {k: v for k, v in screening.items() if k != "screened"}
         ans = self.await_port(port, "deadcode" if port == "deadcode" else "cleanup", request)
         disp = [v["disposition"] for v in ans["candidates"].values()]
         n = {d: disp.count(d) for d in DISPOSITIONS}
@@ -557,17 +560,34 @@ class Run:
         detail = (f"候補 unobserved {n['unobserved']} / 候補外 {ans['extra_unobserved']}"
                   f"({ans['unobserved_detail']})" + (f" / 未走査 {skipped} files" if skipped else ""))
         tally = (f"候補 {len(cands)}: acted {n['acted']} / dismissed {n['dismissed']} / "
-                 f"surfaced {n['surfaced']} / unobserved {n['unobserved']}")
+                 f"surfaced {n['surfaced']} / unobserved {n['unobserved']}"
+                 + (f"; 選別で外した {screening['raw'] - screening['review']}"
+                    f"(protected {screening['protected']} / shadow {screening['shadow']})"
+                    if screening else ""))
         self.set_pass(port, ans["status"], f"{ans['summary']} ── {tally}", unobs, detail)
         self.s["removed_identifiers"] += ans["removed_identifiers"]
 
-    def _candidates(self, port: str) -> tuple[list[dict], int]:
+    def _candidates(self, port: str) -> tuple[list[dict], int, dict | None]:
         """Generated once per port and kept, so a resubmit is checked against
-        the same ids the request showed."""
+        the same ids the request showed. The screened subjects go to the
+        run directory only."""
         kept = self.s.setdefault("candidates", {}).get(port)
         if kept is not None:
-            return kept["items"], kept["skipped"]
-        skipped = 0
+            return kept["items"], kept["skipped"], kept.get("screening")
+        try:
+            items, skipped, screening = self._generate(port)
+        except cand.GitError as exc:
+            # An empty list from a failed git call would read as "nothing to
+            # look at"; the run stops instead.
+            raise Blocked("CANDIDATES", f"{port}: {exc}") from exc
+        self.s["candidates"][port] = {"items": items, "skipped": skipped, "screening": screening}
+        atomic_write(self.dir / f"candidates-{port}.json",
+                     {"items": items, "skipped": skipped, "screening": screening})
+        self.save()
+        return items, skipped, screening
+
+    def _generate(self, port: str) -> tuple[list[dict], int, dict | None]:
+        skipped, screening = 0, None
         if port in ("ripple", "ripple_rerun"):
             # The rerun follows 3c's uncommitted edits: drift_scan's default
             # scope is staged plus working, which is everything since C0.
@@ -577,11 +597,8 @@ class Run:
         elif port == "supersession":
             items = cand.supersession(self.repo, self.scope_range().split("..")[0])
         else:
-            items, skipped = cand.deadcode(self.repo, self.target)
-        self.s["candidates"][port] = {"items": items, "skipped": skipped}
-        atomic_write(self.dir / f"candidates-{port}.json", {"items": items, "skipped": skipped})
-        self.save()
-        return items, skipped
+            items, skipped, screening = cand.deadcode(self.repo, self.target)
+        return items, skipped, screening
 
     def _step_ripple(self) -> None:
         self._cleanup_step("ripple")

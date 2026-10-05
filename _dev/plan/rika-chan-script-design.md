@@ -12,6 +12,7 @@ A port is filled by the in-session agent, which follows the pass's reference doc
 
 - A (this design): deterministic skeleton over the existing primitives. Every judgment step is a port the agent fills. Value: the procedure can no longer reorder itself, skip a gate, or forget the baseline.
 - B (done 2026-10-05, see "Phase B" below): each cleanup pass gets a candidate generator, and the request carries candidates. `unobserved` is derived from coverage, not reported by the agent. A hook preflight runs before any work.
+- B2 (step one done 2026-10-05, see "Phase B2" below): the generators classify before they admit, so a candidate reaches the port only when it is internal by every fact the script could establish.
 - C: removed on 2026-10-05 (see Goal).
 
 ## Phase A shape
@@ -72,3 +73,14 @@ The owner's go: 「go」 (2026-10-05), on the proposal of generators, coverage a
   - First real run (xlsx-jsf-20261005-125833, TypeScript): the first version proposed 16 files, 11 of them `*.spec.ts`, left 150 of 350 files past its cap and proposed no definition at all, because its pattern missed `export function`. The rewrite proposes 9 on the same tree (6 files, 3 definitions) in 0.25 s, each one named nowhere else.
 - Coverage. Candidates are generated once per port and kept in state, so a resubmit is checked against the ids the request showed. The answer maps every id to `acted | dismissed | surfaced | unobserved` with a note (required for the last two). An answer carrying `unobserved` is refused; the pass's count is `unobserved` dispositions + `extra_unobserved` + unscanned files. `CLEAN` with an `acted` candidate is refused. `skill_shape` keeps the plain schema.
 
+
+## Phase B2
+
+The owner, after the first real run: 「誤検知異様に多いな...これ自体の改善が必要な可能性があるわ」. Two ChatGPT consultations agreed on the shape: a generator spends deterministic judgment so the port spends none on what a manifest or git already says. The owner's go on step one: 「go」 (2026-10-05).
+
+- Rule: a subject is `review` only when every fact that could make it reachable was established and none holds. A fact the script could not establish makes it `unknown`, never `internal`. Tiers: `review` (the port's candidates), `shadow` (kept for measurement, not shown), `protected` (excluded with a reason). The request carries counts only; the run directory keeps each screened subject with its reasons.
+- Step one, 3c only: manifest entry points (`main`, `module`, `types`, `bin`, `exports`) mapped to source through the manifest alone (a source path, `source`, or a literal `tsdown`/`tsup` entry; otherwise unknown); hand-run tools (`_dev/scripts`, `scripts`, `tools`, `bin`, a shebang, mode 100755); upstream provenance against the merge base with the remote named `upstream` (`merge-base --all`, no fetch, the commits recorded); the JS/TS export walk over `export *`, `export * as` and namespace import-then-export, with CommonJS, computed `import()`, `#imports`, subpath patterns and unresolvable specifiers making the package unknown. An exported definition with no governing `package.json` is internal; one under a package without `exports` is `possible_public`. Python names outside `_` under a `pyproject.toml`/`setup.*` are `possible_public`. Definitions are read for Python and JS/TS only.
+- Foundations: git failures raise and block the run as `CANDIDATES` instead of reading as an empty list (`git grep` declares exit 1 as an answer); candidate ids are content-addressed (`D-file-<sha12>`), so a resubmit or a rerun keeps them.
+- No repository config. Defaults follow the global repo shape, which the owner's repositories share; a repository the defaults misread is the trigger for adding one.
+- Measured on step one (2026-10-05): xlsx-jsf 9 subjects → 3 review (the three exported functions, internal because `exports` is closed and `tsdown` maps every entry), 4 tools and 2 upstream-identical files protected (`clamp.ts` among them: it is upstream's, not the fork's). agent-harness 9 → 6 review definitions, 3 probe scripts protected.
+- Next, after the owner reads the measurement: 3a (changed semantic anchors plus governing contract docs, with document roles) and 3b (alias discipline, per-file removed definitions, hit roles), then the SKILL.md gaps a blind read found.

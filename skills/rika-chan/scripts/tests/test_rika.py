@@ -422,9 +422,10 @@ class RippleParse(unittest.TestCase):
                "    ↳ 参照 doc(未変更・3回参照): docs/a.md\n"
                "    ↳ 参照 doc(未変更・1回参照): README.md\n")
         got = candidates.ripple(out)
-        self.assertEqual([(c["id"], c["mechanism"], c["doc"], c["refs"]) for c in got],
-                         [("R1", "scripts/a.py", "docs/a.md", 3),
-                          ("R2", "scripts/a.py", "README.md", 1)])
+        self.assertEqual([(c["mechanism"], c["doc"], c["refs"]) for c in got],
+                         [("scripts/a.py", "docs/a.md", 3),
+                          ("scripts/a.py", "README.md", 1)])
+        self.assertEqual(got[0]["id"], candidates.cid("R", "pair", "scripts/a.py", "docs/a.md"))
         self.assertEqual(candidates.ripple("drift: 候補なし\n"), [])
 
 
@@ -462,7 +463,7 @@ class DeadcodeGenerator(unittest.TestCase):
                                                "export function orphanFn () {}\n")
             subprocess.run(["git", "-C", str(r), "init", "-q"], env=env, check=True)
             subprocess.run(["git", "-C", str(r), "add", "-A"], env=env, check=True)
-            got, skipped = candidates.deadcode(r, r)
+            got, skipped, _ = candidates.deadcode(r, r)
         names = {(c["kind"], c["name"]) for c in got}
         self.assertNotIn(("file", "src/a.spec.ts"), names)
         self.assertIn(("definition", "orphanFn"), names)
