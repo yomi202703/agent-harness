@@ -1,12 +1,12 @@
 # herdr 0.9.0 / protocol 22 contract
 
-Measured with grok CLI 1.0.24 and Claude Code 2.1.266 in the panes.
+Measurements dated before 2026-10-05 were taken with a worker kind that has since been removed; re-measure with claude or codex before relying on a number for a specific kind.
 
 Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Socket `ping`: `endpoint_protocol_generation: 1`, `surface_interest`, `health_check`, plus `live_handoff` and `detached_server_daemon`.
 
 ## Contents
 
-1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 9 codex worker, 10 multi-client and machine, 11 grok 1.0.24 flags, 12 traps, upstream skill pin.
+1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 9 codex worker, 10 multi-client and machine, 11 traps, upstream skill pin.
 
 ## 1. Surface delta 20 → 22
 
@@ -21,17 +21,17 @@ Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed
 
 Added 20→22: `client_shell.surface.set`, `command.invoke`, `integration.list`, `pane.copy_motion`, `pane.copy_search`, `pane.edit_scrollback`, `pane.link.activate`, `pane.scroll`, `pane.selection.read`, `product_announcement.dismiss`, `release_notes.dismiss`.
 
-Live methods with no 1:1 CLI leaf rose from 20 to 31 because the 11 new schema methods are socket-only. `machine.*` is the inverse: CLI-only (`herdr machine` list/add/rename/remove/enable/disable; no `connect` leaf; not in schema 22). Published tag v0.9.1 keeps protocol 22 and endpoint generation 1 and adds a global `herdr --machine <label-or-id>` that forwards the following leaf to a saved SSH machine. This machine's client and server are still 0.9.0 (`herdr status --json`, `restart_needed` false), so the pin stays. `Bash(herdr --machine*)` is in `HOUSE_DENIES` because the `herdr machine …` rules do not match a flag before the leaf. That flag was not executed here.
+Live methods with no 1:1 CLI leaf rose from 20 to 31 because the 11 new schema methods are socket-only. `machine.*` is the inverse: CLI-only (`herdr machine` list/add/rename/remove/enable/disable; no `connect` leaf; not in schema 22). Published tag v0.9.1 keeps protocol 22 and endpoint generation 1 and adds a global `herdr --machine <label-or-id>` that forwards the following leaf to a saved SSH machine. This machine's client and server are still 0.9.0 (`herdr status --json`, `restart_needed` false), so the pin stays. That flag was not executed here.
 
 Zero-arg executing leaves still exist (`server stop`, `workspace create`, `tab create`, `pane zoom`, `update`, `server reload-config`, `server update-agent-manifests`). `--no-session` is removed. `agent start --kind` now includes `muse`. `herdr integration list` exits 2; socket `integration.list` works.
 
 ## 2. Spawn
 
-`tab create --no-focus` then `agent start <name> --kind grok --pane <pid> --timeout <ms> -- <argv>`: 3/3 immediate on 0.9.0, ~4 s each (`start_dt_s` 4.40, 3.96), returning `result.agent` with `interactive_ready: true` and `result.argv`. Earlier versions lost the first try, so the `agent_pane_busy` retry stays. `pane process-info --pane <id>` (positional form exits 2) returns `result.process_info.foreground_processes[].{argv, argv0, cmdline, cwd, name, pid}`; a running grok shows `name: grok-1.0.24-mac`, `argv0: grok`. Match on `name`/`argv0`, never on a substring of `cmdline`.
+`tab create --no-focus` then `agent start <name> --kind <kind> --pane <pid> --timeout <ms> -- <argv>`: 3/3 immediate on 0.9.0, ~4 s each (`start_dt_s` 4.40, 3.96), returning `result.agent` with `interactive_ready: true` and `result.argv`. Earlier versions lost the first try, so the `agent_pane_busy` retry stays. `pane process-info --pane <id>` (positional form exits 2) returns `result.process_info.foreground_processes[].{argv, argv0, cmdline, cwd, name, pid}`. Match on `name`/`argv0`, never on a substring of `cmdline`.
 
 ## 3. Turn end and `done`
 
-CLI/API `done` is server unseen idle and persists until a focus command. Unfocused grok (p090-g1, `w8T:pM`), 0.5 s samples over 60 s:
+CLI/API `done` is server unseen idle and persists until a focus command. Unfocused worker (p090-g1, `w8T:pM`), 0.5 s samples over 60 s:
 
 | t_s | `agent get` | file | notes |
 |---|---|---|---|
@@ -62,7 +62,7 @@ Default Claude 2.1.266 starts in auto mode: the first Bash `echo` ran with no di
 
 ## 6. Delivery and `--wait`
 
-Prompt exit 0 is not delivery. n=3 on grok p090-g3:
+Prompt exit 0 is not delivery. n=3 on p090-g3:
 
 | n | prompt exit | prompt dt | status in prompt result | wait --until working | wait dt | get after wait |
 |---|---|---|---|---|---|---|
@@ -71,7 +71,7 @@ Prompt exit 0 is not delivery. n=3 on grok p090-g3:
 | 3 | 0 | 0.3110 | done | 0 | 0.2167 | working |
 | ~489-char | 0 | 0.3110 | - | 0 | 0.2136 | head and tail in read |
 
-`agent prompt --wait` on a `done` unfocused grok pane with a 5-second task:
+`agent prompt --wait` on a `done` unfocused pane with a 5-second task:
 
 | field | value |
 |---|---|
@@ -85,7 +85,7 @@ herdr's own `agent prompt --wait` carries a 5000 ms working/blocked gate (else `
 
 ## 7. Waits and events
 
-`agent wait` on a pane whose tab then closes returns exit 1 `agent_not_running`. `tab close` of a grok tab with an in-flight wait returned in 0.46 s (0.8.2: ~20 s); the waiter still ran to its own `--timeout` (20.08 s) before surfacing `agent_not_running`. `agent get` on an agent whose tab was closed returns exit 1 `agent_not_found` (3 runs), the same code as an unregistered name.
+`agent wait` on a pane whose tab then closes returns exit 1 `agent_not_running`. `tab close` of a tab with an in-flight wait returned in 0.46 s (0.8.2: ~20 s); the waiter still ran to its own `--timeout` (20.08 s) before surfacing `agent_not_running`. `agent get` on an agent whose tab was closed returns exit 1 `agent_not_found` (3 runs), the same code as an unregistered name.
 
 | Call | Working form | Failing form |
 |---|---|---|
@@ -101,9 +101,8 @@ Subscribe does not replay history (#1270): subscribing 4 s after a turn ended yi
 | claude | outdated (v7 < v9) | `~/.claude/hooks/herdr-agent-state.sh` |
 | codex | outdated (v6 < v8) | `~/.codex/herdr-agent-state.sh` |
 | opencode | outdated (v9 < v11) | `~/.config/opencode/plugins/herdr-agent-state.js` |
-| grok | not installed | `~/.grok/hooks/herdr-agent-state.sh` |
 
-Grok resume is unmeasured until the owner names `herdr integration install grok`. Claude session identity works as screen + hook identity (state from screen).
+Claude session identity works as screen + hook identity (state from screen).
 
 ## 9. Codex worker
 
@@ -111,54 +110,20 @@ Grok resume is unmeasured until the owner names `herdr integration install grok`
 
 ## 10. Multi-client and machine
 
-Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in ops/hot-path.md. The v0.9.1 vendor card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set. `Bash(herdr pane split*)` is in `HOUSE_DENIES`. That form was not executed on this binary.
+Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in ops/hot-path.md. The v0.9.1 vendor card says an omitted `pane split` target is the calling pane when `HERDR_PANE_ID` is set. That form was not executed on this binary.
 
-## 11. Grok 1.0.24 flags (from probe-tab shells, `grok -p`)
-
-### 11a `--json-schema`
-
-| n | exit | num_turns | stopReason | token matches file |
-|---|---|---|---|---|
-| 1 | 0 | 2 | end_turn | MARKJSON090_1 |
-| 2 | 0 | 2 | end_turn | MARKJSON090_2 |
-| 3 | 0 | 2 | end_turn | MARKJSON090_3 |
-
-`--json-schema` does not suppress tools on 1.0.24.
-
-### 11b subagents
-
-| instrument | result |
-|---|---|
-| `grok inspect` ± flags | no `spawn_subagent` string in any dump; flags after `inspect` exit 2 |
-| `grok --no-subagents -p …` | tool present |
-| `GROK_SUBAGENTS=0 grok -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
-| `grok --disallowed-tools Agent -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
-
-Depth 0 is `--disallowed-tools Agent`, and `flags.grok_args` still passes that. The table above is the 1.0.24 probe: `--no-subagents` left the tool present. grok-ops, checked against grok CLI 1.0.41 (`4220f3b224a6`), records that `--help` and the shipped user guide say `--no-subagents` disables spawning. That claim has not been re-run. Pass `Agent` anyway. `--json-schema` on a tooled dispatch was not re-run on 1.0.41 either. This section's n=3 on 1.0.24 did not show suppression. grok-ops records a different 1.0.24 sample, 3 of 6 tooled runs returning without a tool call, and still omits the flag on a dispatch that needs tools.
-
-### 11c `--permission-mode dontAsk`
-
-| task | n=3 |
-|---|---|
-| write artifact via Bash + `--deny Write --deny Edit` | exit 0, `cancelled`, no file (edit deny) |
-| `echo DONTASKCLEAN090_N` only | exit 0, `end_turn`, token in text, num_turns 2 |
-
-The house does not pass `--permission-mode` to a herdr worker: the cancel path depends on the deny set and has not been measured per set.
-
-## 12. Traps
+## 11. Traps
 
 ### Traps that disappeared (for 0.9.0)
 
 - `--no-session` (removed).
 - `tab close` blocking ~20 s under an in-flight wait (close CLI now returns in <1 s; the waiter still waits).
-- "Alt-screen means `--lines` can never recover a grok turn": still false; #3444 also recovers not-yet-scrolled viewport rows.
-- `--json-schema` suppresses tools (1.0.5; false on 1.0.24).
-- `--permission-mode dontAsk` silently cancels an allowed Bash echo (1.0.0; false on 1.0.24 for echo).
+- "Alt-screen means `--lines` can never recover a turn": still false; #3444 also recovers not-yet-scrolled viewport rows.
 
 ### Traps that remain / are new
 
 - `agent_pane_busy` immediately after `tab create` (0/3 on 0.9.0; keep the retry).
-- `agent_name_not_found` from `agent start` on a fresh tab: `named agent c2 no longer owns the target terminal`, exit 1, 12 s after a sibling start succeeded in the same workspace (nested run of d-ah-20260915-011, 1 of 3 child starts; `live/orchestra/orch/spawn_c2.stdout.json`). `spawn.py` surfaces it as `error` and leaves the tab in the ledger. A second `spawn.py` under the same name 97 s later started on attempt 1 in 3.9 s, and `cleanup.py` closed both tabs. Seen again 2026-10-03 (n=2): `smoke_live.py --write --kind grok`, run 2 of 2, `named agent hosmoke2 no longer owns the target terminal`, `spawn.py` exiting after 1.9 s on a fresh tab cut seconds after run 1's `cleanup.py` closed its own tab in the same workspace; `cleanup.py` closed the tab and the smoke discarded the worktree, and the next 2-run smoke started both on attempt 1. Both sightings follow another tab's start or close in the same workspace within seconds. Cause still unmeasured; whether `spawn.py` should retry it is TODO, not decided here.
+- `agent_name_not_found` from `agent start` on a fresh tab: `named agent c2 no longer owns the target terminal`, exit 1, 12 s after a sibling start succeeded in the same workspace (nested run of d-ah-20260915-011, 1 of 3 child starts; `live/orchestra/orch/spawn_c2.stdout.json`). `spawn.py` surfaces it as `error` and leaves the tab in the ledger. A second `spawn.py` under the same name 97 s later started on attempt 1 in 3.9 s, and `cleanup.py` closed both tabs. Seen again 2026-10-03 (n=2): `smoke_live.py --write`, run 2 of 2, `named agent hosmoke2 no longer owns the target terminal`, `spawn.py` exiting after 1.9 s on a fresh tab cut seconds after run 1's `cleanup.py` closed its own tab in the same workspace; `cleanup.py` closed the tab and the smoke discarded the worktree, and the next 2-run smoke started both on attempt 1. Both sightings follow another tab's start or close in the same workspace within seconds. Cause still unmeasured; whether `spawn.py` should retry it is TODO, not decided here.
 - Prompt exit 0 ≠ delivery; leftover `done`.
 - `wait` matches `get` not `explain`.
 - `--until idle` hangs on unfocused `done`.
@@ -169,10 +134,8 @@ The house does not pass `--permission-mode` to a herdr worker: the cancel path d
 - The `<workspace_id>` positional of `workspace close` accepts a hyphen-leading token: `herdr workspace close --zzz` reached the server and returned `workspace_not_found`. A mutating leaf is never probed with an unknown flag; use `--help`, the schema, or a flag pair that cannot parse.
 - CLI `agent read` is text; `truncated` is socket-only.
 - Claude default auto mode, so `blocked` is not the default-permissions path. Bg shell no longer pins `working`.
-- Grok resume unmeasured until `integration install grok`.
 - IDs are server-scoped; selecting a machine does not retarget CLI. `HERDR_BIN_PATH` is now part of self-addressing.
 - `integration.list` / `pane.scroll` / copy / selection are socket-only.
-- On 1.0.24, `--no-subagents` left `spawn_subagent` present. grok CLI 1.0.41 documents the flag as disabling spawn. That has not been re-run. The argv still passes `--disallowed-tools Agent`.
 - House skill named `herdr` cannot hold the name against `npx skills add herdrdev/herdr`.
 - Tagged `socket-api.mdx` raw-methods table omits the 11 new protocol-22 methods. Schema + bad-method probe are the authority.
 
@@ -190,4 +153,4 @@ Tagged v0.9.1 `skills/herdr/SKILL.md`, fetched from that git tag and not from `h
 | "larger `--lines` cannot recover alt-screen" | 0.8.2: 40/40 paging | Skill loses. 40/40 and 5/5 short-viewport. |
 | wait until idle before prompting | leftover done hang | House wins for post-turn `--until idle`. |
 | run groups with no subcommand for discovery | `--help` only | House wins. Leaves still execute. |
-| `server stop` if the user "intends" | never, plus deny flags | House wins. |
+| `server stop` if the user "intends" | never | House wins. |

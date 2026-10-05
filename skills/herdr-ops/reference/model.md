@@ -87,7 +87,7 @@ No integration can report `done`, and no manifest rule produces it: 0 rules with
 
 Detection is screen-scraping. Each agent has a TOML manifest of rules, and the rules are ranked by priority and matched against regions of the terminal buffer. Manifests are fetched remotely and update independently of the binary, so detection can change under a pinned herdr. Record the manifest version with every measurement (`agent explain` prints it). A cached remote manifest older than the bundled one is ignored, and the log says so.
 
-On 0.7.5 (not re-measured): 19 manifests. Rule counts were `claude` 12, `grok` 14, `hermes` 9, `codex` 8, `devin` 7, and down to `pi` 1. A low count means less coverage, not a simpler agent. Every manifest had `min_engine_version = 2`, which is a manifest-level compatibility floor.
+On 0.7.5 (not re-measured): 19 manifests. Rule counts were `claude` 12, `hermes` 9, `codex` 8, `devin` 7, and down to `pi` 1. A low count means less coverage, not a simpler agent. Every manifest had `min_engine_version = 2`, which is a manifest-level compatibility floor.
 
 A rule:
 
@@ -120,9 +120,9 @@ The claude manifest's ladder on 0.7.5 (manifest 2026.08.13.1; not re-measured):
 | 300 | `legacy_no_prompt_blocker` | blocked |
 | 250 | `osc_title_idle`, `osc_progress_idle` | idle |
 
-`blocked` at 980 outranks `idle` at 950, so a confirmation dialog beats a prompt box that looks ready. There is no catch-all rule. Even the 250 floor is a positive match on Claude's ✳ idle glyph. The 0.9.0 contract saw `bash_permission_prompt` at 850 and grok's `osc_title_idle` at 1100 (§3, §5), which agrees with this ladder.
+`blocked` at 980 outranks `idle` at 950, so a confirmation dialog beats a prompt box that looks ready. There is no catch-all rule. Even the 250 floor is a positive match on Claude's ✳ idle glyph. The 0.9.0 contract saw `bash_permission_prompt` at 850 and `osc_title_idle` at 1100 (§3, §5), which agrees with this ladder.
 
-What detection cannot see: state is a rendering artifact. `◐` (U+25D0) is Claude's busy spinner from 2.1.228 on, and 2.1.227 and earlier used Braille. An upstream UI change moves a worker's observable state with no change to herdr. On 0.7.5 with grok 1.0.13 (not re-measured on grok 1.0.24), grok's `background_work_chip_working` rule (1170) did not match that version's chrome (`◆ 1 │ …`). A pane with a command still running therefore read `idle`/`done`. Contract §5 records the 0.9.0 form of this problem: a background shell no longer keeps a pane `working`.
+What detection cannot see: state is a rendering artifact. `◐` (U+25D0) is Claude's busy spinner from 2.1.228 on, and 2.1.227 and earlier used Braille. An upstream UI change moves a worker's observable state with no change to herdr. Contract §5 records the 0.9.0 form of this problem: a background shell no longer keeps a pane `working`.
 
 ### 2.3 Where state comes from: integrations report identity, not state
 
@@ -132,7 +132,7 @@ What detection cannot see: state is a rendering artifact. `◐` (U+25D0) is Clau
 | codex | no | yes |
 | opencode | yes | yes |
 
-This comes from reading the hook source on 0.7.5: claude hook v7, codex v6, opencode plugin v9. Those are the versions still installed. Contract §8 lists them as outdated against 0.9.0's v9/v8/v11, and the newer hooks have not been read. For Claude and Codex, therefore, every state comes from screen-scraping. The integration exists for resume (§5.2). Grok has no integration installed (contract §8).
+This comes from reading the hook source on 0.7.5: claude hook v7, codex v6, opencode plugin v9. Those are the versions still installed. Contract §8 lists them as outdated against 0.9.0's v9/v8/v11, and the newer hooks have not been read. For Claude and Codex, therefore, every state comes from screen-scraping. The integration exists for resume (§5.2).
 
 The debugging loop for a state you do not believe:
 
@@ -172,9 +172,9 @@ herdr pane report-agent <pane_id> --source ID --agent LABEL --state idle|working
 
 - `ReadSource` in the schema is `visible`, `recent`, `recent_unwrapped` and `detection`, but the CLI usage strings advertise only the first three. `detection` works (§2.3). The CLI spells `recent-unwrapped` and the schema spells `recent_unwrapped` (0.7.5, not re-measured). `scrollback` is not a source.
 - Text versus prompt: `pane send-text` writes literal text to the PTY, while `agent prompt` submits through the agent's input model. Use `agent prompt` on agents and `send-text` / `pane run` on shells. The socket-only `pane.send_input` is a third path and is unmeasured.
-- Prompting a `working` agent does not interrupt it. On 0.7.5 (not re-measured), grok 1.0.13 stacked prompts under `Queued · Enter to send now`, and `send-keys Enter` flushed them mid-run. Claude 2.1.252 showed no queue chrome and left the text in the `❯` box until Enter.
-- `agent start --kind` takes manifest IDs, not integration names. On 0.7.5, `claude`, `codex`, `opencode`, `pi`, `gemini`, `cursor`, `grok`, `hermes`, `amp` and `droid` were accepted and `aider` was rejected. 0.9.0 adds `muse` (contract §1). Kind is validated before the pane. On 0.7.5 `--timeout` was bounded to 3000 < ms ≤ 300000 (not re-measured).
-- The installable integrations and the detection manifests are different sets. On 0.7.5, `grok`, `gemini`, `amp` and others were detected with no integration, and `omp` / `mastracode` had an integration and no manifest (not re-measured).
+- Prompting a `working` agent does not interrupt it. On 0.7.5 (not re-measured), Claude 2.1.252 showed no queue chrome and left the text in the `❯` box until Enter.
+- `agent start --kind` takes manifest IDs, not integration names. On 0.7.5, `claude`, `codex`, `opencode`, `pi`, `gemini`, `cursor`, `hermes`, `amp` and `droid` were accepted and `aider` was rejected. 0.9.0 adds `muse` (contract §1). Kind is validated before the pane. On 0.7.5 `--timeout` was bounded to 3000 < ms ≤ 300000 (not re-measured).
+- The installable integrations and the detection manifests are different sets. On 0.7.5, `gemini`, `amp` and others were detected with no integration, and `omp` / `mastracode` had an integration and no manifest (not re-measured).
 - Every `worktree` verb, `list` included, fails with `not_git_worktree` when the workspace's cwd (not your shell's) is outside a Git work tree (0.7.5, not re-measured).
 - herdr does not stop agents. The agent methods are `list`, `get`, `read`, `explain`, `send_keys`, `rename`, `view.set`, `view.clear`, `focus`, `start`, `prompt` and `wait`. There is no `agent.stop`, and none of the 11 methods added in protocol 22 is one (contract §1). To end a worker, close its tab (`cleanup.py`), which discards its session identity and resume. To keep the pane, send the agent's quit keys instead.
 
@@ -187,12 +187,12 @@ What lives only on the socket and matters to an orchestrator:
 - `events.subscribe` / `events.wait`, the push model. For their name forms and replay behaviour, see contract §7. On 0.7.5 (not re-measured) there were 25 event kinds, and `pane_output_changed` carried only `pane_id`, `revision` and `workspace_id`, with no text. No method returns a finished turn, and `session.snapshot` is layout.
 - `layout.export` / `layout.apply` use a recursive `LayoutNode`, so one call replaces a sequence of splits. They have never been round-tripped.
 - `plugin.*` (11 methods on 0.7.5), `agent.view.*`, `pane.graphics.*`, `popup.close` and `client.window_title.*` are known by name only.
-- `integration.list`, `pane.scroll`, copy and selection are socket-only on 0.9.0 (contract §12). Never call `command.invoke` (SKILL.md, ops/hot-path.md).
+- `integration.list`, `pane.scroll`, copy and selection are socket-only on 0.9.0 (contract §11). Never call `command.invoke` (SKILL.md, ops/hot-path.md).
 
 Socket calls that differ from their CLI leaf:
 
 - `agent.start` does not wait. The CLI blocks until `interactive_ready`, and contract §2 measured ~4 s on 0.9.0. A socket `agent.start` returned at once with `launch_pending: true`, `agent_status: "unknown"` and no `interactive_ready`, and an immediate `agent.prompt` got `agent_not_ready` (0.7.5, 1/1, not re-measured). A socket client must poll `agent.get` for `interactive_ready` itself.
-- `pane.split` names the pane to split `target_pane_id`, not `pane_id` (`PaneSplitParams`: `direction` is required; `target_pane_id`, `workspace_id`, `cwd`, `env`, `focus` and `ratio` are optional). `pane.close` does use `pane_id`. On protocol 17 an unknown field was dropped silently. The split landed on the focused pane in another workspace and repo, and the result was an ordinary exit-0 `pane_info`. Whether protocol 22 rejects unknown params is unmeasured. So validate params against the schema's `$defs` before the first call, and treat any returned `pane_info` as unverified until its `workspace_id` is the one you meant. `pane split` is a house deny on the CLI (SKILL.md, ops/hot-path.md).
+- `pane.split` names the pane to split `target_pane_id`, not `pane_id` (`PaneSplitParams`: `direction` is required; `target_pane_id`, `workspace_id`, `cwd`, `env`, `focus` and `ratio` are optional). `pane.close` does use `pane_id`. On protocol 17 an unknown field was dropped silently. The split landed on the focused pane in another workspace and repo, and the result was an ordinary exit-0 `pane_info`. Whether protocol 22 rejects unknown params is unmeasured. So validate params against the schema's `$defs` before the first call, and treat any returned `pane_info` as unverified until its `workspace_id` is the one you meant. `pane split` is forbidden on the CLI (SKILL.md, ops/hot-path.md).
 
 ### 3.3 Wire protocol
 
@@ -211,7 +211,7 @@ The socket is newline-delimited JSON over `AF_UNIX` / `SOCK_STREAM` at `$HERDR_S
 
 ### 4.2 Resume belongs to the agent, brokered by herdr
 
-Resume is structural restore plus the agent's own resume, joined by `agent_session`. An integration pushes the session ID and path at session boundaries, and herdr hands them back on restore. Closing a pane discards that identity. An agent without an integration cannot resume after a server restart, because herdr never learned its session ID. Grok resume is unmeasured until `herdr integration install grok` is run, which is an owner action (contract §8).
+Resume is structural restore plus the agent's own resume, joined by `agent_session`. An integration pushes the session ID and path at session boundaries, and herdr hands them back on restore. Closing a pane discards that identity. An agent without an integration cannot resume after a server restart, because herdr never learned its session ID.
 
 A custom reporter should copy the Claude hook's care (0.7.5 hook v7):
 
@@ -229,7 +229,7 @@ herdr session list | stop | delete
 herdr --remote <ssh-target> [--session <name>] [--remote-keybindings local|server]
 ```
 
-With `--remote`, agents run remotely and survive a local disconnect. `--handoff` corresponds to the `live_handoff` capability in `ping`. `--no-session` is gone on 0.9.0 (contract §1). The 0.9.1 `--machine` forwarding and `herdr machine` profiles are in contract §1 and §10. `--machine` is a house deny.
+With `--remote`, agents run remotely and survive a local disconnect. `--handoff` corresponds to the `live_handoff` capability in `ping`. `--no-session` is gone on 0.9.0 (contract §1). The 0.9.1 `--machine` forwarding and `herdr machine` profiles are in contract §1 and §10. `--machine` is forbidden by the worker brief.
 
 ### 4.4 Files (0.7.5 paths, not re-measured)
 
@@ -241,7 +241,7 @@ With `--remote`, agents run remotely and survive a local disconnect. `--handoff`
 ~/.local/state/herdr/agent-detection/status.toml     manifest fetch status
 ```
 
-`herdr config check` validates the config. `server reload-config` and `server update-agent-manifests` are house denies (SKILL.md, ops/hot-path.md).
+`herdr config check` validates the config. `server reload-config` and `server update-agent-manifests` are forbidden by the worker brief (SKILL.md, ops/hot-path.md).
 
 ## 5. Triage for a run that looks stuck
 
@@ -256,7 +256,7 @@ Cheapest check first. For a script's error code, the branch is in recipes (b). T
 7. An exit code that looks wrong. Something was piped (§3.1). For `agent start` / `agent prompt`, also read stderr.
 8. `herdr pane process-info --pane <id>` is the ground truth beneath detection. Match on `name` / `argv0` (contract §2). If the agent is not there, stop debugging state.
 9. `agent prompt` exit 0 and nothing happened. Exit 0 is not delivery (contract §6). `deliver.py` checks delivery.
-10. You need a finished turn's text and there is no file. Try `agent read --source recent --lines 400` on the idle pane (contract §4). As a last resort, read the vendor transcript by its named path: `~/.grok/sessions/<url-encoded-cwd>/<session-id>/chat_history.jsonl`, or `~/.claude/projects/<dash-encoded-cwd>/<session-uuid>.jsonl` via `agent_session.value` (0.7.5 layout). Never glob `~/.grok`, because it holds `auth.json`. Never use a transcript as a completion signal.
+10. You need a finished turn's text and there is no file. Try `agent read --source recent --lines 400` on the idle pane (contract §4). As a last resort, read the vendor transcript by its named path: `~/.claude/projects/<dash-encoded-cwd>/<session-uuid>.jsonl` via `agent_session.value` (0.7.5 layout). Never use a transcript as a completion signal.
 
 ## 6. Corrections to the conceptual model
 
@@ -279,12 +279,12 @@ The brief got these right: the layering (orchestrator → herdr → PTY → CLI 
 - The no-match case: what a pane reports when no rule fires. This decides whether an unrecognised screen is safe to dispatch into.
 - Detection under load and in small panes.
 - Whether the current claude/codex hook versions (v9/v8) still report identity only (§2.3).
-- The lost prompt after `start`: unreproduced on 0.7.5 (18/18 grok, 5/5 claude delivered) and not seen on 0.9.0 (contract §6, n=3). Re-check on a cold first launch.
+- The lost prompt after `start`: unreproduced on 0.7.5 (18/18 worker and 5/5 claude prompts delivered) and not seen on 0.9.0 (contract §6, n=3). Re-check on a cold first launch.
 
 ## 8. What this rests on
 
 - 2026-08-17, herdr 0.7.5 / protocol 17 (Homebrew arm64), live server, three Claude panes, read-only: the object model, record shape, addressing, detection and manifests (19 manifests read, `agent explain`), hook source reads, the CLI surface (`-h` for all 12 groups against the parsed schema), the wire protocol and `ping`, and exit codes (taken with output redirected, never piped).
-- 2026-09-01, same binary, grok 1.0.13 (manifest bundled 2026.07.16.2) and claude 2.1.252 (manifest remote 2026.08.29.1), isolated workspace since closed: queue-vs-interrupt, grok background-work detection, and socket `agent.start` returning before `interactive_ready`.
+- 2026-09-01, same binary, claude 2.1.252 (manifest remote 2026.08.29.1), isolated workspace since closed: queue-vs-interrupt, socket `agent.start` returning before `interactive_ready`.
 - 2026-09-03, protocol 17 socket: `pane.split` with `pane_id` split the focused pane in another workspace. Retried with `target_pane_id`, it split the intended pane.
 - 2026-09-09, herdr 0.9.0 / protocol 22 (`_dev/plan/herdr-api-skill/REPORT-0.9.0.md`): everything in `contract-0.9.0.md`, which supersedes the 0.7.5 rows on `done`, alt-screen reads, `--no-session`, tab close timing, delivery and method counts.
 

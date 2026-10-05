@@ -36,7 +36,7 @@ BUSY_ATTEMPTS = 8
 BUSY_INTERVAL_S = 0.25
 TAB_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
-AGENT_ARGV0 = {"grok", "claude", "codex"}
+AGENT_ARGV0 = {"claude", "codex"}
 # Refusals that leave nothing behind are usage errors, like bad_name.
 WRITER_USAGE_CODES = {"not_git", "farm_lane_required", "bad_worktree"}
 
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> None:
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
     parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--kind", required=True)
+    parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
     parser.add_argument("--name", required=True)
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
     if agent_args is None:
         try:
-            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort, write=args.write)
+            agent_args = flags.args_for(args.kind, model=args.model, effort=args.effort)
         except flags.CodexOpsError as exc:
             # codex-ops refused the dispatch (untested binary, a model or effort
             # other than its pin).
@@ -115,8 +115,6 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
         except ValueError as exc:
             reason = str(exc)
-            if reason == "model":
-                C.emit_error(VERB, "model_required", f"--model is required for --kind {args.kind}", exit_code=2)
             if reason == "effort":
                 C.emit_error(VERB, "effort_unsupported", f"--effort is not passed for --kind {args.kind}", exit_code=2)
             C.emit_error(

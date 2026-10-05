@@ -87,13 +87,13 @@ def tab_create(tab_id: str = "w8T:tR", pane_id: str = "w8T:pV") -> str:
 
 
 def agent_start(name: str = "w1", tab_id: str = "w8T:tR", pane_id: str = "w8T:pV") -> str:
-    return ok({"agent": {"agent": "grok", "agent_status": "idle", "interactive_ready": True, "name": name,
+    return ok({"agent": {"agent": "claude", "agent_status": "idle", "interactive_ready": True, "name": name,
                          "pane_id": pane_id, "tab_id": tab_id, "workspace_id": "w8T"},
-               "argv": ["grok"], "type": "agent_started"}, "cli:agent:start")
+               "argv": ["claude"], "type": "agent_started"}, "cli:agent:start")
 
 
 def agent_info(status: str, name: str = "w1", cmd_id: str = "cli:agent:get") -> str:
-    return ok({"agent": {"agent": "grok", "agent_status": status, "name": name, "pane_id": "w8T:pV",
+    return ok({"agent": {"agent": "claude", "agent_status": status, "name": name, "pane_id": "w8T:pV",
                          "tab_id": "w8T:tR", "workspace_id": "w8T"}, "type": "agent_info"}, cmd_id)
 
 
@@ -103,7 +103,7 @@ def process_info(procs: list[dict], pane_id: str = "w8T:pV") -> str:
               "cli:pane:process_info")
 
 
-PROC_GROK = {"argv": ["grok"], "argv0": "grok", "cmdline": "grok", "cwd": "/tmp", "name": "grok-1.0.24-mac", "pid": 2}
+PROC_CLAUDE = {"argv": ["claude"], "argv0": "claude", "cmdline": "claude", "cwd": "/tmp", "name": "claude", "pid": 2}
 PROC_ZSH = {"argv": ["zsh"], "argv0": "zsh", "cmdline": "zsh", "cwd": "/tmp", "name": "zsh", "pid": 3}
 
 

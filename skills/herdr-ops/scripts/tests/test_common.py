@@ -11,7 +11,7 @@ from tests import fake_herdr as F
 
 CLI = {
     "pin_check.py": [],
-    "spawn.py": ["--kind", "grok", "--model", "caller-model", "--name", "w1", "--created-file", "/tmp/ho-none/ledger.json"],
+    "spawn.py": ["--kind", "claude", "--model", "caller-model", "--name", "w1", "--created-file", "/tmp/ho-none/ledger.json"],
     "deliver.py": ["--target", "w1", "--text", "hi"],
     "wait_report.py": ["--target", "w1", "--report", "/tmp/ho-none/report.md"],
     "cleanup.py": ["--created-file", "/tmp/ho-none/ledger.json"],

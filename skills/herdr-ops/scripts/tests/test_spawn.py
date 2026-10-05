@@ -23,7 +23,7 @@ class SpawnTests(unittest.TestCase):
     def _spawn(self, fake, extra=()):
         return F.run(
             "spawn.py",
-            ["--kind", "grok", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger, *extra],
+            ["--kind", "claude", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger, *extra],
             fake.env(),
         )
 
@@ -46,10 +46,9 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(len(led["created"]), 1)
         self.assertTrue(led["created"][0]["started"])
         start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
-        self.assertEqual(start[:7], ["agent", "start", "w1", "--kind", "grok", "--pane", "w8T:pV"])
+        self.assertEqual(start[:7], ["agent", "start", "w1", "--kind", "claude", "--pane", "w8T:pV"])
         self.assertIn("--", start)
-        self.assertEqual(start[start.index("-m") + 1], "caller-model")
-        self.assertEqual(start.count("--deny"), len(flags.MEASURED_DENIES + flags.HOUSE_DENIES))
+        self.assertEqual(start[start.index("--model") + 1], "caller-model")
 
     def test_spawn_busy_eight_times_timeout(self):
         fake = self._fake([
@@ -70,7 +69,7 @@ class SpawnTests(unittest.TestCase):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},
             {"match": ["agent", "start", "w1"], "stdout": "", "stderr": BUSY, "exit": 1, "count": -1},
-            {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_GROK]), "count": -1},
+            {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_CLAUDE]), "count": -1},
         ])
         code, out, _, _ = self._spawn(fake)
         self.assertEqual(code, 1)
@@ -103,16 +102,16 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(fake.calls(), [])
 
-    def test_spawn_requires_model_for_grok(self):
-        fake = self._fake([])
-        code, out, _, _ = F.run(
-            "spawn.py",
-            ["--kind", "grok", "--name", "w1", "--created-file", self.ledger],
-            fake.env(),
-        )
-        self.assertEqual(code, 2)
-        self.assertEqual(out["error"]["code"], "model_required")
-        self.assertEqual(fake.calls(), [])
+    def test_spawn_defaults_to_claude_without_model(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+        ])
+        code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", self.ledger], fake.env())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["kind"], "claude")
+        self.assertIsNone(out["result"]["model"])
+        self.assertNotIn("--", fake.calls()[-1])
 
     def test_spawn_creates_ledger(self):
         fake = self._fake([
@@ -134,7 +133,7 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(entry["model"], "caller-model")
         self.assertIsNone(entry["effort"])
         self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["started"]),
-                         ("w8T:tR", "w8T:pV", "w1", "grok", True))
+                         ("w8T:tR", "w8T:pV", "w1", "claude", True))
         tab = [c for c in fake.calls() if c[:2] == ["tab", "create"]][0]
         self.assertIn("--no-focus", tab)
         self.assertNotIn("--focus", tab)
@@ -182,3 +181,32 @@ class SpawnTests(unittest.TestCase):
         self.assertNotIn("Traceback", err)
         self.assertEqual(fake.calls(), [])
         self.assertFalse(os.path.exists(self.ledger))
+
+    def test_spawn_raw_argv_is_unchanged(self):
+        for kind in ("claude", "custom"):
+            with self.subTest(kind=kind):
+                fake = self._fake([
+                    {"match": ["tab", "create"], "stdout": F.tab_create()},
+                    {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+                ])
+                code, out, _, _ = F.run("spawn.py", ["--kind", kind, "--name", "w1",
+                    "--created-file", self.ledger, "--", "--custom-flag", "literal"], fake.env())
+                self.assertEqual(code, 0, out)
+                start = fake.calls()[-1]
+                self.assertEqual(start[start.index("--") + 1:], ["--custom-flag", "literal"])
+
+    def test_spawn_argument_refusals_create_nothing(self):
+        cases = [
+            (["--kind", "claude", "--effort", "high"], "effort_unsupported"),
+            (["--kind", "custom", "--model", "m"], "model_unsupported"),
+            (["--kind", "custom", "--effort", "high"], "model_unsupported"),
+            (["--model", "m", "--", "raw"], "model_and_argv"),
+            (["--effort", "high", "--", "raw"], "model_and_argv"),
+        ]
+        for extra, expected in cases:
+            with self.subTest(expected=expected, extra=extra):
+                fake = self._fake([])
+                code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", self.ledger, *extra], fake.env())
+                self.assertEqual((code, out["error"]["code"]), (2, expected))
+                self.assertEqual(fake.calls(), [])
+                self.assertFalse(os.path.exists(self.ledger))
