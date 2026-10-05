@@ -47,7 +47,7 @@ UNIT_FIELDS = (
 # it lands. A late requirement therefore binds only records dated on or after
 # the day it was adopted.
 #
-# The date is read off the record id (d-ah-YYYYMMDD-NNN), never off provenance
+# The date is read off the record id (d-<namespace>-YYYYMMDD-NNN), never off provenance
 # and never off the file: provenance carries a date the author typed, which is
 # editable until the record is committed, and an mtime is a fact about the
 # filesystem rather than about the decision.
@@ -138,8 +138,11 @@ UNIT_FORBIDDEN_FIELDS = frozenset(
     }
 )
 
-UNIT_ID_RE = re.compile(r"^d-ah-\d{8}-\d{3,}$")
-RELATION_ID_RE = re.compile(r"^r-ah-\d{8}-\d{3,}$")
+# Mirror new_decision.py's ID_RE namespace and suffix shapes, with the record
+# kind fixed to d/r. Importing it here would create a cycle: the allocator
+# imports this validator (and temporarily overrides these two patterns).
+UNIT_ID_RE = re.compile(r"^d-[a-z0-9]+-\d{8}-\d{3,}$")
+RELATION_ID_RE = re.compile(r"^r-[a-z0-9]+-\d{8}-\d{3,}$")
 
 # The date inside an id, read by pattern rather than by counting characters in
 # from the left. The namespace prefix is per-repo, so an offset that is right
@@ -652,7 +655,7 @@ def validate_tree(
         issues.extend(_check_provenance_keys(record))
         issues.extend(_check_confirmation_content(record))
         issues.extend(_check_rejected_shape(record))
-        issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-ah-"))
+        issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-<namespace>-"))
         issues.extend(_check_nested_relation(record))
 
     for path in relation_files:
@@ -660,7 +663,7 @@ def validate_tree(
         issues.extend(parse_issues)
         relations.append(record)
         issues.extend(_require_fields(record, RELATION_FIELDS))
-        issues.extend(_check_id_shape(record, RELATION_ID_RE, "r-ah-"))
+        issues.extend(_check_id_shape(record, RELATION_ID_RE, "r-<namespace>-"))
         rel_type = record.fields.get("type")
         if rel_type is not None and rel_type != "":
             if rel_type == UNKNOWN:
@@ -679,6 +682,33 @@ def validate_tree(
                         f"unknown relation type '{rel_type}' "
                         f"(allowed: {', '.join(sorted(RELATION_TYPES))})",
                         line=record.field_lines.get("type"),
+                    )
+                )
+
+    # One namespace per ledger, read from a well-formed unit id first. A
+    # relation-only tree can still be checked (the allocator uses one), but
+    # its relations must also agree. Malformed ids are reported above.
+    namespace: str | None = None
+    for records, pattern, kind in (
+        (units, UNIT_ID_RE, "d"),
+        (relations, RELATION_ID_RE, "r"),
+    ):
+        for record in records:
+            record_id = record.fields.get("id", "")
+            if not pattern.match(record_id):
+                continue
+            prefix = record_id.rsplit("-", 2)[0] + "-"
+            if namespace is None:
+                namespace = prefix[2:]
+            expected = f"{kind}-{namespace}"
+            if prefix != expected:
+                issues.append(
+                    Issue(
+                        record.path,
+                        f"mixed ledger namespace: id prefix '{prefix}' must "
+                        f"match '{expected}'; units and relations must share "
+                        "one namespace",
+                        line=record.field_lines.get("id"),
                     )
                 )
 
