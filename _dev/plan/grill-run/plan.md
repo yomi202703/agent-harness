@@ -525,3 +525,13 @@ makes directly (sealed check, plan log, decisions, contracts, registry). The sea
 (f), seen red on the unfixed tree (receipt `phase0/red-r5.json`, tree b22bceb7; A23 green there as
 expected), and lane grill-run-p0f opens from main after that commit. Pending for the owner, one per turn:
 P-d, P-e, P-f, P-h.
+
+Round 4, lane grill-run-p0f (2026-10-05): the worker repaired A20 to A25 in two commits (b7e89f51,
+26b371ce; 132 tests) and stopped on one red sealed case, A22 `bare-heading`, whose fixture the main
+session had built from a text that already carried a Validation line, so no checker following the brief
+could satisfy it; the worker refused to make the checker emit a false report and reported the line. The
+oracle's error is the main session's, filed as failure record f-ah-20261005-150259. The lane was closed without
+integration against the tag `grill-run-p0f-work` that keeps the two commits; the fixture is corrected
+(built from the four sections and a phase with no Validation line before the bare `##`), the sealed check
+seen red again on the unrepaired tree (receipt `phase0/red-r6.json`), and lane grill-run-p0g opens for a
+worker who brings the two commits over and verifies them.

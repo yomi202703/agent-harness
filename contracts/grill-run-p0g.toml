@@ -1,0 +1,39 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 4, second lane.
+# Lane grill-run-p0f repaired A20-A25 (two commits kept under the tag grill-run-p0f-work) and stopped on
+# one sealed case whose fixture the main session had built wrongly; that lane was closed without
+# integration. The fixture is corrected in _dev/plan/grill-run/checks/phase0.py section (f) and seen red
+# again on the unrepaired tree before this lane opened. The worker brings the two commits over, verifies
+# that the extended sealed check and the phase's two test modules are green, and repairs anything the
+# corrected case still finds; acceptances are the phase's own observations (d-ah-20261005-121018).
+# docs/decisions is not owned; the unit is written on main after integration.
+lane = "grill-run-p0g"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]

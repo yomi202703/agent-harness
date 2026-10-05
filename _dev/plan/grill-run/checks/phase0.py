@@ -408,7 +408,7 @@ def main() -> int:
         plan_case("A21", "html-custom-blank", "<custom>\n\n" + four, 0)
         plan_case("A21", "html-pre-after-blank", "<pre>\n\n" + four + "</pre>\n", 1, *all_four)
         # A22: a bare ## is a heading
-        plan_case("A22", "bare-heading", four + "##\nValidation: `x`\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A22", "bare-heading", sections + "### Phase 1: a\n##\nValidation: `x`\n", 1, "Phase 1: a", "no Validation line")
         plan_case("A22", "tab-heading", "##\tWhat\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n", 0)
         # A23: each section missing alone is named alone
         for missing in ("What", "Done criteria", "Open items", "Phases"):
