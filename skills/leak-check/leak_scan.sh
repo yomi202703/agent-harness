@@ -1,5 +1,5 @@
 #!/bin/sh
-# leak_scan.sh ── commit に PII/secret/実データを巻き込まないかの事前ゲート(rika-chan の commit 前に挟む)。
+# leak_scan.sh ── commit に PII/secret/実データを巻き込まないかの事前ゲート。
 # usage:
 #   sh leak_scan.sh                # 既定: staged 集合(git diff --cached)。無ければ tracked 全体。
 #   sh leak_scan.sh --tracked      # 追跡ファイル全体を監査
@@ -136,8 +136,7 @@ doctor() {
   hookhere="$(cd "$hooksdir/.." 2>/dev/null && pwd)"
   scan=""
   for cand in "$hookhere/leak_scan.sh" "$top/skills/leak-check/leak_scan.sh" \
-      "$HOME/.claude/skills/leak-check/leak_scan.sh" \
-      "$top/skills/rika-chan/reference/leak_scan.sh" "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
+      "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
     [ -f "$cand" ] && { scan="$cand"; break; }
   done
   if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)"

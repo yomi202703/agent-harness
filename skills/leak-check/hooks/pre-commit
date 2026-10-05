@@ -43,9 +43,7 @@ esac
 for cand in \
   "$here/leak_scan.sh" \
   "$top/skills/leak-check/leak_scan.sh" \
-  "$HOME/.claude/skills/leak-check/leak_scan.sh" \
-  "$top/skills/rika-chan/reference/leak_scan.sh" \
-  "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
+  "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
 # scanner 不在は「clean」ではない ── 走れなかった gate を pass に潰さず commit を止める。

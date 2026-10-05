@@ -82,10 +82,10 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertNotIn("# Codex surface adapter", rendered)
 
     def test_claude_agent_converts_to_codex_toml(self):
-        source = render_harness.CLAUDE_AGENTS / "researcher.md"
+        source = render_harness.CLAUDE_AGENTS / "xlsx-router.md"
         name, rendered = render_harness.render_agent(source)
-        self.assertEqual(name, "researcher")
-        self.assertIn('name = "researcher"', rendered)
+        self.assertEqual(name, "xlsx-router")
+        self.assertIn('name = "xlsx-router"', rendered)
         self.assertIn("developer_instructions = ", rendered)
         self.assertNotIn("Codex surface adapter", rendered)
         self.assertIn(f'model = "{render_harness.codex_client.MODEL}"', rendered)

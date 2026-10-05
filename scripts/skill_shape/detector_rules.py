@@ -51,7 +51,7 @@ NOTES = {"negative-no-positive": "(対の positive があるか読む)"}
 # A rule that asks the reader a question rather than naming a defect. Correct
 # instruction prose pairs a negative with a positive constantly, so surfacing
 # this at every write would report the normal form and be tuned out. The
-# deliberate audit (`detect.sh`, the skill-shape pass) still runs it.
+# deliberate audit (`detect.sh`) still runs it.
 READING_ONLY = frozenset({"negative-no-positive"})
 
 # `detect-ok:` plus a reason. The reason is what makes the suppression reviewable;

@@ -50,7 +50,7 @@ import candidates as cand  # noqa: E402
 import rewrite  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-HARNESS = HERE.parent.parent.parent
+HARNESS = HERE.parent.parent
 PRIMS = HARNESS / "scripts"
 
 EXIT_DONE, EXIT_BLOCKED, EXIT_ERROR = 0, 1, 2

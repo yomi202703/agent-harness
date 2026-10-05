@@ -1,18 +1,13 @@
-"""Candidate generators for the cleanup ports (rika-chan Phase B).
+"""What rika.py may delete, and the document roles rewrite.py edits by.
 
-Each generator reads the repository and returns a list of candidates, each a
-dict with a content-addressed `id`. The orchestrator hands the list to the
-port and the answer must give every id a disposition, so the count of what was
-looked at and what was not comes from here, not from the filler's own tally.
-
-Every candidate costs the filler a read, so a generator admits only what it
-cannot classify away. Deciding that a file is a manifest entry point, a
-hand-run tool or untouched upstream code needs no judgment, and doing it here
-keeps the port for what is genuinely ambiguous. A subject is admitted for
-review only when the facts that would make it reachable were all established
-and none holds; a fact the generator could not establish makes the subject
-`unknown`, never `internal`. What is not admitted is kept, with its reasons,
-in the screened list the orchestrator writes beside the request.
+`deadcode` returns the subjects nothing reaches, each a dict with a
+content-addressed `id`. rika.py deletes the `review` tier one at a time and
+keeps a deletion only when the verify command stays green, so a subject is
+admitted only when it cannot be classified away: a manifest entry point, a
+hand-run tool or untouched upstream code is reached by something other than
+a name. A subject is `review` only when the facts that would make it
+reachable were all established and none holds; a fact that could not be
+established makes it `unknown`, never `internal`.
 """
 from __future__ import annotations
 
@@ -25,15 +20,13 @@ from pathlib import Path, PurePosixPath
 CODE_EXT = (".py", ".sh", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
             ".rs", ".go", ".rb", ".lua")
 JS_EXT = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
-# Removed definitions, read from the `-` side of a unified diff. A name that
-# is re-added on the `+` side was moved or edited, not removed.
+# A top-level definition line: the name it defines is group 1 or group 2.
 DEF_RE = re.compile(r"^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?"
                     r"(?:def|class|function\*?)\s+([A-Za-z_]\w{2,})"
                     r"|^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_]\w{2,})\s*=\s*"
                     r"(?:async\s*)?(?:function|\()")
 HISTORY = (":(exclude,glob)**/decisions/**", ":(exclude,glob)**/archive/**",
            ":(exclude,glob)**/failures/**")
-INLINE = 40
 MAX_BYTES = 1_000_000
 WORD_RE = re.compile(r"[A-Za-z_]\w*")
 TEST_NAME_RE = re.compile(r"\.(?:spec|test)\.[A-Za-z]+$")
@@ -69,7 +62,7 @@ def _unique(items: list[dict]) -> list[dict]:
     return items
 
 
-# --- shared by ripple and supersession -----------------------------------
+# --- document roles, for rewrite.py -----------------------------------------
 
 GOVERNING = ("AGENTS.md", "CLAUDE.md")
 # `_dev/` holds drafts by the global repo shape: a draft does not describe current behaviour.
@@ -82,11 +75,6 @@ HISTORY_HEADING_RE = re.compile(
 HEADING_RE = re.compile(r"^#{1,6}\s")
 REMOVABLE_DEF_RE = re.compile(r"^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+"
                               r"([A-Za-z_]\w{2,})\b")
-FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)+|(?<![\w-])--[a-z]{3,}\b")
-ENV_RE = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b")
-COMMON_STEMS = frozenset({"README", "SKILL", "AGENTS", "CLAUDE", "index", "main", "__init__",
-                          "__main__", "setup", "config", "utils", "util", "types", "common",
-                          "helpers", "package", "Makefile", "conftest", "test", "tests"})
 
 
 def _defined(line: str) -> str | None:
@@ -124,350 +112,6 @@ class _Docs:
             if HEADING_RE.match(line):
                 return bool(HISTORY_HEADING_RE.match(line))
         return False
-
-    def hit_role(self, path: str, lineno: int) -> str:
-        role = doc_role(path)
-        if path.endswith(CODE_EXT):
-            # A plan's check script is part of the plan; `_dev/scripts` is live tooling.
-            if role == "history" and not path.startswith("_dev/scripts/"):
-                return "history"
-            return "source"
-        if not path.endswith(".md"):
-            # A log or a transcript kept with the drafts is a record, not a reader.
-            return "history" if role == "history" else "source"
-        if role != "history" and self.in_history_section(path, lineno):
-            return "history"
-        return role
-
-
-def code_shaped(text: str, name: str) -> bool:
-    """Prose names an identifier as code: a backtick span that is the name
-    (optionally qualified or called), or a call."""
-    n = re.escape(name)
-    span = re.compile(rf"(?:[\w./]*[./])?{n}(?:\(.*\))?")
-    if any(span.fullmatch(s.strip()) for s in re.findall(r"`([^`\n]*)`", text)):
-        return True
-    return bool(re.search(rf"(?<![\w.]){n}\(", text))
-
-
-def _hits(idx: "RepoIndex", needle: str, *, word: bool, md_only: bool = False) -> list[tuple[str, int, str]]:
-    """Lines of tracked text (history paths excluded) that name the needle."""
-    if word and WORD_RE.fullmatch(needle):
-        files = sorted(idx.holders.get(needle, ()))
-    else:
-        files = sorted(f for f, text in idx.texts.items() if needle in text)
-    pat = re.compile(rf"(?<![\w]){re.escape(needle)}(?![\w])" if word else re.escape(needle))
-    hits = []
-    for f in files:
-        if md_only and not f.endswith(".md"):
-            continue
-        for n, line in enumerate(idx.texts[f].splitlines(), 1):
-            if pat.search(line):
-                hits.append((f, n, line))
-    return hits
-
-
-STRING_RE = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
-
-
-def code_reference(path: str, line: str, name: str, module: str) -> bool:
-    """A code line that uses the removed name as code: called, imported, an
-    attribute of the module it came from, or a shell command; never inside a
-    comment or a string literal."""
-    marker = "//" if path.endswith(JS_EXT) else "#"
-    code = STRING_RE.sub('""', line)
-    if marker in code:
-        code = code[:code.index(marker)]
-    n = re.escape(name)
-    if path.endswith(".sh"):
-        return bool(re.search(rf"(?:^|[;&|(`]|\$\()\s*{n}(?![\w-])", code))
-    return bool(re.search(rf"(?<![\w.]){n}\(|(?<![\w.]){re.escape(module)}\.{n}(?![\w])"
-                          rf"|^\s*from\s+[\w.]+\s+import\b.*(?<![\w]){n}(?![\w])"
-                          rf"|^\s*import\s+[\w., ]*(?<![\w]){n}(?![\w])", code))
-
-
-def binds(text: str, name: str) -> bool:
-    """The file binds the name itself (an assignment, a loop variable, a
-    parameter), so its uses there mean that binding."""
-    n = re.escape(name)
-    return bool(re.search(rf"(?<![\w.]){n}\s*(?::[^=\n]+)?=(?!=)|\bfor\s+{n}\b"
-                          rf"|\bdef\s+\w+\([^)]*(?<![\w]){n}(?![\w])", text))
-
-
-def _diff_by_file(repo: Path, diff_args: list[str]) -> dict[str, tuple[list[str], list[str]]]:
-    """Removed and added lines per post-image path (pre-image for a deletion)."""
-    out: dict[str, tuple[list[str], list[str]]] = {}
-    cur = None
-    for line in _run(repo, "diff", "-M", "-U0", *diff_args).splitlines():
-        if line.startswith("--- "):
-            old = line[6:] if line.startswith("--- a/") else None
-            cur = old
-            continue
-        if line.startswith("+++ "):
-            if line.startswith("+++ b/"):
-                cur = line[6:]
-            if cur is not None:
-                out.setdefault(cur, ([], []))
-            continue
-        if cur is not None and line[:1] in "-+":
-            out[cur][0 if line[0] == "-" else 1].append(line[1:])
-    return out
-
-
-def _screen(subjects: list[dict], skipped: int) -> tuple[list[dict], int, dict]:
-    _unique(subjects)
-    review = [s for s in subjects if s["tier"] == "review"]
-    screened = [s for s in subjects if s["tier"] != "review"]
-    by_class: dict[str, int] = {}
-    for s in screened:
-        by_class[s["class"]] = by_class.get(s["class"], 0) + 1
-    return review, skipped, {"raw": len(subjects), "review": len(review),
-                       "shadow": sum(s["tier"] == "shadow" for s in screened),
-                       "protected": sum(s["tier"] == "protected" for s in screened),
-                       "by_class": dict(sorted(by_class.items())), "screened": screened}
-
-
-def _gone_tokens(minus: list[str], now: str) -> dict[str, str]:
-    """Interface tokens on removed lines that the file no longer holds at all:
-    removed definitions, command-line flags, environment-style names."""
-    found: dict[str, str] = {}
-    for line in minus:
-        if (name := _defined(line)):
-            found.setdefault(name, "definition")
-        for f in FLAG_RE.findall(line):
-            found.setdefault(f, "flag")
-        for e in ENV_RE.findall(line):
-            found.setdefault(e, "env")
-    now_words = set(WORD_RE.findall(now)) | set(FLAG_RE.findall(now))
-    return {k: v for k, v in found.items() if k not in now_words}
-
-
-def _still_defined(idx: "RepoIndex", name: str) -> bool:
-    """Some tracked code file still defines or binds the name (an import
-    alias, a module-level assignment), so a line naming it may mean that one."""
-    n = re.escape(name)
-    pat = re.compile(rf"(?:def|class|function\*?|interface|type|enum)\s+{n}(?![\w])"
-                     rf"|(?:const|let|var)\s+{n}\s*=|\sas\s+{n}(?![\w])|^{n}\s*=", re.M)
-    if any(PurePosixPath(f).stem == name and f.endswith(CODE_EXT) for f in idx.modes):
-        return True  # a module of that name: an import of it is not the removed def
-    return any(f.endswith(CODE_EXT) and pat.search(idx.texts[f])
-               for f in idx.holders.get(name, ()))
-
-
-def _still_in_code(idx: "RepoIndex", token: str, *, word: bool) -> bool:
-    return any(f.endswith(CODE_EXT) for f, _, _ in _hits(idx, token, word=word))
-
-
-def _really_gone(idx: "RepoIndex", tokens: dict[str, str]) -> dict[str, str]:
-    """A removed definition still defined elsewhere, or a flag or
-    environment-style name some code file still carries, is not gone from the
-    repository; a line that names it may be naming the live one."""
-    out = {}
-    for token, kind in tokens.items():
-        if kind == "definition":
-            if _still_defined(idx, token):
-                continue
-        elif _still_in_code(idx, token, word=kind != "flag"):
-            continue
-        out[token] = kind
-    return out
-
-
-def _changed_signatures(minus: list[str], plus: list[str]) -> set[str]:
-    before = {n: l.strip() for l in minus if (n := _defined(l))}
-    after = {n: l.strip() for l in plus if (n := _defined(l))}
-    return {n for n in before.keys() & after.keys() if before[n] != after[n]}
-
-
-def ripple(repo: Path, diff_args: list[str]) -> tuple[list[dict], int, dict]:
-    """Docs that may still describe a mechanism the scope changed.
-
-    Two relations are admitted. An anchor: an interface token the change
-    took out of a code file (a definition, a flag, an environment-style name),
-    or a definition whose signature line changed, still named by a doc the
-    scope did not touch, as code (backticked or called). A contract: a governing doc (AGENTS.md, CLAUDE.md)
-    over a directory whose code changed, one candidate per doc, because an
-    invariant need not share a single word with the code that breaks it.
-    A doc that only names the changed file, and any hit in a history doc or
-    under a history heading, is screened, not admitted.
-    """
-    status = _run(repo, "diff", "-M", "--name-status", *diff_args).splitlines()
-    changed_docs, mechs = set(), []
-    for line in status:
-        parts = line.split("\t")
-        path = parts[-1]
-        if path.endswith(".md"):
-            changed_docs.add(path)
-        elif path.endswith(CODE_EXT) and parts[0][:1] in "AMR":
-            mechs.append(path)
-    if not mechs:
-        return _screen([], 0)
-    diffs = _diff_by_file(repo, diff_args)
-    idx = RepoIndex(repo)
-    docs = _Docs(repo)
-    subjects: list[dict] = []
-    for mech in sorted(mechs):
-        minus, plus = diffs.get(mech, ([], []))
-        try:
-            now = (repo / mech).read_text(errors="replace")
-        except OSError:
-            now = ""
-        anchors = _really_gone(idx, _gone_tokens(minus, now))
-        anchors.update({n: "signature" for n in _changed_signatures(minus, plus)})
-        anchored_docs = set()
-        for token, kind in sorted(anchors.items()):
-            by_doc: dict[str, list[tuple[int, str]]] = {}
-            for path, n, text in _hits(idx, token, word=kind != "flag", md_only=True):
-                if path in changed_docs:
-                    continue
-                if kind == "signature" and f"{token}(" not in text:
-                    continue
-                if kind == "definition" and not code_shaped(text, token):
-                    continue
-                by_doc.setdefault(path, []).append((n, text))
-            for doc, lines in sorted(by_doc.items()):
-                roles = {docs.hit_role(doc, n) for n, _ in lines}
-                live = roles - {"history"}
-                cls = "anchor" if live else "history"
-                anchored_docs.add(doc)
-                subjects.append({
-                    "id": cid("R", "anchor", mech, token, doc), "kind": "anchor",
-                    "mechanism": mech, "anchor": token, "anchor_kind": kind, "doc": doc,
-                    "lines": [f"{n}: {x.strip()[:160]}" for n, x in lines[:5]],
-                    "class": cls, "tier": "review" if live else "shadow",
-                    "reasons": [f"{kind} {token!r} changed in {mech} and the doc still names it"]
-                               if live else ["named only in history"]})
-        for path, n, _ in _hits(idx, mech, word=False, md_only=True):
-            if path in changed_docs or path in anchored_docs:
-                continue
-            anchored_docs.add(path)
-            subjects.append({"id": cid("R", "mention", mech, path), "kind": "mention",
-                             "mechanism": mech, "doc": path, "class": "mention",
-                             "tier": "shadow",
-                             "reasons": ["names the changed file; no interface token of it changed"]})
-    governing = []
-    for entry in _run(repo, "ls-files", "-s", "-z").split("\0"):
-        if entry:
-            meta, f = entry.split("\t", 1)
-            # A symlinked CLAUDE.md is the AGENTS.md it points at: one contract.
-            if PurePosixPath(f).name in GOVERNING and not meta.startswith("120000"):
-                governing.append(f)
-    for doc in sorted(governing):
-        if doc in changed_docs:
-            continue
-        d = str(PurePosixPath(doc).parent)
-        under = [m for m in mechs if d == "." or m.startswith(d + "/")]
-        if under:
-            subjects.append({"id": cid("R", "contract", doc), "kind": "contract", "doc": doc,
-                             "changed_files": under[:20], "changed_total": len(under),
-                             "class": "contract", "tier": "review",
-                             "reasons": ["governing doc over changed code; check its invariants "
-                                         "against the change"]})
-    return _screen(subjects, idx.skipped)
-
-
-def supersession(repo: Path, base: str) -> tuple[list[dict], int, dict]:
-    """Removed identities that something live still names.
-
-    One candidate per identity. A deleted or renamed-away path is searched as
-    itself, without its extension, and by its basename only when the basename
-    itself went away. A definition removed from a file is an identity when no
-    tracked code still defines it; a flag or environment-style name the change
-    took out of a file is one when no code file still carries it. A hit in a
-    history doc or under a history heading does not count as live. A path whose
-    only live hits come through a common basename (README.md, index.ts), and a
-    definition re-added in another file, are screened: the first names too
-    many things, the second may be a move whose callers still resolve.
-    """
-    idents: dict[tuple[str, str], list[tuple[str, bool, bool]]] = {}
-    # A basename some tracked file still carries may mean that file.
-    live_basenames = {PurePosixPath(f).name for f in _run(repo, "ls-files", "-z").split("\0") if f}
-    for line in _run(repo, "diff", "-M", "--name-status", base).splitlines():
-        parts = line.split("\t")
-        if not parts[0].startswith(("D", "R")):
-            continue
-        old = parts[1]
-        new = parts[2] if parts[0].startswith("R") else None
-        aliases = [(old, False, False)]
-        stem_path = re.sub(r"\.[A-Za-z0-9]+$", "", old)
-        if stem_path != old and "/" in stem_path:
-            aliases.append((stem_path, False, False))
-        base_name = PurePosixPath(old).name
-        if ("/" in old and (not new or PurePosixPath(new).name != base_name)
-                and base_name not in live_basenames):
-            aliases.append((base_name, False, True))
-        idents[("path", old)] = aliases
-    diffs = _diff_by_file(repo, [base])
-    idx = RepoIndex(repo)
-    added_where: dict[str, set[str]] = {}
-    for path, (_, plus) in diffs.items():
-        for line in plus:
-            if (n := _defined(line)):
-                added_where.setdefault(n, set()).add(path)
-    origin: dict[str, str] = {}
-    moved: dict[str, str] = {}
-    for path, (minus, _) in sorted(diffs.items()):
-        if not path.endswith(CODE_EXT):
-            continue
-        try:
-            now = (repo / path).read_text(errors="replace")
-        except OSError:
-            now = ""
-        for token, kind in _gone_tokens(minus, now).items():
-            elsewhere = added_where.get(token, set()) - {path}
-            if kind == "definition" and elsewhere:
-                moved[token] = sorted(elsewhere)[0]
-            elif not _really_gone(idx, {token: kind}):
-                continue
-            key = ("identifier" if kind == "definition" else kind, token)
-            if key not in idents:
-                idents[key] = [(token, kind != "flag", False)]
-                origin[token] = path
-    docs = _Docs(repo)
-    bound: dict[tuple[str, str], bool] = {}
-    subjects: list[dict] = []
-    for (kind, name), aliases in sorted(idents.items()):
-        live, history, via_basename_only = [], [], True
-        seen = set()
-        for alias, word, is_base in aliases:
-            for h in _hits(idx, alias, word=word):
-                if (h[0], h[1]) in seen:
-                    continue
-                if is_base and re.search(rf"[\w.-]{re.escape(alias)}", h[2]) \
-                        and not re.search(rf"(?<![\w.-]){re.escape(alias)}", h[2]):
-                    continue  # the basename is the tail of a longer name
-                if kind == "identifier":
-                    if h[0].endswith(CODE_EXT):
-                        module = PurePosixPath(origin.get(name, "")).stem
-                        if (h[0], alias) not in bound:
-                            bound[(h[0], alias)] = binds(idx.texts[h[0]], alias)
-                        if bound[(h[0], alias)] or not code_reference(h[0], h[2], alias, module):
-                            continue  # a comment, a string, or a local of the same name
-                    elif not code_shaped(h[2], alias):
-                        continue  # a word in prose
-                seen.add((h[0], h[1]))
-                if docs.hit_role(h[0], h[1]) == "history":
-                    history.append(h)
-                else:
-                    live.append(h)
-                    via_basename_only = via_basename_only and is_base
-        if not live and not history:
-            continue
-        sample = [f"{p}:{n}: {x.strip()[:160]}" for p, n, x in (live or history)[:5]]
-        if not live:
-            cls, why = "history", ["named only in history"]
-        elif kind == "path" and via_basename_only and PurePosixPath(name).stem in COMMON_STEMS:
-            cls, why = "common_name", [f"only the common file name {PurePosixPath(name).name!r} matched"]
-        elif name in moved:
-            cls, why = "moved", [f"re-added in {moved[name]}; callers may still resolve"]
-        else:
-            src = name if kind == "path" else origin.get(name, "")
-            cls, why = "residue", [f"{kind} {name!r} ({src}) is gone and {len(live)} live line(s) still name it"]
-        subjects.append({"id": cid("S", kind, name), "kind": kind, "name": name,
-                         "aliases": [a for a, _, _ in aliases], "count": len(live),
-                         "hits": sample, "class": cls,
-                         "tier": "review" if cls == "residue" else "shadow", "reasons": why})
-    return _screen(subjects, idx.skipped)
 
 
 def _is_test(path: str) -> bool:
@@ -934,8 +578,3 @@ def deadcode(repo: Path, center: Path) -> tuple[list[dict], int, dict]:
                  "upstream": up.evidence or ({"unknown": up.unknown} if up.unknown else None),
                  "screened": screened}
     return review, idx.skipped, screening
-
-
-def brief(cands: list[dict]) -> list[dict]:
-    """What goes inline in a request; the full list is in the run directory."""
-    return cands[:INLINE]
