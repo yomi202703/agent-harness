@@ -3,11 +3,16 @@
 
 The script owns every step: the leak audit, the hook preflight, the C0
 checkpoint, the verify baseline, the fixes and the close commit. It applies
-only fixes with exactly one correct form, checks each one alone with the
-repository's own verify command, and keeps it only when that stays green.
+only fixes with exactly one correct form. A fix that changes code is checked
+alone with the repository's own verify command and kept only when that stays
+green.
 A finding without one correct fix is not reported: whoever meets it fixes it.
 
 Fixes, in order:
+  rewrite   a renamed path or identifier named in current-role Markdown
+            becomes the new name (rewrite.py). The rename comes from git
+            history alone, and its outcome must be certain now. Prose only,
+            so nothing is verified.
   deletion  each reachability subject the generator proved internal
             (candidates.deadcode, tier `review`) is deleted, verified, and
             restored when the verify command goes red. Generation repeats
@@ -42,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import candidates as cand  # noqa: E402
+import rewrite  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 HARNESS = HERE.parent.parent.parent
@@ -51,7 +57,8 @@ EXIT_DONE, EXIT_BLOCKED, EXIT_ERROR = 0, 1, 2
 MAX_ROUNDS = 10
 
 # Fixed order. Each name is a method `_step_<name>` on Run.
-STEPS = ("leak_audit", "concurrency", "hook_preflight", "c0", "baseline", "deletion", "close")
+STEPS = ("leak_audit", "concurrency", "hook_preflight", "c0", "baseline", "rewrite", "deletion",
+         "close")
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -386,6 +393,20 @@ class Run:
         return bool(base["parsed"] and post["parsed"] and post["failed"]
                     and not set(post["failed"]) - set(base["failed"]))
 
+    def _step_rewrite(self) -> None:
+        if "書き換え" in self.s["passes"]:
+            return
+        try:
+            edits = rewrite.apply(self.repo, self.target)
+        except cand.GitError as exc:
+            raise Blocked("CANDIDATES", f"rewrite: {exc}") from exc
+        atomic_write(self.dir / "rewrite.json", {"edits": edits})
+        n = {k: sum(e["kind"] == k for e in edits) for k in ("path", "identifier")}
+        files = sorted({e["file"] for e in edits})
+        self.set_pass("書き換え", "RAN" if edits else "CLEAN",
+                      f"パス {n['path']} / 識別子 {n['identifier']} 箇所"
+                      + (f": {', '.join(files)}" if files else ""))
+
     def _step_deletion(self) -> None:
         if "3c 削除" in self.s["passes"]:
             return
@@ -493,7 +514,7 @@ def render(s: dict) -> str:
     rows = [head, f"- run: {s['run_id']} ── {s['target']}", line("leak-check")]
     if "並走" in p:
         rows.append(line("並走"))
-    rows += [line("hooks"), ck, line("3c 削除"), line("締め commit")]
+    rows += [line("hooks"), ck, line("書き換え"), line("3c 削除"), line("締め commit")]
     return "\n".join(rows)
 
 

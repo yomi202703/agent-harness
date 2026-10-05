@@ -233,6 +233,18 @@ class Deletion(RikaCase):
         self.assertIsNone(self.state(run)["deletion"]["inflight"])
 
 
+class Rewrite(RikaCase):
+    def test_a_renamed_path_is_rewritten_and_committed_without_verify(self):
+        self.seed({"a/tool.sh": "echo " + "x" * 200 + "\n", "README.md": "Run a/tool.sh.\n"})
+        self.git("mv", "a/tool.sh", "a/run.sh")
+        self.git("commit", "-q", "-m", "rename")
+        code, out, _ = self.run_()
+        self.assertEqual(code, 0, out)
+        self.assertIn("- 書き換え: RAN ── パス 1 / 識別子 0 箇所: README.md", out)
+        self.assertEqual((self.repo / "README.md").read_text(), "Run a/run.sh.\n")
+        self.assertIn("Rika-Phase: close", self.git("log", "-1", "--format=%B"))
+
+
 class Spans(unittest.TestCase):
     def test_python_span_takes_decorators(self):
         text = "import x\n\n\n@deco\n@other(1)\ndef target():\n    pass\n"

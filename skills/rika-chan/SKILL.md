@@ -1,6 +1,6 @@
 ---
 name: rika-chan
-description: Maintain an existing repo by running the rika.py script, which deletes provably unreachable code one item at a time and keeps only what the repo's verify command accepts.
+description: Maintain an existing repo by running the rika.py script, which rewrites renamed paths and identifiers in current docs and deletes provably unreachable code one item at a time, keeping only what the repo's verify command accepts.
 ---
 
 # rika-chan
