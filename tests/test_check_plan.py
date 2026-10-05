@@ -344,6 +344,148 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "missing section: Open items\nno phase headings\n")
 
+    # A12: a Validation line counts only with something other than spaces or tabs
+    # after the colon.
+
+    def test_validation_with_nothing_after_the_colon_does_not_count(self) -> None:
+        for vline in ("Validation:\n", "Validation:   \n", "Validation (manual):\n", "Validation:\t\n"):
+            with self.subTest(line=vline.rstrip("\n")):
+                plan = (
+                    "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\n" + vline
+                )
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_validation_with_content_after_the_colon_counts(self) -> None:
+        for vline in ("Validation: seen red\n", "Validation: `x`\n", "Validation (manual):  x\n"):
+            with self.subTest(line=vline.rstrip("\n")):
+                plan = (
+                    "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\n" + vline
+                )
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    # A15: a phase heading with no Validation line at all is named.
+
+    def test_phase_with_prose_only_and_no_validation_line_is_named(self) -> None:
+        plan = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nsome text\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    # A13: HTML comment blocks (CommonMark 4.6, type 2) hide every line of theirs.
+
+    def test_everything_inside_a_comment_block_is_hidden(self) -> None:
+        plan = "<!--\n" + self.ALL_FOUR_AND_A_PHASE + "-->\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_comment_opener_indented_up_to_three_spaces_opens_a_block(self) -> None:
+        plan = "   <!--\n" + self.ALL_FOUR_AND_A_PHASE + "-->\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_comment_opener_indented_four_spaces_opens_nothing(self) -> None:
+        plan = "    <!--\n" + self.ALL_FOUR_AND_A_PHASE + "-->\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_one_line_comment_hides_only_its_line(self) -> None:
+        plan = "<!-- a note -->\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_comment_opener_inside_a_fence_is_content(self) -> None:
+        plan = "```\n<!--\n```\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_inside_a_comment_block_is_content(self) -> None:
+        plan = "<!--\n```\n-->\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_comment_block_left_open_runs_to_the_end_of_the_file(self) -> None:
+        plan = "<!--\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_the_closing_line_of_a_comment_block_is_dropped_too(self) -> None:
+        plan = (
+            "<!--\n## What -->\n## Done criteria\n## Open items\n## Phases\n"
+            "### Phase 1: a\nValidation: `x`\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: What\n")
+
+    # A14: an ATX heading may be indented one to three spaces (CommonMark 4.2);
+    # four spaces make indented code.
+
+    def test_an_indented_phase_heading_without_validation_is_named_without_indent(self) -> None:
+        plan = self.ALL_FOUR_AND_A_PHASE + "   ### Phase 2: b\ntext\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
+    def test_a_section_heading_indented_one_space_satisfies_its_section(self) -> None:
+        plan = " ## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_section_heading_indented_four_spaces_satisfies_nothing(self) -> None:
+        plan = "    ## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: What\n")
+
+    def test_a_phase_heading_indented_four_spaces_is_not_a_phase_heading(self) -> None:
+        plan = self.ALL_FOUR_AND_A_PHASE + "    ### Phase 2: b\ntext\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_indented_heading_ends_the_preceding_phase_block(self) -> None:
+        plan = (
+            "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\n"
+            "  ## Notes\nValidation: `x`\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_an_indented_validation_line_does_not_count(self) -> None:
+        plan = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\n Validation: `x`\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    # A19: a closing fence may be followed by spaces or tabs (CommonMark 4.5).
+
+    def test_a_closing_fence_followed_by_a_tab_closes_the_block(self) -> None:
+        for closer in ("```\t\n", "``` \t \n", "```\t\t\n"):
+            with self.subTest(closer=repr(closer)):
+                plan = "```\nx\n" + closer + self.ALL_FOUR_AND_A_PHASE
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
     def test_absent_file_exits_two(self) -> None:
         returncode, stdout, stderr = self.run_main(self.base / "absent.md")
         self.assertEqual(returncode, 2)

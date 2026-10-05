@@ -8,29 +8,47 @@ Exit 0 only when all three hold, otherwise exit 1 with one line per missing
 piece on stderr:
 
 1. Four level-2 sections are present.  A section is a line starting with
-   ``## ``; its name is the heading text after an optional leading number of
-   the form ``N.``.  A heading satisfies a required name (``What``,
-   ``Done criteria``, ``Open items``, ``Phases``) when, case folded, it is that
-   name exactly or continues it with a character that is not a letter or
-   digit: ``## 5. Open items for this discussion`` counts, ``## Open itemsXYZ``
-   does not.  A missing one is reported as ``missing section: Open items``.
+   ``## `` after an indent of at most three spaces; its name is the heading
+   text after an optional leading number of the form ``N.``.  A heading
+   satisfies a required name (``What``, ``Done criteria``, ``Open items``,
+   ``Phases``) when, case folded, it is that name exactly or continues it with
+   a character that is not a letter or digit: ``## 5. Open items for this
+   discussion`` counts, ``## Open itemsXYZ`` does not.  A missing one is
+   reported as ``missing section: Open items``.
 2. At least one phase heading is present; a plan without any is reported as
    ``no phase headings``.  A level-3 heading is a phase heading when the text
    after ``### `` is ``Phase`` followed by the end of the line or by a
    character that is not a letter or digit: ``### Phase 1: a``, ``### Phase: a``
    and ``### Phase`` count, ``### Phasebook`` and ``### Phases`` do not.
 3. Every phase heading is followed, before the next heading of level 1 to 3,
-   by at least one line matching ``^Validation(\\s*\\([^)]*\\))?:``.  A phase
-   without one is reported as ``<heading text>: no Validation line``.
+   by at least one Validation line: a line matching
+   ``^Validation(\\s*\\([^)]*\\))?:`` with something other than spaces or tabs
+   after the colon.  ``Validation: seen red`` counts; ``Validation:``,
+   ``Validation:   `` and ``Validation (manual):`` do not.  A phase without one
+   is reported as ``<heading text>: no Validation line``.
+
+An ATX heading may be indented one to three spaces (CommonMark 4.2): `` ## What``
+satisfies the What section and ``   ### Phase 2: b`` is a phase heading, reported
+without its indent.  Four or more spaces make an indented code line, which is
+neither a heading nor a Validation line.  A Validation line itself stays at
+column 0.
 
 Lines inside a fenced code block are neither headings nor Validation lines.  A
 fence is a line whose first non-space characters, at most three spaces in, are
 three or more backticks or tildes (CommonMark 4.5).  An opening fence may carry
 an info string.  The block ends only at a closing fence: a fence of the same
-character, at least as long as the opener, with nothing but spaces after the
-fence characters.  Any other line inside the block, including a fence of the
+character, at least as long as the opener, with nothing but spaces or tabs after
+the fence characters.  Any other line inside the block, including a fence of the
 other character, a shorter fence or a fence carrying an info string, is content.
 A block left open runs to the end of the file.
+
+Lines of an HTML comment block are dropped the same way (CommonMark 4.6, HTML
+block type 2).  Outside any block, a line whose first non-space characters, at
+most three spaces in, are ``<!--`` opens a comment block, which ends at the
+first line, the opening line included, that contains ``-->``.  Every line of
+the block, the opening and closing lines included, is dropped; a fence line
+inside it is content.  Inside an open fenced code block ``<!--`` is content and
+opens nothing.  A comment block left open runs to the end of the file.
 
 Exit 2, with the reason on stderr, when PLAN cannot be read.  This is a check
 of presence only: nothing here judges what the sections say.  Nothing is
@@ -53,52 +71,89 @@ PHASE_PREFIX = "### Phase"
 # optional ``N.`` number.
 SECTION_NAME_RE = re.compile(r"^##\s+(?:\d+\.\s*)?")
 # A heading of level 1 to 3 ends a phase's block; level 4 and deeper do not.
+# Applied to the line with its heading indent removed, see ``heading_line``.
 HEADING_1_TO_3_RE = re.compile(r"^#{1,3} ")
-VALIDATION_RE = re.compile(r"^Validation(\s*\([^)]*\))?:")
+# An ATX heading may sit one to three spaces in (CommonMark 4.2); four or more
+# spaces make an indented code line.
+HEADING_INDENT_RE = re.compile(r"^ {1,3}(?=\S)")
+# A Validation line: the marker, an optional parenthesised label, a colon, and
+# something other than spaces or tabs after the colon.
+VALIDATION_RE = re.compile(r"^Validation(\s*\([^)]*\))?:[ \t]*[^ \t]")
 # A fence opens a code block: up to three spaces, then three or more backticks
 # or tildes, optionally followed by an info string.
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-# A fence closes a block only when nothing but spaces follows the fence
+# A fence closes a block only when nothing but spaces or tabs follows the fence
 # characters; the character and length are checked against the opener.
-CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}) *$")
+CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+# An HTML comment block opens on ``<!--`` at most three spaces in (CommonMark
+# 4.6, type 2) and ends at the first line containing ``-->``.
+COMMENT_OPEN_RE = re.compile(r"^ {0,3}<!--")
+COMMENT_CLOSE = "-->"
 
 NO_PHASES_MESSAGE = "no phase headings"
 
 
 def unfenced_lines(lines: list[str]) -> list[str]:
-    """The lines outside fenced code blocks; the fence lines themselves are dropped.
+    """The lines outside fenced code blocks and HTML comment blocks.
 
-    CommonMark 4.5: an open block closes only on a fence of the same character,
-    at least as long as the opener, carrying nothing but spaces after it.  Any
-    other line inside the block is content; a block left open runs to the end.
+    The fence lines and the comment's opening and closing lines are dropped
+    with the block.  CommonMark 4.5: an open code block closes only on a fence
+    of the same character, at least as long as the opener, carrying nothing but
+    spaces or tabs after it.  CommonMark 4.6, type 2: a comment block opens on
+    ``<!--`` at most three spaces in and closes at the first line containing
+    ``-->``, the opening line included.  Any other line inside either block is
+    content; a block left open runs to the end.
     """
     kept: list[str] = []
     opener: str | None = None
+    in_comment = False
     for line in lines:
-        if opener is None:
-            match = FENCE_RE.match(line)
-            if match:
-                opener = match.group(1)
-                continue
-            kept.append(line)
+        if in_comment:
+            if COMMENT_CLOSE in line:
+                in_comment = False
             continue
-        match = CLOSING_FENCE_RE.match(line)
-        if match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener):
-            opener = None
+        if opener is not None:
+            match = CLOSING_FENCE_RE.match(line)
+            if match and match.group(1)[0] == opener[0] and len(match.group(1)) >= len(opener):
+                opener = None
+            continue
+        match = FENCE_RE.match(line)
+        if match:
+            opener = match.group(1)
+            continue
+        if COMMENT_OPEN_RE.match(line):
+            in_comment = COMMENT_CLOSE not in line
+            continue
+        kept.append(line)
     return kept
+
+
+def heading_line(line: str) -> str:
+    """The line with a heading indent of one to three spaces removed.
+
+    A line indented four or more spaces is returned unchanged, so it still
+    matches no heading pattern (CommonMark 4.2: it is indented code).
+    """
+    return HEADING_INDENT_RE.sub("", line, count=1)
 
 
 def is_phase_heading(line: str) -> bool:
     """Whether a line is ``### Phase`` followed by the end or a non-alphanumeric character."""
+    line = heading_line(line)
     if not line.startswith(PHASE_PREFIX):
         return False
     rest = line[len(PHASE_PREFIX):]
     return rest == "" or not rest[0].isalnum()
 
 
+def is_section_heading(line: str) -> bool:
+    """Whether a line is a ``## `` heading, indented at most three spaces."""
+    return heading_line(line).startswith(SECTION_PREFIX)
+
+
 def section_name(line: str) -> str:
-    """The name of a ``## `` heading line, without marker or leading number."""
-    return SECTION_NAME_RE.sub("", line, count=1).strip()
+    """The name of a ``## `` heading line, without indent, marker or leading number."""
+    return SECTION_NAME_RE.sub("", heading_line(line), count=1).strip()
 
 
 def satisfies(name: str, required: str) -> bool:
@@ -112,7 +167,7 @@ def satisfies(name: str, required: str) -> bool:
 
 
 def missing_sections(lines: list[str]) -> list[str]:
-    names = [section_name(line) for line in lines if line.startswith(SECTION_PREFIX)]
+    names = [section_name(line) for line in lines if is_section_heading(line)]
     return [
         required
         for required in REQUIRED_SECTIONS
@@ -135,10 +190,10 @@ def phases_without_validation(lines: list[str]) -> list[str]:
             missing.append(heading)
 
     for line in lines:
-        if HEADING_1_TO_3_RE.match(line):
+        if HEADING_1_TO_3_RE.match(heading_line(line)):
             close()
             if is_phase_heading(line):
-                heading = line[len("### "):].strip()
+                heading = heading_line(line)[len("### "):].strip()
                 validated = False
             else:
                 heading = None
