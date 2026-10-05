@@ -1,0 +1,15 @@
+# check_failure_records.py runs git with -C docs/failures. In a linked worktree git hands
+# hooks GIT_DIR (and no GIT_WORK_TREE), so git takes the cwd as the top level: every staged
+# root-level .md lands in docs/failures and is refused as a rewritten record. Fix: drop
+# GIT_DIR/GIT_WORK_TREE for its git calls and keep GIT_INDEX_FILE, with a worktree test.
+# Also evidence_state.py stops citing class_closure.record_closure, deleted in rika N3.
+# Owner 2026-10-05: 「hookのバグは今解決しましょう. 古い名前は新しくして」.
+lane = "failures-gitdir-1"
+owned_paths = ["scripts/check_failure_records.py", "tests/test_check_failure_records.py",
+               "scripts/evidence_state.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "repo-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
