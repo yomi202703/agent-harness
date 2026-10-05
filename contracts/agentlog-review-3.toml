@@ -1,0 +1,27 @@
+# Writing run: agentlog-review v1.1 after the owner's first live run (2026-10-05). The Read tool's
+# pages argument becomes part of read identity (PDF pages were reported as rereads); the parsed
+# structure is persisted to a SQLite database outside the repo so questions become queries; the
+# report becomes a bounded summary derived from it, with fleet-level offered/used counts; the
+# oversized_output default is revisited. Still detection and report only, no LLM. docs/decisions is
+# not owned; any unit is written on main after integration.
+lane = "agentlog-review-3"
+owned_paths = [
+  "skills/agentlog-review/**",
+  "_dev/plan/agentlog-review-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
