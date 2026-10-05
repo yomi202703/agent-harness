@@ -153,6 +153,95 @@ class CheckPlanTests(unittest.TestCase):
             "missing section: Open items\nPhase 3: generation runner: no Validation line\n",
         )
 
+    # A4: a heading satisfies a section name exactly or past a non-alphanumeric character.
+
+    def test_headings_that_continue_a_name_past_a_word_boundary_pass(self) -> None:
+        plan = (
+            "# plan\n\n## 1. What\n\nx\n\n## 4. Phases\n\n" + PHASE_1
+            + "## 5. Open items for this discussion (first items)\n\nx\n\n"
+            + "## 7. Done criteria (the oracle is derived from these)\n\nx\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_headings_that_merely_begin_with_a_name_satisfy_none(self) -> None:
+        plan = (
+            "# plan\n\n## Whatever\n\nx\n\n## Done criterias\n\nx\n\n## Open itemsXYZ\n\nx\n\n"
+            "## PhasesXYZ\n\n" + PHASE_1
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(
+            stderr,
+            "missing section: What\nmissing section: Done criteria\n"
+            "missing section: Open items\nmissing section: Phases\n",
+        )
+
+    def test_a_name_continued_by_a_digit_does_not_satisfy_it(self) -> None:
+        plan = "# plan\n\n" + SECTION_WHAT + SECTION_PHASES + "## Open items2\n\nx\n\n" + SECTION_DONE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: Open items\n")
+
+    # A3: fenced code blocks hide headings and Validation lines.
+
+    def test_headings_and_validation_lines_inside_a_fence_do_not_count(self) -> None:
+        plan = (
+            "intro\n```markdown\n## What\n## Done criteria\n## Open items\n## Phases\n"
+            "### Phase 1: a\nValidation: x\n```\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(
+            stderr,
+            "missing section: What\nmissing section: Done criteria\n"
+            "missing section: Open items\nmissing section: Phases\nno phase headings\n",
+        )
+
+    def test_validation_line_only_inside_a_fence_leaves_the_phase_unvalidated(self) -> None:
+        for fence in ("```", "~~~~", "   ```python"):
+            with self.subTest(fence=fence):
+                phase = f"### Phase 3: generation runner\n\n{fence}\nValidation: `x`\n{fence}\n\n"
+                plan = (
+                    "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\n" + phase
+                    + SECTION_OPEN + SECTION_DONE
+                )
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 3: generation runner: no Validation line\n")
+
+    def test_a_fenced_heading_does_not_end_the_phase_block(self) -> None:
+        phase = (
+            "### Phase 2: briefs\n\n```\n## not a heading\n### Phase 9: not a phase\n```\n\n"
+            "Validation: `true`.\n\n"
+        )
+        plan = "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\n" + phase + SECTION_OPEN + SECTION_DONE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_indented_four_spaces_is_not_a_fence(self) -> None:
+        plan = self.valid_plan() + "    ```\n## ignored\n    ```\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A5: a plan without any phase heading is refused.
+
+    def test_four_sections_without_a_phase_heading_are_refused(self) -> None:
+        plan = "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\nnone yet\n\n" + SECTION_OPEN + SECTION_DONE
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "no phase headings\n")
+
+    def test_no_phase_headings_is_reported_after_missing_sections(self) -> None:
+        plan = "# plan\n\n" + SECTION_WHAT + "## 4. Phases\n\n" + SECTION_DONE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: Open items\nno phase headings\n")
+
     def test_absent_file_exits_two(self) -> None:
         returncode, stdout, stderr = self.run_main(self.base / "absent.md")
         self.assertEqual(returncode, 2)

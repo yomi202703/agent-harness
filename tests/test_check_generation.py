@@ -108,11 +108,42 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
 
-    def test_holes_key_is_not_trusted(self) -> None:
+    # A6: holes are derived from the results; a declared hole the results contradict is malformed.
+
+    def test_declared_hole_with_a_landed_result_exits_two_and_names_the_seat(self) -> None:
         self.write_record(dispatch_dirs=self.all_seats_landed(), holes=["attacker"])
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: declared hole has a landed result: attacker\n",
+        )
+
+    def test_each_contradicted_hole_is_named_on_its_own_line(self) -> None:
+        self.write_record(dispatch_dirs=self.all_seats_landed(), holes=["outside", "coldread"])
         returncode, _stdout, stderr = self.run_main()
-        self.assertEqual(returncode, 0)
-        self.assertEqual(stderr, "")
+        self.assertEqual(returncode, 2)
+        record = self.run_dir / "g1.record.json"
+        self.assertEqual(
+            stderr,
+            f"{record}: declared hole has a landed result: outside\n"
+            f"{record}: declared hole has a landed result: coldread\n",
+        )
+
+    def test_declared_hole_matching_the_results_is_still_a_missing_seat(self) -> None:
+        self.write_results("g1", *((seat, seat != "attacker") for seat in SEATS))
+        self.write_record(dispatch_dirs=["g1"], holes=["attacker"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing seat: attacker\n")
+
+    def test_undeclared_hole_is_still_a_missing_seat(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS if seat != "refuter"))
+        self.write_record(dispatch_dirs=["g1"], holes=[])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing seat: refuter\n")
 
     def test_ledger_json_is_not_read_as_a_result(self) -> None:
         self.write_results("g1", *((seat, True) for seat in SEATS))
@@ -122,14 +153,20 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
 
+    def briefs_for(self, *dirs: str) -> dict[str, dict[str, str]]:
+        """A matching briefs entry per dispatch dir."""
+        briefs: dict[str, dict[str, str]] = {}
+        for directory in dirs:
+            name, digest = self.write_brief(directory, json.dumps({"dir": directory}))
+            briefs[directory] = {"path": name, "sha256": digest}
+        return briefs
+
     def test_brief_digest_mismatch_with_commit_fails_and_names_dispatch_dir(self) -> None:
         dirs = self.all_seats_landed()
-        name, digest = self.write_brief("g1", '{"seat": "coldread"}')
-        self.write_record(
-            dispatch_dirs=dirs,
-            commit=COMMIT,
-            briefs={"g1": {"path": name, "sha256": digest.replace(digest[0], "x", 1)}},
-        )
+        briefs = self.briefs_for(*dirs)
+        digest = briefs["g1"]["sha256"]
+        briefs["g1"]["sha256"] = digest.replace(digest[0], "x", 1)
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
         returncode, stdout, stderr = self.run_main()
         self.assertEqual(returncode, 1)
         self.assertEqual(stdout, "")
@@ -150,24 +187,175 @@ class CheckGenerationTests(unittest.TestCase):
 
     def test_brief_digest_match_with_commit_passes(self) -> None:
         dirs = self.all_seats_landed()
-        name, digest = self.write_brief("g1", '{"seat": "coldread"}')
-        self.write_record(
-            dispatch_dirs=dirs, commit=COMMIT, briefs={"g1": {"path": name, "sha256": digest}}
-        )
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=self.briefs_for(*dirs))
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
 
     def test_absent_brief_file_with_commit_is_a_mismatch(self) -> None:
         dirs = self.all_seats_landed()
-        self.write_record(
-            dispatch_dirs=dirs,
-            commit=COMMIT,
-            briefs={"g1-ext": {"path": "briefs-absent.json", "sha256": "0" * 64}},
-        )
+        briefs = self.briefs_for(*dirs)
+        briefs["g1-ext"] = {"path": "briefs-absent.json", "sha256": "0" * 64}
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "brief digest mismatch: g1-ext\n")
+
+    # A1: with a commit, every dispatch dir needs a briefs entry.
+
+    def test_commit_with_empty_briefs_names_every_dispatch_dir(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs={})
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "brief digest missing: g1\nbrief digest missing: g1-ext\n")
+
+    def test_commit_without_briefs_key_names_every_dispatch_dir(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT)
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest missing: g1\nbrief digest missing: g1-ext\n")
+
+    def test_one_dispatch_dir_without_a_briefs_entry_is_named(self) -> None:
+        dirs = self.all_seats_landed()
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=self.briefs_for("g1"))
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest missing: g1-ext\n")
+
+    def test_missing_seat_missing_digest_and_mismatch_are_all_reported(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS[:5]))
+        self.write_results("g1-ext", ("external", True))
+        briefs = self.briefs_for("g1")
+        briefs["g1"]["sha256"] = "0" * 64
+        self.write_record(dispatch_dirs=["g1", "g1-ext"], commit=COMMIT, briefs=briefs)
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(
+            stderr,
+            "missing seat: outside\nbrief digest mismatch: g1\nbrief digest missing: g1-ext\n",
+        )
+
+    def test_null_commit_with_empty_briefs_passes(self) -> None:
+        self.write_record(dispatch_dirs=self.all_seats_landed(), commit=None, briefs={})
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    # A7: the briefs file inside its dispatch dir is not a seat result.
+
+    def test_briefs_file_inside_its_dispatch_dir_is_skipped(self) -> None:
+        dirs = self.all_seats_landed()
+        text = json.dumps([{"seat": "coldread", "brief": "..."}])
+        (self.run_dir / "g1" / "briefs.json").write_text(text, encoding="utf-8")
+        briefs = self.briefs_for("g1-ext")
+        briefs["g1"] = {
+            "path": "g1/briefs.json",
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        }
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_briefs_file_inside_its_dispatch_dir_is_skipped_with_null_commit(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1" / "briefs.json").write_text("[]\n", encoding="utf-8")
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_other_malformed_json_beside_the_briefs_file_is_still_exit_two(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1" / "briefs.json").write_text("[]\n", encoding="utf-8")
+        (self.run_dir / "g1" / "99-broken.json").write_text("[]\n", encoding="utf-8")
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=COMMIT,
+            briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("99-broken.json", stderr)
+
+    def test_a_briefs_file_named_for_another_dir_is_still_a_result(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1" / "briefs.json").write_text("[]\n", encoding="utf-8")
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={"g1-ext": {"path": "g1/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("briefs.json", stderr)
+
+    # A2: dispatch dirs and briefs paths stay inside the run directory.
+
+    def test_dispatch_dir_with_dot_dot_segment_is_a_malformed_record(self) -> None:
+        self.write_record(dispatch_dirs=["../escaped-g1"])
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: ../escaped-g1\n",
+        )
+
+    def test_absolute_dispatch_dir_is_a_malformed_record_even_when_inside(self) -> None:
+        dirs = self.all_seats_landed()
+        absolute = str(self.run_dir / "g1")
+        self.write_record(dispatch_dirs=[absolute, dirs[1]])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: {absolute}\n",
+        )
+
+    def test_dot_dot_in_the_middle_of_a_dispatch_dir_is_refused(self) -> None:
+        self.all_seats_landed()
+        self.write_record(dispatch_dirs=["g1/../g1", "g1-ext"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("path escapes the run directory: g1/../g1", stderr)
+
+    def test_briefs_path_escaping_the_run_dir_is_a_malformed_record(self) -> None:
+        dirs = self.all_seats_landed()
+        briefs = self.briefs_for(*dirs)
+        briefs["g1"]["path"] = "../briefs-g1.json"
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g1.record.json'}: path escapes the run directory: ../briefs-g1.json\n",
+        )
+
+    def test_containment_is_checked_before_dispatch_dirs_are_read(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1" / "99-broken.json").write_text('{"seat": 1}', encoding="utf-8")
+        self.write_record(dispatch_dirs=dirs + ["../elsewhere"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertIn("path escapes the run directory: ../elsewhere", stderr)
+        self.assertNotIn("99-broken.json", stderr)
+
+    def test_contained_dispatch_dir_in_a_subdirectory_is_accepted(self) -> None:
+        self.write_results("gens/g1", *((seat, True) for seat in SEATS))
+        self.write_record(dispatch_dirs=["gens/g1"])
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
 
     def test_missing_seat_and_digest_mismatch_are_both_reported(self) -> None:
         self.write_results("g1", *((seat, True) for seat in SEATS if seat != "outside"))

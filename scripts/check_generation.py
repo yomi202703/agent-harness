@@ -7,24 +7,39 @@ Usage:
 Reads the generation record ``RUN_DIR/GEN.record.json``, a JSON object with
 ``generation`` (a string equal to GEN), ``commit`` (a git commit id or null),
 ``dispatch_dirs`` (directory names relative to RUN_DIR), ``holes`` (seat
-names, informational only and never trusted here) and, optionally, ``briefs``
-(a mapping from a dispatch dir name to ``{"path": ..., "sha256": ...}``).
+names the record declares missing) and, optionally, ``briefs`` (a mapping
+from a dispatch dir name to ``{"path": ..., "sha256": ...}``, the path
+relative to RUN_DIR).
+
+Every name in ``dispatch_dirs`` and every ``path`` under ``briefs`` must be a
+relative path without a ``..`` segment that resolves inside RUN_DIR; one that
+does not makes the record malformed (exit 2, ``<record>: path escapes the run
+directory: <name>``).
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
-``ledger.json``.  Each result is a JSON object with at least ``seat`` (such as
-``attacker#2``; the seat name is the part before ``#``) and ``ok`` (boolean).
+``ledger.json`` and the briefs file the record names for that directory, when
+that file lies inside it.  Each result is a JSON object with at least ``seat``
+(such as ``attacker#2``; the seat name is the part before ``#``) and ``ok``
+(boolean).
 
 Exit 0 only when, across all result files of all dispatch dirs, every one of
 the seven seats has at least one result with ``ok`` true.  Otherwise exit 1
-with ``missing seat: <name>`` on stderr for each missing seat.  When ``commit``
-is not null and ``briefs`` is present, each named brief's sha256 is recomputed
-and compared; a mismatch or a missing file is exit 1 with
-``brief digest mismatch: <dispatch dir>``.  With ``commit`` null the digests
-are not checked.
+with ``missing seat: <name>`` on stderr for each missing seat.  Holes are
+derived from the results, never from the record; but a seat the record
+declares in ``holes`` that has an ``ok`` true result contradicts the results,
+and the record is malformed (exit 2, ``<record>: declared hole has a landed
+result: <seat>``).
+
+When ``commit`` is not null, every dispatch dir must have an entry in
+``briefs`` whose sha256 matches the named file: a dir without an entry is exit
+1 with ``brief digest missing: <dispatch dir>``; an entry whose file is absent
+or whose digest differs is exit 1 with ``brief digest mismatch: <dispatch
+dir>``.  With ``commit`` null nothing about briefs is checked.
 
 Exit 2, naming the file, when the record or a dispatch directory cannot be
-read, or the record is not of the shape above.  Nothing is printed when the
-exit code is 0.
+read, or the record is not of the shape above.  Record shape and containment
+are checked before any dispatch directory is read.  Nothing is printed when
+the exit code is 0.
 """
 
 from __future__ import annotations
@@ -63,8 +78,18 @@ def _is_list_of_str(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
+def is_contained(run_dir: Path, name: str) -> bool:
+    """Whether ``name`` is a relative path without ``..`` that resolves strictly inside RUN_DIR."""
+    relative = Path(name)
+    if name == "" or relative.is_absolute() or ".." in relative.parts:
+        return False
+    root = run_dir.resolve()
+    target = (run_dir / relative).resolve()
+    return target != root and target.is_relative_to(root)
+
+
 def load_record(run_dir: Path, generation: str) -> dict[str, object]:
-    """Read and shape-check ``RUN_DIR/GEN.record.json``."""
+    """Read and shape-check ``RUN_DIR/GEN.record.json``, including path containment."""
     path = run_dir / f"{generation}.record.json"
     record = _load_json(path)
     if not isinstance(record, dict):
@@ -98,6 +123,13 @@ def load_record(run_dir: Path, generation: str) -> dict[str, object]:
                     f"{path}: briefs[{name!r}] must be an object with string "
                     "'path' and 'sha256'"
                 )
+
+    names = list(record["dispatch_dirs"])
+    if briefs is not None:
+        names.extend(entry["path"] for entry in briefs.values())
+    for name in names:
+        if not is_contained(run_dir, name):
+            raise RecordError(f"{path}: path escapes the run directory: {name}")
     return record
 
 
@@ -106,23 +138,36 @@ def seat_name(seat: str) -> str:
     return seat.split("#", 1)[0]
 
 
-def result_files(dispatch_dir: Path) -> list[Path]:
+def result_files(dispatch_dir: Path, skip: Path | None = None) -> list[Path]:
+    """Every ``*.json`` directly in the dir except the ledger and the ``skip`` file."""
     try:
         entries = sorted(dispatch_dir.iterdir())
     except OSError as error:
         raise RecordError(f"{dispatch_dir}: could not read directory: {error}") from error
+    resolved_skip = skip.resolve() if skip is not None else None
     return [
         entry
         for entry in entries
-        if entry.is_file() and entry.suffix == ".json" and entry.name != LEDGER_NAME
+        if entry.is_file()
+        and entry.suffix == ".json"
+        and entry.name != LEDGER_NAME
+        and (resolved_skip is None or entry.resolve() != resolved_skip)
     ]
 
 
-def landed_seats(run_dir: Path, dispatch_dirs: list[str]) -> set[str]:
-    """Seat names with at least one ``ok: true`` result across the dispatch dirs."""
+def landed_seats(
+    run_dir: Path, dispatch_dirs: list[str], briefs: dict[str, dict[str, str]] | None = None
+) -> set[str]:
+    """Seat names with at least one ``ok: true`` result across the dispatch dirs.
+
+    The briefs file the record names for a dispatch dir is not read as a result.
+    """
     landed: set[str] = set()
     for name in dispatch_dirs:
-        for path in result_files(run_dir / name):
+        brief_file = None
+        if briefs is not None and name in briefs:
+            brief_file = run_dir / briefs[name]["path"]
+        for path in result_files(run_dir / name, skip=brief_file):
             result = _load_json(path)
             if not (
                 isinstance(result, dict)
@@ -145,31 +190,54 @@ def sha256_of(path: Path) -> str | None:
     return hashlib.sha256(data).hexdigest()
 
 
-def brief_mismatches(run_dir: Path, briefs: dict[str, dict[str, str]]) -> list[str]:
-    """Dispatch dir names whose recorded brief digest does not match the file."""
-    mismatched: list[str] = []
-    for name, entry in briefs.items():
+def brief_messages(
+    run_dir: Path, dispatch_dirs: list[str], briefs: dict[str, dict[str, str]] | None
+) -> list[str]:
+    """One line per dispatch dir whose brief entry is missing or whose digest does not match.
+
+    Entries for names outside ``dispatch_dirs`` are still digest-checked, after them.
+    """
+    briefs = briefs or {}
+    messages: list[str] = []
+    names = list(dispatch_dirs) + [name for name in briefs if name not in dispatch_dirs]
+    for name in names:
+        entry = briefs.get(name)
+        if entry is None:
+            messages.append(f"brief digest missing: {name}")
+            continue
         digest = sha256_of(run_dir / entry["path"])
         if digest is None or digest.lower() != entry["sha256"].lower():
-            mismatched.append(name)
-    return mismatched
+            messages.append(f"brief digest mismatch: {name}")
+    return messages
 
 
 def check_generation(run_dir: Path, generation: str) -> list[str]:
     """Every message the generation earns; empty when it passes.
 
-    Raises RecordError when the record or a dispatch directory cannot be read.
+    Raises RecordError when the record or a dispatch directory cannot be read,
+    the record is malformed, or a declared hole has a landed result.
     """
     record = load_record(run_dir, generation)
-    landed = landed_seats(run_dir, record["dispatch_dirs"])  # type: ignore[arg-type]
-    messages = [f"missing seat: {seat}" for seat in SEATS if seat not in landed]
+    record_path = run_dir / f"{generation}.record.json"
+    dispatch_dirs: list[str] = record["dispatch_dirs"]  # type: ignore[assignment]
+    briefs: dict[str, dict[str, str]] | None = record.get("briefs")  # type: ignore[assignment]
 
-    briefs = record.get("briefs")
-    if record["commit"] is not None and briefs is not None:
-        messages.extend(
-            f"brief digest mismatch: {name}"
-            for name in brief_mismatches(run_dir, briefs)  # type: ignore[arg-type]
+    landed = landed_seats(run_dir, dispatch_dirs, briefs)
+
+    contradicted = [
+        hole for hole in record["holes"] if seat_name(hole) in landed  # type: ignore[union-attr]
+    ]
+    if contradicted:
+        raise RecordError(
+            "\n".join(
+                f"{record_path}: declared hole has a landed result: {hole}"
+                for hole in contradicted
+            )
         )
+
+    messages = [f"missing seat: {seat}" for seat in SEATS if seat not in landed]
+    if record["commit"] is not None:
+        messages.extend(brief_messages(run_dir, dispatch_dirs, briefs))
     return messages
 
 
