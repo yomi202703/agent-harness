@@ -91,7 +91,8 @@ IDLE_SECONDS = 1800
 ATTESTATION_TEXT = "attestation_challenge"
 RETRY_FRESH = -1          # run_prompt's internal "retry on a new instance"
 
-# Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30).
+# Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30)
+# and on 26.928.31416 (2026-10-05: picker, slider and composer attribute).
 # The app's DOM is not chatgpt.com's: there is no #prompt-textarea and no
 # data-testid on the composer, so every hook here is an aria-label or a data-*
 # attribute. Re-probe these first when a run misbehaves.
@@ -123,7 +124,9 @@ EFFORT_ATTR = "data-selected-reasoning-effort"
 # The effort slider inside the picker menu, stop by stop: Instant, 中程度, 高,
 # 極高, then Pro. Pro is locked on the owner's plan, and stepping onto it
 # flips the attribute to "medium", so a setter never goes past 極高. Arrow keys
-# on the focused slider move it one stop (measured 26.924, 2026-09-30).
+# on the focused slider move it one stop (measured 26.924, 2026-09-30; again on
+# 26.928, 2026-10-05: stops 0-3 land none/medium/high/max, aria-valuemax 4, and
+# the menu carries a 10月14日 retirement notice under the model list).
 EFFORT_SLIDER = '[role="menu"] [role="slider"]'
 EFFORT_STEPS = ("none", "medium", "high", "max")
 DEFAULT_EFFORT = "max"
