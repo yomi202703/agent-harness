@@ -146,8 +146,10 @@ it is written before the phase's worker starts and seen red.
 ### Phase 0: the two checks the mock could not do by hand
 
 Targets (a): `scripts/check_plan.py PLAN` exits 0 only when the plan has the four sections open
-item 2 names and every `### Phase` heading is followed by a `Validation:` line carrying something
-after the colon (q44, ruled 2026-10-05); it names the missing piece on stderr. This is grill-run's start condition (q1042).
+item 2 names, at least one `### Phase` heading (P-d, ruled by the owner 「A」 2026-10-05: a plan with
+no phase is refused with `no phase headings`, as repair A5 made it), and every `### Phase` heading is
+followed by a `Validation:` line carrying something after the colon (q44, ruled 2026-10-05); it names
+the missing piece on stderr. This is grill-run's start condition (q1042).
 Validation (a): `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0, and returns 1
 on a copy with the Open items section removed.
 
@@ -541,3 +543,7 @@ grill-run-p0f brought over by a second worker and green on the first run; sealed
 merge, 132 tests). Both lanes opened on the first try. Generation g5 is dispatched over the clean checkout
 of d4807882; the unit of this round is d-ah-20261005-150735. Measured for open item 7: seven, four, eight,
 six. Pending for the owner, one per turn: P-d, P-e, P-f, P-h.
+
+P-d ruled (2026-10-05, 「A」): Targets (a) names the requirement of at least one `### Phase` heading,
+which repair A5 and the sealed check already enforce (unit d-ah-20261005-151426). Pending for the owner: P-e, P-f,
+P-h.
