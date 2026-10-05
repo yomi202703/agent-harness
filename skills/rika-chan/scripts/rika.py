@@ -499,9 +499,9 @@ class Run:
         if self.s.get("verify_cmd"):
             return self.s["verify_cmd"]
         r = self.repo
-        if (r / "tests").is_dir() or any((r / f).is_file() for f in
-                                         ("pytest.ini", "conftest.py")):
-            return "python3 -m pytest -q -rfE -p no:cacheprovider"
+        # package.json's own test script first: a `tests/` directory says
+        # nothing about the language, and pytest over a TypeScript tree
+        # collects nothing (exit 5) and records a red baseline.
         pkg = r / "package.json"
         if pkg.is_file():
             try:
@@ -509,6 +509,9 @@ class Run:
                     return "npm test --silent"
             except ValueError:
                 pass
+        if any((r / f).is_file() for f in ("pytest.ini", "conftest.py")) or (
+                (r / "tests").is_dir() and any((r / "tests").rglob("*.py"))):
+            return "python3 -m pytest -q -rfE -p no:cacheprovider"
         mk = r / "Makefile"
         if mk.is_file() and re.search(r"^test:", mk.read_text(errors="replace"), re.M):
             return "make test"

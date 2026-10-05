@@ -426,3 +426,24 @@ class RippleParse(unittest.TestCase):
                          [("R1", "scripts/a.py", "docs/a.md", 3),
                           ("R2", "scripts/a.py", "README.md", 1)])
         self.assertEqual(candidates.ripple("drift: 候補なし\n"), [])
+
+
+class VerifyCommand(RikaCase):
+    def test_package_test_script_wins_over_a_tests_directory(self):
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests" / "index.ts").write_text("// ts\n")
+        (self.repo / "package.json").write_text('{"scripts": {"test": "true"}}\n')
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "ts")
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.assertEqual(self.state(run)["baseline"]["cmd"], "npm test --silent")
+
+    def test_a_tests_directory_without_python_is_not_pytest(self):
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests" / "index.ts").write_text("// ts\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "ts")
+        run = self.start("--skip-blind-sweep", "x")
+        self.expect_await(run, "ripple")
+        self.assertIsNone(self.state(run)["baseline"])
