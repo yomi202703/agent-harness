@@ -488,3 +488,9 @@ over-wide or was breached, and the owner rules which. One refuter claim was drop
 d-ah-20261005-012321. The sealed check gained section (e), seen red on the unfixed tree (receipt
 `phase0/red-r4.json`, tree 2ec5d6e3; A15 to A17 green there as expected), and lane grill-run-p0e opens
 from main after that commit. Pending for the owner, one per turn: P-a, P-b, P-d, P-e.
+
+Round 3 admitted at 5a4d1d23 (merge of lane grill-run-p0e at 17db3099; one worker attempt, one commit;
+sealed check green on the merge, 101 tests). The lane opened on the first try and was closed before any
+main write, honouring section 3's sentence as written while P-e is open. Generation g4 is dispatched over
+the clean checkout of 5a4d1d23; the unit of this round is d-ah-20261005-135128. Measured for open item 7:
+seven, four, eight; if g4's set is not smaller than eight the loop has plateaued and stops for the owner.
