@@ -99,9 +99,16 @@ seats' result keys are ok, payload, tokens, runtime and the like) (ChatGPT round
 the dispatching main session, never by the worker (said#30, said#33), on main right after `integrate.sh`
 has admitted the lane and the lane is closed, in the same turn, naming the admitted commit (P-a, ruled by
 the owner 「B」 2026-10-05: the unit records what integration did and the commit it produced, which cannot
-be written before it, and the lane's `docs/decisions/` is not free when another lane owns it); the main
-session never writes the main tree while a phase is open (ChatGPT round 2, objection 4;
-NousResearch/hermes-agent issue 71175, 2026-07-25, two writers on one worktree).
+be written before it, and the lane's `docs/decisions/` is not free when another lane owns it); while a phase
+is open, the main session writes on main only paths the lane's contract forbids the worker, and never the
+open phase's sealed check or contract, whose change would leave the lane judged by an older check than the
+one the merge is read against (P-e, ruled by the owner 「OK」 2026-10-05; the hazard the sentence used to
+cite, two writers on one worktree, does not arise because the lane has its own worktree, and two writers
+on one file is what the contract's owned and forbidden paths prevent: ChatGPT round 2, objection 4;
+NousResearch/hermes-agent issue 71175, 2026-07-25). The commits the main session makes directly on
+main, outside any lane, are: the sealed check of a phase and its extensions, the lane contracts, the lane
+registry lines, this plan's log, the decision units and relations, and the failure records; a sealed check
+is written before the lane that it judges opens, so it cannot travel through that lane.
 
 Audit loop. Every admitted commit gets a COMPLETE generation before the controller advances, the final
 commit presented for acceptance included (ChatGPT round 2, objection 3). One generation is one audit
@@ -547,3 +554,8 @@ six. Pending for the owner, one per turn: P-d, P-e, P-f, P-h.
 P-d ruled (2026-10-05, 「A」): Targets (a) names the requirement of at least one `### Phase` heading,
 which repair A5 and the sealed check already enforce (unit d-ah-20261005-151426). Pending for the owner: P-e, P-f,
 P-h.
+
+P-e ruled (2026-10-05, 「OK」): section 3's main-write sentence is narrowed to the paths the lane contract
+forbids the worker, never the open phase's sealed check or contract, and the commits the main session
+makes directly are listed (unit d-ah-20261005-151611). The round 2 write at 4f3433e8 falls within the narrowed sentence.
+Pending for the owner: P-f, P-h.
