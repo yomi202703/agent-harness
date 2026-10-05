@@ -30,7 +30,10 @@ Every name in ``dispatch_dirs`` and every ``path`` under ``briefs`` must be a
 relative path without a ``..`` segment that resolves inside RUN_DIR; one that
 does not, a symlink whose target lies outside RUN_DIR included, makes the
 record malformed (exit 2, ``<record>: path escapes the run directory:
-<name>``).
+<name>``).  One containing a NUL character cannot name a file at all and is
+malformed too (exit 2, ``<record>: dispatch name contains a NUL character:
+<name>`` or ``<record>: briefs[<dir>] path contains a NUL character: <path>``,
+the name shown as a Python literal), checked before containment.
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
@@ -39,13 +42,17 @@ one whose target lies outside RUN_DIR makes the record malformed (exit 2,
 ``<record>: path escapes the run directory: <dispatch dir>/<entry>``), before
 any entry of the directory is parsed; one whose target stays inside RUN_DIR is
 read as a result.  ``ledger.json`` is never read, so a symlinked one is neither
-resolved nor refused; the briefs file is covered by the rule above.  Every
-result entry is read, whatever it is: one that is not a readable file once
-symlinks are followed (a dangling symlink, a symlink loop, a directory) makes
-the record malformed (exit 2, ``<entry>: could not read JSON: <error>``), as a
-file holding no JSON does; no ``*.json`` entry is skipped silently.  Each
-result is a JSON object with at least ``seat`` (such as ``attacker#2``; the
-seat name is the part before ``#``) and ``ok`` (boolean).
+resolved nor refused, and a FIFO of that name changes nothing; the briefs file
+is covered by the rule above.  Every result entry is read, whatever it is: one
+that is not a readable file once symlinks are followed (a dangling symlink, a
+symlink loop, a directory) makes the record malformed (exit 2, ``<entry>: could
+not read JSON: <error>``), as a file holding no JSON does; no ``*.json`` entry
+is skipped silently.  Before any entry is opened, every entry that exists once
+symlinks are followed must be a regular file or a directory: a FIFO, a socket
+or a device makes the record malformed (exit 2, ``<entry>: not a regular
+file``), since opening a FIFO with no writer would block forever.  Each result
+is a JSON object with at least ``seat`` (such as ``attacker#2``; the seat name
+is the part before ``#``) and ``ok`` (boolean).
 
 Exit 0 only when, across all result files of all dispatch dirs, every one of
 the seven seats has at least one result with ``ok`` true.  Otherwise exit 1
@@ -57,10 +64,18 @@ never from the record; but a seat the record declares in ``holes`` that has an
 
 Every entry in ``briefs`` must name a readable file whose sha256 matches,
 whether ``commit`` is null or not: an entry whose file is absent or whose
-digest differs is exit 1 with ``brief digest mismatch: <dispatch dir>``.  When
-``commit`` is not null, every dispatch dir must also have an entry in
-``briefs``: a dir without one is exit 1 with ``brief digest missing: <dispatch
-dir>``.  A null ``commit`` waives only that coverage rule.
+digest differs is exit 1 with ``brief digest mismatch: <dispatch dir>``.  A
+briefs file that exists but is neither a regular file nor a directory (a FIFO)
+is refused before it is hashed, as a result entry is (exit 2, ``<briefs path>:
+not a regular file``).  Once the digest matches, the file is parsed with the
+duplicate-key-refusing reader and must hold a JSON list (the briefs files are
+lists, ``[]`` included); anything else is a malformed record (exit 2, ``<briefs
+path>: briefs file is not a JSON list``), so a record cannot name a seat result
+as a directory's briefs file and so keep it from being read; a list with a
+repeated key inside is ``<briefs path>: duplicate key: <key>``.  When ``commit``
+is not null, every dispatch dir must also have an entry in ``briefs``: a dir
+without one is exit 1 with ``brief digest missing: <dispatch dir>``.  A null
+``commit`` waives only that coverage rule.
 
 Exit 2, naming the file, when the record or a dispatch directory cannot be
 read, or the record is not of the shape above.  GEN is checked before the
@@ -73,6 +88,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -120,6 +137,54 @@ def _load_json(path: Path) -> object:
         raise RecordError(f"{path}: duplicate key: {error.key}") from error
     except (OSError, UnicodeError, ValueError) as error:
         raise RecordError(f"{path}: could not read JSON: {error}") from error
+
+
+def _load_briefs(path: Path) -> list[object]:
+    """Read the briefs file ``path``, which must hold a JSON list without a repeated key.
+
+    The shape is judged first: a document that is not a list is ``briefs file is
+    not a JSON list`` whatever its objects repeat, so a seat result named as a
+    briefs file is refused as such; a list whose objects repeat a key is
+    ``duplicate key: <key>`` (the first one repeated), as for any JSON the check
+    reads.  Called only once the digest matched, so the file was readable.
+    """
+    repeated: list[str] = []
+
+    def collect(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, value in pairs:
+            if key in result and not repeated:
+                repeated.append(key)
+            result[key] = value
+        return result
+
+    try:
+        briefs = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=collect)
+    except (OSError, UnicodeError, ValueError) as error:
+        raise RecordError(f"{path}: could not read JSON: {error}") from error
+    if not isinstance(briefs, list):
+        raise RecordError(f"{path}: briefs file is not a JSON list")
+    if repeated:
+        raise RecordError(f"{path}: duplicate key: {repeated[0]}")
+    return briefs
+
+
+def refuse_special_file(path: Path) -> None:
+    """Raise RecordError when ``path``, symlinks followed, is neither a regular file nor a directory.
+
+    Checked before a result entry or the briefs file is opened or hashed: a FIFO
+    with no writer would block the open forever.  A path that cannot be stat'ed
+    (absent, a dangling symlink, a symlink loop) passes; reading it fails later
+    with the message the caller already gives.  A directory passes too and fails
+    the same way (``could not read JSON`` for a result entry, a digest mismatch
+    for the briefs file).
+    """
+    try:
+        mode = os.stat(path).st_mode
+    except OSError:
+        return
+    if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+        raise RecordError(f"{path}: not a regular file")
 
 
 def _is_list_of_str(value: object) -> bool:
@@ -185,10 +250,14 @@ def load_record(run_dir: Path, generation: str) -> dict[str, object]:
                     "'path' and 'sha256'"
                 )
 
-    names = list(record["dispatch_dirs"])
+    # (what the name is, the name): a NUL character is refused before containment,
+    # since ``Path.resolve`` cannot take such a name.
+    names = [("dispatch name", name) for name in record["dispatch_dirs"]]
     if briefs is not None:
-        names.extend(entry["path"] for entry in briefs.values())
-    for name in names:
+        names.extend((f"briefs[{dir_name!r}] path", entry["path"]) for dir_name, entry in briefs.items())
+    for label, name in names:
+        if "\0" in name:
+            raise RecordError(f"{path}: {label} contains a NUL character: {name!r}")
         if not is_contained(run_dir, name):
             raise RecordError(f"{path}: path escapes the run directory: {name}")
     return record
@@ -219,7 +288,10 @@ def result_files(
     dangling symlink, a symlink loop or a directory named ``*.json`` is a result
     entry too, and reading it fails in ``_load_json`` with ``could not read
     JSON`` naming the entry.  Filtering on ``is_file()`` here would skip such an
-    entry silently, against the every-``*.json`` rule.
+    entry silently, against the every-``*.json`` rule.  An entry that exists but
+    is neither a regular file nor a directory (a FIFO, a socket, a device) is
+    refused here, after the containment pass and before any entry is opened,
+    with ``not a regular file`` naming the entry (``refuse_special_file``).
     """
     try:
         entries = sorted(dispatch_dir.iterdir())
@@ -239,6 +311,8 @@ def result_files(
             if entry.is_symlink() and not entry.resolve().is_relative_to(root):
                 escaped = Path(name if name is not None else dispatch_dir.name) / entry.name
                 raise RecordError(f"{record_path}: path escapes the run directory: {escaped}")
+    for entry in candidates:
+        refuse_special_file(entry)
     return candidates
 
 
@@ -294,7 +368,10 @@ def brief_messages(
 
     Every present entry is digest-checked; entries for names outside
     ``dispatch_dirs`` after those inside.  A dispatch dir without an entry is
-    reported only with ``require_entries`` (a non-null commit).
+    reported only with ``require_entries`` (a non-null commit).  Raises
+    RecordError for a briefs file that is not a regular file (before it is
+    hashed) and for one whose digest matches but that does not hold a JSON list
+    (``_load_briefs``); the list check runs only when the digest matches.
     """
     briefs = briefs or {}
     messages: list[str] = []
@@ -305,9 +382,13 @@ def brief_messages(
             if require_entries:
                 messages.append(f"brief digest missing: {name}")
             continue
-        digest = sha256_of(run_dir / entry["path"])
+        brief_file = run_dir / entry["path"]
+        refuse_special_file(brief_file)
+        digest = sha256_of(brief_file)
         if digest is None or digest.lower() != entry["sha256"].lower():
             messages.append(f"brief digest mismatch: {name}")
+            continue
+        _load_briefs(brief_file)
     return messages
 
 

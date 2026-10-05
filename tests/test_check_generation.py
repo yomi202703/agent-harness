@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -154,10 +155,10 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
     def briefs_for(self, *dirs: str) -> dict[str, dict[str, str]]:
-        """A matching briefs entry per dispatch dir."""
+        """A matching briefs entry per dispatch dir; the file is a JSON list, as the real ones are (A45)."""
         briefs: dict[str, dict[str, str]] = {}
         for directory in dirs:
-            name, digest = self.write_brief(directory, json.dumps({"dir": directory}))
+            name, digest = self.write_brief(directory, json.dumps([{"dir": directory}]))
             briefs[directory] = {"path": name, "sha256": digest}
         return briefs
 
@@ -702,10 +703,13 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 2)
         self.assertEqual(stderr, f"{record}: duplicate key: generation\n")
 
-    def test_a_repeated_key_in_the_ledger_or_the_briefs_file_is_not_read(self) -> None:
+    def test_a_repeated_key_in_the_ledger_is_not_read(self) -> None:
+        # Until A45 this test also let the briefs file repeat a key, since it was
+        # hashed and never parsed; now the briefs file is read once its digest
+        # matches, and the repeated key inside it is refused (see the A45 tests).
         dirs = self.all_seats_landed()
         (self.run_dir / "g1" / "ledger.json").write_text('{"a": 1, "a": 2}', encoding="utf-8")
-        text = '{"a": 1, "a": 2}'
+        text = '[{"a": 1}]'
         (self.run_dir / "g1" / "briefs.json").write_text(text, encoding="utf-8")
         self.write_record(
             dispatch_dirs=dirs,
@@ -720,6 +724,26 @@ class CheckGenerationTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main()
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
+
+    def test_a_repeated_key_inside_the_briefs_list_is_refused_once_the_digest_matches(self) -> None:
+        dirs = self.all_seats_landed()
+        text = '[{"a": 1, "a": 2}]'
+        brief_file = self.run_dir / "g1" / "briefs.json"
+        brief_file.write_text(text, encoding="utf-8")
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={
+                "g1": {
+                    "path": "g1/briefs.json",
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                }
+            },
+        )
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{brief_file}: duplicate key: a\n")
 
     def test_distinct_keys_are_read_as_before(self) -> None:
         self.write_results("g9", *((seat, True) for seat in SEATS))
@@ -1062,6 +1086,352 @@ class CheckGenerationTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main("g9")
         self.assertEqual(returncode, 2)
         self.assertEqual(stderr, f"{record}: key 'generation' is 'g1', not 'g9'\n")
+
+    # A42: a NUL character in a dispatch name or a briefs path is a malformed
+    # record, named on one line; `Path.resolve` used to raise through `main`.
+
+    def test_a_nul_in_a_dispatch_name_is_a_malformed_record_without_a_traceback(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record(generation="g9", dispatch_dirs=["g9\u0000"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertNotIn("Traceback", stderr)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: dispatch name contains a NUL character: 'g9\\x00'\n",
+        )
+
+    def test_a_nul_in_a_briefs_path_is_a_malformed_record_without_a_traceback(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/br\u0000iefs.json", "sha256": "0" * 64}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertNotIn("Traceback", stderr)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: briefs['g9'] path contains a NUL character: "
+            "'g9/br\\x00iefs.json'\n",
+        )
+
+    def test_a_nul_is_refused_before_containment_and_before_dispatch_dirs_are_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "99-broken.json").write_text("not JSON", encoding="utf-8")
+        self.write_record(generation="g9", dispatch_dirs=["g9", "g9\u0000", "../elsewhere"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: dispatch name contains a NUL character: 'g9\\x00'\n",
+        )
+
+    def test_a_nul_in_a_hole_name_is_an_unknown_hole_as_before(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record(generation="g9", dispatch_dirs=["g9"], holes=["attacker\u0000"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{self.run_dir / 'g9.record.json'}: unknown hole: attacker\u0000\n")
+
+    # A43: a result whose `seat` is missing or not a string is malformed, with the
+    # same message as a bad `ok` (A38); the three shapes the sealed check carries.
+
+    def test_a_result_whose_seat_is_missing_or_not_a_string_is_a_malformed_record(self) -> None:
+        for label, body in (
+            ("missing seat", '{"ok": true}'),
+            ("integer seat", '{"seat": 7, "ok": true}'),
+            ("null seat", '{"seat": null, "ok": true}'),
+        ):
+            with self.subTest(case=label):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                broken = self.run_dir / "g9" / "02-attacker.json"
+                broken.write_text(body + "\n", encoding="utf-8")
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(
+                    stderr,
+                    f"{broken}: result must be a JSON object with string 'seat' and boolean 'ok'\n",
+                )
+
+    def test_a_result_whose_seat_is_a_list_or_an_object_is_a_malformed_record(self) -> None:
+        for label, body in (
+            ("list seat", '{"seat": ["attacker#0"], "ok": true}'),
+            ("object seat", '{"seat": {"name": "attacker"}, "ok": true}'),
+            ("boolean seat", '{"seat": true, "ok": true}'),
+        ):
+            with self.subTest(case=label):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                broken = self.run_dir / "g9" / "02-attacker.json"
+                broken.write_text(body + "\n", encoding="utf-8")
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, _stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(
+                    stderr,
+                    f"{broken}: result must be a JSON object with string 'seat' and boolean 'ok'\n",
+                )
+
+    # A44: a `*.json` entry or the briefs file that exists but is not a regular
+    # file (a FIFO) is refused before it is opened; the ledger is never opened.
+
+    def test_a_fifo_result_entry_is_a_malformed_record_naming_the_entry(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        fifo = self.run_dir / "g9" / "zz-fifo.json"
+        os.mkfifo(fifo)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{fifo}: not a regular file\n")
+
+    def test_a_fifo_result_entry_is_refused_before_any_entry_is_opened(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "00-broken.json").write_text("not JSON", encoding="utf-8")
+        fifo = self.run_dir / "g9" / "zz-fifo.json"
+        os.mkfifo(fifo)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{fifo}: not a regular file\n")
+
+    def test_a_fifo_reached_through_a_symlink_inside_the_run_dir_is_refused_too(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        fifo = self.run_dir / "shared-fifo.json"
+        os.mkfifo(fifo)
+        link = self.run_dir / "g9" / "zz-link.json"
+        link.symlink_to(fifo)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{link}: not a regular file\n")
+
+    def test_the_containment_refusal_runs_before_the_regular_file_check(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        os.mkfifo(self.run_dir / "g9" / "00-fifo.json")
+        target = self.write_outside("attacker.json", json.dumps({"seat": "attacker#0", "ok": True}))
+        (self.run_dir / "g9" / "zz-escape.json").symlink_to(target)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9/zz-escape.json\n",
+        )
+
+    def test_a_fifo_briefs_file_is_a_malformed_record_before_it_is_hashed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        fifo = self.run_dir / "g9" / "briefs.json"
+        os.mkfifo(fifo)
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{fifo}: not a regular file\n")
+
+    def test_a_fifo_briefs_file_outside_its_dispatch_dir_is_refused_too(self) -> None:
+        dirs = self.all_seats_landed()
+        fifo = self.run_dir / "briefs-g1.json"
+        os.mkfifo(fifo)
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=COMMIT,
+            briefs={"g1": {"path": "briefs-g1.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{fifo}: not a regular file\n")
+
+    def test_a_fifo_named_ledger_json_changes_nothing(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        ledger = self.run_dir / "g9" / "ledger.json"
+        ledger.unlink()
+        os.mkfifo(ledger)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_fifo_with_another_suffix_in_the_dispatch_dir_is_not_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        os.mkfifo(self.run_dir / "g9" / "notes.fifo")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_the_a36_entries_keep_their_could_not_read_json_message(self) -> None:
+        for name, make in (
+            ("zz-dangling.json", lambda p: p.symlink_to(p.parent / "nowhere.json")),
+            ("zz-loop.json", lambda p: p.symlink_to(p)),
+            ("zz-dir.json", lambda p: p.mkdir()),
+        ):
+            with self.subTest(entry=name):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                entry = self.run_dir / "g9" / name
+                make(entry)
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, _stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertTrue(stderr.startswith(f"{entry}: could not read JSON: "), stderr)
+                self.assertNotIn("not a regular file", stderr)
+                if entry.is_dir():
+                    entry.rmdir()
+                else:
+                    entry.unlink()
+
+    def test_a_directory_named_as_the_briefs_file_is_still_a_digest_mismatch(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "briefs-g1.json").mkdir()
+        self.write_record(
+            dispatch_dirs=dirs,
+            commit=None,
+            briefs={"g1": {"path": "briefs-g1.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest mismatch: g1\n")
+
+    # A45: the briefs file must parse as a JSON list once its digest matches, so
+    # a record cannot name a seat result as a directory's briefs file to skip it.
+
+    def write_briefs_file(self, dispatch_dir: str, name: str, text: str) -> tuple[Path, str]:
+        path = self.run_dir / dispatch_dir / name
+        path.write_text(text, encoding="utf-8")
+        return path, hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    def test_a_corrupt_result_named_as_the_briefs_file_is_not_a_json_list(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        bad, digest = self.write_briefs_file(
+            "g9", "zz-bad.json", '{"seat": "attacker#1", "ok": false, "ok": true}\n'
+        )
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/zz-bad.json", "sha256": digest}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{bad}: briefs file is not a JSON list\n")
+
+    def test_a_seat_result_named_as_the_briefs_file_is_not_a_json_list(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        bad, digest = self.write_briefs_file("g9", "zz-bad.json", '{"seat": "attacker#1", "ok": true}\n')
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/zz-bad.json", "sha256": digest}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{bad}: briefs file is not a JSON list\n")
+
+    def test_a_briefs_file_that_is_not_a_list_is_refused_whatever_it_holds(self) -> None:
+        for label, text in (
+            ("object", '{"seat": "attacker", "brief": "x"}\n'),
+            ("string", '"briefs"\n'),
+            ("number", "7\n"),
+            ("null", "null\n"),
+            ("true", "true\n"),
+        ):
+            with self.subTest(case=label):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                brief_file, digest = self.write_briefs_file("g9", "briefs.json", text)
+                self.write_record(
+                    generation="g9",
+                    dispatch_dirs=["g9"],
+                    briefs={"g9": {"path": "g9/briefs.json", "sha256": digest}},
+                )
+                returncode, _stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stderr, f"{brief_file}: briefs file is not a JSON list\n")
+
+    def test_a_list_briefs_file_with_a_matching_digest_passes(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        _brief_file, digest = self.write_briefs_file(
+            "g9", "briefs.json", '[{"seat": "attacker", "brief": "x"}]\n'
+        )
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": digest}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_an_empty_list_briefs_file_passes(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        _brief_file, digest = self.write_briefs_file("g9", "briefs.json", "[]\n")
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=COMMIT,
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": digest}},
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_digest_mismatch_stays_exit_one_and_the_list_check_does_not_run(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_briefs_file("g9", "briefs.json", '{"seat": "attacker", "brief": "x"}\n')
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest mismatch: g9\n")
+
+    def test_a_non_list_briefs_file_outside_its_dispatch_dir_is_refused_too(self) -> None:
+        dirs = self.all_seats_landed()
+        name, digest = self.write_brief("g1", '{"dir": "g1"}')
+        self.write_record(
+            dispatch_dirs=dirs, commit=COMMIT, briefs={"g1": {"path": name, "sha256": digest}}
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{self.run_dir / name}: briefs file is not a JSON list\n")
+
+    def test_a_briefs_entry_for_a_name_outside_dispatch_dirs_is_list_checked_too(self) -> None:
+        dirs = self.all_seats_landed()
+        name, digest = self.write_brief("other", "{}")
+        self.write_record(
+            dispatch_dirs=dirs, commit=None, briefs={"other": {"path": name, "sha256": digest}}
+        )
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{self.run_dir / name}: briefs file is not a JSON list\n")
+
+    def test_a_briefs_json_the_record_does_not_name_is_read_as_a_result_as_before(self) -> None:
+        # The list rule reaches only the file the record's `briefs` names; a record
+        # without that key (as the real run's records are) leaves every `*.json`
+        # entry a result, `briefs.json` included.
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "briefs.json").write_text('{"not": "a list"}', encoding="utf-8")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9' / 'briefs.json'}: result must be a JSON object with "
+            "string 'seat' and boolean 'ok'\n",
+        )
 
     def test_absent_record_exits_two_and_names_it(self) -> None:
         returncode, stdout, stderr = self.run_main("g9")
