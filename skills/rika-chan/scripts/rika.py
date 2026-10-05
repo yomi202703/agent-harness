@@ -4,9 +4,8 @@
 The script owns ordering, gates, commits, verification, run state and the DONE
 block. Judgment enters only through ports: `next` stops with exit 3 and prints
 a request, the caller does the work the pass's reference doc describes, and
-`submit` hands back an answer that is validated before the run moves on. A
-port's filler can be the in-session agent today and an LLM function later;
-nothing here changes when it is swapped.
+`submit` hands back an answer that is validated before the run moves on. The
+filler is the in-session agent.
 
 The cleanup ports carry candidates generated here (candidates.py). The answer
 gives every candidate id a disposition, and the pass's unobserved count is

@@ -6,14 +6,13 @@ Status: Phase A accepted by the owner on 2026-10-05 (「OK」 after the consulta
 
 The owner's words: 「これを完全にスクリプトに落とそうと思っている」. Read "completely scripted" as: no agent decides what happens next. A Python orchestrator owns ordering, gates, commits, verification, run state, resume and the DONE block. Judgment (3a/3b/3c, skill-shape reading rules, the disposition of findings) enters only through typed ports: a JSON request goes out, and a JSON answer comes back and is validated.
 
-A port is filled today by the in-session agent, which follows the pass's reference doc. A later phase replaces individual ports with LLM functions (`claude -p` / codex client with a schema), with no change to the orchestrator.
+A port is filled by the in-session agent, which follows the pass's reference doc. Ports do not become LLM functions: the owner removed that phase on 2026-10-05 (「Phase C削除」), because the in-session agent already fills them and a headless call adds a process, a schema round trip and a patch validator without improving the judgment. What improves the judgment is narrowing what the port is asked to read, which is the generators' job.
 
 ## Phases
 
 - A (this design): deterministic skeleton over the existing primitives. Every judgment step is a port the agent fills. Value: the procedure can no longer reorder itself, skip a gate, or forget the baseline.
 - B (done 2026-10-05, see "Phase B" below): each cleanup pass gets a candidate generator, and the request carries candidates. `unobserved` is derived from coverage, not reported by the agent. A hook preflight runs before any work.
-- C: ports become LLM functions in this order: 3a, then 3c, skill-shape, disposition, and 3b last. Edits come back as patches made in a disposable worktree. A validator checks paths, base blobs and scope, then runs `git apply`.
-- D: proposal-only runs against repos already cleaned by hand, to measure disagreement before any auto-apply.
+- C: removed on 2026-10-05 (see Goal).
 
 ## Phase A shape
 
@@ -55,11 +54,11 @@ Statuses: SKIPPED and DISABLED are set only by the orchestrator. BLOCKED belongs
 - `parallel_probe` exit 2 blocks the run. The prose only said it is "not quiet".
 - The baseline at C0 is new: without it, "revert the causing change" has no referent when the repo was already red.
 - On red, the orchestrator does not revert. It names the paths changed since C0 and blocks. Reverting needs knowledge of the cause, which is judgment.
-- The disposition step validates a destination. It does not write governance itself. Phase C keeps it proposal-only.
+- The disposition step validates a destination. It does not write governance itself.
 
 ## Out of Phase A
 
-Candidate generators, LLM ports, patch validation, read-scope versus write-scope policy per pass, and multi-path runs. The caller loops over paths for now.
+Candidate generators, read-scope versus write-scope policy per pass, and multi-path runs. The caller loops over paths for now.
 
 ## Phase B
 
