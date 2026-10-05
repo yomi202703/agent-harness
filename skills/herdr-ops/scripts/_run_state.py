@@ -117,6 +117,21 @@ def validate_identity(state, run_id):
             f"directory wait state belongs to run {state['run_id']}, not {run_id}")
 
 
+@contextmanager
+def admission_source(path):
+    """Name the authoritative file that refused directory admission."""
+    try:
+        yield
+    except OSError as exc:
+        raise type(exc)(f"{path}: {exc}") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+
+
+def is_ledger(value):
+    return isinstance(value, dict) and "run_id" in value and isinstance(value.get("created"), list)
+
+
 def admit_ledger(ledger_path, ledger, claim=False):
     """Under ledger.lock, refuse a different run before any worker allocation.
 
@@ -126,16 +141,19 @@ def admit_ledger(ledger_path, ledger, claim=False):
     directory = run_dir(ledger_path)
     run_id = ledger["run_id"] if ledger else None
     owners = []
-    owner = read_json(directory / "run-owner.json")
-    if owner is not None:
-        owners.append((owner["run_id"], owner["created_file"]))
+    owner_path = directory / "run-owner.json"
+    with admission_source(owner_path):
+        owner = read_json(owner_path)
+        if owner is not None:
+            owners.append((owner["run_id"], f"{owner_path}; ledger {owner['created_file']}"))
     for name in ("wait-state.json", "wait-journal.json"):
-        value = read_json(directory / name)
-        if value is not None:
-            state = value["state"] if name == "wait-journal.json" else value
-            if state["version"] != 1:
-                raise ValueError("unsupported wait state version")
-            owners.append((state["run_id"], str(directory / name)))
+        with admission_source(directory / name):
+            value = read_json(directory / name)
+            if value is not None:
+                state = value["state"] if name == "wait-journal.json" else value
+                if state["version"] != 1:
+                    raise ValueError("unsupported wait state version")
+                owners.append((state["run_id"], str(directory / name)))
     for path in directory.iterdir():
         if not path.is_file() or path.name in {
                 "run-owner.json", "wait-state.json", "wait-journal.json",
@@ -152,8 +170,17 @@ def admit_ledger(ledger_path, ledger, claim=False):
                 continue  # Unrelated unreadable files do not veto admission.
             if b'"run_id"' not in header or b'"created"' not in header:
                 continue
-        value = read_json(path)
-        if isinstance(value, dict) and "run_id" in value and isinstance(value.get("created"), list):
+        if named_ledger:
+            with admission_source(path):
+                value = read_json(path)
+                if not is_ledger(value):
+                    raise ValueError("expected ledger object with run_id and created list")
+        else:
+            try:
+                value = read_json(path)
+            except (OSError, ValueError):
+                continue  # Markers in briefs/reports are only a discovery hint.
+        if is_ledger(value):
             owners.append((value["run_id"], str(path)))
     for existing_id, source in owners:
         if existing_id != run_id:
@@ -163,8 +190,9 @@ def admit_ledger(ledger_path, ledger, claim=False):
         if run_id is None:
             raise ValueError("cannot claim a directory without a ledger run_id")
         if owner is None:
-            atomic_json(directory / "run-owner.json", {
-                "run_id": run_id, "created_file": str(Path(ledger_path).absolute())})
+            with admission_source(owner_path):
+                atomic_json(owner_path, {
+                    "run_id": run_id, "created_file": str(Path(ledger_path).absolute())})
 
 
 def initial_state(run_id):

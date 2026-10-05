@@ -41,7 +41,10 @@ class WorktreeError(Exception):
 
 
 def git(cwd: str | Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    proc = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
+    try:
+        proc = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise WorktreeError("git_failed", f"git {' '.join(args)} in {cwd}: {exc}") from exc
     if check and proc.returncode != 0:
         raise WorktreeError("git_failed", f"git {' '.join(args)} in {cwd}: {proc.stderr.strip()}")
     return proc
@@ -202,8 +205,12 @@ def prepare_writer(cwd: str, name: str, given: str | None) -> dict:
     else:
         info = cut(root, name)
     info["repo"] = str(root)
-    info["main_dirty"] = porcelain(root)
-    info.update(link_untracked(root, Path(info["worktree"])))
+    try:
+        info["main_dirty"] = porcelain(root)
+        info.update(link_untracked(root, Path(info["worktree"])))
+    except WorktreeError as exc:
+        exc.writer = info
+        raise
     return info
 
 

@@ -211,6 +211,29 @@ class WorktreesTests(Base):
         git(w["worktree"], "commit", "-qam", "work")
         return w
 
+    def test_git_launch_failure_list_and_close_have_envelope(self):
+        from tests.test_wait_any import launch_fault
+        fake = self._fake([])
+        for args, stage in ((["list", "--repo", str(self.tmp)], "resolve"),
+                            (["close", "--repo", str(self.tmp), "--branch", "deleg/kept"], "remove")):
+            with self.subTest(stage=stage):
+                setup = """import _worktree as W
+def fail(*a, **kw): raise OSError('git executable unavailable')
+W.subprocess.run = fail
+"""
+                if stage == "remove":
+                    setup += """from pathlib import Path
+cli.resolve = lambda *a: (Path(sys.argv[4]), 'main')
+W.worktree_paths = lambda *a: {'deleg/kept': '/kept/worktree'}
+W.deleg_branches = lambda *a: ['deleg/kept']
+cli.describe = lambda *a: {'worktree': '/kept/worktree', 'merged': True, 'ahead': 0}
+"""
+                code, out, stderr = launch_fault("worktrees", args, fake, setup)
+                self.assertEqual((code, out["error"]["code"]), (1, "git_failed"), stderr)
+                self.assertIn("repository", out["error"]["next"])
+                self.assertIn("git", out["error"]["message"])
+                self.assertEqual(fake.calls(), [])
+
     def test_list_and_unmerged_refused(self):
         repo = make_repo(self.tmp)
         w = self._writer(repo)
