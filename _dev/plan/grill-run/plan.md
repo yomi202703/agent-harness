@@ -96,9 +96,11 @@ an assertion, the bytes are whatever was served at read time). The generation re
 every brief file it dispatched, so a seat result is a result of this generation only when it sits in
 one of the record's dispatch directories; seat result files themselves carry no commit (checked:
 seats' result keys are ok, payload, tokens, runtime and the like) (ChatGPT round 1, objection 3). The decision unit and the change description are written by
-the dispatching main session, never by the worker (said#30, said#33), into the lane's `docs/decisions/`
-after the worker halts and before `integrate.sh`, so the admitted commit carries the code and its unit
-and the main session never writes the main tree while a phase is open (ChatGPT round 2, objection 4;
+the dispatching main session, never by the worker (said#30, said#33), on main right after `integrate.sh`
+has admitted the lane and the lane is closed, in the same turn, naming the admitted commit (P-a, ruled by
+the owner 「B」 2026-10-05: the unit records what integration did and the commit it produced, which cannot
+be written before it, and the lane's `docs/decisions/` is not free when another lane owns it); the main
+session never writes the main tree while a phase is open (ChatGPT round 2, objection 4;
 NousResearch/hermes-agent issue 71175, 2026-07-25, two writers on one worktree).
 
 Audit loop. Every admitted commit gets a COMPLETE generation before the controller advances, the final
@@ -494,3 +496,7 @@ sealed check green on the merge, 101 tests). The lane opened on the first try an
 main write, honouring section 3's sentence as written while P-e is open. Generation g4 is dispatched over
 the clean checkout of 5a4d1d23; the unit of this round is d-ah-20261005-135128. Measured for open item 7:
 seven, four, eight; if g4's set is not smaller than eight the loop has plateaued and stops for the owner.
+
+P-a ruled (2026-10-05, 「B」): section 3's sentence on the decision unit's place is amended to the
+practice of every Phase 0 round, on main right after integration and close, in the same turn, naming
+the admitted commit (unit d-ah-20261005-143827). Pending for the owner: P-b, P-d, P-e, P-f, P-h.
