@@ -1,0 +1,25 @@
+SURVEY TASK (reader; you edit nothing anywhere, you only search, read and write your report)
+
+Purpose. The owner is redesigning a "seats" skill into a verification instrument for a personal agent harness (macOS, one user account, no Docker; Claude Code and Codex CLI as workers; the tree is Python scripts, shell guards, validators and Markdown rules). A first survey on 2026-10-05 and a design discussion led to a draft where a seat is an ATTACKER that breaks a disposable copy of the tree and hands back a reproducible recipe, while the main session re-materialises its own copy and owns the oracle. The owner then stopped and said: 「そもそも再検索して情報を得るべきではないだろうか？ちょっとスコープが変わりつつあるので。githubに必ずあるはずなんだよな。ないとおかしいし。そもそも攻撃にするべきか、堅牢な検証方法がある可能性もある」. So two open questions drive this survey: (A) how do existing tools isolate and reproduce an agent-produced break (copy of the tree, sandbox, environment, recipe format, replay)? (B) is the adversarial frame necessary at all, or do robust verification methods exist that reach the same reliability without an attacker role? Report what exists, how it decides, and what its artefacts look like. Do not propose a design. Your slice is below.
+
+Your slice: arXiv, papers submitted on or after 2026-08-05 (use the arXiv API, http://export.arxiv.org/api/query, sort by submittedDate, and check the submitted date on each paper). Topics: sandboxing and isolation of coding agents; executable oracles for agent output; oracle forgery or "oracle smuggling" by the agent under test; mutation, metamorphic and property-based testing of LLM-written code; adversarial versus cooperative verification compared on the same task; certifying absence of defects; reproducibility of agent-found bugs. Read at least 10 papers in full (the PDF or HTML, not the abstract alone) and say for each what the verification artefact is, whether an attacker role exists, what the isolation is, and what is measured. Minimum 12 distinct queries. Entry fields: title, arXiv id, submitted date, subject, mechanism, artefact shape, isolation, adversarial or cooperative, measurement, relevance to (A) and (B). Skip the GitHub filter block below; the rest of the report shape applies.
+
+Hard filters for GitHub entries: last commit (default branch) on or after 2026-09-05, and 10 or more stars. Check both with the API, do not trust the search result's cached numbers:
+  gh search repos "<terms>" --pushed=">=2026-09-05" --stars=">=10" --sort updated --limit 50 --json fullName,stargazersCount,pushedAt,description,url
+  gh api repos/<owner>/<repo>/commits?per_page=1 --jq '.[0].commit.committer.date'
+  gh api repos/<owner>/<repo>/readme --jq .content | base64 -d
+Run at least 12 distinct searches. Shallow-clone into a temporary directory only when the README is not enough. No subagents, no delegation.
+
+For every entry you keep (aim for 12 to 25, no padding; drop anything that fails a filter):
+- name, URL, stars, last commit date
+- subject: what it isolates, verifies or reproduces
+- mechanism: how it decides pass/fail, or how it builds the boundary
+- artefact shape: what a finding or a reproduction is (a recipe file, a failing test, a command, a container image, a counterexample, prose)
+- isolation: sandbox technology (Seatbelt/sandbox-exec, bubblewrap, nsjail, Landlock, seccomp, gVisor, Firecracker, Apple container, Docker, none), filesystem and network policy, how the copy of the tree is made (clone, archive, worktree, overlay, snapshot), how the environment is built
+- who runs it and when
+- adversarial or cooperative: does it rely on an attacker role, on a judge, or on a non-adversarial oracle (tests, properties, specs, differential runs)
+- one line each: relevance to question (A) and to question (B)
+
+Then three short sections: PATTERNS (5 to 10 recurring designs, each with the entries that show it), ANSWER TO (B) IN YOUR SLICE (does anything here reach reproducible, non-forgeable findings without an attacker role, and what does it give up), and GAPS (what nobody in your slice does). End with SEARCHES: every query you ran and how many results survived the filters.
+
+Report in English, markdown, tables for the entries. The report path and completion protocol are below this task; write the whole report there and nothing elsewhere.
