@@ -7,7 +7,7 @@
 共有は `git clone` / `pull`。全 skill がそのまま Windows 側に入る。自動除外はしない
 (`git archive` 専用の `export-ignore` は clone では無効なため、属性での除外は不採用)。
 clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで、これは checkout 時に
-適用され shell スクリプト(`skills/rika-chan/reference/deadcode-setup.sh` 等)の CRLF 破壊を防ぐ。
+適用され shell スクリプト(`skills/leak-check/leak_scan.sh` 等)の CRLF 破壊を防ぐ。
 
 このため、下記「Windows で動かない skill」も Windows 側 Claude の skill 一覧に載る。
 誤って起動すると失敗する。手動で使わない運用で回避する(必要なら後から各マシンで削除)。
@@ -20,8 +20,6 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
   `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
 
 注意が要る
-- rika-chan の deadcode パス - `reference/deadcode-setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
-  winget/choco/手動で入れれば dead-code 検出は動く。
 - skill の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 - xlsx-router - 入口が `scripts/xlsx_artifact.sh`(bash + Node)に変わった。bash が要る
   ので Windows では Git Bash / WSL 経由になる。中身は
