@@ -1,0 +1,29 @@
+# Writing run: remove the live references to the retired trawl repository
+# (d-ah-20261005-113755). Fleet repo lists, examples and plan steps that still
+# name ~/Projects/trawl lose that entry; a plan section that exists only for
+# trawl is deleted. Historical observations (decision units, docops.md
+# lines 142 and 488, audits) are out of scope and stay as written.
+lane = "trawl-refs-1"
+owned_paths = [
+  "skills/leak-check/SKILL.md",
+  "skills/leak-check/scripts/collect.py",
+  "harness/global/reference/governance-failures.md",
+  "docs/TODO.jsonl",
+  "docs/traces.md",
+  "_dev/plan/always-on-host/always-on-host-plan.md",
+  "_dev/plan/always-on-host/plan/04-moving-the-work-across.md",
+  "_dev/plan/docops.md",
+  "_dev/plan/adopted-mechanisms.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/trawl-refs-1.toml",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "no-live-trawl"
+command = ["sh", "-c", "! git grep -n -w trawl -- skills/leak-check harness/global/reference/governance-failures.md docs/TODO.jsonl docs/traces.md _dev/plan/always-on-host _dev/plan/adopted-mechanisms.md && test \"$(git grep -c -w trawl -- _dev/plan/docops.md)\" = '_dev/plan/docops.md:2'"]
+
