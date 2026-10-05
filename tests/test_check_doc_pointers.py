@@ -108,6 +108,56 @@ class PointerRuleTests(PointerFixture):
         self.assertEqual(result.violations, ())
 
 
+class WorktreeTests(unittest.TestCase):
+    """f-ah-20261005-120320: the layer is checked in a tree that is not the
+    canonical checkout -- a farm lane's worktree -- and every pointer is written
+    `~/harness/agent-harness/...`.  Before 2026-10-05 the pointer expanded to
+    the canonical path and the role document resolved inside the worktree, so
+    the two never compared equal and the suite was red in every lane."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.role = Path("harness/global/reference/role.md")
+        (self.base / self.role).parent.mkdir(parents=True)
+        (self.base / self.role).write_text("# role\n", encoding="utf-8")
+        self.index = Path("index.md")
+
+    def check(self):
+        return checker.check_docs((self.index, self.role), (self.role,), self.base)
+
+    def test_a_pointer_into_this_repository_is_read_against_the_tree_checked(self):
+        (self.base / self.index).write_text(
+            f"- Read `{checker.HOME_PREFIX}{self.role}` when the job is in hand.\n",
+            encoding="utf-8")
+        self.assertEqual(self.check(), checker.Result())
+
+    def test_a_pointer_into_this_repository_at_an_absent_file_is_still_refused(self):
+        (self.base / self.index).write_text(
+            f"- Read `{checker.HOME_PREFIX}harness/absent.md` when asked.\n", encoding="utf-8")
+        violations = "\n".join(self.check().violations)
+        self.assertIn("has 0 target files", violations)
+        self.assertIn(str(self.base / "harness/absent.md"), violations)
+
+    def test_a_home_pointer_outside_this_repository_is_the_file_it_names(self):
+        elsewhere = self.base / "elsewhere.md"
+        elsewhere.write_text("# elsewhere\n", encoding="utf-8")
+        self.assertEqual(checker.resolve_target(str(elsewhere), self.base), elsewhere)
+        self.assertEqual(checker.resolve_target("~/x/y.md", self.base), Path("~/x/y.md").expanduser())
+
+    def test_the_live_layer_passes_from_a_copy_of_the_tree(self):
+        """The historical case: `python3 scripts/check_doc_pointers.py` in a
+        detached worktree of main exited 1 while the same command at
+        ~/harness/agent-harness exited 0."""
+        copy = self.base / "worktree"
+        for relative in governance_docs.GOVERNANCE_DOCS:
+            (copy / relative).parent.mkdir(parents=True, exist_ok=True)
+            (copy / relative).write_bytes((governance_docs.ROOT / relative).read_bytes())
+        result = checker.check_docs(governance_docs.GOVERNANCE_DOCS, governance_docs.ROLE_DOCS, copy)
+        self.assertEqual(result, checker.Result())
+
+
 class LiveLayerTests(unittest.TestCase):
     def test_the_repositorys_own_layer_passes_and_prints_its_token(self):
         out, err = io.StringIO(), io.StringIO()

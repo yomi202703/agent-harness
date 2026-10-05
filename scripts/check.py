@@ -32,6 +32,12 @@ def route_commands() -> list[list[str]]:
         # one record per premise that reality contradicted, append-only like the
         # ledger, and the hub's collection log beside them.
         [sys.executable, "scripts/check_failure_records.py"],
+        # Added 2026-10-05 from f-ah-20261005-111717: the machine-wide pre-push
+        # dispatcher was found overwritten by a lefthook stub that exits 0, and
+        # the doctor that reads that wiring was consulted only at the moment of
+        # commit, so the overwrite stood for an hour. On the route it is read
+        # at every check.
+        [sys.executable, "scripts/check_leak_wiring.py"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
         # Runs each row's `done` and prints the satisfied ones. It exits 0
         # whether or not any row is stale (no --exit-on-satisfied), because a

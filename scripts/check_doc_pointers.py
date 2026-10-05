@@ -70,6 +70,25 @@ def _looks_like_a_path(text: str) -> bool:
     return "/" in text and not text.endswith("/") and " " not in text
 
 
+def resolve_target(target: str, root: Path) -> Path:
+    """The file a pointer names, read against the tree being checked.
+
+    A pointer is written `~/harness/agent-harness/...` because its reader has
+    no working directory; the checker, though, is run over one tree, and that
+    tree is not always the one installed at that path.  Until 2026-10-05 the
+    `~` form was expanded against the real home, so in a git worktree of this
+    repository every role document was "pointed at by 0 Read pointers": the
+    pointer resolved to the canonical checkout and the role document to the
+    worktree, and the two paths never compared equal (f-ah-20261005-120320,
+    observed as the whole suite red inside a farm lane whose contract named
+    it).  A pointer into this repository is therefore read against `root`;
+    any other `~/` or `/` target is still the file it names.
+    """
+    if target.startswith(HOME_PREFIX):
+        return root / target[len(HOME_PREFIX):]
+    return Path(target).expanduser()
+
+
 def check_docs(
     docs: tuple[Path, ...],
     role_docs: tuple[Path, ...],
@@ -116,7 +135,7 @@ def check_docs(
                     "working directory is another repository"
                 )
                 continue
-            resolved = Path(target).expanduser()
+            resolved = resolve_target(target, root)
             if not resolved.is_file():
                 violations.append(
                     f"{relative}:{number}: pointer {target!r} has 0 target "
@@ -135,7 +154,7 @@ def check_docs(
         absolute = (root / role).resolve()
         naming = [
             pointer for pointer in pointers
-            if Path(pointer.target).expanduser().resolve() == absolute
+            if resolve_target(pointer.target, root).resolve() == absolute
         ]
         if len(naming) == 1:
             continue
