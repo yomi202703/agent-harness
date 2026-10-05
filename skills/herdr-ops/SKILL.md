@@ -29,13 +29,13 @@ S=~/.claude/skills/herdr-ops/scripts
 RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
 python3 $S/pin_check.py || exit 1
 python3 $S/spawn.py --kind grok --model "$MODEL" --name w1 --created-file "$RUN/ledger.json" --report "$RUN/report.md" --label my-task || exit 1
-# brief.txt = the report-path sentence from reference/recipes.md (a) + the task
-python3 $S/deliver.py --target w1 --text-file "$RUN/brief.txt" || exit 1
+# task.txt contains the task; deliver adds the report protocol
+python3 $S/deliver.py --target w1 --task-file "$RUN/task.txt" --report "$RUN/report.md" || exit 1
 python3 $S/wait_report.py --target w1 --report "$RUN/report.md"   # background
 python3 $S/cleanup.py --created-file "$RUN/ledger.json"
 ```
 
-Each script prints one JSON object; read stdout whole, never through `head`.
+Each script prints one JSON line, at most 1024 bytes; overflow is saved at `detail_path`. Read stdout whole.
 
 ## Readers and writers
 
@@ -47,7 +47,7 @@ Read only the one file named; `reference/ops/` files are single sections, never 
 
 - Before a writer: `reference/ops/readers-writers.md`, then `reference/ops/recipe-writer.md`.
 - Before `--kind codex` or `claude`, or a `--model`/`--effort` question: `reference/ops/recipe-kinds.md`.
-- Before writing a brief: `reference/recipes.md` (a); (a1) for a writer.
+- For a writer brief: `reference/recipes.md` (a1); add `deliver.py --writer`.
 - On a script error code: `reference/ops/refusals.md`, then `reference/recipes.md` (b).
 - On `needs_decision`/`worker_blocked`, or after a restart or compaction: `reference/ops/mid-task-restart.md`; run `pending.py` first.
 - When a hot-path rule above needs its reason or a flag not shown (waits, splits, exit 2): `reference/ops/hot-path.md`.

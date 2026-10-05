@@ -14,7 +14,6 @@ from pathlib import Path
 
 import _common as C
 
-CAP = 1024
 
 
 def percentile(values: list[float], p: float) -> float:
@@ -93,40 +92,6 @@ def aggregate(runs: list[list[dict]], distributions: bool = False) -> dict:
             "retries": retries, "reprompts": reprompts, "agent_name_not_found": missing}
 
 
-def bounded_json(obj: dict) -> bytes:
-    """Drop entries from the largest collection until the whole line fits."""
-    obj = json.loads(json.dumps(obj))
-
-    def encode():
-        return (json.dumps(obj, separators=(",", ":"), ensure_ascii=True) + "\n").encode("utf-8")
-
-    while len(encode()) > CAP:
-        obj["truncated"] = True
-        candidates = []
-
-        def visit(value):
-            if isinstance(value, (dict, list)) and value:
-                # Keep top-level metric names and counters while pruning details.
-                if value is not obj:
-                    candidates.append(value)
-                for child in value.values() if isinstance(value, dict) else value:
-                    visit(child)
-
-        visit(obj)
-        if not candidates:
-            # Also handles arbitrarily long scalar values at the top level.
-            key = max((k for k in obj if k != "truncated"), key=lambda k: len(json.dumps(obj[k])))
-            del obj[key]
-            continue
-        largest = max(candidates, key=lambda v: len(json.dumps(v)))
-        drop = max(1, len(largest) // 2)
-        if isinstance(largest, list):
-            del largest[-drop:]
-        else:
-            for _ in range(drop):
-                largest.pop(next(reversed(largest)))
-    return encode()
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -162,7 +127,7 @@ def main() -> None:
             runs.append(rows)
         result = aggregate(runs, distributions=True)
     import sys
-    sys.stdout.buffer.write(bounded_json(result))
+    sys.stdout.write(C.output_line(result, "measure"))
 
 
 if __name__ == "__main__":

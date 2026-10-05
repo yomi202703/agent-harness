@@ -2,52 +2,41 @@
 
 ## (a) Worker brief template
 
-The first sentence of every brief names the report file; the worker's only completion signal is that file appearing under its final name.
+Put the task alone in a UTF-8 file, then run:
 
-```
-Write your report to <abs path> by writing <abs path>.tmp in the same directory
-then renaming it; that file is your only completion signal; do not run
-`herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
-`herdr machine`, or `herdr --machine`; close nothing you did not create.
-If you need a decision from me, append one line `needs-decision: <question>`
-to <abs path>.status and end your turn; if you cannot continue, append
-`blocked: <why>` there. I answer in this pane.
-
-<task>
+```bash
+python3 "$S/deliver.py" --target w1 --task-file "$RUN/task.txt" --report "$RUN/report.md"
 ```
 
-`<abs path>` is absolute and already expanded; a `$TMPDIR` the worker's shell may expand differently yields a worker that finishes its turn and writes nothing (`protocol_violation`). Keep a grok worker's request under the 200K token cliff (grok manual); herdr cannot observe it.
+`scripts/_common.py:PROTOCOL_TEMPLATE` is the single source of the report/status
+protocol. `deliver.py` composes it with the task, saves `<report dir>/brief.txt`,
+and sends that text. `--report` must be an absolute, already expanded path;
+completion remains the final report file. `--text-file` sends a raw brief
+unchanged for re-prompts or an existing orchestra brief. Keep a grok worker's
+request under the 200K token cliff (grok manual); herdr cannot observe it.
 
 ## (a1) Writer brief addition
 
-A worker spawned with `--write` gets the worker brief plus this paragraph, filled from `spawn.py`'s `writer` result:
-
-```
-You are working in <writer.worktree>, a git worktree of its own on branch
-<writer.branch>, cut from <writer.base_commit>. Work and commit only there; do
-not push, merge or rebase, and do not touch any other worktree. These paths
-are symlinks into the main tree and are inputs: read them, never write them:
-<writer.linked>. The main tree has uncommitted changes that are not in your
-tree: <writer.main_dirty, or "none">. Commit your work before you write the
-report, and name the commits in it.
-```
+For a worker spawned with `--write`, add `--writer` to the task-file delivery.
+`scripts/_common.py:WRITER_PROTOCOL` adds the commit, worktree, read-only linked
+inputs, and no push/merge/rebase instructions. Put the assigned
+`writer.worktree`, `writer.branch`, `writer.base_commit`, linked input paths,
+and any relevant main-tree context in the task file; these describe this task.
+Name the commits in the report. A large `writer.main_dirty` is in the spawn
+result's `detail_path`, not necessarily inline on stdout.
 
 ## (a2) Orchestra brief template
 
 When the task needs several workers, the worker you spawn is the orchestra. Its brief is the worker brief plus the command, the skill's location, and the shape of its children. It is still one worker to you: one report file, one ledger entry, `cleanup.py` last.
 
 ```
-Write your report to <abs path> by writing <abs path>.tmp in the same directory
-then renaming it; that file is your only completion signal; do not run
-`herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
-`herdr machine`, or `herdr --machine`; close nothing you did not create.
-If you need a decision from me, append one line `needs-decision: <question>`
-to <abs path>.status and end your turn; if you cannot continue, append
-`blocked: <why>` there. I answer in this pane.
+<protocol composed by deliver.py --task-file/--report, or from _common.py:PROTOCOL_TEMPLATE for a raw --text-file brief>
 
 You are the orchestra. You are in a herdr pane, and the herdr-ops skill at
-<abs skill dir>/SKILL.md is your operating procedure: read it, then run
-its recipe from <abs skill dir>/scripts/ for every worker you need.
+<abs skill dir>/SKILL.md holds the recipe. Read it, then read the relevant
+sections under <abs skill dir>/reference/ops/ (especially orchestra.md,
+readers-writers.md and refusals.md). Run the recipe from
+<abs skill dir>/scripts/ for every worker you need.
 Spawn each worker into a new tab with spawn.py, one ledger file at
 <abs run dir>/ledger.json, one report file per worker under <abs run dir>/,
 and wait on each report with wait_report.py. Run cleanup.py on your ledger
@@ -74,9 +63,10 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | spawn | `occupied` | the new pane already runs an agent process; the tab is in the ledger. Run `cleanup.py`, then spawn again under a new name. |
 | spawn | `timeout` | 8 `agent_pane_busy` retries (250 ms apart) or the start timeout expired; the tab is in the ledger with `started: false`. Run `cleanup.py`, then retry once with the same defaults; a second `timeout` is a hole, report it. |
 | spawn | `error` | `tab create` or `agent start` failed with another code (in the message). Clean up, report. One code seen once: `agent_name_not_found` (`no longer owns the target terminal`) on a child start 12 s after a sibling's; a fresh `spawn.py` under the same name succeeded and `cleanup.py` closed the dead tab too (contract §12). Treat a second sighting as the retrigger for retrying it inside `spawn.py`. |
-| deliver | `blocked` | nothing was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
+| deliver | `blocked` | the prompt was rejected or a later `agent get` observed blocked; no re-prompt was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
 | deliver | `agent_not_ready` | start has not reached `interactive_ready`; spawn should have waited. Clean up and respawn rather than busy-looping prompts. |
-| deliver | `agent_prompt_stalled` | two prompts, no `working` within `--timeout-ms`. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |
+| deliver | `agent_prompt_stalled` | two prompts, no `working` or `done` within `--timeout-ms`, and `agent get` still reads idle/ready. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |
+| deliver | `delivery_unconfirmed` | the wait did not confirm delivery and `agent get` failed or returned a state other than idle/ready/working/done/blocked, or the pane remains `done` from before this prompt. No re-prompt was sent; inspect the agent and report before deciding to retry. |
 | wait_report | `needs_decision` | the worker appended `needs-decision:` to `<report>.status`. Put `line` to the owner; send the answer with `deliver.py`; rerun the wait with `--status-from <status_lines>`. An orchestra relays a child's question in its own status file the same way. |
 | wait_report | `worker_blocked` | the worker appended `blocked:`. Show the owner `line`; whether the worker can go on is theirs. Resume as for `needs_decision`, or clean up. |
 | wait_report | `blocked` | as for deliver. |

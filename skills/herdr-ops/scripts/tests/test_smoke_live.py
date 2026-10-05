@@ -1,4 +1,8 @@
 import os
+import json
+from pathlib import Path
+from unittest.mock import patch
+from tests import fake_herdr as F
 import subprocess
 import sys
 import tempfile
@@ -63,3 +67,43 @@ class CheckWriterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmokeDiagnosticsTests(unittest.TestCase):
+    def test_blocked_diagnostics_include_visible_when_recent_refused(self):
+        fake = F.FakeHerdr([
+            {"match": ["agent", "explain"], "stdout": F.ok({"reason": "approval"})},
+            {"match": ["agent", "read", "w1", "--source", "recent"],
+             "stderr": F.err("agent_not_idle"), "exit": 1},
+            {"match": ["agent", "read", "w1", "--source", "visible"], "stdout": "Approval screen"},
+        ])
+        self.addCleanup(fake.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, fake.env()), \
+                patch.object(S.C, "HERDR_BIN", fake.env()["HERDR_BIN_PATH"]):
+            S.save_diagnostics(directory, "w1", "blocked.txt")
+            body = (Path(directory) / "blocked.txt").read_text()
+            self.assertIn("agent_not_idle", body)
+            self.assertIn("Approval screen", body)
+            self.assertIn("--source visible", body)
+
+    def test_step_sets_trace_for_deliver_and_pin_check(self):
+        fake = F.FakeHerdr([
+            {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
+            {"match": ["status", "--json"], "stderr": F.err("offline"), "exit": 1},
+        ])
+        self.addCleanup(fake.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, fake.env(HERDR_OPS_TRACE="/unused/trace")):
+            rec = S.step(directory, "deliver", ["--target", "w1", "--text", "hello"])
+            self.assertEqual(rec["exit"], 0, rec)
+            S.step(directory, "pin_check", [])
+            rows = [json.loads(x) for x in (Path(directory) / "trace.jsonl").read_text().splitlines()]
+            self.assertTrue({"deliver", "pin_check"} <= {row["script"] for row in rows})
+
+    def test_smoke_reads_full_overflow_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "detail.json"
+            full = {"id": "herdr-ops:spawn", "result": {"writer": {"linked": ["data"] * 100}}}
+            path.write_text(json.dumps(full))
+            self.assertEqual(S.result_of({"stdout": {"detail_path": str(path), "result": {}}}), full["result"])
