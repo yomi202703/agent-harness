@@ -516,10 +516,12 @@ class Run:
 
     def _step_verify(self) -> None:
         rows = self.changed_since(self.s["c0"])
-        structural = [p for k, p in rows if k in ("D", "R")]
+        # Any change outside prose can break behaviour, not only a delete or a
+        # rename: a cleanup pass that fixes a bug edits code in place.
+        structural = [p for k, p in rows if k in ("D", "R") or not p.endswith(".md")]
         ids = sorted(set(self.s["removed_identifiers"]))
         if not structural and not ids:
-            self.set_pass("検証", "SKIPPED", "削除・移動・改名なし")
+            self.set_pass("検証", "SKIPPED", "コード変更・削除・移動・改名なし")
             return
         changed = [p for _, p in rows]
         if self._verify_command():

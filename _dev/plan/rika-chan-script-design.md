@@ -43,7 +43,7 @@ Run state lives at `~/.local/state/agent-harness/rika-chan/<run-id>/state.json`,
 | baseline | auto | When cleanup will run and a verify command exists, run it once at C0 and keep its failing ids. |
 | 3a → 3b → 3c | port each | Gate: C0 exists. The answer carries status (RAN/CLEAN/UNKNOWN), unobserved, its detail, a summary and removed identifiers. If 3c answers `reintroduced_inconsistency: true`, 3a runs once more. |
 | skill-shape | auto + port | Applies when the run's scope (dirty at start, plus everything changed since the start head) holds a SKILL.md or a `reference/*.md`. The request carries `shape_gate.py` and `detect.sh` output. Otherwise SKIPPED. |
-| verify | auto | Required when the diff since C0 holds a D or R entry, or any removed identifier was reported. The verify command is compared with the baseline: new failures mean BLOCKED, and a red baseline whose failures cannot be compared means UNKNOWN. Without a command, `git grep -w` must find each removed identifier zero times. |
+| verify | auto | Required when the diff since C0 holds a D or R entry, any change to a non-markdown file, or any removed identifier. The verify command is compared with the baseline: new failures mean BLOCKED, and a red baseline whose failures cannot be compared means UNKNOWN. Without a command, `git grep -w` must find each removed identifier zero times. |
 | disposition | port | mechanism / reference / decision / none. The ref is checked to exist. |
 | close | auto | When anything changed since C0: stage everything, `leak_scan.sh --staged`, then commit. |
 

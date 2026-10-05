@@ -244,9 +244,17 @@ class Verification(RikaCase):
 
     def test_no_structural_change_skips_verify(self):
         run = self.start("--skip-blind-sweep", "x")
-        self._through_cleanup(run)
+        self._through_cleanup(run, act=lambda: (self.repo / "notes.md").write_text("n\n"))
         self.expect_await(run, "disposition")
         self.assertEqual(self.state(run)["passes"]["検証"]["status"], "SKIPPED")
+
+    def test_in_place_code_edit_is_verified(self):
+        run = self.start("--skip-blind-sweep", "x", "--verify-cmd", "grep -q 'return 1' mod.py")
+        self._through_cleanup(run, act=lambda: (self.repo / "mod.py").write_text(
+            "def foo_func():\n    return 2\n"))
+        code, out = self.next(run)
+        self.assertEqual(code, 1)
+        self.assertIn("VERIFY_RED", out)
 
 
 class Flow(RikaCase):
