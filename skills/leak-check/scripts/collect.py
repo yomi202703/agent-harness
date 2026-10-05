@@ -104,6 +104,18 @@ def append(path: Path, event: dict) -> None:
         stream.write(line)
 
 
+def locator(path: Path) -> str:
+    """The repository as the log names it: `~/...` under the owner's home, the
+    absolute path elsewhere. The scanner reads the whole appended line, and an
+    absolute home path in the `repo` key is a HOMEPATH hit on every event
+    (f-ah-20261005-015947)."""
+    home = Path.home()
+    try:
+        return "~/" + path.relative_to(home).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def scanner_revision(scanner: Path) -> str:
     """The scanner's last commit in the hub, else the sha256 of its bytes."""
     done = git(scanner.parent, "log", "-1", "--format=%h", "--", scanner.name)
@@ -160,11 +172,13 @@ def parse_blob(record_id: str, blob: bytes, scratch: Path) -> tuple[dict[str, st
     return {name: record.fields[name] for name in FIELDS}, []
 
 
-def scan(scanner: Path, repo: Path, record_id: str, fields: dict[str, str], scratch: Path) -> tuple[int, list[str]]:
-    """Run the scanner over the bytes that would be appended. Returns the exit
-    code and the fingerprint lines with the scratch path replaced by the id."""
+def scan(scanner: Path, repo: Path, record_id: str, event: dict, scratch: Path) -> tuple[int, list[str]]:
+    """Run the scanner over the line that would be appended, the whole event and
+    not only its fields: every key reaches the log, so every key is scanned
+    (f-ah-20261005-015947). Returns the exit code and the fingerprint lines
+    with the scratch path replaced by the id."""
     payload = scratch / f"{record_id}.json"
-    payload.write_text(json.dumps(fields, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    payload.write_text(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     listing = scratch / f"{record_id}.list"
     listing.write_text(str(payload) + "\n", encoding="utf-8")
     done = subprocess.run(("sh", str(scanner), "--files-from", str(listing)),
@@ -202,44 +216,47 @@ def collect(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix="collect-") as tmp:
         scratch = Path(tmp)
         for repo in repos:
+            label = locator(repo)
             if git(repo, "rev-parse", "--show-toplevel").returncode != 0:
-                errors.append(f"{repo}: not a git repository")
+                errors.append(f"{label}: not a git repository")
                 continue
             policy = denylist_hash(repo, scanner)
             for record_id, blob in sorted(committed_records(repo).items()):
                 sha = hashlib.sha256(blob).hexdigest()
-                key = (str(repo), record_id, sha)
+                key = (label, record_id, sha)
                 previous = verdicts.get(key)
                 if previous is not None:
                     same_policy = previous["scanner"] == scanner_rev and previous["denylist"] == policy
                     if same_policy or not args.rescan:
-                        counts[str(repo)]["unchanged"] += 1
+                        counts[label]["unchanged"] += 1
                         continue
                 fields, problems = parse_blob(record_id, blob, scratch)
                 if fields is None:
-                    invalid.append(f"{repo}/{record_id}: " + "; ".join(problems))
-                    counts[str(repo)]["invalid"] += 1
+                    invalid.append(f"{label}/{record_id}: " + "; ".join(problems))
+                    counts[label]["invalid"] += 1
                     continue
-                code, fingerprint = scan(scanner, repo, record_id, fields, scratch)
-                base = dict(repo=str(repo), id=record_id, at=now(), sha256=sha,
+                base = dict(repo=label, id=record_id, at=now(), sha256=sha,
                             scanner=scanner_rev, denylist=policy)
+                event = dict(base, state="collected", fields=fields)
+                code, fingerprint = scan(scanner, repo, record_id, event, scratch)
                 if code == 0:
-                    append(log, dict(base, state="collected", fields=fields))
-                    counts[str(repo)]["collected"] += 1
+                    append(log, event)
+                    counts[label]["collected"] += 1
                     if fields["source"].startswith(form.UNKNOWN) or fields["decision"] == form.UNKNOWN:
                         unknown.append(record_id)
                 elif code == 1:
                     append(log, dict(base, state="withheld", fingerprint=fingerprint))
-                    counts[str(repo)]["withheld"] += 1
+                    counts[label]["withheld"] += 1
                     withheld.append(f"{record_id} ({repo.name}): " + " | ".join(fingerprint))
                 else:
-                    errors.append(f"{repo}/{record_id}: scanner exit {code}: " + " | ".join(fingerprint))
-                    counts[str(repo)]["error"] += 1
+                    errors.append(f"{label}/{record_id}: scanner exit {code}: " + " | ".join(fingerprint))
+                    counts[label]["error"] += 1
 
     for repo in repos:
-        tally = counts[str(repo)]
+        label = locator(repo)
+        tally = counts[label]
         summary = ", ".join(f"{state} {n}" for state, n in sorted(tally.items())) or "nothing committed"
-        print(f"{repo}: {summary}")
+        print(f"{label}: {summary}")
     for line in withheld:
         print(f"withheld: {line}")
     for line in invalid:
@@ -274,7 +291,8 @@ def review(args: argparse.Namespace, state: str) -> int:
     hub = Path(args.hub).expanduser().resolve()
     log = hub / LOG_REL
     events = read_log(log)
-    collected = _find_collected(events, args.id, args.repo)
+    wanted = locator(Path(args.repo).expanduser().resolve()) if args.repo else None
+    collected = _find_collected(events, args.id, wanted)
     if collected is None:
         print(f"ERROR: {args.id} has no collected event in {log}", file=sys.stderr)
         print("NEXT: collect it first; a review event answers a collected one", file=sys.stderr)
@@ -357,7 +375,7 @@ def gate(args: argparse.Namespace) -> int:
     the committed records, like `collect`, so a record still being written is
     not counted."""
     repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
-    counts = {str(repo): len(committed_records(repo)) for repo in repos}
+    counts = {locator(repo): len(committed_records(repo)) for repo in repos}
     total = sum(counts.values())
     with_records = sum(1 for n in counts.values() if n)
     for repo, n in counts.items():

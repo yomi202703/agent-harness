@@ -69,10 +69,18 @@ def fleet(tmp_path):
     return clean, leaky, hub
 
 
-def run(hub: Path, *args: str) -> subprocess.CompletedProcess:
+def run(hub: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(COLLECT), "--hub", str(hub), *args],
-        capture_output=True, text=True, check=False)
+        capture_output=True, text=True, check=False, env=env)
+
+
+def scan_file(path: Path, cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
+    """The scanner over one file by explicit list, as collect.py itself runs it."""
+    listing = path.parent / "scan.list"
+    listing.write_text(str(path) + "\n")
+    return subprocess.run(["sh", str(SCANNER), "--files-from", str(listing)],
+                          cwd=cwd, capture_output=True, text=True, check=False)
 
 
 def events(hub: Path) -> list[dict]:
@@ -172,6 +180,39 @@ def test_review_reject_and_digest(fleet):
     done = subprocess.run([sys.executable, str(checker), "--dir", str(hub / "docs" / "failures"), "--no-staged-only"],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_the_appended_line_passes_the_hubs_own_scanner(fleet, tmp_path):
+    """f-ah-20261005-015947: the first real hub log failed leak_scan.sh on every
+    line because the `repo` key carried the absolute home path and only the
+    fields had been scanned. The log is named by the scanner's own rule
+    (home folded to `~`), and the scanner reads the whole line."""
+    clean, leaky, hub = fleet
+    import os
+    home_env = dict(os.environ, HOME=str(tmp_path))  # the fleet now lives under $HOME
+    done = collect(hub, clean, leaky)
+    assert done.returncode == 1
+    log = hub / "docs" / "failures" / "collected.jsonl"
+    assert all(e["repo"].startswith(str(tmp_path)) for e in events(hub))
+    verdict = scan_file(log, cwd=clean)
+    assert verdict.returncode == 0, verdict.stdout + verdict.stderr
+    # Under a home that holds the fleet, the repo key is written relative to it.
+    hub2 = tmp_path / "hub2"
+    (hub2 / "docs" / "failures").mkdir(parents=True)
+    done = run(hub2, "collect", "--repos", f"{clean},{leaky}", "--scanner", str(SCANNER), env=home_env)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert {e["repo"] for e in events(hub2)} == {"~/clean", "~/leaky"}
+    assert "~/clean: collected 1" in done.stdout
+    # The historical case stays red: the same line with an unfolded home path.
+    # The name is built at runtime so this file carries no home path itself.
+    historical = log.read_text().replace(str(clean.resolve()), "/Users/" + "fixtureowner" + "/clean")
+    (hub2 / "historical.jsonl").write_text(historical)
+    assert scan_file(hub2 / "historical.jsonl", cwd=clean).returncode == 1
+    # Review events inherit the folded name, and --repo accepts the path form.
+    ok = run(hub2, "review", "f-ah-20261004-000001", "--became", "open", "--repo", str(clean), env=home_env)
+    assert ok.returncode == 0, ok.stderr
+    assert events(hub2)[-1]["repo"] == "~/clean"
+    assert scan_file(hub2 / "docs" / "failures" / "collected.jsonl", cwd=clean, env=home_env).returncode == 0
 
 
 def test_gate_counts_committed_records_across_repositories(fleet):
