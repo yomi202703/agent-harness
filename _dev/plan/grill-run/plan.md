@@ -1200,3 +1200,46 @@ destinations to come. The instrument changed since g13 (probe re-ask, brief word
 count, when COMPLETE, is the first count on this instrument and the P-h series is annotated at the switch. The
 consultation reads unit d-ah-20261006-150954 (round 13 read), the latest unit over this object,
 d-ah-20261006-145022 having been consulted for g13. Pending for the owner, one per turn: none.
+
+Round 14 dispatched and read (2026-10-06): generation g14 is COMPLETE, every seat landed, and its count is five, the
+first count on this instrument. Five seats landed on codex at the first dispatch (`runs/g14/`, worker boundary
+seven of seven, the reworded brief of 1e38d609 accepted), each with one admitted claim; the sixth, the subject
+exploratory `path-form` seat, was flagged by codex for possible cybersecurity risk in g14 and in the hole-only
+re-run `runs/g14-r1/` (identical detail; its brief differs from the five accepted briefs only in the class line
+`absolute against relative paths`), stopped at the worker boundary gate on claude in g14-r2 (connect-listener at
+`probe did not run: the worker did not run the probe command in 3 attempts`, the other six and the runner boundary
+at pass; no ledger row, kept beside the record with its log), and landed on claude in `runs/g14-r3/`, the fourth
+and last dispatch under the cap, the worker boundary seven of seven and the seat answering `none` (P-o: complete
+and cheap, not a hole). Each claim was reproduced by the main session on main and read against pandoc and
+markdown-it before numbering, and all five are code defects (raw: seven, four, eight, six, eight, five, six, five,
+six, four, five, four, g13 no count, then five on the instrument of 844c639c and 1e38d609; code defects alone:
+seven, three, five, five, seven, three, five, four, five, three, two, four, then five): the first count on this
+instrument, recorded and not compared with g12's four by the stop rule until a second exists (open item 7). A72 a
+fenced code block inside a block quote followed by an unindented `Validation:` line: check_plan reads the line as
+the quote's text and refuses the phase, where CommonMark 5.1 lets a lazy line continue a paragraph only, so it is a
+top-level paragraph and the Validation line stands (the subject mutation seat). A73 `scripts/check_generation.py`
+splits the ledger with `str.splitlines()`, which breaks on form feed, vertical tab, U+001C to U+001E, U+0085 and
+U+2028/9, so two objects joined by a form feed on one line are accepted where the docstring promises one RFC 8259
+object per line (the verifier seat; round 11's line-end rule was written into the plan reader only). A74 the list
+marker pattern ends in `\S`, which excludes form feed, vertical tab, no-break space and U+2028, so `- ` + form feed
++ text is read as a paragraph and not an item, and an unindented `Validation: x` after it serves the phase where
+CommonMark 5.2 reads it as lazy text inside the item (the contract seat). A75 a multi-line HTML block opened on a
+marker line (`- <!--`, `  -->`) is not tracked inside the item, so the Validation line after it is read as lazy
+text and a valid plan is refused (the composition seat). A76 a setext heading formed inside an item (`- note`,
+`  ===`) leaves the item's paragraph open, so an unindented `text` is read as lazy and an indented `### Phase 2: b`
+after it as inside the item, and a phase without a Validation line passes where the parsers close the paragraph at
+the underline (the counterexample seat, post-fix against A66 to A69: the root of round 13's repair has this other
+face). A73, A74 and A76 repeat themes earlier rounds repaired (round 11's line ends, A66's whitespace, round 13's
+list-item heading root), so under d-ah-20261006-150646 they are the owner's: P-r (勧め: all five to one lane in
+round 14, the A73 and A74 repairs being one token each and A76 what the counterexample seat was sent to find).
+The record `runs/g14.record.json` names the three destinations holding ledger rows with their header digests,
+`runtime` codex, no holes, and the reader returns 0; the landing runtime of the sixth seat is read from g14-r3's
+header (claude-opus-5-5, high), as P-m says. The consultation (unit d-ah-20261006-150954 alone) returned twelve
+points, none actionable on the tree, each dropped with a reason in the ledger (q738 to q749) or folded under P-h
+(the metric point, q724's twin, the owner's). On the owner's word of 2026-10-06 the seats improvement request went
+to the other local session a second time: the path-form class text's wording against the codex flag (measured
+there as 1e38d609 was), with the g14-r2 probe measurement for its earlier item; no reply yet. Unit
+d-ah-20261006-162611 (relation constrained-by d-ah-20261005-110815) carries the round. Next: sealed section (q) pins
+the round-14 cases red-first on main (drafted and seen red on main: the defect cases alone red, their controls
+green), then lane grill-run-p0q with brief r15, the scope of the lane following P-r. Pending for the owner, one per
+turn: P-r.
