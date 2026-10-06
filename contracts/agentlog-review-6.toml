@@ -1,0 +1,23 @@
+# Writing run: agentlog-review v1.3.1. The v1.3 reviewer's open minor: wait_poll's idle-seconds
+# computation calls the hook module's helpers (_parts/_sleep) outside the per-command guard, so a
+# helper raising after find_violation succeeded aborts the run and is not counted in classifier_errors.
+lane = "agentlog-review-6"
+owned_paths = [
+  "skills/agentlog-review/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
