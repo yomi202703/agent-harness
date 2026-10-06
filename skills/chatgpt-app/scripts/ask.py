@@ -919,16 +919,32 @@ def raise_window(port, target_id):
          'tell application "System Events" to set frontmost of (first '
          f'process whose unix id is {pid}) to true'],
         capture_output=True, text=True)
-    if shutil.which("aerospace"):
-        rows = subprocess.run(
-            ["aerospace", "list-windows", "--all", "--format",
-             "%{window-id} %{app-pid}"],
-            capture_output=True, text=True).stdout.split("\n")
-        ids = [r.split()[0] for r in rows
-               if len(r.split()) == 2 and r.split()[1] == str(pid)]
-        if ids:
-            subprocess.run(["aerospace", "focus", "--window-id", ids[0]],
-                           capture_output=True)
+    ids = aerospace_windows(pid)
+    if ids:
+        subprocess.run(["aerospace", "focus", "--window-id", ids[0]],
+                       capture_output=True)
+
+
+def aerospace_windows(pid):
+    """AeroSpace's window ids for process `pid`, or None without AeroSpace."""
+    if not pid or not shutil.which("aerospace"):
+        return None
+    rows = subprocess.run(
+        ["aerospace", "list-windows", "--all", "--format",
+         "%{window-id} %{app-pid}"],
+        capture_output=True, text=True).stdout.split("\n")
+    return [r.split()[0] for r in rows
+            if len(r.split()) == 2 and r.split()[1] == str(pid)]
+
+
+def screen_window_count(port):
+    """How many windows a raise of this instance could land on.
+
+    AeroSpace's count when it runs; otherwise every chat page target, which
+    over-counts a closed window's leftover page and so errs toward refusing.
+    """
+    ids = aerospace_windows(instance_pid(port))
+    return len(ids) if ids is not None else len(chat_targets(port))
 
 
 def find_window(window):
@@ -955,9 +971,13 @@ def show(port=PORT, window=None, conv=None):
     the other one, a clean chat (2026-10-06, port 9334). The viewer has one
     window. With `conv` the viewer opens it directly.
 
+    A window with no id on an instance with several windows is refused rather
+    than raised; show.next_move then says how to reopen it by id.
+
     Unlike menu_click, the previous frontmost app is NOT put back: taking the
     screen is what the owner asked for.
     """
+    show.next_move = None
     if not conv:
         if window:
             scan, target = find_window(window)
@@ -972,6 +992,19 @@ def show(port=PORT, window=None, conv=None):
                               f"or the conversation id")
         conv = conversation_id(connect(target))
         if not conv and not instance_headless(scan):
+            # A raise lands on the process's first window, so with more than
+            # one it may be another conversation than this one: refused.
+            count = screen_window_count(scan)
+            if count != 1:
+                show.next_move = (
+                    "rerun `ask.py show --window ID` once the first turn is "
+                    "saved, or `ask.py show CONVERSATION_ID` with the id from "
+                    "the run's `chatgpt-app: conversation` line; either opens "
+                    "it by id in the viewer")
+                return None, (f"window {target['id'][:8]} has no saved "
+                              f"conversation open yet, and its instance on "
+                              f"port {scan} has {count} windows, so a raise "
+                              f"could show the owner another one")
             raise_window(scan, target["id"])
             return {"shown": "window", "port": scan,
                     "target_id": target["id"]}, None
@@ -996,6 +1029,9 @@ def show(port=PORT, window=None, conv=None):
     raise_window(VIEWER_PORT, viewer["id"])
     return {"shown": "conversation", "conversation_id": conv,
             "port": VIEWER_PORT, "target_id": viewer["id"]}, None
+
+
+show.next_move = None
 
 
 def conversation_turns(ws):
@@ -1306,6 +1342,7 @@ def poll_reply(ws, base_assistant, timeout, base_turn=None):
 
 
 def main(argv=None):
+    main.next_move = None
     args = list(sys.argv[1:] if argv is None else argv)
     new = True
     temporary = show_after = whole = cont = False
@@ -1380,6 +1417,7 @@ def main(argv=None):
         out, err = show(port, window, args[1] if len(args) > 1 else None)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = getattr(show, "next_move", None)
             return 1
         print(json.dumps(out, ensure_ascii=False))
         return 0
@@ -1542,7 +1580,8 @@ def main(argv=None):
         try:
             rc = run_prompt(ws, target, prompt, port=port, new=new,
                             temporary=temporary, timeout=timeout,
-                            meta_path=meta_path, effort=effort)
+                            meta_path=meta_path, effort=effort,
+                            want_id=show_after)
         finally:
             lock.release()
             mark_used(target.get("port", port))
@@ -1574,6 +1613,10 @@ def main(argv=None):
                         target.get("conversation_id"))
         print(f"chatgpt-app: {'shown ' + json.dumps(out) if out else 'could not show: ' + err}",
               file=sys.stderr)
+        if err and getattr(show, "next_move", None):
+            # The reply is printed and the exit code stays, so run() adds no
+            # NEXT line of its own; this one is the way back to the screen.
+            print(f"NEXT: {show.next_move}", file=sys.stderr)
     # The reply is delivered, and the conversation is saved on the account,
     # so the instance has nothing left to hold: `show ID` and `read ID` open
     # it from the viewer. A named place stays up because its caller means to
@@ -1587,8 +1630,13 @@ def main(argv=None):
 
 
 def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
-               timeout=DEFAULT_TIMEOUT, meta_path=None, effort=DEFAULT_EFFORT):
-    """Send one prompt in an already claimed window and print the reply."""
+               timeout=DEFAULT_TIMEOUT, meta_path=None, effort=DEFAULT_EFFORT,
+               want_id=False):
+    """Send one prompt in an already claimed window and print the reply.
+
+    `want_id` (--show) or a --meta path makes a settled run wait for its
+    first turn to be saved; every other run takes the id only if it is there.
+    """
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws)
@@ -1653,8 +1701,14 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
     # What `ask.py show ID` and `read ID` take; None for a temporary chat.
     # Printed on every run, because the window it came from may be quit,
     # reset or taken over by the owner before anyone asks for it again.
-    conv = (None if in_temporary or before.get("temporary")
-            else saved_conversation_id(ws))
+    # The wait is for a caller that uses the id now (--show, --meta); a
+    # timed-out reply prints its TIMEOUT line without one.
+    if in_temporary or before.get("temporary"):
+        conv = None
+    elif settled and (want_id or meta_path):
+        conv = saved_conversation_id(ws)
+    else:
+        conv = conversation_id(ws)
     target["conversation_id"] = conv
     if conv:
         print(f"chatgpt-app: conversation {conv}", file=sys.stderr)
@@ -1712,7 +1766,9 @@ def run():
         rc = main()
     except SystemExit as stop:
         rc = stop.code if isinstance(stop.code, int) else 1
-    if rc in NEXT_MOVE:
+    if getattr(main, "next_move", None):
+        print(f"NEXT: {main.next_move}", file=sys.stderr)
+    elif rc in NEXT_MOVE:
         print(f"NEXT: {NEXT_MOVE[rc]}", file=sys.stderr)
     return rc
 

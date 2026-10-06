@@ -449,12 +449,14 @@ def test_new_never_resets_the_owners_window(monkeypatch):
 # conversation travels to the viewer by id; only a window with no id on an
 # instance with a screen is raised as it is.
 
-def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True):
+def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True,
+                     screens=1):
     calls = {"launched": [], "raised": [], "opened": []}
     window = {"id": "AAAA1111", "url": "app://-/index.html"}
     viewer = {"id": "VVVV0000", "url": "app://-/index.html"}
     monkeypatch.setattr(ask, "find_window", lambda w: (9336, window))
     monkeypatch.setattr(ask, "instance_headless", lambda port: headless)
+    monkeypatch.setattr(ask, "screen_window_count", lambda port: screens)
     monkeypatch.setattr(ask, "connect", lambda target: target["id"])
     monkeypatch.setattr(ask, "conversation_id", lambda ws: conv)
     monkeypatch.setattr(ask, "port_alive",
@@ -535,6 +537,35 @@ def test_show_carries_a_visible_windows_conversation_to_the_viewer(monkeypatch):
         "the run's own window is never raised by process"
 
 
+def test_show_refuses_to_raise_a_window_among_several(monkeypatch):
+    # The raise lands on the process's first window; with two it may be the
+    # other conversation, which is what the owner was shown on 2026-10-06.
+    calls = _stub_show_world(monkeypatch, headless=False, conv=None, screens=2)
+    out, err = ask.show(window="AAAA")
+    assert out is None and "2 windows" in err
+    assert calls["raised"] == [] and calls["opened"] == []
+    assert "ask.py show CONVERSATION_ID" in ask.show.next_move
+
+
+def test_a_refused_show_subcommand_ends_with_its_own_next_line(monkeypatch, capsys):
+    _stub_show_world(monkeypatch, headless=False, conv=None, screens=2)
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "show", "--window", "AAAA"])
+    assert ask.run() == 1
+    nexts = [l for l in capsys.readouterr().err.splitlines() if l.startswith("NEXT:")]
+    assert len(nexts) == 1 and "show CONVERSATION_ID" in nexts[0]
+
+
+def test_a_refused_show_flag_keeps_the_exit_code_and_says_next(monkeypatch, capsys):
+    _stub_show_world(monkeypatch, headless=False, conv=None, screens=2)
+    lock = _FakeLock(9334, "AAAA1111")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9334}, lock))
+    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: 0)
+    assert ask.main(["--show", "x"]) == 0
+    err = capsys.readouterr().err
+    assert "could not show" in err and "NEXT: " in err
+
+
 def test_show_with_an_id_never_looks_at_the_window(monkeypatch):
     calls = _stub_show_world(monkeypatch, headless=False)
     monkeypatch.setattr(ask, "find_window", lambda w: pytest.fail("looked up"))
@@ -583,6 +614,7 @@ def _stub_send_world(monkeypatch, conv, temporary=False):
     asked = []
     monkeypatch.setattr(ask, "saved_conversation_id", lambda ws: (
         asked.append(ws), conv)[1])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: conv)
     return asked
 
 
@@ -597,6 +629,28 @@ def test_every_run_records_its_conversation_id(monkeypatch, capsys, tmp_path):
     assert json.loads(meta.read_text())["conversation_id"] == "6ac0-run"
     err = capsys.readouterr().err
     assert "chatgpt-app: conversation 6ac0-run" in err
+
+
+def test_a_run_waits_for_the_id_only_when_show_or_meta_uses_it(monkeypatch, capsys):
+    asked = _stub_send_world(monkeypatch, "6ac0-there")
+    target = {"id": "AAAA1111", "port": 9334}
+    assert ask.run_prompt("ws", target, "x", port=9334, effort="keep") == 0
+    assert asked == [], "a plain run does not wait"
+    assert target["conversation_id"] == "6ac0-there"   # still recorded
+    assert "chatgpt-app: conversation 6ac0-there" in capsys.readouterr().err
+    asked = _stub_send_world(monkeypatch, "6ac0-there")
+    assert ask.run_prompt("ws", dict(target), "x", port=9334, effort="keep",
+                          want_id=True) == 0
+    assert asked == ["ws"], "--show waits for the save"
+
+
+def test_a_timed_out_run_does_not_wait_for_the_id(monkeypatch, capsys):
+    asked = _stub_send_world(monkeypatch, None)
+    monkeypatch.setattr(ask, "poll_reply", lambda *a, **k: ("half", False))
+    target = {"id": "AAAA1111", "port": 9334}
+    assert ask.run_prompt("ws", target, "x", port=9334, effort="keep",
+                          want_id=True) == 5
+    assert asked == [] and target["conversation_id"] is None
 
 
 def test_a_temporary_window_records_no_id_and_does_not_wait_for_one(monkeypatch, capsys):

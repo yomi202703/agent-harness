@@ -19,11 +19,11 @@ ask.py show CONVERSATION_ID                            # any conversation on the
 ```
 
 - A conversation is shown by its id in the **viewer**: one visible instance on port 9340, started by the first `show`. The viewer is raised and the owner is moved to it, AeroSpace room included, and nothing is put back. This holds whichever instance answered, the owner's own app on 9334 included: a raise reaches the app's process and then its first window, and every window is titled "ChatGPT", so raising the run's window once showed the owner a different, empty chat.
-- `show --window ID` raises that window itself only when it has no id yet (a first turn not saved, or a temporary chat) and its instance has a screen; on a headless instance it is refused.
+- `show --window ID` raises that window itself only when it has no id yet (a first turn not saved, or a temporary chat), its instance has a screen, and that instance has exactly one window. With more windows, or on a headless instance, it is refused, and the `NEXT:` line says to show it by id once one exists.
 - `--show` acts once the reply has settled, because a first turn has no conversation id until the server saves it. A reasoning model takes minutes, so tell the owner it appears when the answer is done; if they want to watch it being written, `show --window ID` on the claimed window works mid-run (the id is in `ask.py windows --port N`, on the window that is `busy`).
 - A failed show does not change the run's exit code: the reply is already printed.
 - A temporary chat has no conversation id to carry, so `--show --temporary` exits 2.
-- Every run that is not temporary prints `chatgpt-app: conversation <id>` on stderr, `--show` or not, and `--meta` records the same `conversation_id`. That id is what `show` and `read` take, and it outlives the window: a run's instance may be quit, and a window on the owner's app may be moved on, before anyone asks for the conversation again. The `shown` line on stderr carries it too.
+- Every run that is not temporary prints `chatgpt-app: conversation <id>` on stderr, `--show` or not, and `--meta` records the same `conversation_id`. Only `--show` and `--meta` wait (up to 10s) for a first turn to be saved; a plain run takes the id if it is already there, and a timed-out run does not wait. That id is what `show` and `read` take, and it outlives the window: a run's instance may be quit, and a window on the owner's app may be moved on, before anyone asks for the conversation again. The `shown` line on stderr carries it too.
 
 ## Sending into the conversation the owner is reading
 
