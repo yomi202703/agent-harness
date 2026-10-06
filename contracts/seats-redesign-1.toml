@@ -1,0 +1,29 @@
+# Writing run: the seats pass of TODO row 13. The loop is removed and the dispatch kept, as
+# d-ah-20261006-111400 says: a seat attacks a runner-cut copy and returns a stimulus, the runner
+# passes three gates first (d-ah-20261005-190321), cuts tree-v1 or git-v1 copies and constructs the
+# environment (d-ah-20261006-110728), replays and admits under its own oracle (d-ah-20261006-111358),
+# and briefs toward three closed tags (d-ah-20261006-111359). docs/decisions is not owned; the
+# closing unit is written on main after the first paired trial.
+lane = "seats-redesign-1"
+owned_paths = [
+  "skills/seats/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/seats/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
