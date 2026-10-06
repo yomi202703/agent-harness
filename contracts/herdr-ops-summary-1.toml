@@ -1,0 +1,27 @@
+# Writing run: review_summary.py refuses reviewer reports as review_malformed ("invalid checks
+# header", "invalid finding shape") often enough that review rounds are being re-run for the shape
+# of the report rather than its content (owner, 2026-10-06: 原因調査兼改善). The writer finds why the
+# reviewers' reports miss the shape the parser wants, from the malformed reports kept under
+# ~/.local/state/herdr-ops/runs, and fixes the cause on the side it belongs to: the reviewer
+# protocol deliver.py composes, the parser, or both, with the malformed samples as tests.
+# docs/decisions is not owned; units are written on main after integration.
+lane = "herdr-ops-summary-1"
+owned_paths = [
+  "skills/herdr-ops/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
