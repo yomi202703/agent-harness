@@ -36,7 +36,9 @@ class CheckTodoTests(unittest.TestCase):
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             returncode = checker.main([str(path)])
-        return returncode, stdout.getvalue(), stderr.getvalue()
+        if returncode != 2:
+            self.assertIn(f"{path}: TODO-SHAPE legacy\n", stdout.getvalue())
+        return returncode, stdout.getvalue().replace(f"{path}: TODO-SHAPE legacy\n", ""), stderr.getvalue()
 
     def assert_invalid_row(self, row: object, expected: str) -> None:
         returncode, stdout, stderr = self.run_main(self.write_rows(row))
@@ -238,7 +240,9 @@ class NoPolicyTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = checker.main([str(path)])
-        return code, out.getvalue(), err.getvalue()
+        if code != 2:
+            self.assertIn(f"{path}: TODO-SHAPE legacy\n", out.getvalue())
+        return code, out.getvalue().replace(f"{path}: TODO-SHAPE legacy\n", ""), err.getvalue()
 
     def test_the_three_keys_are_still_the_whole_shape(self) -> None:
         self.assertEqual(checker.KEYS, ("body", "p", "done"))
@@ -310,7 +314,7 @@ class PolicyTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = checker.main([str(path)])
-        return code, out.getvalue(), err.getvalue()
+        return code, out.getvalue().replace(f"{path}: TODO-SHAPE legacy\n", ""), err.getvalue()
 
     def assert_refused(self, expected: str, *rows: object) -> None:
         code, out, err = self.run_rows(*rows)
@@ -600,6 +604,122 @@ class RealQueueTests(unittest.TestCase):
     def test_the_real_queue_validates(self) -> None:
         real = Path(__file__).resolve().parents[1] / "docs" / "TODO.jsonl"
         self.assertEqual(checker.check_file(real).returncode, 0)
+
+
+class V2ShapeTests(unittest.TestCase):
+    setUp = PolicyTests.setUp
+    policy = PolicyTests.policy
+    row = staticmethod(PolicyTests.row)
+    def v2(self, **fields):
+        return {"id": ROW_ID, "body": "Work", "p": 2, "decision": UNIT,
+                "status": "open", "owned_paths": ["scripts/**"], **fields}
+
+    def validate(self, *rows):
+        path = self.base / "TODO.jsonl"
+        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        return checker.check_file(path, staged=False)
+
+    def test_optional_acceptance_and_each_status(self):
+        for status in checker.STATUSES:
+            fields = {"status": status}
+            if status in ("blocked", "waiting_owner"):
+                fields["reason"] = "explanation"
+            result = self.validate(self.v2(**fields))
+            self.assertEqual(result.returncode, 0, result.violations)
+            self.assertEqual(result.shape, "v2")
+
+    def test_bad_states_reasons_origins_and_commands(self):
+        for fields in ({"status": "working"}, {"status": []},
+                       {"status": "waiting_owner"}, {"status": "blocked", "reason": ""},
+                       {"origin": []}, {"acceptance": "test -f x | cat"},
+                       {"acceptance": None}, {"done": "test -f x"}, {"kind": "codex"}):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.validate(self.v2(**fields)).returncode, 1)
+
+    def test_mixed_queue_is_v2_and_refused(self):
+        result = self.validate(self.v2(), self.row(id=OLD_ID))
+        self.assertEqual(result.shape, "v2")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(any("missing key 'status'" in issue for issue in result.violations))
+
+    def test_shape_is_printed_by_cli(self):
+        self.validate(self.v2())
+        result = subprocess.run([sys.executable, str(Path(checker.__file__)),
+                                 str(self.base / "TODO.jsonl")], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TODO-SHAPE v2", result.stdout)
+
+
+class V2StagedTests(unittest.TestCase):
+    setUp = ImmutabilityTests.setUp
+    git = ImmutabilityTests.git
+    write_policy = ImmutabilityTests.write_policy
+    write = ImmutabilityTests.write
+    old_row = staticmethod(ImmutabilityTests.old_row)
+    new_row = staticmethod(ImmutabilityTests.new_row)
+    staged = ImmutabilityTests.staged
+    main_result = ImmutabilityTests.main_result
+    def adopt(self):
+        self.assertEqual(self.staged(checker.migrated(self.old_row()),
+                                     checker.migrated(self.new_row()))[0], 0)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "adopt")
+
+    def test_migration_cannot_change_check_priority_or_add_dependency(self):
+        for fields in ({"p": 1}, {"acceptance": "test -f different"},
+                       {"depends_on": [OLD_ID]}, {"status": "done"}):
+            code, err = self.staged(checker.migrated(self.old_row()),
+                                    checker.migrated(self.new_row()) | fields)
+            self.assertEqual(code, 1)
+            self.assertIn("must only rename", err)
+
+    def test_direct_state_and_dependency_edits_are_refused(self):
+        self.adopt()
+        for fields in ({"status": "done"}, {"reason": "answer"},
+                       {"depends_on": [OLD_ID]}):
+            code, err = self.staged(checker.migrated(self.old_row()),
+                                    checker.migrated(self.new_row()) | fields)
+            self.assertEqual(code, 1)
+            self.assertIn("through the queue scripts", err)
+
+    def test_task_fields_deletion_id_change_and_downgrade_are_refused(self):
+        self.adopt()
+        for fields in ({"p": 1}, {"owned_paths": ["different"]},
+                       {"acceptance": "test -f different"},
+                       {"id": "t-ah-20261006-120001"}):
+            self.assertEqual(self.staged(checker.migrated(self.old_row()),
+                                         checker.migrated(self.new_row()) | fields)[0], 1)
+        self.assertEqual(self.staged(checker.migrated(self.new_row()))[0], 1)
+        code, err = self.staged(self.old_row(), self.new_row())
+        self.assertEqual(code, 1)
+        self.assertIn("cannot revert", err)
+
+    def test_deleted_queue_and_policy_cannot_disarm_guard(self):
+        self.adopt()
+        self.git("rm", "-q", "docs/TODO.jsonl")
+        self.write(checker.migrated(self.old_row()), checker.migrated(self.new_row()))
+        code, err = self.main_result()
+        self.assertEqual(code, 1)
+        self.assertIn("must be retained", err)
+
+    def test_script_receipt_binds_head_and_exact_bytes(self):
+        import new_todo
+        self.adopt()
+        new_todo.update(self.queue, ROW_ID, {"status": "waiting_owner", "reason": "question"})
+        self.git("add", "docs")
+        self.assertEqual(self.main_result()[0], 0)
+        rows = checker._rows_by_id(self.queue.read_text())
+        rows[ROW_ID]["reason"] = "tampered"
+        self.assertEqual(self.staged(*rows.values())[0], 1)
+
+    def test_new_rows_need_script_origin_and_owned_paths(self):
+        self.adopt()
+        added = checker.migrated(self.new_row(id="t-ah-20261006-120001"))
+        code, err = self.staged(checker.migrated(self.old_row()),
+                                checker.migrated(self.new_row()), added)
+        self.assertEqual(code, 1)
+        self.assertIn("requires origin", err)
+        self.assertIn("requires owned_paths", err)
 
 
 if __name__ == "__main__":

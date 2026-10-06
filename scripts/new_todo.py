@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Allocate a TODO row id and append the row, or backfill ids onto a queue.
+"""Allocate TODO ids and write queue rows or their mutable state.
 
 A row id is t-ah-YYYYMMDD-HHMMSS (d-ah-20261006-210203, replaced by
 d-ah-20261007-021526), taken from the clock
@@ -15,6 +15,7 @@ Usage, from anywhere:
 
     python3 scripts/new_todo.py add [--queue docs/TODO.jsonl] < row.json
     python3 scripts/new_todo.py backfill [--queue docs/TODO.jsonl]
+    python3 scripts/new_todo.py update --id ROW [--queue docs/TODO.jsonl] < changes.json
 
 `add` reads one JSON object without an `id` on stdin, refuses a queue with no
 policy file beside it (there an id is an unexpected key), puts the allocated id
@@ -105,6 +106,64 @@ def compose(row_id_value: str, row: dict) -> str:
     return json.dumps({"id": row_id_value, **row}, ensure_ascii=False)
 
 
+def write_queue(queue: Path, before: str, after: str) -> None:
+    """Atomically replace a queue and authorise exactly these bytes at commit.
+
+    This is a cooperative commit guard, not a boundary against a caller who
+    can forge files in .git. A previous manual change cannot acquire a receipt
+    merely by asking the script for another update.
+    """
+    view = check_todo.git_view(queue)
+    head = view.head_queue
+    if view.undecodable_queue or view.undecodable_policy:
+        raise SystemExit("queue git blobs cannot be evaluated")
+    if head is not None and before != head:
+        migration = (check_todo.queue_shape(head) == "legacy" and
+            check_todo._rows_by_id(before) == {
+                key: check_todo.migrated(row)
+                for key, row in check_todo._rows_by_id(head).items()})
+        if not migration and not check_todo.has_write_receipt(queue, head, before):
+            raise SystemExit("queue has unscripted changes; nothing was written")
+    policy, problem = check_todo.load_policy(queue.parent)
+    if problem:
+        raise SystemExit(problem)
+    result = check_todo.check_text(queue, after, policy)
+    if result.returncode:
+        raise SystemExit("\n".join(result.errors + result.violations))
+    # Refuse immutable changes, removals and adoption rollback before writing.
+    head_rows, after_rows = check_todo._rows_by_id(head or ""), check_todo._rows_by_id(after)
+    for key, row in head_rows.items():
+        if key not in after_rows:
+            raise SystemExit(f"v2 row {key} must be retained")
+        expected = check_todo.migrated(row) if check_todo.queue_shape(head or "") == "legacy" else row
+        for field in check_todo.V2_IMMUTABLE:
+            if expected.get(field) != after_rows[key].get(field):
+                raise SystemExit(f"immutable field {field!r} of {key}; nothing was written")
+    current = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    if current != before:
+        raise SystemExit("queue changed while preparing write; retry")
+    check_todo.record_write(queue, head, after)
+    _replace(queue, after)
+
+
+def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool = False) -> None:
+    """Script-only state/dependency update; completion belongs to the reviewer."""
+    if not isinstance(changes, dict) or not changes or set(changes) - check_todo.MUTABLE:
+        raise SystemExit("updates hold only status, reason and depends_on")
+    if changes.get("status") == "done" and not reviewer_ok:
+        raise SystemExit("only run_todo_done.py --reviewer-ok may set status done")
+    before = queue.read_text(encoding="utf-8")
+    if check_todo.queue_shape(before) != "v2":
+        raise SystemExit("state updates require an adopted v2 queue")
+    rows = [json.loads(line) for line in before.splitlines()]
+    matches = [row for row in rows if row.get("id") == row_id_value]
+    if len(matches) != 1:
+        raise SystemExit(f"expected exactly one row {row_id_value}")
+    matches[0].update(changes)
+    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    write_queue(queue, before, after)
+
+
 def add(queue: Path, row: object, now: datetime) -> str:
     """Append `row` under a freshly claimed id; return the id."""
     if not isinstance(row, dict):
@@ -113,7 +172,8 @@ def add(queue: Path, row: object, now: datetime) -> str:
         raise SystemExit(
             "the row carries an 'id'; the id is allocated here, so write the "
             "row without one")
-    text = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    before = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    text = before
     if text and not text.endswith("\n"):
         text += "\n"
     policy, problem = check_todo.load_policy(queue.parent)
@@ -125,6 +185,17 @@ def add(queue: Path, row: object, now: datetime) -> str:
         raise SystemExit(
             f"no {check_todo.POLICY_NAME} beside {queue}; rows carry ids only "
             "where a policy enables them, and `backfill` writes the first one")
+    v2 = check_todo.queue_shape(text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
+    if v2:
+        row = {"status": "open", **row}
+        if row["status"] == "done":
+            raise SystemExit("new rows cannot be admitted as done")
+        if "owned_paths" not in row:
+            raise SystemExit("new v2 rows require owned_paths")
+        if "origin" not in row and any(
+                old.get("decision") == row.get("decision")
+                for old in check_todo._rows_by_id(text).values()):
+            raise SystemExit("a unit is admitted with exactly one row; further rows require origin")
     new_id = claim(claim_dir(queue.parent), queue_ids(text), now)
     line = compose(new_id, row)
     result = check_todo.check_text(queue, text + line + "\n", policy)
@@ -132,6 +203,9 @@ def add(queue: Path, row: object, now: datetime) -> str:
         raise SystemExit(
             "the row is not valid; nothing was written:\n"
             + "\n".join(f"  {message}" for message in result.violations))
+    if v2:
+        write_queue(queue, before, text + line + "\n")
+        return new_id
     needs_newline = queue.exists() and not queue.read_bytes().endswith(b"\n") \
         and queue.stat().st_size > 0
     with queue.open("a", encoding="utf-8") as stream:
@@ -226,17 +300,24 @@ def _replace(path: Path, text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("add", "backfill"))
+    parser.add_argument("mode", choices=("add", "backfill", "update"))
     parser.add_argument("--queue", type=Path, default=Path("docs/TODO.jsonl"),
                         help="the queue file (default: docs/TODO.jsonl)")
+    parser.add_argument("--id", dest="row_id", help="the row to update")
     args = parser.parse_args(argv)
     queue = args.queue.resolve()
-    if args.mode == "add":
+    if args.mode in ("add", "update"):
         try:
             row = json.loads(sys.stdin.read())
         except json.JSONDecodeError as error:
             raise SystemExit(f"stdin is not one JSON object ({error.msg})")
-        print(add(queue, row, datetime.now()))
+        if args.mode == "update":
+            if not args.row_id:
+                parser.error("update requires --id")
+            update(queue, args.row_id, row)
+            print(args.row_id)
+        else:
+            print(add(queue, row, datetime.now()))
         return 0
     if not queue.is_file():
         raise SystemExit(f"{queue} does not exist")

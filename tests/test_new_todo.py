@@ -218,5 +218,82 @@ class BackfillTests(CleanEnv):
             self.assertEqual(check_todo.main([str(self.queue)]), 0, err.getvalue())
 
 
+class V2WriterTests(CleanEnv):
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        self.git("init", "-q", cwd=self.base)
+        self.queue.write_text("")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
+
+    def payload(self, **fields):
+        return {"body": "Work", "p": 2, "decision": UNIT,
+                "owned_paths": ["scripts/**"], **fields}
+
+    def test_add_defaults_open_and_enforces_one_row_admission(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        self.assertEqual(json.loads(self.queue.read_text())["status"], "open")
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "exactly one row"):
+            new_todo.add(self.queue, self.payload(), FIXED)
+        self.assertEqual(self.queue.read_text(), before)
+        new_todo.add(self.queue, self.payload(origin=rid), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_mutable_updates_and_done_refusal(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.update(self.queue, rid, {"status": "waiting_owner", "reason": "question"})
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+        for change in ({"p": 1}, {"status": "done"}, {"status": "invalid"}):
+            before = self.queue.read_text()
+            with self.assertRaises(SystemExit):
+                new_todo.update(self.queue, rid, change)
+            self.assertEqual(self.queue.read_text(), before)
+        new_todo.update(self.queue, rid, {"status": "open", "reason": "owner: proceed"})
+
+    def test_manual_changes_cannot_be_laundered_by_script(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        row = json.loads(self.queue.read_text())
+        row["status"] = "blocked"
+        row["reason"] = "manual edit"
+        self.queue.write_text(json.dumps(row) + '\n')
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "unscripted changes"):
+            new_todo.update(self.queue, rid, {"status": "open"})
+        self.assertEqual(self.queue.read_text(), before)
+
+    def test_cli_update_writes_and_missing_id_refuses(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        result = subprocess.run([sys.executable, str(SCRIPT), "update", "--id", rid,
+                                 "--queue", str(self.queue)], input='{"reason":"answer"}',
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with self.assertRaises(SystemExit):
+            new_todo.update(self.queue, "missing", {"status": "open"})
+
+    def test_receipt_is_rejected_after_head_queue_changes(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        self.git('add', '.', cwd=self.base)
+        self.git('commit', '--no-verify', '-qm', 'admit', cwd=self.base)
+        new_todo.update(self.queue, rid, {'reason': 'first answer'})
+        first = self.queue.read_text()
+        new_todo.update(self.queue, rid, {'reason': 'later answer'})
+        self.git('add', '.', cwd=self.base)
+        self.git('commit', '--no-verify', '-qm', 'update', cwd=self.base)
+        self.queue.write_text(first)
+        self.git('add', '.', cwd=self.base)
+        result = check_todo.check_file(self.queue)
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(any('through the queue scripts' in line for line in result.violations))
+
+
 if __name__ == "__main__":
     unittest.main()

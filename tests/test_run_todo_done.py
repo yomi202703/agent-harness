@@ -128,5 +128,81 @@ class RunTodoDoneTests(unittest.TestCase):
         self.assertNotIn("UNEVALUATED", out.getvalue())
 
 
+class V2CompletionTests(unittest.TestCase):
+    write = RunTodoDoneTests.write
+    run_main = RunTodoDoneTests.run_main
+    RID = 't-ah-20261006-120000'
+
+    def setUp(self):
+        RunTodoDoneTests.setUp(self)
+        (self.path.parent / "TODO.policy.json").write_text(json.dumps({"grandfathered": [self.RID]}))
+
+    def v2(self, **fields):
+        return json.dumps({"id": self.RID, "body": "Work", "p": 2,
+                           "status": "open", **fields})
+
+    def test_passing_audit_does_not_complete(self):
+        self.write(self.v2(acceptance="test -d scripts"))
+        before = self.path.read_text()
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_reviewer_ok_retains_row_with_optional_acceptance(self):
+        for fields in ({}, {"acceptance": "test -d scripts"}):
+            self.write(self.v2(**fields))
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.path.read_text().splitlines()), 1)
+            self.assertEqual(json.loads(self.path.read_text())["status"], "done")
+            self.assertIn('DONE', out)
+
+    def test_failed_or_unevaluated_acceptance_leaves_row_open(self):
+        self.write(self.v2(acceptance="test -f absent"))
+        before = self.path.read_text()
+        self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 1)
+        self.assertEqual(self.path.read_text(), before)
+        with mock.patch.object(runner, 'evaluate', return_value=('unevaluated', 'timeout')):
+            self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_waiting_blocked_done_and_unfinished_dependency_cannot_complete(self):
+        for fields in ({"status": "waiting_owner", "reason": "question"},
+                       {"status": "blocked", "reason": "unknown dependency"},
+                       {"status": "done"}, {"depends_on": ['t-ah-20261006-120001']}):
+            self.write(self.v2(**fields))
+            before = self.path.read_text()
+            self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
+            self.assertEqual(self.path.read_text(), before)
+
+    def test_completed_rows_are_not_reported_as_stale(self):
+        self.write(self.v2(status="done", acceptance="test -d scripts"))
+        with mock.patch.object(runner, 'evaluate') as evaluate:
+            self.assertEqual(self.run_main('--exit-on-satisfied')[0], 0)
+        evaluate.assert_not_called()
+
+    def test_external_repo_acceptance_runs_from_its_root(self):
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        queue = docs / 'TODO.jsonl'
+        (docs / 'TODO.policy.json').write_text(json.dumps({"grandfathered": [self.RID]}))
+        (self.path.parent / 'result').write_text('present')
+        queue.write_text(self.v2(acceptance='test -f result') + '\n')
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = runner.main([str(queue), '--reviewer-ok', self.RID])
+        self.assertEqual(code, 0, err.getvalue())
+
+    def test_acceptance_that_changes_queue_cannot_complete_stale_row(self):
+        self.write(self.v2(acceptance='test -f result'))
+        def changed(*args, **kwargs):
+            self.write(self.v2(acceptance='test -f different'))
+            return 'satisfied', 'exit 0'
+        with mock.patch.object(runner, 'evaluate', side_effect=changed):
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 2)
+        self.assertIn('queue changed during acceptance', err)
+        self.assertEqual(json.loads(self.path.read_text())['status'], 'open')
+
+
 if __name__ == "__main__":
     unittest.main()
