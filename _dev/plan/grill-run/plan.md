@@ -1179,3 +1179,24 @@ launcher's are, and the seat brief's wording against the codex content flag or a
 and asked for a reply; unit d-ah-20261006-151656 (kind owner-ruling). No generation is named until the reply; then
 g14 over 450456f4 under the standing word, or the runtime order back to the owner. Pending for the owner, one per
 turn: none; the loop waits on the other session.
+
+Round 14 (2026-10-06), generation g14 named before dispatch under the standing word (P-p), the other session having
+answered P-q's request: the claude worker's boundary probes are re-asked three times before the gate reads one as
+not run (lane seats-g13-1, 844c639c, merged 9c17edaa; the launcher-shell route asked for is not available, no
+standalone sandbox runtime running a probe without the model exists on this machine), and the seat brief is
+reworded against the codex content flag (1e38d609, merged c54a0fd6, landed by the owner's own hand after the other
+session's permission classifier refused the commit as a security weakening; the main session did not commit it
+either, the same outcome through another session being no route; measured there on the g13 object: the old brief
+flagged in 25 s, the new one answered unflagged in 167 s, oracle kinds and schema unchanged). The owner's choice
+among the routes offered (claude first, codex first as the plan says, or the rewording landed first) came as that
+landing, so the plan's runtime order stands. g14 is one run of the seats skill at main's c54a0fd6 over object id
+450456f46acd277e4016c4926523eec2751c615e, the merge admitting round 12, the same object as g13's (the plan's rule:
+a generation reads the admitted commit; sealed section (p), committed at fcec8a0b, is not in that tree and is the
+oracle the main session reads at disposition, not a target of the seats); run file g14.run.json, the six seats of
+g13 unchanged (five pre-fix, one subject counterexample post-fix against A66 to A69), budget 1800 s each, kind
+`normal`, runtime `codex` first, then as the Failures paragraph says; manifest `skills/grill-run/seats-
+manifest.json`, destination `runs/g14/` under the state directory, the record written before dispatch with its
+destinations to come. The instrument changed since g13 (probe re-ask, brief wording), so under open item 7 g14's
+count, when COMPLETE, is the first count on this instrument and the P-h series is annotated at the switch. The
+consultation reads unit d-ah-20261006-150954 (round 13 read), the latest unit over this object,
+d-ah-20261006-145022 having been consulted for g13. Pending for the owner, one per turn: none.
