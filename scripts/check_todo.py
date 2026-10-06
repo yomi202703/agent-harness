@@ -327,9 +327,18 @@ def check_text(path: Path, text: str, policy: Policy | None) -> Result:
     return Result(row_count=len(lines), violations=tuple(violations))
 
 
+class Undecodable(Exception):
+    """A blob git names but whose bytes are not UTF-8."""
+
+
 def _git_show(directory: Path, spec: str) -> str | None:
     """A blob's text, or None when git cannot name it (no repository, no
-    HEAD, the file not tracked)."""
+    HEAD, the file not tracked).
+
+    A blob that exists but does not decode raises Undecodable rather than
+    reading as absent: absence skips the staged rules, so one invalid byte
+    would otherwise carry a rewrite past them.
+    """
     try:
         done = subprocess.run(
             ("git", "-C", str(directory), "show", spec),
@@ -340,31 +349,47 @@ def _git_show(directory: Path, spec: str) -> str | None:
         return None
     try:
         return done.stdout.decode("utf-8")
-    except UnicodeError:
-        return None
+    except UnicodeError as error:
+        raise Undecodable(str(error)) from None
 
 
 @dataclass(frozen=True)
 class GitView:
     """The queue and its policy as HEAD holds them and as the index stages
-    them; None where git cannot name the blob."""
+    them; None where git cannot name the blob.  The ``undecodable_`` fields
+    name each queue or policy blob that exists but is not UTF-8."""
     head_queue: str | None
     staged_queue: str | None
     head_policy: str | None
     staged_policy: str | None
+    undecodable_queue: tuple[str, ...] = ()
+    undecodable_policy: tuple[str, ...] = ()
 
 
 def git_view(path: Path) -> GitView:
     directory = path.parent
-    return GitView(
-        head_queue=_git_show(directory, f"HEAD:./{path.name}"),
-        staged_queue=_git_show(directory, f":./{path.name}"),
-        head_policy=_git_show(directory, f"HEAD:./{POLICY_NAME}"),
-        staged_policy=_git_show(directory, f":./{POLICY_NAME}"),
-    )
+    texts: dict[str, str | None] = {}
+    undecodable: dict[str, list[str]] = {"queue": [], "policy": []}
+    for field, spec, label in (
+        ("head_queue", f"HEAD:./{path.name}", f"{path} (HEAD)"),
+        ("staged_queue", f":./{path.name}", f"{path} (staged)"),
+        ("head_policy", f"HEAD:./{POLICY_NAME}",
+         f"{directory / POLICY_NAME} (HEAD)"),
+        ("staged_policy", f":./{POLICY_NAME}",
+         f"{directory / POLICY_NAME} (staged)"),
+    ):
+        try:
+            texts[field] = _git_show(directory, spec)
+        except Undecodable as error:
+            texts[field] = None
+            undecodable[field.split("_")[1]].append(
+                f"{label}: blob is not UTF-8 ({error}); it cannot be evaluated")
+    return GitView(**texts,
+                   undecodable_queue=tuple(undecodable["queue"]),
+                   undecodable_policy=tuple(undecodable["policy"]))
 
 
-def check_staged(path: Path, view: GitView) -> Result:
+def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Result:
     """Hold what the commit will record to the rules, and refuse a rewrite of
     a row HEAD holds.
 
@@ -375,6 +400,16 @@ def check_staged(path: Path, view: GitView) -> Result:
     cannot rewrite a row HEAD holds.  Outside git, before the first commit, or
     with the queue untracked there is nothing to compare.
     """
+    # A policy blob that will not decode is a policy that exists, so it is
+    # refused outright.  A queue blob is refused wherever any policy is in play;
+    # with none in the working tree, the index or HEAD the index is not this
+    # validator's business, exactly as before the policy existed.
+    if view.undecodable_policy:
+        return Result(errors=view.undecodable_policy + view.undecodable_queue)
+    if view.undecodable_queue and (working_policy
+                                   or view.staged_policy is not None
+                                   or view.head_policy is not None):
+        return Result(errors=view.undecodable_queue)
     policy_path = path.parent / POLICY_NAME
     staged_policy = head_policy = None
     if view.staged_policy is not None:
@@ -441,7 +476,7 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
     result = check_text(path, text, policy)
     if not staged:
         return result
-    view = check_staged(path, git_view(path))
+    view = check_staged(path, git_view(path), working_policy=policy is not None)
     return Result(row_count=result.row_count,
                   violations=result.violations + view.violations,
                   errors=view.errors)

@@ -271,6 +271,12 @@ class NoPolicyTests(unittest.TestCase):
             subprocess.run(("git", "add", "."), cwd=self.base, check=True)
             self.assertEqual(self.run_rows(row), (0, "TODO-OK 1\n", ""))
             code, out, err = self.run_rows(row | {"id": ROW_ID})
+            # The index is not read for its own sake where no policy exists:
+            # an undecodable staged queue changes nothing, as at base.
+            path = self.base / "TODO.jsonl"
+            path.write_bytes(b"\xff\n")
+            subprocess.run(("git", "add", "."), cwd=self.base, check=True)
+            self.assertEqual(self.run_rows(row), (0, "TODO-OK 1\n", ""))
         self.assertEqual((code, out), (1, ""))
         self.assertEqual(err, f"{self.base / 'TODO.jsonl'}:1: unexpected key 'id'\n")
 
@@ -529,6 +535,55 @@ class ImmutabilityTests(unittest.TestCase):
         code, err = self.staged(self.old_row(), self.new_row(body="Rewritten"))
         self.assertEqual(code, 1)
         self.assertIn(f"alters 'body' of {ROW_ID}", err)
+
+    def main_result(self) -> tuple[int, str]:
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = checker.main([str(self.queue)])
+        return code, err.getvalue()
+
+    def test_an_undecodable_staged_queue_is_refused_by_name(self) -> None:
+        """One invalid byte used to make the staged blob unreadable, which
+        read as absent and skipped both the rules and immutability."""
+        rewritten = json.dumps(self.new_row(body="Rewritten work"))
+        self.queue.write_bytes(
+            (json.dumps(self.old_row()) + "\n" + rewritten + "\n").encode()
+            + b"\xff\n")
+        self.git("add", "docs")
+        self.write(self.old_row(), self.new_row())
+        code, err = self.main_result()
+        self.assertEqual(code, 2)
+        self.assertIn("TODO.jsonl (staged)", err)
+        self.assertIn("not UTF-8", err)
+
+    def test_an_undecodable_staged_policy_is_refused_by_name(self) -> None:
+        (self.docs / "TODO.policy.json").write_bytes(b'{"grandfathered": []}\xff')
+        self.git("add", "docs")
+        self.write_policy([OLD_ID])
+        code, err = self.main_result()
+        self.assertEqual(code, 2)
+        self.assertIn("TODO.policy.json (staged)", err)
+
+    def test_an_undecodable_head_queue_is_refused_by_name(self) -> None:
+        self.queue.write_bytes(b"\xff\n")
+        self.git("add", "docs")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "bad byte")
+        code, err = self.staged(self.old_row(), self.new_row())
+        self.assertEqual(code, 2)
+        self.assertIn("TODO.jsonl (HEAD)", err)
+
+    def test_an_undecodable_staged_queue_is_refused_with_only_a_working_policy(self) -> None:
+        """The first commit of a policy: neither index nor HEAD holds one."""
+        self.git("rm", "-q", "--cached", "docs/TODO.policy.json")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "no policy")
+        self.queue.write_bytes(b"\xff\n")
+        self.git("add", "docs/TODO.jsonl")
+        self.write(self.old_row(), self.new_row())
+        code, err = self.main_result()
+        self.assertEqual(code, 2)
+        self.assertIn("TODO.jsonl (staged)", err)
 
     def test_the_first_commit_of_a_policy_compares_rows_only(self) -> None:
         """The backfill commit: HEAD has neither policy nor ids."""
