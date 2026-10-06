@@ -49,6 +49,76 @@ class SpawnTests(unittest.TestCase):
         ])
         return entries
 
+    def test_environment_confirmed_before_start_and_values_never_recorded(self):
+        injected = Path(self.dir) / "injected"
+        value = f"odd ' quotes $(touch {injected}) `false` ; \n\x03日本語\n"
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["pane", "run"], "shell": ["CODEX_HOME", "WORKER_LABEL"], "stdout": F.ok({"type": "ok"})},
+            {"match": ["pane", "read"], "pane_output": True},
+            {"match": ["agent", "start"], "stdout": F.agent_start()},
+        ])
+        code, out, stdout, stderr = self._spawn(fake, ["--env", "CODEX_HOME=" + value,
+            "--env", "WORKER_LABEL=", "--env", "WORKER_LABEL=separate"])
+        self.assertEqual(code, 0, (out, stderr))
+        capture = Path(fake.script + ".shell-output").read_text().splitlines()[-1]
+        self.assertEqual(json.loads(capture), {"CODEX_HOME": value, "WORKER_LABEL": "separate"})
+        self.assertFalse(injected.exists())
+        calls = fake.calls()
+        self.assertEqual([c[:2] for c in calls], [["tab", "create"], ["pane", "run"], ["pane", "read"], ["agent", "start"]])
+        self.assertEqual(out["result"]["env_keys"], ["CODEX_HOME", "WORKER_LABEL"])
+        self.assertEqual(self._ledger()["created"][0]["spawn_state"], "running")
+        for path in Path(self.dir).glob("*"):
+            if path.is_file():
+                self.assertNotIn(value, path.read_text(), path)
+                self.assertNotIn(json.dumps(value)[1:-1], path.read_text(), path)
+        self.assertNotIn(value, stdout + stderr)
+
+    def test_environment_refuses_credentials_and_bad_keys_before_allocation(self):
+        for key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "WORK_TOKEN",
+                    "WORK_SECRET", "WORK_PASSWORD", "HERDR_ENV", "HERDR_OTHER", "1BAD", "X-Y", "X;false"):
+            fake = self._fake([])
+            code, out, stdout, stderr = self._spawn(fake, ["--env", key + "=private-value"])
+            self.assertEqual((code, out["error"]["code"]), (2, "bad_env"))
+            self.assertEqual(fake.calls(), [])
+            self.assertNotIn("private-value", stdout + stderr)
+
+    def test_unconfirmed_environment_does_not_start_and_marks_failed(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["pane", "run"], "stdout": F.err("timeout", "private-value"), "exit": 1},
+        ])
+        code, out, stdout, stderr = self._spawn(fake, ["--env", "CODEX_HOME=private-value"])
+        self.assertEqual((code, out["error"]["code"]), (1, "env_unconfirmed"))
+        self.assertFalse(any(c[:2] == ["agent", "start"] for c in fake.calls()))
+        self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
+        self.assertNotIn("private-value", stdout + stderr)
+
+    def test_export_ack_without_marker_never_starts(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["pane", "run"], "stdout": F.ok({"type": "ok"})},
+            {"match": ["pane", "read"], "stdout": F.ok({"read": {"text": "shell prompt"}}), "count": -1},
+        ])
+        from tests.test_wait_any import launch_fault
+        code, out, _ = launch_fault("spawn", ["--name", "w1", "--created-file", self.ledger,
+            "--env", "CODEX_HOME=private-value"], fake, "cli.ENV_TIMEOUT_S = 0.1")
+        self.assertEqual((code, out["error"]["code"]), (1, "env_unconfirmed"))
+        self.assertFalse(any(c[:2] == ["agent", "start"] for c in fake.calls()))
+        self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
+
+    def test_start_failure_marks_failed_for_waiter(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start"], "stdout": F.err("start_failed"), "exit": 1},
+        ])
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
+        code, out, _, _ = F.run("wait_any.py", ["--created-file", self.ledger, "--timeout-ms", "0"], fake.env())
+        self.assertEqual(code, 0, out)
+        self.assertEqual([e["kind"] for e in out["result"]["events"]], ["failed"])
+
     def test_name_not_found_retries_once_in_fresh_tab(self):
         fake = self._fake(self._name_retry_entries())
         code, out, _, _ = self._spawn(fake)
@@ -220,7 +290,7 @@ class SpawnTests(unittest.TestCase):
         entry = led["created"][0]
         base = {"tab_id", "pane_id", "name", "kind", "model", "effort", "started", "created_at", "write", "cwd"}
         # status_before is recorded only when the reader's cwd is in a git work tree.
-        self.assertTrue(base <= set(entry) <= base | {"status_before", "run_id", "worker_id", "attempt_id", "report", "status_file"}, set(entry))
+        self.assertTrue(base <= set(entry) <= base | {"status_before", "run_id", "worker_id", "attempt_id", "report", "status_file", "spawn_state", "env_keys"}, set(entry))
         self.assertFalse(entry["write"])
         self.assertEqual(entry["model"], "caller-model")
         self.assertIsNone(entry["effort"])

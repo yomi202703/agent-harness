@@ -83,6 +83,65 @@ class RunTests(unittest.TestCase):
     def state(self):
         return R.read_json(self.root / "wait-state.json")
 
+    def test_starting_not_found_then_running_report(self):
+        self.entries = []
+        self.save_ledger()
+        fake = F.FakeHerdr([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start"], "stdout": F.agent_start("w2"), "sleep": 2},
+            {"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1},
+            {"match": ["agent", "get"], "stdout": F.agent_info("working"), "count": -1},
+        ])
+        self.addCleanup(fake.close)
+        report = self.root / "new-report.md"
+        proc = subprocess.Popen([sys.executable, str(F.SCRIPTS / "spawn.py"), "--name", "w2",
+            "--created-file", str(self.ledger_path), "--cwd", str(self.root), "--report", str(report)],
+            env=fake.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                ledger = json.loads(self.ledger_path.read_text())
+                if ledger["created"]:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(ledger["created"][0]["spawn_state"], "starting")
+            first = self.run_cli("wait_any.py", ["--created-file", str(self.ledger_path),
+                "--timeout-ms", "0"], fake)
+            self.assertEqual(first["events"], [])
+            self.assertEqual(first["active_workers"], ["w2"])
+            stdout, stderr = proc.communicate(timeout=10)
+            self.assertEqual(proc.returncode, 0, (stdout, stderr))
+            self.assertEqual(json.loads(self.ledger_path.read_text())["created"][0]["spawn_state"], "running")
+            report.with_suffix(".tmp").write_text("done\n")
+            report.with_suffix(".tmp").replace(report)
+            final = self.run_cli("wait_any.py", ["--created-file", str(self.ledger_path)], fake)
+            self.assertEqual([e["kind"] for e in final["events"]], ["result"])
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+
+    def test_running_agent_disappears(self):
+        self.entries[0]["spawn_state"] = "running"
+        self.save_ledger()
+        fake = F.FakeHerdr([
+            {"match": ["agent", "get"], "stdout": F.agent_info("working")},
+            {"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1},
+        ])
+        self.addCleanup(fake.close)
+        result = self.run_cli("wait_any.py", ["--created-file", str(self.ledger_path),
+            "--poll-ms", "10", "--timeout-ms", "2000"], fake)
+        self.assertEqual([e["kind"] for e in result["events"]], ["died"])
+
+    def test_failed_spawn_emits_once_and_completes(self):
+        self.entries[0].update(started=False, spawn_state="failed")
+        self.save_ledger()
+        result = self.wait()
+        self.assertEqual([e["kind"] for e in result["events"]], ["failed"])
+        self.ack(result["last_seq"])
+        self.assertEqual(self.wait()["kind"], "run_complete")
+        self.assertEqual(self.fake.calls(), [])
+
     def test_legacy_second_ledger_refuses_without_recovering_journal(self):
         self.status("needs-decision: [key=choice] choose")
         self.wait()

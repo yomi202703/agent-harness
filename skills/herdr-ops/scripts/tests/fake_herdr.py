@@ -22,7 +22,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 
 FAKE_SRC = r'''#!/usr/bin/env python3
-import json, os, sys, fcntl, time
+import json, os, sys, fcntl, time, subprocess, shlex
 script = os.environ["FAKE_HERDR_SCRIPT"]
 log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
@@ -44,6 +44,17 @@ with open(script + ".lock", "a") as lock:
                 json.dump(entries, fh)
             lock.close()
             time.sleep(entry.get("sleep", 0))
+            if entry.get("shell"):
+                capture = "import os,json; print(json.dumps({k:os.environ.get(k) for k in " + repr(entry["shell"]) + "}))"
+                command = argv[3] + "; " + shlex.quote(sys.executable) + " -c " + shlex.quote(capture)
+                proc = subprocess.run(["/bin/zsh", "-c", command], capture_output=True, text=True)
+                with open(script + ".shell-output", "w") as fh:
+                    fh.write(proc.stdout)
+            if entry.get("pane_output"):
+                with open(script + ".shell-output") as fh:
+                    output = fh.read()
+                sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
+                sys.exit(0)
             sys.stdout.write(entry.get("stdout", ""))
             sys.stderr.write(entry.get("stderr", ""))
             sys.exit(entry.get("exit", 0))

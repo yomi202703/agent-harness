@@ -110,6 +110,8 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
 
 NEXT = {
+    "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
+    "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
     "agent_name_not_found": "The fresh-tab retry failed or the old tab could not close. Inspect the named tabs and run cleanup.py with this ledger before retrying; the writer worktree is kept.",
     "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
     "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",

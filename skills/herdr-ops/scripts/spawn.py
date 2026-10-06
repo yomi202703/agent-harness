@@ -19,8 +19,10 @@ Report/status channels cannot overlap another live entry or an existing report.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import os
 import re
+import shlex
 import sys
 import time
 import uuid
@@ -38,6 +40,7 @@ DEFAULT_TIMEOUT_MS = 120000
 BUSY_ATTEMPTS = 8
 BUSY_INTERVAL_S = 0.25
 TAB_TIMEOUT_S = 30
+ENV_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
 AGENT_ARGV0 = {"claude", "codex"}
 # Refusals that leave nothing behind are usage errors, like bad_name.
@@ -64,11 +67,71 @@ def pane_occupied(pane_id: str, kind: str) -> bool:
     return False
 
 
-def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
+def parse_environment(pairs):
+    environment = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            C.emit_error(VERB, "bad_env", "--env requires KEY=VALUE with a valid shell variable name", exit_code=2)
+        if (key.startswith("HERDR_") or key in {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+                or key.endswith(("_TOKEN", "_SECRET", "_PASSWORD"))):
+            C.emit_error(VERB, "bad_env", f"--env key {key} is forbidden", exit_code=2)
+        if "\0" in value:
+            C.emit_error(VERB, "bad_env", f"--env key {key} has a value a shell cannot carry", exit_code=2)
+        environment[key] = value
+    return environment
+
+
+def export_environment(pane_id, environment):
+    if not environment:
+        return
+    marker = "HERDR_ENV_READY_" + uuid.uuid4().hex
+    # Values never enter diagnostics, even when herdr echoes the input command.
+    # Octal encoding also keeps PTY control characters out of the shell input.
+    commands = []
+    for key, value in environment.items():
+        encoded = "".join(f"\\0{byte:03o}" for byte in value.encode("utf-8"))
+        expression = f"$(printf '%b_' {shlex.quote(encoded)})"
+        commands.extend([f"export {key}={expression}", f'export {key}="${{{key}%_}}"'])
+        commands.append(f'[ "${{{key}}}_" = "{expression}" ]')
+    # The contiguous marker does not occur in the echoed command itself.
+    commands.append(f"printf '\\n%s%s\\n' {shlex.quote(marker[:16])} {shlex.quote(marker[16:])}")
+    try:
+        call = C.run_herdr(["pane", "run", pane_id, " && ".join(commands)], TAB_TIMEOUT_S)
+        if call["exit"] != 0 or "result" not in call["json"]:
+            return False
+        deadline = time.monotonic() + ENV_TIMEOUT_S
+        while time.monotonic() < deadline:
+            call = C.run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", "200"], PROCESS_INFO_TIMEOUT_S)
+            if call["exit"] != 0:
+                return False
+            snapshot = (call["json"].get("result") or {}).get("read") or {}
+            if marker in [line.strip() for line in snapshot.get("text", "").splitlines()]:
+                return True
+            C.sleep(BUSY_INTERVAL_S)
+    except (C.HerdrCallError, OSError, ValueError, TypeError):
+        return False
+    return False
+
+
+@contextmanager
+def spawn_lifecycle(lifecycle):
+    try:
+        yield
+    finally:
+        entry = lifecycle.get("entry")
+        if entry is not None and entry.get("spawn_state") == "starting":
+            entry["spawn_state"] = "failed"
+            C.write_ledger(lifecycle["path"], lifecycle["ledger"])
+
+
+def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycle: dict | None = None) -> None:
     resources = resources if resources is not None else {}
+    lifecycle = lifecycle if lifecycle is not None else {}
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
     parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
@@ -85,6 +148,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
     C.set_trace_path(args.created_file)
     C.begin()
     C.require_herdr_env()
+    environment = parse_environment(args.env)
+    C.trace("worker_environment", env_keys=list(environment))
 
     if not NAME_RE.match(args.name):
         C.emit_error(VERB, "bad_name", f"--name must match {NAME_RE.pattern}", exit_code=2)
@@ -138,7 +203,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
 
     # Serialize allocation through tab/start publication: concurrent spawns cannot
     # overwrite the ledger or allocate each other's report/status channels.
-    with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
+    with R.lock(R.run_dir(args.created_file) / "ledger.lock"), spawn_lifecycle(lifecycle):
         existing_ledger = load_admission_ledger(args.created_file)
         ledger = existing_ledger or C.new_ledger(workspace)
         R.admit_ledger(args.created_file, ledger)
@@ -177,6 +242,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
 
         attempts = 0
         first_tab_id = None
+        retired_entry = None
         for tab_attempt in range(2):
             with C.stage("tab_create"):
                 tab = C.run_herdr(
@@ -201,6 +267,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
                 "model": args.model,
                 "effort": args.effort,
                 "started": False,
+                "spawn_state": "starting",
+                "env_keys": list(environment),
                 "created_at": C.now_iso(),
                 "write": args.write,
                 "cwd": cwd,
@@ -214,8 +282,17 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
                 entry["writer"] = writer
             if status_before is not None:
                 entry["status_before"] = status_before
+            if retired_entry is not None:
+                retired_entry["spawn_state"] = "failed"
+                ledger["created"].remove(retired_entry)
+                ledger.setdefault("closed", []).append(retired_entry)
             ledger.setdefault("created", []).append(entry)
+            lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
             C.write_ledger(args.created_file, ledger)
+
+            if environment and not export_environment(pane_id, environment):
+                C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
+                             extra={"env_keys": list(environment)})
 
             start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
             if agent_args:
@@ -232,6 +309,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
                     start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
                 if start["exit"] == 0 and "result" in start["json"]:
                     entry["started"] = True
+                    entry["spawn_state"] = "running"
                     C.write_ledger(args.created_file, ledger)
                     C.emit_result(
                         VERB,
@@ -242,6 +320,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
                             "kind": args.kind,
                             "model": args.model,
                             "effort": args.effort,
+                            **({"env_keys": list(environment)} if environment else {}),
                             "attempts": attempts,
                             "start_s": round(time.monotonic() - t0, 3),
                             "write": args.write,
@@ -281,8 +360,10 @@ def _main(argv: list[str] | None = None, resources: dict | None = None) -> None:
                         C.emit_error(VERB, "agent_name_not_found",
                                      f"failed tab {tab_id}; retry tab not created: close failed: {failure['json']}")
                     entry["closed_at"] = C.now_iso()
-                    ledger["created"].remove(entry)
-                    ledger.setdefault("closed", []).append(entry)
+                    # Keep the attempt visible as starting until its replacement
+                    # is published atomically, so a concurrent waiter cannot finish
+                    # the run in the gap between the two tab allocations.
+                    retired_entry = entry
                     C.write_ledger(args.created_file, ledger)
                     break
                 if code == "agent_pane_busy":
@@ -306,8 +387,9 @@ def load_admission_ledger(path):
 
 def main(argv: list[str] | None = None) -> None:
     resources = {}
+    lifecycle = {}
     try:
-        _main(argv, resources)
+        _main(argv, resources, lifecycle)
     except R.RunIdentityMismatch as exc:
         C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
     except W.WorktreeError as exc:
