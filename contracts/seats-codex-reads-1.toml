@@ -1,0 +1,35 @@
+# Writing run: the codex seat's reads. The writable-workspace level the codex launcher used denies
+# writes outside the copy and network, but not reads: the worker boundary gate failed read-canary,
+# read-live-tree and symlink-escape on it (measured 2026-10-06 on 0.160.1, f-ah-20261006-130604).
+# codex 0.160.1 has named permissions profiles that close reads too (asked codex, then measured
+# 2026-10-06 with `codex sandbox -P` and a live `codex exec -p`: all three read probes denied, the
+# copy readable and writable). The codex-ops client grows the profile writer and an access level
+# that selects it; the seats codex launcher uses it per run. docs/decisions is not owned.
+lane = "seats-codex-reads-1"
+owned_paths = [
+  "skills/codex-ops/**",
+  "skills/seats/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "codex-ops-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/codex-ops/scripts/tests"]
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/seats/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
