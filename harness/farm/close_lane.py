@@ -5,6 +5,8 @@ By default, the close commits only its registry row and contract through a
 private index, then synchronises those paths in the shared index. --no-commit
 keeps the record-only behaviour. Concurrent commits are preserved with a
 compare-and-swap branch update.
+--commit-only retries that commit for an already closed row without closing
+the lane again or changing its registry, worktree, or lane branch.
 
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
@@ -207,6 +209,25 @@ def _is_receipt_path(status_line: str) -> bool:
     return path.startswith(RECEIPT_ROOT) or path == RECEIPT_ROOT.rstrip("/")
 
 
+def recovery_command(repo: Path, registry: Path, lane: str) -> str:
+    return shlex.join(["python3", str(HERE / "close_lane.py"), lane,
+                       "--repo", str(repo), "--registry", str(registry.resolve()),
+                       "--commit-only"])
+
+
+def closed_row_in_head(repo: Path, registry: Path, entry, registry_mod) -> bool:
+    try:
+        path = registry.resolve().relative_to(repo).as_posix()
+    except ValueError:
+        return False
+    result = _git(repo, "show", f"HEAD:{path}")
+    if result.returncode:
+        return False
+    row = json.loads(registry_mod._row(entry))
+    return any(json.loads(line) == row for line in result.stdout.splitlines()
+               if line.strip())
+
+
 def has_receipts(worktree: Path) -> bool:
     """Whether anything untracked is sitting in the receipt tree."""
     status = _git(worktree, "status", "--porcelain", "--untracked-files=all")
@@ -271,9 +292,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="record the close without removing the worktree")
     parser.add_argument("--no-commit", action="store_true",
                         help="record the close without committing it (legacy behaviour)")
+    parser.add_argument("--commit-only", action="store_true",
+                        help="commit an already closed row and contract without closing again")
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
     args = parser.parse_args(argv)
+    if args.commit_only and (args.no_commit or args.check_only or args.keep_worktree):
+        parser.error("--commit-only cannot be combined with --no-commit, "
+                     "--check-only or --keep-worktree")
 
     registry_mod = _load("registry")
     repo = Path(args.repo).resolve()
@@ -284,9 +310,26 @@ def main(argv: list[str] | None = None) -> int:
     except registry_mod.RegistryError as exc:
         print(f"close-lane: {exc}", file=sys.stderr)
         return 2
+    recovery = recovery_command(repo, registry, args.lane)
+    if args.commit_only:
+        if not entry.closed_at:
+            print(f"close-lane: lane {args.lane!r} is not closed; "
+                  "--commit-only requires a closed row", file=sys.stderr)
+            return 2
+        try:
+            paths = commit_paths(repo, registry, entry.contract)
+            commit = commit_close(repo, paths, entry, registry_mod)
+        except (CommitError, OSError, ValueError) as exc:
+            print(f"close-lane: close recorded but commit failed: {exc}\n"
+                  f"After fixing the cause, run: {recovery}", file=sys.stderr)
+            return 1
+        print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} commit={commit}")
+        return 0
     if entry.closed_at:
         print(f"close-lane: lane {args.lane!r} was already closed at "
               f"{entry.closed_at}", file=sys.stderr)
+        if not closed_row_in_head(repo, registry, entry, registry_mod):
+            print(f"Run: {recovery}", file=sys.stderr)
         return 2
 
     worktree = registry_mod.worktree_path(entry)
@@ -347,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             commit = commit_close(repo, paths, closed, registry_mod)
         except (CommitError, OSError, ValueError) as exc:
-            print(f"close-lane: close recorded but commit failed: {exc}", file=sys.stderr)
+            print(f"close-lane: close recorded but commit failed: {exc}\n"
+                  f"After fixing the cause, run: {recovery}", file=sys.stderr)
             return 1
     print(f"CLOSE-LANE-OK {args.lane} closed_at={when}"
           + (f" commit={commit}" if commit else "")
