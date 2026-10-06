@@ -205,6 +205,29 @@ Exit 0 only when every observation below holds; every failing one is printed to 
       A60 a briefs file holding `NaN` is refused as not JSON like a result or the record (2, `could not read
           JSON`, naming the briefs file): the A52 cases fed results and the record only, so a tree dropping
           the briefs reader's refusal stayed green; the admitted code refuses it (an oracle gap, as A56 was).
+  (m) the g11 fault cases (audit round 11):
+      A61 a line ends at LF, CR or CRLF only (CommonMark 2.1); form feed, vertical tab, U+2028 and the other
+          characters Python's `str.splitlines()` breaks on are text inside a line, so a skeleton whose
+          newlines are form feeds is one line with no section (1, every section missing), `note` FF
+          `Validation: x` after a phase heading is one line of text that is no Validation line (1), and
+          `intro` VT `## What` is no heading (1, `missing section: What`); CR and CRLF endings are lines (0);
+          the admitted code split with `splitlines()` and admitted each;
+      A62 an ordered item that cannot interrupt a paragraph cannot do so by holding a fence: `Validation: x`,
+          `2. ```, `---` is one setext heading (1, naming the phase), where the admitted code decided the
+          list-fence branch before A58's interruption test and passed it; `1. ``` interrupts and the
+          Validation paragraph stands (0);
+      A63 a brief whose `brief` is not a string is not a brief (2, `not a list of objects holding seat and
+          brief`): section (l) fed a non-string `seat` only (an oracle gap; the admitted code refuses it);
+      A64 a record of the wrong shape is malformed (2): not a JSON object (`record is not a JSON object`), a
+          missing key (`record is missing key 'holes'`), `commit` neither string nor null (`key 'commit'
+          must be a string or null`), `dispatch_dirs` or `holes` not a list of strings (`key 'dispatch_dirs'
+          must be a list of strings`, `key 'holes' must be a list of strings`), `briefs` not an object (`key
+          'briefs' must be an object`), a briefs entry without string `path` and `sha256` (`briefs['g9']
+          must be an object with string 'path' and 'sha256'`): no sealed case built one, so a tree dropping
+          the record's shape block stayed green (an oracle gap; the admitted code refuses each);
+      A65 a briefs entry keyed on a name outside `dispatch_dirs` is checked too (Targets (b): every brief
+          digest the record carries), a stale one failing (1, `brief digest mismatch: g1`) and a matching one
+          passing (0): every sealed mapping was keyed on the dispatch directory (an oracle gap).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -1016,6 +1039,74 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(l) A59 control (real nested dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
+
+    # (m) the g11 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_bytes(text.encode("utf-8"))
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(m) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(m) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(m) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        # A61: lines end at LF, CR or CRLF only; other break characters are text inside a line
+        skeleton = sections + "### Phase 1: a\nValidation: x\n"
+        plan_case("A61", "formfeed-joined", skeleton.replace("\n", "\x0c"), 1, "missing section: What", "missing section: Phases")
+        plan_case("A61", "u2028-joined", skeleton.replace("\n", " "), 1, "missing section: What", "missing section: Phases")
+        plan_case("A61", "formfeed-validation", sections + "### Phase 1: a\nnote\x0cValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A61", "vt-heading", "intro\x0b## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: x\n", 1, "missing section: What")
+        plan_case("A61", "crlf-endings", skeleton.replace("\n", "\r\n"), 0, absent=("missing section", "no Validation line"))
+        plan_case("A61", "cr-endings", skeleton.replace("\n", "\r"), 0, absent=("missing section", "no Validation line"))
+        # A62: an ordered item that cannot interrupt a paragraph cannot do so by holding a fence
+        plan_case("A62", "fence-item-two-setext", sections + "### Phase 1: a\nValidation: x\n2. ```\n---\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A62", "fence-item-one-setext", sections + "### Phase 1: a\nValidation: x\n1. ```\n---\n", 0, absent=("no Validation line",))
+
+        rd = t / "run"
+
+        def gen_case(label: str, want: int, *needles: str) -> None:
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != want:
+                failures.append(f"(m) {label} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(m) {label}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+
+        # A63: a brief whose brief is not a string is not a brief
+        seven_ok(rd / "g9")
+        bf = rd / "g9" / "briefs.json"
+        bf.write_text('[{"seat": "attacker", "brief": 1}]\n')
+        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
+        gen_case("A63 non-string brief", 2, "not a list of objects holding seat and brief")
+        bf.unlink()
+        # A64: a record of the wrong shape is malformed
+        rp = rd / "g9.record.json"
+        for label, text, needle in (
+            ("not an object", "[]\n", "record is not a JSON object"),
+            ("missing key", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"]}\n', "record is missing key 'holes'"),
+            ("commit a number", '{"generation": "g9", "commit": 5, "dispatch_dirs": ["g9"], "holes": []}\n', "key 'commit' must be a string or null"),
+            ("dispatch_dirs a string", '{"generation": "g9", "commit": null, "dispatch_dirs": "g9", "holes": []}\n', "key 'dispatch_dirs' must be a list of strings"),
+            ("holes with a number", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [1]}\n', "key 'holes' must be a list of strings"),
+            ("briefs a list", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": []}\n', "key 'briefs' must be an object"),
+            ("briefs entry without digest", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": {"g9": {"path": "g9/briefs.json"}}}\n', "briefs['g9'] must be an object with string 'path' and 'sha256'"),
+        ):
+            rp.write_text(text)
+            gen_case(f"A64 record {label}", 2, needle)
+        # A65: a briefs entry keyed on a name outside dispatch_dirs is checked too
+        (rd / "g1").mkdir()
+        other = rd / "g1" / "briefs.json"
+        other.write_text('[{"seat": "attacker", "brief": "x"}]\n')
+        record(rd, "g9", briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}})
+        gen_case("A65 stale digest keyed outside dispatch_dirs", 1, "brief digest mismatch: g1")
+        record(rd, "g9", briefs={"g1": {"path": "g1/briefs.json", "sha256": hashlib.sha256(other.read_bytes()).hexdigest()}})
+        gen_case("A65 matching digest keyed outside dispatch_dirs", 0)
 
     for f in failures:
         print(f, file=sys.stderr)

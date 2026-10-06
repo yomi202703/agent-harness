@@ -194,7 +194,9 @@ Validation: `python3 -m pytest skills/grill-run/scripts/tests/test_state.py -q`.
 
 ### Phase 2: briefs
 
-Targets: `briefs.py` writes the per-seat briefs from state (section 3 inputs), aims the outside eyes'
+Targets: `briefs.py` writes the per-seat briefs from state (section 3 inputs) as the briefs file Phase 0's
+Targets (b) defines, a JSON list whose objects hold `seat` and `brief` (P-i, carried here in round 11 by main,
+as round 5 carried P-a into Phase 4: a seat-keyed object would be refused by every Phase 0 check), aims the outside eyes'
 question at the generation's decision unit text, and refuses any brief carrying a generation tag or
 seat identity (`\[g\d+ [a-z0-9-]+(?:#\d+)*\]`).
 Validation: `python3 -m pytest skills/grill-run/scripts/tests/test_briefs.py -q`.

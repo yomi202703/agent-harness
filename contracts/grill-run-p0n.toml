@@ -1,0 +1,48 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 11.
+# Generation g11 over 00733743 (the round-10 merge) returned two code defects of check_plan.py (A61, A62)
+# and three gaps of the sealed check (A63-A65, closed on main): five actionable groups, not smaller than
+# round 10's four, so a round without progress, the first of a new streak. The sealed check gained section
+# (m) and was seen red on the unfixed tree before this lane opened (A61 and A62 red; the sealed-check gaps
+# green, the code already refusing them). A fresh-context worker repairs the four owned files until the
+# extended sealed check and the phase's two test modules are green; acceptances are the phase's own
+# observations (d-ah-20261005-121018). docs/decisions is not owned; the unit is written on main after
+# integration (P-a).
+lane = "grill-run-p0n"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0n.toml",
+  "contracts/grill-run-p0m.toml",
+  "contracts/grill-run-p0l.toml",
+  "contracts/grill-run-p0k.toml",
+  "contracts/grill-run-p0j.toml",
+  "contracts/grill-run-p0i.toml",
+  "contracts/grill-run-p0h.toml",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+red_at_base = "the sealed section (m) for audit round 11 is committed on main before this lane opens and is red (A61, A62) until the worker repairs the owned files; red first is the phase's design (plan section 4)"
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]
