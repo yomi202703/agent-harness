@@ -47,8 +47,6 @@ def describe(r, root):
         text = f"{d['path']} {d.get('range_basis', 'lines')} ranges {d['previous_range']} → {d['range']}; overlap {d.get('overlap_pages') if d.get('range_basis') == 'pages' else d['overlap_lines']}"
     elif r['category'] == 'oversized_output':
         text = f"{d['tool']}: {d['bytes']:,} bytes; {d['session_output_share']:.1%} of session tool output"
-    elif r['category'] == 'unused_config':
-        text = f"{d['kind']} {d['name']}: offered; no explicit invocation"
     elif r['category'] == 'retry_loop':
         text = f"{d['tool']}: similarity {d['similarity']:.2f}, {d['call_distance']} subsequent calls"
     else:
@@ -121,8 +119,7 @@ def render(db, metrics, root, limit):
                  for k, n, o, u, unused, never in selected('SELECT * FROM fleet_configuration ORDER BY offered_unused_sessions DESC,offered_sessions DESC,kind,name LIMIT ?', (limit,)))
     lines += ['', f'Fleet table capped at {limit} rows by offered-but-unused sessions; query fleet_configuration in agentlog.db for all rows.', '',
               'Only explicit offers and invocations count. Missing inventories are cannot-see; observed inventories are partial. '
-              'Used sessions include uses without a recorded offer. Never used means offered somewhere and invoked nowhere in this selected fleet. '
-              'With no pooled sessions to compare with, coverage is unmeasurable; evaluate.py reports this explicitly.', '',
+              'Used sessions include uses without a recorded offer. Never used means offered somewhere and invoked nowhere in this selected fleet.', '',
               '## Known blind spots', '',
               'Cannot establish semantic equivalence across tools, output consumption/usefulness, shortest verified paths, or marginal waste. '
               'Read coverage uses returned line numbers when available; fallback requested bounds may exceed returned content. PDF reads without pages do not match later page requests. '

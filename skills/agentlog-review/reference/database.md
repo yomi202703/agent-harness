@@ -16,7 +16,7 @@ and report queries (available in supported Python SQLite builds).
 | results | One parsed distinct result; nullable call FK (unpaired results retained), context, byte size, error, output kind, locator JSON; raw bodies omitted |
 | reads | Call FK; normalized lexical path; lines/pages/opaque_pages/invalid basis; one row per requested disjoint interval; nullable requested start/end, original pages JSON, requested_ranges_json, covered_ranges_json and coverage_basis |
 | offers | One row per project/parent-session/kind/name seen offered or used; offered and used booleans, unioned across parent/children |
-| findings | Category, project/parent-session, context FK, nullable call FK (configuration has no call), details and locator JSON, complete findings.jsonl row JSON including related pointers |
+| findings | Category, project/parent-session, context FK, nullable call FK, details and locator JSON, complete findings.jsonl row JSON including related pointers |
 
 `range_basis=lines` uses a null end for an unbounded request. Opaque pages and
 invalid line requests have null bounds. `pages_json='null'` is SQL text when no
@@ -40,7 +40,9 @@ and metrics.json retains usage, visibility and parse diagnostics.
 `fleet_configuration` counts offered/used parent sessions per kind/name and
 `offered_unused_sessions` counts sessions with offered=1 and used=0; a use
 without a recorded offer still counts as used. Never-used is restricted to this
-selection and proves nothing about installed configuration or usefulness.
+selection and proves nothing about installed configuration or usefulness. This
+is informational inventory; unused offers never produce rows in `findings`.
+Missing inventories mean cannot-see, as recorded in metrics.json visibility.
 
 ```sql
 SELECT kind, name, offered_sessions, used_sessions

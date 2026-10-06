@@ -219,7 +219,7 @@ class ReportTests(V11Tests):
                     self.assertLess(section.index('/file3: 4 rereads'), section.index('/file2: 3 rereads'))
                 else:
                     self.assertIn('103 bytes', section.splitlines()[2])
-            self.assertNotIn('Top unused_config', report)
+            self.assertNotIn('unused_config', report)
             self.assertNotIn('Top sessions', report)
 
     def test_removed_flag_is_rejected_and_not_in_help(self):
