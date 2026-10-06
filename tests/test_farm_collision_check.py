@@ -148,22 +148,62 @@ class DirtyIntersection(CollisionCheckTest):
 
 
 class LiveSibling(CollisionCheckTest):
-    """(c) 生きた process の cwd が sibling worktree → halt。"""
+    """(c) 生きた process の cwd が sibling worktree で、材料が重なる → halt。
+
+    2026-10-06 まで (c) は重なりを見ずに live sibling だけで halt していた。
+    idle な zsh が 1 本 worktree に残るだけで farm 全体が閉じたので、
+    (d) と同じ touched の試験と (a) と同じ declared の試験に揃えた。
+    """
 
     def test_a_live_process_in_a_sibling_worktree_halts(self):
         found = self.check(self.lane("new", ["src/**"]),
                            existing=[self.lane("old", ["docs/**"],
-                                               worktree="/w/old")],
+                                               worktree="/w/old",
+                                               touched=["src/a.py"])],
                            live_cwds=["/w/old"])
         self.assertEqual(self.halted(found), {"c"})
         self.assertIn("old", found[0].detail)
+        self.assertIn("src/a.py", found[0].detail)
 
     def test_a_live_process_below_a_sibling_worktree_halts(self):
         found = self.check(self.lane("new", ["src/**"]),
                            existing=[self.lane("old", ["docs/**"],
-                                               worktree="/w/old")],
+                                               worktree="/w/old",
+                                               touched=["src/a.py"])],
                            live_cwds=["/w/old/src/deep"])
         self.assertEqual(self.halted(found), {"c"})
+
+    def test_a_live_sibling_with_disjoint_paths_opens_in_silence(self):
+        """重なりが無い live sibling は halt も warn も出さない。"""
+        found = self.check(self.lane("new", ["src/**"]),
+                           existing=[self.lane("old", ["docs/**"],
+                                               worktree="/w/old",
+                                               touched=["docs/a.md"])],
+                           live_cwds=["/w/old", "/w/old/docs"])
+        self.assertEqual(found, [])
+
+    def test_a_live_sibling_declaring_an_owned_path_halts(self):
+        """touched が空でも declared glob が重なれば (c) も halt する。"""
+        found = self.check(self.lane("new", ["src/**"]),
+                           existing=[self.lane("old", ["src/lib/**"],
+                                               worktree="/w/old")],
+                           live_cwds=["/w/old"])
+        self.assertEqual(self.halted(found), {"a", "c"})
+
+    def test_a_live_sibling_with_an_unreadable_contract_halts(self):
+        found = self.check(self.lane("new", ["src/**"]),
+                           existing=[self.lane("old", None,
+                                               worktree="/w/old")],
+                           live_cwds=["/w/old"])
+        self.assertEqual(self.halted(found), {"a", "c"})
+
+    def test_a_live_sibling_touching_an_unowned_file_is_silent(self):
+        found = self.check(self.lane("new", ["src/**"]),
+                           existing=[self.lane("old", ["docs/**"],
+                                               worktree="/w/old",
+                                               touched=["tests/x.py"])],
+                           live_cwds=["/w/old"])
+        self.assertEqual(found, [])
 
     def test_a_sibling_named_by_prefix_only_is_not_a_match(self):
         """`/w/old-2` は `/w/old` の中ではない。"""

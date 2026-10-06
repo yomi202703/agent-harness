@@ -437,13 +437,24 @@ class CollisionIsRefusedBeforeAnythingIsWritten(OpenLaneTest):
 
 
 class LiveAndIdleSiblings(OpenLaneTest):
-    def test_a_live_process_in_a_sibling_worktree_halts(self):
-        path = self.existing_lane("beta", ["docs/**"], worktree=True)
+    def test_a_live_process_in_a_sibling_worktree_touching_an_owned_file_halts(self):
+        path = self.existing_lane("beta", ["docs/**"], worktree=True,
+                                  touched=["src/shared.py"])
         self.mod.live_cwds = lambda: [str(path.resolve())]
         code, text = self.open_lane("alpha", independent_of=["beta"])
         self.assertEqual(code, 1)
         self.assertIn("(c)", text)
+        self.assertIn("src/shared.py", text)
         self.assertEqual(self.registry_lanes(), [])
+
+    def test_a_live_process_in_a_disjoint_sibling_worktree_opens(self):
+        """2026-10-06 まで halt。idle な shell 1 本で farm が閉じた形。"""
+        path = self.existing_lane("beta", ["docs/**"], worktree=True)
+        self.mod.live_cwds = lambda: [str(path.resolve())]
+        code, text = self.open_lane("alpha", independent_of=["beta"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("(c)", text)
+        self.assertEqual(len(self.registry_lanes()), 1)
 
     def test_an_idle_sibling_touching_an_owned_file_warns_and_opens(self):
         self.existing_lane("beta", ["docs/**"], touched=["src/shared.py"])

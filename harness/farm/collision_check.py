@@ -5,7 +5,8 @@ Four checks, and every failing one comes back rather than the first:
 
   a  the new lane's owned_paths intersect an open lane's        halt
   b  a file already dirty in the tree is one the new lane owns  halt
-  c  a live process is sitting in a sibling lane's worktree     halt
+  c  a live sibling has touched, or declares, a path the new    halt
+     lane owns
   d  an idle sibling has already touched a file the new lane    warn
      owns
 
@@ -14,7 +15,11 @@ blocking, live worktree stopped an allocation and an idle sibling was a
 warning. They are deliberate: a declared path overlap and a dirty file are both
 knowable before any work starts, so refusing them costs nothing that a later
 merge conflict would not cost more. (c) and (d) keep the original shape ── the
-same material, split by whether anything is actually running there.
+same material, split by whether anything is actually running there. Until
+2026-10-06 (c) halted on any live sibling, overlap or not, and one lane with an
+idle shell open in its worktree kept every other lane shut for forty minutes
+(d-ah-20261005-124535 unknown-then); a live sibling whose declared paths and
+touched files are both disjoint from the new lane now opens it in silence.
 
 No I/O. Everything this decides on is passed in, so the decision is testable
 without a repository and the collection of material stays in one place
@@ -233,12 +238,38 @@ def check(new: Lane, existing: list[Lane], dirty: list[str],
             # answer "no process inside" for every sibling.
             other_tree = os.path.expanduser(other.worktree)
             inside = [cwd for cwd in live_cwds if _within(cwd, other_tree)]
-            if inside:
-                live_lanes.add(other.lane)
+            if not inside:
+                continue
+            live_lanes.add(other.lane)
+            where = f"lane {other.lane!r} at {other.worktree} (cwd {inside[0]})"
+            # A live sibling is only a collision when its material meets the
+            # new lane's: the files it has already touched (the same test (d)
+            # applies to an idle sibling) or the paths it declares (the same
+            # test (a) applies to every sibling). A contract that cannot be
+            # read proves nothing disjoint, so it halts as (a) does.
+            if new.owned_paths is None or other.owned_paths is None:
                 findings.append(Finding(
                     "c", "halt",
-                    f"a live process is working in lane {other.lane!r} at "
-                    f"{other.worktree} (cwd {inside[0]})"))
+                    f"a live process is working in {where} and a contract "
+                    "could not be read, so no overlap can be ruled out"))
+                continue
+            shared = [f for f in other.touched
+                      if scope.matches(f, new.owned_paths)]
+            if shared:
+                findings.append(Finding(
+                    "c", "halt",
+                    f"a live process is working in {where}, which has already "
+                    f"changed {', '.join(sorted(shared))}, owned by lane "
+                    f"{new.lane!r}"))
+                continue
+            declared = _colliding(new.owned_paths, other.owned_paths)
+            if declared:
+                mine, theirs = declared[0]
+                findings.append(Finding(
+                    "c", "halt",
+                    f"a live process is working in {where}, whose owned path "
+                    f"{theirs!r} intersects {mine!r}, owned by lane "
+                    f"{new.lane!r}"))
 
     # (d) an idle sibling that has already touched what this lane would own
     if new.owned_paths is not None:
