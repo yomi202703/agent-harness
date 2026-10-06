@@ -1,0 +1,36 @@
+# Moves every docs/ path the drawn shape does not name to where d-ah-20261007-011723 places it, with git mv,
+# and updates references in files that may change; units, relations and failure records are never edited.
+lane = "docs-clear-1"
+owned_paths = [
+  "docs/**",
+  "_dev/**",
+  ".gitignore",
+  "README.md",
+  "harness/design-guard/**",
+  "harness/global/reference/**",
+  "scripts/check_superseded_citations.py",
+]
+forbidden_paths = [
+  "docs/decisions/units/**",
+  "docs/decisions/relations/**",
+  "docs/failures/**",
+  "docs/TODO.jsonl",
+  "docs/TODO.policy.json",
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "repo-shape"
+command = ["python3", "scripts/check_repo_shape.py", "--root", "."]
+red_at_base = "the 31 docs/ paths the shape does not name are on main when this lane opens; moving them is the lane's whole task"
+
+[[acceptance]]
+name = "decision-records"
+command = ["python3", "scripts/check_decision_records.py", "--no-staged-only"]
+
+[[acceptance]]
+name = "render"
+command = ["python3", "scripts/render_harness.py", "--check"]
