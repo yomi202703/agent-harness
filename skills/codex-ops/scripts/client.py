@@ -91,19 +91,25 @@ TOOL_ARGS = ("--disable", "plugins", "--disable", "apps")
 NODE_REPL_OFF = ("-c", "mcp_servers.node_repl.enabled=false")
 
 
-def has_node_repl():
-    """True while the owner's config.toml defines mcp_servers.node_repl."""
+def has_node_repl(home=None):
+    """True while the config.toml of `home` (default: codex_home()) defines mcp_servers.node_repl.
+
+    The home is the one the run will use: a caller that relocates it through
+    auth_env(env, home=...) runs codex against that config.toml, not the
+    process's, and the override alone defined a transport-less server there
+    (measured 2026-10-06 on 0.160.1, on the seats launcher's dedicated home).
+    """
     try:
-        with open(codex_home() / "config.toml", "rb") as fh:
+        with open(Path(home or codex_home()) / "config.toml", "rb") as fh:
             data = tomllib.load(fh)
     except (OSError, tomllib.TOMLDecodeError):
         return False
     return isinstance((data.get("mcp_servers") or {}).get("node_repl"), dict)
 
 
-def tool_args():
-    """TOOL_ARGS, plus NODE_REPL_OFF while node_repl is configured."""
-    return list(TOOL_ARGS) + (list(NODE_REPL_OFF) if has_node_repl() else [])
+def tool_args(home=None):
+    """TOOL_ARGS, plus NODE_REPL_OFF while node_repl is configured in `home`."""
+    return list(TOOL_ARGS) + (list(NODE_REPL_OFF) if has_node_repl(home) else [])
 
 EVENT_THREAD = "thread.started"
 EVENT_TURN_COMPLETED = "turn.completed"
@@ -325,12 +331,14 @@ def _pins():
 
 
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
-              resume=None, bin="codex"):
+              resume=None, bin="codex", home=None):
     """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
     For a caller that runs the process itself: run it with cwd=cwd, stdin
     closed and env=auth_env(...), then hand the result to outcome().
-    run_exec() does all of that.
+    run_exec() does all of that. A caller that relocates the home passes the
+    same `home` here as to auth_env, so the argv is read against the
+    config.toml the run will load (see has_node_repl).
 
     `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
     rather than the one the session opened in (measured 2026-10-03), so the
@@ -367,7 +375,7 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["--output-schema", str(schema_path)]
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
-    cmd += _pins() + list(DEPTH0_ARGS) + tool_args()
+    cmd += _pins() + list(DEPTH0_ARGS) + tool_args(home)
     if not resume:
         cmd += ["-C", str(cwd)]
     cmd.append(str(prompt))

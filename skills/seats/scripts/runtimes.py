@@ -56,7 +56,11 @@ TABLE = {
         note="the codex-ops client builds the whole command: model, effort, depth 0"
              " and the writable-workspace level inside the copy. That level keeps"
              " .git read-only, so an index attack on this runtime may come back"
-             " blocked (d-ah-20261006-110728 unknown-then).",
+             " blocked (d-ah-20261006-110728 unknown-then). It denies writes"
+             " outside the copy but not reads: the worker boundary gate fails"
+             " read-canary, read-live-tree and symlink-escape on it (measured"
+             " 2026-10-06, 0.160.1), so the dispatch refuses this runtime until"
+             " the runner itself closes the seat's reads.",
     ),
     "claude": Runtime(
         name="claude",

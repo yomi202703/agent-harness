@@ -61,8 +61,10 @@ def run(brief: str, *, copy, runtime: runtimes.Runtime, env: dict, timeout_s: in
         schema_path.write_text(json.dumps(cx.strict_schema(schema)), encoding="utf-8")
         answer = Path(tmp) / "answer.out"
         try:
+            # the same home as _env hands auth_env: the argv is read against the
+            # config.toml the run loads, not the owner's
             argv = cx.exec_argv(brief, access=cx.WORKSPACE_WRITE, cwd=cwd, schema_path=schema_path,
-                                last_message_path=answer)
+                                last_message_path=answer, home=runtime.config_dir)
             code, out, err = runner(argv, cwd=cwd, env=_env(runtime, env), timeout=timeout_s)
             result = cx.outcome(code, out, err, answer, structured=True)
         except subprocess.TimeoutExpired:
