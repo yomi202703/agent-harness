@@ -100,7 +100,9 @@ def main(argv: list[str] | None = None) -> int:
              "wants the queue's staleness to fail something")
     args = parser.parse_args(argv)
     path = Path(args.path)
-    validation = check_todo.check_file(path)
+    # The working file is what runs here, so it is what is validated; the
+    # staged view is the commit's business, not this command's.
+    validation = check_todo.check_file(path, staged=False)
     if validation.returncode:
         for message in (*validation.errors, *validation.violations):
             print(message, file=sys.stderr)

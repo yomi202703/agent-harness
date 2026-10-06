@@ -261,11 +261,18 @@ class NoPolicyTests(unittest.TestCase):
         row = {"body": "b", "p": 2, "done": "test -f x"}
         self.assertEqual(self.run_rows(row, row), (0, "TODO-OK 2\n", ""))
 
-    def test_no_git_is_consulted_without_a_policy(self) -> None:
-        with mock.patch.object(checker.subprocess, "run",
-                               side_effect=AssertionError("git was run")):
-            self.assertEqual(self.run_rows({"body": "b", "p": 1,
-                                            "done": "test -f x"})[0], 0)
+    def test_inside_git_without_any_policy_the_output_is_unchanged(self) -> None:
+        """Git is consulted for a staged or committed policy; finding none,
+        the answer is the base answer, staged rows included."""
+        with mock.patch.dict(os.environ, clean_git_env(), clear=True):
+            subprocess.run(("git", "init", "-q"), cwd=self.base, check=True)
+            row = {"body": "b", "p": 1, "done": "test -f x"}
+            self.run_rows(row)
+            subprocess.run(("git", "add", "."), cwd=self.base, check=True)
+            self.assertEqual(self.run_rows(row), (0, "TODO-OK 1\n", ""))
+            code, out, err = self.run_rows(row | {"id": ROW_ID})
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, f"{self.base / 'TODO.jsonl'}:1: unexpected key 'id'\n")
 
 
 class PolicyTests(unittest.TestCase):
@@ -358,6 +365,12 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assert_refused(f"key {key!r} must be a {expected}",
                                     self.row(**{key: value}))
+
+    def test_an_id_that_is_a_list_or_object_is_reported_not_raised(self) -> None:
+        for value in ([ROW_ID], {"id": ROW_ID}):
+            with self.subTest(value=value):
+                self.assert_refused("key 'id' must be t-ah-YYYYMMDD-HHMMSS",
+                                    self.row(id=value))
 
     def test_a_key_outside_the_admitted_set_still_fails(self) -> None:
         self.assert_refused("unexpected key 'owner'", self.row(owner="me"))
@@ -477,6 +490,45 @@ class ImmutabilityTests(unittest.TestCase):
                                 self.old_row(body="A different task"))
         self.assertEqual(code, 1)
         self.assertIn(f"staged row {OLD_ID} is grandfathered", err)
+
+    def test_an_unstaged_policy_removal_does_not_switch_the_rules_off(self) -> None:
+        """What is staged decides: the commit records the policy, so a working
+        tree without it and with an id-less queue proves nothing."""
+        self.staged(self.old_row(), self.new_row(body="Rewritten work"))
+        (self.docs / "TODO.policy.json").unlink()
+        self.queue.write_text(json.dumps({"body": "x", "p": 2,
+                                          "done": "test -f x"}) + "\n")
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = checker.main([str(self.queue)])
+        self.assertEqual(code, 1)
+        self.assertIn(f"alters 'body' of {ROW_ID}", err.getvalue())
+
+    def test_the_staged_queue_is_held_to_the_staged_policy(self) -> None:
+        added = {"id": "t-ah-20261006-120001", "body": "Added", "p": 2,
+                 "done": "test -f added.txt"}
+        self.staged(self.old_row(), self.new_row(), added)
+        self.write(self.old_row(), self.new_row(), added | {"decision": UNIT})
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = checker.main([str(self.queue)])
+        self.assertEqual(code, 1)
+        self.assertIn("(staged):3: missing key 'decision'", err.getvalue())
+
+    def test_a_staged_policy_that_cannot_be_read_cannot_be_evaluated(self) -> None:
+        (self.docs / "TODO.policy.json").write_text("not json")
+        self.git("add", "docs")
+        self.write_policy([OLD_ID])
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(checker.main([str(self.queue)]), 2)
+
+    def test_deleting_the_policy_does_not_release_rows_head_holds(self) -> None:
+        """Whether a policy may be removed is not settled here; a row HEAD
+        holds stays immutable in the commit that removes it either way."""
+        self.git("rm", "-q", "docs/TODO.policy.json")
+        code, err = self.staged(self.old_row(), self.new_row(body="Rewritten"))
+        self.assertEqual(code, 1)
+        self.assertIn(f"alters 'body' of {ROW_ID}", err)
 
     def test_the_first_commit_of_a_policy_compares_rows_only(self) -> None:
         """The backfill commit: HEAD has neither policy nor ids."""

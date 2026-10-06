@@ -25,8 +25,11 @@ their queues carries an id.  With one:
   ``decision`` naming a unit in ``decisions/units/`` beside the queue;
 - ``depends_on``, ``owned_paths``, ``kind`` and ``parent`` (d-ah-20261006-162029)
   are admitted and checked for type only;
-- inside git, a staged queue that alters the body, done or decision of an id
-  HEAD already holds is refused, since a changed task is a new id.  Removing a
+- inside git, what is staged is held to the staged policy, so an unstaged
+  edit can neither switch the rules off nor satisfy them for the commit;
+- a staged queue that alters the body, done or decision of an id HEAD already
+  holds is refused wherever HEAD or the index carries a policy, since a
+  changed task is a new id.  Removing a
   row and changing its p stay allowed.  Once HEAD holds a policy, the staged
   policy may not grandfather an id HEAD's does not, and a grandfathered id may
   not name a row HEAD's queue does not hold, because the exemption is a fixed
@@ -174,7 +177,9 @@ def _check_policy_row(
     elif not is_row_id(row["id"]):
         issues.append(_line_issue(
             path, line_number, f"key 'id' must be {ID_FORM}"))
-    exempt = row.get("id") in policy.grandfathered
+    # An id that is a list or an object is unhashable; it is already reported
+    # as malformed above and exempts nothing.
+    exempt = isinstance(row.get("id"), str) and row["id"] in policy.grandfathered
     if "decision" in row:
         decision = row["decision"]
         units = path.parent / UNITS_DIR
@@ -339,21 +344,58 @@ def _git_show(directory: Path, spec: str) -> str | None:
         return None
 
 
-def check_staged(path: Path) -> list[str]:
-    """Refuse a staged queue that rewrites a row HEAD holds.
+@dataclass(frozen=True)
+class GitView:
+    """The queue and its policy as HEAD holds them and as the index stages
+    them; None where git cannot name the blob."""
+    head_queue: str | None
+    staged_queue: str | None
+    head_policy: str | None
+    staged_policy: str | None
 
-    The index is what the commit will record, so it is compared with HEAD; the
-    working file is the row rules' business.  Outside git, before the first
-    commit, or with the queue untracked there is nothing to compare.
-    """
+
+def git_view(path: Path) -> GitView:
     directory = path.parent
-    head = _git_show(directory, f"HEAD:./{path.name}")
-    staged = _git_show(directory, f":./{path.name}")
-    if head is None or staged is None:
-        return []
+    return GitView(
+        head_queue=_git_show(directory, f"HEAD:./{path.name}"),
+        staged_queue=_git_show(directory, f":./{path.name}"),
+        head_policy=_git_show(directory, f"HEAD:./{POLICY_NAME}"),
+        staged_policy=_git_show(directory, f":./{POLICY_NAME}"),
+    )
+
+
+def check_staged(path: Path, view: GitView) -> Result:
+    """Hold what the commit will record to the rules, and refuse a rewrite of
+    a row HEAD holds.
+
+    The index is what the commit records, so the staged policy, not the
+    working one, decides whether the staged queue is under the rules, and the
+    staged queue is validated against it.  Immutability holds wherever HEAD or
+    the index carries a policy, so a commit that also removes the policy still
+    cannot rewrite a row HEAD holds.  Outside git, before the first commit, or
+    with the queue untracked there is nothing to compare.
+    """
+    policy_path = path.parent / POLICY_NAME
+    staged_policy = head_policy = None
+    if view.staged_policy is not None:
+        staged_policy, problem = parse_policy(
+            policy_path.with_name(f"{POLICY_NAME} (staged)"), view.staged_policy)
+        if problem is not None:
+            return Result(errors=(problem,))
+    if view.head_policy is not None:
+        head_policy, _ = parse_policy(policy_path, view.head_policy)
+    if view.staged_queue is None or (staged_policy is None and head_policy is None):
+        return Result()
+
     issues: list[str] = []
-    head_rows = _rows_by_id(head)
-    staged_rows = _rows_by_id(staged)
+    if staged_policy is not None:
+        staged_label = path.with_name(f"{path.name} (staged)")
+        issues.extend(
+            check_text(staged_label, view.staged_queue, staged_policy).violations)
+    if view.head_queue is None:
+        return Result(violations=tuple(issues))
+    head_rows = _rows_by_id(view.head_queue)
+    staged_rows = _rows_by_id(view.staged_queue)
     for row_id, row in staged_rows.items():
         before = head_rows.get(row_id)
         if before is None:
@@ -363,28 +405,31 @@ def check_staged(path: Path) -> list[str]:
                 issues.append(
                     f"{path}: staged change alters {field!r} of {row_id}, which "
                     "HEAD already holds; a changed task is a new id")
-    head_policy_text = _git_show(directory, f"HEAD:./{POLICY_NAME}")
-    staged_policy_text = _git_show(directory, f":./{POLICY_NAME}")
-    if head_policy_text is None or staged_policy_text is None:
-        return issues
-    head_policy, _ = parse_policy(path.parent / POLICY_NAME, head_policy_text)
-    staged_policy, _ = parse_policy(path.parent / POLICY_NAME, staged_policy_text)
-    if head_policy is None or staged_policy is None:
-        return issues
-    for row_id in sorted(staged_policy.grandfathered - head_policy.grandfathered):
-        issues.append(
-            f"{staged_policy.path}: staged change grandfathers {row_id}, which "
-            "HEAD's policy does not; the grandfathered list is fixed")
-    for row_id in sorted(staged_policy.grandfathered & set(staged_rows)):
-        if row_id not in head_rows:
+    if head_policy is not None and staged_policy is not None:
+        for row_id in sorted(staged_policy.grandfathered - head_policy.grandfathered):
             issues.append(
-                f"{path}: staged row {row_id} is grandfathered but HEAD's queue "
-                "holds no such row; a new row takes a new id and a decision")
-    return issues
+                f"{policy_path}: staged change grandfathers {row_id}, which "
+                "HEAD's policy does not; the grandfathered list is fixed")
+        for row_id in sorted(staged_policy.grandfathered & set(staged_rows)):
+            if row_id not in head_rows:
+                issues.append(
+                    f"{path}: staged row {row_id} is grandfathered but HEAD's "
+                    "queue holds no such row; a new row takes a new id and a "
+                    "decision")
+    return Result(violations=tuple(issues))
 
 
-def check_file(path: Path) -> Result:
-    """Read and validate one TODO JSONL file without executing row content."""
+def check_file(path: Path, *, staged: bool = True) -> Result:
+    """Read and validate one TODO JSONL file without executing row content.
+
+    ``staged=False`` checks the working file alone, for a caller that acts on
+    the working file and not on a commit.
+
+    The working file is checked against the working policy, as a reader sees
+    it; inside git, what is staged is checked against the staged policy, as
+    the commit will record it.  Where neither the working tree, the index nor
+    HEAD carries a policy, the result is the base validator's.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError, ValueError) as error:
@@ -394,10 +439,12 @@ def check_file(path: Path) -> Result:
     if problem is not None:
         return Result(errors=(problem,))
     result = check_text(path, text, policy)
-    if policy is None:
+    if not staged:
         return result
+    view = check_staged(path, git_view(path))
     return Result(row_count=result.row_count,
-                  violations=result.violations + tuple(check_staged(path)))
+                  violations=result.violations + view.violations,
+                  errors=view.errors)
 
 
 def _parser() -> argparse.ArgumentParser:
