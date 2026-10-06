@@ -57,6 +57,25 @@ class ContractTest(unittest.TestCase):
         c = self.mod.load(self.write(GOOD))
         self.assertIn("tests/**", c.test_paths)
 
+    def test_red_at_base_is_optional(self):
+        c = self.mod.load(self.write(GOOD))
+        self.assertIsNone(c.acceptance[0].red_at_base)
+
+    def test_red_at_base_reason_is_preserved(self):
+        c = self.mod.load(self.write(GOOD + 'red_at_base = "adds the named test"\n'))
+        self.assertEqual(c.acceptance[0].red_at_base, "adds the named test")
+
+    def test_red_at_base_must_be_a_non_empty_string(self):
+        for value in ('""', '"   "', '42', 'false', '[]'):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(self.mod.ContractError, "red_at_base"):
+                    self.mod.load(self.write(GOOD + f"red_at_base = {value}\n"))
+
+    def test_red_at_base_changes_the_contract_hash(self):
+        original = self.write(GOOD, "original.toml")
+        declared = self.write(GOOD + 'red_at_base = "adds the named test"\n')
+        self.assertNotEqual(self.mod.sha256_of(original), self.mod.sha256_of(declared))
+
     def test_missing_owned_paths_is_refused(self):
         text = GOOD.replace('owned_paths = ["harness/farm/**"]\n', "")
         with self.assertRaises(self.mod.ContractError):

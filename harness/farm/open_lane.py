@@ -35,6 +35,8 @@ import importlib.util
 import shutil
 import subprocess
 import sys
+import tempfile
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -162,6 +164,52 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
     return lanes, dirty, registry_error
 
 
+def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
+    """Run acceptance in a disposable detached checkout; return refusals."""
+    halts = []
+    with tempfile.TemporaryDirectory(prefix="farm-base-check-") as temporary:
+        worktree = Path(temporary) / "worktree"
+        made = _git(repo, "worktree", "add", "--detach", "-q",
+                    str(worktree), base_commit)
+        if made.returncode != 0:
+            return [f"(base-check) cannot create detached worktree: {made.stderr.strip()}"]
+        try:
+            for item in acceptance:
+                # Spool both streams to disk so a noisy suite cannot fill memory.
+                with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                            errors="replace") as output:
+                    try:
+                        result = subprocess.run(item.command, cwd=worktree,
+                                                stdout=output, stderr=subprocess.STDOUT)
+                        code = result.returncode
+                    except (OSError, ValueError, IndexError) as exc:
+                        halts.append(f"(base-check) {item.name}: cannot run command: {exc}")
+                        continue
+                    if code != 0 and item.red_at_base is None:
+                        output.seek(0)
+                        tail = deque(output, maxlen=20)
+                        detail = [f"(base-check) {item.name}: exit {code} at base"]
+                        detail.extend(f"    {line.rstrip()}" for line in tail)
+                        detail.append(
+                            'NEXT: fix the base, narrow the command, or declare '
+                            'red_at_base = "<reason>" if this lane makes it pass')
+                        halts.append("\n".join(detail))
+                    elif item.red_at_base is not None:
+                        if code != 0:
+                            print(f"open-lane: {item.name}: exit {code} at base; "
+                                  f"red_at_base: {item.red_at_base}")
+                        else:
+                            print(f"open-lane: {item.name}: passes at base; "
+                                  f"stale red_at_base: {item.red_at_base}")
+        finally:
+            removed = _git(repo, "worktree", "remove", "--force", "--force",
+                           str(worktree))
+            if removed.returncode != 0:
+                halts.append(f"(base-check) cannot remove temporary worktree: "
+                             f"{removed.stderr.strip()}")
+    return halts
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane")
@@ -224,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
 
     for line in warns:
         print(f"open-lane: warn: {line}", file=sys.stderr)
+    if not halts:
+        halts.extend(check_base(repo, base_commit, contract.acceptance))
     if halts:
         print(f"open-lane: refusing {args.lane} ── {len(halts)} check(s) failed:",
               file=sys.stderr)

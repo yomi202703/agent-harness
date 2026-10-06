@@ -11,11 +11,13 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -152,6 +154,121 @@ class HappyPath(OpenLaneTest):
         code, _ = self.open_lane("alpha")
         self.assertEqual(code, 1)
         self.assertEqual(self.registry_lanes(), [])
+
+
+class BaseAcceptance(OpenLaneTest):
+    def set_acceptance(self, script: str, reason: str | None = None):
+        path = self.repo / "contracts" / "alpha.toml"
+        text = CONTRACT.format(lane="alpha", owned='["src/**"]')
+        text = text.replace('["true"]', json.dumps([sys.executable, "-c", script]))
+        if reason is not None:
+            text += f"red_at_base = {json.dumps(reason)}\n"
+        path.write_text(text, encoding="utf-8")
+        git(self.repo, "add", "contracts/alpha.toml")
+        git(self.repo, "commit", "-q", "-m", "acceptance")
+
+    def assert_nothing_opened(self):
+        self.assertEqual(self.registry_lanes(), [])
+        self.assertFalse((self.root / "wt-alpha").exists())
+        self.assertEqual(git(self.repo, "branch", "--list", "lane/alpha"), "")
+
+    def run_and_check_cleanup(self):
+        before = git(self.repo, "worktree", "list", "--porcelain")
+        # Keep temporary directories under the test root, outside its repo,
+        # so both the filesystem and git's worktree records can be inspected.
+        with patch.object(self.mod.tempfile, "tempdir", str(self.root)):
+            code, text = self.open_lane("alpha")
+        self.assertEqual(list(self.root.glob("farm-base-check-*")), [])
+        after = git(self.repo, "worktree", "list", "--porcelain")
+        if code:
+            self.assertEqual(before, after)
+        else:
+            self.assertNotIn("detached", after)
+            self.assertEqual(after.count("worktree "), 2)
+        return code, text
+
+    def test_red_at_base_refuses_without_writing_and_bounds_output(self):
+        self.set_acceptance(
+            "import sys; [print(f'base-output-{i}') for i in range(35)]; "
+            "sys.stdout.flush(); print('base-stderr', file=sys.stderr); sys.exit(7)")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 1, text)
+        self.assertIn("refusing alpha", text)
+        self.assertIn("check: exit 7 at base", text)
+        self.assertIn("NEXT: fix the base, narrow the command", text)
+        self.assertIn('red_at_base = "<reason>"', text)
+        tail = [line for line in text.splitlines() if "base-output-" in line
+                or "base-stderr" in line]
+        self.assertEqual(len(tail), 20)
+        self.assertIn("base-output-34", text)
+        self.assertIn("base-stderr", text)
+        self.assertNotIn("base-output-0\n", text)
+        self.assert_nothing_opened()
+
+    def test_declared_red_opens_and_names_the_reason(self):
+        self.set_acceptance("print('hidden-output'); raise SystemExit(3)",
+                            "lane adds the missing test")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 0, text)
+        self.assertIn("check: exit 3 at base", text)
+        self.assertIn("lane adds the missing test", text)
+        self.assertNotIn("hidden-output", text)
+        self.assertEqual(len(self.registry_lanes()), 1)
+
+    def test_green_opens_using_the_detached_base_as_cwd(self):
+        # A dirty file outside owned paths must not reach the base check.
+        self.set_acceptance(
+            "import pathlib, subprocess; "
+            "assert pathlib.Path('docs/a.md').read_text() == 'hi\\n'; "
+            "assert subprocess.run(['git', 'symbolic-ref', '-q', 'HEAD'], "
+            "capture_output=True).returncode != 0; print('hidden-output'); "
+            "pathlib.Path('generated').write_text('untracked')")
+        (self.repo / "docs" / "a.md").write_text("dirty\n", encoding="utf-8")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("hidden-output", text)
+        self.assertEqual((self.repo / "docs" / "a.md").read_text(), "dirty\n")
+
+    def test_stale_declaration_opens_with_a_note(self):
+        self.set_acceptance("print('hidden-output')", "lane adds the test")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 0, text)
+        self.assertIn("check: passes at base", text)
+        self.assertIn("stale red_at_base: lane adds the test", text)
+        self.assertNotIn("hidden-output", text)
+
+    def test_all_acceptances_run_even_when_one_refuses(self):
+        self.set_acceptance("raise SystemExit(2)")
+        path = self.repo / "contracts" / "alpha.toml"
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write('\n[[acceptance]]\nname = "second"\ncommand = ["false"]\n')
+        git(self.repo, "add", "contracts/alpha.toml")
+        git(self.repo, "commit", "-q", "-m", "second acceptance")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 1, text)
+        self.assertIn("check: exit 2 at base", text)
+        self.assertIn("second: exit 1 at base", text)
+        self.assert_nothing_opened()
+
+    def test_command_cannot_start_refuses_and_cleans_up(self):
+        self.set_acceptance("pass")
+        path = self.repo / "contracts" / "alpha.toml"
+        path.write_text(path.read_text().replace(
+            json.dumps([sys.executable, "-c", "pass"]),
+            '["/nonexistent-farm-command"]'), encoding="utf-8")
+        code, text = self.run_and_check_cleanup()
+        self.assertEqual(code, 1, text)
+        self.assertIn("check: cannot run command", text)
+        self.assert_nothing_opened()
+
+    def test_existing_refusals_do_not_run_base_commands(self):
+        self.set_acceptance("raise SystemExit(8)")
+        (self.repo / "src" / "a.py").write_text("dirty\n", encoding="utf-8")
+        with patch.object(self.mod, "check_base") as check:
+            code, text = self.open_lane("alpha")
+        self.assertEqual(code, 1, text)
+        check.assert_not_called()
+        self.assert_nothing_opened()
 
 
 class IndependenceMustBeNamed(OpenLaneTest):
