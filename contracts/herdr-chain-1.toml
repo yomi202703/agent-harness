@@ -1,0 +1,26 @@
+# Writing run: one command per writer/reviewer round, so neither the first mate nor grill-run hand-drives
+# spawn -> deliver -> wait -> cross-family reviewer -> review_summary. The reviewer is always the other model
+# family (d-ah-20261006-162029); the round stops for the owner on a repeat theme and never lands anything
+# (d-ah-20261006-150646). Also closes the gaps found on 2026-10-06: a fix round reused the finished attempt so
+# no result event fired and deliver reported delivery_unconfirmed for a prompt that arrived; a pre-lifecycle
+# ledger entry and a spawn killed mid-start are waited on forever; multiwait.md does not name `failed`.
+lane = "herdr-chain-1"
+owned_paths = [
+  "skills/herdr-ops/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
