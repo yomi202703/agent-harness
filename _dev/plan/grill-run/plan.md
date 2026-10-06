@@ -1170,3 +1170,12 @@ P-n ruled by the owner 「A」 (2026-10-06): round 8's admitted commit b24ef127 
 byte-identical successor 4eba7b26, the identity asserted in the round-9 paragraph and the slip filed as
 f-ah-20261005-185528; done criterion 3 carries the sentence naming the one case, unit d-ah-20261006-151222 (kind
 owner-ruling). No generation is dispatched for it. Pending for the owner, one per turn: P-q.
+
+P-q ruled by the owner by its own route (2026-10-06, said#29): the seats improvement request goes to another local
+session, the one that is neither TDF nor MS-primary. The main session sent it (the two observations with their
+evidence under the state directory, the failure records f-ah-20261006-150744 and f-ah-20261006-150745, the asks:
+the claude worker's boundary probes run from the launcher's shell inside the sandboxed worker as the codex
+launcher's are, and the seat brief's wording against the codex content flag or a verdict that it cannot be avoided)
+and asked for a reply; unit d-ah-20261006-151656 (kind owner-ruling). No generation is named until the reply; then
+g14 over 450456f4 under the standing word, or the runtime order back to the owner. Pending for the owner, one per
+turn: none; the loop waits on the other session.
