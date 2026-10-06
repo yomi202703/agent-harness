@@ -25,7 +25,7 @@ class WaitPollTests(V11Tests):
         waits = [row for row in rows if row['category'] == 'wait_poll']
         self.assertEqual(len(waits), 1)
         d = waits[0]['details']
-        self.assertEqual((d['cycles'], d['literal_idle_seconds'], d['wall_span_seconds']), (4, 100, 180))
+        self.assertEqual((d['cycles'], d['foreground_idle_seconds'], d['wall_span_seconds']), (4, 100, 180))
         self.assertEqual(d['rules'], ['rule-1 idle-sleep'])
         self.assertEqual((d['first_locator']['line'], d['last_locator']['line']), (1, 4))
         self.assertEqual(len(waits[0]['related']), 3)
@@ -55,6 +55,64 @@ class WaitPollTests(V11Tests):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(main(['--root', str(self.root), '--out', str(self.out),
                                    '--wait-classifier-path', str(self.root / 'missing.py')]), 0)
+
+    def test_import_exceptions_disable_detector_and_cli_succeeds(self):
+        self.write(self.waits(['sleep 25; echo .'] * 2))
+        hook = self.root / 'broken.py'
+        for exception in ('RuntimeError', 'NameError'):
+            with self.subTest(exception=exception):
+                hook.write_text(f'raise {exception}("broken import")\n')
+                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                    self.assertEqual(main(['--root', str(self.root), '--out', str(self.out),
+                                           '--wait-classifier-path', str(hook)]), 0)
+                metrics = json.loads((self.out / 'metrics.json').read_text())
+                self.assertEqual(metrics['findings']['wait_poll'], 0)
+                self.assertGreater(metrics['findings']['repeat_call'], 0)
+                self.assertEqual(metrics['classifier_errors'], 0)
+                self.assertEqual(metrics['wait_poll_classifier']['status'], 'unavailable')
+                notice = [line for line in (self.out / 'report.md').read_text().splitlines()
+                          if line.startswith('wait_poll classifier:')]
+                self.assertEqual(len(notice), 1)
+                self.assertIn(exception, notice[0])
+                self.assertIn('unavailable', notice[0])
+
+    def test_call_exceptions_are_counted_and_later_calls_continue(self):
+        hook = self.root / 'raising.py'
+        hook.write_text('def find_violation(command, run_in_background):\n'
+                        '    if command == "broken":\n'
+                        '        raise RuntimeError("broken command")\n'
+                        '    return "synthetic-rule"\n')
+        self.write(self.waits(['sleep 5; echo .', 'broken', 'broken', 'sleep 10; echo .']))
+        metrics = run(self.root, self.out, Policy(), wait_classifier_path=hook)
+        self.assertEqual(metrics['classifier_errors'], 2)
+        self.assertEqual(metrics['wait_poll_classifier']['status'], 'available')
+        self.assertEqual(metrics['wait_poll_calls'], 2)
+        self.assertGreater(metrics['findings']['repeat_call'], 0)
+        rows = [json.loads(line) for line in (self.out / 'findings.jsonl').read_text().splitlines()]
+        episode = next(row for row in rows if row['category'] == 'wait_poll')
+        self.assertEqual(episode['details']['foreground_idle_seconds'], 15)
+        self.assertEqual(episode['details']['cycles'], 2)
+        self.assertEqual([episode['locator']['line'], episode['related'][0]['line']], [1, 4])
+        self.assertEqual(json.loads((self.out / 'metrics.json').read_text())['classifier_errors'], 2)
+        self.assertIn('classifier_errors=2', (self.out / 'report.md').read_text())
+
+    def test_background_duration_is_separate_and_never_ranks(self):
+        calls = self.waits(['sleep 3599; echo waited', 'sleep 2; echo .'])
+        calls[0]['message']['content'][0]['input']['run_in_background'] = True
+        self.write(calls, 'project/background.jsonl')
+        self.write(self.waits(['sleep 10; echo .']), 'project/foreground.jsonl')
+        metrics = run(self.root, self.out, Policy())
+        self.assertEqual(metrics['wait_poll_calls'], 3)
+        rows = [json.loads(line) for line in (self.out / 'findings.jsonl').read_text().splitlines()]
+        episode = next(row for row in rows if row['category'] == 'wait_poll'
+                       and row['session_id'] == 'background')
+        self.assertEqual(episode['details']['foreground_idle_seconds'], 2)
+        self.assertEqual(episode['details']['background_timer_seconds'], 3599)
+        report = (self.out / 'report.md').read_text()
+        section = report.split('## Top wait_poll candidates')[1].split('\n## ')[0]
+        self.assertLess(section.index('10 foreground idle seconds'), section.index('2 foreground idle seconds'))
+        self.assertIn('0 background timer seconds', section)
+        self.assertIn('3599 background timer seconds', section)
 
     def test_hook_import_is_quiet_and_does_not_read_stdin(self):
         with patch('sys.stdin.read', side_effect=AssertionError('import read stdin')), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
@@ -116,7 +174,7 @@ class ReportTests(V11Tests):
                 section = report.split(f'## Top {category} candidates')[1].split('\n## ')[0]
                 self.assertEqual(sum(line.startswith('- **') for line in section.splitlines()), 3)
                 if category == 'wait_poll':
-                    self.assertLess(section.index('120 literal'), section.index('60 literal'))
+                    self.assertLess(section.index('120 foreground'), section.index('60 foreground'))
                     self.assertLess(section.index('6 cycles'), section.index('2 cycles'))
                 elif category == 'retry_loop':
                     self.assertLess(section.index('4 retries'), section.index('3 retries'))

@@ -15,6 +15,7 @@ class WaitClassifier:
     def __init__(self, path=None):
         self.path = Path(path).expanduser().resolve() if path is not None else default_classifier_path()
         self.module = None
+        self.classifier_errors = 0
         self.metadata = {'path': str(self.path), 'sha256': None, 'status': 'unavailable'}
         try:
             self.metadata['sha256'] = hashlib.sha256(self.path.read_bytes()).hexdigest()
@@ -25,14 +26,18 @@ class WaitClassifier:
                 raise ValueError('missing callable find_violation')
             self.module = module
             self.metadata['status'] = 'available'
-        except (OSError, ImportError, ValueError, AttributeError, SyntaxError) as exc:
-            self.metadata['reason'] = str(exc).replace('\n', ' ')
+        except Exception as exc:
+            self.metadata['reason'] = f'{type(exc).__name__}: {exc}'.replace('\n', ' ')
 
     def classify(self, arguments):
         command = arguments.get('command')
         if self.module is None or not isinstance(command, str):
             return None
-        return self.module.find_violation(command, arguments.get('run_in_background') is True)
+        try:
+            return self.module.find_violation(command, arguments.get('run_in_background') is True)
+        except Exception:
+            self.classifier_errors += 1
+            return None
 
     def idle_seconds(self, command):
         parts = getattr(self.module, '_parts', None)

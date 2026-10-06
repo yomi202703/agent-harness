@@ -86,7 +86,8 @@ SQLite stores private tool arguments; the output guard refuses Git repositories
 
 The human report is derived from SQLite and contains a fixed top three per
 category, with no combined score or per-session sections. wait_poll ranks by
-literal_idle_seconds then cycles; retry_loop by qualifying retry/error count;
+foreground_idle_seconds then cycles; background_timer_seconds is shown but never
+ranked. retry_loop ranks by qualifying retry/error count;
 repeat_call by occurrence count; reread by finding count per lexical file path,
 context and parent session; oversized_output by result bytes. Ties use stable
 identity/locator order. Repeat/retry retain grouped_calls signature identity.
@@ -112,10 +113,14 @@ deny logic. Resolve the real skill directory, then ../../harness/hooks/idle_wait
 `--wait-classifier-path` overrides it. The deployed hook guards main() with
 __main__, so import does not read stdin or run its CLI. metrics.json's
 wait_poll_classifier records resolved path, sha256, status and any unavailability
-reason; report.md includes the same provenance in one header line. Missing files
-or a missing callable find_violation report unavailable and leave wait_poll empty
-without failing the run. Other categories still run. Changes to the hook affect
-future classifications; the recorded hash identifies the version used.
+reason including the exception class; report.md includes the same provenance in
+one header line. Any Exception during import (including missing files or a
+missing callable find_violation) makes the detector unavailable and leaves
+wait_poll empty without failing the run. Other categories still run. Changes to the hook affect
+future classifications; the recorded hash identifies the version used. A per-call
+Exception from find_violation leaves that command unclassified and increments
+classifier_errors in metrics.json and the report header; subsequent calls and
+other categories continue. Import failures do not count as per-call errors.
 
 Classify every parsed, deduplicated Bash call with command and
 run_in_background is True. Non-None return values are rule names, irrespective
@@ -127,14 +132,17 @@ There is no timestamp-gap cutoff; file/context boundaries never join. A single
 deniable call is an episode too. This call-distance policy is implemented in
 detectors.py and tested with synthetic gaps and compaction.
 
-Each wait_poll finding has cycles (deniable call count), literal_idle_seconds,
-first_locator, last_locator, first_timestamp, last_timestamp, wall_span_seconds
+Each wait_poll finding has cycles (deniable call count), foreground_idle_seconds,
+background_timer_seconds, first_locator, last_locator, first_timestamp, last_timestamp, wall_span_seconds
 and sorted unique rules. Its primary locator is the first call; related includes
 all later deniable calls, preserving every covered call. Wall span is last minus
 first call timestamp, null for absent/invalid/incompatible/backward timestamps.
-It excludes the last call's execution duration. Literal idle seconds sum each
+It excludes the last call's execution duration. Foreground idle seconds sum each
 accepted literal sleep once per call, using the imported hook's _parts and _sleep
-helpers; a loop body is counted once, never multiplied by unknown iterations.
+helpers, for calls where run_in_background is not True. Background timer seconds
+use the same accounting for calls with run_in_background is True and are shown
+separately, never used to rank episodes. A loop body is counted once, never
+multiplied by unknown iterations.
 If helpers are unavailable, parse only plain command-position sleep N[smhd]
 (integer or decimal with digits before the dot), with no expansions or extra
 arguments. Unknown durations contribute zero. No raw commands enter findings or

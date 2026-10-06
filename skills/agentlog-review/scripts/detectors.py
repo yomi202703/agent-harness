@@ -180,7 +180,7 @@ def detect(transcript, policy, classifier=None):
                 episode = episodes.get(e.context)
                 if episode is None or s['index'] - episode['index'] > 3:
                     row = finding('wait_poll', transcript, e,
-                                  {'cycles': 0, 'literal_idle_seconds': 0,
+                                  {'cycles': 0, 'foreground_idle_seconds': 0, 'background_timer_seconds': 0,
                                    'first_locator': e.locator, 'last_locator': e.locator,
                                    'first_timestamp': e.timestamp, 'last_timestamp': e.timestamp,
                                    'wall_span_seconds': None, 'rules': []})
@@ -191,7 +191,9 @@ def detect(transcript, policy, classifier=None):
                     episode['row']['related'].append(e.locator)
                 d = episode['row']['details']
                 d['cycles'] += 1
-                d['literal_idle_seconds'] += classifier.idle_seconds(args['command'])
+                duration_key = ('background_timer_seconds' if args.get('run_in_background') is True
+                                else 'foreground_idle_seconds')
+                d[duration_key] += classifier.idle_seconds(args['command'])
                 d['last_locator'] = e.locator
                 d['last_timestamp'] = e.timestamp
                 d['wall_span_seconds'] = wall_span(d['first_timestamp'], e.timestamp)

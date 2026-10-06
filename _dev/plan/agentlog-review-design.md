@@ -355,3 +355,23 @@ items. SQLite integrity_check is ok and foreign_key_check has no violations.
 Other category counts remain reread 274, repeat_call 841, retry_loop 872,
 oversized_output 3926, unused_config 2879. Evidence stays under
 ~/.local/state/agentlog-review/v13-snapshot/.
+
+
+### v1.3 blocking-review corrections
+
+Import catches any Exception and disables only wait_poll, with the exception
+class in the one-line provenance notice. Each find_violation call also catches
+Exception independently: the command stays unclassified, classifier_errors
+increments in metrics.json and the report header, and later calls continue.
+Synthetic RuntimeError/NameError import fixtures verify successful CLI exit and
+continued repeat detection; a per-command RuntimeError fixture verifies error
+counts, preserved valid locators and continued classification.
+
+Episode durations now separate foreground_idle_seconds (the ranking key, then
+cycles) from background_timer_seconds (shown separately, never ranked). Both
+sum accepted literal sleeps once per call; neither measures elapsed agent idle
+time. A mixed foreground/background fixture with a 3599-second background timer
+verifies split accounting and that a shorter foreground-only episode ranks above
+it. The earlier frozen measurement's literal-idle sum above is historical and
+includes background timers; rerun measurements and acceptance receipts are
+reported externally after the correction commit.

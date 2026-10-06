@@ -71,7 +71,7 @@ def render(db, metrics, root, limit):
              f"{metrics['parse_errors']} parse errors; {metrics['wall_seconds']:.2f} seconds."]
     classifier = metrics['wait_poll_classifier']
     lines += [f"wait_poll classifier: {escaped(classifier['path'])}; sha256={classifier['sha256'] or 'unavailable'}; "
-              f"{classifier['status']}" + (f" ({escaped(classifier['reason'])})" if 'reason' in classifier else ''), '',
+              f"{classifier['status']}; classifier_errors={metrics['classifier_errors']}" + (f" ({escaped(classifier['reason'])})" if 'reason' in classifier else ''), '',
               '| Category | Findings | Sessions |', '| --- | ---: | ---: |']
     for c in CATEGORIES:
         sessions = selected('SELECT count(*) FROM (SELECT DISTINCT project,session FROM findings WHERE category=?)', (c,))[0][0]
@@ -101,13 +101,14 @@ def render(db, metrics, root, limit):
                              f'context {escaped(context)}; first {pointer(locs[0], root)}; last {pointer(locs[1], root)}')
         elif category == 'wait_poll':
             rows = selected("""SELECT row_json FROM findings WHERE category='wait_poll'
-                               ORDER BY json_extract(details_json,'$.literal_idle_seconds') DESC,
+                               ORDER BY json_extract(details_json,'$.foreground_idle_seconds') DESC,
                                json_extract(details_json,'$.cycles') DESC,id LIMIT 3""")
             for (raw,) in rows:
                 row = json.loads(raw)
                 d = row['details']
                 span = 'unknown' if d['wall_span_seconds'] is None else f"{d['wall_span_seconds']:g} seconds"
-                lines.append(f"- **wait_poll** {d['literal_idle_seconds']:g} literal idle seconds; {d['cycles']} cycles; "
+                lines.append(f"- **wait_poll** {d['foreground_idle_seconds']:g} foreground idle seconds; "
+                             f"{d['background_timer_seconds']:g} background timer seconds; {d['cycles']} cycles; "
                              f"wall span {span}; rules {escaped(', '.join(d['rules']))}; "
                              f"first {pointer(d['first_locator'], root)}; last {pointer(d['last_locator'], root)}")
         else:
@@ -188,6 +189,7 @@ def run(root, out, policy, since=None, project=None, report_limit=10, parser=Non
         metrics['unsupported_metadata'] = dict(metadata)
         metrics['usage'] = dict(usage)
         metrics['findings'] = {c: Counter(r['category'] for r in rows)[c] for c in CATEGORIES}
+        metrics['classifier_errors'] = classifier.classifier_errors
         metrics['wait_poll_calls'] = sum(r['details']['cycles'] for r in rows if r['category'] == 'wait_poll')
         metrics['session_count'] = len(metrics['sessions'])
         metrics['wall_seconds'] = time.monotonic() - start
