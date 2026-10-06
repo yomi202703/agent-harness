@@ -50,6 +50,10 @@ The first three roles were settled by (d-ah-20260807-003) and their reading cond
 
 - Before adding or substantively rewriting a rule in any governance document, ask: does one command decide whether this rule holds? If it does, the answer is **script**, together with the file name that will hold it. Otherwise the answer is **prose**. There is no third answer, and nothing records the question having been asked — which is why it is here and not behind a pointer. (d-ah-20261001-220350)
 
+## Authority
+
+- Three tiers settle a choice that comes up during delegated work. The owner settles two kinds: landing work on main (a merge, a farm integrate, a fast-forward) and any act the repository cannot undo (deleting data, force-pushing, publishing outside this machine, spending that cannot be refunded). One finding-shaped case also goes to the owner: a finding that repeats a theme an earlier fix round already addressed, because another round then preserves a questionable abstraction instead of closing an independent defect. Everything else the session decides and then reports: the next step, which fix, whether to run another round, whether a reviewer's label such as "security" or "required" widens the task (it does not), how a worker's `needs_decision` is answered. A narrower rule that names the owner for a specific act stands until a unit supersedes it; today that is only the start of a seats run (d-ah-20261005-190321). (d-ah-20261006-150646)
+
 ## When the always-loaded layer is full
 
 - Either cap is a ceiling: the checker refuses a file or a bullet over it, and accepts one exactly at it. So the split is the author's move, made while there is still room, not something the cap performs — a layer that only splits when a commit is refused has already spent the context the cap exists to protect. Split into a conditional-read reference file and leave one `- Read` pointer in `AGENTS.md` saying when to read it. (d-ah-20261001-220350, d-ah-20261001-223631)
