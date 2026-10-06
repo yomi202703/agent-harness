@@ -1,0 +1,21 @@
+# Writing run: `ask.py --show` raises the wrong window. On 2026-10-06 a run was answered on a headless
+# instance started for it (port 9336), but the show step raised the owner's visible window on 9334,
+# which held a clean chat, so the owner saw an empty conversation and the run's conversation id was
+# lost. --show must open the conversation the run actually used, in the viewer, whatever instance answered.
+lane = "chatgpt-show-1"
+owned_paths = [
+  "skills/chatgpt-app/scripts/ask.py",
+  "skills/chatgpt-app/scripts/tests/**",
+  "skills/chatgpt-app/reference/owner-view.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "chatgpt-app-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
