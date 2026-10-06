@@ -52,12 +52,16 @@ class CloseLaneTest(unittest.TestCase):
         self.worktree = self.base / "lane-demo"
         self.git(self.repo, "worktree", "add", "-q", "-b", "lane/demo",
                  str(self.worktree))
-        self.registry = self.base / "lanes.jsonl"
+        self.registry = self.repo / "harness/farm/lanes.jsonl"
+        self.registry.parent.mkdir(parents=True)
         self.registry.write_text(json.dumps({
             "lane": "demo", "worktree": str(self.worktree),
             "contract": "contracts/demo.toml", "contract_sha256": "a" * 64,
             "base_commit": "b" * 40, "opened_at": "2026-09-30T00:00:00Z",
         }, sort_keys=True) + "\n", encoding="utf-8")
+        self.contract = self.repo / "contracts/demo.toml"
+        self.contract.parent.mkdir()
+        self.contract.write_text('lane = "demo"\n', encoding="utf-8")
 
     def git(self, repo: Path, *args: str) -> str:
         result = subprocess.run(("git", "-C", str(repo)) + args,
@@ -67,9 +71,12 @@ class CloseLaneTest(unittest.TestCase):
         return result.stdout
 
     def run_close(self, *extra: str) -> int:
+        # Ordinary close tests exercise legacy record-only behavior; abandon
+        # must use a real close commit to preserve its recovery hashes.
+        commit_option = [] if "--abandon" in extra else ["--no-commit"]
         return self.mod.main([
             "demo", "--repo", str(self.repo), "--registry", str(self.registry),
-            "--now", "2026-10-01T12:00:00Z", "--no-commit", *extra])
+            "--now", "2026-10-01T12:00:00Z", *commit_option, *extra])
 
     def rows(self) -> list[dict]:
         return [json.loads(line) for line in
@@ -151,7 +158,7 @@ class CloseLaneTest(unittest.TestCase):
     def test_abandon_incompatible_options_refuse_before_writing(self) -> None:
         self.unlanded_commits()
         before = self.registry.read_bytes()
-        for option in ("--keep-worktree", "--commit-only"):
+        for option in ("--keep-worktree", "--commit-only", "--no-commit"):
             with self.subTest(option=option), self.assertRaises(SystemExit) as exc:
                 self.run_close("--abandon", option)
             self.assertEqual(exc.exception.code, 2)
@@ -170,11 +177,23 @@ class CloseLaneTest(unittest.TestCase):
         self.assertEqual(self.rows()[0]["abandoned"], commits[:1])
         self.assertEqual(self.git(self.repo, "branch", "--list", "lane/demo"), "")
 
-    def test_abandon_without_missing_commits_records_empty_list(self) -> None:
-        self.assertEqual(self.run_close("--abandon"), 0)
-        self.assertEqual(self.rows()[0]["abandoned"], [])
-        self.assertFalse(self.worktree.exists())
-        self.assertEqual(self.git(self.repo, "branch", "--list", "lane/demo"), "")
+    def test_abandon_without_missing_commits_refuses_without_writing(self) -> None:
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        for extra in ((), ("--check-only",)):
+            with self.subTest(extra=extra):
+                errors = io.StringIO()
+                with redirect_stderr(errors):
+                    self.assert_abandon_refused(*extra)
+                self.assertIn("without --abandon", errors.getvalue())
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        # The same refusal applies when only the branch remains.
+        self.git(self.repo, "worktree", "remove", str(self.worktree))
+        before = self.registry.read_bytes()
+        tip = self.git(self.repo, "rev-parse", "lane/demo")
+        self.assertEqual(self.run_close("--abandon"), 1)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo"), tip)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
 
     def test_abandon_with_missing_worktree_still_records_and_deletes_branch(self) -> None:
         commits = self.unlanded_commits()
@@ -199,6 +218,8 @@ class CloseLaneTest(unittest.TestCase):
 
     def test_abandon_does_not_delete_commits_added_after_removal(self) -> None:
         commits = self.unlanded_commits()
+        before = self.registry.read_bytes()
+        head = self.git(self.repo, "rev-parse", "HEAD")
         tree = self.git(self.repo, "rev-parse", "lane/demo^{tree}").strip()
         late = self.git(self.repo, "commit-tree", tree, "-p", commits[0]["hash"],
                         "-m", "late unrecorded work").strip()
@@ -210,15 +231,19 @@ class CloseLaneTest(unittest.TestCase):
                 self.git(self.repo, "branch", "-f", "lane/demo", late)
             return result
 
-        output = io.StringIO()
-        with patch.object(self.mod, "_git", side_effect=race), redirect_stdout(output):
-            self.assertEqual(self.run_close("--abandon"), 0)
-        self.assertEqual(self.rows()[0]["abandoned"], commits)
-        self.assertIn("branch moved", output.getvalue())
+        errors = io.StringIO()
+        with patch.object(self.mod, "_git", side_effect=race), redirect_stderr(errors):
+            self.assertEqual(self.run_close("--abandon"), 1)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertFalse(self.worktree.exists())
+        self.assertIn("moved or deletion refused", errors.getvalue())
         self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo").strip(), late)
 
     def test_abandon_branch_move_at_deletion_is_preserved_atomically(self) -> None:
         commits = self.unlanded_commits()
+        before = self.registry.read_bytes()
+        head = self.git(self.repo, "rev-parse", "HEAD")
         tree = self.git(self.repo, "rev-parse", "lane/demo^{tree}").strip()
         late = self.git(self.repo, "commit-tree", tree, "-p", commits[0]["hash"],
                         "-m", "last moment work").strip()
@@ -230,15 +255,19 @@ class CloseLaneTest(unittest.TestCase):
                 self.git(self.repo, "branch", "-f", "lane/demo", late)
             return original_git(repo, *args)
 
-        output = io.StringIO()
-        with patch.object(self.mod, "_git", side_effect=race), redirect_stdout(output):
-            self.assertEqual(self.run_close("--abandon"), 0)
-        self.assertEqual(self.rows()[0]["abandoned"], commits)
-        self.assertIn("branch kept", output.getvalue())
+        errors = io.StringIO()
+        with patch.object(self.mod, "_git", side_effect=race), redirect_stderr(errors):
+            self.assertEqual(self.run_close("--abandon"), 1)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertFalse(self.worktree.exists())
+        self.assertIn("registry left open", errors.getvalue())
         self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo").strip(), late)
 
     def test_abandon_branch_checked_out_elsewhere_after_removal_is_kept(self) -> None:
         self.unlanded_commits()
+        before = self.registry.read_bytes()
+        head = self.git(self.repo, "rev-parse", "HEAD")
         other_worktree = self.base / "other-worktree"
         original_git = self.mod._git
 
@@ -249,10 +278,12 @@ class CloseLaneTest(unittest.TestCase):
                          "lane/demo")
             return result
 
-        output = io.StringIO()
-        with patch.object(self.mod, "_git", side_effect=race), redirect_stdout(output):
-            self.assertEqual(self.run_close("--abandon"), 0)
-        self.assertIn("branch kept", output.getvalue())
+        errors = io.StringIO()
+        with patch.object(self.mod, "_git", side_effect=race), redirect_stderr(errors):
+            self.assertEqual(self.run_close("--abandon"), 1)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertIn("registry left open", errors.getvalue())
         self.assertTrue(other_worktree.is_dir())
         self.git(self.repo, "rev-parse", "lane/demo")
 
@@ -462,16 +493,6 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.hooks = self.base / "hooks"
         self.hooks.mkdir(exist_ok=True)
         self.git(self.repo, "config", "core.hooksPath", str(self.hooks))
-        self.registry = self.repo / "harness/farm/lanes.jsonl"
-        self.registry.parent.mkdir(parents=True)
-        self.registry.write_text(json.dumps({
-            "lane": "demo", "worktree": str(self.worktree),
-            "contract": "contracts/demo.toml", "contract_sha256": "a" * 64,
-            "base_commit": "b" * 40, "opened_at": "2026-09-30T00:00:00Z",
-        }, sort_keys=True) + "\n", encoding="utf-8")
-        self.contract = self.repo / "contracts/demo.toml"
-        self.contract.parent.mkdir()
-        self.contract.write_text('lane = "demo"\n', encoding="utf-8")
 
     def run_close(self, *extra: str) -> int:
         return self.mod.main([
@@ -526,15 +547,23 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertEqual(self.run_close("--commit-only"), 0)
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
 
-    def test_abandon_no_commit_can_be_committed_later(self):
+    def test_abandon_no_commit_refuses_before_changes(self):
         self.track_open()
-        commits = self.unlanded_commits()
+        self.unlanded_commits()
         head = self.git(self.repo, "rev-parse", "HEAD")
-        self.assertEqual(self.run_close("--abandon", "--no-commit"), 0)
+        before = self.registry.read_bytes()
+        index = (self.repo / ".git/index").read_bytes()
+        tip = self.git(self.repo, "rev-parse", "lane/demo")
+        errors = io.StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as exc:
+            self.run_close("--abandon", "--no-commit")
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("--no-commit", errors.getvalue())
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
-        self.assertEqual(self.rows()[0]["abandoned"], commits)
-        self.assertEqual(self.run_close("--commit-only"), 0)
-        self.assertEqual(self.head_rows(), self.rows())
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual((self.repo / ".git/index").read_bytes(), index)
+        self.assertTrue(self.worktree.is_dir())
+        self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo"), tip)
 
     def test_other_lanes_and_unrelated_staging_are_preserved(self):
         self.track_open()

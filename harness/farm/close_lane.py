@@ -11,9 +11,9 @@ the lane again or changing its registry, worktree, or lane branch.
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
 --abandon, used on the owner's word for that lane, also closes unlanded work:
-the registry retains full hashes and subjects before the branch is force-deleted,
-and the close commit names them for recovery. Uncommitted changes still refuse
-the close.
+the branch is force-deleted only at its recorded tip, then the registry and close
+commit retain full hashes and subjects for recovery. Uncommitted changes still
+refuse the close, as do --no-commit and a lane with no unlanded commits.
 
 Opening a lane was scripted from the first day; closing one never was. So every
 lane ever opened read as open, and a worktree sitting next to the repository
@@ -75,6 +75,10 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 class CommitError(RuntimeError):
     """The close is not safely committed."""
+
+
+class BranchDeleteError(RuntimeError):
+    """Abandonment cannot be recorded while the lane branch remains."""
 
 
 def _commit_git(repo: Path, env: dict[str, str], *args: str,
@@ -314,18 +318,22 @@ def delete_lane_branch(repo: Path, branch: str, target: str,
     ref = f"refs/heads/{branch}"
     exists = _git(repo, "show-ref", "--verify", "--quiet", ref)
     if exists.returncode != 0:
+        if abandoned_tip:
+            raise BranchDeleteError(f"branch {branch} does not exist or cannot be read")
         return f"branch kept: {branch} (branch does not exist or cannot be read)"
     if abandoned_tip:
         worktrees = _git(repo, "worktree", "list", "--porcelain")
         if worktrees.returncode or f"branch {ref}" in worktrees.stdout.splitlines():
-            return f"branch kept: {branch} (cannot certify branch is not checked out)"
+            raise BranchDeleteError(
+                f"cannot certify branch {branch} is not checked out")
         # Unlike branch -D, update-ref takes an expected old hash. This forces
         # deletion of unmerged work without deleting commits absent from the
         # record if a writer moves the branch after the worktree is removed.
         deleted = _git(repo, "update-ref", "--no-deref", "-d", ref, abandoned_tip)
         if deleted.returncode:
             reason = " ".join(deleted.stderr.split())
-            return f"branch kept: {branch} (branch moved or deletion refused: {reason})"
+            raise BranchDeleteError(
+                f"branch {branch} moved or deletion refused: {reason}")
         # branch -D would also remove the branch's local configuration.
         configured = _git(repo, "config", "--remove-section", f"branch.{branch}")
         if configured.returncode not in (0, 128):
@@ -367,8 +375,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
     args = parser.parse_args(argv)
-    if args.abandon and (args.keep_worktree or args.commit_only):
-        parser.error("--abandon cannot be combined with --keep-worktree or --commit-only")
+    if args.abandon and (args.keep_worktree or args.commit_only or args.no_commit):
+        parser.error("--abandon cannot be combined with --keep-worktree, "
+                     "--commit-only or --no-commit")
     if args.commit_only and (args.no_commit or args.check_only or args.keep_worktree):
         parser.error("--commit-only cannot be combined with --no-commit, "
                      "--check-only or --keep-worktree")
@@ -454,6 +463,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         abandoned = [dict(zip(("hash", "subject"), line.split(" ", 1)))
                      for line in log.stdout.splitlines()]
+        if not abandoned:
+            print(f"close-lane: no commits outside {args.target}; "
+                  "close this lane without --abandon", file=sys.stderr)
+            return 1
 
     if args.check_only:
         print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
@@ -493,10 +506,17 @@ def main(argv: list[str] | None = None) -> int:
                   f"left open so the lane and the worktree stay in step: "
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
+    if args.abandon:
+        try:
+            branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
+        except BranchDeleteError as exc:
+            print(f"close-lane: abandonment failed; registry left open: {exc}",
+                  file=sys.stderr)
+            return 1
     closed = record_close(registry, args.lane, when, registry_mod, abandoned)
-    if args.abandon or (present and not args.keep_worktree):
-        branch_status = (delete_lane_branch(repo, branch, args.target, abandoned_tip)
-                         if args.abandon or lane_checked_out else
+    if not args.abandon and present and not args.keep_worktree:
+        branch_status = (delete_lane_branch(repo, branch, args.target)
+                         if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
     commit = ""
     if paths is not None:
