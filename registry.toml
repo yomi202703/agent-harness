@@ -78,3 +78,7 @@ targets = ["claude", "codex"]
 [skills.agentlog-review]
 source = "skills/agentlog-review"
 targets = ["claude"]
+
+[skills.deadcode]
+source = "skills/deadcode"
+targets = ["claude"]
