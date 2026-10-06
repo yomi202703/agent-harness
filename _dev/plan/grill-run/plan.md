@@ -872,3 +872,19 @@ sealed check gained section (m), committed at 58ed25a7 and seen red on that comm
 opens from main after this commit, the four owned files identical to 00733743 (`git diff` empty, asserted before
 opening); its contract carries `red_at_base` for the sealed acceptance, as the farm's open_lane.py now requires
 (d-ah-20261006-120414). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
+
+Round 11 admitted at 45120abb (merge of lane grill-run-p0n at 989a24e7, two worker commits, green on both
+acceptances with receipts of tree 0f796f8c; the worker's one dispatch landed). A61 and A62 repaired as the sealed
+section (m) pins them, check_generation.py unchanged (A63 was already pinned by a test with its exact message; A64
+and A65 gained tests): a line ends at LF, CR or CRLF only and the characters Python's splitlines breaks on besides
+are text inside their line and no word boundary either (the worker's addition, needed because a skeleton joined
+with form feeds is one `## What` heading whose name continues with a form feed), and a fence-holding ordered item
+interrupts no paragraph it may not. Left for a later round, unpinned: a trailing form feed is still stripped from a
+heading name, and inside a nested list an ordered marker at the inner indent is read as the outer item's text where
+CommonMark makes it a sibling item (no exit code differed). The sealed check and the two test modules (416 tests,
+386 before) were run by hand on the merge result on main, both green; the plan check is 0 and the g10 and g11
+records check 0 under the repaired code. The worker's doubts are accepted and carried in unit d-ah-20261006-124321
+(relation constrained-by d-ah-20261005-110815). Generation g12 reads this merge commit, with that unit as its
+decision text; its actionable set smaller than five is progress, none ends the loop, not smaller is a plateau (two
+consecutive non-progress rounds) and the remainder goes to the owner. Pending for the owner, one per turn: P-j,
+P-k, P-l, P-m, P-n.
