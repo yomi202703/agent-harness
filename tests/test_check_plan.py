@@ -1899,6 +1899,240 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue(checker.block_quote_paragraph("> 1. x", after_paragraph=True))
         self.assertTrue(checker.block_quote_paragraph("> 2. x", after_paragraph=False))
 
+    # A61: a line ends at LF, CR or CRLF only (CommonMark 2.1).  Form feed,
+    # vertical tab, U+001C to U+001E, U+0085, U+2028 and U+2029, which
+    # `str.splitlines()` breaks on, are text inside their line, and none is a
+    # word boundary after a required name.
+
+    NON_LINE_ENDINGS = ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
+    SKELETON = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: x\n"
+    EVERY_SECTION_MISSING = (
+        "missing section: What\nmissing section: Done criteria\n"
+        "missing section: Open items\nmissing section: Phases\nno phase headings\n"
+    )
+
+    def test_a_skeleton_joined_with_form_feeds_is_one_line_with_every_section_missing(self) -> None:
+        plan = self.SKELETON.replace("\n", "\x0c")
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.EVERY_SECTION_MISSING)
+
+    def test_a_skeleton_joined_with_u2028_is_one_line_with_every_section_missing(self) -> None:
+        plan = self.SKELETON.replace("\n", "\u2028")
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, self.EVERY_SECTION_MISSING)
+
+    def test_every_other_splitlines_character_joins_the_skeleton_into_one_line_too(self) -> None:
+        for character in self.NON_LINE_ENDINGS:
+            with self.subTest(character=hex(ord(character))):
+                plan = self.SKELETON.replace("\n", character)
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, self.EVERY_SECTION_MISSING)
+
+    def test_a_form_feed_inside_a_line_makes_no_validation_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nnote\x0cValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_vertical_tab_before_a_section_heading_leaves_it_text(self) -> None:
+        plan = "intro\x0b## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "missing section: What\n")
+
+    def test_each_splitlines_character_inside_a_line_hides_the_heading_or_validation_line(self) -> None:
+        for character in self.NON_LINE_ENDINGS:
+            with self.subTest(character=hex(ord(character)), case="heading"):
+                plan = "intro" + character + self.SKELETON
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "missing section: What\n")
+            with self.subTest(character=hex(ord(character)), case="validation"):
+                plan = self.SECTIONS + "### Phase 1: a\nnote" + character + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_crlf_endings_pass(self) -> None:
+        for text in (self.SKELETON, self.valid_plan()):
+            with self.subTest(text=text[:20]):
+                path = self.base / "plan.md"
+                path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+                returncode, stdout, stderr = self.run_main(path)
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_bare_cr_endings_pass(self) -> None:
+        for text in (self.SKELETON, self.valid_plan()):
+            with self.subTest(text=text[:20]):
+                path = self.base / "plan.md"
+                path.write_bytes(text.replace("\n", "\r").encode("utf-8"))
+                returncode, stdout, stderr = self.run_main(path)
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_mixed_lf_cr_and_crlf_endings_are_each_a_line_ending(self) -> None:
+        plan = "## What\r\n## Done criteria\r## Open items\n## Phases\r\n### Phase 1: a\rValidation: x"
+        path = self.base / "plan.md"
+        path.write_bytes(plan.encode("utf-8"))
+        returncode, _stdout, stderr = self.run_main(path)
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_cr_ending_hides_a_validation_line_as_an_lf_ending_does(self) -> None:
+        # The CR-ended plan is read line by line as the LF one is: a Validation
+        # line missing from a phase is still reported.
+        plan = self.SECTIONS + "### Phase 1: a\nnote\n"
+        for ending in ("\r", "\r\n"):
+            with self.subTest(ending=repr(ending)):
+                path = self.base / "plan.md"
+                path.write_bytes(plan.replace("\n", ending).encode("utf-8"))
+                returncode, _stdout, stderr = self.run_main(path)
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_split_lines_splits_at_lf_cr_and_crlf_only(self) -> None:
+        self.assertEqual(checker.split_lines("a\nb\n"), ["a", "b"])
+        self.assertEqual(checker.split_lines("a\r\nb\r\n"), ["a", "b"])
+        self.assertEqual(checker.split_lines("a\rb\r"), ["a", "b"])
+        self.assertEqual(checker.split_lines("a\r\n\r\nb"), ["a", "", "b"])
+        self.assertEqual(checker.split_lines("a\n\n"), ["a", ""])
+        self.assertEqual(checker.split_lines("a"), ["a"])
+        self.assertEqual(checker.split_lines(""), [])
+        self.assertEqual(checker.split_lines("\n"), [""])
+        for character in self.NON_LINE_ENDINGS:
+            with self.subTest(character=hex(ord(character))):
+                self.assertEqual(checker.split_lines("a" + character + "b\n"), ["a" + character + "b"])
+                self.assertEqual(("a" + character + "b").splitlines(), ["a", "b"])
+
+    def test_a_character_that_ends_no_line_is_no_word_boundary_after_a_name(self) -> None:
+        # `## What` FF `x` continues `What` with no boundary, as `## WhatX` does;
+        # `### Phase` FF `1: a` is no phase heading the same way.  A space, a
+        # colon or the end of the line are boundaries as before.
+        for character in self.NON_LINE_ENDINGS:
+            with self.subTest(character=hex(ord(character))):
+                self.assertTrue(checker.continues_word(character + "x"))
+                self.assertFalse(checker.satisfies("What" + character + "x", "What"))
+                self.assertFalse(checker.is_phase_heading("### Phase" + character + "1: a"))
+                plan = (
+                    "## What" + character + "x\n## Done criteria\n## Open items\n## Phases\n"
+                    "### Phase" + character + "1: a\nValidation: x\n"
+                )
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "missing section: What\nno phase headings\n")
+        self.assertTrue(checker.continues_word("X"))
+        self.assertTrue(checker.continues_word("9"))
+        self.assertFalse(checker.continues_word(""))
+        self.assertFalse(checker.continues_word(" x"))
+        self.assertFalse(checker.continues_word(": x"))
+        self.assertTrue(checker.satisfies("What: x", "What"))
+        self.assertTrue(checker.is_phase_heading("### Phase 1: a"))
+
+    # A62: an ordered item that cannot interrupt a paragraph cannot do so by
+    # holding a fence.  `Validation: x`, `2. ```, `---` is one setext heading
+    # as `2. note` makes it (A58); `1. ```` interrupts, opens the item and its
+    # fence, and the Validation line stands.
+
+    def test_a_fence_held_by_a_non_interrupting_ordered_item_is_paragraph_text(self) -> None:
+        for marker in ("2. ```", "5) ~~~", "14. ```", "2.\t```", "999999999. ````python"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "\n---\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_fence_held_by_an_interrupting_item_opens_the_item_and_its_fence(self) -> None:
+        for marker in ("1. ```", "1) ~~~", "01. ```", "- ```", "+ ~~~", "* ```", "-\t```"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "\n---\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_a_non_interrupting_fence_item_opens_no_fence_so_the_heading_below_is_seen(self) -> None:
+        # Were `2. ```` a fence, `   ### Phase 2: b` (at the item's content indent)
+        # would be hidden inside it; as paragraph text it hides nothing, the
+        # three-space heading is a heading, and Phase 2 lacks its Validation line.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n2. ```\n   ### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n1. ```\n   ### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_item_after_a_blank_line_or_a_heading_opens_whatever_its_number(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n\n2. ```\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        # Directly after the heading no paragraph is open: `2. ```` opens the
+        # item and its fence, which hides the Validation line at its content
+        # indent below.
+        plan = self.SECTIONS + "### Phase 1: a\n2. ```\n   Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_non_interrupting_fence_item_inside_an_item_is_the_items_paragraph_text(self) -> None:
+        # `2. ```` at the item's content indent after its paragraph line continues
+        # that paragraph, so `Validation: y` is lazy text of the item; `1. ````
+        # opens a nested fence that ends at the less-indented Validation line,
+        # which is the plan's.
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  2. ```\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  1. ```\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_non_interrupting_fence_item_after_a_quotes_paragraph_is_lazy_text(self) -> None:
+        # `2. ```` after the quote's paragraph line is lazy text of the quote and
+        # opens no fence, so the three-space heading below is seen; `1. ````
+        # starts an item whose fence hides it.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\n2. ```\n   ### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n> note\n1. ```\n   ### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_fence_item_after_an_items_line_is_a_sibling_item_whatever_its_number(self) -> None:
+        # The line fails the item's indent, not its paragraph (A58), so `2. ````
+        # opens a sibling item and its fence, which hides the heading at its
+        # content indent below.
+        plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n- note\n2. ```\n   ### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_list_fence_opener_after_a_paragraph_line_admits_only_an_interrupting_marker(self) -> None:
+        self.assertEqual(checker.list_fence_opener("2. ```", in_paragraph=True), None)
+        self.assertEqual(checker.list_fence_opener("5) ~~~", in_paragraph=True), None)
+        self.assertEqual(checker.list_fence_opener("1. ```", in_paragraph=True), ("```", 3))
+        self.assertEqual(checker.list_fence_opener("01. ```", in_paragraph=True), ("```", 4))
+        self.assertEqual(checker.list_fence_opener("- ```", in_paragraph=True), ("```", 2))
+        self.assertEqual(checker.list_fence_opener("2. ```"), ("```", 3))
+        self.assertEqual(checker.list_fence_opener("5) ~~~"), ("~~~", 3))
+        self.assertEqual(checker.list_fence_opener("2. ```bad`info", in_paragraph=True), None)
+
     # A54: PLAN, once symlinks are followed, must be a regular file or a
     # directory; a FIFO there is refused before it is opened.
 
