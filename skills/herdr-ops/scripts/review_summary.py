@@ -2,8 +2,8 @@
 """Validate a bounded reviewer report without exposing malformed content.
 
 Finding lines may append ` same_theme_as: R:I`; --prior-findings supplies the
-JSON list of existing earlier ids (`id` and `finding`). Unknown, malformed or
-duplicate marks are refused. Findings in the envelope are objects with `finding`
+JSON list of existing earlier ids (`id` and `finding`). Unknown or malformed
+marks are refused. Findings in the envelope are objects with `finding`
 and optional `same_theme_as`; the finding text excludes the suffix. The 8-line,
 1500-byte report bound and verdict semantics do not change.
 """

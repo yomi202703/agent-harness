@@ -86,6 +86,9 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         record = self.record(1)
         self.assertEqual(record["verdict"], "ok")
+        brief = Path(record["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertNotIn("Earlier findings (id and text):", brief)
+        self.assertNotIn("same_theme_as", brief)
         self.assertEqual(out["result"], record)
         self.assertEqual(record["writer"]["model"], codex_client.MODEL)
         self.assertEqual([record[r]["kind"] for r in ("writer", "reviewer")], ["codex", "claude"])
@@ -110,6 +113,10 @@ class RoundTests(unittest.TestCase):
         one, two = self.record(1), self.record(2)
         self.assertEqual(one["findings"][0]["prior"], [])
         self.assertEqual(two["findings"][0]["prior"], ["1:1"])
+        brief = Path(two["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertIn("Earlier findings (id and text):", brief)
+        self.assertIn('"id": "1:1"', brief)
+        self.assertIn("same_theme_as", brief)
         task = Path(two["paths"]["task"]).read_text()
         self.assertIn(finding, task)
         for role in ("writer", "reviewer"):
@@ -264,3 +271,30 @@ class RoundTests(unittest.TestCase):
     def test_unknown_repeat_id_refused(self):
         code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input. same_theme_as: 9:1"))
         self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
+
+    def test_resume_blocked_delivery_sends_saved_task_and_finishes(self):
+        for role, pane in (("writer", "w8T:p11"), ("reviewer", "w8T:p12")):
+            with self.subTest(role=role):
+                self.run_dir = self.root / ("delivery-" + role)
+                fake = self.fake()
+                entries = json.loads(Path(fake.script).read_text())
+                entries.insert(0, {"match": ["agent", "get", pane], "stdout": F.agent_info("blocked")})
+                Path(fake.script).write_text(json.dumps(entries))
+                code, out = self.run_round(fake)
+                self.assertEqual((code, out["error"]["code"]), (12, "worker_blocked"))
+                before = self.record(1)
+                self.assertEqual(before["stage"], "deliver_" + role)
+                self.assertFalse(any(c[:3] == ["agent", "prompt", pane] for c in fake.calls()))
+                self.assertFalse(Path(before[role]["report"]).exists())
+                code, out = self.run_round(fake, "--resume")
+                self.assertEqual(code, 0, out)
+                after = self.record(1)
+                self.assertEqual(after["stage"], "complete")
+                self.assertEqual(after[role]["attempt_id"], before[role]["attempt_id"])
+                self.assertEqual(after[role]["pane_id"], before[role]["pane_id"])
+                self.assertEqual(after[role]["report"], before[role]["report"])
+                prompts = [c for c in fake.calls() if c[:3] == ["agent", "prompt", pane]]
+                self.assertEqual(len(prompts), 1)
+                self.assertIn(self.task.read_text(), prompts[0][-1])
+                self.assertIn(before[role]["attempt_id"], prompts[0][-1])
+                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 2)

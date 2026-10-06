@@ -34,9 +34,10 @@ On exit 12, round.py preserves the tabs, ledger, reports and status files. The
 caller handles the surfaced question; the script never answers it. Recover using
 `pending.py` and the recorded ledger, deliver an authorized answer with
 `--resolve-key`, then rerun the same `round.py` command with `--resume`.
-It waits on the saved attempt and continues the same round, without resending the task or cutting a
-new chain. An unresolved question still returns exit 12. Other unfinished
-error rounds refuse duplicate starts. If a review is malformed, ask the reviewer
+It resumes a saved wait attempt; a blocked delivery instead delivers the saved
+brief to the same pane and attempt before waiting. It continues the same round
+and chain. Clear a pane delivery block before resuming that path. An unresolved
+question still returns exit 12. Other unfinished error rounds refuse duplicate starts. If a review is malformed, ask the reviewer
 to rewrite its report and rerun `review_summary.py`; never inspect the malformed content.
 Cleanup with the recorded ledger closes only that round's tabs, not its worktree.
 Errors name the next move; inspect the record and trace before retrying.

@@ -15,9 +15,10 @@ worker_blocked (including pane blocked); 2 refusal/error, with code/message/next
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs and open questions for the caller; no answer is sent.
-Use --resume after the caller delivers an answer with --resolve-key to continue
-the same exit-12 round and attempt. Other unfinished/error rounds refuse duplicates. Completed reviews clean up only
-that round's ledger tabs, never the worktree. Nothing lands a branch.
+Use --resume after the caller delivers an answer with --resolve-key or clears a
+delivery block to continue the same exit-12 round and attempt. Other unfinished
+error rounds refuse duplicates. Completed reviews clean up only that round's
+ledger tabs, never the worktree. Nothing lands a branch.
 """
 from __future__ import annotations
 
@@ -188,8 +189,14 @@ def run(args, previous, record, save, resume=False):
                                  ("model", "attempt_id", "report", "status_file", "pane_id")})
             record["stage"] = "deliver_" + role
             save()
+        if record["stage"] == "deliver_" + role:
+            # A blocked delivery sent no task. Resume reuses the saved attempt
+            # but must deliver its original brief before entering the wait stage.
+            entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--base", args.base,
-                "--branch", args.branch, "--prior-findings", registry]
+                "--branch", args.branch]
+            if role == "reviewer" and record["round"] > 1:
+                options += ["--prior-findings", registry]
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)

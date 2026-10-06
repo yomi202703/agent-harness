@@ -42,8 +42,8 @@ python3 "$S/round.py" --lane "$LANE" --worktree "$WORKTREE" --branch "$BRANCH" \
 One invocation runs one writer/reviewer round; writer kind defaults to codex
 (`--writer-kind claude` reverses the pair). Use the same round directory for
 revision rounds: the previous findings are included in both workers' task.
-After delivering a caller answer with `--resolve-key`, add `--resume` to
-continue the same exit-12 round with its saved attempts.
+After clearing a delivery block or delivering a caller answer with
+`--resolve-key`, add `--resume` to continue the same exit-12 round and attempts.
 Exit 0 means ok, 10 changes-needed, 11 blocking, 12 a worker question, 2 an
 error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
