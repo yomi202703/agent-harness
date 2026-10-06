@@ -1,0 +1,29 @@
+# Writing run: the launcher fixes found while logging the claude seat in from its dedicated config
+# dir (owner item 1 of 2026-10-06). The claude launcher restores the owner's HOME and USER for the
+# keychain lookup and denies the seat's shell that HOME, every user-data root and the work root for
+# reads; the work root stays off the write deny list because the sandbox's denyWrite beats its
+# allowWrite (measured 2026-10-06). The dispatch cuts its copies outside HOME. docs/decisions is not
+# owned; the closing unit is written on main after the first paired trial.
+lane = "seats-redesign-2"
+owned_paths = [
+  "skills/seats/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/seats/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
