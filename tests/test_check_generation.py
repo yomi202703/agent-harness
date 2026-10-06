@@ -2242,6 +2242,177 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 2)
         self.assertIn("99-broken.json", stderr)
 
+    # A64: a record of the wrong shape is malformed (exit 2) with the message
+    # `load_record` emits for it; no case before this pinned those messages.
+
+    def write_record_text(self, text: str, generation: str = "g9") -> Path:
+        path = self.run_dir / f"{generation}.record.json"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_a_record_that_is_not_a_json_object_is_malformed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        for text in ("[]\n", "null\n", '"g9"\n', "7\n"):
+            with self.subTest(text=text.strip()):
+                record = self.write_record_text(text)
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{record}: record is not a JSON object\n")
+
+    def test_a_record_missing_a_key_is_malformed_naming_the_key(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        full = {"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}
+        for key in full:
+            with self.subTest(key=key):
+                record = self.write_record_text(
+                    json.dumps({name: value for name, value in full.items() if name != key}) + "\n"
+                )
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{record}: record is missing key {key!r}\n")
+
+    def test_a_commit_neither_string_nor_null_is_malformed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        for commit in (5, True, ["x"], {}):
+            with self.subTest(commit=commit):
+                record = self.write_record_text(
+                    '{"generation": "g9", "commit": ' + json.dumps(commit)
+                    + ', "dispatch_dirs": ["g9"], "holes": []}\n'
+                )
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{record}: key 'commit' must be a string or null\n")
+
+    def test_dispatch_dirs_or_holes_not_a_list_of_strings_is_malformed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        for key, value in (
+            ("dispatch_dirs", '"g9"'),
+            ("dispatch_dirs", "[1]"),
+            ("dispatch_dirs", '["g9", null]'),
+            ("dispatch_dirs", "{}"),
+            ("holes", "[1]"),
+            ("holes", '"attacker"'),
+            ("holes", '["attacker", 2]'),
+        ):
+            with self.subTest(key=key, value=value):
+                fields = {"generation": '"g9"', "commit": "null", "dispatch_dirs": '["g9"]', "holes": "[]"}
+                fields[key] = value
+                record = self.write_record_text(
+                    "{" + ", ".join(f'"{name}": {text}' for name, text in fields.items()) + "}\n"
+                )
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{record}: key {key!r} must be a list of strings\n")
+
+    def test_briefs_that_is_not_an_object_is_malformed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        for briefs in ("[]", '"g9/briefs.json"', "7"):
+            with self.subTest(briefs=briefs):
+                record = self.write_record_text(
+                    '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], '
+                    '"briefs": ' + briefs + "}\n"
+                )
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, f"{record}: key 'briefs' must be an object\n")
+
+    def test_a_briefs_entry_without_string_path_and_sha256_is_malformed(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        for entry in (
+            '{"path": "g9/briefs.json"}',
+            '{"sha256": "' + "0" * 64 + '"}',
+            '{"path": "g9/briefs.json", "sha256": 0}',
+            '{"path": 1, "sha256": "' + "0" * 64 + '"}',
+            '"g9/briefs.json"',
+            "[]",
+            "null",
+        ):
+            with self.subTest(entry=entry):
+                record = self.write_record_text(
+                    '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], '
+                    '"briefs": {"g9": ' + entry + "}}\n"
+                )
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertEqual(
+                    stderr,
+                    f"{record}: briefs['g9'] must be an object with string 'path' and 'sha256'\n",
+                )
+
+    def test_a_null_briefs_key_is_read_as_no_briefs(self) -> None:
+        # `briefs: null` is the absent key: with a null commit nothing is checked.
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record_text(
+            '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": null}\n'
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A65: a briefs entry keyed on a name outside `dispatch_dirs` is checked too
+    # (Targets (b): every brief digest the record carries), a stale one failing
+    # and a matching one passing.
+
+    def test_a_stale_digest_keyed_on_a_name_outside_dispatch_dirs_is_a_mismatch(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g1").mkdir()
+        (self.run_dir / "g1" / "briefs.json").write_text(
+            '[{"seat": "attacker", "brief": "x"}]\n', encoding="utf-8"
+        )
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=None,
+            briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}},
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "brief digest mismatch: g1\n")
+
+    def test_a_matching_digest_keyed_on_a_name_outside_dispatch_dirs_passes(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g1").mkdir()
+        text = '[{"seat": "attacker", "brief": "x"}]\n'
+        (self.run_dir / "g1" / "briefs.json").write_text(text, encoding="utf-8")
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=None,
+            briefs={
+                "g1": {
+                    "path": "g1/briefs.json",
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                }
+            },
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_stale_digest_outside_dispatch_dirs_is_named_beside_matching_ones_with_a_commit(self) -> None:
+        dirs = self.all_seats_landed()
+        briefs = self.briefs_for(*dirs)
+        name, digest = self.write_brief("other", '[{"seat": "attacker", "brief": "x"}]')
+        briefs["other"] = {"path": name, "sha256": "0" * 64}
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "brief digest mismatch: other\n")
+        briefs["other"]["sha256"] = digest
+        self.write_record(dispatch_dirs=dirs, commit=COMMIT, briefs=briefs)
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
     def test_seat_name_is_the_part_before_the_hash(self) -> None:
         self.assertEqual(checker.seat_name("attacker#2"), "attacker")
         self.assertEqual(checker.seat_name("outside#0"), "outside")
