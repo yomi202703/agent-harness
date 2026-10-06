@@ -275,6 +275,40 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           paragraph either, so an unindented `Validation: x` after it is a new paragraph serving the phase (0);
           a block quote on the marker line (`- > note`) opens a paragraph inside the quote, so `<a>` after it
           cannot interrupt and the sections stand (0); section (o) pinned the ATX heading on the marker line only.
+  (q) the g14 fault cases (audit round 14, the first COMPLETE generation on the instrument of 844c639c and
+      1e38d609; five seats landed on codex, the path-form seat on claude at the fourth dispatch with `none`;
+      P-r, ruled by the owner 「はい」 2026-10-06, takes the three repeat-theme findings into this round):
+      A72 a fenced code block inside a block quote takes no lazy continuation (CommonMark 5.1: a lazy line
+          continues a paragraph only): after `### Phase 1: a`, `> ```` then `> code` then an unindented
+          `Validation: seen red` is a top-level paragraph and the phase's Validation line (0), as it is after
+          a closed fence (0); `> note` then `Validation: x` is lazy text inside the quote (1, `no Validation
+          line`), and `> Validation: x` inside the fence is code (1); the admitted code read the line after the
+          fence as the quote's text and refused the valid plan;
+      A73 `scripts/check_generation.py` reads ledger.jsonl one row per LF, CR or CRLF line; a form feed, a
+          vertical tab or U+2028 ends no line (RFC 8259 whitespace is space, tab, LF and CR), so two canonical
+          rows joined by one of them on a line are not JSON (2, `could not read JSON`), where the same rows on
+          LF, CRLF or CR lines are accepted (0); the admitted code split with `str.splitlines()` and accepted
+          the joined rows (the round-11 line-end rule, written into check_plan.py only);
+      A74 a list marker is followed by spaces or tabs only (CommonMark 5.2), and any other character begins the
+          item's text: `- ` FF `text`, `- ` NBSP `text`, `1. ` FF `text` and `- ` FF alone are list items, so an
+          unindented `Validation: x` after each is lazy text inside the item (1, `no Validation line`), as it
+          is after `- text` (1); FF `text` alone is a paragraph whose next line serves the phase (0), and the
+          item followed by a blank line and then `Validation: x` stands (0); the admitted code's marker pattern
+          ended in `\\S`, which Python reads as excluding these characters, and read the item as a paragraph;
+      A75 an HTML block opened on a list marker line runs inside the item to its end condition, and after it no
+          paragraph is open: `- <!--` then `  -->` then `Validation: x` keeps the Validation line (0), as do
+          `  --> tail` (0), `  text -->` then `more` (0) and the one-line `- <!-- -->` (0); `- <!--` then an
+          indented `  Validation: x` then `  -->` hides the line inside the comment (1); `- <!--` then an
+          unindented `Validation: x` then `-->` closes the list and the two lines are a paragraph (0); the
+          admitted code tracked no multi-line HTML block inside an item and read the closing line as a
+          paragraph line, so the Validation line after it was lazy text;
+      A76 a setext heading formed inside a list item (`- note`, `  ===` or `  ---`) closes the item's
+          paragraph (CommonMark 4.3, 5.2): an unindented `text` after it closes the list, so an indented
+          `### Phase 2: b` after that is a top-level phase heading, refused without a Validation line (1,
+          `Phase 2: b`, `no Validation line`) and accepted with `Validation: y` (0); `- note`, `text`, the
+          indented heading keeps the heading inside the item (0), as does `- note`, `  ===`, the indented
+          heading (0); `- note`, `  ===`, `Validation: x` after a phase heading is a top-level Validation line
+          (0); the admitted code kept the paragraph open after the underline (the other face of A68 and A69).
   (n) the record of the rewritten seats skill (P-o, ruled 「B」, and P-p, ruled 「A」, 2026-10-06), Targets (b)
       as amended; every case is a synthetic run directory built from the shapes `skills/seats/scripts/dispatch.py`
       writes: a destination holds `header.json` (`"header": "header-v1"`, `object_id`, `worker`, ...),
@@ -834,6 +868,89 @@ def main() -> int:
         plan_case("A71", "thematic-item-html", "- ***\n<a>\n" + body + phase, 1, "missing section: What", "missing section: Phases")
         plan_case("A71", "html-item-validation", body + "### Phase 1: a\n- <a>\nValidation: x\n", 0, absent=("no Validation line",))
         plan_case("A71", "quote-item-html", "- > note\n<a>\n" + body + phase, 0, absent=("missing section",))
+
+    # (q) the g14 fault cases, synthetic; red at writing (A72 to A76)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_bytes(text.encode("utf-8"))
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(q) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(q) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(q) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        body = "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n"
+        phase = "### Phase 1: a\nValidation: x\n"
+        # A72: a fenced code block inside a block quote takes no lazy continuation (CommonMark 5.1)
+        plan_case("A72", "quote-fence-then-validation", body + "### Phase 1: a\n> ```\n> code\nValidation: seen red\n", 0, absent=("no Validation line",))
+        plan_case("A72", "quote-fence-closed-then-validation", body + "### Phase 1: a\n> ```\n> code\n> ```\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A72", "quote-paragraph-lazy-validation", body + "### Phase 1: a\n> note\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A72", "quote-fence-quoted-validation", body + "### Phase 1: a\n> ```\n> Validation: x\n", 1, "Phase 1: a", "no Validation line")
+        # A74: a list marker is followed by spaces or tabs only; any other character begins the item's text (CommonMark 5.2)
+        plan_case("A74", "item-formfeed-text-lazy-validation", body + "### Phase 1: a\n- \x0ctext\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A74", "item-nbsp-text-lazy-validation", body + "### Phase 1: a\n-  text\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A74", "ordered-item-formfeed-lazy-validation", body + "### Phase 1: a\n1. \x0ctext\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A74", "item-formfeed-alone-lazy-validation", body + "### Phase 1: a\n- \x0c\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A74", "item-text-lazy-validation", body + "### Phase 1: a\n- text\nValidation: x\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A74", "formfeed-paragraph-then-validation", body + "### Phase 1: a\n\x0ctext\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A74", "item-formfeed-text-indented-validation", body + "### Phase 1: a\n- \x0ctext\n\nValidation: x\n", 0, absent=("no Validation line",))
+        # A75: an HTML block opened on a marker line runs inside the item to its end condition; after it no paragraph is open
+        plan_case("A75", "item-comment-two-lines-then-validation", body + "### Phase 1: a\n- <!--\n  -->\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A75", "item-comment-close-with-tail-then-validation", body + "### Phase 1: a\n- <!--\n  --> tail\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A75", "item-comment-then-paragraph-then-validation", body + "### Phase 1: a\n- <!--\n  text -->\nmore\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A75", "item-comment-one-line-then-validation", body + "### Phase 1: a\n- <!-- -->\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A75", "item-comment-open-hides-validation", body + "### Phase 1: a\n- <!--\n  Validation: x\n  -->\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A75", "item-comment-open-unindented-validation-closes-list", body + "### Phase 1: a\n- <!--\nValidation: x\n-->\n", 0, absent=("no Validation line",))
+        # A76: a setext heading formed inside a list item closes the item's paragraph (CommonMark 4.3, 5.2)
+        plan_case("A76", "item-setext-then-text-then-phase", body + phase + "- note\n  ===\ntext\n  ### Phase 2: b\nnothing here\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A76", "item-setext-then-text-then-phase-validated", body + phase + "- note\n  ===\ntext\n  ### Phase 2: b\nValidation: y\n", 0, absent=("no Validation line",))
+        plan_case("A76", "item-setext-dash-then-text-then-phase", body + phase + "- note\n  ---\ntext\n  ### Phase 2: b\nnothing here\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A76", "item-paragraph-lazy-then-indented-phase", body + phase + "- note\ntext\n  ### Phase 2: b\nnothing here\n", 0, absent=("no Validation line",))
+        plan_case("A76", "item-setext-then-indented-phase", body + phase + "- note\n  ===\n  ### Phase 2: b\nnothing here\n", 0, absent=("no Validation line",))
+        plan_case("A76", "item-setext-then-validation-lazy", body + "### Phase 1: a\n- note\n  ===\nValidation: x\n", 0, absent=("no Validation line",))
+
+        # A73: check_generation.py reads ledger.jsonl one line per LF, CR or CRLF; a form feed ends no line (RFC 8259 whitespace is space, tab, LF, CR)
+        rd = t / "run"
+        (rd / "g14" / "d1").mkdir(parents=True)
+        oid = "4" * 40
+        run_obj = {"kind": "normal", "seats": [
+            {"seat": "s-explore", "locus": "subject", "mode": "exploratory", "phase": "pre-fix", "class": "path-form",
+             "scope": ["scripts/check_plan.py"], "budget_s": 1800},
+            {"seat": "s-mutation", "locus": "subject", "mode": "mutation-gap", "phase": "pre-fix",
+             "scope": ["scripts/check_plan.py"], "budget_s": 1800}]}
+        (rd / "g14" / "run.json").write_text(json.dumps(run_obj, indent=1) + "\n", encoding="utf-8")
+        hdr = {"header": "header-v1", "object_id": oid, "worker": {"runtime": "codex"}}
+        hdr_digest = hashlib.sha256(json.dumps(hdr, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        (rd / "g14" / "d1" / "header.json").write_text(json.dumps(hdr, indent=1, sort_keys=True), encoding="utf-8")
+        (rd / "g14" / "d1" / "gates.json").write_text('{"oracle": {}}\n', encoding="utf-8")
+
+        def grow(seat: str) -> str:
+            return json.dumps({"arm": "seat", "seat": seat, "status": "admitted:new", "object_id": oid, "header": hdr_digest},
+                              sort_keys=True, separators=(",", ":"))
+
+        def gen_case(label: str, ledger: str, want: int, *needles: str) -> None:
+            (rd / "g14" / "d1" / "ledger.jsonl").write_text(ledger, encoding="utf-8")
+            record = {"generation": "g14", "object_id": oid, "runtime": "codex", "holes": [],
+                      "run_file": {"path": "g14/run.json", "sha256": hashlib.sha256((rd / "g14" / "run.json").read_bytes()).hexdigest()},
+                      "destinations": [{"path": "g14/d1", "sha256": hashlib.sha256((rd / "g14" / "d1" / "header.json").read_bytes()).hexdigest()}]}
+            (rd / "g14.record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+            code, err = run("scripts/check_generation.py", str(rd), "g14")
+            if code != want or any(n not in err for n in needles):
+                failures.append(f"(q) {label}: returned {code}, stderr {err.strip()[:160]!r}; want {want}" + (f" naming {needles}" if needles else ""))
+
+        gen_case("A73 ledger rows joined by a form feed", grow("s-explore") + "\x0c" + grow("s-mutation") + "\n", 2, "could not read JSON")
+        gen_case("A73 ledger rows joined by a vertical tab", grow("s-explore") + "\x0b" + grow("s-mutation") + "\n", 2, "could not read JSON")
+        gen_case("A73 ledger rows joined by U+2028", grow("s-explore") + " " + grow("s-mutation") + "\n", 2, "could not read JSON")
+        gen_case("A73 ledger rows on LF lines (control)", grow("s-explore") + "\n" + grow("s-mutation") + "\n", 0)
+        gen_case("A73 ledger rows on CRLF lines (control)", grow("s-explore") + "\r\n" + grow("s-mutation") + "\r\n", 0)
+        gen_case("A73 ledger rows on CR lines (control)", grow("s-explore") + "\r" + grow("s-mutation") + "\r", 0)
 
     # (n) the record shape of the rewritten seats skill (P-o, P-p), synthetic runs only
     with tempfile.TemporaryDirectory() as tmp:

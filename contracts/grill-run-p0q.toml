@@ -1,0 +1,52 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 14: the five code defects
+# generation g14 admitted on 450456f4 (A72 a fenced code block inside a block quote read as taking a lazy
+# continuation, A74 the list marker pattern's `\S` excluding form feed and other Unicode whitespace, A75 a
+# multi-line HTML block opened on a marker line untracked inside the item, A76 a setext heading inside a list item
+# leaving its paragraph open, all in check_plan.py; A73 check_generation.py splitting the ledger with
+# str.splitlines(), which breaks on form feed, vertical tab and U+2028), the three repeat-theme findings taken into
+# this round by the owner (P-r, 「はい」, d-ah-20261006-163051). The sealed check's section (q) holds the cases and
+# was seen red on the committed tree before this lane opened. A fresh-context worker repairs the two modules and
+# their tests until the sealed check and the two test modules are green; acceptances are the phase's own
+# observations (d-ah-20261005-121018). docs/decisions is not owned; the unit is written on main after integration (P-a).
+lane = "grill-run-p0q"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0q.toml",
+  "contracts/grill-run-p0p.toml",
+  "contracts/grill-run-p0o.toml",
+  "contracts/grill-run-p0n.toml",
+  "contracts/grill-run-p0m.toml",
+  "contracts/grill-run-p0l.toml",
+  "contracts/grill-run-p0k.toml",
+  "contracts/grill-run-p0j.toml",
+  "contracts/grill-run-p0i.toml",
+  "contracts/grill-run-p0h.toml",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+red_at_base = "the sealed section (q) for A72 to A76 is committed on main before this lane opens and is red on the unrepaired check_plan.py and check_generation.py until the worker repairs them; red first is the phase's design (plan section 4)"
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]
