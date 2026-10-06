@@ -1108,3 +1108,34 @@ context worker runs on brief r14 (the five rules with their controls, the two ow
 tests, check_generation.py and its tests untouched). Next: integrate, re-run the sealed check and both test modules
 on the merge result (P-k), close, unit; then g13 named with its object id before dispatch, the second count on the
 new instrument. Pending for the owner, one per turn: P-n.
+
+Round 12 admitted at 450456f4 (merge of lane grill-run-p0p at 97993487, one worker commit, green on both
+acceptances with receipts of tree 02caa3c1; the worker's one dispatch landed). A66 to A69 and the P-l rule repaired
+as the sealed section (o) pins them, check_generation.py unchanged: a heading name is stripped of spaces and tabs
+only and of the closing `#` sequence (CommonMark 4.2); link reference definitions are parsed after commonmark.js
+and removed from the paragraph they begin; a list item whose marker line is a heading, a thematic break or an HTML
+block start leaves no paragraph open (CommonMark 5.2, the generalisation the worker chose and main accepted); phase
+headings are counted inside the Phases section only, which runs from the first `## Phases` heading to the next
+level-2 heading or the end. 31 tests added, three earlier ones changed where P-l reversed their premise (337 tests,
+306 before). The sealed check and the two test modules were run by hand on the merge result on main (P-k), both
+green; the plan check is 0, the g12 record checks 0 and the manifest's plan fixtures give 0 and 1 under the
+repaired code; the four g12 reproductions are refused or correctly accepted. Left unpinned, recorded in the unit: a
+block quote on a list marker line, a level-1 heading inside the Phases section, the definition parser's title and
+`<...>` paths (the worker's tests alone). The worker's doubts are accepted and carried in unit d-ah-20261006-145022
+(relation constrained-by d-ah-20261005-110815). Generation g13 reads this merge commit, with that unit as its
+decision text; it is the second count on the new instrument, so the stop rule compares it with g12's four: smaller
+is progress, none ends the loop, not smaller is the first of a non-progress streak. Pending for the owner, one per
+turn: P-n.
+
+Round 13 (2026-10-06), generation g13 named before dispatch under the standing word (P-p): one run of the rewritten
+seats skill over object id 450456f46acd277e4016c4926523eec2751c615e (the merge admitting round 12), run file of six
+seats: the five of g12 (subject exploratory `path-form`, subject mutation-gap, verifier exploratory `validator-
+hook-split`, contract exploratory `prose-exception`, composition exploratory `guards-compose`) and one subject
+counterexample seat post-fix against the admitted break ids A66 to A69 named in one `break_id` (the run file holds
+one seat per locus and mode), the first counterexample row on the new instrument; scope the four owned files and
+the sealed check (the verifier row adding the manifest and fixtures, the contract row this plan), budget 1800 s
+each, kind `normal`, runtime `codex` first (the permissions profile of d-ah-20261006-140603 is in the tree at
+4c67f6bd; if the worker boundary still fails, once more on codex and then claude, as the Failures paragraph says),
+manifest `skills/grill- run/seats-manifest.json`, destination `runs/g13/` under the state directory, the record
+written before dispatch with its destinations to come. The consultation reads unit d-ah-20261006-145022. Pending
+for the owner, one per turn: P-n.
