@@ -1,0 +1,30 @@
+# Writing run: the owner's trial of one dead-code harness consolidated from the 2026-10-06
+# survey of 89 qualifying GitHub repositories (mechanical detectors, hybrid harnesses, agent
+# skills, CI bots). The writer builds skills/deadcode: a consolidation record that says which
+# repositories dominate which, one scanner that drives the detectors installed here plus an
+# orphan-file and orphan-script finder the survey found almost nobody ships, and the deletion
+# protocol distilled from the hybrid rows. registry.toml is not owned: the entry is added on
+# main after integration so skillctl --all keeps passing on main meanwhile. docs/decisions not owned.
+lane = "deadcode-harness-1"
+owned_paths = [
+  "skills/deadcode/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "deadcode-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/deadcode/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
