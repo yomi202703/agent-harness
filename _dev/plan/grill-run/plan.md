@@ -431,8 +431,12 @@ All six parts of d-ah-20261001-205920 are placed (open item 7, ruled B on the au
 - One real run of the rewritten seats skill has run over this plan, is COMPLETE (no hole), and its record
   passes Phase 0 (P-o, ruled by the owner 「B」 2026-10-06; observed 2026-10-06: g12 over 1c2be240, record exit 0).
 - Every admitted commit of Phases 0 to 7, and the final commit presented for acceptance, has a COMPLETE
-  generation bound to it (Phase 0's commit is read by the first real generation, Phase 3's validation); an INCOMPLETE generation informs but does not discharge this (ChatGPT round 2,
-  objection 3).
+  generation bound to it (Phase 0's commit is read by the first real generation, Phase 3's validation); an INCOMPLETE
+  generation informs but does not discharge this (ChatGPT round 2, objection 3). A generation over a commit whose
+  owned files and sealed check are byte-identical to the admitted commit binds to it when the identity is asserted in
+  the log and the slip is filed as a failure record: the one case is round 8's b24ef127, bound by g9 over 4eba7b26
+  (`git diff` empty over scripts, tests and the sealed check; f-ah-20261005-185528), and the sentence names that case
+  without licensing a successor read in an admitted commit's place (P-n, ruled by the owner 「A」 2026-10-06).
 - Every Validation command of Phases 0 to 7 passes, and every phase whose worker ran has its sealed
   check seen red on the unfixed tree first (ChatGPT round 1, objection 5; its source, the 0xenzyme
   agent-harness changelog, is a real page but says nothing specific to this, so the criterion stands
@@ -1161,3 +1165,8 @@ continues is the owner's: P-q, asked behind P-n (勧め: wait for the seats skil
 gate's probes run by the launcher's shell as the codex launcher's are, and the codex flag taken up with the brief's
 wording, then g14 over 450456f4 with section (p) under the standing word). Pending for the owner, one per turn:
 P-n, P-q.
+
+P-n ruled by the owner 「A」 (2026-10-06): round 8's admitted commit b24ef127 is bound by generation g9 over its
+byte-identical successor 4eba7b26, the identity asserted in the round-9 paragraph and the slip filed as
+f-ah-20261005-185528; done criterion 3 carries the sentence naming the one case, unit d-ah-20261006-151222 (kind
+owner-ruling). No generation is dispatched for it. Pending for the owner, one per turn: P-q.
