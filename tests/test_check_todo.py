@@ -211,7 +211,7 @@ class CheckTodoTests(unittest.TestCase):
         self.assertFalse(canary.exists())
 
 
-UNIT = "d-ah-20261006-210203"
+UNIT = "d-ah-20261007-021526"
 ROW_ID = "t-ah-20261006-120000"
 OLD_ID = "t-ah-20260901-090000"
 

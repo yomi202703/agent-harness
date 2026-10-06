@@ -14,12 +14,14 @@ Read this when reading `docs/TODO.jsonl` to pick the next item, when writing to 
 
 ## a queue with a policy file
 
-A repository may keep `TODO.policy.json` beside its queue (d-ah-20261006-210203). Its presence turns on rules the validator enforces only there: every row carries an `id`, and every row the policy does not list as grandfathered carries a `decision` naming the unit that is its plan, the envelope a worker builds inside and a reviewer judges against. Without the file the validator behaves as it always has, so a repository that has not opted in changes nothing. The validator's messages state the rules; what is here is what it cannot observe.
+A repository may keep `TODO.policy.json` beside its queue (d-ah-20261006-210203, replaced by d-ah-20261007-021526). Its presence turns on rules the validator enforces only there: every row carries an `id`, and every row the policy does not list as grandfathered carries a `decision` naming the unit that is its plan, the envelope a worker builds inside and a reviewer judges against. Without the file the validator behaves as it always has, so a repository that has not opted in changes nothing. The validator's messages state the rules; what is here is what it cannot observe.
+
+The queue scripts still implement the original policy format described here. The successor, d-ah-20261007-021526, defines grill-run v2's retained rows with four statuses, immutable priority and `acceptance` in place of `done`; consult it for the rules that replace deletion and priority edits when that format is adopted.
 
 - A row's id is never written by hand. In a repository with a policy, its own `scripts/new_todo.py add` allocates the id and appends the row; it refuses a queue without a policy.
 - A changed task is a new row with a new id. Once a row's id is committed, its task text, its finish check and its decision do not change; editing it is refused at commit, while changing its priority or removing the row stays open.
 - The grandfathered list is written once, by `new_todo.py backfill` when the policy is first enabled, and is not added to afterwards.
-- When a repository without `scripts/new_todo.py` wants these rules, it is the retrigger of d-ah-20261006-210203, not a copy of the script.
+- When a repository without `scripts/new_todo.py` wants these rules, it is the retrigger of d-ah-20261006-210203 (replaced by d-ah-20261007-021526), not a copy of the script.
 
 ## the "won't do" lookup
 

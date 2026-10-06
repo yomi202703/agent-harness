@@ -11,7 +11,8 @@ CodexOpsError = codex_client.CodexOpsError
 
 def codex_args(model: str | None = None, effort: str | None = None) -> list[str]:
     # The argv is codex-ops' `tui_args`, not built here (d-ah-20260930-041326,
-    # d-ah-20260930-034248); its model and effort are the client's pin. A
+    # d-ah-20260930-034248, with pane effort replaced by d-ah-20261007-005052);
+    # its model and effort are the client's pin. A
     # caller may restate the pin but not change it. Both refusals, and the
     # binary's, are CodexOpsError.
     if ((model is not None and model != codex_client.MODEL)

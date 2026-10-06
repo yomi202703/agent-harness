@@ -40,8 +40,8 @@ ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 # A claude agent's model tier maps onto codex-ops' one pin, read from its
 # client rather than restated here: a copy of the pair drifted to a model the
 # catalogue no longer lists. Both tiers get the same pair because the owner
-# settled one model and one effort for every codex dispatch
-# (d-ah-20260930-041326).
+# settled one model and one effort for codex exec dispatches
+# (d-ah-20260930-041326; d-ah-20261007-005052 changes herdr panes only).
 sys.path.insert(0, str(ROOT / "skills" / "codex-ops" / "scripts"))
 import client as codex_client  # noqa: E402
 

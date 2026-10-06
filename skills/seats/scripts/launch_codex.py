@@ -2,7 +2,8 @@
 """The codex seat launcher: one worker, one brief, one copy, through the codex-ops client.
 
 The client owns every fact about the worker's command line, its pins and its
-answer stream; this file states only its own choices (d-ah-20260930-041326):
+answer stream (d-ah-20260930-041326; d-ah-20261007-005052 changes pane effort
+only). This file states only its own choices:
 the isolated access level, because a seat vandalises its copy and must see
 nothing else (the writable-workspace level left reads open, and the worker
 boundary gate failed read-canary, read-live-tree and symlink-escape on it,

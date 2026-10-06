@@ -22,6 +22,9 @@ What is out of scope, and why each one is history rather than an oversight:
     under `_dev/archive/`, and the dated plans in `_dev/archive/superpowers/`.
   - The former archive locations under `docs/archive/` and `docs/superpowers/`
     remain excluded when inspecting an older tree.
+  - Contracts named by closed rows in `harness/farm/lanes.jsonl` record why a
+    finished lane was shaped as it was. They are history, like decision units;
+    contracts of open lanes and contracts absent from the registry stay live.
 
 A unit may be superseded in part: two of this repository's relations supersede
 one rejected alternative of their object and leave the rest standing. The
@@ -32,6 +35,7 @@ citing the object, which would lose why the thing exists at all.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -40,6 +44,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELATIONS = Path("docs/decisions/relations")
+LANES = Path("harness/farm/lanes.jsonl")
 
 SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
 OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
@@ -122,6 +127,33 @@ def in_scope(relative: str) -> bool:
     return not (relative.startswith(EXCLUDED_PREFIXES) or relative in EXCLUDED_FILES)
 
 
+def closed_lane_contracts(root: Path) -> set[str]:
+    """Historical contracts, identified by the registry's closure records."""
+    path = root / LANES
+    if not path.exists():
+        return set()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"cannot read {path}: {exc}") from exc
+    closed: set[str] = set()
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{path}:{number}: not json: {exc}") from exc
+        if not isinstance(row, dict):
+            raise RuntimeError(f"{path}:{number}: lane row must be an object")
+        if row.get("closed_at"):
+            contract = row.get("contract")
+            if not isinstance(contract, str) or not contract.startswith("contracts/"):
+                raise RuntimeError(f"{path}:{number}: closed lane needs a contract under contracts/")
+            closed.add(contract)
+    return closed
+
+
 def check_tree(root: Path, relations_dir: Path) -> Result:
     if not relations_dir.is_dir():
         return Result(errors=(f"no relations directory at {relations_dir}",))
@@ -131,8 +163,9 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             f"no supersedes relation found in {relations_dir}; a check that "
             "can report nothing cannot report a pass",))
     violations: list[str] = []
+    closed_contracts = closed_lane_contracts(root)
     for relative in tracked_files(root):
-        if not in_scope(relative):
+        if not in_scope(relative) or relative in closed_contracts:
             continue
         path = root / relative
         try:
