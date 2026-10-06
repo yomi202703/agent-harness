@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -43,6 +43,8 @@ class CloseLaneTest(unittest.TestCase):
         self.git(self.repo, "config", "user.name", "Lane Fixture")
         self.git(self.repo, "config", "user.email", "fixture@example.invalid")
         self.git(self.repo, "config", "commit.gpgsign", "false")
+        (self.base / "hooks").mkdir()
+        self.git(self.repo, "config", "core.hooksPath", str(self.base / "hooks"))
         (self.repo / "README.md").write_text("base\n", encoding="utf-8")
         self.git(self.repo, "add", "README.md")
         self.git(self.repo, "commit", "-qm", "base")
@@ -66,7 +68,7 @@ class CloseLaneTest(unittest.TestCase):
     def run_close(self, *extra: str) -> int:
         return self.mod.main([
             "demo", "--repo", str(self.repo), "--registry", str(self.registry),
-            "--now", "2026-10-01T12:00:00Z", *extra])
+            "--now", "2026-10-01T12:00:00Z", "--no-commit", *extra])
 
     def rows(self) -> list[dict]:
         return [json.loads(line) for line in
@@ -236,6 +238,203 @@ class CloseLaneTest(unittest.TestCase):
         self.assertEqual(self.run_close("--target", "no-such-branch"), 1)
         self.assertNotIn("closed_at", self.rows()[0])
         self.assertTrue(self.worktree.is_dir())
+
+
+class CommitCloseLaneTest(CloseLaneTest):
+    """Exercise commits in real repositories without inheriting machine hooks."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.hooks = self.base / "hooks"
+        self.hooks.mkdir(exist_ok=True)
+        self.git(self.repo, "config", "core.hooksPath", str(self.hooks))
+        self.registry = self.repo / "harness/farm/lanes.jsonl"
+        self.registry.parent.mkdir(parents=True)
+        self.registry.write_text(json.dumps({
+            "lane": "demo", "worktree": str(self.worktree),
+            "contract": "contracts/demo.toml", "contract_sha256": "a" * 64,
+            "base_commit": "b" * 40, "opened_at": "2026-09-30T00:00:00Z",
+        }, sort_keys=True) + "\n", encoding="utf-8")
+        self.contract = self.repo / "contracts/demo.toml"
+        self.contract.parent.mkdir()
+        self.contract.write_text('lane = "demo"\n', encoding="utf-8")
+
+    def run_close(self, *extra: str) -> int:
+        return self.mod.main([
+            "demo", "--repo", str(self.repo), "--registry", str(self.registry),
+            "--now", "2026-10-01T12:00:00Z", *extra])
+
+    def head_rows(self):
+        return [json.loads(line) for line in self.git(
+            self.repo, "show", "HEAD:harness/farm/lanes.jsonl").splitlines()]
+
+    def track_open(self, contract=True):
+        self.git(self.repo, "add", "harness/farm/lanes.jsonl")
+        if contract:
+            self.git(self.repo, "add", "contracts/demo.toml")
+        self.git(self.repo, "commit", "-qm", "open lane")
+
+    def hook(self, name, body):
+        path = self.hooks / name
+        path.write_text("#!/bin/sh\nset -e\n" + body, encoding="utf-8")
+        path.chmod(0o755)
+
+    def test_other_lanes_and_unrelated_staging_are_preserved(self):
+        self.track_open()
+        other = {**self.rows()[0], "lane": "other"}
+        with self.registry.open("a") as fh:
+            fh.write(json.dumps(other) + "\n")
+        (self.repo / "README.md").write_text("staged peer work\n")
+        self.git(self.repo, "add", "README.md")
+        (self.repo / "README.md").write_text("unstaged peer work\n")
+        before = self.git(self.repo, "ls-files", "-s", "README.md")
+        self.assertEqual(self.run_close(), 0)
+        self.assertEqual([r["lane"] for r in self.head_rows()], ["demo"])
+        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(self.git(self.repo, "diff", "--cached", "--",
+                                  "harness/farm/lanes.jsonl", "contracts/demo.toml"), "")
+        self.assertIn('"other"', self.git(self.repo, "diff", "--",
+                                          "harness/farm/lanes.jsonl"))
+        self.assertEqual(before, self.git(self.repo, "ls-files", "-s", "README.md"))
+        self.assertEqual((self.repo / "README.md").read_text(), "unstaged peer work\n")
+        self.assertEqual(self.git(self.repo, "show", "HEAD:README.md"), "base\n")
+
+    def test_untracked_contract_and_registry_are_committed(self):
+        other = {**self.rows()[0], "lane": "other"}
+        with self.registry.open("a") as fh:
+            fh.write(json.dumps(other) + "\n")
+        self.assertEqual(self.run_close(), 0)
+        self.assertEqual(len(self.head_rows()), 1)
+        self.assertEqual(self.head_rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
+        self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
+                         self.contract.read_text())
+        self.assertEqual(self.git(self.repo, "log", "-1", "--format=%s").strip(),
+                         "farm: close demo")
+        self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_changed_contract_is_committed(self):
+        self.track_open()
+        self.contract.write_text('lane = "demo"\n# changed\n')
+        self.assertEqual(self.run_close(), 0)
+        self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
+                         self.contract.read_text())
+        self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_unchanged_contract_staging_is_not_reset(self):
+        self.track_open()
+        self.contract.write_text('lane = "demo"\n# staged peer change\n')
+        self.git(self.repo, "add", "contracts/demo.toml")
+        self.contract.write_text('lane = "demo"\n')
+        before = self.git(self.repo, "ls-files", "-s", "contracts/demo.toml")
+        self.assertEqual(self.run_close(), 0)
+        self.assertEqual(before, self.git(self.repo, "ls-files", "-s", "contracts/demo.toml"))
+
+    def test_concurrent_commit_retries_from_new_head(self):
+        self.track_open()
+        original = self.mod._commit_git
+        raced = []
+        def race(repo, env, *args, **kwargs):
+            if args[0] == "update-ref" and not raced:
+                # Build a concurrent tree independently, including a peer row.
+                with tempfile.TemporaryDirectory() as tmp:
+                    peer_env = {**env, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+                    old = original(repo, peer_env, "rev-parse", "HEAD").strip()
+                    original(repo, peer_env, "read-tree", old)
+                    peer = {**self.rows()[0], "lane": "peer"}
+                    peer.pop("closed_at")
+                    rows = original(repo, peer_env, "show", f"{old}:harness/farm/lanes.jsonl")
+                    blob = original(repo, peer_env, "hash-object", "-w", "--stdin",
+                                    input=rows + json.dumps(peer) + "\n").strip()
+                    original(repo, peer_env, "update-index", "--cacheinfo", "100644", blob,
+                             "harness/farm/lanes.jsonl")
+                    tree = original(repo, peer_env, "write-tree").strip()
+                    commit = original(repo, peer_env, "commit-tree", tree, "-p", old,
+                                      "-m", "concurrent peer").strip()
+                    self.git(repo, "update-ref", "refs/heads/main", commit, old)
+                    raced.append(commit)
+            return original(repo, env, *args, **kwargs)
+        with patch.object(self.mod, "_commit_git", side_effect=race):
+            self.assertEqual(self.run_close(), 0)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD^").strip(), raced[0])
+        self.assertEqual([r["lane"] for r in self.head_rows()], ["demo", "peer"])
+        self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_index_lock_warns_after_successful_commit(self):
+        self.track_open()
+        lock = self.repo / ".git/index.lock"
+        lock.touch()
+        errors = io.StringIO()
+        before = self.git(self.repo, "rev-parse", "HEAD")
+        with redirect_stderr(errors), patch.object(self.mod.time, "sleep") as sleep:
+            self.assertEqual(self.run_close(), 0)
+        self.assertNotEqual(before, self.git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(sleep.call_count, 10)
+        self.assertIn("WARNING: commit succeeded", errors.getvalue())
+        self.assertIn("reset -q HEAD -- harness/farm/lanes.jsonl", errors.getvalue())
+        self.assertTrue(lock.exists())
+
+    def test_index_sync_retries_until_lock_released(self):
+        self.track_open()
+        lock = self.repo / ".git/index.lock"
+        lock.touch()
+        with patch.object(self.mod.time, "sleep", side_effect=lambda _: lock.unlink()):
+            self.assertEqual(self.run_close(), 0)
+        self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_no_commit_leaves_head_and_index_unchanged(self):
+        self.track_open()
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        index = (self.repo / ".git/index").read_bytes()
+        self.assertEqual(self.run_close("--no-commit"), 0)
+        self.assertEqual(head, self.git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(index, (self.repo / ".git/index").read_bytes())
+        self.assertIn("closed_at", self.rows()[0])
+
+    def test_detached_head_refused_before_removal(self):
+        self.git(self.repo, "checkout", "--detach", "-q")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertIn("detached HEAD", errors.getvalue())
+        self.assertTrue(self.worktree.exists())
+        self.assertNotIn("closed_at", self.rows()[0])
+
+    def test_configured_commit_hooks_receive_private_index(self):
+        self.track_open()
+        self.hook("pre-commit", 'git diff --cached --name-only > pre.paths\n'
+                  'printf "%s" "$GIT_INDEX_FILE" > private.index\n')
+        self.hook("prepare-commit-msg", 'test "$2" = message\nprintf "prepared" > prepared\n')
+        self.hook("commit-msg", 'grep -q "farm: close demo" "$1"\nprintf "checked" > checked\n')
+        self.hook("post-commit", 'git rev-parse HEAD > post.head\n')
+        self.hook("reference-transaction", 'printf "%s\\n" "$1" >> transactions\n')
+        self.assertEqual(self.run_close(), 0)
+        self.assertEqual((self.repo / "pre.paths").read_text(), "harness/farm/lanes.jsonl\n")
+        self.assertNotEqual((self.repo / "private.index").read_text(), str(self.repo / ".git/index"))
+        self.assertTrue((self.repo / "prepared").exists())
+        self.assertTrue((self.repo / "checked").exists())
+        self.assertEqual((self.repo / "post.head").read_text(),
+                         self.git(self.repo, "rev-parse", "HEAD"))
+        self.assertIn("prepared", (self.repo / "transactions").read_text())
+
+    def test_pre_commit_refusal_does_not_commit(self):
+        self.track_open()
+        before = self.git(self.repo, "rev-parse", "HEAD")
+        self.hook("pre-commit", 'echo "fixture gate refused" >&2\nexit 1\n')
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertEqual(before, self.git(self.repo, "rev-parse", "HEAD"))
+        self.assertIn("fixture gate refused", errors.getvalue())
+
+    def test_hook_cannot_stage_extra_paths(self):
+        self.track_open()
+        before = self.git(self.repo, "rev-parse", "HEAD")
+        self.hook("pre-commit", 'echo "hook change" > README.md\ngit add README.md\n')
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertEqual(before, self.git(self.repo, "rev-parse", "HEAD"))
+        self.assertIn("hook changed the private index", errors.getvalue())
 
 
 if __name__ == "__main__":

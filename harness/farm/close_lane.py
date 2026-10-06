@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Close a lane: record that it is finished, and remove its worktree and branch.
 
+By default, the close commits only its registry row and contract through a
+private index, then synchronises those paths in the shared index. --no-commit
+keeps the record-only behaviour. Concurrent commits are preserved with a
+compare-and-swap branch update.
+
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
 
@@ -30,8 +35,13 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
+import os
+import shlex
 import subprocess
 import sys
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,6 +65,141 @@ def _load(name: str):
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(("git", "-C", str(repo)) + args,
                           capture_output=True, text=True)
+
+
+class CommitError(RuntimeError):
+    """The close is not safely committed."""
+
+
+def _commit_git(repo: Path, env: dict[str, str], *args: str,
+                input: str | None = None) -> str:
+    result = subprocess.run(("git", "-C", str(repo)) + args, env=env,
+                            input=input, capture_output=True, text=True)
+    if result.returncode:
+        raise CommitError(f"git {shlex.join(args)}: {result.stderr.strip()}"
+                          + (f"\n{result.stdout.strip()}" if result.stdout else ""))
+    return result.stdout
+
+
+def commit_paths(repo: Path, registry: Path, contract: str) -> tuple[str, str]:
+    """Validate before removal; a private index can only hold repo-local paths."""
+    try:
+        registry_path = registry.resolve().relative_to(repo).as_posix()
+        contract_path = (repo / contract).resolve().relative_to(repo).as_posix()
+    except ValueError as exc:
+        raise CommitError("registry and contract must be inside --repo; "
+                          "use --no-commit for an external registry") from exc
+    if not (repo / contract_path).is_file():
+        raise CommitError(f"contract missing: {contract_path}")
+    return registry_path, contract_path
+
+
+def branch_ref(repo: Path) -> str:
+    result = _git(repo, "symbolic-ref", "--quiet", "HEAD")
+    if result.returncode:
+        raise CommitError("refusing to commit on a detached HEAD")
+    return result.stdout.strip()
+
+
+def sync_index(repo: Path, paths: list[str]) -> None:
+    # Ignore an inherited private index: this step repairs the shared index.
+    env = dict(os.environ)
+    env.pop("GIT_INDEX_FILE", None)
+    lock = Path(_commit_git(repo, env, "rev-parse", "--git-path", "index.lock").strip())
+    if not lock.is_absolute():
+        lock = repo / lock
+    for attempt in range(11):
+        try:
+            _commit_git(repo, env, "reset", "-q", "HEAD", "--", *paths)
+            return
+        except CommitError as exc:
+            if lock.exists() and attempt < 10:
+                time.sleep(0.1)
+                continue
+            command = shlex.join(["git", "-C", str(repo), "reset", "-q", "HEAD",
+                                  "--", *paths])
+            print(f"close-lane: WARNING: commit succeeded, shared index sync "
+                  f"failed: {exc}\nRun: {command}", file=sys.stderr)
+            return
+
+
+def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> str:
+    """Commit only this row and contract, rebasing the tree on each CAS retry.
+
+    commit-tree does not invoke commit hooks. Run the configured hooks ourselves
+    with the private index, including the dispatcher and its overwrite guard.
+    update-ref invokes reference-transaction normally. Hooks may inspect but
+    must not expand this commit's path set by staging additional changes.
+    """
+    ref = branch_ref(repo)
+    registry_path, contract_path = paths
+    with tempfile.TemporaryDirectory(prefix="farm-close-index-") as temporary:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(temporary) / "index"),
+               "GIT_EDITOR": ":"}
+        message = Path(temporary) / "COMMIT_EDITMSG"
+        for attempt in range(10):
+            if branch_ref(repo) != ref:
+                raise CommitError("HEAD switched branches during close")
+            old = _commit_git(repo, env, "rev-parse", ref).strip()
+            _commit_git(repo, env, "read-tree", old)
+            exists = _commit_git(repo, env, "ls-tree", old, "--", registry_path)
+            head_rows = (_commit_git(repo, env, "show", f"{old}:{registry_path}")
+                         if exists else "")
+            row = registry_mod._row(closed)
+            lines = head_rows.splitlines(keepends=True)
+            found = False
+            for i, line in enumerate(lines):
+                if line.strip() and json.loads(line).get("lane") == closed.lane:
+                    lines[i] = row
+                    found = True
+            if not found:
+                if lines and not lines[-1].endswith("\n"):
+                    lines[-1] += "\n"
+                lines.append(row)
+            blob = _commit_git(repo, env, "hash-object", "-w", "--stdin",
+                               input="".join(lines)).strip()
+            mode = exists.split()[0] if exists else "100644"
+            _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
+                        mode, blob, registry_path)
+            contract_blob = _commit_git(repo, env, "hash-object", "-w", "--",
+                                        contract_path).strip()
+            mode = "100755" if (repo / contract_path).stat().st_mode & 0o111 else "100644"
+            old_contract = _commit_git(repo, env, "ls-tree", old, "--", contract_path)
+            changed_paths = [registry_path]
+            if not old_contract or old_contract.split()[:3] != [mode, "blob", contract_blob]:
+                changed_paths.append(contract_path)
+            _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
+                        mode, contract_blob, contract_path)
+            tree = _commit_git(repo, env, "write-tree").strip()
+            message.write_text(f"farm: close {closed.lane}\n", encoding="utf-8")
+            for hook, hook_args in (("pre-commit", ()),
+                                    ("prepare-commit-msg", (str(message), "message")),
+                                    ("commit-msg", (str(message),))):
+                _commit_git(repo, env, "hook", "run", "--ignore-missing", hook,
+                            "--", *hook_args)
+            if _commit_git(repo, env, "write-tree").strip() != tree:
+                raise CommitError("commit hook changed the private index; refusing "
+                                  "to include additional staged changes")
+            new = _commit_git(repo, env, "commit-tree", tree, "-p", old,
+                              "-F", str(message)).strip()
+            if branch_ref(repo) != ref:
+                raise CommitError("HEAD switched branches during close")
+            try:
+                _commit_git(repo, env, "update-ref", "-m", f"farm: close {closed.lane}",
+                            ref, new, old)
+            except CommitError:
+                if _commit_git(repo, env, "rev-parse", ref).strip() != old:
+                    continue
+                raise
+            sync_index(repo, changed_paths)
+            try:
+                _commit_git(repo, env, "hook", "run", "--ignore-missing", "post-commit")
+            except CommitError as exc:
+                # Like git commit, a post-commit hook cannot undo a commit.
+                print(f"close-lane: WARNING: commit {new} succeeded; {exc}",
+                      file=sys.stderr)
+            return new
+    raise CommitError("HEAD kept moving; close recorded but not committed")
 
 
 def _is_receipt_path(status_line: str) -> bool:
@@ -124,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--now", help="ISO8601, for tests")
     parser.add_argument("--keep-worktree", action="store_true",
                         help="record the close without removing the worktree")
+    parser.add_argument("--no-commit", action="store_true",
+                        help="record the close without committing it (legacy behaviour)")
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
     args = parser.parse_args(argv)
@@ -159,6 +306,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
         return 0
 
+    paths = None
+    if not args.no_commit:
+        try:
+            branch_ref(repo)
+            paths = commit_paths(repo, registry, entry.contract)
+        except CommitError as exc:
+            print(f"close-lane: {exc}", file=sys.stderr)
+            return 1
+
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     branch_status = ""
     if present and not args.keep_worktree:
@@ -181,12 +337,20 @@ def main(argv: list[str] | None = None) -> int:
                   f"left open so the lane and the worktree stay in step: "
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
-    registry_mod.close(registry, args.lane, when)
+    closed = registry_mod.close(registry, args.lane, when)
     if present and not args.keep_worktree:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
+    commit = ""
+    if paths is not None:
+        try:
+            commit = commit_close(repo, paths, closed, registry_mod)
+        except (CommitError, OSError, ValueError) as exc:
+            print(f"close-lane: close recorded but commit failed: {exc}", file=sys.stderr)
+            return 1
     print(f"CLOSE-LANE-OK {args.lane} closed_at={when}"
+          + (f" commit={commit}" if commit else "")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
     return 0
