@@ -173,10 +173,12 @@ class CheckPlanTests(unittest.TestCase):
         )
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 1)
+        # P-l: the phase under ``## PhasesXYZ`` is that section's text, not a
+        # phase heading, so the empty Phases section is reported too.
         self.assertEqual(
             stderr,
             "missing section: What\nmissing section: Done criteria\n"
-            "missing section: Open items\nmissing section: Phases\n",
+            "missing section: Open items\nmissing section: Phases\nno phase headings\n",
         )
 
     def test_a_name_continued_by_a_digit_does_not_satisfy_it(self) -> None:
@@ -675,6 +677,8 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
     # A23: a plan missing exactly one section names that section and no other.
+    # P-l: without a Phases section no phase heading counts, so a plan missing
+    # that one section is also ``no phase headings``.
 
     def test_a_plan_missing_exactly_one_section_names_it_alone(self) -> None:
         names = ("What", "Done criteria", "Open items", "Phases")
@@ -685,7 +689,10 @@ class CheckPlanTests(unittest.TestCase):
                 returncode, stdout, stderr = self.run_main(self.write_plan(plan))
                 self.assertEqual(returncode, 1)
                 self.assertEqual(stdout, "")
-                self.assertEqual(stderr, f"missing section: {missing}\n")
+                expected = f"missing section: {missing}\n"
+                if missing == "Phases":
+                    expected += "no phase headings\n"
+                self.assertEqual(stderr, expected)
 
     # A26: a backtick fence opener's info string may not contain a backtick
     # (CommonMark 4.5); such a line is text.  A tilde fence's info string may.
@@ -1815,15 +1822,16 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
     def test_the_setext_heading_text_takes_in_the_continued_marker_line(self) -> None:
-        # The heading is `## Validation: x 2. note`: a level-2 heading that satisfies
-        # no section, so only the phase is reported.
+        # The heading is `## Validation: x 2. Open items`: a level-2 heading that
+        # satisfies no section (it ends the Phases section, P-l), so the missing
+        # section and the phase are reported.
         plan = (
-            "## What\n## Done criteria\n## Open items\n"
-            "### Phase 1: a\nValidation: x\n2. Phases\n---\n"
+            "## What\n## Done criteria\n## Phases\n"
+            "### Phase 1: a\nValidation: x\n2. Open items\n---\n"
         )
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 1)
-        self.assertEqual(stderr, "missing section: Phases\nPhase 1: a: no Validation line\n")
+        self.assertEqual(stderr, "missing section: Open items\nPhase 1: a: no Validation line\n")
 
     def test_an_ordered_marker_at_an_items_content_indent_continues_the_items_paragraph(self) -> None:
         # Inside `- a`, `2.     code` after the item's paragraph line is that
@@ -2180,6 +2188,252 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertIn("could not read", stderr)
         self.assertIn("absent.md", stderr)
+
+    # A66: a heading's name is its raw content stripped of spaces and tabs
+    # only, after the optional closing sequence of ``#``s (CommonMark 4.2); a
+    # form feed is text of the name.
+
+    PHASE_1_VALIDATED = "### Phase 1: a\nValidation: x\n"
+
+    def test_a_form_feed_after_a_section_name_is_text_of_the_name(self) -> None:
+        plan = "## What\x0c\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + self.PHASE_1_VALIDATED
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "missing section: What\n")
+
+    def test_a_form_feed_after_phases_leaves_the_phases_section_missing(self) -> None:
+        plan = "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\x0c\n" + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: Phases\nno phase headings\n")
+
+    def test_spaces_and_a_tab_after_a_section_name_are_stripped(self) -> None:
+        plan = "## What \t \nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_closing_sequence_is_no_part_of_the_name(self) -> None:
+        plan = "## What ##\n## Done criteria ##\n## Open items ##\n## Phases ##\n### Phase 1: a ###\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_heading_name_strips_spaces_tabs_and_the_closing_sequence_only(self) -> None:
+        self.assertEqual(checker.heading_name(" What \t "), "What")
+        self.assertEqual(checker.heading_name("What ##"), "What")
+        self.assertEqual(checker.heading_name("What\t## "), "What")
+        self.assertEqual(checker.heading_name("##"), "")
+        self.assertEqual(checker.heading_name("What##"), "What##")
+        self.assertEqual(checker.heading_name("What \\###"), "What \\###")
+        self.assertEqual(checker.heading_name("What\x0c"), "What\x0c")
+        self.assertEqual(checker.heading_name("\x0bWhat"), "\x0bWhat")
+        self.assertEqual(checker.section_name("## 5.\x0cWhat"), "\x0cWhat")
+        self.assertEqual(checker.phase_heading_text("### Phase 1: a\x0c"), "Phase 1: a\x0c")
+
+    # A67: a link reference definition (CommonMark 4.7) is no text of the
+    # phase and holds no Validation line.
+
+    def test_a_validation_line_inside_a_multi_line_link_label_is_no_validation_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note\nValidation: seen red]: /nowhere\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_definition_whose_destination_sits_on_a_third_line_holds_the_validation_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note\nValidation: seen red\n]: /nowhere\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_inside_a_multi_line_title_is_no_validation_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note]: /nowhere \"seen\nValidation: seen red\"\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_one_line_definition_followed_by_a_validation_line_keeps_it(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note]: /nowhere\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_bracket_line_without_a_destination_is_a_paragraph_with_a_validation_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_definition_with_an_invalid_destination_is_paragraph_text(self) -> None:
+        for tail in ("<no<where>", "a(b", "", "/nowhere more"):
+            with self.subTest(destination=tail):
+                plan = self.SECTIONS + f"### Phase 1: a\n[note\nValidation: seen red]: {tail}\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_definition_cannot_begin_inside_a_paragraph(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\nnote\n[label\nValidation: seen red]: /nowhere\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_definitions_alone_make_no_setext_heading(self) -> None:
+        # ``---`` after a paragraph of definitions is a thematic break and
+        # ``===`` its text; neither hides the Validation line below.
+        for underline in ("---", "==="):
+            with self.subTest(underline=underline):
+                plan = self.SECTIONS + f"### Phase 1: a\n[note]: /nowhere\n{underline}\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_the_text_after_a_definition_is_the_setext_heading(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n[note]: /nowhere\nValidation: x\n---\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_link_definition_lines_counts_whole_definitions_off_the_front(self) -> None:
+        self.assertEqual(checker.link_definition_lines(["[note", "Validation: seen red]: /nowhere"]), 2)
+        self.assertEqual(checker.link_definition_lines(["[note", "Validation: seen red", "]: /nowhere"]), 3)
+        self.assertEqual(checker.link_definition_lines(["[note]: /nowhere", "Validation: x"]), 1)
+        self.assertEqual(checker.link_definition_lines(["[a]: /x", "[b]: <y<z>", "text"]), 1)
+        self.assertEqual(checker.link_definition_lines(["[a]: /x", "[b]: <y z>", "text"]), 2)
+        self.assertEqual(checker.link_definition_lines(["[a]: /x", "   [b]: /y 'title'", "text"]), 2)
+        self.assertEqual(checker.link_definition_lines(["[a]: /x", "'title' more"]), 1)
+        self.assertEqual(checker.link_definition_lines(["[note", "Validation: x"]), 0)
+        self.assertEqual(checker.link_definition_lines(["[ ]: /x"]), 0)
+        self.assertEqual(checker.link_definition_lines(["[a\\]: /x"]), 0)
+        self.assertEqual(checker.link_definition_lines(["[a]: /x \"t\" more"]), 0)
+        self.assertEqual(checker.link_definition_lines(["[a]: <>"]), 1)
+        self.assertEqual(checker.link_definition_lines(["[a]:", "/x", "(t)"]), 3)
+
+    # A68: a list item whose first line is an ATX heading holds that heading
+    # and no open paragraph, so a kind-7 HTML block opens on the next line.
+
+    EVERY_SECTION_HIDDEN = (
+        "missing section: What\nmissing section: Done criteria\n"
+        "missing section: Open items\nmissing section: Phases\nno phase headings\n"
+    )
+
+    def test_an_html_tag_after_a_heading_item_opens_a_block_that_hides_the_sections(self) -> None:
+        for marker in ("- ", "1. "):
+            with self.subTest(marker=marker):
+                plan = f"{marker}## What\n<a>\n" + self.SECTIONS + self.PHASE_1_VALIDATED
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, self.EVERY_SECTION_HIDDEN)
+
+    def test_an_html_tag_after_a_text_item_is_its_paragraphs_text(self) -> None:
+        plan = "- note\n<a>\n" + self.SECTIONS + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_html_tag_after_a_heading_still_opens_a_block(self) -> None:
+        plan = "## Intro\n<a>\n" + self.SECTIONS + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.EVERY_SECTION_HIDDEN)
+
+    def test_list_item_paragraph_is_false_for_a_marker_holding_a_block(self) -> None:
+        self.assertTrue(checker.list_item_paragraph("- note"))
+        self.assertTrue(checker.list_item_paragraph("1. note"))
+        self.assertFalse(checker.list_item_paragraph("- ## What"))
+        self.assertFalse(checker.list_item_paragraph("1. ## What"))
+        self.assertFalse(checker.list_item_paragraph("- ***"))
+        self.assertFalse(checker.list_item_paragraph("- <a>"))
+        self.assertFalse(checker.list_item_paragraph("-"))
+        self.assertFalse(checker.list_item_paragraph("-      code"))
+
+    # A69: after a heading item an unindented line closes the list, and an
+    # indented ``### Phase`` heading after it is a top-level phase heading.
+
+    def test_an_indented_phase_heading_after_a_closed_heading_item_is_the_plans(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "- ## note\ntext\n  ### Phase 2: b\nnothing here\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
+    def test_an_indented_validation_line_serves_that_phase_heading(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "- ## note\ntext\n  ### Phase 2: b\n  Validation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_lazy_line_after_a_text_item_keeps_the_indented_heading_inside_it(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "- note\ntext\n  ### Phase 2: b\nnothing here\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_indented_heading_directly_after_a_heading_item_is_inside_it(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "- ## note\n  ### Phase 2: b\nnothing here\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # P-l: a ``### Phase`` heading counts only inside the Phases section, from
+    # ``## Phases`` to the next level-2 heading or the end of the plan.
+
+    def test_a_phase_under_another_section_leaves_an_empty_phases_section_refused(self) -> None:
+        plan = self.SECTIONS + "## Appendix\n" + self.PHASE_1_VALIDATED
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "no phase headings\n")
+
+    def test_a_phase_heading_under_an_appendix_is_not_asked_for_a_validation_line(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "## Appendix\n### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_phase_heading_under_what_is_that_sections_text(self) -> None:
+        plan = "## What\n### Phase 0: z\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_empty_phases_section_alone_is_refused(self) -> None:
+        plan = "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "no phase headings\n")
+
+    def test_the_first_of_two_phases_headings_opens_the_phases_section(self) -> None:
+        plan = self.SECTIONS + "## Phases\n" + self.PHASE_1_VALIDATED
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "no phase headings\n")
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "## Phases\n### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_setext_level_two_heading_ends_the_phases_section(self) -> None:
+        plan = self.SECTIONS + self.PHASE_1_VALIDATED + "\nAppendix\n--------\n### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_level_one_heading_does_not_end_the_phases_section(self) -> None:
+        plan = self.SECTIONS + "# Title\n" + self.PHASE_1_VALIDATED + "### Phase 2: b\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 2: b: no Validation line\n")
+
+    def test_phases_section_is_the_lines_after_the_first_phases_heading(self) -> None:
+        lines = ["## What", "### Phase 0: z", "## Phases", "### Phase 1: a", "## Appendix", "### Phase 2: b"]
+        self.assertEqual(checker.phases_section(lines), ["### Phase 1: a"])
+        self.assertEqual(checker.phases_section(lines[:4]), ["### Phase 1: a"])
+        self.assertEqual(checker.phases_section(lines[:2]), [])
+        self.assertEqual(checker.phases_section(["## 4. Phases ##", "x"]), ["x"])
 
 
 if __name__ == "__main__":
