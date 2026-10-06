@@ -93,8 +93,9 @@ identity/locator order. Repeat/retry retain grouped_calls signature identity.
 No per-session quotas or report-only output floor apply. Offered-versus-used
 configuration is informational inventory, not a finding or evidence of wasted
 work. Missing inventories mean cannot-see. `--report-limit` (default 10)
-controls that table alone, ranked by sessions where offered=1 and used=0 (not
-offered count minus all uses). Query fleet_configuration for the complete table.
+caps rows in the fleet configuration / offered-versus-used table in report.md
+(backed by fleet_configuration), ranked by sessions where offered=1 and used=0
+(not offered count minus all uses). Query fleet_configuration for the complete table.
 Never-used means offered in at least one selected parent session and invoked in
 none; used counts also include sessions with no recorded offer.
 
