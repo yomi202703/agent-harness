@@ -101,10 +101,13 @@ def test_parsers(tree):
     alias, = dc.parse_ruff(json.dumps([{'code': 'F401', 'message': '`os as renamed` imported but unused',
                                       'filename': str(tree / 'referenced.py'), 'location': {'row': 4}}]), tree)
     assert alias['symbol'] == 'renamed'
-    rows = dc.parse_knip(json.dumps({'files': ['unused.ts'], 'issues': [
-        {'file': 'src.ts', 'exports': [{'name': 'foo', 'line': 4}]},
-        {'file': 'package.json', 'dependencies': [{'name': 'dep'}]}]}), tree)
-    assert [r['unit'] for r in rows] == ['file', 'export', 'dependency']
+    # Captured from installed Knip 6.13.1 on a throwaway package (no installs).
+    output = '{"issues":[{"file":"orphan.js","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.js"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}'
+    rows = dc.parse_knip(output, tree)
+    assert [(r['path'], r['unit'], r['symbol'], r['line']) for r in rows] == [
+        ('orphan.js', 'file', None, None),
+        ('lib.js', 'export', 'unused', 2),
+        ('src/lib.ts', 'export', 'unused', 2)]
     with pytest.raises(ValueError):
         dc.parse_vulture('unknown format', tree)
     with pytest.raises(ValueError):
@@ -122,7 +125,7 @@ def test_adapter_commands_read_only(tree, monkeypatch):
         calls.append([str(x) for x in argv])
         if '--version' in argv:
             return subprocess.CompletedProcess(argv, 0, 'fixture', '')
-        output = '{"files":[],"issues":[]}' if '--reporter' in argv else '[]' if 'check' in argv else ''
+        output = '{"issues":[]}' if '--reporter' in argv else '[]' if 'check' in argv else ''
         return subprocess.CompletedProcess(argv, 0, output, '')
     monkeypatch.setattr(dc, 'run_command', run)
     for name in dc.TOOLS:
@@ -203,3 +206,42 @@ def test_self_reference_is_test_only(tree):
     row, = [r for r in dc.find_orphans(tree, dc.inventory(tree)) if r['path'] == 'orphan.sh']
     assert row['classification'] == 'test-only'
     assert 'self/own-test' in row['evidence']
+
+
+def test_knip_nested_package_paths(tree, monkeypatch):
+    tool = tree / 'knip'
+    tool.write_text('#!/bin/sh\n')
+    tool.chmod(0o755)
+    monkeypatch.setitem(dc.TOOLS, 'knip', tool)
+    responses = iter([subprocess.CompletedProcess([], 0, '6.13.1', ''),
+                      subprocess.CompletedProcess([], 1, json.dumps({'issues': [
+                          {'file': 'orphan.ts', 'files': [{'name': 'orphan.ts'}]},
+                          {'file': 'lib.ts', 'exports': [{'name': 'unused', 'line': 2}]},
+                          {'file': 'package.json', 'dependencies': [{'name': 'unused-dep'}]}]}), '')])
+    calls = []
+    def run(argv, root):
+        calls.append(argv)
+        return next(responses)
+    monkeypatch.setattr(dc, 'run_command', run)
+    status, rows = dc.run_adapter('knip', tree,
+        ['nested/package.json', 'nested/orphan.ts', 'nested/lib.ts'], 60)
+    assert status['status'] == 'ran'
+    assert calls[1][2] == str(tree / 'nested')
+    assert [(r['path'], r['unit']) for r in rows] == [
+        ('nested/orphan.ts', 'file'), ('nested/lib.ts', 'export'),
+        ('nested/package.json', 'dependency')]
+
+
+def test_only_filters_after_file_script_merge(tree, monkeypatch):
+    def adapter(name, *args):
+        return ({'name': name, 'version': 'fixture', 'status': 'ran', 'reason': ''},
+                [dc.finding('orphan.sh', None, None, 'file', 'knip', 'unused file')]
+                if name == 'knip' else [])
+    monkeypatch.setattr(dc, 'run_adapter', adapter)
+    full = dc.scan(tree)
+    row, = [r for r in full['findings'] if r['path'] == 'orphan.sh']
+    assert row['unit'] == 'script' and row['detectors'] == ['knip', 'references']
+    for unit in ('file', 'script'):
+        filtered = dc.scan(tree, {unit})
+        assert filtered['findings'] == [r for r in full['findings'] if r['unit'] == unit]
+        assert filtered['counts'].get(unit, 0) == full['counts'].get(unit, 0)

@@ -106,11 +106,14 @@ def parse_ruff(output, root):
 
 def parse_knip(output, root):
     data = json.loads(output)
-    if not isinstance(data, dict) or not isinstance(data.get('files'), list) or not isinstance(data.get('issues'), list):
+    if not isinstance(data, dict) or not isinstance(data.get('issues'), list):
         raise ValueError('unknown Knip JSON schema')
-    found = [finding(relative(p, root), None, None, 'file', 'knip', 'Knip files: ' + p) for p in data['files']]
+    found = []
     for row in data['issues']:
         path = relative(row['file'], root)
+        for item in row.get('files', []):
+            name = item['name'] if isinstance(item, dict) else item
+            found.append(finding(path, None, None, 'file', 'knip', 'Knip files: ' + name))
         for key in ('exports', 'types', 'nsExports', 'nsTypes', 'dependencies', 'devDependencies', 'optionalPeerDependencies'):
             for item in row.get(key, []):
                 name = item['name'] if isinstance(item, dict) else item
@@ -160,7 +163,11 @@ def run_adapter(name, root, files, min_confidence):
             valid_codes = {0, 3} if name == 'vulture' else {0, 1}
             if result.returncode not in valid_codes or result.stderr.strip():
                 raise ValueError(f'exit {result.returncode}: {(result.stderr or result.stdout)[:500]}')
-            parsed = PARSERS[name](result.stdout, root)
+            package_root = Path(argv[2]) if name == 'knip' else root
+            parsed = PARSERS[name](result.stdout, package_root)
+            if name == 'knip':
+                for f in parsed:
+                    f['path'] = relative(package_root / f['path'], root)
             if result.returncode and not parsed:
                 raise ValueError('nonzero exit without parseable findings')
             findings.extend(f for f in parsed if f['path'] in allowed)
@@ -255,7 +262,7 @@ def scan(root, only=None, min_confidence=60):
         findings.extend(rows)
     findings.extend(find_orphans(root, files))
     statuses.append({'name': 'references', 'version': '1', 'status': 'ran', 'reason': ''})
-    findings = merge(f for f in findings if not only or f['unit'] in only)
+    findings = [f for f in merge(findings) if not only or f['unit'] in only]
     return {'root': str(root), 'detectors': statuses, 'findings': findings,
             'counts': dict(sorted(Counter(f['unit'] for f in findings).items()))}
 
