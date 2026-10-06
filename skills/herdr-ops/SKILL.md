@@ -25,7 +25,7 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 ## Yours
 
-- `blocked` and `needs_decision` are the owner's turn: show them, never answer with `send-keys`.
+- `blocked` and `needs_decision` are your turn within the authority tiers of the global layer (d-ah-20261006-150646): answer them yourself and report; only a merge, an irreversible act or a finding that repeats an already-fixed theme goes to the owner. Never answer with `send-keys`.
 - Merging is the owner's act. Report branch, worktree, verdict, checks, diffstat and findings; worktrees survive tab cleanup.
 - A worker's shell is outside the hook; the brief `deliver.py` composes carries the same list to it.
 
