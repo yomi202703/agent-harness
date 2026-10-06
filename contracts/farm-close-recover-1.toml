@@ -1,0 +1,20 @@
+# Writing run: close_lane.py names a recovery path when its own commit fails. After the worktree is
+# removed and the registry row closed, a failed commit_close (hook refusal, ten lost compare-and-swap
+# races) leaves the closed row only in the work tree; a re-run refuses as already closed and says
+# nothing about how to commit the record (reviewer minor on farm-close-commit-1, d-ah-20261006-132558).
+lane = "farm-close-recover-1"
+owned_paths = [
+  "harness/farm/close_lane.py",
+  "tests/test_farm_close_lane.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py", "tests/test_farm_open_lane.py", "tests/test_farm_integrate.py", "tests/test_farm_registry.py"]
