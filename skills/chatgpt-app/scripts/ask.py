@@ -1614,9 +1614,11 @@ def main(argv=None):
         print(f"chatgpt-app: {'shown ' + json.dumps(out) if out else 'could not show: ' + err}",
               file=sys.stderr)
         if err and getattr(show, "next_move", None):
-            # The reply is printed and the exit code stays, so run() adds no
-            # NEXT line of its own; this one is the way back to the screen.
-            print(f"NEXT: {show.next_move}", file=sys.stderr)
+            # run() prints exactly one NEXT line. The exit code stays: on 0
+            # the way back to the screen is the whole of it; on 5 it joins
+            # the timeout's own advice rather than following it.
+            main.next_move = (show.next_move if rc == 0 else
+                              f"{NEXT_MOVE[rc]}; to show it, {show.next_move}")
     # The reply is delivered, and the conversation is saved on the account,
     # so the instance has nothing left to hold: `show ID` and `read ID` open
     # it from the viewer. A named place stays up because its caller means to

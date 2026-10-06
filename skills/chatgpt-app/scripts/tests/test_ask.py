@@ -561,9 +561,28 @@ def test_a_refused_show_flag_keeps_the_exit_code_and_says_next(monkeypatch, caps
     monkeypatch.setattr(ask, "claim", lambda *a, **k: (
         "ws", {"id": "AAAA1111", "port": 9334}, lock))
     monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: 0)
-    assert ask.main(["--show", "x"]) == 0
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
+    assert ask.run() == 0
     err = capsys.readouterr().err
-    assert "could not show" in err and "NEXT: " in err
+    nexts = [l for l in err.splitlines() if l.startswith("NEXT:")]
+    assert "could not show" in err
+    assert len(nexts) == 1 and "show CONVERSATION_ID" in nexts[0]
+
+
+def test_a_refused_show_on_a_timed_out_run_says_one_next_line(monkeypatch, capsys):
+    # A timeout takes no id without waiting, so the show is refused, and the
+    # timeout has its own advice: both go in one line.
+    _stub_show_world(monkeypatch, headless=False, conv=None, screens=2)
+    lock = _FakeLock(9334, "AAAA1111")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9334}, lock))
+    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: 5)
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
+    assert ask.run() == 5
+    nexts = [l for l in capsys.readouterr().err.splitlines()
+             if l.startswith("NEXT:")]
+    assert len(nexts) == 1
+    assert ask.NEXT_MOVE[5] in nexts[0] and "show CONVERSATION_ID" in nexts[0]
 
 
 def test_show_with_an_id_never_looks_at_the_window(monkeypatch):
@@ -642,6 +661,16 @@ def test_a_run_waits_for_the_id_only_when_show_or_meta_uses_it(monkeypatch, caps
     assert ask.run_prompt("ws", dict(target), "x", port=9334, effort="keep",
                           want_id=True) == 0
     assert asked == ["ws"], "--show waits for the save"
+
+
+def test_a_meta_run_waits_for_the_id_without_show(monkeypatch, tmp_path):
+    asked = _stub_send_world(monkeypatch, "6ac0-meta")
+    target = {"id": "AAAA1111", "port": 9334}
+    meta = tmp_path / "meta.json"
+    assert ask.run_prompt("ws", target, "x", port=9334, effort="keep",
+                          meta_path=str(meta), want_id=False) == 0
+    assert asked == ["ws"], "--meta records the id, so it waits for the save"
+    assert json.loads(meta.read_text())["conversation_id"] == "6ac0-meta"
 
 
 def test_a_timed_out_run_does_not_wait_for_the_id(monkeypatch, capsys):
