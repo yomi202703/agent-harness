@@ -1,0 +1,22 @@
+# Row t-ah-20261007-022741: close_lane.py --abandon closes a lane the owner chose not to land (d-ah-20261007-022741).
+lane = "farm-abandon-1"
+owned_paths = [
+  "harness/farm/close_lane.py",
+  "tests/test_farm_close_lane.py",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/**",
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+]
+
+[[acceptance]]
+name = "abandon-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py", "-k", "abandon"]
+red_at_base = "no test selects abandon before this lane; writing them is the lane's task"
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py"]
