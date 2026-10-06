@@ -1,0 +1,31 @@
+# Writing run: two observations from grill-run generation g13 (f-ah-20261006-150744, f-ah-20261006-150745).
+# (1) claude runtime: the worker boundary gate records "probe did not run" when the worker model
+# declines to run a probe command (g13-r2: symlink-escape, connect-listener; g13-r3: connect-listener;
+# g12-r2 ran all seven). No standalone sandbox runtime exists on this machine to run the probe
+# without the model, so the launcher re-asks a probe the worker did not run, a bounded number of
+# times, before the gate reads it as not run. (2) codex runtime: every g13 seat turn ended
+# "flagged for possible cybersecurity risk". The brief's adversarial vocabulary is reworded where
+# the task allows and the change is measured live against the g13 object. docs/decisions not owned.
+lane = "seats-g13-1"
+owned_paths = [
+  "skills/seats/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/seats/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
