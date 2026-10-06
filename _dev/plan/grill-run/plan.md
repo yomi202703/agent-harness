@@ -846,3 +846,29 @@ block quote's line is read as the quote's lazy text, where cmark opens a list. G
 commit, with that unit as its decision text; its actionable set smaller than four is progress, none ends the loop,
 not smaller is a round without progress, the first of a new streak. Pending for the owner, one per turn: P-j, P-k,
 P-l, P-m, P-n.
+
+Round 11 (2026-10-06): generation g11 over 00733743 (the round-10 merge) returned 56 findings (44 from the five
+tree seats, 4 from the Codex eye, 8 from the ChatGPT eye); every seat landed on its first dispatch. Five groups are
+actionable, not smaller than round 10's four: a round without progress under the metric P-h fixed (raw: seven,
+four, eight, six, eight, five, six, five, six, four, five; code defects alone: seven, three, five, five, seven,
+three, five, four, five, three, two), the first of a new streak; a second makes a plateau. Two are code defects of
+check_plan.py, each reproduced by the main session on 00733743: A61 the checker's line is Python's
+`str.splitlines()`, which breaks on form feed, vertical tab, U+2028 and the other Unicode breaks where CommonMark
+2.1 names only LF, CR and CRLF, so a skeleton joined with form feeds (one real line) passed as a plan and `note` FF
+`Validation: x` was a Validation line (the assumption seat, the attacker and the refuter); A62 the list-fence
+branch is decided before A58's paragraph-interruption test, so `Validation: x`, `2. ```, `---` passed where `2.
+note` is refused since round 10 (the attacker). Three are gaps of the sealed check, closed on main, the code
+already refusing or checking each: A63 section (l) fed a non-string `seat` but no non-string `brief`; A64 no sealed
+case built a record of the wrong shape (not an object, a missing key, a mistyped `commit`, `dispatch_dirs`, `holes`
+or `briefs`), so a tree dropping the record's shape block stayed green; A65 every sealed briefs mapping was keyed
+on the dispatch directory, so the tail that checks an entry keyed outside `dispatch_dirs` was unpinned (the
+refuter, all three). Plan text: the refuter named the P-i ruling's consequence for Phase 2, whose Targets named no
+file shape, so Phase 2's Targets now name the briefs shape by reference to Phase 0's Targets (b), written by main
+under that ruling as round 5 carried P-a into Phase 4. Dropped with a reason in the ledger: the eyes'
+corroborations and caveats (the premature-cap and root-identity points folded under P-h a third time); the wAZ
+dependency of Validation (b), which the plan names; the receipt-premise and log-order observations again. The
+sealed check gained section (m), committed at 58ed25a7 and seen red on that committed tree (receipt
+`phase0/red-r13.json`, tree 343dd627; A61 and A62 red, A63 to A65 and the controls green), and lane grill-run-p0n
+opens from main after this commit, the four owned files identical to 00733743 (`git diff` empty, asserted before
+opening); its contract carries `red_at_base` for the sealed acceptance, as the farm's open_lane.py now requires
+(d-ah-20261006-120414). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
