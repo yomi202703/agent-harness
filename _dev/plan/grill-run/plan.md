@@ -1086,3 +1086,25 @@ count with the switch as an annotation; section 3's Failures paragraph and Targe
 d-ah-20261006-141713 (kind owner-ruling). g12 stands as recorded (runtime codex in the record, destination g12-r2
 on claude), its count of four in the series. Nothing in the practice changes. Pending for the owner, one per turn:
 P-n.
+
+Sealed section (o) written (2026-10-06), red first. The sealed check gained section (o) for round 12's four code
+defects and the P-l rule, nineteen check_plan.py cases: A66 heading names stripped of spaces and tabs only (`##
+What` FF and `## Phases` FF refused, spaces and a tab accepted); A67 link reference definitions no text of the
+phase (a Validation line inside a two-line and a three-line label refused, a one-line definition before
+`Validation: x` and a bracket paragraph with no destination accepted as before); A68 a list item headed by an ATX
+heading holding no open paragraph (`- ## What` and `1. ## What` before `<a>` refused with every section missing, `-
+note` before `<a>` accepted, `## Intro` before `<a>` refused as before); A69 the unindented line after such an item
+closing the list (the indented `### Phase 2: b` without Validation refused, with an indented Validation accepted,
+the two in-item controls accepted); P-l a phase heading counted inside the Phases section only (the appendix-only
+phase `no phase headings`, a Validation-less phase under an appendix and under What uncounted, the empty Phases
+section refused as before). Committed at e662441e with the lane contract `contracts/grill-run-p0p.toml` (p0o's
+template, `red_at_base` naming section (o)) and seen red on that committed tree: receipt `phase0/red-r15.json`,
+tree 8cf6ce33, exit 1, 25 lines all of section (o) (the ten defect cases red, the nine controls and sections (a) to
+(n) green). Lane grill-run-p0p opened from main at base e662441e on the farm's first try, checked against one open
+lane, the four owned files identical to the base; its registry row is committed alone through a private index with
+the hooks run (a first attempt landed empty, another session's close having re-synced the shared index between the
+staging and the commit; the empty commit was dropped by compare-and-swap before anything built on it). One fresh-
+context worker runs on brief r14 (the five rules with their controls, the two owned files check_plan.py and its
+tests, check_generation.py and its tests untouched). Next: integrate, re-run the sealed check and both test modules
+on the merge result (P-k), close, unit; then g13 named with its object id before dispatch, the second count on the
+new instrument. Pending for the owner, one per turn: P-n.
