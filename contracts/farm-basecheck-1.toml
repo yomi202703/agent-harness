@@ -1,0 +1,21 @@
+# Writing run: open_lane.py runs each acceptance command at the lane's base and refuses a red one unless the contract declares red_at_base with a reason.
+lane = "farm-basecheck-1"
+owned_paths = [
+  "harness/farm/open_lane.py",
+  "harness/farm/contract.py",
+  "tests/test_farm_open_lane.py",
+  "tests/test_farm_contract.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+  "docs/decisions/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "farm-tests"
+command = ["python3", "-m", "unittest", "tests.test_farm_open_lane", "tests.test_farm_contract", "tests.test_farm_integrate", "tests.test_farm_close_lane", "-q"]
