@@ -11,10 +11,12 @@ and d-ah-20261001-223631). The ones about THIS tree were scripted that
 day. The ones here are about an arbitrary repository's shape, which is why they
 take `--root` and live in no repository's own route by default.
 
-Each rule below was measured across the nine repositories on this machine
-before it was written, and the count is in its comment. A rule that held
+The original rules below were measured across the nine repositories on this
+machine before they were written, and the count is in each comment. A rule that held
 nowhere is not here; a rule that held everywhere is here because a break would
 then be a real break rather than the normal state of every tree.
+The docs shape rule was added by owner choice on 2026-10-07, with no exemption
+for existing paths (d-ah-20261007-005440).
 
 What is deliberately NOT a rule, and why:
 
@@ -58,6 +60,14 @@ CLIENT_DATA = ("data", "_data")
 # is how a recipient learns the directory exists at all; lab_akatsuki tracks
 # exactly this file and nothing else.
 DATA_MARKER = "README.md"
+DOCS_FILES = frozenset((
+    "docs/TODO.jsonl", "docs/TODO.policy.json", "docs/sources.md",
+    "docs/decisions/README.md",
+))
+DOCS_FILE_PARENTS = frozenset((
+    "docs/decisions/units", "docs/decisions/relations", "docs/failures",
+))
+DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions"}
 
 
 @dataclass(frozen=True)
@@ -195,6 +205,35 @@ def client_data_violations(root: Path) -> list[str]:
     return out
 
 
+def docs_shape_violations(root: Path) -> list[str]:
+    """Report stray tracked files, collapsing each first unnamed directory.
+
+    Only the index decides presence: untracked files do not count, and a
+    tracked file removed from disk still counts until its deletion is staged.
+    NUL delimiters preserve git paths containing newlines or quoting characters.
+    """
+    result = git(root, "ls-files", "-z", "--", "docs/")
+    if result.returncode != 0:
+        raise RuntimeError(f"git ls-files docs/: {result.stderr.strip() or 'failed'}")
+    stray: set[str] = set()
+    for path in result.stdout.split("\0"):
+        if not path:
+            continue
+        parent = path.rsplit("/", 1)[0]
+        if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
+            continue
+        parts = path.split("/")
+        reported = path
+        for end in range(2, len(parts)):
+            directory = "/".join(parts[:end])
+            if directory not in DOCS_DIRECTORIES:
+                reported = directory + "/"
+                break
+        stray.add(reported)
+    return [f"{root}: {path!r} is not named by the docs/ governance shape"
+            for path in sorted(stray)]
+
+
 def check_root(root: Path, client: bool = False) -> Result:
     if not root.is_dir():
         return Result(errors=(f"{root}: not a directory",))
@@ -272,6 +311,10 @@ def check_root(root: Path, client: bool = False) -> Result:
         # d-ah-20261002-001017 and, for the name, d-ah-20261003-090732).
         if client:
             violations.extend(client_data_violations(root))
+
+        # Every present tracked item is checked; legacy prose ledgers and
+        # unnamed directories have no grandfather exemption (d-ah-20261007-005440).
+        violations.extend(docs_shape_violations(root))
 
         # A staged-state rule rather than a tree-state one: it has nothing to
         # say until something is staged, which is also when it can say it.
