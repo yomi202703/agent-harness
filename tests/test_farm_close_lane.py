@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -417,7 +418,10 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertIn("prepared", (self.repo / "transactions").read_text())
 
     def test_pre_commit_refusal_does_not_commit(self):
-        self.track_open()
+        self.track_open(contract=False)
+        other = {**self.rows()[0], "lane": "other"}
+        with self.registry.open("a") as fh:
+            fh.write(json.dumps(other) + "\n")
         before = self.git(self.repo, "rev-parse", "HEAD")
         self.hook("pre-commit", 'echo "fixture gate refused" >&2\nexit 1\n')
         errors = io.StringIO()
@@ -425,6 +429,78 @@ class CommitCloseLaneTest(CloseLaneTest):
             self.assertEqual(self.run_close(), 1)
         self.assertEqual(before, self.git(self.repo, "rev-parse", "HEAD"))
         self.assertIn("fixture gate refused", errors.getvalue())
+        command = errors.getvalue().split("After fixing the cause, run: ", 1)[1].strip()
+        self.assertIn("demo", shlex.split(command))
+        self.assertIn("--commit-only", shlex.split(command))
+        self.assertFalse(self.worktree.exists())
+        self.assertIn("closed_at", self.rows()[0])
+        refusal = io.StringIO()
+        with redirect_stderr(refusal):
+            self.assertEqual(self.run_close(), 2)
+        self.assertIn(command, refusal.getvalue())
+
+        self.hook("pre-commit", "exit 0\n")
+        registry = self.registry.read_bytes()
+        branches = self.git(self.repo, "branch", "--format=%(refname:short)")
+        result = subprocess.run(shlex.split(command), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.registry.read_bytes(), registry)
+        # Recovery only advances the current branch to commit the record.
+        self.assertEqual(self.git(self.repo, "branch", "--format=%(refname:short)"),
+                         branches)
+        self.assertFalse(self.worktree.exists())
+        self.assertEqual(self.head_rows(), [self.rows()[0]])
+        self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
+                         self.contract.read_text())
+        self.assertEqual(self.git(self.repo, "diff", "--cached", "--",
+                                  "harness/farm/lanes.jsonl", "contracts/demo.toml"), "")
+        self.assertIn('"other"', self.git(self.repo, "diff", "--",
+                                          "harness/farm/lanes.jsonl"))
+        refusal = io.StringIO()
+        with redirect_stderr(refusal):
+            self.assertEqual(self.run_close(), 2)
+        self.assertEqual(refusal.getvalue(),
+                         "close-lane: lane 'demo' was already closed at "
+                         "2026-10-01T12:00:00Z\n")
+
+    def test_recovery_of_missing_closed_row_keeps_live_worktree_and_branch(self):
+        self.assertEqual(self.run_close("--no-commit", "--keep-worktree"), 0)
+        registry = self.registry.read_bytes()
+        branch = self.git(self.repo, "rev-parse", "lane/demo")
+        refusal = io.StringIO()
+        with redirect_stderr(refusal):
+            self.assertEqual(self.run_close(), 2)
+        self.assertIn("--commit-only", refusal.getvalue())
+        self.assertEqual(self.run_close("--commit-only"), 0)
+        self.assertEqual(self.registry.read_bytes(), registry)
+        self.assertTrue(self.worktree.exists())
+        self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo"), branch)
+        self.assertEqual(self.head_rows(), self.rows())
+
+    def test_recovery_commits_missing_contract_with_row_already_in_head(self):
+        self.track_open(contract=False)
+        self.assertEqual(self.run_close("--no-commit", "--keep-worktree"), 0)
+        self.git(self.repo, "add", "harness/farm/lanes.jsonl")
+        self.git(self.repo, "commit", "-qm", "record close only")
+        self.assertEqual(self.run_close("--commit-only"), 0)
+        self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
+                         self.contract.read_text())
+        self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_recovery_refuses_open_lane_without_changes(self):
+        self.track_open()
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        registry = self.registry.read_bytes()
+        index = (self.repo / ".git/index").read_bytes()
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close("--commit-only"), 2)
+        self.assertIn("requires a closed row", errors.getvalue())
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.registry.read_bytes(), registry)
+        self.assertEqual((self.repo / ".git/index").read_bytes(), index)
+        self.assertTrue(self.worktree.exists())
+        self.git(self.repo, "rev-parse", "lane/demo")
 
     def test_hook_cannot_stage_extra_paths(self):
         self.track_open()
