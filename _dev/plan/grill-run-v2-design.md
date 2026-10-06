@@ -32,6 +32,9 @@ Owner's words:
 - 2026-10-07: 「red-firstだが、そんなにtodoって失敗ルールがあるのかな・・・？」, 「もう一度だけ同じ seat に確認させるは果たして必要なのか？」, 「samethemeasはseatsでも入れるべきだろう.」
 - 2026-10-07: 「「branch 上の作業完了」と「現在の main に merge 可能」は別概念ってのは納得できないが.」
 - 2026-10-07: 「賛成.」 to four statuses with operability derived
+- 2026-10-07: 「私はunit1つにphase1~4を書いてtodoは1つにする,だと思ってたわ.」, then the one-row rule
+  (d-ah-20261007-022107); 「ラウンド 60 分、acceptance 10 分、seat 30 分、ChatGPT 20 分という案でよい.」
+  (d-ah-20261007-022108); 「lane grill-run-p0q: 取り込まずに閉じる.」
 - 2026-10-07 (6ac528c2): 「1 A」 (an `acceptance` failure after ok spends the round), and on `p` / `owned_paths`:
   「一度このsystemを作ったあとにtodoの棚卸しをやるphaseを設ける必要がありそうだ、でもそれ以降は既存状態で問題ないだろう.」
 
@@ -65,6 +68,9 @@ the panel barrier. no-mistakes issue 683 records the same failure: 27 re-reviews
 - **`acceptance`** is an optional command, the row's machine check (formerly `done`). A row without one completes on
   the reviewer's ok alone. There is no red-first rule.
 - **`p`** orders only, lowest first, ties in file order; a row is ranked by the lowest `p` of itself and the rows waiting on it, computed at selection and never written.
+- **One row at admission.** A unit is admitted with exactly one row naming it: build what the unit and this design
+  state. Phases and their order stay in the design, where the worker reads them. Every further row is added by the run
+  (d-ah-20261007-022107).
 - **Added rows.** A prerequisite found mid-run becomes a new row at `p` 1, and the row that needed it gains
   `depends_on`. A seat finding becomes a row only through the derivability verdict (section 7). There is no cap;
   each added row carries `origin` (the row or seat it came from) and the final report counts rows per origin.
@@ -176,10 +182,10 @@ Six seats, fixed, in this order, each run once on the head at its start, recordi
 4. **Adoption.** One inventory of every existing row against the row contract (`body`, `p`, `owned_paths`,
    `acceptance`, `depends_on`), fixing what is ambiguous, the only edit to those fields on main; after it rows are
    stable input. `skills/grill-run/SKILL.md` and the registry; grill-plan and grill-exec removed; v1's plan to
-   `_dev/archive/`; lane grill-run-p0q closed unmerged if the owner agrees; one real unit run to `READY_TO_LAND`.
+   `_dev/archive/`; lane grill-run-p0q closed unmerged; one real unit run to `READY_TO_LAND`.
 
 ## 10. Open items
 
-1. Timeout values. Proposal: round 60 min, `acceptance` 10 min, seat 30 min, chatgpt-app 20 min.
-2. Lane grill-run-p0q: close it unmerged?
+1. Timeout values: settled (d-ah-20261007-022108): round 60 min, `acceptance` 10 min, seat 30 min, chatgpt-app 20 min.
+2. Lane grill-run-p0q: settled, closed unmerged.
 3. Rows in parallel: not in v2.
