@@ -888,3 +888,19 @@ records check 0 under the repaired code. The worker's doubts are accepted and ca
 decision text; its actionable set smaller than five is progress, none ends the loop, not smaller is a plateau (two
 consecutive non-progress rounds) and the remainder goes to the owner. Pending for the owner, one per turn: P-j,
 P-k, P-l, P-m, P-n.
+
+Round 12 (2026-10-06), not dispatched. Generation g12 over 45120abb was prepared (review worktree, decision text
+d-ah-20261006-124321) and its briefs step stopped: the seats skill was rewritten at d2fad73c (12:07 JST, the pass
+of d-ah-20261006-111400, another session under the owner's ruling, which keeps the grill family outside its sweep)
+and no longer has the dispatch this plan's section 3 and Targets (b) describe: no briefs input, no reader seats, no
+external or outside seat, no chatgpt runtime, no `--substitute-runtime` or `--without-external`; `dispatch.py` now
+takes a RUN.json of (locus, mode, phase) seats and the rewritten SKILL.md says only the owner starts a run. The
+premise is filed as failure record f-ah-20261006-124626. g11's seats ran on processes that had loaded the old
+script before the commit, so rounds 1 to 11 stand as measured. The old scripts still exist in the tree at 00733743
+(the review worktree of g11) and take `--briefs`. Nothing was dispatched: under the rewritten skill a run is the
+owner's to start, and whether grill-run's generations continue on the retired scripts pinned at 00733743, move to
+the new seats (a rewrite of section 3, Targets (b), the generation record and Phase 2), or stop here with the
+loop's remainder handed over, is the owner's decision, P-o, asked before P-j. Measured for open item 7 at the stop:
+eleven rounds, seven, four, eight, six, eight, five, six, five, six, four, five (code defects alone: seven, three,
+five, five, seven, three, five, four, five, three, two); round 11 was the first of a non-progress streak, no
+plateau. Pending for the owner, one per turn: P-o, then P-j, P-k, P-l, P-m, P-n.
