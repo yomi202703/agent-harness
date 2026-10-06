@@ -231,6 +231,18 @@ class CloseLaneTest(unittest.TestCase):
             "--now", "2026-10-02T00:00:00Z"]), 2)
         self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
 
+    def test_external_registry_refusal_has_no_recovery_command(self) -> None:
+        external = self.base / "external.jsonl"
+        external.write_bytes(self.registry.read_bytes())
+        self.registry = external
+        self.assertEqual(self.run_close("--no-commit"), 0)
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 2)
+        self.assertEqual(errors.getvalue(),
+                         "close-lane: lane 'demo' was already closed at "
+                         "2026-10-01T12:00:00Z\n")
+
     def test_an_unregistered_lane_is_refused(self) -> None:
         self.assertEqual(self.mod.main([
             "ghost", "--repo", str(self.repo), "--registry", str(self.registry)]), 2)
@@ -486,6 +498,51 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
                          self.contract.read_text())
         self.assertEqual(self.git(self.repo, "diff", "--cached"), "")
+
+    def test_recovery_already_committed_is_a_noop(self):
+        self.track_open()
+        self.assertEqual(self.run_close(), 0)
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        registry = self.registry.read_bytes()
+        index = (self.repo / ".git/index").read_bytes()
+        for _ in range(2):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(self.run_close("--commit-only"), 0)
+            self.assertIn("already committed", output.getvalue())
+            self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+            self.assertEqual(self.registry.read_bytes(), registry)
+            self.assertEqual((self.repo / ".git/index").read_bytes(), index)
+        # A matching closed row alone must not suppress contract repairs.
+        self.contract.write_text('lane = "demo"\n# recovery change\n')
+        self.assertEqual(self.run_close("--commit-only"), 0)
+        self.assertNotEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
+                         self.contract.read_text())
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        self.contract.chmod(0o755)
+        self.assertEqual(self.run_close("--commit-only"), 0)
+        self.assertNotEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertTrue(self.git(self.repo, "ls-tree", "HEAD", "--",
+                                 "contracts/demo.toml").startswith("100755 "))
+
+    def test_malformed_head_registry_does_not_crash_closed_refusal(self):
+        self.registry.write_text("not json\n", encoding="utf-8")
+        self.track_open()
+        row = {
+            "lane": "demo", "worktree": str(self.worktree),
+            "contract": "contracts/demo.toml", "contract_sha256": "a" * 64,
+            "base_commit": "b" * 40, "opened_at": "2026-09-30T00:00:00Z",
+            "closed_at": "2026-10-01T12:00:00Z",
+        }
+        self.registry.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        result = subprocess.run([
+            "python3", str(SCRIPT), "demo", "--repo", str(self.repo),
+            "--registry", str(self.registry)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("was already closed at 2026-10-01T12:00:00Z", result.stderr)
+        self.assertIn("--commit-only", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_recovery_refuses_open_lane_without_changes(self):
         self.track_open()
