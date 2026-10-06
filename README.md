@@ -35,6 +35,15 @@ the generated hook configuration without executing it and to reject models
 accepted by the current configuration. `probe --check-binaries` enforces this
 minimum.
 
+Read [harness layout](harness/global/reference/HARNESS.md) before installing
+on a fresh machine or adding a harness source.
+[Absorbed mechanisms](harness/global/reference/absorbed-agency-agents.md)
+explains surface manifests and roster growth;
+[file-mediated traces](harness/global/reference/traces.md) describes
+asynchronous coordination. Historical documents and views live under
+`_dev/archive/`; [the freeze pointer](docs/decisions/README.md) resolves their
+former `docs/` paths.
+
 ## Commands
 
 ```sh
@@ -120,4 +129,4 @@ and the `hooks.toml` registration. The terminal is now WezTerm plus herdr, which
 carries its own per-agent state and needs none of it. Reasoning is in
 `docs/decisions/units/d-ah-20260730-018.md` and `-037.md`; the plugins' own
 records, including nineteen bug write-ups on Electron plugin loading and CJK
-input, are kept in `docs/archive/tabby-retirement-2026-07/`.
+input, are kept in `_dev/archive/tabby-retirement-2026-07/`.

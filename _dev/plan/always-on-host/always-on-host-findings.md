@@ -222,7 +222,7 @@ CPU utilization for the 95th percentile is less than 20%" とあり、静かな�
 ## 5. 記録の欠陥（別途対応が必要）
 
 - `agent-harness/_dev/plan/second-machine-transport.md` と
-  `agent-harness/docs/decisions/2026-07-16-transport-selection.md` が同じ日付で矛盾する。
+  `agent-harness/_dev/archive/decisions/2026-07-16-transport-selection.md` が同じ日付で矛盾する。
   決定記録は "The desktop is a third machine, not the Windows second PC"、
   計画は "マシン構成(owner 確定 2026-07-16): 常時稼働 desktop = Windows(server 役)"。
   訂正の追記なく両方が現役

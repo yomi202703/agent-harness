@@ -175,7 +175,7 @@ owner の指示ではなく、設計側で決めた 1 点です。
 ## 一次情報
 
 ```structure
-  docs/decisions/2026-07-23-ascii-structure-blocks.md   上書き対象の決定
+  _dev/archive/decisions/2026-07-23-ascii-structure-blocks.md   上書き対象の決定
   harness/global/reference/ascii-structure.md           改修対象の本体
   harness/global/CLAUDE.md § Structure before prose     常駐 4 行
   scripts/check_ascii_width.py                          幅の機械検査

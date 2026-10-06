@@ -82,7 +82,7 @@ to reach for them:
 - A separate HTML view (an editor surface, a served page). It splits view from
   truth, which imposes freshness management and a server. A block that lives
   inside the same markdown file has neither. The owner ran that split before and
-  the standing loop went unused (`docs/decisions/2026-07-19-ivy-skill-retirement.md`).
+  the standing loop went unused (`_dev/archive/decisions/2026-07-19-ivy-skill-retirement.md`).
 - Mermaid. Its layout engine, not the author, decides coordinates, so adding one
   node reshuffles the whole picture and spatial arrangement cannot carry meaning.
   Mermaid is widely used because it renders everywhere, which is distribution,
@@ -316,7 +316,7 @@ Interfaces:
 
 置換後:
 ```markdown
-- 人が答える面は md そのもの。owner は問い木ファイルを直接読み、chat か md への追記で答える。専用の常駐画面は持たない(ivy 方法論 skill は 2026-07-19 に退役: `docs/decisions/2026-07-19-ivy-skill-retirement.md`)。
+- 人が答える面は md そのもの。owner は問い木ファイルを直接読み、chat か md への追記で答える。専用の常駐画面は持たない(ivy 方法論 skill は 2026-07-19 に退役: `_dev/archive/decisions/2026-07-19-ivy-skill-retirement.md`)。
 ```
 
 - [ ] Step 3: grill-plan に構造ブロックの規約を足す
@@ -572,7 +572,7 @@ git commit -m "feat: check fenced-block display width for structure blocks"
 
 Files:
 - Modify: `docs/TODO.md`(P2 項目 1 行を削除)
-- Create: `docs/decisions/2026-07-23-ascii-structure-blocks.md`
+- Create: `_dev/archive/decisions/2026-07-23-ascii-structure-blocks.md`
 - Modify: `docs/STATUS.md`(当セッションの行を追記)
 
 Interfaces:
@@ -601,7 +601,7 @@ Expected: `1`。
 
 - [ ] Step 4: decisions を 1 本書く
 
-`docs/decisions/2026-07-23-ascii-structure-blocks.md` を作成する(英語、append-only ledger)。内容は最低限これを含めること。
+`_dev/archive/decisions/2026-07-23-ascii-structure-blocks.md` を作成する(英語、append-only ledger)。内容は最低限これを含めること。
 
 - The call: markdown stays; the overview is carried by an ASCII structure block at the head of the doc. lavish HTML and mermaid were both considered and declined.
 - Why not lavish: a separate view splits view from truth and imposes freshness management plus a server. The prior run of that split (ivy) left a standing loop nobody used, per `2026-07-19-ivy-skill-retirement.md`.
@@ -639,7 +639,7 @@ Expected: hit なし、または既知 template の warn のみ。
 - [ ] Step 8: commit
 
 ```bash
-git add docs/TODO.md docs/decisions/2026-07-23-ascii-structure-blocks.md docs/STATUS.md
+git add docs/TODO.md _dev/archive/decisions/2026-07-23-ascii-structure-blocks.md docs/STATUS.md
 git commit -m "docs: record the ASCII structure block decision and clear the brainstorm TODO"
 ```
 

@@ -46,8 +46,8 @@
 
 すること:
 - `harness/quota/statusline.py` と `harness/quota/agent-quota.py` の先頭に1行。`# Derived from github.com/yzhao062/anywhere-agents (Apache-2.0)`。改変内容は書かない。
-- `docs/decisions/2026-07-15-anywhere-agents-removal.md` に追記。statusLine を温存したと書いたが、その中身が Apache-2.0 派生である事実に触れていなかった点を訂正する(追記のみ・過去の記述は書き換えない)。
-- `docs/decisions/2026-07-15-statusline-consolidation.md` に追記。57行の逐語コピーを内部重複と読んだが、実際は upstream からの継承だった点を訂正する。あわせて、こちらの版が upstream のバグ(window をスロットで決め打ちし、7日窓を 5h と表示する)を直している事実を記録する。
+- `_dev/archive/decisions/2026-07-15-anywhere-agents-removal.md` に追記。statusLine を温存したと書いたが、その中身が Apache-2.0 派生である事実に触れていなかった点を訂正する(追記のみ・過去の記述は書き換えない)。
+- `_dev/archive/decisions/2026-07-15-statusline-consolidation.md` に追記。57行の逐語コピーを内部重複と読んだが、実際は upstream からの継承だった点を訂正する。あわせて、こちらの版が upstream のバグ(window をスロットで決め打ちし、7日窓を 5h と表示する)を直している事実を記録する。
 
 確かめ方: `python3 harness/quota/statusline.py` に `{}` を流して従来どおり描画される(先頭行の追加が壊していない)。
 

@@ -70,7 +70,7 @@ skills/agent-forge/
    └─ runs.md              protected runtime state。コミットしない
 ```
 
-spec は `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` に置く。brainstorming の既定
+spec は `_dev/archive/superpowers/specs/YYYY-MM-DD-<topic>-design.md` に置く。brainstorming の既定
 経路であり、skill の中に複製しない。実行ごとの記録は `_dev/` に置く
 (`registry.toml:2` の `protected_runtime_paths`)。skill パッケージは install 面へ symlink
 で配られるため、ここに実行記録を置くと `~/.claude/skills/` に runtime state が流れ込む。

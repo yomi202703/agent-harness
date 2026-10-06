@@ -24,7 +24,7 @@ plan: `_dev/plan/tabby-integration.md`。orchestrate 実行の task 状態。
 
 ## 並行セッション・ハザード(最終 commit で厳守)
 - 別セッションが `skills/ivy/` を大量 staged 削除 + SKILL.md 変更 + untracked 化で再編中(ivy 退役 2026-07-17)。私の tabby 作業と無関係。
-- 最終 commit は tabby 統合ファイルだけを明示パス指定で: `packages/tabby-claude-status/ scripts/harnessctl.py tests/test_harnessctl.py .gitignore README.md WINDOWS.md docs/STATUS.md docs/TODO.md docs/decisions/2026-07-17-tabby-integration.md skills/transplant/`。
+- 最終 commit は tabby 統合ファイルだけを明示パス指定で: `packages/tabby-claude-status/ scripts/harnessctl.py tests/test_harnessctl.py .gitignore README.md WINDOWS.md docs/STATUS.md docs/TODO.md _dev/archive/decisions/2026-07-17-tabby-integration.md skills/transplant/`。
 - 巻き込み禁止: `skills/ivy/`(他セッション staged)、`packages/personal-ops-skill/.../self_model_automation.py`、`skills/pdf-to-md/MEMORY.md`(既存 dirty)。パス指定なし commit は絶対にしない。
 
 ## 統合不変条件(main が最終 commit で保証)

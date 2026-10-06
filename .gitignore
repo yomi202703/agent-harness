@@ -4,8 +4,8 @@ __pycache__/
 .obsidian/
 /.worktrees/
 /scratchpad/
-/docs/views/*.perception/
-/docs/archive/**/*.perception/
+/_dev/archive/views/*.perception/
+/_dev/archive/**/*.perception/
 /skills/*/_dev/
 /harness/ai-tone/_dev/
 /skills/*/scripts/.venv/

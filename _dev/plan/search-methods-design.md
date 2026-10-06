@@ -20,7 +20,7 @@
 │ │          (~/harness/firstmate/data/backlog.md、この repo の外)
 │ │          裏付け1 と同型。面が違うだけで、原因はどちらも語彙の出所
 │ └ 裏付け3  x-seek は X 検索の劣化で日粒度が 7-20 件に頭打ちし、
-│            網羅は窓の梯子でしか作れない (docs/decisions/2026-07-25-x-seek-skill.md)
+│            網羅は窓の梯子でしか作れない (_dev/archive/decisions/2026-07-25-x-seek-skill.md)
 │
 └ 目的  既存3面を磨くことと、まだ知らない検索方法を見つけることの両方
   │ 前者だけなら既存 skill の改修で足りる。後者があるので採取が要る。

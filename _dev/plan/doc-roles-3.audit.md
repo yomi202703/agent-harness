@@ -18,7 +18,7 @@ only after they ruled.
 - The pointer form (`r1-coldread-0`, `r1-assumption-0`). The draft had widened the pointer to
   two forms, which contradicted the `constraint` slot's `1形式だけ`. Measured before asking:
   the language policy's own decision exists only in the frozen prose ledger
-  (`docs/decisions/2026-07-17-english-unification.md`); every unit under
+  (`_dev/archive/decisions/2026-07-17-english-unification.md`); every unit under
   `docs/decisions/units/` was searched and none decides it, so under one form the two language
   bullets had no pointer that exists. Owner chose the one form. Phase 3 now writes a second
   decisions unit for the language policy and points at it.

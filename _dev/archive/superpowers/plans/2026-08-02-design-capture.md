@@ -8,7 +8,7 @@ Architecture: five layers with one responsibility each and no upward dependency.
 
 Tech Stack: Python 3.14, Pillow 12.2.0 (already installed), Playwright confined to `design/capture/.venv`, Chromium via `playwright install chromium`. Probes are plain JavaScript files evaluated in the page.
 
-Source spec: `docs/superpowers/specs/2026-08-02-design-capture-design.md`.
+Source spec: `_dev/archive/superpowers/specs/2026-08-02-design-capture-design.md`.
 
 ## Global Constraints
 
@@ -3071,7 +3071,7 @@ Create `docs/decisions/units/d-ah-20260803-005.md`, filling every field from wha
 - unknown-then: <fill: the spec's five unknowns, plus the text-distance default this plan introduced, plus whatever Task 9 turned up>
 - retrigger: <fill: when the thresholds get revisited against accumulated runs, when a second consumer appears and contrast_pixels.py may move up a level, when headless WebGL is measured against the real machine, when the shader accent mismatch is ruled on>
 - confirmation: <fill: the acceptance conditions that passed, the test counts, the commits>
-- provenance: date=2026-08-02; actor=<fill>; model=<fill>; basis=`docs/superpowers/specs/2026-08-02-design-capture-design.md`, `docs/superpowers/plans/2026-08-02-design-capture.md`, the Task 9 run manifest; kind=<fill>
+- provenance: date=2026-08-02; actor=<fill>; model=<fill>; basis=`_dev/archive/superpowers/specs/2026-08-02-design-capture-design.md`, `_dev/archive/superpowers/plans/2026-08-02-design-capture.md`, the Task 9 run manifest; kind=<fill>
 ```
 
 - [ ] Step 3: Validate the record

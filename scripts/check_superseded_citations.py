@@ -18,9 +18,10 @@ What is out of scope, and why each one is history rather than an oversight:
     date, and editing an old record to name a later one is the rewrite the
     append-only rule exists to prevent.
   - `_dev/` -- drafts and frozen archives, written against the ledger as it
-    stood. `docs/archive/` is the same case.
-  - `docs/superpowers/` -- dated entries. The date is on
-    the line, so the reader already knows which ledger the citation was true of.
+    stood. This includes `_dev/archive/decisions/`, the retired documents
+    under `_dev/archive/`, and the dated plans in `_dev/archive/superpowers/`.
+  - The former archive locations under `docs/archive/` and `docs/superpowers/`
+    remain excluded when inspecting an older tree.
 
 A unit may be superseded in part: two of this repository's relations supersede
 one rejected alternative of their object and leave the rest standing. The
@@ -53,6 +54,7 @@ UNIT_ID_RE = re.compile(r"\b(d-[a-z]+-(\d{8})-(\d+))\b")
 
 EXCLUDED_PREFIXES = (
     "docs/decisions/",
+    # Former archive locations remain historical in older trees and fixtures.
     "docs/archive/",
     "docs/superpowers/",
     "_dev/",

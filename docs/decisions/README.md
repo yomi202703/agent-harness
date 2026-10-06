@@ -2,7 +2,23 @@
 
 ## Frozen prose ADRs
 
-Every `YYYY-MM-DD-*.md` file in this directory (the dated prose ADRs that already exist) is frozen. Do not append to them, do not migrate them into the unit form in the same change that introduced the form, and do not rewrite them. They remain the historical ledger for pre-unit decisions. Migration is a separate later job.
+The dated prose ADRs now live in `_dev/archive/decisions/`. Every
+`YYYY-MM-DD-*.md` file there is frozen. Do not append to them, do not migrate them into the unit form in the same change that introduced the form, and do not rewrite them. They remain the historical ledger for pre-unit decisions. Migration into unit form is a separate later job.
+
+This is the freeze pointer for citations using the former
+`docs/decisions/YYYY-MM-DD-*.md` paths. Resolve them by keeping the filename
+and looking under `_dev/archive/decisions/`; `git log --follow -- <new-path>`
+retains the history across the move (d-ah-20261007-011723).
+
+## Other relocated documents
+
+Other historical material formerly under `docs/archive/`, `docs/superpowers/` and `docs/views/`
+is now under `_dev/archive/`, `_dev/archive/superpowers/` and
+`_dev/archive/views/`, respectively. The former `docs/prior-art-rika-chan.md`
+is `_dev/archive/prior-art-rika-chan.md`. Current guidance formerly at
+`docs/HARNESS.md`, `docs/traces.md` and `docs/absorbed-agency-agents.md` keeps
+its filename under `harness/global/reference/`. Append-only records retain
+their original citations; use these paths or Git history to follow them.
 
 ## Where new decisions go
 
@@ -31,4 +47,4 @@ Existing records keep their `-NNN` sequence ids. Nothing is renumbered, and both
 
 ## Checking a record
 
-Run `python3 scripts/check_decision_records.py` after adding or editing anything under `units/` or `relations/`. It reads the format above and fails the whole set on a defect: exit 0 when clean, exit 1 with `path[:line]: message` on stderr. It also fails a staged change that rewrites or deletes a record that already exists: the ledger is append-only, so a decision is corrected by a new record and a `supersedes` relation, and a rewrite nobody intended is the tail of an id collision. The frozen prose ADRs in this directory are outside its scope.
+Run `python3 scripts/check_decision_records.py` after adding or editing anything under `units/` or `relations/`. It reads the format above and fails the whole set on a defect: exit 0 when clean, exit 1 with `path[:line]: message` on stderr. It also fails a staged change that rewrites or deletes a record that already exists: the ledger is append-only, so a decision is corrected by a new record and a `supersedes` relation, and a rewrite nobody intended is the tail of an id collision. The frozen prose ADRs in `_dev/archive/decisions/` are outside its scope.

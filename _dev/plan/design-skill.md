@@ -43,7 +43,7 @@ grill: `_dev/archive/grill/design-skill.md`（決着済み）。
 - うまくいかない時の代替: install が既存の無関係 stale で転けたら、まず `render_harness.py` を通して生成物を最新化してから install。transaction 失敗時は自動 rollback ── 手で戻さない。
 
 ### Phase 5: 台帳
-- すること: `docs/decisions/2026-07-18-visual-design-reference.md`（なぜ skill でなく reference doc か・trigger 被り回避・ivy から抜いた・適用結線）。STATUS 更新。TODO に残タスクがあれば1行。
+- すること: `_dev/archive/decisions/2026-07-18-visual-design-reference.md`（なぜ skill でなく reference doc か・trigger 被り回避・ivy から抜いた・適用結線）。STATUS 更新。TODO に残タスクがあれば1行。
 - 確かめ方: decisions が append、STATUS が今の姿を反映。
 - うまくいかない時の代替: なし（一本道）。
 

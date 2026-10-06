@@ -16,7 +16,7 @@ Silence means nothing is due; every other outcome is a loud failure.
 **Tech Stack:** OpenClaw `2026.7.2-beta.5`, Python 3 (stdlib only), the
 OpenClaw CLI (`cron`, `agent`, `agents`, `config`, `skills`, `security`).
 
-**Spec:** `docs/superpowers/specs/2026-08-10-task-agent-design.md`. Section
+**Spec:** `_dev/archive/superpowers/specs/2026-08-10-task-agent-design.md`. Section
 numbers below (§) refer to it.
 
 ## Global Constraints

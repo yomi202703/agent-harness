@@ -76,5 +76,5 @@ One relation per file. If a decision both supersedes one prior decision and is c
 ### What the unit form deliberately does not change
 
 - Append-only: never rewrite a past unit or relation. Correct a mistake by a new unit plus a `supersedes` relation.
-- Ledgers and archives never decay (see agent-harness `docs/traces.md`).
+- Ledgers and archives never decay (see agent-harness `harness/global/reference/traces.md`).
 - Topic split of a large pre-unit prose ledger remains available during transition (next section). Once a repo is on the unit form, split is unnecessary: each unit is already one file.

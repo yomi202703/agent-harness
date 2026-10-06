@@ -10,7 +10,7 @@
 #
 # [[suppress]]
 # rule = "house-japanese-auto-phrase"
-# paths = ["docs/views/some-page.html"]
+# paths = ["_dev/archive/views/some-page.html"]
 # created = "2026-08-02"
 # reason = "The template carries no Japanese; whatever fills it does. Firing here is a hit on the container."
 
