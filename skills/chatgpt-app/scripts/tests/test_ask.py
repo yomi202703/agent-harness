@@ -445,9 +445,9 @@ def test_new_never_resets_the_owners_window(monkeypatch):
 
 
 # --- show: the one route that takes the screen on purpose (2026-10-03) -------
-# The owner asked to be shown a conversation sometimes. A run's window is
-# headless, so its conversation travels to the viewer by id; a window with a
-# screen is raised as it is.
+# The owner asked to be shown a conversation sometimes. A window's
+# conversation travels to the viewer by id; only a window with no id on an
+# instance with a screen is raised as it is.
 
 def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True):
     calls = {"launched": [], "raised": [], "opened": []}
@@ -469,7 +469,7 @@ def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True):
     return calls
 
 
-def test_show_raises_a_window_that_has_a_screen_as_it_is(monkeypatch):
+def test_show_raises_a_window_with_a_screen_only_when_it_has_no_id(monkeypatch):
     calls = _stub_show_world(monkeypatch, headless=False, conv=None)
     out, err = ask.show(window="AAAA")
     assert err is None and out["shown"] == "window"
@@ -517,6 +517,94 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
     assert ask.main(["--show", "x"]) == 5
     assert shown == [(9336, "AAAA1111", True)]   # after the lock, on that window
     assert "could not show" in capsys.readouterr().err
+
+
+# --- show goes by conversation id, whichever instance answered (2026-10-06) --
+# A run claimed a window on the owner's own app (port 9334, debug port on),
+# and --show raised that process: AeroSpace focused its first window, a clean
+# chat, because every window of the app is titled "ChatGPT". The id was
+# printed nowhere, so the conversation could not be reopened.
+
+def test_show_carries_a_visible_windows_conversation_to_the_viewer(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=False)
+    out, err = ask.show(window="AAAA")
+    assert err is None and out["shown"] == "conversation"
+    assert out["conversation_id"] == "6ac0-conv"
+    assert calls["opened"] == [("VVVV0000", "6ac0-conv")]
+    assert calls["raised"] == [(ask.VIEWER_PORT, "VVVV0000")], \
+        "the run's own window is never raised by process"
+
+
+def test_show_with_an_id_never_looks_at_the_window(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=False)
+    monkeypatch.setattr(ask, "find_window", lambda w: pytest.fail("looked up"))
+    out, err = ask.show(9334, "AAAA1111", "6ac0-given")
+    assert err is None and out["conversation_id"] == "6ac0-given"
+    assert calls["opened"] == [("VVVV0000", "6ac0-given")]
+
+
+def test_show_flag_shows_the_recorded_conversation_in_the_viewer(monkeypatch, capsys):
+    lock = _FakeLock(9334, "AAAA1111")
+    target = {"id": "AAAA1111", "port": 9334}
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: ("ws", target, lock))
+
+    def _run(ws, tgt, *a, **k):
+        tgt["conversation_id"] = "6ac0-answered"
+        return 0
+    monkeypatch.setattr(ask, "run_prompt", _run)
+    shown = []
+    monkeypatch.setattr(ask, "show", lambda port, window=None, conv=None: (
+        shown.append((port, window, conv)),
+        ({"shown": "conversation", "conversation_id": conv}, None))[1])
+    assert ask.main(["--show", "x"]) == 0
+    assert shown == [(9334, "AAAA1111", "6ac0-answered")]
+    assert "6ac0-answered" in capsys.readouterr().err
+
+
+def test_the_conversation_id_is_waited_for_until_the_turn_is_saved(monkeypatch):
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    seen = iter([None, None, "6ac0-saved"])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: next(seen))
+    assert ask.saved_conversation_id("ws") == "6ac0-saved"
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: None)
+    assert ask.saved_conversation_id("ws", wait_s=1) is None
+
+
+def _stub_send_world(monkeypatch, conv, temporary=False):
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    states = iter([{"user_turns": 0, "assistant_turns": 0, "temporary": temporary}]
+                  * 3 + [{"user_turns": 1, "assistant_turns": 0}] * 10)
+    monkeypatch.setattr(ask, "read_state", lambda ws: next(states))
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p: True)
+    monkeypatch.setattr(ask, "click_send", lambda ws: None)
+    monkeypatch.setattr(ask, "read_model", lambda ws: "m")
+    monkeypatch.setattr(ask, "poll_reply", lambda *a, **k: ("the answer", True))
+    asked = []
+    monkeypatch.setattr(ask, "saved_conversation_id", lambda ws: (
+        asked.append(ws), conv)[1])
+    return asked
+
+
+def test_every_run_records_its_conversation_id(monkeypatch, capsys, tmp_path):
+    _stub_send_world(monkeypatch, "6ac0-run")
+    target = {"id": "AAAA1111", "port": 9334}
+    meta = tmp_path / "meta.json"
+    rc = ask.run_prompt("ws", target, "x", port=9334, new=True, effort="keep",
+                        meta_path=str(meta))
+    assert rc == 0
+    assert target["conversation_id"] == "6ac0-run"
+    assert json.loads(meta.read_text())["conversation_id"] == "6ac0-run"
+    err = capsys.readouterr().err
+    assert "chatgpt-app: conversation 6ac0-run" in err
+
+
+def test_a_temporary_window_records_no_id_and_does_not_wait_for_one(monkeypatch, capsys):
+    asked = _stub_send_world(monkeypatch, "never", temporary=True)
+    target = {"id": "AAAA1111", "port": 9334}
+    assert ask.run_prompt("ws", target, "x", port=9334, effort="keep") == 0
+    assert asked == [] and target["conversation_id"] is None
+    assert "conversation" not in capsys.readouterr().err
 
 
 # --- read: what the owner sees, taken without taking their place -----------
