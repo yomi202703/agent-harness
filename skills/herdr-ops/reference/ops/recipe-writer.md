@@ -13,8 +13,10 @@ reverses them. The task names the assignment and checks. The reviewer reads the
 diff and commit messages and runs those checks. Read the validated round envelope,
 following `detail_path` for overflow, never the writer diff or raw test output.
 The same round directory supplies prior findings to a fresh revision attempt.
-`prior` links exact path/line matches; the caller judges repeat themes and whether
-to run another round. Report branch, worktree, verdict, checks, diffstat and
+`prior` links exact path/line matches. The reviewer gets all earlier finding ids
+and appends ` same_theme_as: R:I` to a finding line for a semantic repeat. The
+validator admits only earlier ids; records retain the mark and count `repeats`.
+The caller chooses escalation and whether to run another round. Report branch, worktree, verdict, checks, diffstat and
 findings. Merging is the owner's act.
 
 ## Manual cases: parallel workers and recovery
@@ -31,9 +33,11 @@ ledger's wait state. Read `multiwait.md` for re-arm, ack and keyed answers.
 On exit 12, round.py preserves the tabs, ledger, reports and status files. The
 caller handles the surfaced question; the script never answers it. Recover using
 `pending.py` and the recorded ledger, deliver an authorized answer with
-`--resolve-key`, and re-arm `wait_any.py`. Do not rerun an unfinished round and
-spawn a duplicate writer. If a review is malformed, ask the reviewer to rewrite
-its report and rerun `review_summary.py`; never inspect the malformed content.
+`--resolve-key`, then rerun the same `round.py` command with `--resume`.
+It waits on the saved attempt and continues the same round, without resending the task or cutting a
+new chain. An unresolved question still returns exit 12. Other unfinished
+error rounds refuse duplicate starts. If a review is malformed, ask the reviewer
+to rewrite its report and rerun `review_summary.py`; never inspect the malformed content.
 Cleanup with the recorded ledger closes only that round's tabs, not its worktree.
 Errors name the next move; inspect the record and trace before retrying.
 

@@ -11,7 +11,8 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
-import wait_any as A  # noqa: E402
+import wait_any as A
+import review_summary as V  # noqa: E402
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> None:
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
+    parser.add_argument("--prior-findings")
     parser.add_argument("--base")
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
@@ -81,6 +83,12 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
         parser.error("--base and --branch require --reviewer")
+    if args.prior_findings and not args.reviewer:
+        parser.error("--prior-findings requires --reviewer")
+    try:
+        prior_findings = V.load_prior(args.prior_findings) if args.prior_findings else None
+    except (OSError, ValueError, TypeError):
+        C.emit_error(VERB, "review_malformed", "invalid prior findings registry", exit_code=2)
     C.set_trace_path(args.report if args.report and os.path.isabs(args.report) else None)
     C.begin()
     C.require_herdr_env()
@@ -92,7 +100,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.task_file is not None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
             task = fh.read()
-            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id)
+            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)

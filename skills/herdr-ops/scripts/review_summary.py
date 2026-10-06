@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Validate a bounded reviewer report without exposing malformed content."""
+"""Validate a bounded reviewer report without exposing malformed content.
+
+Finding lines may append ` same_theme_as: R:I`; --prior-findings supplies the
+JSON list of existing earlier ids (`id` and `finding`). Unknown, malformed or
+duplicate marks are refused. Findings in the envelope are objects with `finding`
+and optional `same_theme_as`; the finding text excludes the suffix. The 8-line,
+1500-byte report bound and verdict semantics do not change.
+"""
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import re
 from typing import NoReturn
@@ -58,7 +66,24 @@ def _finding_reason(line: str) -> str:
     return ""
 
 
-def parse_report(body: bytes) -> dict:
+def load_prior(path):
+    """Read the explicit id registry supplied to both brief and validator."""
+    if path is None:
+        return []
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(rows, list):
+        raise Malformed("prior findings must be a list")
+    ids = set()
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                or not re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*", row["id"])
+                or row["id"] in ids or not isinstance(row.get("finding"), str)):
+            raise Malformed("prior findings require unique round:index ids and finding text")
+        ids.add(row["id"])
+    return rows
+
+
+def parse_report(body: bytes, prior_ids=()) -> dict:
     if len(body) > MAX_BYTES:
         raise Malformed("report exceeds 1500 bytes; a review report is at most 8 lines and 1500 bytes "
                         "(a writer's report is not a review: check --report)")
@@ -90,9 +115,18 @@ def parse_report(body: bytes) -> dict:
         _refuse(3, "invalid diffstat header", 3)
     findings = []
     for number, line in enumerate(lines[3:], 4):
+        theme = None
+        if "same_theme_as:" in line:
+            mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)", line)
+            if mark is None or "same_theme_as:" in mark[1] or mark[2] not in prior_ids:
+                raise Malformed(f"line {number}: same_theme_as must name an existing prior finding id", number)
+            line, theme = mark[1], mark[2]
         if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S[^\n]*", line):
             _refuse(number, "invalid finding shape", "finding", _finding_reason(line))
-        findings.append(line)
+        finding = {"finding": line}
+        if theme:
+            finding["same_theme_as"] = theme
+        findings.append(finding)
     return {"verdict": verdict[1], "checks": checks[1],
             "diffstat": lines[2][len("diffstat: "):], "findings": findings}
 
@@ -100,16 +134,20 @@ def parse_report(body: bytes) -> dict:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True)
+    parser.add_argument("--prior-findings", help="JSON list of earlier findings with id and finding fields")
     args = parser.parse_args(argv)
     C.begin()
     C.require_herdr_env()
     try:
+        prior = load_prior(args.prior_findings)
         with Path(args.report).open("rb") as fh:
-            result = parse_report(fh.read(MAX_BYTES + 1))
+            result = parse_report(fh.read(MAX_BYTES + 1), {row["id"] for row in prior})
     except OSError:
         C.emit_error(VERB, "review_malformed", "report cannot be read")
     except Malformed as exc:
         C.emit_error(VERB, "review_malformed", str(exc), extra=None if exc.line is None else {"line": exc.line})
+    except (ValueError, TypeError):
+        C.emit_error(VERB, "review_malformed", "invalid prior findings registry")
     C.emit_result(VERB, result)
 
 

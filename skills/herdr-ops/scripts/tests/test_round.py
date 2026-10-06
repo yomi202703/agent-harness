@@ -4,6 +4,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import round as Q
 
 import codex_client
 from tests import fake_herdr as F
@@ -47,8 +50,6 @@ class RoundTests(unittest.TestCase):
                 prompt,
                 {"match": ["agent", "wait", pane], "stdout": F.agent_info("working")},
             ])
-            if q:
-                break
         entries.extend([
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t11", "w8T:t12", "w8T:tOther"])},
             {"match": ["tab", "close"], "stdout": F.TAB_CLOSE_OK, "count": -1},
@@ -161,3 +162,105 @@ class RoundTests(unittest.TestCase):
         code, out = self.run_round(fake, "--branch", "wrong")
         self.assertEqual((code, out["error"]["code"]), (2, "branch_mismatch"))
         self.assertEqual(fake.calls(), [])
+
+    def test_resume_question_reuses_attempt_and_retains_chain(self):
+        for role in ("writer", "reviewer"):
+            with self.subTest(role=role):
+                self.run_dir = self.root / role
+                options = {"question" if role == "writer" else "reviewer_question": "needs-decision: [key=scope] Which scope?"}
+                fake = self.fake("changes-needed", "- [minor] a.py:1 Fix empty input.", **options)
+                code, out = self.run_round(fake)
+                self.assertEqual(code, 12, out)
+                before = self.record(1)
+                if role == "reviewer":
+                    # The first implementation's paused records had no cutoff or registry.
+                    before.pop("wait_seq")
+                    before["writer"].pop("last_seq")
+                    Path(before["paths"].pop("prior_findings")).unlink()
+                    (self.run_dir / "round-1.json").write_text(json.dumps(before))
+                code, out = self.run_round(fake, "--resume")
+                self.assertEqual(code, 12, out)  # unresolved question cannot be silently skipped
+                error = out["error"]
+                question = error["questions"][0]
+                entry = before[role]
+                entries = json.loads(Path(fake.script).read_text())
+                entries += [
+                    {"match": ["agent", "prompt", entry["pane_id"]], "stdout": F.agent_info("idle")},
+                    {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("working")},
+                ]
+                Path(fake.script).write_text(json.dumps(entries))
+                code, answer, _, _ = F.run("deliver.py", ["--target", entry["pane_id"],
+                    "--created-file", before["paths"]["ledger"], "--attempt-id", entry["attempt_id"],
+                    "--text", "Use the original scope.", "--resolve-key", question["question_key"]], fake.env())
+                self.assertEqual(code, 0, answer)
+                report = Path(entry["report"])
+                tmp = Path(str(report) + ".tmp")
+                tmp.write_text("writer done" if role == "writer" else
+                    "verdict: changes-needed\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n- [minor] a.py:1 Fix empty input.\n")
+                tmp.replace(report)
+                if role == "reviewer":
+                    # A caller can have already observed the result before resuming.
+                    code, seen, _, _ = F.run("wait_any.py", ["--created-file",
+                        before["paths"]["ledger"]], fake.env())
+                    self.assertEqual(code, 0, seen)
+                code, out = self.run_round(fake, "--resume")
+                self.assertEqual(code, 10, out)
+                after = self.record(1)
+                self.assertEqual(after[role]["attempt_id"], entry["attempt_id"])
+                self.assertEqual(after[role]["report"], entry["report"])
+                self.assertEqual(after["stage"], "complete")
+                self.assertNotIn("error", after)
+                self.assertFalse((self.run_dir / "round-2.json").exists())
+                starts = [c for c in fake.calls() if c[:2] == ["agent", "start"]]
+                self.assertEqual(len(starts), 2)
+                code, out = self.run_round(self.fake())
+                self.assertEqual(code, 0, out)
+                self.assertIn("Fix empty input", Path(self.record(2)["paths"]["task"]).read_text())
+
+    def test_malformed_legacy_history_is_json_refusal_before_spawn(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input."))
+        self.assertEqual(code, 10, out)
+        record = self.record(1)
+        for findings in ([{"finding": "not a location", "prior": []}], ["not a location"]):
+            record["findings"] = findings
+            (self.run_dir / "round-1.json").write_text(json.dumps(record))
+            fake = self.fake()
+            code, out = self.run_round(fake)
+            self.assertEqual((code, out["error"]["code"]), (2, "round_history"))
+            self.assertIn("next", out["error"])
+            self.assertEqual(fake.calls(), [])
+
+    def test_reviewer_wait_uses_writer_cutoff_and_ignores_writer_terminal_event(self):
+        ledger = self.root / "ledger.json"
+        ledger.write_text(json.dumps({"run_id": "test", "created": []}))
+        batch = {"last_seq": 12, "events": [
+            {"kind": "failed", "attempt_id": "writer", "payload": {}},
+            {"kind": "result", "attempt_id": "reviewer", "payload": {}}]}
+        with patch.object(Q, "call", return_value=batch) as call:
+            seq = Q.wait({"attempt_id": "reviewer"}, ledger, 9)
+        self.assertEqual(seq, 12)
+        self.assertEqual(call.call_args.args, ("wait_any.py", "--created-file", ledger, "--after-seq", 9))
+
+    def test_semantic_repeat_at_different_location_and_all_earlier_ids(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
+        self.assertEqual(code, 10, out)
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] b.py:9 Empty input remains broken. same_theme_as: 1:1"))
+        self.assertEqual(code, 10, out)
+        two = self.record(2)
+        self.assertEqual(two["findings"][0]["same_theme_as"], "1:1")
+        self.assertEqual(two["findings"][0]["prior"], [])
+        self.assertEqual(out["result"]["repeats"], 1)
+        code, out = self.run_round(self.fake("ok", "- [minor] c.py:2 Empty input again. same_theme_as: 1:1"))
+        self.assertEqual(code, 0, out)  # repeat count never decides an exit code
+        three = self.record(3)
+        brief = Path(three["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertIn('"id": "1:1"', brief)
+        self.assertIn('"id": "2:1"', brief)
+        self.assertIn("different paths or lines", brief)
+        self.assertEqual(three["repeats"], 1)
+        self.assertGreater(two["reviewer"]["last_seq"], two["writer"]["last_seq"])
+        self.assertEqual(two["reviewer"]["last_seq"], two["wait_seq"])
+
+    def test_unknown_repeat_id_refused(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input. same_theme_as: 9:1"))
+        self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
