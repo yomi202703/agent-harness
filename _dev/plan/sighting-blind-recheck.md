@@ -1,6 +1,6 @@
 # sighting.jsonl 独立再検証 (blind recheck)
 
-- 対象台帳: `docs/archive/skill-retirement-2026-07/search-methods/ledger/sighting.jsonl` (146 件、凍結アーカイブ、読み取りのみ)
+- 対象台帳: `_dev/archive/skill-retirement-2026-07/search-methods/ledger/sighting.jsonl` (146 件、凍結アーカイブ、読み取りのみ)
 - 実施日: 2026-08-05
 - 方針: `span_check` を信用せず、一次情報を取り直して自力で判定し、その後に突き合わせた
 - 取得手段: Job A は `gh api repos/{owner}/{repo}/issues/{n}` および `.../comments`、PR は `pulls/{n}/comments` も併用。Job B は `http://export.arxiv.org/api/query?id_list=<id>` を 3.2 秒間隔で叩き、Atom の `<summary>` を権威テキストとした

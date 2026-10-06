@@ -13,7 +13,7 @@ v1 の問題は2つあり、それが同じ穴だった:
 
 finding が機械的に判定できないなら、席の質も機械的に測れない。
 
-完全な設計は `docs/superpowers/specs/2026-08-09-seats-v2-design.md`（522行）。
+完全な設計は `_dev/archive/superpowers/specs/2026-08-09-seats-v2-design.md`（522行）。
 
 ## 中央の主張
 

@@ -48,7 +48,7 @@ legend: W = wave（この波の中だけ agent を同時投入する）。A1-A8 
 
 ## Global Constraints
 
-これは spec `docs/superpowers/specs/2026-07-23-home-cache-triage-design.md` の実行計画。以下は全タスクに暗黙に含まれる。
+これは spec `_dev/archive/superpowers/specs/2026-07-23-home-cache-triage-design.md` の実行計画。以下は全タスクに暗黙に含まれる。
 
 - 全エージェントは読み取り専用。削除・移動・リネーム・自分の報告以外への書き込みを禁止する。許可コマンドは `du`, `stat`, `ls`, `find`, `mdls`, `grep`, `ps`, `which` のみ。
 - 全エージェントの model を明示的に `sonnet` に指定する (調査は定型のため)。検証エージェントのみ `opus`。fable は使わない。
@@ -547,7 +547,7 @@ Expected: 総行数と合計 MB が出る。合計は Task 1 の `pre-snapshot.t
   echo "# ホームのツールキャッシュ判定台帳"
   echo
   echo "date: 2026-07-23"
-  echo "spec: agent-harness docs/superpowers/specs/2026-07-23-home-cache-triage-design.md"
+  echo "spec: agent-harness _dev/archive/superpowers/specs/2026-07-23-home-cache-triage-design.md"
   echo
   echo "削除・移動は1件も実行していない。verdict は事実の分類であり、削除指示ではない。"
   echo
@@ -712,8 +712,8 @@ Expected: 3つとも出力なし。出たものは該当エージェントへ差
 ### Task 12: plan の完了記録
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-07-23-home-cache-triage-design.md` (status 行)
-- Create: `docs/decisions/2026-07-23-home-cache-triage.md`
+- Modify: `_dev/archive/superpowers/specs/2026-07-23-home-cache-triage-design.md` (status 行)
+- Create: `_dev/archive/decisions/2026-07-23-home-cache-triage.md`
 
 **Interfaces:**
 - Consumes: 完成した台帳
@@ -725,7 +725,7 @@ Expected: 3つとも出力なし。出たものは該当エージェントへ差
 
 - [ ] **Step 2: decisions へ追記する**
 
-`docs/decisions/2026-07-23-home-cache-triage.md` を新規に作る（既存は `docs/decisions/2026-07-23-global-git-hook-dispatcher.md` などの `YYYY-MM-DD-<topic>.md` 形式。append-only の ADR 台帳なので過去エントリは書き換えない）。英語で書く（model-facing なガバナンス台帳のため）。書く内容:
+`_dev/archive/decisions/2026-07-23-home-cache-triage.md` を新規に作る（既存は `_dev/archive/decisions/2026-07-23-global-git-hook-dispatcher.md` などの `YYYY-MM-DD-<topic>.md` 形式。append-only の ADR 台帳なので過去エントリは書き換えない）。英語で書く（model-facing なガバナンス台帳のため）。書く内容:
 
 - なぜ削除を実行せず台帳だけにしたか
 - 8分割の切り方をエコシステム別にした理由（判定に必要なツール知識が枝内に閉じるため）
@@ -738,7 +738,7 @@ Expected: 3つとも出力なし。出たものは該当エージェントへ差
 
 ```bash
 cd ~/harness/agent-harness
-git add docs/superpowers/specs/2026-07-23-home-cache-triage-design.md decisions/
+git add _dev/archive/superpowers/specs/2026-07-23-home-cache-triage-design.md decisions/
 git commit -m "docs: record execution of home cache triage"
 ```
 

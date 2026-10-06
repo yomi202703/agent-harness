@@ -36,7 +36,7 @@ brainstorming: 2026-07-30、superpowers:brainstorming 経由。owner 発意。
 - 内製もしない。撤去で参照先を失った skill には、手順を本文に書き足すのではなく
   superpowers の skill 名を書く。
 - Codex 面は空にする。設計工程は Claude セッションでのみ行う。Codex は実行と調査に徹する。
-- 設計文書と計画文書の置き場は `_dev/plan/`。`docs/superpowers/` には寄せない。既に定着して
+- 設計文書と計画文書の置き場は `_dev/plan/`。`_dev/archive/superpowers/` には寄せない。既に定着して
   いる `<topic>-design.md` と `<topic>-impl.md` の対をそのまま使う。
 - 型付き agent は `researcher` だけ残す。rika-chan の blind-sweep が名指しで配っているため。
 - global CLAUDE.md の「Structure before prose」は独立規則として残す。撤去するのは grill という
@@ -119,7 +119,7 @@ brainstorming: 2026-07-30、superpowers:brainstorming 経由。owner 発意。
 │  │  └ repo-knowledge-layer.md ── Q1からQ4 が未回答のまま凍結する
 │  │                               続きは brainstorming で立て直し、この木は引き継がない
 │  │
-│  └ 消す4 skill の skill-local ledger → docs/archive/skill-retirement-2026-07/
+│  └ 消す4 skill の skill-local ledger → _dev/archive/skill-retirement-2026-07/
 │     ├ skills/grill/_dev/         ── decisions.md 101行、STATUS、TODO、archive 3本、plan 1本
 │     ├ skills/grill-plan/_dev/TODO.md
 │     ├ skills/orchestrate/_dev/   ── decisions.md、plan/reshape.md、archive/grill/reshape.md

@@ -1,6 +1,6 @@
 # sighting.jsonl GitHub 由来 span の再検証
 
-対象台帳: `docs/archive/skill-retirement-2026-07/search-methods/ledger/sighting.jsonl` (146 件)。
+対象台帳: `_dev/archive/skill-retirement-2026-07/search-methods/ledger/sighting.jsonl` (146 件)。
 凍結アーカイブにつき読み取りのみ。台帳側は一切変更していない。
 
 ## Job 1: source_kind x span_check の再集計

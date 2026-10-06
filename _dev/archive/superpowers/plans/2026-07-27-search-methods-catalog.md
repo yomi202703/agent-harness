@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 102 本の論文を「実行に何が要るか」で棚に並べ、多重タグを付けた日本語カタログ `docs/views/search-methods-catalog.html` を、データファイルから再現可能に生成する。
+**Goal:** 102 本の論文を「実行に何が要るか」で棚に並べ、多重タグを付けた日本語カタログ `_dev/archive/views/search-methods-catalog.html` を、データファイルから再現可能に生成する。
 
 **Architecture:** データ(`catalog/*.jsonl`)と表示(`build_catalog.py`)を分ける。棚とタグの語彙は `catalog/vocab.py` に 1 箇所だけ定義し、検証器・生成器・監査プロンプトがすべてそこを参照する。61 本の実行可能性判定は grok に出し、付与の監査も grok に出す。main loop は付与と組み立てだけを持つ。
 
@@ -13,8 +13,8 @@
 - 出力の日本語。`**` 太字は使わない。em-dash は使わない(`──` は可)。
 - 数字は一次ファイルから計算する。会話やこれまでのレポートの値を転記しない。
 - `skills/*/_dev/` は `.gitignore:8` により追跡されない。したがってスクリプトとデータは
-  コミットされない。コミット対象は `docs/views/search-methods-catalog.html` と
-  `docs/superpowers/` 配下のみ。各 Task の commit ステップはこれに従う。
+  コミットされない。コミット対象は `_dev/archive/views/search-methods-catalog.html` と
+  `_dev/archive/superpowers/` 配下のみ。各 Task の commit ステップはこれに従う。
 - grok の起動は必ず `--always-approve` を付ける。付けないと 0.2.112 以降は
   untrusted folder でツール呼び出しが `Cancelled` になり、出力が空のまま exit 0 になる
   (`docs/decisions/units/d-ah-20260726-010.md`)。
@@ -40,7 +40,7 @@
 | `$E/catalog/exec-61.jsonl` | 61 本の実行可能性判定(grok 出力を正規化したもの) |
 | `$E/catalog/assign.jsonl` | 102 本の棚とタグ |
 | `$E/catalog/build_catalog.py` | jsonl から HTML を生成 |
-| `docs/views/search-methods-catalog.html` | 成果物。追跡される唯一のファイル |
+| `_dev/archive/views/search-methods-catalog.html` | 成果物。追跡される唯一のファイル |
 
 ---
 
@@ -553,11 +553,11 @@ Expected: すべて 0、exit 0
 **Files:**
 - Create: `$E/catalog/build_catalog.py`
 - Modify: `$E/catalog/test_catalog.py`(レンダリングのテストを追加)
-- Create: `docs/views/search-methods-catalog.html`
+- Create: `_dev/archive/views/search-methods-catalog.html`
 
 **Interfaces:**
 - Consumes: `assign.jsonl`, `vocab.py`, `raw/slice.jsonl`, `fulltext/*.MISSING`
-- Produces: `docs/views/search-methods-catalog.html`
+- Produces: `_dev/archive/views/search-methods-catalog.html`
 
 - [ ] **Step 1: 失敗するテストを追加する**
 
@@ -603,7 +603,7 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'build_catalog'`
 - [ ] **Step 3: 生成器を書く**
 
 `design/templates/editorial.html` の骨格と `design/registers.css` の editorial register を
-インライン展開する。トークンは `docs/views/search-methods-journey.html` の `:root` ブロックを
+インライン展開する。トークンは `_dev/archive/views/search-methods-journey.html` の `:root` ブロックを
 そのまま使う(同じ register で同じ subject family なので、揃える)。
 
 必須の構成要素:
@@ -618,15 +618,15 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'build_catalog'`
 - [ ] **Step 4: テストと生成を走らせる**
 
 Run: `cd $E/catalog && python3 -m pytest test_catalog.py -v && python3 build_catalog.py`
-Expected: PASS(9 件)、`docs/views/search-methods-catalog.html` が生成される
+Expected: PASS(9 件)、`_dev/archive/views/search-methods-catalog.html` が生成される
 
 - [ ] **Step 5: 再現性を確認する**
 
 ```bash
 cd ~/harness/agent-harness
-md5 docs/views/search-methods-catalog.html
+md5 _dev/archive/views/search-methods-catalog.html
 python3 skills/search-methods/_dev/experiments/2026-07-27-adopt/catalog/build_catalog.py
-md5 docs/views/search-methods-catalog.html
+md5 _dev/archive/views/search-methods-catalog.html
 ```
 
 Expected: 2 つの md5 が一致
@@ -635,7 +635,7 @@ Expected: 2 つの md5 が一致
 
 ```bash
 cd ~/harness/agent-harness
-git add docs/views/search-methods-catalog.html
+git add _dev/archive/views/search-methods-catalog.html
 git commit -m "search-methods: a catalogue of the 102 papers, shelved by what running them costs
 
 The reader takes these into their own searching, so the first axis is what a
@@ -652,16 +652,16 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 ## Task 6: ゲート
 
 **Files:**
-- Modify: `docs/views/search-methods-catalog.html`(ゲートの指摘に応じて)
+- Modify: `_dev/archive/views/search-methods-catalog.html`(ゲートの指摘に応じて)
 
 **Interfaces:**
-- Consumes: `docs/views/search-methods-catalog.html`
+- Consumes: `_dev/archive/views/search-methods-catalog.html`
 
 - [ ] **Step 1: 機械ゲートを走らせる**
 
 ```bash
 cd ~/harness/agent-harness
-python3 design/predelivery.py docs/views/search-methods-catalog.html \
+python3 design/predelivery.py _dev/archive/views/search-methods-catalog.html \
   --palette text=#1f1d1a bg=#eae8e4 primary=#2f6b4f accent=#2f6b4f
 ```
 
@@ -686,7 +686,7 @@ Expected: 両方 PASS
 
 ```bash
 cd ~/harness/agent-harness
-python3 design/perception_gate.py docs/views/search-methods-catalog.html \
+python3 design/perception_gate.py _dev/archive/views/search-methods-catalog.html \
   --subject "検索クエリ構築の手法カタログ" \
   --focus "今週試せる棚が最初に来ていること" \
   --entry "表題、次に棚1の見出し" \
@@ -710,7 +710,7 @@ Expected: entry が表題、priority の上位に棚 1、shape が comparison。
 
 ```bash
 cd ~/harness/agent-harness
-git add docs/views/search-methods-catalog.html
+git add _dev/archive/views/search-methods-catalog.html
 git commit -m "search-methods: fix what the blind perception pass read wrong in the catalogue
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"

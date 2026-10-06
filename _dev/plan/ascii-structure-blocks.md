@@ -150,7 +150,7 @@ owner が doc を開いた最初の 1 画面で全体の形が分かり、本文
 
 ## 一次情報
 
-- `docs/decisions/2026-07-19-ivy-skill-retirement.md` ── 退役したのは方法論 skill でありアプリではない。使用実績監査で strikes ファイルは全 workspace の全履歴で中身ゼロ、view を開いた痕跡は 9 日 stale の 1 件のみ。唯一使われた能力は一発物のロジック図 HTML を焼くこと。
+- `_dev/archive/decisions/2026-07-19-ivy-skill-retirement.md` ── 退役したのは方法論 skill でありアプリではない。使用実績監査で strikes ファイルは全 workspace の全履歴で中身ゼロ、view を開いた痕跡は 9 日 stale の 1 件のみ。唯一使われた能力は一発物のロジック図 HTML を焼くこと。
 - `skills/grill/SKILL.md` ── 実出力は `## Q` 見出しの平坦な並びと「決まったこと」節。各問いに選択肢と帰結と見立てを添える。
 - `_dev/plan/ade-absorption.md` ── ブレスト予約の発議元。
 - owner の WAIS-IV 下位検査(PRI 130 / VCI 108 / PSI 98)。

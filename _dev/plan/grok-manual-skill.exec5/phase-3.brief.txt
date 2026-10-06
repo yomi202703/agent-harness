@@ -73,7 +73,7 @@ for ln in r.stdout.splitlines():
         continue
     if "/docs/decisions/" in ln:
         continue
-    if "/docs/archive/" in ln:
+    if "/_dev/archive/" in ln:
         continue
     if "/graphify-out/" in ln:
         continue

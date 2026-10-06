@@ -46,7 +46,7 @@ grill: `_dev/archive/grill/ivy-design-decouple.md`(決着済み)。Q1=(b) 全部
 - 失敗時の代替: 宙吊りが残る箇所は即修正でなく surface(owner 裁定)。viewer が壊れたら Phase 1 の commit へ revert。
 
 ### Phase 5: 台帳
-- すること: ivy decisions に1本(baking 層 retire・design/ へ一本化・ivy=純 viewer)+ STATUS 更新 + CLAUDE.md/architecture.md に baking 記述があれば現況化。agent-harness 側: `docs/decisions/2026-07-19-tastemaker-adoption.md` の「ivy コピーは冗長」行を append で訂正・本 plan へ結線、rika-chan MEMORY の Ivy 節を「baking 層 retire 済み」に。
+- すること: ivy decisions に1本(baking 層 retire・design/ へ一本化・ivy=純 viewer)+ STATUS 更新 + CLAUDE.md/architecture.md に baking 記述があれば現況化。agent-harness 側: `_dev/archive/decisions/2026-07-19-tastemaker-adoption.md` の「ivy コピーは冗長」行を append で訂正・本 plan へ結線、rika-chan MEMORY の Ivy 節を「baking 層 retire 済み」に。
 - 失敗時の代替: なし(一本道)。
 
 ## 任意の後続(この plan の外・別途)

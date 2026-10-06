@@ -59,10 +59,10 @@
 ## Task 1: skill-local ledger と進行中の問い木を退避する
 
 Files:
-- Create: `docs/archive/skill-retirement-2026-07/grill/`(`skills/grill/_dev/` の中身)
-- Create: `docs/archive/skill-retirement-2026-07/grill-plan/`
-- Create: `docs/archive/skill-retirement-2026-07/orchestrate/`
-- Create: `docs/archive/skill-retirement-2026-07/yolo/`
+- Create: `_dev/archive/skill-retirement-2026-07/grill/`(`skills/grill/_dev/` の中身)
+- Create: `_dev/archive/skill-retirement-2026-07/grill-plan/`
+- Create: `_dev/archive/skill-retirement-2026-07/orchestrate/`
+- Create: `_dev/archive/skill-retirement-2026-07/yolo/`
 - Move: `_dev/grill/*.md` → `_dev/archive/grill/`
 
 Interfaces:
@@ -88,10 +88,10 @@ Task 2 の関門(退避済みかの確認)がまだ通っていないため。
 ```bash
 cd ~/harness/agent-harness
 for s in grill grill-plan orchestrate yolo; do
-  mkdir -p "docs/archive/skill-retirement-2026-07/$s"
-  cp -R "skills/$s/_dev/." "docs/archive/skill-retirement-2026-07/$s/"
+  mkdir -p "_dev/archive/skill-retirement-2026-07/$s"
+  cp -R "skills/$s/_dev/." "_dev/archive/skill-retirement-2026-07/$s/"
 done
-find docs/archive/skill-retirement-2026-07/grill -type f | sort
+find _dev/archive/skill-retirement-2026-07/grill -type f | sort
 ```
 
 期待: `decisions.md` `STATUS.md` `TODO.md` に加え `archive/grill/` 3本と `plan/` 1本。
@@ -124,7 +124,7 @@ ls _dev/archive/grill/ | wc -l
 
 ```bash
 cd ~/harness/agent-harness
-git add docs/archive/skill-retirement-2026-07 _dev/archive/grill
+git add _dev/archive/skill-retirement-2026-07 _dev/archive/grill
 git commit -m "archive: freeze the grill-line ledgers and the live question trees
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
@@ -149,8 +149,8 @@ Interfaces:
 
 ```bash
 cd ~/harness/agent-harness
-test -f docs/archive/skill-retirement-2026-07/grill/decisions.md && echo ok-grill
-test -f docs/archive/skill-retirement-2026-07/orchestrate/decisions.md && echo ok-orch
+test -f _dev/archive/skill-retirement-2026-07/grill/decisions.md && echo ok-grill
+test -f _dev/archive/skill-retirement-2026-07/orchestrate/decisions.md && echo ok-orch
 ```
 
 期待: `ok-grill` と `ok-orch` の両方。片方でも出なければ Task 1 に戻る。
@@ -976,7 +976,7 @@ Files:
 で始まる段落を、次に置き換える。
 
 ```
-- The orchestrate durable-artifact contract (run-directory schema, `run-workspace` / `task-brief` / `review-package`, the typed implementer/reviewer/fixer, the append-only ledger as resume authority) shipped on 2026-07-20 and was removed on 2026-07-30 without ever being exercised on a live delegation. The scripts and the contract text are in the retirement archive under `docs/archive/skill-retirement-2026-07/orchestrate/` and in git history; nothing about them was measured, so nothing is claimed for or against them.
+- The orchestrate durable-artifact contract (run-directory schema, `run-workspace` / `task-brief` / `review-package`, the typed implementer/reviewer/fixer, the append-only ledger as resume authority) shipped on 2026-07-20 and was removed on 2026-07-30 without ever being exercised on a live delegation. The scripts and the contract text are in the retirement archive under `_dev/archive/skill-retirement-2026-07/orchestrate/` and in git history; nothing about them was measured, so nothing is claimed for or against them.
 ```
 
 - [ ] Step 3: ascii 段落の grill 参照を直す

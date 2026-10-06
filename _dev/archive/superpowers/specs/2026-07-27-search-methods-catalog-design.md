@@ -1,7 +1,7 @@
 # 検索クエリ構築 102 本のカタログ ── 設計
 
 作成 2026-07-27。owner が「試験を止めて作る側に回れ、論文は自分で読む」と裁定したことを受けた設計。
-測定レポート(`docs/views/search-methods-journey.html`)とは別物で、こちらは読むための地図。
+測定レポート(`_dev/archive/views/search-methods-journey.html`)とは別物で、こちらは読むための地図。
 
 ## 全体
 
@@ -25,7 +25,7 @@
 │
 ├─ 工程4  data から HTML を生成                    build_catalog.py
 │         手打ちしない。再実行で同一バイト
-│         出力 docs/views/search-methods-catalog.html
+│         出力 _dev/archive/views/search-methods-catalog.html
 │
 └─ 工程5  ゲート                                   design/predelivery.py
           知覚ゲートは main 以外の目で 2 回

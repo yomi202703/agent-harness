@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3 stdlib + existing `skills/veins/db.py`, pytest under `skills/veins/_dev/tests/`, optional external grok-4.7 for judge batches (same pattern as campaign audition).
 
-**Spec:** `docs/superpowers/specs/2026-08-02-veins-quality-tier-daily-pick-design.md`
+**Spec:** `_dev/archive/superpowers/specs/2026-08-02-veins-quality-tier-daily-pick-design.md`
 
 ## Global Constraints
 
@@ -683,7 +683,7 @@ Type consistency: `map_tier` / `upsert_channel_quality` / `rank_daily_candidates
 
 ## Execution handoff
 
-Plan complete and saved to `docs/superpowers/plans/2026-08-02-veins-quality-tier-daily-pick.md`.
+Plan complete and saved to `_dev/archive/superpowers/plans/2026-08-02-veins-quality-tier-daily-pick.md`.
 
 **Two execution options:**
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.14.6, standard library plus PyYAML 6.0.3 (already installed). Tests are pytest under `skills/agent-forge/scripts/tests/`, following `skills/seats/scripts/tests/` including its `conftest.py` sys.path shim.
 
-**Source spec:** `docs/superpowers/specs/2026-08-09-agent-forge-design.md` (commit `94653c9`). Read it before starting. Where this plan and the spec disagree, the spec wins and the plan is wrong — say so rather than coding around it.
+**Source spec:** `_dev/archive/superpowers/specs/2026-08-09-agent-forge-design.md` (commit `94653c9`). Read it before starting. Where this plan and the spec disagree, the spec wins and the plan is wrong — say so rather than coding around it.
 
 ## Scope
 

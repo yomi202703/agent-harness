@@ -14,7 +14,7 @@
 - 出力体裁: `**` の bold 強調を使わない。em-dash (—) を使わない。`──` は可。
 - 第三者パッケージ (`~/.claude/plugins/cache/superpowers-dev/`) の中身を編集しない。
 - 既存の日本語 doc を一括で書き換えない (forward-only)。
-- `docs/decisions/2026-07-23-ascii-structure-blocks.md` は書き換えない。append-only の台帳なので新規 1 本を足す。
+- `_dev/archive/decisions/2026-07-23-ascii-structure-blocks.md` は書き換えない。append-only の台帳なので新規 1 本を足す。
 - `skills/grill/SKILL.md` の作法 (`## Q` 見出し、決着節の分離、精度優先) は変えない。
 - 構造ブロック内の全行は表示幅 100 桁以内 (全角 2 桁換算)。
 - 罫線は左と上のみ。右端を閉じない。
@@ -28,7 +28,7 @@
 - `harness/generated/AGENTS.md` (generated) ── `render_harness.py` が再生成。手で編集しない。
 - `skills/grill/SKILL.md` (modify, 1 行) ── 冒頭ブロック前提の記述を全体構造化へ。
 - `skills/grill-plan/SKILL.md` (modify, `## Required header` 節) ── `## 地図` の扱いを変える。
-- `docs/decisions/2026-07-24-whole-doc-ascii-structure.md` (create) ── 上書き決定の記録。
+- `_dev/archive/decisions/2026-07-24-whole-doc-ascii-structure.md` (create) ── 上書き決定の記録。
 - `docs/STATUS.md` (modify) ── 現況スナップショット。
 - `scripts/check_ascii_width.py` ── 無改修。Task 1 で無改修で足りることを実証する。
 
@@ -92,7 +92,7 @@ when NOT to reach for them:
 - A separate HTML view (an editor surface, a served page). It splits view from
   truth, which imposes freshness management and a server. The owner ran that
   split before and the standing loop went unused
-  (`docs/decisions/2026-07-19-ivy-skill-retirement.md`).
+  (`_dev/archive/decisions/2026-07-19-ivy-skill-retirement.md`).
 - Mermaid. Its layout engine, not the author, decides coordinates, so adding
   one node reshuffles the whole picture and spatial arrangement cannot carry
   meaning. Mermaid is widely used because it renders everywhere, which is
@@ -455,7 +455,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 4: 記録と全数検証
 
 **Files:**
-- Create: `docs/decisions/2026-07-24-whole-doc-ascii-structure.md`
+- Create: `_dev/archive/decisions/2026-07-24-whole-doc-ascii-structure.md`
 - Modify: `docs/STATUS.md`
 - Test: `python3 -m pytest tests/ -q`, `python3 scripts/harnessctl.py audit`
 
@@ -465,7 +465,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 
 - [ ] **Step 1: decisions を新規 1 本書く**
 
-`docs/decisions/2026-07-24-whole-doc-ascii-structure.md`:
+`_dev/archive/decisions/2026-07-24-whole-doc-ascii-structure.md`:
 
 ```markdown
 # 2026-07-24 The whole doc is the structure, not just its head block
@@ -474,7 +474,7 @@ Supersedes `2026-07-23-ascii-structure-blocks.md`, which is left unedited: the
 ledger is append-only and the earlier entry is the record of what was tried.
 
 The call (owner, brainstorming session 2026-07-24; design in
-`docs/superpowers/specs/2026-07-23-whole-doc-ascii-structure-design.md`): plan
+`_dev/archive/superpowers/specs/2026-07-23-whole-doc-ascii-structure-design.md`): plan
 docs, grill question sets, and logic explanations are structured end to end.
 The sentences hang off the nodes of the drawing. A single block at the head of
 an otherwise linear doc survives as the degenerate case for short docs.
@@ -564,16 +564,16 @@ python3 scripts/check_ascii_width.py \
   skills/grill/SKILL.md \
   skills/grill-plan/SKILL.md \
   docs/STATUS.md \
-  docs/decisions/2026-07-24-whole-doc-ascii-structure.md \
-  docs/superpowers/specs/2026-07-23-whole-doc-ascii-structure-design.md \
-  docs/superpowers/plans/2026-07-24-whole-doc-ascii-structure.md; echo "width=$?"
+  _dev/archive/decisions/2026-07-24-whole-doc-ascii-structure.md \
+  _dev/archive/superpowers/specs/2026-07-23-whole-doc-ascii-structure-design.md \
+  _dev/archive/superpowers/plans/2026-07-24-whole-doc-ascii-structure.md; echo "width=$?"
 ```
 Expected: 155 tests pass (Task で新規テストを足していないので件数は同じ)、38 skills valid、`render=0`、audit に drift なし、`width=0`
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/decisions/2026-07-24-whole-doc-ascii-structure.md docs/STATUS.md
+git add _dev/archive/decisions/2026-07-24-whole-doc-ascii-structure.md docs/STATUS.md
 git commit -m "docs: record the whole-doc structure decision
 
 Supersedes the 2026-07-23 head-block entry without editing it. Carries why

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3 standard library only (`subprocess`, `json`, `os`, `statistics.NormalDist`, `dataclasses`). Tests are pytest, living in `skills/seats/scripts/tests/`. External binaries: `rg` (ripgrep 15.2.0), `git`.
 
-**Source spec:** `docs/superpowers/specs/2026-08-09-seats-v2-design.md` (commit `4d26302`). Read it before starting. Where this plan and the spec disagree, the spec wins and the plan is wrong — say so rather than coding around it.
+**Source spec:** `_dev/archive/superpowers/specs/2026-08-09-seats-v2-design.md` (commit `4d26302`). Read it before starting. Where this plan and the spec disagree, the spec wins and the plan is wrong — say so rather than coding around it.
 
 ## Scope
 

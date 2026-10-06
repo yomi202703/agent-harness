@@ -8,7 +8,7 @@ Architecture: A deterministic Python driver owns the windows, the ledger, and th
 
 Tech stack: Python 3 stdlib only (json, subprocess, fcntl, urllib, concurrent.futures). pytest for tests. `grok -p --json-schema` as the execution substrate. No pip installs into the repo.
 
-Spec: `_dev/plan/search-methods-design.md` and `docs/decisions/2026-07-26-search-methods-corpus.md` (owner-approved 2026-07-26).
+Spec: `_dev/plan/search-methods-design.md` and `_dev/archive/decisions/2026-07-26-search-methods-corpus.md` (owner-approved 2026-07-26).
 
 ## Global constraints
 
@@ -2618,7 +2618,7 @@ Create `skills/search-methods/_dev/decisions.md`:
 ## 2026-07-26 founding
 
 Design: `_dev/plan/search-methods-design.md` (repo root, gitignored).
-Tracked rationale: `docs/decisions/2026-07-26-search-methods-corpus.md`.
+Tracked rationale: `_dev/archive/decisions/2026-07-26-search-methods-corpus.md`.
 
 K, the panel sizes, and the per-surface window width are not set here. They are
 set by the pilot measurement in Task 13 and recorded in this file with the

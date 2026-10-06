@@ -714,7 +714,7 @@ No TBD/TODO left in tasks. Live sonnet cost is operational Task 12, not an open 
 
 Plan complete and saved to:
 
-- `agent-harness/docs/superpowers/plans/2026-07-31-veins-roster-campaign.md`
+- `agent-harness/_dev/archive/superpowers/plans/2026-07-31-veins-roster-campaign.md`
 - Design: `agent-harness/skills/veins/_dev/plan/roster-campaign.md`
 
 Two execution options:

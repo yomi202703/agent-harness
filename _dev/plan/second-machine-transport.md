@@ -1,6 +1,6 @@
 # 計画: 全 repo 共有の transport(fleet git remote + personal データの sync)
 
-問い木: `_dev/archive/grill/second-machine-transport.md`(2026-07-16 決着)。判断の記録: `docs/decisions/2026-07-16-transport-selection.md`。2026-07-16 に owner の指示でスコープを agent-harness 単体から ~/Projects のほぼ全 repo へ拡大。
+問い木: `_dev/archive/grill/second-machine-transport.md`(2026-07-16 決着)。判断の記録: `_dev/archive/decisions/2026-07-16-transport-selection.md`。2026-07-16 に owner の指示でスコープを agent-harness 単体から ~/Projects のほぼ全 repo へ拡大。
 
 ## 目的
 
