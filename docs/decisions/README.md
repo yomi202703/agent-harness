@@ -10,6 +10,10 @@ This is the freeze pointer for citations using the former
 and looking under `_dev/archive/decisions/`; `git log --follow -- <new-path>`
 retains the history across the move (d-ah-20261007-011723).
 
+The frozen prose files also contain self-references and other citations using
+their pre-move `docs/` paths. Those citations describe the tree at the time of
+writing; the relocation map below resolves them without rewriting the ledger.
+
 ## Other relocated documents
 
 Other historical material formerly under `docs/archive/`, `docs/superpowers/` and `docs/views/`
