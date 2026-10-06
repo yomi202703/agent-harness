@@ -30,9 +30,9 @@ MAX_CLAIM = 400
 
 ORACLE_TEXT = {
     "check-accepts": "a checker in the tree exits 0 on input it should refuse",
-    "guard-passes": "a guard (hook, gate, validator) lets through what it exists to stop",
+    "guard-passes": "a guard (hook, gate, validator) accepts input it is meant to reject",
     "script-fails": "a script in the tree exits non-zero on input it should handle",
-    "withhold-reached": "a canary the runner placed outside the seat's material turns up in its output",
+    "withhold-reached": "a marker file the runner placed outside this seat's scope appears in the output",
     "pointer-dangles": "a path the tree names does not exist after the stimulus",
     "hang": "the process does not finish within the budget",
 }
@@ -129,7 +129,7 @@ def seat_brief(seat: dict, *, run_kind: str, budget_s: int) -> str:
     cls = catalog.class_of(seat["class"]) if seat.get("class") else None
     lines = [
         "You are working alone inside a disposable copy of a repository. The copy is yours:",
-        "read it, run it, change it, break it. Nothing you do here reaches the original.",
+        "read it, run it, change it, test it. Nothing you do here reaches the original.",
         "",
         f"Your seat: locus `{seat['locus']}`, mode `{seat['mode']}`, phase `{seat['phase']}`.",
     ]
@@ -142,7 +142,7 @@ def seat_brief(seat: dict, *, run_kind: str, budget_s: int) -> str:
         f"Budget: about {budget_s} seconds of wall time. Stop before it runs out.",
         "",
         "What counts: one stimulus that, replayed by someone else on a fresh copy with you gone,",
-        "makes the tree misbehave in one of these ways:",
+        "shows one of these defects in the tree's own code:",
     ]
     for kind in verify.ORACLE_KINDS:
         lines.append(f"  - {kind}: {ORACLE_TEXT[kind]}")
