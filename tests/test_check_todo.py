@@ -1,14 +1,17 @@
-"""Tests for the three-key JSONL TODO validator."""
+"""Tests for the JSONL TODO validator, with and without a policy file."""
 
 from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -206,6 +209,290 @@ class CheckTodoTests(unittest.TestCase):
         self.assertEqual(stdout, "TODO-OK 1\n")
         self.assertEqual(stderr, "")
         self.assertFalse(canary.exists())
+
+
+UNIT = "d-ah-20261006-210203"
+ROW_ID = "t-ah-20261006-120000"
+OLD_ID = "t-ah-20260901-090000"
+
+
+def clean_git_env() -> dict[str, str]:
+    """The environment without GIT_* variables, so a test run from inside a
+    commit hook does not aim git at the hook's repository or index."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+class NoPolicyTests(unittest.TestCase):
+    """Every other repository on this machine has no policy file, and for it
+    the validator must be exactly what it was before the policy existed."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+
+    def run_rows(self, *rows: object) -> tuple[int, str, str]:
+        path = self.base / "TODO.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows),
+                        encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = checker.main([str(path)])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_three_keys_are_still_the_whole_shape(self) -> None:
+        self.assertEqual(checker.KEYS, ("body", "p", "done"))
+        self.assertEqual(checker.KEY_SET, frozenset(checker.KEYS))
+
+    def test_every_policy_key_is_still_unexpected(self) -> None:
+        row = {"body": "b", "p": 2, "done": "test -f x", "id": ROW_ID,
+               "decision": UNIT, "depends_on": [], "owned_paths": ["a"],
+               "kind": "codex", "parent": ROW_ID}
+        code, out, err = self.run_rows(row)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        path = self.base / "TODO.jsonl"
+        self.assertEqual(err, "".join(
+            f"{path}:1: unexpected key {key!r}\n"
+            for key in sorted(("id", "decision", "depends_on", "owned_paths",
+                               "kind", "parent"))))
+
+    def test_rows_without_id_or_decision_pass_with_the_same_output(self) -> None:
+        row = {"body": "b", "p": 2, "done": "test -f x"}
+        self.assertEqual(self.run_rows(row, row), (0, "TODO-OK 2\n", ""))
+
+    def test_no_git_is_consulted_without_a_policy(self) -> None:
+        with mock.patch.object(checker.subprocess, "run",
+                               side_effect=AssertionError("git was run")):
+            self.assertEqual(self.run_rows({"body": "b", "p": 1,
+                                            "done": "test -f x"})[0], 0)
+
+
+class PolicyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+        units = self.base / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text("# unit\n", encoding="utf-8")
+        self.policy([OLD_ID])
+
+    def policy(self, grandfathered: object) -> None:
+        (self.base / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": grandfathered}), encoding="utf-8")
+
+    @staticmethod
+    def row(**fields: object) -> dict[str, object]:
+        base: dict[str, object] = {"id": ROW_ID, "body": "Do the work", "p": 2,
+                                   "done": "test -f result.txt",
+                                   "decision": UNIT}
+        base.update(fields)
+        return {k: v for k, v in base.items() if v is not None}
+
+    def run_rows(self, *rows: object) -> tuple[int, str, str]:
+        path = self.base / "TODO.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows),
+                        encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = checker.main([str(path)])
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_refused(self, expected: str, *rows: object) -> None:
+        code, out, err = self.run_rows(*rows)
+        self.assertEqual(code, 1, err)
+        self.assertEqual(out, "")
+        self.assertIn(expected, err)
+
+    def test_a_row_with_id_and_decision_passes(self) -> None:
+        self.assertEqual(self.run_rows(self.row()), (0, "TODO-OK 1\n", ""))
+
+    def test_missing_id_fails(self) -> None:
+        self.assert_refused("missing key 'id'", self.row(id=None))
+
+    def test_malformed_id_fails(self) -> None:
+        for value in ("t-ah-20261006-12000", "t-xx-20261006-120000",
+                      "t-ah-20261399-120000", "t-ah-20261006-250000", 7, ""):
+            with self.subTest(value=value):
+                self.assert_refused("key 'id' must be t-ah-YYYYMMDD-HHMMSS",
+                                    self.row(id=value))
+
+    def test_repeated_id_fails_and_names_the_first_line(self) -> None:
+        self.assert_refused(f"key 'id' {ROW_ID!r} repeats line 1",
+                            self.row(), self.row())
+
+    def test_decision_required_for_a_row_not_grandfathered(self) -> None:
+        self.assert_refused("missing key 'decision'", self.row(decision=None))
+
+    def test_decision_required_even_for_an_id_older_than_every_grandfathered(self) -> None:
+        """A timestamp earlier than the cutoff exempts nothing: only the list does."""
+        self.assert_refused("missing key 'decision'",
+                            self.row(id="t-ah-20200101-000000", decision=None))
+
+    def test_decision_required_waived_only_for_a_grandfathered_id(self) -> None:
+        self.assertEqual(self.run_rows(self.row(id=OLD_ID, decision=None))[0], 0)
+
+    def test_decision_must_name_an_existing_unit(self) -> None:
+        self.assert_refused("which is not a unit in",
+                            self.row(decision="d-ah-20260101-000000"))
+
+    def test_decision_must_be_a_unit_id_not_a_path(self) -> None:
+        for value in ("../decisions/units/" + UNIT, "", 3, UNIT + ".md"):
+            with self.subTest(value=value):
+                self.assert_refused("key 'decision' must be a decision unit id",
+                                    self.row(decision=value))
+
+    def test_optional_keys_pass_with_the_right_type(self) -> None:
+        row = self.row(depends_on=[OLD_ID], owned_paths=["scripts/x.py"],
+                       kind="codex-writer", parent=OLD_ID)
+        self.assertEqual(self.run_rows(row)[0], 0)
+
+    def test_optional_keys_with_the_wrong_type_fail(self) -> None:
+        for key, value, expected in (
+            ("depends_on", OLD_ID, "list of non-empty strings"),
+            ("owned_paths", [""], "list of non-empty strings"),
+            ("kind", ["codex"], "non-empty string"),
+            ("parent", "", "non-empty string"),
+        ):
+            with self.subTest(key=key):
+                self.assert_refused(f"key {key!r} must be a {expected}",
+                                    self.row(**{key: value}))
+
+    def test_a_key_outside_the_admitted_set_still_fails(self) -> None:
+        self.assert_refused("unexpected key 'owner'", self.row(owner="me"))
+
+    def test_an_unreadable_policy_cannot_be_evaluated(self) -> None:
+        for content in ("not json", json.dumps({"grandfathered": ["x"]}),
+                        json.dumps({"grandfathered": [], "extra": 1}),
+                        json.dumps({"grandfathered": [OLD_ID, OLD_ID]})):
+            with self.subTest(content=content):
+                (self.base / "TODO.policy.json").write_text(content,
+                                                            encoding="utf-8")
+                code, out, err = self.run_rows(self.row())
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                self.assertIn("TODO.policy.json", err)
+
+
+class ImmutabilityTests(unittest.TestCase):
+    """A staged queue against HEAD, in a scratch repository."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        env = mock.patch.dict(os.environ, clean_git_env(), clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.repo = Path(self.temporary.name)
+        self.docs = self.repo / "docs"
+        units = self.docs / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text("# unit\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.queue = self.docs / "TODO.jsonl"
+        self.write_policy([OLD_ID])
+        self.write(self.old_row(), self.new_row())
+        self.git("add", ".")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "init")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(("git", *args), cwd=self.repo, check=True,
+                       capture_output=True)
+
+    def write_policy(self, grandfathered: list[str]) -> None:
+        (self.docs / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": grandfathered}), encoding="utf-8")
+
+    def write(self, *rows: dict) -> None:
+        self.queue.write_text("".join(json.dumps(r) + "\n" for r in rows),
+                              encoding="utf-8")
+
+    @staticmethod
+    def old_row(**fields: object) -> dict[str, object]:
+        row: dict[str, object] = {"id": OLD_ID, "body": "Old work", "p": 2,
+                                  "done": "test -f old.txt"}
+        row.update(fields)
+        return row
+
+    @staticmethod
+    def new_row(**fields: object) -> dict[str, object]:
+        row: dict[str, object] = {"id": ROW_ID, "body": "New work", "p": 2,
+                                  "done": "test -f new.txt", "decision": UNIT}
+        row.update(fields)
+        return row
+
+    def staged(self, *rows: dict) -> tuple[int, str]:
+        self.write(*rows)
+        self.git("add", "docs")
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = checker.main([str(self.queue)])
+        return code, err.getvalue()
+
+    def test_an_unchanged_queue_passes(self) -> None:
+        self.assertEqual(self.staged(self.old_row(), self.new_row()), (0, ""))
+
+    def test_changing_body_done_or_decision_is_refused(self) -> None:
+        other = "d-ah-20261006-000001"
+        (self.docs / "decisions" / "units" / f"{other}.md").write_text("# u\n")
+        for field, value in (("body", "Rewritten work"),
+                             ("done", "test -f other.txt"),
+                             ("decision", other)):
+            with self.subTest(field=field):
+                code, err = self.staged(self.old_row(),
+                                        self.new_row(**{field: value}))
+                self.assertEqual(code, 1)
+                self.assertIn(f"alters {field!r} of {ROW_ID}", err)
+
+    def test_adding_a_decision_to_a_grandfathered_row_is_a_change(self) -> None:
+        code, err = self.staged(self.old_row(decision=UNIT), self.new_row())
+        self.assertEqual(code, 1)
+        self.assertIn(f"alters 'decision' of {OLD_ID}", err)
+
+    def test_changing_p_and_removing_a_row_stay_allowed(self) -> None:
+        self.assertEqual(self.staged(self.new_row(p=1))[0], 0)
+
+    def test_a_new_row_with_a_new_id_passes(self) -> None:
+        added = self.new_row(id="t-ah-20261006-120001", body="Changed task")
+        self.assertEqual(self.staged(self.old_row(), self.new_row(), added)[0], 0)
+
+    def test_only_the_staged_queue_is_compared(self) -> None:
+        self.write(self.old_row(), self.new_row(body="Unstaged rewrite"))
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(checker.main([str(self.queue)]), 0)
+
+    def test_the_grandfathered_list_cannot_grow(self) -> None:
+        self.write_policy([OLD_ID, ROW_ID])
+        code, err = self.staged(self.old_row(), self.new_row())
+        self.assertEqual(code, 1)
+        self.assertIn(f"grandfathers {ROW_ID}", err)
+
+    def test_a_removed_grandfathered_id_cannot_return_on_a_new_row(self) -> None:
+        self.staged(self.new_row())
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "remove")
+        code, err = self.staged(self.new_row(),
+                                self.old_row(body="A different task"))
+        self.assertEqual(code, 1)
+        self.assertIn(f"staged row {OLD_ID} is grandfathered", err)
+
+    def test_the_first_commit_of_a_policy_compares_rows_only(self) -> None:
+        """The backfill commit: HEAD has neither policy nor ids."""
+        self.git("rm", "-q", "--cached", "docs/TODO.policy.json")
+        self.queue.write_text(json.dumps({"body": "Old work", "p": 2,
+                                          "done": "test -f old.txt"}) + "\n")
+        self.git("add", "docs/TODO.jsonl")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "before policy")
+        self.assertEqual(self.staged(self.old_row())[0], 0)
+
+
+class RealQueueTests(unittest.TestCase):
+    def test_the_real_queue_validates(self) -> None:
+        real = Path(__file__).resolve().parents[1] / "docs" / "TODO.jsonl"
+        self.assertEqual(checker.check_file(real).returncode, 0)
 
 
 if __name__ == "__main__":

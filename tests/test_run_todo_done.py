@@ -43,6 +43,20 @@ class RunTodoDoneTests(unittest.TestCase):
         self.assertIn("SATISFIED row 1 p2: test -d scripts", out)
         self.assertIn("TODO-DONE 1 satisfied, 0 unevaluated, of 2 rows", out)
 
+    def test_a_satisfied_needle_is_also_named_by_its_id(self) -> None:
+        """The row number moves when a row above is removed; the id, which a
+        queue with a policy file gives every row, does not."""
+        (self.path.parent / "TODO.policy.json").write_text(
+            '{"grandfathered": ["t-ah-20261006-120000"]}')
+        self.write(json.dumps({"id": "t-ah-20261006-120000", "body": "b" * 40,
+                               "p": 2, "done": "test -d scripts"}))
+        with mock.patch.dict(
+                "os.environ", {"GIT_DIR": str(self.path.parent / "no-git")}):
+            code, out, _ = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertIn("SATISFIED row 1 t-ah-20261006-120000 p2: test -d scripts",
+                      out)
+
     def test_an_open_needle_prints_no_line_of_its_own(self) -> None:
         """A queue of open rows is the normal state. Printing every one would
         bury the one line that asks for an action."""

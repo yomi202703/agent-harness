@@ -1,0 +1,222 @@
+"""The TODO row id allocator: distinct ids across worktrees, and the backfill."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import check_todo
+import new_todo
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "new_todo.py"
+FIXED = datetime(2026, 9, 20, 14, 30, 12)
+UNIT = "d-ah-20261006-210203"
+
+
+def row(body: str = "Do the work", p: int = 2, **fields: object) -> dict:
+    return {"body": body, "p": p, "done": "test -f result.txt", **fields}
+
+
+def ruled(row_fields: dict) -> dict:
+    return {**row_fields, "decision": UNIT}
+
+
+def enable_policy(directory: Path) -> None:
+    """A policy with nothing grandfathered, and the unit rows name."""
+    (directory / "TODO.policy.json").write_text('{"grandfathered": []}')
+    units = directory / "decisions" / "units"
+    units.mkdir(parents=True, exist_ok=True)
+    (units / f"{UNIT}.md").write_text("# u\n")
+
+
+class CleanEnv(unittest.TestCase):
+    """Every test runs without GIT_* variables, so one started from inside a
+    commit hook cannot aim git at the hook's repository."""
+
+    def setUp(self) -> None:
+        env = mock.patch.dict(
+            os.environ,
+            {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+            clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name).resolve()
+
+    def git(self, *args: str, cwd: Path, env: dict | None = None) -> str:
+        done = subprocess.run(
+            ("git", "-c", "user.name=t", "-c", "user.email=t@t", *args),
+            cwd=cwd, check=True, capture_output=True, text=True,
+            env={**os.environ, **(env or {})})
+        return done.stdout
+
+
+class AddTests(CleanEnv):
+    def setUp(self) -> None:
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+
+    def test_without_a_policy_nothing_is_written(self) -> None:
+        (self.base / "TODO.policy.json").unlink()
+        with self.assertRaises(SystemExit) as caught:
+            new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertIn("no TODO.policy.json", str(caught.exception))
+        self.assertFalse(self.queue.exists())
+
+    def test_outside_git_the_id_is_the_write_time_and_goes_first(self) -> None:
+        new_id = new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertEqual(new_id, "t-ah-20260920-143012")
+        line = self.queue.read_text(encoding="utf-8")
+        self.assertTrue(line.startswith('{"id": "t-ah-20260920-143012", "body"'))
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_an_id_already_in_the_queue_steps_to_the_next_second(self) -> None:
+        new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertEqual(new_todo.add(self.queue, ruled(row("Other")), FIXED),
+                         "t-ah-20260920-143013")
+        self.assertEqual(len(self.queue.read_text().splitlines()), 2)
+
+    def test_a_row_carrying_an_id_is_refused(self) -> None:
+        with self.assertRaises(SystemExit):
+            new_todo.add(self.queue, row(id="t-ah-20260920-143012"), FIXED)
+        self.assertFalse(self.queue.exists())
+
+    def test_a_row_without_decision_writes_nothing(self) -> None:
+        self.queue.write_text("")
+        with self.assertRaises(SystemExit) as caught:
+            new_todo.add(self.queue, row(), FIXED)
+        self.assertIn("missing key 'decision'", str(caught.exception))
+        self.assertEqual(self.queue.read_text(), "")
+
+    def test_a_row_naming_a_missing_unit_writes_nothing(self) -> None:
+        with self.assertRaises(SystemExit) as caught:
+            new_todo.add(self.queue, row(decision="d-ah-20200101-000000"), FIXED)
+        self.assertIn("which is not a unit", str(caught.exception))
+        self.assertFalse(self.queue.exists())
+
+    def test_a_queue_without_a_final_newline_gets_one(self) -> None:
+        self.queue.write_text(json.dumps(
+            ruled(row("First")) | {"id": "t-ah-20260101-000000"}))
+        new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertEqual(len(self.queue.read_text().splitlines()), 2)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_the_command_reads_the_row_on_stdin_and_prints_the_id(self) -> None:
+        done = subprocess.run(
+            (sys.executable, str(SCRIPT), "add", "--queue", str(self.queue)),
+            input=json.dumps(ruled(row())), capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(check_todo.is_row_id(done.stdout.strip()))
+
+
+class WorktreeClaimTests(CleanEnv):
+    """Two worktrees each have their own queue file; only the claim in the
+    common git directory sees both."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.main = self.base / "main"
+        self.main.mkdir()
+        self.git("init", "-q", cwd=self.main)
+        (self.main / "TODO.jsonl").write_text("")
+        enable_policy(self.main)
+        self.git("add", ".", cwd=self.main)
+        self.git("commit", "-q", "--no-verify", "-m", "init", cwd=self.main)
+        self.other = self.base / "other"
+        self.git("worktree", "add", "-q", str(self.other), "-b", "other",
+                 cwd=self.main)
+
+    def test_the_same_second_in_two_worktrees_yields_two_ids(self) -> None:
+        first = new_todo.add(self.main / "TODO.jsonl", ruled(row()), FIXED)
+        second = new_todo.add(self.other / "TODO.jsonl", ruled(row()), FIXED)
+        self.assertEqual(first, "t-ah-20260920-143012")
+        self.assertEqual(second, "t-ah-20260920-143013")
+        claims = self.main / ".git" / "todo-ids"
+        self.assertEqual(sorted(p.name for p in claims.iterdir()),
+                         [first, second])
+
+    def test_the_claim_lands_in_the_scratch_repository_not_this_one(self) -> None:
+        here = Path(__file__).resolve().parents[1]
+        common = subprocess.run(
+            ("git", "-C", str(here), "rev-parse", "--git-common-dir"),
+            capture_output=True, text=True)
+        new_todo.add(self.main / "TODO.jsonl", ruled(row()), FIXED)
+        if common.returncode == 0:
+            real = Path(here, common.stdout.strip()).resolve() / "todo-ids"
+            self.assertFalse((real / "t-ah-20260920-143012").exists())
+        self.assertTrue((self.main / ".git" / "todo-ids"
+                         / "t-ah-20260920-143012").exists())
+
+
+class BackfillTests(CleanEnv):
+    def setUp(self) -> None:
+        super().setUp()
+        self.repo = self.base / "repo"
+        (self.repo / "docs").mkdir(parents=True)
+        self.queue = self.repo / "docs" / "TODO.jsonl"
+        self.git("init", "-q", cwd=self.repo)
+
+    def commit(self, when: str, *rows: dict) -> None:
+        self.queue.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n"
+                                      for r in rows), encoding="utf-8")
+        self.git("add", ".", cwd=self.repo)
+        self.git("commit", "-q", "--no-verify", "-m", when, cwd=self.repo,
+                 env={"GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when})
+
+    def test_each_row_takes_the_commit_that_first_added_it(self) -> None:
+        first, second = row("First — task"), row("Second task")
+        third = row("Third task")
+        self.commit("2026-09-01T09:00:00", first, second)
+        self.commit("2026-09-02T10:00:00", first, second, third)
+        # A later change of p must not move the row's birth.
+        self.commit("2026-09-03T11:00:00", first | {"p": 1}, second, third)
+        ids = new_todo.backfill(self.queue, FIXED)
+        self.assertEqual(ids, ["t-ah-20260901-090000",
+                               "t-ah-20260901-090001",  # shared second stepped
+                               "t-ah-20260902-100000"])
+        lines = self.queue.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], '{"id": "t-ah-20260901-090000", '
+                         + json.dumps(first | {"p": 1}, ensure_ascii=False)[1:])
+        policy = json.loads((self.repo / "docs" / "TODO.policy.json").read_text())
+        self.assertEqual(policy, {"grandfathered": sorted(ids)})
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_a_row_no_commit_holds_takes_the_current_time(self) -> None:
+        self.commit("2026-09-01T09:00:00", row("First"))
+        with self.queue.open("a") as stream:
+            stream.write(json.dumps(row("Uncommitted")) + "\n")
+        ids = new_todo.backfill(self.queue, FIXED)
+        self.assertEqual(ids, ["t-ah-20260901-090000", "t-ah-20260920-143012"])
+
+    def test_backfill_refuses_once_a_policy_exists(self) -> None:
+        self.commit("2026-09-01T09:00:00", row())
+        new_todo.backfill(self.queue, FIXED)
+        before = self.queue.read_text()
+        with self.assertRaises(SystemExit):
+            new_todo.backfill(self.queue, FIXED)
+        self.assertEqual(self.queue.read_text(), before)
+
+    def test_the_backfill_commit_passes_the_staged_check(self) -> None:
+        self.commit("2026-09-01T09:00:00", row())
+        new_todo.backfill(self.queue, FIXED)
+        self.git("add", ".", cwd=self.repo)
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(check_todo.main([str(self.queue)]), 0, err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
