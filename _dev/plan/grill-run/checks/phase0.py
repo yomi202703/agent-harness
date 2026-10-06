@@ -3,18 +3,19 @@
 
 Written by the dispatching main session, not by the phase's worker, before the worker starts, and
 seen red on the unfixed tree (the red receipts sit under the grill-run state directory). The lane
-contract forbids the worker this path. It runs the two Validation commands exactly as the plan
-states them, plus the fault cases the first generation over the admitted commit exposed, and
-nothing else: it does not read the scripts it checks.
+contract forbids the worker this path. It runs Validation (a) exactly as the plan states it, the
+fault cases the generations over the admitted commits exposed, and the record cases of Targets (b)
+on synthetic runs, and nothing else: it does not read the scripts it checks.
 
 Exit 0 only when every observation below holds; every failing one is printed to stderr.
 
   (a) `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0, and returns 1 on a copy
       of the plan with the Open items section removed, naming `Open items` on stderr.
-  (b) `python3 scripts/check_generation.py <RUN_DIR> g30` returns 0; on `g10` returns 1 naming
-      `refuter` and `outside` on stderr and not `attacker`; on `g17` returns 1 naming `attacker` and
-      not `coldread`. The three records and their result files are pinned by digest, so the
-      outside-tree fixture this observation stands on cannot drift unnoticed.
+  (b) retired at P-o: until 2026-10-06 this observation ran `scripts/check_generation.py` over the three
+      hand-written records of the wAZ run directory (g30 0; g10 1 naming `refuter` and `outside`; g17 1
+      naming `attacker`), pinned by digest. They read the record shape of the retired dispatch and stand
+      in the plan log as rounds 1 to 11's instrument; the reader's observation is section (n) below, and
+      Validation (b) is UNKNOWN until Phase 3's first run exists.
   (c) generation g1 (2026-10-05) over e59d7cfd, repair round 1; each case names the ledger group:
       A1 a commit-bearing record whose `briefs` omits a dispatch directory is refused (1, naming it);
       A2 a dispatch directory or briefs path that escapes RUN_DIR is a malformed record (2);
@@ -228,8 +229,70 @@ Exit 0 only when every observation below holds; every failing one is printed to 
       A65 a briefs entry keyed on a name outside `dispatch_dirs` is checked too (Targets (b): every brief
           digest the record carries), a stale one failing (1, `brief digest mismatch: g1`) and a matching one
           passing (0): every sealed mapping was keyed on the dispatch directory (an oracle gap).
+  (n) the record of the rewritten seats skill (P-o, ruled 「B」, and P-p, ruled 「A」, 2026-10-06), Targets (b)
+      as amended; every case is a synthetic run directory built from the shapes `skills/seats/scripts/dispatch.py`
+      writes: a destination holds `header.json` (`"header": "header-v1"`, `object_id`, `worker`, ...),
+      `gates.json` and `ledger.jsonl`, one canonical-JSON row per seat, each row's `header` the sha256 of
+      the header object as `json.dumps(obj, sort_keys=True, separators=(",", ":"))` (gates.digest), its
+      `object_id` the run's commit, its `status` one of the skill's words. The record `RUN_DIR/GEN.record.json`
+      is `{"generation", "object_id" (40 hex), "run_file": {"path", "sha256"}, "runtime", "destinations":
+      [{"path", "sha256" (of header.json's bytes)}, ...], "holes": [seat, ...]}`, paths relative to RUN_DIR.
+      The fixture run file is one `skills/seats/scripts/plan.py` accepts (a guard, not a case). Exit 2 wins
+      over 1; every failing rule is printed.
+      R1 a complete run exits 0: every seat of the run file has a row under its header, and `admitted:new`,
+         `admitted:witness_of <check>`, `unverified`, `unverified:one_sided`, `none` and `malformed:stimulus`
+         all land;
+      R2 a seat whose row is `hole:<kind>` or `blocked:sandbox` is a hole (1, `hole: <seat> <status>`, naming
+         that seat and no other) when the record declares it;
+      R3 a seat with no row is `missing seat: <seat>` (1), naming that seat and no other;
+      R4 destinations are read in record order and the last row for a seat wins: a hole in d1 and a landed
+         row in d2 is complete (0); a hole in d1 and in d2, declared, is a hole (1); a landed row in d1 and a
+         hole in d2, declared, is a hole (1);
+      R5 the declared `holes` are the ledger's or the record is malformed (2, `holes contradict the ledger`):
+         a hole row undeclared, or a declared hole whose last row landed; a hole naming a seat outside the
+         run file is `unknown hole: <name>` (2);
+      R6 a header whose `object_id` is not the record's is `header of another object id: <dest>` (2); a
+         header whose `header` is not `header-v1` is `unknown header version: <dest>` (2);
+      R7 a row whose `header` is not the digest of its destination's header object is `ledger row under
+         another header: <dest> <seat>` (2); a row whose `object_id` is not the record's is `ledger row of
+         another object id: <dest> <seat>` (2);
+      R8 a destination's recorded `sha256` that is not the sha256 of its `header.json` bytes is `header digest
+         mismatch: <dest>` (1); the run file's recorded `sha256` that is not its bytes' is `run file digest
+         mismatch` (1); both are checked whatever else holds (P-c, P-i);
+      R9 a destination lacking `header.json`, `gates.json` or `ledger.jsonl` is malformed (2, `missing
+         <name>: <dest>`);
+      R10 a record of the wrong shape is malformed (2): not a JSON object (`record is not a JSON object`), a
+          missing key (`record is missing key 'holes'`), `generation` not GEN (`key 'generation'`), `object_id`
+          not 40 hex (`key 'object_id' must be a 40-character hexadecimal commit id`), `run_file` not an object
+          with string `path` and `sha256` (`key 'run_file' must be an object with string 'path' and 'sha256'`),
+          `runtime` not a string (`key 'runtime' must be a string`), `destinations` not a list of such objects
+          (`key 'destinations' must be a list of objects with string 'path' and 'sha256'`), `holes` not a list
+          of strings (`key 'holes' must be a list of strings`); a repeated key (`duplicate key: <key>`), text
+          that is not JSON (`could not read JSON`), and GEN not a simple name (`generation name is not a
+          simple name: <GEN>`) as before;
+      R11 the run file is a run file only when the seats skill's `plan.py` accepts it (`validate` imported
+          from `skills/seats/scripts`, resolved from the repository root): two seats sharing (locus, mode),
+          or a document that is not an object, is `run file refused: <reason>` (2); `NaN` in it is
+          `could not read JSON` (2);
+      R12 one row per seat per destination (`ledger row twice: <dest> <seat>`, 2); a row for a seat not in
+          the run file is `ledger row for an unlisted seat: <dest> <seat>` (2); a seat row without string
+          `arm`, `seat`, `status`, `object_id` or `header` is `ledger row lacks string '<key>': <dest>` (2);
+      R13 a row whose `arm` is not `seat` is not a seat row: it discharges nothing and holes nothing (a control
+          row beside landed seats, 0; a `control` row carrying a seat's name leaves that seat missing, 1);
+      R14 the files are read strictly: a repeated key in header.json (`duplicate key: <key>`), `NaN` in a
+          ledger row (`could not read JSON`), a ledger line that is not an object, a gates.json or a header.json
+          that is not an object (`not a JSON object: <path>`), each 2; blank ledger lines are nothing (0);
+      R15 every path the record names stays inside RUN_DIR (`path escapes the run directory`, 2, for `..` and
+          for an absolute path), holds no NUL (`contains a NUL character`, 2) and names no symlink in any
+          component, the three destination files and the run file included (`symlink in path: <path>`, 2);
+          a destination file or the record that is not a regular file is refused before it is opened (`not a
+          regular file`, 2); the record file itself may be a symlink resolving inside RUN_DIR (0) and not
+          outside (2, `path escapes the run directory`), as A20 had it.
 
-RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
+At P-o (ruled 2026-10-06, d-ah-20261006-125452) the generation cases of sections (a) to (m) retired with
+the record shape they read (seven seat result files of the seats skill's retired dispatch; their code is
+at commit 78faa8f4) and the three wAZ observations with them; every check_plan.py case of those sections
+stays, and section (n) holds the record cases of the rewritten seats skill, R1 to R15 above.
 """
 from __future__ import annotations
 
@@ -237,6 +300,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -244,16 +308,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]  # _dev/plan/grill-run/checks/ -> repo root
 PLAN = ROOT / "_dev/plan/grill-run/plan.md"
-RUN_DIR = Path(os.environ.get("GRILL_RUN_WAZ_DIR",
-                              os.path.expanduser("~/.claude/seats-rounds/grill-wAZ-external-20261001")))
-# sha256 over (relative path, bytes) of <GEN>.record.json and every *.json in its dispatch dirs,
-# taken 2026-10-05 before the first repair lane opened.
-PINS = {
-    "g10": "838653d6b707c11e468941645bcbe0e966e7417ff003de86ac214fc40a4261f8",
-    "g17": "b58bba2a62527ae0d2cab1c2bd7f3a6c4023b22700af911966f2bcd23f5f8236",
-    "g30": "a3eab46107f1b3f465a3b05bbf4e1ff68ea72cb115d5d752b4075631e8524531",
-}
-SEATS = ("coldread", "assumption", "attacker", "citation", "refuter", "outside", "external")
 
 
 def run(*argv: str) -> tuple[int, str]:
@@ -262,6 +316,7 @@ def run(*argv: str) -> tuple[int, str]:
     except subprocess.TimeoutExpired:
         return 124, "timed out after 120 s"
     return r.returncode, r.stderr
+
 
 
 def strip_open_items(text: str) -> str:
@@ -276,30 +331,6 @@ def strip_open_items(text: str) -> str:
             out.append(line)
     assert removed, "the plan copy had no Open items section to remove"
     return "".join(out)
-
-
-def fixture_digest(gen: str) -> str:
-    rec = json.loads((RUN_DIR / f"{gen}.record.json").read_text(encoding="utf-8"))
-    files = [RUN_DIR / f"{gen}.record.json"]
-    for d in rec["dispatch_dirs"]:
-        files += sorted((RUN_DIR / d).glob("*.json"))
-    h = hashlib.sha256()
-    for p in files:
-        h.update(str(p.relative_to(RUN_DIR)).encode()); h.update(b"\0")
-        h.update(p.read_bytes()); h.update(b"\0")
-    return h.hexdigest()
-
-
-def seven_ok(d: Path) -> None:
-    d.mkdir(parents=True, exist_ok=True)
-    for i, s in enumerate(SEATS):
-        (d / f"{i:02d}-{s}.json").write_text(json.dumps({"seat": f"{s}#0", "ok": True}) + "\n")
-
-
-def record(run_dir: Path, gen: str, **kw) -> None:
-    rec = {"generation": gen, "commit": None, "dispatch_dirs": [gen], "holes": []}
-    rec.update(kw)
-    (run_dir / f"{gen}.record.json").write_text(json.dumps(rec) + "\n")
 
 
 def main() -> int:
@@ -317,33 +348,6 @@ def main() -> int:
             failures.append(f"(a) check_plan.py on the copy without Open items returned {code}, not 1")
         if "Open items" not in err:
             failures.append("(a) check_plan.py did not name `Open items` on stderr for the copy")
-
-    # (b)
-    for gen, pin in PINS.items():
-        try:
-            got = fixture_digest(gen)
-        except (OSError, KeyError, ValueError) as exc:
-            got = f"unreadable: {exc}"
-        if got != pin:
-            failures.append(f"(b) wAZ fixture {gen} is not the pinned one: {got}")
-    code, err = run("scripts/check_generation.py", str(RUN_DIR), "g30")
-    if code != 0:
-        failures.append(f"(b) check_generation.py g30 returned {code}, not 0: {err.strip()[:200]}")
-    code, err = run("scripts/check_generation.py", str(RUN_DIR), "g10")
-    if code != 1:
-        failures.append(f"(b) check_generation.py g10 returned {code}, not 1")
-    for name in ("refuter", "outside"):
-        if name not in err:
-            failures.append(f"(b) check_generation.py g10 did not name `{name}` on stderr")
-    if "attacker" in err:
-        failures.append("(b) check_generation.py g10 named `attacker`, which landed")
-    code, err = run("scripts/check_generation.py", str(RUN_DIR), "g17")
-    if code != 1:
-        failures.append(f"(b) check_generation.py g17 returned {code}, not 1")
-    if "attacker" not in err:
-        failures.append("(b) check_generation.py g17 did not name `attacker` on stderr")
-    if "coldread" in err:
-        failures.append("(b) check_generation.py g17 named `coldread`, which landed")
 
     # (c) the g1 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -377,32 +381,6 @@ def main() -> int:
         code, err = run("scripts/check_plan.py", str(p))
         if code != 1:
             failures.append(f"(c) A5 check_plan.py on a plan with no `### Phase` heading returned {code}, not 1")
-        # A1
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        record(rd, "g9", commit="abc", briefs={})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 1 or "brief digest missing: g9" not in err:
-            failures.append(f"(c) A1 commit-bearing record with no digest for g9 returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest missing: g9`")
-        # A2
-        seven_ok(t / "g9")
-        record(rd, "g9", dispatch_dirs=["../g9"])
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2:
-            failures.append(f"(c) A2 dispatch dir `../g9` returned {code}, not 2")
-        # A6
-        record(rd, "g9", holes=["attacker"])
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2:
-            failures.append(f"(c) A6 record declaring a hole its results contradict returned {code}, not 2")
-        # A7
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text("[]\n")
-        record(rd, "g9", commit="abc",
-               briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(c) A7 briefs file inside its dispatch dir returned {code}, not 0: {err.strip()[:120]}")
 
     # (d) the g2 fault cases, synthetic
     four = "## What\n## Done criteria\n## Open items\n## Phases\n### Phase 1: a\nValidation: `x`\n"
@@ -432,44 +410,6 @@ def main() -> int:
             code, err = run("scripts/check_plan.py", str(p))
             if code != 1 or "no phase headings" not in err:
                 failures.append(f"(d) A10 check_plan.py on `{head.strip()}` returned {code}, stderr {err.strip()[:120]!r}; want 1 and `no phase headings`")
-        # A9
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        record(rd, "g9")
-        outside = t / "outside"
-        outside.mkdir()
-        target = outside / "attacker.json"
-        target.write_text(json.dumps({"seat": "attacker#0", "ok": True}) + "\n")
-        (rd / "g9" / "02-attacker.json").unlink()
-        (rd / "g9" / "02-attacker.json").symlink_to(target)
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "path escapes the run directory" not in err or "02-attacker.json" not in err:
-            failures.append(f"(d) A9 symlinked result outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 naming the entry")
-        (rd / "g9" / "02-attacker.json").unlink()
-        inside = rd / "shared-attacker.json"
-        inside.write_text(target.read_text())
-        (rd / "g9" / "02-attacker.json").symlink_to(inside)
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        # Until round 8 this case wanted 0 (a symlink resolving anywhere inside RUN_DIR was read); A50 and
-        # failure record f-ah-20261005-180809 turned it: a result resolves inside its own dispatch directory.
-        if code != 2 or "path escapes the dispatch directory" not in err or "02-attacker.json" not in err:
-            failures.append(f"(d) A9/A50 symlinked result inside RUN_DIR but outside its dispatch directory returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the dispatch directory` naming the entry")
-        (rd / "g9" / "02-attacker.json").unlink()
-        (rd / "g9" / "attacker-real.json").write_text(target.read_text())
-        (rd / "g9" / "02-attacker.json").symlink_to(rd / "g9" / "attacker-real.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(d) A9/A50 symlinked result inside its own dispatch directory returned {code}, not 0: {err.strip()[:120]}")
-        (rd / "g9" / "attacker-real.json").unlink()
-        # A11
-        (rd / "g9" / "02-attacker.json").unlink()
-        (rd / "g9" / "02-attacker.json").write_text(target.read_text())
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text("[]\n")
-        record(rd, "g9", commit="abc", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 1 or "brief digest mismatch: g9" not in err:
-            failures.append(f"(d) A11 stale digest returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest mismatch: g9`")
 
     # (e) the g3 fault cases, synthetic
     sections = "## What\n## Done criteria\n## Open items\n## Phases\n"
@@ -511,37 +451,8 @@ def main() -> int:
         # A19: tabs may follow a closing fence
         plan_case("A19", "fence-tab-closer", "```\nx\n```\t\n" + four, 0)
         plan_case("A19", "fence-space-closer", "```\nx\n``` \n" + four, 0)
-        # A16: every seat missing is named, alone
-        rd = t / "run"
-        for i, seat in enumerate(SEATS):
-            seven_ok(rd / "g9")
-            (rd / "g9" / f"{i:02d}-{seat}.json").unlink()
-            record(rd, "g9")
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 1 or f"missing seat: {seat}" not in err:
-                failures.append(f"(e) A16 missing {seat} returned {code}, stderr {err.strip()[:120]!r}; want 1 and `missing seat: {seat}`")
-            others = [s for s in SEATS if s != seat and s in err]
-            if others:
-                failures.append(f"(e) A16 missing {seat} also named {others}")
-        # A17: a briefs path that escapes RUN_DIR
-        seven_ok(rd / "g9")
-        for name, path in (("dotdot", "../g9/briefs.json"), ("absolute", str(t / "g9" / "briefs.json"))):
-            record(rd, "g9", commit="abc", briefs={"g9": {"path": path, "sha256": "0" * 64}})
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2:
-                failures.append(f"(e) A17 briefs path {name} returned {code}, not 2: {err.strip()[:120]!r}")
         # A18: GEN must be a simple name
         elsewhere = t / "elsewhere"
-        seven_ok(elsewhere / "g9")
-        record(elsewhere, "g9")
-        for bad in ("../elsewhere/g9", "g9/", ".", ""):
-            code, err = run("scripts/check_generation.py", str(rd), bad)
-            if code != 2 or "generation name is not a simple name" not in err:
-                failures.append(f"(e) A18 GEN {bad!r} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `generation name is not a simple name`")
-        record(rd, "g9")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(e) A18 the plain name g9 returned {code}, not 0: {err.strip()[:120]!r}")
 
     # (f) the g4 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -584,35 +495,6 @@ def main() -> int:
         plan_case("A25", "validation-indented", sections + "### Phase 1: a\n   Validation: `x`\n", 0)
         plan_case("A25", "validation-four-spaces", sections + "### Phase 1: a\n    Validation: `x`\n", 1, "Phase 1: a", "no Validation line")
         plan_case("A25", "validation-list-item", sections + "### Phase 1: a\n- Validation: `x`\n", 1, "Phase 1: a", "no Validation line")
-        # A20: the record file itself as a symlink
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        outside = t / "elsewhere"
-        outside.mkdir()
-        (outside / "g9.record.json").write_text(json.dumps({"generation": "g9", "commit": None, "dispatch_dirs": ["g9"], "holes": []}) + "\n")
-        (rd / "g9.record.json").symlink_to(outside / "g9.record.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "path escapes the run directory" not in err:
-            failures.append(f"(f) A20 record symlinked outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the run directory`")
-        (rd / "g9.record.json").unlink()
-        (rd / "records").mkdir()
-        (rd / "records" / "g9.record.json").write_text((outside / "g9.record.json").read_text())
-        (rd / "g9.record.json").symlink_to(rd / "records" / "g9.record.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(f) A20 record symlinked inside RUN_DIR returned {code}, not 0: {err.strip()[:120]!r}")
-        (rd / "g9.record.json").unlink()
-        # A24: a present briefs entry is checked even with a null commit
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text("[]\n")
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 1 or "brief digest mismatch: g9" not in err:
-            failures.append(f"(f) A24 stale digest with a null commit returned {code}, stderr {err.strip()[:120]!r}; want 1 and `brief digest mismatch: g9`")
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(f) A24 matching digest with a null commit returned {code}, not 0: {err.strip()[:120]!r}")
 
     # (g) the g5 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -653,53 +535,6 @@ def main() -> int:
         plan_case("A30", "html-custom-interrupt", sections + "### Phase 1: a\nValidation: x\ntext\n<custom>\n### Phase 2: b\n", 1, "Phase 2: b", "no Validation line")
         plan_case("A30", "html-custom-after-blank", sections + "### Phase 1: a\nValidation: x\n\n<custom>\n### Phase 2: b\n", 0)
         plan_case("A30", "html-div-interrupt", sections + "### Phase 1: a\nValidation: x\ntext\n<div>\n### Phase 2: b\n", 0)
-        # A29: a repeated key in a result or the record is malformed
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        (rd / "g9" / "00-coldread.json").write_text('{"seat": "coldread#0", "ok": false, "ok": true}\n')
-        record(rd, "g9")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "duplicate key: ok" not in err:
-            failures.append(f"(g) A29 result with a repeated `ok` key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: ok`")
-        seven_ok(rd / "g9")
-        (rd / "g9.record.json").write_text('{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "holes": ["attacker"]}\n')
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "duplicate key: holes" not in err:
-            failures.append(f"(g) A29 record with a repeated `holes` key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: holes`")
-        # A32: an unknown hole name is malformed
-        for bad in ("chatgpt", "opus-refuter"):
-            record(rd, "g9", holes=[bad])
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2 or f"unknown hole: {bad}" not in err:
-                failures.append(f"(g) A32 hole {bad!r} beside seven landed results returned {code}, stderr {err.strip()[:120]!r}; want 2 and `unknown hole: {bad}`")
-        # A33: a seat whose only result is ok:false is missing
-        for i, seat in enumerate(SEATS):
-            seven_ok(rd / "g9")
-            (rd / "g9" / f"{i:02d}-{seat}.json").write_text(json.dumps({"seat": f"{seat}#0", "ok": False, "error": "x"}) + "\n")
-            record(rd, "g9")
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 1 or f"missing seat: {seat}" not in err:
-                failures.append(f"(g) A33 {seat} ok:false returned {code}, stderr {err.strip()[:120]!r}; want 1 and `missing seat: {seat}`")
-            others = [s for s in SEATS if s != seat and s in err]
-            if others:
-                failures.append(f"(g) A33 {seat} ok:false also named {others}")
-        # A31: containment covers what is read; a symlinked ledger.json is neither
-        seven_ok(rd / "g9")
-        record(rd, "g9")
-        outside = t / "elsewhere"
-        outside.mkdir()
-        (outside / "ledger.json").write_text("{}\n")
-        (rd / "g9" / "ledger.json").symlink_to(outside / "ledger.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(g) A31 symlinked ledger.json outside RUN_DIR returned {code}, not 0: {err.strip()[:120]!r}")
-        (rd / "g9" / "ledger.json").unlink()
-        (outside / "briefs.json").write_text("[]\n")
-        (rd / "g9" / "briefs.json").symlink_to(outside / "briefs.json")
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(b"[]\n").hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "path escapes the run directory" not in err:
-            failures.append(f"(g) A31 symlinked briefs file outside RUN_DIR returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the run directory`")
 
     # (h) the g6 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -728,44 +563,6 @@ def main() -> int:
         plan_case("A35", "list-fence-continuation-closed", "- example\n  ```\n  content\n  ```\n" + four, 0)
         plan_case("A35", "list-fence-continuation-hides", "- example\n  ```\n  ### Phase 9: x\n" + sections + "### Phase 1: a\n",
                   1, "Phase 1: a", "no Validation line", absent=("Phase 9",))
-        # A36: a *.json entry that is not a readable file is malformed
-        rd = t / "run"
-        for name, make in (("dangling", lambda p: p.symlink_to(p.parent / "nowhere.json")),
-                           ("loop", lambda p: p.symlink_to(p)),
-                           ("dir", lambda p: p.mkdir())):
-            seven_ok(rd / "g9")
-            record(rd, "g9")
-            entry = rd / "g9" / f"zz-{name}.json"
-            make(entry)
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2 or "could not read JSON" not in err or entry.name not in err:
-                failures.append(f"(h) A36 {name} *.json entry returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON` naming {entry.name}")
-            if entry.is_dir():
-                entry.rmdir()
-            else:
-                entry.unlink()
-        # A38: a result whose ok is missing or not a boolean is malformed
-        for name, body in (("missing-ok", '{"seat": "attacker#0"}'),
-                           ("string-ok", '{"seat": "attacker#0", "ok": "true"}'),
-                           ("int-ok", '{"seat": "attacker#0", "ok": 1}')):
-            seven_ok(rd / "g9")
-            record(rd, "g9")
-            (rd / "g9" / "02-attacker.json").write_text(body + "\n")
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2 or "boolean 'ok'" not in err:
-                failures.append(f"(h) A38 {name} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `boolean 'ok'`")
-        # A39: the record's generation must be the GEN it is checked under
-        seven_ok(rd / "g9")
-        (rd / "g9.record.json").write_text('{"generation": "g1", "commit": null, "dispatch_dirs": ["g9"], "holes": []}\n')
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "key 'generation'" not in err:
-            failures.append(f"(h) A39 record naming generation g1 returned {code}, stderr {err.strip()[:120]!r}; want 2 and `key 'generation'`")
-        (rd / "g9.record.json").unlink()
-        record(rd, "g1", dispatch_dirs=["g9"])
-        (rd / "g9.record.json").symlink_to(rd / "g1.record.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "key 'generation'" not in err:
-            failures.append(f"(h) A39 g9.record.json symlinked to g1's record returned {code}, stderr {err.strip()[:120]!r}; want 2 and `key 'generation'`")
 
     # (i) the g7 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -798,68 +595,6 @@ def main() -> int:
         plan_case("A41", "quote-then-rule", sections + "### Phase 1: a\nValidation: x\n> note\n---\n", 0)
         plan_case("A41", "list-then-rule", sections + "### Phase 1: a\nValidation: x\n- item\n---\n", 0)
         plan_case("A41", "item-rule-then-validation", sections + "### Phase 1: a\n- item\n---\nValidation: x\n", 0)
-        # A42: a NUL in a dispatch name or briefs path is malformed, not a traceback
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        record(rd, "g9", dispatch_dirs=["g9\u0000"])
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "Traceback" in err:
-            failures.append(f"(i) A42 NUL in a dispatch name returned {code}, stderr {err.strip()[:120]!r}; want 2 and no traceback")
-        record(rd, "g9", briefs={"g9": {"path": "g9/br\u0000iefs.json", "sha256": "0" * 64}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "Traceback" in err:
-            failures.append(f"(i) A42 NUL in a briefs path returned {code}, stderr {err.strip()[:120]!r}; want 2 and no traceback")
-        # A43: a result whose seat is missing or not a string is malformed
-        for name, body in (("missing-seat", '{"ok": true}'), ("int-seat", '{"seat": 7, "ok": true}'),
-                           ("null-seat", '{"seat": null, "ok": true}')):
-            seven_ok(rd / "g9")
-            record(rd, "g9")
-            (rd / "g9" / "02-attacker.json").write_text(body + "\n")
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2 or "string 'seat'" not in err:
-                failures.append(f"(i) A43 {name} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `string 'seat'`")
-        # A44: an entry that is not a regular file is refused before it is opened
-        seven_ok(rd / "g9")
-        record(rd, "g9")
-        fifo = rd / "g9" / "zz-fifo.json"
-        os.mkfifo(fifo)
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "not a regular file" not in err or fifo.name not in err:
-            failures.append(f"(i) A44 FIFO *.json entry returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file` naming {fifo.name}")
-        fifo.unlink()
-        bfifo = rd / "g9" / "briefs.json"
-        os.mkfifo(bfifo)
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": "0" * 64}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "not a regular file" not in err:
-            failures.append(f"(i) A44 FIFO briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
-        bfifo.unlink()
-        record(rd, "g9")
-        os.mkfifo(rd / "g9" / "ledger.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(i) A44 FIFO ledger.json returned {code}, not 0: {err.strip()[:120]!r}")
-        (rd / "g9" / "ledger.json").unlink()
-        # A45: the briefs file must be a JSON list; a seat result named as briefs is malformed
-        seven_ok(rd / "g9")
-        bad = rd / "g9" / "zz-bad.json"
-        bad.write_text('{"seat": "attacker#1", "ok": false, "ok": true}\n')
-        record(rd, "g9", briefs={"g9": {"path": "g9/zz-bad.json", "sha256": hashlib.sha256(bad.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "not a JSON list" not in err:
-            failures.append(f"(i) A45 corrupt result named as the briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a JSON list`")
-        bad.write_text('{"seat": "attacker#1", "ok": true}\n')
-        record(rd, "g9", briefs={"g9": {"path": "g9/zz-bad.json", "sha256": hashlib.sha256(bad.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "not a JSON list" not in err:
-            failures.append(f"(i) A45 seat result named as the briefs file returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a JSON list`")
-        bad.unlink()
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text('[{"seat": "attacker", "brief": "x"}]\n')
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(i) A45 list briefs file with a matching digest returned {code}, not 0: {err.strip()[:120]!r}")
 
     # (j) the g8 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -894,31 +629,6 @@ def main() -> int:
         plan_case("A47/A55", "empty-marker-plan",
                   "-\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n  ### Phase 1: a\n  Validation: x\n",
                   0, absent=all_four + ("no phase headings",))
-        # A48: a record that is not a regular file is refused before it is opened
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        os.mkfifo(rd / "g9.record.json")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "not a regular file" not in err:
-            failures.append(f"(j) A48 FIFO record returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
-        (rd / "g9.record.json").unlink()
-        # A49: a list briefs file with a repeated key is malformed
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text('[{"seat": "attacker", "seat": "x", "brief": "y"}]\n')
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "duplicate key: seat" not in err:
-            failures.append(f"(j) A49 list briefs file with a repeated key returned {code}, stderr {err.strip()[:120]!r}; want 2 and `duplicate key: seat`")
-        bf.unlink()
-        # A50: a result entry resolves inside its own dispatch directory
-        seven_ok(rd / "g1")
-        seven_ok(rd / "g9")
-        (rd / "g9" / "02-attacker.json").unlink()
-        (rd / "g9" / "02-attacker.json").symlink_to(Path("..") / "g1" / "02-attacker.json")
-        record(rd, "g9")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "path escapes the dispatch directory" not in err or "02-attacker.json" not in err:
-            failures.append(f"(j) A50 result symlinked into another generation's dispatch directory returned {code}, stderr {err.strip()[:120]!r}; want 2 and `path escapes the dispatch directory` naming the entry")
 
     # (k) the g9 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -952,33 +662,6 @@ def main() -> int:
         code, err = run("scripts/check_plan.py", str(t / "plan.fifo"))
         if code != 2 or "not a regular file" not in err:
             failures.append(f"(k) A54 FIFO plan returned {code}, stderr {err.strip()[:120]!r}; want 2 and `not a regular file`")
-        # A52: NaN and Infinity are not JSON
-        rd = t / "run"
-        seven_ok(rd / "g9")
-        for name, const in (("00-coldread.json", "NaN"), ("01-assumption.json", "Infinity"), ("03-citation.json", "-Infinity")):
-            (rd / "g9" / name).write_text('{"seat": "%s", "ok": true, "payload": %s}\n' % (name[3:-5] + "#0", const))
-            record(rd, "g9")
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != 2 or "could not read JSON" not in err or name not in err:
-                failures.append(f"(k) A52 result holding {const} returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON` naming {name}")
-            seven_ok(rd / "g9")
-        (rd / "g9.record.json").write_text('{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": {}, "cost": NaN}\n')
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "could not read JSON" not in err:
-            failures.append(f"(k) A52 record holding NaN returned {code}, stderr {err.strip()[:120]!r}; want 2 and `could not read JSON`")
-        # A53: a dispatch directory that is a symlink is a malformed record
-        seven_ok(rd / "g1")
-        (rd / "g9").rename(rd / "g9-real")
-        (rd / "g9").symlink_to(rd / "g1")
-        record(rd, "g9")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "dispatch directory is a symlink" not in err or "g9" not in err:
-            failures.append(f"(k) A53 dispatch directory symlinked to another generation's returned {code}, stderr {err.strip()[:120]!r}; want 2 and `dispatch directory is a symlink` naming g9")
-        (rd / "g9").unlink()
-        (rd / "g9-real").rename(rd / "g9")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(k) A53 control (real dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
 
     # (l) the g10 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -1004,41 +687,6 @@ def main() -> int:
         plan_case("A58", "bullet-setext", sections + "### Phase 1: a\nValidation: x\n- note\n---\n", 0, absent=("no Validation line",))
         plan_case("A58", "ordered-two-no-underline", sections + "### Phase 1: a\nValidation: x\n2. note\n", 0, absent=("no Validation line",))
         plan_case("A58", "ordered-two-after-blank", sections + "### Phase 1: a\nValidation: x\n\n2. note\n---\n", 0, absent=("no Validation line",))
-
-        rd = t / "run"
-
-        def briefs_case(label: str, text: str, want: int, *needles: str) -> None:
-            seven_ok(rd / "g9")
-            bf = rd / "g9" / "briefs.json"
-            bf.write_text(text)
-            record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != want:
-                failures.append(f"(l) {label} briefs file {text.strip()!r} returned {code}, not {want}: {err.strip()[:160]!r}")
-            for needle in needles:
-                if needle not in err:
-                    failures.append(f"(l) {label} briefs file {text.strip()!r}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
-
-        # A57: a briefs file is a list of objects holding seat and brief
-        for text in ('[42]\n', '[{}]\n', '[{"seat": "attacker"}]\n', '[{"brief": "x"}]\n', '[{"x": 1}]\n', '[{"seat": 1, "brief": "x"}]\n'):
-            briefs_case("A57", text, 2, "not a list of objects holding seat and brief")
-        briefs_case("A57", '[{"seat": "attacker", "brief": "x", "runtime": "codex"}]\n', 0)
-        # A60: a briefs file holding NaN is not JSON (oracle gap: A52 fed results and the record only)
-        briefs_case("A60", '[{"seat": "attacker", "brief": NaN}]\n', 2, "could not read JSON", "briefs.json")
-        # A59: a symlinked parent component of a nested dispatch directory name is judged too
-        seven_ok(rd / "g1" / "dispatch")
-        (rd / "g9").rename(rd / "g9-real")
-        (rd / "g9").symlink_to(rd / "g1")
-        record(rd, "g9", dispatch_dirs=["g9/dispatch"])
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 2 or "dispatch directory is a symlink" not in err or "g9/dispatch" not in err:
-            failures.append(f"(l) A59 dispatch directory under a symlinked parent returned {code}, stderr {err.strip()[:120]!r}; want 2 and `dispatch directory is a symlink` naming g9/dispatch")
-        (rd / "g9").unlink()
-        (rd / "g9-real").rename(rd / "g9")
-        seven_ok(rd / "g9" / "dispatch")
-        code, err = run("scripts/check_generation.py", str(rd), "g9")
-        if code != 0:
-            failures.append(f"(l) A59 control (real nested dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
 
     # (m) the g11 fault cases, synthetic
     with tempfile.TemporaryDirectory() as tmp:
@@ -1069,44 +717,326 @@ def main() -> int:
         plan_case("A62", "fence-item-two-setext", sections + "### Phase 1: a\nValidation: x\n2. ```\n---\n", 1, "Phase 1: a", "no Validation line")
         plan_case("A62", "fence-item-one-setext", sections + "### Phase 1: a\nValidation: x\n1. ```\n---\n", 0, absent=("no Validation line",))
 
+    # (n) the record shape of the rewritten seats skill (P-o, P-p), synthetic runs only
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
         rd = t / "run"
+        rd.mkdir()
+        OID = "3f9c2a7e5b1d8046c3e2f7a9b4d6e8c1a5f3b7d9e2c4a6f8b0d2e4f6a8c0b2d4"[:40]
+        OTHER = "a" * 40
+        SEATS = ("s-explore", "s-mutation", "v-explore", "c-prose", "x-explore")
+        RUN = {"kind": "normal", "seats": [
+            {"seat": "s-explore", "locus": "subject", "mode": "exploratory", "phase": "pre-fix",
+             "class": "rules-contradict", "scope": ["scripts/check_plan.py", "scripts/check_generation.py"], "budget_s": 1800},
+            {"seat": "s-mutation", "locus": "subject", "mode": "mutation-gap", "phase": "pre-fix",
+             "scope": ["scripts/check_plan.py", "scripts/check_generation.py"], "budget_s": 1800},
+            {"seat": "v-explore", "locus": "verifier", "mode": "exploratory", "phase": "pre-fix",
+             "class": "validator-hook-split", "scope": ["_dev/plan/grill-run/checks/phase0.py"], "budget_s": 1800},
+            {"seat": "c-prose", "locus": "contract", "mode": "exploratory", "phase": "pre-fix",
+             "class": "prose-exception", "scope": ["_dev/plan/grill-run/plan.md"], "budget_s": 1800},
+            {"seat": "x-explore", "locus": "composition", "mode": "exploratory", "phase": "pre-fix",
+             "class": "guards-compose", "scope": ["scripts/", "_dev/plan/grill-run/checks/"], "budget_s": 1800},
+        ]}
+        TAGS = {s["seat"]: s for s in RUN["seats"]}
 
-        def gen_case(label: str, want: int, *needles: str) -> None:
-            code, err = run("scripts/check_generation.py", str(rd), "g9")
-            if code != want:
-                failures.append(f"(m) {label} returned {code}, not {want}: {err.strip()[:160]!r}")
-            for needle in needles:
-                if needle not in err:
-                    failures.append(f"(m) {label}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+        def canon(obj) -> str:
+            """gates.digest of the seats skill: sha256 over the canonical JSON text."""
+            return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
-        # A63: a brief whose brief is not a string is not a brief
-        seven_ok(rd / "g9")
-        bf = rd / "g9" / "briefs.json"
-        bf.write_text('[{"seat": "attacker", "brief": 1}]\n')
-        record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
-        gen_case("A63 non-string brief", 2, "not a list of objects holding seat and brief")
-        bf.unlink()
-        # A64: a record of the wrong shape is malformed
-        rp = rd / "g9.record.json"
-        for label, text, needle in (
-            ("not an object", "[]\n", "record is not a JSON object"),
-            ("missing key", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"]}\n', "record is missing key 'holes'"),
-            ("commit a number", '{"generation": "g9", "commit": 5, "dispatch_dirs": ["g9"], "holes": []}\n', "key 'commit' must be a string or null"),
-            ("dispatch_dirs a string", '{"generation": "g9", "commit": null, "dispatch_dirs": "g9", "holes": []}\n', "key 'dispatch_dirs' must be a list of strings"),
-            ("holes with a number", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [1]}\n', "key 'holes' must be a list of strings"),
-            ("briefs a list", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": []}\n', "key 'briefs' must be an object"),
-            ("briefs entry without digest", '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], "briefs": {"g9": {"path": "g9/briefs.json"}}}\n', "briefs['g9'] must be an object with string 'path' and 'sha256'"),
+        def sha(p: Path) -> str:
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+
+        def header(oid: str = OID, version: str = "header-v1") -> dict:
+            return {"header": version, "ts": "2026-10-06T04:00:00Z", "repo": "/repo", "object_id": oid,
+                    "run_kind": "normal",
+                    "worker": {"runtime": "codex", "model": "gpt-5-codex", "effort": "high", "version": "0.1", "launcher": "codex"},
+                    "boundary": {"runner_profile": "runner-v1", "probe_set": "codex-v1", "runner": "pass", "worker": "pass"},
+                    "copy_profile": "git-v1", "mtime_policy": "commit-time",
+                    "env": {"manifest": "env-v1", "digest": "0" * 64, "toolchain": ["python3", "git"]},
+                    "manifest": {"version": "manifest-v1",
+                                 "checks": {"plan": {"self_test": "pass", "baseline": "pass"},
+                                            "generation": {"self_test": "pass", "baseline": "pass"}}},
+                    "qualified": ["plan", "generation"], "red": [], "work_root": "/work"}
+
+        def row(seat: str, status: str = "admitted:new", hdr: dict | None = None, oid: str = OID, **kw) -> dict:
+            tags = TAGS.get(seat, RUN["seats"][0])
+            r = {"arm": "seat", "seat": seat, "locus": tags["locus"], "mode": tags["mode"], "phase": tags["phase"],
+                 "class": tags.get("class"), "break_id": None, "object_id": oid, "runtime": "codex", "status": status,
+                 "header": canon(header() if hdr is None else hdr), "brief_digest": "1" * 64,
+                 "transcript_digest": "2" * 64, "ts": "2026-10-06T04:30:00Z"}
+            r.update(kw)
+            return r
+
+        def dest(name: str, rows: list, hdr: dict | None = None, gates_text: str = '{"oracle": {}}\n',
+                 ledger_lines: list[str] | None = None) -> Path:
+            d = rd / name
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir(parents=True)
+            (d / "header.json").write_text(json.dumps(header() if hdr is None else hdr, indent=1, sort_keys=True), encoding="utf-8")
+            (d / "gates.json").write_text(gates_text, encoding="utf-8")
+            lines = [json.dumps(r, sort_keys=True, separators=(",", ":")) for r in rows] if ledger_lines is None else ledger_lines
+            (d / "ledger.jsonl").write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+            return d
+
+        def write_run(obj=RUN, gen: str = "g12") -> Path:
+            (rd / gen).mkdir(exist_ok=True)
+            p = rd / gen / "run.json"
+            p.write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8")
+            return p
+
+        def rec(gen: str = "g12", dests: tuple[str, ...] = ("g12/d1",), text: str | None = None, **kw) -> None:
+            r = {"generation": gen, "object_id": OID, "runtime": "codex", "holes": []}
+            if "run_file" not in kw:
+                r["run_file"] = {"path": f"{gen}/run.json", "sha256": sha(rd / gen / "run.json")}
+            if "destinations" not in kw:
+                r["destinations"] = [{"path": d, "sha256": sha(rd / d / "header.json")} for d in dests]
+            r.update(kw)
+            (rd / f"{gen}.record.json").write_text(json.dumps(r, indent=1) + "\n" if text is None else text, encoding="utf-8")
+
+        def fresh(statuses: dict[str, str] | None = None) -> None:
+            if (rd / "g12").exists():
+                shutil.rmtree(rd / "g12")
+            for p in rd.glob("g12.record.json"):
+                p.unlink()
+            write_run()
+            dest("g12/d1", [row(s, (statuses or {}).get(s, "admitted:new")) for s in SEATS])
+            rec()
+
+        def gen_case(label: str, want: int, *needles: str, absent: tuple[str, ...] = (), gen: str = "g12") -> None:
+            code, err = run("scripts/check_generation.py", str(rd), gen)
+            if code != want or any(n not in err for n in needles) or any(a in err for a in absent):
+                failures.append(f"(n) {label}: returned {code}, stderr {err.strip()[:160]!r}; want {want}"
+                                + (f" naming {needles}" if needles else "") + (f" and not {absent}" if absent else ""))
+
+        # the fixture is a run file the seats skill itself accepts (a guard on the fixture, not a case)
+        p = write_run()
+        code, err = run("skills/seats/scripts/plan.py", str(p))
+        if code != 0:
+            failures.append(f"(n) fixture run file refused by skills/seats/scripts/plan.py: {err.strip()[:200]}")
+        # R1 a complete run, every seat landed
+        fresh()
+        gen_case("R1 complete run", 0)
+        fresh({"s-explore": "admitted:witness_of plan", "s-mutation": "unverified", "v-explore": "none",
+               "c-prose": "malformed:stimulus", "x-explore": "unverified:one_sided"})
+        gen_case("R1 every non-hole status lands", 0)
+        # R2 a hole seat is named, and no other
+        others = tuple(s for s in SEATS if s != "s-mutation")
+        fresh({"s-mutation": "hole:answer"})
+        rec(holes=["s-mutation"])
+        gen_case("R2 hole:answer", 1, "hole: s-mutation", absent=others)
+        fresh({"s-mutation": "blocked:sandbox"})
+        rec(holes=["s-mutation"])
+        gen_case("R2 blocked:sandbox", 1, "hole: s-mutation", absent=others)
+        # R3 a seat with no row is missing, and no other
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS if s != "v-explore"])
+        rec()
+        gen_case("R3 missing row", 1, "missing seat: v-explore", absent=tuple(s for s in SEATS if s != "v-explore"))
+        # R4 a re-run destination supersedes: the last destination's row for a seat wins
+        fresh({"s-mutation": "hole:answer"})
+        dest("g12/d2", [row("s-mutation")])
+        rec(dests=("g12/d1", "g12/d2"))
+        gen_case("R4 re-run lands", 0)
+        fresh({"s-mutation": "hole:answer"})
+        dest("g12/d2", [row("s-mutation", "hole:timeout")])
+        rec(dests=("g12/d1", "g12/d2"), holes=["s-mutation"])
+        gen_case("R4 re-run still a hole", 1, "hole: s-mutation", absent=others)
+        fresh()
+        dest("g12/d2", [row("s-mutation", "hole:answer")])
+        rec(dests=("g12/d1", "g12/d2"), holes=["s-mutation"])
+        gen_case("R4 later destination's hole wins", 1, "hole: s-mutation", absent=others)
+        # R5 the declared holes must be the ledger's
+        fresh({"s-mutation": "hole:answer"})
+        rec(holes=[])
+        gen_case("R5 hole undeclared", 2, "holes contradict the ledger")
+        fresh()
+        rec(holes=["s-mutation"])
+        gen_case("R5 hole declared on a landed seat", 2, "holes contradict the ledger")
+        fresh()
+        rec(holes=["nope"])
+        gen_case("R5 unknown hole", 2, "unknown hole: nope")
+        # R6 the header must carry the record's object id and the version the skill writes
+        fresh()
+        dest("g12/d1", [row(s, hdr=header(OTHER), oid=OID) for s in SEATS], hdr=header(OTHER))
+        rec()
+        gen_case("R6 header of another object id", 2, "header of another object id: g12/d1")
+        fresh()
+        h2 = header(version="header-v2")
+        dest("g12/d1", [row(s, hdr=h2) for s in SEATS], hdr=h2)
+        rec()
+        gen_case("R6 unknown header version", 2, "unknown header version: g12/d1")
+        # R7 a ledger row under another header, or of another object id, discharges nothing
+        fresh()
+        dest("g12/d1", [row(s, hdr=header(OTHER) if s == "s-explore" else None) for s in SEATS])
+        rec()
+        gen_case("R7 row under another header", 2, "ledger row under another header: g12/d1 s-explore")
+        fresh()
+        dest("g12/d1", [row(s, oid=OTHER if s == "s-explore" else OID) for s in SEATS])
+        rec()
+        gen_case("R7 row of another object id", 2, "ledger row of another object id: g12/d1 s-explore")
+        # R8 the digests the record carries are checked
+        fresh()
+        rec(destinations=[{"path": "g12/d1", "sha256": "0" * 64}])
+        gen_case("R8 header digest mismatch", 1, "header digest mismatch: g12/d1")
+        fresh()
+        rec(run_file={"path": "g12/run.json", "sha256": "0" * 64})
+        gen_case("R8 run file digest mismatch", 1, "run file digest mismatch")
+        # R9 a destination without its three files is malformed
+        for name in ("header.json", "gates.json", "ledger.jsonl"):
+            fresh()
+            (rd / "g12" / "d1" / name).unlink()
+            if name == "header.json":
+                rec(destinations=[{"path": "g12/d1", "sha256": "0" * 64}])
+            else:
+                rec()
+            gen_case(f"R9 missing {name}", 2, f"missing {name}: g12/d1")
+        # R10 a record of the wrong shape is malformed, each with its message
+        for label, mutate, needle in (
+            ("not an object", {"text": "[]\n"}, "record is not a JSON object"),
+            ("missing key", {"text": json.dumps({"generation": "g12", "object_id": OID, "run_file": {"path": "g12/run.json", "sha256": "0" * 64}, "runtime": "codex", "destinations": []}) + "\n"}, "record is missing key 'holes'"),
+            ("another generation", {"generation": "g13"}, "key 'generation'"),
+            ("object id not a commit id", {"object_id": "abc"}, "key 'object_id' must be a 40-character hexadecimal commit id"),
+            ("run_file a string", {"run_file": "g12/run.json"}, "key 'run_file' must be an object with string 'path' and 'sha256'"),
+            ("run_file without digest", {"run_file": {"path": "g12/run.json"}}, "key 'run_file' must be an object with string 'path' and 'sha256'"),
+            ("runtime a number", {"runtime": 5}, "key 'runtime' must be a string"),
+            ("destinations a string", {"destinations": "g12/d1"}, "key 'destinations' must be a list of objects with string 'path' and 'sha256'"),
+            ("destination without digest", {"destinations": [{"path": "g12/d1"}]}, "key 'destinations' must be a list of objects with string 'path' and 'sha256'"),
+            ("holes with a number", {"holes": [1]}, "key 'holes' must be a list of strings"),
         ):
-            rp.write_text(text)
-            gen_case(f"A64 record {label}", 2, needle)
-        # A65: a briefs entry keyed on a name outside dispatch_dirs is checked too
-        (rd / "g1").mkdir()
-        other = rd / "g1" / "briefs.json"
-        other.write_text('[{"seat": "attacker", "brief": "x"}]\n')
-        record(rd, "g9", briefs={"g1": {"path": "g1/briefs.json", "sha256": "0" * 64}})
-        gen_case("A65 stale digest keyed outside dispatch_dirs", 1, "brief digest mismatch: g1")
-        record(rd, "g9", briefs={"g1": {"path": "g1/briefs.json", "sha256": hashlib.sha256(other.read_bytes()).hexdigest()}})
-        gen_case("A65 matching digest keyed outside dispatch_dirs", 0)
+            fresh()
+            rec(**mutate)
+            gen_case(f"R10 record {label}", 2, needle)
+        fresh()
+        (rd / "g12.record.json").write_text('{"generation": "g12", "generation": "g12"}\n')
+        gen_case("R10 record repeats a key", 2, "duplicate key: generation")
+        fresh()
+        (rd / "g12.record.json").write_text("not json\n")
+        gen_case("R10 record not JSON", 2, "could not read JSON")
+        gen_case("R10 GEN not a simple name", 2, "generation name is not a simple name", gen="../g12")
+        # R11 the run file is a run file only when the seats skill's plan.py accepts it
+        fresh()
+        twin = json.loads(json.dumps(RUN))
+        twin["seats"][1]["mode"] = "exploratory"
+        twin["seats"][1]["class"] = "index-state"
+        write_run(twin)
+        rec()
+        gen_case("R11 run file sharing (locus, mode)", 2, "run file refused")
+        fresh()
+        write_run([])
+        rec()
+        gen_case("R11 run file not an object", 2, "run file refused")
+        fresh()
+        (rd / "g12" / "run.json").write_text("{\"kind\": NaN}\n")
+        rec()
+        gen_case("R11 run file holding NaN", 2, "could not read JSON")
+        # R12 one row per seat per destination, every row a seat of the run file
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS] + [row("s-explore")])
+        rec()
+        gen_case("R12 row twice", 2, "ledger row twice: g12/d1 s-explore")
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS] + [row("zzz")])
+        rec()
+        gen_case("R12 unlisted seat", 2, "ledger row for an unlisted seat: g12/d1 zzz")
+        fresh()
+        bad = row("s-explore")
+        del bad["status"]
+        dest("g12/d1", [bad] + [row(s) for s in SEATS[1:]])
+        rec()
+        gen_case("R12 row without status", 2, "ledger row lacks string 'status': g12/d1")
+        fresh()
+        bad = row("s-explore")
+        bad["header"] = 7
+        dest("g12/d1", [bad] + [row(s) for s in SEATS[1:]])
+        rec()
+        gen_case("R12 row with a non-string header", 2, "ledger row lacks string 'header': g12/d1")
+        # R13 a row whose arm is not `seat` is not a seat row: it discharges nothing and holes nothing
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS] + [{"arm": "control", "status": "hole:answer", "object_id": OID, "header": canon(header()), "ts": "x"}])
+        rec()
+        gen_case("R13 control row beside landed seats", 0)
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS if s != "v-explore"] + [row("v-explore", arm="control")])
+        rec()
+        gen_case("R13 control row does not discharge a seat", 1, "missing seat: v-explore")
+        # R14 the files are JSON, read strictly
+        fresh()
+        hdr_text = json.dumps(header(), indent=1, sort_keys=True)
+        (rd / "g12" / "d1" / "header.json").write_text(hdr_text[:-1] + ',\n "object_id": "' + OID + '"\n}')
+        rec()
+        gen_case("R14 header repeats a key", 2, "duplicate key: object_id")
+        fresh()
+        dest("g12/d1", [], ledger_lines=[json.dumps(row(s), sort_keys=True, separators=(",", ":")) for s in SEATS[1:]]
+             + [json.dumps(row("s-explore"), sort_keys=True, separators=(",", ":")).replace('"ts":"2026-10-06T04:30:00Z"', '"ts":NaN')])
+        rec()
+        gen_case("R14 ledger row holding NaN", 2, "could not read JSON")
+        fresh()
+        dest("g12/d1", [], ledger_lines=[json.dumps(row(s), sort_keys=True, separators=(",", ":")) for s in SEATS] + ["[]"])
+        rec()
+        gen_case("R14 ledger line not an object", 2, "not a JSON object: g12/d1/ledger.jsonl")
+        fresh()
+        dest("g12/d1", [row(s) for s in SEATS], gates_text="[]\n")
+        rec()
+        gen_case("R14 gates not an object", 2, "not a JSON object: g12/d1/gates.json")
+        fresh()
+        (rd / "g12" / "d1" / "header.json").write_text("[]\n")
+        rec()
+        gen_case("R14 header not an object", 2, "not a JSON object: g12/d1/header.json")
+        fresh()
+        dest("g12/d1", [], ledger_lines=[json.dumps(row(s), sort_keys=True, separators=(",", ":")) for s in SEATS] + ["", "   "])
+        rec()
+        gen_case("R14 blank ledger lines are nothing", 0)
+        # R15 containment: every path the record names stays inside RUN_DIR, holds no NUL and names no symlink
+        fresh()
+        rec(run_file={"path": "../run.json", "sha256": "0" * 64})
+        gen_case("R15 run file path climbs out", 2, "path escapes the run directory")
+        fresh()
+        rec(destinations=[{"path": str(rd / "g12" / "d1"), "sha256": "0" * 64}])
+        gen_case("R15 destination path absolute", 2, "path escapes the run directory")
+        fresh()
+        rec(destinations=[{"path": "g12/d\x001", "sha256": "0" * 64}])
+        gen_case("R15 NUL in a destination path", 2, "contains a NUL character")
+        fresh()
+        (rd / "g12" / "d2").symlink_to(rd / "g12" / "d1")
+        rec(destinations=[{"path": "g12/d2", "sha256": sha(rd / "g12" / "d1" / "header.json")}])
+        gen_case("R15 destination directory is a symlink", 2, "symlink in path: g12/d2")
+        fresh()
+        (rd / "g12" / "d1" / "header.json").rename(rd / "g12" / "header-real.json")
+        (rd / "g12" / "d1" / "header.json").symlink_to(rd / "g12" / "header-real.json")
+        rec()
+        gen_case("R15 header.json is a symlink", 2, "symlink in path: g12/d1/header.json")
+        fresh()
+        (rd / "g12" / "run.json").rename(rd / "g12" / "run-real.json")
+        (rd / "g12" / "run.json").symlink_to(rd / "g12" / "run-real.json")
+        rec()
+        gen_case("R15 run file is a symlink", 2, "symlink in path: g12/run.json")
+        fresh()
+        (rd / "g12" / "d1" / "header.json").unlink()
+        os.mkfifo(rd / "g12" / "d1" / "header.json")
+        rec(destinations=[{"path": "g12/d1", "sha256": "0" * 64}])
+        gen_case("R15 header.json is a FIFO", 2, "not a regular file")
+        fresh()
+        (rd / "g12" / "d1" / "ledger.jsonl").unlink()
+        (rd / "g12" / "d1" / "ledger.jsonl").mkdir()
+        rec()
+        gen_case("R15 ledger.jsonl is a directory", 2, "not a regular file")
+        fresh()
+        (rd / "g12.record.json").unlink()
+        os.mkfifo(rd / "g12.record.json")
+        gen_case("R15 record is a FIFO", 2, "not a regular file")
+        fresh()
+        outside = t / "outside.record.json"
+        outside.write_text((rd / "g12.record.json").read_text())
+        (rd / "g12.record.json").unlink()
+        (rd / "g12.record.json").symlink_to(outside)
+        gen_case("R15 record symlinked outside RUN_DIR", 2, "path escapes the run directory")
+        fresh()
+        inside = rd / "g12-real.record.json"
+        inside.write_text((rd / "g12.record.json").read_text())
+        (rd / "g12.record.json").unlink()
+        (rd / "g12.record.json").symlink_to(inside)
+        gen_case("R15 record symlinked inside RUN_DIR", 0)
 
     for f in failures:
         print(f, file=sys.stderr)

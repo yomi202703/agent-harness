@@ -1,0 +1,49 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 12: the reader of the new record shape.
+# Under P-o (owner 「B」, d-ah-20261006-125452) and P-p (owner 「A」, d-ah-20261006-130406) grill-run's
+# generations moved to the rewritten seats skill, whose dispatch writes header.json, gates.json and
+# ledger.jsonl per destination. Phase 0 Targets (b) was rewritten to that record shape; the sealed check's
+# section (n) (R1-R15) holds its cases and was seen red on the committed tree before this lane opened. A
+# fresh-context worker rewrites scripts/check_generation.py and its tests to Targets (b) as amended, leaving
+# check_plan.py and its tests as they are, until the sealed check and the two test modules are green;
+# acceptances are the phase's own observations (d-ah-20261005-121018). docs/decisions is not owned; the
+# unit is written on main after integration (P-a).
+lane = "grill-run-p0o"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0o.toml",
+  "contracts/grill-run-p0n.toml",
+  "contracts/grill-run-p0m.toml",
+  "contracts/grill-run-p0l.toml",
+  "contracts/grill-run-p0k.toml",
+  "contracts/grill-run-p0j.toml",
+  "contracts/grill-run-p0i.toml",
+  "contracts/grill-run-p0h.toml",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+red_at_base = "the sealed section (n) for the rewritten seats skill's record shape (P-o, P-p) is committed on main before this lane opens and is red (R1-R15 on the retired reader) until the worker rewrites check_generation.py; red first is the phase's design (plan section 4)"
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]

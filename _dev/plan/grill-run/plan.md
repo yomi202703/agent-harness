@@ -206,7 +206,7 @@ briefs file's place: the digest the record carries is checked whatever the recor
 destination must have a recorded header digest.
 Validation (b): UNKNOWN until Phase 3's first run exists: the sealed check builds the fault cases from the shapes
 `dispatch.py` writes (`header-v1`, the ledger row's `arm`, `seat`, `locus`, `mode`, `object_id`, `runtime`,
-`status` and `header_digest`), red on a destination with a hole and on a header of another object id, green on a
+`status` and `header`, the digest of the header object), red on a destination with a hole and on a header of another object id, green on a
 complete synthetic run; the three observations of the wAZ run retire with the record shape they read, and stand in
 the log as rounds 1 to 11's instrument. Then `python3 scripts/check_generation.py <mock run dir> g12` returns 0
 after the first run of the rewritten seats over this plan. This is Validation (b).
@@ -963,3 +963,15 @@ turn. Work now follows the order the P-o paragraph fixed: the sealed check's sec
 red first on the committed tree (P-b); lane grill-run-p0o over Phase 0's reader and tests; admission and close;
 Phase 2's run file and manifest; generation g12 over the admitted commit. Pending for the owner, one per turn: P-j,
 P-k, P-l, P-m, P-n.
+
+Sealed section (n) written (2026-10-06), the first step of the order P-p fixed. The sealed check now keeps every
+check_plan.py case of sections (a) to (m) (83 plan cases and the direct Validation (a) runs, unchanged) and retires
+the 49 generation cases of the old record shape together with observation (b)'s three wAZ readings (their code
+stands at 78faa8f4); section (n) holds R1 to R15, the rules of Targets (b) as amended, built from the shapes the
+rewritten dispatch.py writes (header-v1, canonical ledger rows under gates.digest of the header, the status words),
+with the record `{generation, object_id, run_file {path, sha256}, runtime, destinations [{path, sha256}], holes}`.
+On the committed tree the plan half is green and 53 of the 62 (n) cases are red (the nine green ones are rules the
+retired reader already carried: the record's own shape, GEN, the FIFO and symlink refusals of the record file); the
+receipt is `phase0/red-r14.json`. One word of Validation (b) is corrected to the field dispatch.py writes: the
+ledger row's digest field is `header`, not `header_digest`. Lane grill-run-p0o (contract with `red_at_base`)
+rewrites check_generation.py and its tests next. Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
