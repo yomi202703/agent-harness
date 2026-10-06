@@ -189,7 +189,12 @@ Targets (a): `scripts/check_plan.py PLAN` exits 0 only when the plan has the fou
 item 2 names, at least one `### Phase` heading (P-d, ruled by the owner 「A」 2026-10-05: a plan with
 no phase is refused with `no phase headings`, as repair A5 made it), and every `### Phase` heading is
 followed by a `Validation:` line carrying something after the colon (q44, ruled 2026-10-05); it names
-the missing piece on stderr. This is grill-run's start condition (q1042).
+the missing piece on stderr. A `### Phase` heading counts only inside the Phases section, from its level-2
+heading to the next level-2 heading or the end of the plan: a plan whose Phases section holds none is refused
+with `no phase headings` whatever lies under other sections, and a `### Phase` heading outside it is that
+section's text, neither counted nor asked for a Validation line (P-l, ruled by the owner 「A」 2026-10-06; until
+round 12 the code counted such a heading anywhere, and the rule reaches the code through the round's repair
+lane). This is grill-run's start condition (q1042).
 Validation (a): `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0, and returns 1
 on a copy with the Open items section removed.
 
@@ -1014,3 +1019,8 @@ P-k ruled by the owner 「A」 (2026-10-06): section 3's writing route now carri
 runs the sealed check and the phase's tests on the merge result before a lane closes, a red there being a round's
 finding; unit d-ah-20261006-135833 (kind owner-ruling). Nothing in the practice changes. Pending for the owner, one
 per turn: P-l, P-m, P-n.
+
+P-l ruled by the owner 「A」 (2026-10-06): a `### Phase` heading counts only inside the Phases section, an empty
+Phases section is `no phase headings`, and a heading outside it is not counted; Targets (a) carries the rule, unit
+d-ah-20261006-140317 (kind owner-ruling). The code follows through round 12's repair lane, pinned first by a sealed
+case. Pending for the owner, one per turn: P-m, P-n.
