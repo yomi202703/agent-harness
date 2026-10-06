@@ -398,7 +398,10 @@ All six parts of d-ah-20261001-205920 are placed (open item 7, ruled B on the au
   check is written and seen red before Phase 0's code is written, and is green once the phase's lane is
   integrated (P-b, ruled by the owner 「B」 2026-10-05: the script that makes the observations is the
   phase's code, so they cannot be green before it exists; P-o, ruled by the owner 「B」 2026-10-06: the three wAZ observations retire with the
-  record shape they read and stand in the log as rounds 1 to 11's instrument).
+  record shape they read and stand in the log as rounds 1 to 11's instrument). The same holds for every
+  section an audit round adds to the sealed check: it is written after the code exists and seen red on the
+  unrepaired tree, with a receipt, before the round's repair lane opens, and is green once that lane is
+  integrated (P-j, ruled by the owner 「OK」 to A, 2026-10-06: the practice of rounds 1 to 12 written down).
 - One real run of the rewritten seats skill has run over this plan, is COMPLETE (no hole), and its record
   passes Phase 0 (P-o, ruled by the owner 「B」 2026-10-06).
 - Every admitted commit of Phases 0 to 7, and the final commit presented for acceptance, has a COMPLETE
@@ -997,3 +1000,8 @@ run/seats-manifest.json`, destination `runs/g12/` under the state directory, the
 with its destinations to come. The consultation reads unit d-ah-20261006-133854. The owner reads the round under
 P-h; the first count on the new instrument is not compared with rounds 1 to 11 by the stop rule until a second
 exists (open item 7). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
+
+P-j ruled by the owner 「OK」 to A (2026-10-06): done criterion 1 now says that every section an audit round adds to
+the sealed check is written after the code exists, seen red on the unrepaired tree with a receipt before the
+round's repair lane opens, and green once that lane is integrated; unit d-ah-20261006-135323 (kind owner-ruling).
+Nothing in the practice changes. Pending for the owner, one per turn: P-k, P-l, P-m, P-n.
