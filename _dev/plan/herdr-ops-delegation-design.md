@@ -29,6 +29,7 @@ Why herdr workers and not in-process subagents: a subagent can also run in the b
 | d-ah-20261005-115510 | the cancelled worker kind removed; kinds are claude (default) and codex; herdr and git prohibitions are held by the brief for every kind |
 | d-ah-20261005-124716 | the writer smoke reuses one fixed, marked repository; `--trust-setup` leaves one tab per kind where the owner answers the folder-trust dialog once; a blocked start records `trust_needed` |
 | d-ah-20261005-130403 (supersedes the diff-reading clause of 091100) | a reviewer reader in the writer's worktree, briefed by `deliver.py --reviewer`, returns a verdict of at most 1500 B checked by `review_summary.py`; the delegating agent never reads the diff or test output |
+| d-ah-20261006-110952 | `spawn.py` retries `agent_name_not_found` once: the failed tab is closed and retired from the ledger, a fresh tab starts under the same name; a second failure is `agent_name_not_found` |
 
 ## Shape of the change
 
