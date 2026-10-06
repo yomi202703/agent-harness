@@ -41,6 +41,10 @@ def list_tabs(workspace: str | None) -> tuple[set[str], dict | None]:
     return {str(t.get("tab_id")) for t in tabs}, None
 
 
+def close_tab(tab_id: str) -> dict:
+    return C.run_herdr(["tab", "close", tab_id], CLOSE_TIMEOUT_S)
+
+
 def writer_state(entry: dict) -> dict:
     info = entry["writer"]
     state = {"name": entry.get("name"), "branch": info.get("branch"), "worktree": info.get("worktree"),
@@ -116,7 +120,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.dry_run:
             closed.append(tab_id)
             continue
-        call = C.run_herdr(["tab", "close", tab_id], CLOSE_TIMEOUT_S)
+        call = close_tab(tab_id)
         if call["exit"] == 0 and (call["json"].get("result") or {}).get("type") == "ok":
             closed.append(tab_id)
         else:
