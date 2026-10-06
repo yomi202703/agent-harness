@@ -985,3 +985,15 @@ Two findings of the worker fixed before commit and five doubts accepted are carr
 beside it), written by the main session as Phase 2's artefact until run.py takes it over, the new reader giving 0
 and 1 on the generation faces. Next: generation g12, the first run on the new instrument, named here with its
 object id before dispatch. Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
+
+Round 12 (2026-10-06), generation g12 named before dispatch under the standing word (P-p): one run of the rewritten
+seats skill over object id 1c2be240713fffd604345f5d4f42212fdf3e5954 (the commit holding the admitted reader, its
+tests, the sealed check with section (n) and grill-run's manifest), run file of five seats (subject exploratory
+`path-form`, subject mutation-gap, verifier exploratory `validator-hook-split`, contract exploratory `prose-
+exception`, composition exploratory `guards-compose`; no counterexample row, this being Phase 0's first run on the
+new instrument), scope the four owned files and the sealed check (the verifier row adding the manifest and
+fixtures, the contract row this plan), budget 1800 s each, kind `normal`, runtime `codex`, manifest `skills/grill-
+run/seats-manifest.json`, destination `runs/g12/` under the state directory, the record written before dispatch
+with its destinations to come. The consultation reads unit d-ah-20261006-133854. The owner reads the round under
+P-h; the first count on the new instrument is not compared with rounds 1 to 11 by the stop rule until a second
+exists (open item 7). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
