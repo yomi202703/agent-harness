@@ -21,6 +21,7 @@ command = ["python3", "scripts/skillctl.py", "validate", "--all"]
 [[acceptance]]
 name = "codex-ops-tests"
 command = ["python3", "-m", "pytest", "-q", "skills/codex-ops/scripts/tests"]
+red_at_base = "test_callers_do_not_restate_codex_facts fails at the base on skills/herdr-ops/reference/ops/recipe-kinds.md:8 (CODEX_HOME, landed with herdr-env-1); row t-ah-20261007-010905 of this lane moves that fact behind codex-ops"
 
 [[acceptance]]
 name = "herdr-ops-tests"
