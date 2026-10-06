@@ -118,9 +118,10 @@ one header line. Any Exception during import (including missing files or a
 missing callable find_violation) makes the detector unavailable and leaves
 wait_poll empty without failing the run. Other categories still run. Changes to the hook affect
 future classifications; the recorded hash identifies the version used. A per-call
-Exception from find_violation leaves that command unclassified and increments
-classifier_errors in metrics.json and the report header; subsequent calls and
-other categories continue. Import failures do not count as per-call errors.
+Exception from find_violation or idle-second computation (including _parts and
+_sleep) leaves that command unclassified and increments classifier_errors in
+metrics.json and the report header; subsequent calls and other categories continue. The failed command contributes neither a cycle nor
+seconds to an episode. Import failures do not count as per-call errors.
 
 Classify every parsed, deduplicated Bash call with command and
 run_in_background is True. Non-None return values are rule names, irrespective

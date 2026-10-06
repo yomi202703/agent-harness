@@ -175,8 +175,9 @@ def detect(transcript, policy, classifier=None):
         elif e.kind == 'call':
             s['index'] += 1
             name, args = e.data['name'], e.data['arguments']
-            rule = classifier.classify(args) if name == 'Bash' else None
-            if rule is not None:
+            classified = classifier.classify(args) if name == 'Bash' else None
+            if classified is not None:
+                rule, seconds = classified
                 episode = episodes.get(e.context)
                 if episode is None or s['index'] - episode['index'] > 3:
                     row = finding('wait_poll', transcript, e,
@@ -193,7 +194,7 @@ def detect(transcript, policy, classifier=None):
                 d['cycles'] += 1
                 duration_key = ('background_timer_seconds' if args.get('run_in_background') is True
                                 else 'foreground_idle_seconds')
-                d[duration_key] += classifier.idle_seconds(args['command'])
+                d[duration_key] += seconds
                 d['last_locator'] = e.locator
                 d['last_timestamp'] = e.timestamp
                 d['wall_span_seconds'] = wall_span(d['first_timestamp'], e.timestamp)
