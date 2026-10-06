@@ -102,12 +102,21 @@ class TraceTests(unittest.TestCase):
 
     def test_busy_retry_sleep_and_name_not_found(self):
         for code in ('agent_pane_busy', 'agent_name_not_found'):
-            fake = self.fake([
+            entries = [
                 {'match': ['tab', 'create'], 'stdout': F.tab_create()},
                 {'match': ['agent', 'start'], 'stderr': F.err(code), 'exit': 1},
                 {'match': ['pane', 'process-info'], 'stdout': F.process_info([F.PROC_ZSH])},
                 {'match': ['agent', 'start'], 'stdout': F.agent_start()},
-            ])
+            ]
+            if code == 'agent_name_not_found':
+                entries[2:2] = [
+                    {'match': ['tab', 'list'], 'stdout': F.tab_list(['w8T:tR'])},
+                    {'match': ['tab', 'close', 'w8T:tR'], 'stdout': F.TAB_CLOSE_OK},
+                    {'match': ['tab', 'list'], 'stdout': F.tab_list([])},
+                    {'match': ['tab', 'create'], 'stdout': F.tab_create('w8T:tS', 'w8T:pW')},
+                ]
+                entries[-1]['stdout'] = F.agent_start('w1', 'w8T:tS', 'w8T:pW')
+            fake = self.fake(entries)
             trace = self.root / code
             trace.mkdir()
             proc = self.run_fixed('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
@@ -119,9 +128,10 @@ class TraceTests(unittest.TestCase):
                 self.assertEqual(result['retries'], {code: 1})
                 self.assertEqual([r['count'] for r in rows if r['event'] == 'sleep'], [1])
             else:
-                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.returncode, 0, proc.stdout)
                 self.assertEqual(result['agent_name_not_found'], 1)
-                self.assertEqual(result['retries'], {})
+                self.assertEqual(result['retries'], {code: 1})
+                self.assertFalse(any(r['event'] == 'sleep' for r in rows))
 
 
 class MeasureTests(unittest.TestCase):
