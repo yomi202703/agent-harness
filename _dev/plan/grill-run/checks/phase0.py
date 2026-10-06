@@ -229,6 +229,37 @@ Exit 0 only when every observation below holds; every failing one is printed to 
       A65 a briefs entry keyed on a name outside `dispatch_dirs` is checked too (Targets (b): every brief
           digest the record carries), a stale one failing (1, `brief digest mismatch: g1`) and a matching one
           passing (0): every sealed mapping was keyed on the dispatch directory (an oracle gap).
+  (o) the g12 fault cases (audit round 12, the first on the rewritten seats skill) and the P-l rule:
+      A66 a heading's name is its raw content stripped of spaces and tabs only (CommonMark 4.2); a form feed is
+          text inside its line (A61), so `## What` FF is a heading named `What` FF and no What section (1,
+          `missing section: What`), `## Phases` FF is no Phases section (1, `missing section: Phases`), and
+          `## What` followed by spaces and a tab is the What section (0); the admitted code cut the name with
+          `str.strip()` and passed the first two;
+      A67 a link reference definition (CommonMark 4.7) is no text of the phase: a `Validation:` line inside a
+          multi-line label (`[note`, `Validation: seen red]: /nowhere`, and with the `]: /nowhere` on a third
+          line) is no Validation line (1, naming the phase, `no Validation line`); a one-line definition
+          followed by `Validation: x` keeps the Validation line (0), and `[note` followed by `Validation: x`
+          with no `]:` destination is a paragraph whose second line is a Validation line, as before (0); the
+          admitted code read the definition as text;
+      A68 a list item whose first line is an ATX heading holds that heading and no open paragraph, so an HTML
+          block of type 7 (`<a>` alone on the next line) opens and runs to the next blank line or the end:
+          `- ## What`, `<a>`, then the four sections and a phase is a document whose sections are inside the
+          block (1, `missing section: What`, `missing section: Phases`), as is `1. ## What` (1); `- note` then
+          `<a>` is a paragraph that `<a>` cannot interrupt and the sections stand (0), and `## Intro` then
+          `<a>` is refused as before (1); the admitted code read the item as an open paragraph and passed the
+          first two;
+      A69 the same root from the other side: after `- ## note` a line `text` is no lazy continuation (no
+          paragraph is open) and closes the list, so an indented `### Phase 2: b` at the item's content
+          indent is a top-level phase heading: without a Validation line it is refused (1, `Phase 2: b`,
+          `no Validation line`), with an indented `Validation: y` after it the plan stands (0); `- note`,
+          `text`, the indented heading keeps the heading inside the item (0), as does `- ## note` followed
+          directly by the indented heading (0); the admitted code kept the item open and hid the heading;
+      P-l a `### Phase` heading counts only inside the Phases section, from `## Phases` to the next level-2
+          heading or the end (ruled by the owner 「A」 2026-10-06): an empty Phases section with `### Phase 1:
+          a` and its Validation under `## Appendix` is `no phase headings` (1); a `### Phase 2: b` without
+          Validation under `## Appendix` after a complete Phases section is that section's text (0, no `no
+          Validation line`), as is a `### Phase 0: z` under `## What` (0); an empty Phases section alone is
+          `no phase headings` as before (1); the admitted code counted a phase heading anywhere.
   (n) the record of the rewritten seats skill (P-o, ruled 「B」, and P-p, ruled 「A」, 2026-10-06), Targets (b)
       as amended; every case is a synthetic run directory built from the shapes `skills/seats/scripts/dispatch.py`
       writes: a destination holds `header.json` (`"header": "header-v1"`, `object_id`, `worker`, ...),
@@ -716,6 +747,50 @@ def main() -> int:
         # A62: an ordered item that cannot interrupt a paragraph cannot do so by holding a fence
         plan_case("A62", "fence-item-two-setext", sections + "### Phase 1: a\nValidation: x\n2. ```\n---\n", 1, "Phase 1: a", "no Validation line")
         plan_case("A62", "fence-item-one-setext", sections + "### Phase 1: a\nValidation: x\n1. ```\n---\n", 0, absent=("no Validation line",))
+
+    # (o) the g12 fault cases and the P-l rule, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_bytes(text.encode("utf-8"))
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(o) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(o) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(o) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        body = "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n"
+        phase = "### Phase 1: a\nValidation: x\n"
+        # A66: a heading name is stripped of spaces and tabs only; a form feed is text inside its line
+        plan_case("A66", "what-formfeed", "## What\x0c\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + phase, 1, "missing section: What")
+        plan_case("A66", "phases-formfeed", "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\x0c\n" + phase, 1, "missing section: Phases")
+        plan_case("A66", "what-spaces-tab", "## What \t \nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + phase, 0, absent=("missing section",))
+        # A67: a link reference definition is no text of the phase
+        plan_case("A67", "validation-in-label", body + "### Phase 1: a\n[note\nValidation: seen red]: /nowhere\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A67", "validation-in-label-third-line", body + "### Phase 1: a\n[note\nValidation: seen red\n]: /nowhere\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A67", "definition-then-validation", body + "### Phase 1: a\n[note]: /nowhere\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A67", "bracket-paragraph", body + "### Phase 1: a\n[note\nValidation: x\n", 0, absent=("no Validation line",))
+        # A68: a list item headed by an ATX heading holds no open paragraph, so an HTML block opens after it
+        plan_case("A68", "bullet-heading-html", "- ## What\n<a>\n" + body + phase, 1, "missing section: What", "missing section: Phases")
+        plan_case("A68", "ordered-heading-html", "1. ## What\n<a>\n" + body + phase, 1, "missing section: What", "missing section: Phases")
+        plan_case("A68", "bullet-text-html", "- note\n<a>\n" + body + phase, 0, absent=("missing section",))
+        plan_case("A68", "heading-html", "## Intro\n<a>\n" + body + phase, 1, "missing section: What")
+        # A69: after a heading item, an unindented line closes the list; the indented heading is top-level
+        plan_case("A69", "heading-item-text-phase", body + phase + "- ## note\ntext\n  ### Phase 2: b\nnothing here\n", 1, "Phase 2: b", "no Validation line")
+        plan_case("A69", "heading-item-text-phase-validation", body + phase + "- ## note\ntext\n  ### Phase 2: b\n  Validation: y\n", 0, absent=("no Validation line",))
+        plan_case("A69", "text-item-text-phase", body + phase + "- note\ntext\n  ### Phase 2: b\nnothing here\n", 0, absent=("no Validation line",))
+        plan_case("A69", "heading-item-phase", body + phase + "- ## note\n  ### Phase 2: b\nnothing here\n", 0, absent=("no Validation line",))
+        # P-l: a phase heading counts only inside the Phases section
+        plan_case("P-l", "phase-under-appendix-only", body + "## Appendix\n" + phase, 1, "no phase headings")
+        plan_case("P-l", "phase-under-appendix-no-validation", body + phase + "## Appendix\n### Phase 2: b\n", 0, absent=("no Validation line", "no phase headings"))
+        plan_case("P-l", "phase-under-what", "## What\n### Phase 0: z\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + phase, 0, absent=("no Validation line", "no phase headings"))
+        plan_case("P-l", "phases-empty", body, 1, "no phase headings")
 
     # (n) the record shape of the rewritten seats skill (P-o, P-p), synthetic runs only
     with tempfile.TemporaryDirectory() as tmp:

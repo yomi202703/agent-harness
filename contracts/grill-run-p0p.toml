@@ -1,0 +1,49 @@
+# Writing run: grill-run Phase 0 (_dev/plan/grill-run/plan.md, section 4), repair round 13: the four code defects
+# generation g12 admitted against check_plan.py on 1c2be240 (A66 a heading name stripped with str.strip(), A67 link
+# reference definitions read as text, A68 and A69 a list item headed by an ATX heading read as an open paragraph)
+# and the P-l rule (owner 「A」, d-ah-20261006-140317: a phase heading counts only inside the Phases section). The
+# sealed check's section (o) holds the cases and was seen red on the committed tree before this lane opened. A
+# fresh-context worker repairs check_plan.py and its tests until the sealed check and the two test modules are
+# green, leaving check_generation.py and its tests as they are; acceptances are the phase's own observations
+# (d-ah-20261005-121018). docs/decisions is not owned; the unit is written on main after integration (P-a).
+lane = "grill-run-p0p"
+owned_paths = [
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/grill-run-p0p.toml",
+  "contracts/grill-run-p0o.toml",
+  "contracts/grill-run-p0n.toml",
+  "contracts/grill-run-p0m.toml",
+  "contracts/grill-run-p0l.toml",
+  "contracts/grill-run-p0k.toml",
+  "contracts/grill-run-p0j.toml",
+  "contracts/grill-run-p0i.toml",
+  "contracts/grill-run-p0h.toml",
+  "contracts/grill-run-p0g.toml",
+  "contracts/grill-run-p0f.toml",
+  "contracts/grill-run-p0e.toml",
+  "contracts/grill-run-p0d.toml",
+  "contracts/grill-run-p0c.toml",
+  "contracts/grill-run-p0b.toml",
+  "contracts/grill-run-p0.toml",
+  "_dev/plan/**",
+  "docs/**",
+  "registry.toml",
+  "skills/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "phase0-sealed"
+command = ["python3", "_dev/plan/grill-run/checks/phase0.py"]
+red_at_base = "the sealed section (o) for A66 to A69 and the P-l rule is committed on main before this lane opens and is red on the unrepaired check_plan.py until the worker repairs it; red first is the phase's design (plan section 4)"
+
+[[acceptance]]
+name = "phase0-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_plan", "tests.test_check_generation", "-q"]
