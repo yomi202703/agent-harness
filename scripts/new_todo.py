@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Allocate a TODO row id and append the row, or backfill ids onto a queue.
 
-A row id is t-ah-YYYYMMDD-HHMMSS (d-ah-20261006-210203), taken from the clock
+A row id is t-ah-YYYYMMDD-HHMMSS (d-ah-20261006-210203, replaced by
+d-ah-20261007-021526), taken from the clock
 at the moment of writing, for the reason `new_decision.py` gives for decision
 ids: an id read now and used later is a race. Two worktrees of one repository
 each have their own queue file and meet only at merge, so inside git the id is

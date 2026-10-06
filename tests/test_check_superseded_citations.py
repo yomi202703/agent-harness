@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -119,6 +120,38 @@ class CitationRuleTests(TreeFixture):
 
 
 class ScopeTests(TreeFixture):
+    def test_only_closed_lanes_contracts_are_out_of_scope(self) -> None:
+        for lane in ("closed", "open", "empty-close", "unregistered"):
+            self.write(f"contracts/{lane}.toml", "# d-ah-20260101-001\n")
+        rows = [
+            {"lane": "closed", "contract": "contracts/closed.toml",
+             "closed_at": "2026-01-02T00:00:00Z"},
+            {"lane": "open", "contract": "contracts/open.toml"},
+            {"lane": "empty-close", "contract": "contracts/empty-close.toml",
+             "closed_at": ""},
+        ]
+        self.write("harness/farm/lanes.jsonl",
+                   "".join(json.dumps(row) + "\n" for row in rows))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual({v.split(":", 1)[0] for v in result.violations},
+                         {"contracts/open.toml", "contracts/empty-close.toml",
+                          "contracts/unregistered.toml"})
+        self.assertEqual(len(result.violations), 3)
+
+    def test_contracts_stay_live_without_a_lane_registry(self) -> None:
+        self.write("contracts/unregistered.toml", "# d-ah-20260101-001\n")
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_a_malformed_lane_registry_is_an_error_not_a_pass(self) -> None:
+        self.write("contracts/closed.toml", "# d-ah-20260101-001\n")
+        self.write("harness/farm/lanes.jsonl", "not json\n")
+        result = subprocess.run((sys.executable, str(SCRIPT), "--root", str(self.root)),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("lanes.jsonl:1: not json", result.stderr)
+        self.assertNotIn("SUPERSEDED-CITATIONS-OK", result.stdout)
+
     def test_the_ledger_itself_is_out_of_scope(self) -> None:
         """Append-only: a record states what was decided on its date."""
         self.write("docs/decisions/units/d-ah-20260101-004.md",

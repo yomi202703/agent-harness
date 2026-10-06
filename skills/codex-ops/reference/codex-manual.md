@@ -50,7 +50,7 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 
 ## 3. Model, effort, and the receipt
 
-- A bare `codex exec` inherits `~/.codex/config.toml`: `gpt-6-sol` at `medium` on 2026-09-30 (local). Hence the pin at every dispatch (d-ah-20260806-007, d-ah-20260930-041326).
+- A bare `codex exec` inherits `~/.codex/config.toml`: `gpt-6-sol` at `medium` on 2026-09-30 (local). Hence the pin at every dispatch (d-ah-20260806-007, d-ah-20260930-041326; d-ah-20261007-005052 replaces herdr pane effort only, keeping exec at `medium`).
 - Nothing in the stream, the stderr or the `-o` file names the model (probed 2026-08-13 and 2026-09-30). The rollout does. `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` has a `turn_context` line with `model`, `effort` and `multi_agent_version` (measured 2026-09-30).
 - An unknown model name is accepted at launch and fails later at the API with a 400 (measured 2026-08-06). Nothing in the client checks the name before launch; the pin moves only with a decision.
 - Catalogue on 2026-09-30 (`codex debug models`, local). `gpt-6.1-sol` (priority 1, default effort low), `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `codex-auto-review`. `gpt-5.5` retires 2026-10-14 (docs).

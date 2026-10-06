@@ -1,4 +1,7 @@
-"""The codex client other skills link to (d-ah-20260930-041326)."""
+"""The codex client other skills link to (d-ah-20260930-041326).
+
+d-ah-20261007-005052 replaces herdr pane effort only; exec stays at medium.
+"""
 import json
 import os
 import re

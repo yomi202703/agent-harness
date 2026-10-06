@@ -15,7 +15,10 @@ read outside itself.  A glob is allowed: it is the only shell feature the live
 rows depend on.
 
 A repository opts into three more rules with a policy file, ``TODO.policy.json``
-beside the queue (d-ah-20261006-210203).  Without one this validator is exactly
+beside the queue (d-ah-20261006-210203, replaced by d-ah-20261007-021526).
+This validator still implements the original policy format; the successor
+defines grill-run v2's status-bearing rows and acceptance checks.
+Without a policy this validator is exactly
 what it was before the policy existed -- the same three keys, the same messages
 -- because every other repository on this machine is gated by it and none of
 their queues carries an id.  With one:
