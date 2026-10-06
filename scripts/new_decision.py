@@ -16,6 +16,14 @@ create instead of overwriting it. A second-granularity id collides only when
 two sessions write inside the same second, and that case steps to the next
 free second rather than clobbering.
 
+O_EXCL is only as wide as the directory it runs in, and every linked worktree
+has its own `units/`. Two sessions on two branches could each take the same
+second and meet only at merge, as an add/add conflict on a record neither can
+rewrite. So inside git the id is first claimed in the repository's common
+directory, which every worktree of the repository shares, and only then is
+the record created. Outside git there is no second worktree and the claim is
+skipped.
+
 Usage, from anywhere inside a repository that keeps a unit-form ledger:
 
     python3 scripts/new_decision.py unit < body.md
@@ -174,9 +182,29 @@ def validate(kind: str, record_id: str, text: str) -> list[str]:
     return keep
 
 
+def claim_dir(directory: Path) -> Path | None:
+    """Where ids are claimed across worktrees: `<git common dir>/decision-ids`.
+
+    None outside git. A claim left behind by a write that then failed only
+    retires that second; nothing reads the directory except to claim.
+    """
+    try:
+        done = subprocess.run(
+            ("git", "-C", str(directory), "rev-parse", "--git-common-dir"),
+            capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    claims = Path(directory, done.stdout.strip()).resolve() / "decision-ids"
+    claims.mkdir(exist_ok=True)
+    return claims
+
+
 def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) -> Path:
     """Write the record under the first free second-stamped id from `now`."""
     last_error: list[str] = []
+    claims = claim_dir(directory)
     for step in range(MAX_STEPS):
         stamp = now + timedelta(seconds=step)
         record_id = f"{prefix}{stamp:%Y%m%d-%H%M%S}"
@@ -188,6 +216,15 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
                 + "\n".join(f"  {line}" for line in problems)
             )
         path = directory / f"{record_id}.md"
+        if claims is not None:
+            try:
+                os.close(os.open(claims / record_id,
+                                 os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+            except OSError as error:
+                if error.errno != errno.EEXIST:
+                    raise
+                last_error = [f"{record_id} is claimed by another worktree"]
+                continue
         try:
             handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
         except OSError as error:

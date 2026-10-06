@@ -113,6 +113,36 @@ class AllocatorTest(unittest.TestCase):
         self.assertEqual(path.parent, self.units)
 
 
+class WorktreeClaimTest(unittest.TestCase):
+    """Two worktrees of one repository each have their own `units/`, so the
+    per-directory O_EXCL cannot see the other; the claim in the common git
+    directory can."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.main = base / "main"
+        self.main.mkdir()
+        git = lambda *a, cwd=self.main: subprocess.run(
+            ("git", *a), cwd=cwd, check=True, capture_output=True)
+        git("init", "-q")
+        (self.main / "units").mkdir()
+        (self.main / "units" / ".keep").write_text("")
+        git("add", ".")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "init")
+        self.other = base / "other"
+        git("worktree", "add", "-q", str(self.other), "-b", "other")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_the_same_second_in_two_worktrees_yields_two_ids(self):
+        first = new_decision.allocate(self.main / "units", "d-ah-", UNIT_BODY, "unit", FIXED)
+        second = new_decision.allocate(self.other / "units", "d-ah-", UNIT_BODY, "unit", FIXED)
+        self.assertEqual(first.name, "d-ah-20260920-143012.md")
+        self.assertEqual(second.name, "d-ah-20260920-143013.md")
+
+
 class LedgerDiscoveryTest(unittest.TestCase):
     """Finding the ledger and its namespace, so no repo has to be named here."""
 
