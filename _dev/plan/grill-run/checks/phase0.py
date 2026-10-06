@@ -183,6 +183,28 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           phase's Validation line (0): until this round the check fed the labelled form bare only (A12,
           expecting 1), and the real plan's Phase 0 carries a plain line beside its labelled one, so a tree
           refusing the label stayed green; the admitted code already accepts it (an oracle gap, as A10 was).
+  (l) the g10 fault cases (audit round 10):
+      A57 a briefs file is a JSON list whose objects hold `seat` and `brief` (Targets (b) as P-i amended it),
+          so a list holding anything else, `[42]`, `[{}]`, `[{"seat": "attacker"}]`, `[{"brief": "x"}]`,
+          `[{"x": 1}]`, `[{"seat": 1, "brief": "x"}]`, named as a dispatch directory's briefs file with a
+          matching digest is a malformed record (2, `not a list of objects holding seat and brief`); the
+          admitted code tested only that the document is a list (A45), the ground on which round 8 dropped
+          the element shape, which the P-i ruling then overturned (a ruling revised the design, so no
+          failure record; the dropped row was not retriggered by the ruling, which is the round-10 slip);
+          an object carrying more keys beside the two is still a brief (0);
+      A58 only a bullet or a `1.` item may interrupt a paragraph (CommonMark 5.2), so `Validation: x`,
+          `2. note`, `---` is one setext heading and the phase has no Validation line (1, naming the phase;
+          `5. item` likewise), where the admitted code let every ordered marker end the paragraph and
+          passed the plan (the shape the round-7 log left for a seat to name); `1. note` and `- note` do
+          interrupt, so the Validation paragraph stands (0), as it does with no `---` after `2. note` and
+          after a blank line;
+      A59 every component of a dispatch directory's name under RUN_DIR is judged with `lstat`, not the last
+          alone: `RUN_DIR/g9 -> RUN_DIR/g1` with `dispatch_dirs: ["g9/dispatch"]` read g1's seven regular
+          results under the A53 rule (2, `dispatch directory is a symlink`, naming the recorded name);
+          RUN_DIR itself may still be reached through a symlink; the real nested directory passes (0);
+      A60 a briefs file holding `NaN` is refused as not JSON like a result or the record (2, `could not read
+          JSON`, naming the briefs file): the A52 cases fed results and the record only, so a tree dropping
+          the briefs reader's refusal stayed green; the admitted code refuses it (an oracle gap, as A56 was).
 
 RUN_DIR defaults to the wAZ run directory; `GRILL_RUN_WAZ_DIR` overrides it (for a copy).
 """
@@ -934,6 +956,66 @@ def main() -> int:
         code, err = run("scripts/check_generation.py", str(rd), "g9")
         if code != 0:
             failures.append(f"(k) A53 control (real dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
+
+    # (l) the g10 fault cases, synthetic
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_text(text)
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(l) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(l) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(l) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        # A58: only a bullet or a `1.` item interrupts a paragraph; `2.` does not, so `---` makes a setext heading
+        plan_case("A58", "ordered-two-setext", sections + "### Phase 1: a\nValidation: x\n2. note\n---\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A58", "ordered-five-setext", sections + "### Phase 1: a\nValidation: x\n5. item\n---\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A58", "ordered-one-setext", sections + "### Phase 1: a\nValidation: x\n1. note\n---\n", 0, absent=("no Validation line",))
+        plan_case("A58", "bullet-setext", sections + "### Phase 1: a\nValidation: x\n- note\n---\n", 0, absent=("no Validation line",))
+        plan_case("A58", "ordered-two-no-underline", sections + "### Phase 1: a\nValidation: x\n2. note\n", 0, absent=("no Validation line",))
+        plan_case("A58", "ordered-two-after-blank", sections + "### Phase 1: a\nValidation: x\n\n2. note\n---\n", 0, absent=("no Validation line",))
+
+        rd = t / "run"
+
+        def briefs_case(label: str, text: str, want: int, *needles: str) -> None:
+            seven_ok(rd / "g9")
+            bf = rd / "g9" / "briefs.json"
+            bf.write_text(text)
+            record(rd, "g9", briefs={"g9": {"path": "g9/briefs.json", "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}})
+            code, err = run("scripts/check_generation.py", str(rd), "g9")
+            if code != want:
+                failures.append(f"(l) {label} briefs file {text.strip()!r} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(l) {label} briefs file {text.strip()!r}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+
+        # A57: a briefs file is a list of objects holding seat and brief
+        for text in ('[42]\n', '[{}]\n', '[{"seat": "attacker"}]\n', '[{"brief": "x"}]\n', '[{"x": 1}]\n', '[{"seat": 1, "brief": "x"}]\n'):
+            briefs_case("A57", text, 2, "not a list of objects holding seat and brief")
+        briefs_case("A57", '[{"seat": "attacker", "brief": "x", "runtime": "codex"}]\n', 0)
+        # A60: a briefs file holding NaN is not JSON (oracle gap: A52 fed results and the record only)
+        briefs_case("A60", '[{"seat": "attacker", "brief": NaN}]\n', 2, "could not read JSON", "briefs.json")
+        # A59: a symlinked parent component of a nested dispatch directory name is judged too
+        seven_ok(rd / "g1" / "dispatch")
+        (rd / "g9").rename(rd / "g9-real")
+        (rd / "g9").symlink_to(rd / "g1")
+        record(rd, "g9", dispatch_dirs=["g9/dispatch"])
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 2 or "dispatch directory is a symlink" not in err or "g9/dispatch" not in err:
+            failures.append(f"(l) A59 dispatch directory under a symlinked parent returned {code}, stderr {err.strip()[:120]!r}; want 2 and `dispatch directory is a symlink` naming g9/dispatch")
+        (rd / "g9").unlink()
+        (rd / "g9-real").rename(rd / "g9")
+        seven_ok(rd / "g9" / "dispatch")
+        code, err = run("scripts/check_generation.py", str(rd), "g9")
+        if code != 0:
+            failures.append(f"(l) A59 control (real nested dispatch directory) returned {code}, not 0: {err.strip()[:120]!r}")
 
     for f in failures:
         print(f, file=sys.stderr)
