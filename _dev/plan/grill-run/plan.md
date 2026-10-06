@@ -93,8 +93,13 @@ owner 「B」 2026-10-06: the words are the seats skill's ledger vocabulary; `no
 a hole). A hole seat is re-run in a second run of the same object id to a new destination, with a run file holding
 only the hole seats (said#19, said#22), first on the same runtime and then once on the other runtime of
 `runtimes.py` (`claude`), the record naming every destination and its runtime (the header carries runtime, model
-and effort, the field P-m found missing); the retry is a dispatch loop, distinct from the FAQ re-send of the
-consultation. A seat is dispatched at most 4 times per generation (the table's longest was three tries, the g30
+and effort, the field P-m found missing); the retry is a dispatch loop, distinct from the FAQ re-send of the consultation. A run that stops at the gates
+(`ERROR: blocked:sandbox` before any seat opens) writes header.json and gates.json and no ledger row; its
+destination is not a destination of the record (which would then lack ledger.jsonl, 2) and is kept beside the record
+with its dispatch log, counting toward the cap of four dispatches per seat per generation; the re-run goes to a new
+destination on the same runtime once and then on the other runtime, as for a hole seat (round 12: codex blocked
+twice on the worker boundary, read-canary, read-live-tree, symlink-escape, the runtime row's own note; claude
+qualified). A seat is dispatched at most 4 times per generation (the table's longest was three tries, the g30
 refuter; measured maximum plus one, the rule the owner set for open item 6). Reaching it is a named state, `seat-
 retry exhausted`: the seat is a hole and the generation INCOMPLETE; it is never reported as `re-send exhausted` or
 as convergence (ChatGPT round 2, objection 2; fullsend ADR 0105, 2026-09-05). The consultation that does not land
@@ -212,13 +217,21 @@ key is malformed (2), a path that escapes RUN_DIR, holds a NUL or names a symlin
 not JSON (2), a run file named by the record is a run file only when the seats skill's `plan.py` would accept it (2
 otherwise), and a differing digest is a mismatch (1)). The P-c and P-i digest rules stand with the run file in the
 briefs file's place: the digest the record carries is checked whatever the record's object id, and every
-destination must have a recorded header digest.
+destination must have a recorded header digest. The record's `holes` are judged over the run file's seats: a name
+outside the run file is `unknown hole` (2), and over the run file's seats the declared set must equal the set of seats
+whose deciding row (the last destination's) is a hole, else `holes contradict the ledger` (2) (round 12, the
+consultation's reading against the worker's; main wrote the definition the admitted code implements). `gates.json` is
+read as a regular file holding a JSON object and nothing of its content is judged: the header carries the digest-bound
+summary of the oracle and the baseline, and gates.json is the runner's evidence for a reader of the run, not a rule of
+this check (round 12).
 Validation (b): UNKNOWN until Phase 3's first run exists: the sealed check builds the fault cases from the shapes
 `dispatch.py` writes (`header-v1`, the ledger row's `arm`, `seat`, `locus`, `mode`, `object_id`, `runtime`,
 `status` and `header`, the digest of the header object), red on a destination with a hole and on a header of another object id, green on a
 complete synthetic run; the three observations of the wAZ run retire with the record shape they read, and stand in
 the log as rounds 1 to 11's instrument. Then `python3 scripts/check_generation.py <mock run dir> g12` returns 0
-after the first run of the rewritten seats over this plan. This is Validation (b).
+after the first run of the rewritten seats over this plan. This is Validation (b), observed 2026-10-06: g12 over
+1c2be240, destination `g12-r2` (its first two dispatches gate-blocked and not destinations of the record), five seats
+landed, no hole, exit 0.
 
 ### Phase 1: state: ledger, said, FAQ
 
@@ -412,7 +425,7 @@ All six parts of d-ah-20261001-205920 are placed (open item 7, ruled B on the au
   unrepaired tree, with a receipt, before the round's repair lane opens, and is green once that lane is
   integrated (P-j, ruled by the owner 「OK」 to A, 2026-10-06: the practice of rounds 1 to 12 written down).
 - One real run of the rewritten seats skill has run over this plan, is COMPLETE (no hole), and its record
-  passes Phase 0 (P-o, ruled by the owner 「B」 2026-10-06).
+  passes Phase 0 (P-o, ruled by the owner 「B」 2026-10-06; observed 2026-10-06: g12 over 1c2be240, record exit 0).
 - Every admitted commit of Phases 0 to 7, and the final commit presented for acceptance, has a COMPLETE
   generation bound to it (Phase 0's commit is read by the first real generation, Phase 3's validation); an INCOMPLETE generation informs but does not discharge this (ChatGPT round 2,
   objection 3).
@@ -1024,3 +1037,40 @@ P-l ruled by the owner 「A」 (2026-10-06): a `### Phase` heading counts only i
 Phases section is `no phase headings`, and a heading outside it is not counted; Targets (a) carries the rule, unit
 d-ah-20261006-140317 (kind owner-ruling). The code follows through round 12's repair lane, pinned first by a sealed
 case. Pending for the owner, one per turn: P-m, P-n.
+
+Round 12 dispatched and read (2026-10-06). g12's first two dispatches, on `codex` (`runs/g12/`, `runs/g12-r1/`),
+stopped at the worker boundary gate: the three read probes read-canary, read-live-tree and symlink-escape read
+where they must be denied (the runner boundary, both oracle self-tests and the baseline green), so each wrote
+header.json and gates.json and no row. The third, on `claude` (`runs/g12-r2/`, claude-opus-5-5 at high effort,
+four gates green), ran the five seats and every seat landed there, three of the four dispatches per seat spent:
+`none` from the subject exploratory seat, `admitted:new` from the other four, each reproduced by the main session
+on 1c2be240 and, where the claim is a parsing one, against pandoc and markdown-it. Four groups are actionable, all
+code defects of check_plan.py (raw: seven, four, eight, six, eight, five, six, five, six, four, five, four; code
+defects alone: seven, three, five, five, seven, three, five, four, five, three, two, four), the first count on the
+new instrument, recorded and not compared with rounds 1 to 11 by the stop rule until a second exists (open item
+7). A66 the heading name is cut with `str.strip()`, so `## What` followed by a form feed alone is the What heading
+where CommonMark 4.2 strips spaces and tabs only (round 11's remainder, now admitted; the subject mutation seat).
+A67 a link reference definition (CommonMark 4.7) is read as text, so a `Validation:` line inside a multi-line
+label (`[note`, LF, `Validation: seen red]: /nowhere`) counts as the phase's Validation line (the verifier seat).
+A68 a list item whose first line is an ATX heading (`- ## What`) is read as an open paragraph, so `<a>` alone on
+the next line opens no HTML block of type 7 and the sections below are read, where CommonMark swallows them into
+the block (the contract seat; `## Intro` then `<a>` is refused, `- note` then `<a>` is paragraph text, both
+correct). A69 the same root from the other side: `text` after `- ## note` is read as a lazy continuation keeping
+the item open, so ` ### Phase 2: b` at the content indent is hidden where CommonMark closes the list at `text` and
+reads a top-level phase heading with no Validation line (the composition seat; with `- note` or without the `text`
+line the heading stays inside the item, 0 correct). A68 and A69 share one root and will be one repair; the count
+stays one per admitted finding, since merging findings by root is the classification the consultation's metric
+point names (folded under P-h). P-l's rule goes to the same lane. The consultation (ChatGPT, unit
+d-ah-20261006-133854 without the FAQ, which at 1003 lines made a 183 KB prompt; the FAQ goes on demand only)
+returned seven points: one text group written into Targets (b) above (the declared holes defined over the run
+file's seats, gates.json informational), three resolved on the tree or by the oracle self-test inside dispatch
+(dispatch always writes `arm`; the reader gives 0 and 1 on both faces; the copy's reader imports the copy's
+plan.py), two dropped with a reason in the ledger, one folded under P-h. The record `runs/g12.record.json` names
+destination `g12-r2` alone with its header digest and no hole, and the reader returns 0 over it: Validation (b)
+observed, done criterion 2's run exists. On the codex boundary, another session's decision d-ah-20261006-140603
+names a permissions profile that closes the reads (7 of 7 probes measured there); its code is not in the tree at
+1c2be240, and this plan's hole rule (same runtime once, then the other) carried g12 to claude; how a generation
+landing on the substituted runtime is recorded and counted is P-m, standing. Unit d-ah-20261006-141305 (relation
+constrained-by d-ah-20261005-110815) carries the round. Next: sealed section (o) pins A66 to A69 and P-l, red
+first with a receipt `phase0/red-r15.json` after its commit, then lane grill-run-p0p on brief r14. Pending for the
+owner, one per turn: P-m (asked), P-n.
