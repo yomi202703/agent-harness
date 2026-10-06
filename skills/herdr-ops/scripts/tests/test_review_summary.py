@@ -121,7 +121,7 @@ class RefusedSampleTests(unittest.TestCase):
         body = ('verdict: changes-needed\n'
                 'checks: alpha=pass beta=fail(qualifier only) gamma=fail(qualifier) delta=pass(1/2/3)\n'
                 'diffstat: 13 files, +530 -311\n' + FINDING * 5)
-        self.assert_refused(body, 2, 'token 2', 'checks: <name>=pass', 'put counts and reasons in a finding')
+        self.assert_refused(body, 2, 'token 2', '`<name>=pass|fail` tokens', 'put counts and reasons in a finding')
 
     def test_checks_with_qualifier_on_first_token(self):
         body = ('verdict: ok\n'
@@ -164,5 +164,6 @@ class RefusedSampleTests(unittest.TestCase):
         example = brief.split('Example:\n', 1)[1].split('No diff hunks', 1)[0]
         result = review_summary.parse_report(example.encode())
         self.assertEqual(result['findings'], ['- [minor] src/a.py:12 Handle empty input.'])
-        for rule in ('square brackets included', 'nothing else', 'counts and reasons go in a finding', '<sha>:1'):
+        for rule in ('- [<blocking or minor>] <path>:<line>', 'nothing else', 'counts and reasons go in a finding', '<sha>:1'):
             self.assertIn(rule, brief)
+        self.assertNotIn('...', brief.split('line 2: ', 1)[1].split('\n', 1)[0])

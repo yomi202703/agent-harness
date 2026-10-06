@@ -239,10 +239,10 @@ class ReviewerDeliveryTests(unittest.TestCase):
         self.assertIn('commit messages', brief)
         self.assertIn('do not edit, commit, stage, checkout, reset, merge, push or rebase; do not touch herdr.', brief)
         self.assertIn('1500 bytes', brief)
-        for part in ('verdict: ok', 'verdict: changes-needed', 'verdict: blocking',
-                     'checks: <name>=pass or <name>=fail', 'checks: none named',
+        for part in ('verdict: <ok, changes-needed or blocking>',
+                     'checks: <one or more name=pass or name=fail tokens', 'checks: none named',
                      'diffstat: <files> files, +<added> -<deleted>',
-                     'at most 5 lines', '- [blocking] or - [minor], square brackets included',
+                     'at most 5 finding lines', '- [<blocking or minor>] <path>:<line> <one sentence>',
                      'No diff hunks, no test output, no code blocks.',
                      '/tmp/report.md.tmp', '/tmp/report.md.status', 'needs-decision:', 'blocked:'):
             self.assertIn(part, brief)
