@@ -1,0 +1,25 @@
+# Writing run: two herdr-ops repairs found on 2026-10-06. (1) spawn.py gains a per-worker environment,
+# exported into the new pane's shell before `herdr agent start`, so a worker with its own CODEX_HOME or
+# CLAUDE_CONFIG_DIR runs under herdr (f-ah-20261006-212550). (2) wait_any.py read agent_not_found for a
+# ledgered worker that had not started yet as a death and stopped watching it for good
+# (f-ah-20261006-212551); a spawn lifecycle of starting, running and failed replaces that reading.
+lane = "herdr-env-1"
+owned_paths = [
+  "skills/herdr-ops/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
