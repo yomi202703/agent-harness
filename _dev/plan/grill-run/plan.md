@@ -800,3 +800,31 @@ another session's registry commit (b00cade6), so the lane has no opening commit 
 this merge commit, with that unit as its decision text; its actionable set smaller than six is progress, not
 smaller is a plateau (two consecutive non-progress rounds) and the remainder goes to the owner. Pending for the
 owner, one per turn: P-j, P-k, P-l, P-m.
+
+Round 10 (2026-10-06): generation g10 over 87c56504 (the round-9 merge) returned 76 findings (50 from the five tree
+seats, 8 from the Codex eye, 18 from the ChatGPT eye); every seat landed on its first dispatch, the attacker on
+Codex with no fallback. Four groups are actionable, smaller than round 9's six: a round with progress under the
+metric P-h fixed (raw: seven, four, eight, six, eight, five, six, five, six, four; code defects alone: seven,
+three, five, five, seven, three, five, four, five, three), and the non-progress streak ends. Three are code
+defects, each reproduced by the main session on 87c56504: A57 the briefs reader tests only that the document is a
+list, where Targets (b) as P-i ruled it names a list of objects holding `seat` and `brief`, so `[42]`, `[{}]` and
+`[{"seat": "attacker"}]` named as a briefs file with a matching digest pass (the ground on which round 8 dropped
+q478 was overturned by that ruling, and the ruling did not retrigger the dropped row: the round-10 slip; the owner
+revised a design judgement, so no failure record); A58 every ordered marker ended a paragraph, where CommonMark 5.2
+lets only a bullet or a `1.` item interrupt one, so `Validation: x`, `2. note`, `---` passed though the three lines
+are one setext heading (the shape the round-7 log left for a seat to name; the refuter and the attacker named it);
+A59 the A53 rule judged the last component of a dispatch directory name only, so `RUN_DIR/g9 -> RUN_DIR/g1` with
+`dispatch_dirs: ["g9/dispatch"]` read g1's results at 0, one level above A53 as A53 was above A50. One is a gap of
+the sealed check, closed on main: A60 the A52 cases fed `NaN` in results and the record only, never in a briefs
+file, so a tree dropping the briefs reader's refusal stayed green (the attacker and the assumption seat; the
+admitted code refuses it). Dropped with a reason in the ledger: a GEN argument holding NUL (q596: execve refuses it
+before the program starts, and the plan's interface is the command); the eyes' corroborations; the check-then-use
+and ancestor-trust shapes (q486's); the receipt-premise and log-order observations. Carried to the owner: the
+ChatGPT eye's point that an aggregate actionable count can call a round non-progress when old roots were removed
+and unrelated new ones found, convergence belonging to stable root identities (the A-numbers are such identities,
+and none has recurred), folded under P-h with q566; and the refuter's point that b24ef127, the admitted commit of
+round 8, has no COMPLETE generation of its own under section 3 and done criterion 3, g9 having read its code-
+identical successor, which is a new owner question, P-n, behind P-m. The sealed check gained section (l), seen red
+on the committed unfixed tree 44f33fe2 (receipt `phase0/red-r12.json`, tree ac100ad0; A57, A58 and A59 red, A60 and
+the controls green), and lane grill-run-p0m opens from main after this commit, the four owned files identical to
+87c56504 (`git diff` empty, asserted before opening). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
