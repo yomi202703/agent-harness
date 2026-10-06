@@ -1,0 +1,20 @@
+# Writing run: the three reviewer minors left open on farm-close-recover-1 (d-ah-20261006-140930).
+# The already-closed refusal must not name a --commit-only command that cannot work (registry outside
+# --repo); --commit-only must not add an empty commit when HEAD already holds the record; a malformed
+# line in HEAD's registry must not crash the refusal path.
+lane = "farm-close-minors-1"
+owned_paths = [
+  "harness/farm/close_lane.py",
+  "tests/test_farm_close_lane.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py", "tests/test_farm_open_lane.py", "tests/test_farm_integrate.py", "tests/test_farm_registry.py"]
