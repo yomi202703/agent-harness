@@ -29,6 +29,7 @@ class ContractError(ValueError):
 class Acceptance:
     name: str
     command: list[str]
+    red_at_base: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,13 @@ def load(path: Path) -> Contract:
             raise ContractError(
                 f"{path}: acceptance[{index}].command must be a list of strings, "
                 "not a shell string ── the receipt records argv and has to match")
-        acceptance.append(Acceptance(name=str(item["name"]), command=list(command)))
+        red_at_base = item.get("red_at_base")
+        if "red_at_base" in item and (
+                not isinstance(red_at_base, str) or not red_at_base.strip()):
+            raise ContractError(
+                f"{path}: acceptance[{index}].red_at_base must be a non-empty string")
+        acceptance.append(Acceptance(name=str(item["name"]), command=list(command),
+                                     red_at_base=red_at_base))
     for key in ("owned_paths", "forbidden_paths"):
         if not isinstance(data[key], list):
             raise ContractError(f"{path}: {key} must be a list of globs")
