@@ -1249,3 +1249,37 @@ repeat themes earlier rounds repaired, together with A72 and A75 in one lane, gr
 section (q) written red-first on main; unit d-ah-20261006-163051 (kind owner-ruling). The ruling covers these three
 findings and the rule of d-ah-20261006-150646 stands for the next repeat. Pending for the owner, one per turn:
 none.
+
+Sealed section (q) written (2026-10-06), red first: twenty-eight defect cases and their controls pin A72 to A76 on
+`_dev/plan/grill-run/checks/phase0.py`, each case first verified on main against pandoc and markdown-it (commonmark
+preset) when g14 was read; A72 a fenced code block inside a block quote followed by an unindented Validation line
+(accepted after an open and after a closed fence; `> note` then lazy Validation refused as before, `> Validation:`
+inside the fence refused as before); A73 the ledger reader's lines (two canonical rows joined by a form feed, a
+vertical tab or U+2028 on one line refused `could not read JSON`; the same rows on LF, CRLF and CR lines accepted),
+written as generation cases over a synthetic run directory; A74 what follows a list marker (`- `, `1. ` with a form
+feed, `- ` with a no-break space, `- ` with a form feed alone are items and the lazy Validation after them refused;
+a form feed with no marker is a paragraph and its continuation accepted; the item then a blank line then Validation
+accepted); A75 an HTML block opened on a list marker line (`- <!--` closed on the next line, with a tail, after an
+indented text line and `more`, and the one-line comment: the Validation line after each accepted; an indented
+Validation inside the comment refused; an unindented Validation line closing the list and holding `-->` accepted);
+A76 a setext heading inside a list item (`- note`, `  ===` then unindented `text` then indented `### Phase 2: b`
+refused without Validation and accepted with it; the lazy-text control, the in-item heading control and the
+Validation-line control accepted). Committed at dc8bf9ca with the lane contract `contracts/grill-run-p0q.toml`
+(p0p's template, `red_at_base` naming section (q), the four owned files) and seen red on that committed tree:
+receipt `phase0/red-r16.json`, tree ea5dd9c8, exit 1, 29 lines (the 28 defect-case lines of section (q) and the
+summary; the controls and sections (a) to (p) green). Lane grill-run-p0q was refused by the farm's collision gate
+for forty minutes: check (c) halts on any live process in a sibling lane's worktree, and lane deadcode-harness-1
+(another session's, owning `skills/deadcode/**`, no path shared with the four owned files; (a), (b) and (d) passing)
+held codex workers and two idle shells throughout; on the owner's word of 2026-10-06 (「4つ目がおかしいのか. これは修正依頼を別sessionに出しておいて.」)
+the fix request went to the farm's session (ledger q757: (c) to require a path overlap by the test (d) already uses
+and the glob intersection (a) already halts on, with a farm test and a unit superseding the (c) sentence of
+d-ah-20260805-012; the gap d-ah-20261005-124535 had named as unknown-then), not to grill-run's files. The lane
+opened at 17:06 from main at base ae720bd9 (main had moved one commit past dc8bf9ca, the four owned files identical),
+checked against one open lane, while the farm session's repair of (c) stood uncommitted in the shared working tree
+and the sibling lane was still live; the contract anchored at 402a89dc. Its registry row is committed alone at
+40b36e56 through a private index with the hooks run, the other session's uncommitted and staged edits left
+untouched. One fresh-context worker runs on brief r15 (the five rules with their controls, the four owned files).
+Next: integrate, re-run the sealed check and both test modules on the merge result (P-k), close, unit; then g15
+named with its object id before dispatch, the second count on this instrument and the stop rule's first comparison
+on it, with the path-form seat's codex budget (the seats owners' measurement: flagged at 900 s and above, not at
+300 s) as the one owner question. Pending for the owner, one per turn: none.
