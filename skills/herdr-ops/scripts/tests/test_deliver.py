@@ -37,6 +37,40 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(out["result"]["prompts"], 1)
         self.assertEqual(out["result"]["prompt_exit"], 0)
 
+    def test_prompt_timeout_default_and_measurement(self):
+        fake = self._fake([
+            {"match": ["agent", "prompt", "w1", "hello"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt")},
+            {"match": ["agent", "wait", "w1", "--until", "working"], "stdout": WORKING},
+        ])
+        code, out, _, _ = self._deliver(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["prompt_timeout_ms"], 30000)
+        self.assertEqual(out["result"]["brief_bytes"], len("hello"))
+        self.assertGreaterEqual(out["result"]["prompt_s"], 0)
+
+    def test_prompt_timeout_bounds_the_prompt_call_only(self):
+        fake = self._fake([
+            {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "sleep": 3},
+        ])
+        code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "hello", "--timeout-ms", "60000",
+                                               "--prompt-timeout-ms", "300"], fake.env())
+        self.assertEqual(code, 1, out)
+        self.assertIn("code=timeout", out["error"]["message"])
+        self.assertEqual(out["error"]["prompt_timeout_ms"], 300)
+        self.assertLess(out["error"]["prompt_s"], 3)
+        self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "wait"]], [])
+
+    def test_prompt_timeout_refuses_non_positive(self):
+        fake = F.FakeHerdr([])
+        self.addCleanup(fake.close)
+        for value in ("0", "-5"):
+            with self.subTest(value=value):
+                code, _, _, stderr = F.run("deliver.py", ["--target", "w1", "--text", "hello",
+                                                          "--prompt-timeout-ms", value], fake.env())
+                self.assertEqual(code, 2)
+                self.assertIn("--prompt-timeout-ms must be positive", stderr)
+        self.assertEqual(fake.calls(), [])
+
     def test_deliver_stalled_after_two_prompts(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "count": -1},

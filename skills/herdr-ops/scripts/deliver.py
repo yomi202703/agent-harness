@@ -15,11 +15,11 @@ import wait_any as A  # noqa: E402
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
-PROMPT_TIMEOUT_S = 30
+DEFAULT_PROMPT_TIMEOUT_MS = 30000
 
 
-def send_prompt(target: str, text: str) -> dict:
-    return C.run_herdr(["agent", "prompt", target, text], PROMPT_TIMEOUT_S)
+def send_prompt(target: str, text: str, timeout_ms: int) -> dict:
+    return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
 
 
 def wait_working(target: str, timeout_ms: int) -> dict:
@@ -42,8 +42,13 @@ def main(argv: list[str] | None = None) -> None:
     role.add_argument("--reviewer", action="store_true")
     parser.add_argument("--base")
     parser.add_argument("--branch")
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
+                        help="bound on `agent wait --until working` after each prompt")
+    parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS,
+                        help="bound on the `agent prompt` call that carries the brief (default 30000)")
     args = parser.parse_args(argv)
+    if args.prompt_timeout_ms <= 0:
+        parser.error("--prompt-timeout-ms must be positive")
     if args.resolve_key and not args.created_file:
         parser.error("--resolve-key requires --created-file")
     # Older callers pass only --report. Recover spawn identity from either
@@ -126,9 +131,13 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "blocked", "agent was blocked before delivery; no prompt sent")
 
     prompts = 0
+    # How close the brief came to its bound: bytes sent and the slowest prompt call.
+    measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
+               "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
     def delivered(confirmed_by=None):
-        result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts, "prior_status": prior_status}
+        result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts,
+                  "prior_status": prior_status, **measure}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
         if question:
@@ -147,7 +156,9 @@ def main(argv: list[str] | None = None) -> None:
 
     for round_no in (1, 2):
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
-            prompt = send_prompt(args.target, text)
+            sent = time.monotonic()
+            prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
+            measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
         if prompt["exit"] != 0:
             code = C.error_code(prompt)
@@ -155,7 +166,7 @@ def main(argv: list[str] | None = None) -> None:
                 C.emit_error(VERB, "blocked", f"prompt rejected before any input was sent: {prompt['json']}")
             if code == "agent_not_ready":
                 C.emit_error(VERB, "agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}")
-            C.emit_error(VERB, "error", f"agent prompt failed: code={code} {prompt['json']}")
+            C.emit_error(VERB, "error", f"agent prompt failed: code={code} {prompt['json']}", extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         if waited["exit"] == 0 and "result" in waited["json"]:
