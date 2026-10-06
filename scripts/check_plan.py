@@ -53,25 +53,34 @@ block left open runs to the end of the file.
 A list item's lines are the item's, not the plan's (CommonMark 5.2).  A list
 item starts at its marker line: at most three spaces past the enclosing item's
 content indent (none at the top level), a list marker (``-``, ``+``, ``*``, or
-one to nine digits followed by ``.`` or ``)``), then either one to four spaces
-and text, or nothing but spaces (a bare marker: an item that begins with a
-blank line); a thematic break such as ``- - -`` is not a marker line.  The
-item's content indent is the marker's indent plus its width plus the spaces
-that follow it, or plus one for a bare marker.  Blank lines do not end the
-item; a line indented at least the content indent continues it; the first
-non-blank line indented less ends it (and every enclosing item it is also
-indented less than) and is read normally, unless it is lazy continuation of
-the item's paragraph, as below.  The marker line and every line inside the
-item are the item's content: none is a section heading, a phase heading, a
-Validation line or a setext underline for the plan, so ``- note`` followed by
-``  Validation: x`` leaves the phase without a Validation line, as does a bare
-``-`` followed by ``  Validation: x``, and a plan indented two spaces under
-``- example`` or under a bare ``-`` is no plan.  Such lines are still read for
-fences, as below, and for nested marker lines.  A line indented one to three
-spaces with no list item open is top-level, as a heading or a Validation line
-indented that way is.  A bare marker directly after a paragraph line of the
-plan is paragraph text, not an item (an empty item cannot interrupt a
-paragraph), except that a lone ``-`` there is a setext underline, as below.
+one to nine digits followed by ``.`` or ``)``), then either spaces or tabs and
+text, or nothing but spaces or tabs (a bare marker: an item that begins with a
+blank line); a thematic break such as ``- - -`` is not a marker line.  Indent
+is measured in columns, a tab reaching the next multiple of four (CommonMark
+2.2), so ``-`` TAB ``note`` is an item as ``- note`` is.  The item's content
+indent is the marker's indent plus its width plus the columns of the spacing
+that follows it when that spacing is one to four columns wide; five or more
+columns make the text indented code and the content indent falls back to the
+marker's indent plus its width plus one, as it is for a bare marker.  A line
+indented at least the content indent continues the item, blank lines between
+such lines included; the first non-blank line indented less ends it (and every
+enclosing item it is also indented less than) and is read normally, unless it
+is lazy continuation of the item's paragraph, as below.  An item opened by a
+bare marker may begin with at most one blank line: when the line after the
+marker is blank the item is empty and ends there, and the lines below are read
+normally whatever their indent (``-``, a blank line, then a plan indented two
+spaces is a plan).  The marker line and every line inside the item are the
+item's content: none is a section heading, a phase heading, a Validation line
+or a setext underline for the plan, so ``- note`` followed by ``  Validation:
+x`` leaves the phase without a Validation line, as does a bare ``-`` directly
+followed by ``  Validation: x``, and a plan indented two spaces under ``-
+example`` is no plan, with or without a blank line between.  Such lines are
+still read for fences, as below, and for nested marker lines.  A line indented
+one to three spaces with no list item open is top-level, as a heading or a
+Validation line indented that way is.  A bare marker directly after a
+paragraph line of the plan is paragraph text, not an item (an empty item
+cannot interrupt a paragraph), except that a lone ``-`` there is a setext
+underline, as below.
 
 A fence may open inside a list item.  A fence opener of the shape above sitting
 at the content indent, plus at most three spaces, opens a fenced block inside
@@ -151,15 +160,21 @@ neither a heading nor a Validation line; a fence line inside it is content.
 Inside an open fenced code block no HTML block starts.  A block left open runs
 to the end of the file.
 
-Exit 2, with the reason on stderr, when PLAN cannot be read.  This is a check
-of presence only: nothing here judges what the sections say.  Nothing is
-printed when the exit code is 0.
+Exit 2, with the reason on stderr, when PLAN cannot be read.  Once symlinks
+are followed PLAN must be a regular file or a directory: a FIFO, a socket or a
+device is refused before it is opened (exit 2, ``<plan>: not a regular file``),
+since opening a FIFO with no writer would block forever; a directory, an
+absent path or a dangling symlink fails on reading (``could not read UTF-8
+file``).  This is a check of presence only: nothing here judges what the
+sections say.  Nothing is printed when the exit code is 0.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -196,16 +211,21 @@ FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # characters; the character and length are checked against the opener.
 CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # A fence opener inside a list item (CommonMark 5.2): the marker's indent, the
-# marker, one to four spaces, then the fence and its info string.
-LIST_FENCE_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])( {1,4})(`{3,}|~{3,})(.*)$")
+# marker, spaces or tabs (one to four columns, ``list_fence_opener`` refuses
+# more), then the fence and its info string.
+LIST_FENCE_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+)(`{3,}|~{3,})(.*)$")
 # A list item's marker line (CommonMark 5.2): the marker's indent, the marker,
-# one to four spaces, then text.  Matched relative to the enclosing item's
-# content indent; ``list_item_indent`` refuses a thematic break.
-LIST_ITEM_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])( {1,4})\S")
+# spaces or tabs, then text.  Matched relative to the enclosing item's content
+# indent; ``list_item_indent`` refuses a thematic break and measures the
+# spacing in columns.
+LIST_ITEM_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+)\S")
 # A marker alone on its line (CommonMark 5.2: an item that begins with a blank
 # line); its content indent is the marker's indent plus its width plus one.
 BARE_LIST_MARKER_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])[ \t]*$")
-LEADING_SPACES_RE = re.compile(r"^ *")
+# Tabs in indentation reach the next tab stop of this width (CommonMark 2.2).
+TAB_WIDTH = 4
+# A marker's spacing wider than this many columns makes the text indented code.
+MAX_MARKER_SPACING = 4
 # A setext heading underline (CommonMark 4.3): ``=`` for level 1, ``-`` for
 # level 2, at most three spaces in, followed only by spaces or tabs.
 SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
@@ -323,39 +343,69 @@ def fence_opener(line: str) -> str | None:
     return fence
 
 
+def columns(spacing: str, column: int = 0) -> int:
+    """The width in columns of ``spacing`` (spaces and tabs) starting at ``column``.
+
+    CommonMark 2.2: a tab advances to the next multiple of ``TAB_WIDTH``, a
+    space by one.
+    """
+    width = 0
+    for char in spacing:
+        if char == "\t":
+            width += TAB_WIDTH - (column + width) % TAB_WIDTH
+        else:
+            width += 1
+    return width
+
+
+def marker_spacing(indent: str, marker: str, spacing: str) -> int:
+    """The columns of the spacing after a list marker, measured from the marker's end."""
+    return columns(spacing, len(indent) + len(marker))
+
+
 def list_fence_opener(line: str) -> tuple[str, int] | None:
     """The fence characters and content indent of a fence opened inside a list item, or None.
 
     The content indent is the marker's indent plus its width plus the one to
-    four spaces that follow it (CommonMark 5.2).  The fence itself is checked as
-    ``fence_opener`` checks a top-level one.
+    four columns of spaces or tabs that follow it (CommonMark 5.2); five or more
+    columns make the fence indented code, not a fence.  The fence itself is
+    checked as ``fence_opener`` checks a top-level one.
     """
     match = LIST_FENCE_RE.match(line)
     if not match:
         return None
-    indent, marker, spaces, fence, info = match.groups()
+    indent, marker, spacing, fence, info = match.groups()
     if fence[0] == "`" and "`" in info:
         return None
-    return fence, len(indent) + len(marker) + len(spaces)
+    width = marker_spacing(indent, marker, spacing)
+    if width > MAX_MARKER_SPACING:
+        return None
+    return fence, len(indent) + len(marker) + width
 
 
 def list_item_indent(line: str, in_paragraph: bool = False) -> int | None:
     """The content indent of the list item ``line`` starts, or None.
 
     ``line`` is read relative to the enclosing item's content indent.  The
-    content indent is the marker's indent plus its width plus the one to four
-    spaces that follow it (CommonMark 5.2), or plus one for a marker alone on
-    its line (an item that begins with a blank line).  A thematic break
-    (``- - -``) is not a marker line.  With ``in_paragraph`` (the previous line
-    is a paragraph line of the plan or of a block quote) a bare marker is
-    paragraph text: an empty item cannot interrupt a paragraph.
+    content indent is the marker's indent plus its width plus the columns of
+    the spaces or tabs that follow it (CommonMark 5.2, tabs as in ``columns``)
+    when that spacing is one to four columns wide; for five or more columns
+    (the text is indented code) and for a marker alone on its line (an item
+    that begins with a blank line) it is the marker's indent plus its width
+    plus one.  A thematic break (``- - -``) is not a marker line.  With
+    ``in_paragraph`` (the previous line is a paragraph line of the plan or of a
+    block quote) a bare marker is paragraph text: an empty item cannot
+    interrupt a paragraph.
     """
     if THEMATIC_BREAK_RE.match(line):
         return None
     match = LIST_ITEM_RE.match(line)
     if match:
-        indent, marker, spaces = match.groups()
-        return len(indent) + len(marker) + len(spaces)
+        indent, marker, spacing = match.groups()
+        width = marker_spacing(indent, marker, spacing)
+        if width > MAX_MARKER_SPACING:
+            width = 1
+        return len(indent) + len(marker) + width
     if in_paragraph:
         return None
     match = BARE_LIST_MARKER_RE.match(line)
@@ -363,6 +413,20 @@ def list_item_indent(line: str, in_paragraph: bool = False) -> int | None:
         return None
     indent, marker = match.groups()
     return len(indent) + len(marker) + 1
+
+
+def list_item_paragraph(line: str) -> bool:
+    """Whether the marker line ``line`` opens the item's paragraph.
+
+    It does when the marker carries text one to four columns after it; a bare
+    marker (the item begins with a blank line) and a marker whose text sits
+    five or more columns past it (indented code) leave no paragraph open.
+    """
+    match = LIST_ITEM_RE.match(line)
+    if not match:
+        return False
+    indent, marker, spacing = match.groups()
+    return marker_spacing(indent, marker, spacing) <= MAX_MARKER_SPACING
 
 
 def is_lazy_continuation(line: str, container: str) -> bool:
@@ -413,13 +477,31 @@ def block_quote_paragraph(line: str, after_paragraph: bool) -> bool:
     if after_paragraph and SETEXT_UNDERLINE_RE.match(inner):
         return False
     if list_item_indent(inner, in_paragraph=after_paragraph) is not None:
-        return BARE_LIST_MARKER_RE.match(inner) is None
+        return list_item_paragraph(inner)
     return is_paragraph_line(inner, after_paragraph)
 
 
-def leading_spaces(line: str) -> int:
-    """The number of spaces ``line`` starts with."""
-    return len(LEADING_SPACES_RE.match(line).group(0))  # type: ignore[union-attr]
+def leading_columns(line: str) -> int:
+    """The columns of indentation ``line`` starts with (spaces and tabs, as ``columns``)."""
+    end = 0
+    while end < len(line) and line[end] in " \t":
+        end += 1
+    return columns(line[:end])
+
+
+def strip_columns(line: str, count: int) -> str:
+    """``line`` with ``count`` columns of its indentation removed.
+
+    A tab that reaches past ``count`` is replaced by the spaces left over (its
+    partial expansion, CommonMark 2.2); a line indented less than ``count``
+    columns loses all of its indentation.
+    """
+    column = 0
+    end = 0
+    while column < count and end < len(line) and line[end] in " \t":
+        column += TAB_WIDTH - column % TAB_WIDTH if line[end] == "\t" else 1
+        end += 1
+    return " " * max(column - count, 0) + line[end:]
 
 
 def closes_fence(line: str, opener: str) -> bool:
@@ -466,8 +548,11 @@ def unfenced_lines(lines: list[str]) -> list[str]:
 
     CommonMark 5.1 and 5.2: a list item's marker line (with text, or a bare
     marker) and every line inside the item (blank, or indented at least its
-    content indent) are the item's content and are dropped; they are read only
-    for fences, nested marker lines and the paragraph they leave open.  A marker
+    content indent, indent measured in columns) are the item's content and are
+    dropped; they are read only for fences, nested marker lines and the
+    paragraph they leave open.  An item opened by a bare marker ends at a blank
+    line directly after the marker (it may begin with at most one blank line),
+    and the lines below are read normally.  A marker
     line or a block-quote line ends the paragraph above it.  While the
     container's own paragraph is open, a line that is paragraph continuation
     text continues it lazily, whatever its indent, and is the container's: it
@@ -482,6 +567,10 @@ def unfenced_lines(lines: list[str]) -> list[str]:
     html_end: tuple[str, ...] | None = None
     # Content indents of the open list items, the innermost last.
     items: list[int] = []
+    # Whether the innermost open item was opened by a bare marker and has had no
+    # content line yet: a blank line then ends it (CommonMark 5.2, an item may
+    # begin with at most one blank line).
+    empty_item = False
     # Index in ``kept`` of the first line of the plan's open paragraph, which a
     # setext underline may close; None when no paragraph of the plan is open.
     paragraph_start: int | None = None
@@ -504,26 +593,30 @@ def unfenced_lines(lines: list[str]) -> list[str]:
             fence, indent = list_fence
             if BLANK_LINE_RE.match(line):
                 continue
-            if leading_spaces(line) < indent:
+            if leading_columns(line) < indent:
                 list_fence = None  # the list item ended; this line is read normally
             else:
-                if closes_fence(line[indent:], fence):
+                if closes_fence(strip_columns(line, indent), fence):
                     list_fence = None
                 continue
         blank = BLANK_LINE_RE.match(line) is not None
-        if items and not blank and leading_spaces(line) < items[-1]:
+        if not blank:
+            # Any non-blank line gives an open item content or ends it; a
+            # marker line below sets the flag again for the item it opens.
+            empty_item = False
+        if items and not blank and leading_columns(line) < items[-1]:
             # A non-blank line indented less than an item's content indent ends
             # it, unless it continues the open container paragraph lazily: then
             # it is the item's content and the item stays open.
             if container is not None and is_lazy_continuation(line, container):
                 continue
-            lead = leading_spaces(line)
+            lead = leading_columns(line)
             while items and lead < items[-1]:
                 items.pop()
         # The line relative to the innermost open item's content indent; at the
         # top level it is the line itself.
         base = items[-1] if items else 0
-        relative = line[base:]
+        relative = strip_columns(line, base) if base else line
         fence = fence_opener(relative)
         if fence is not None:
             if base:
@@ -544,11 +637,17 @@ def unfenced_lines(lines: list[str]) -> list[str]:
             # only for a nested marker line and for the paragraph it leaves open.
             if blank:
                 container = None
+                if empty_item:
+                    # The item began with this blank line and holds nothing
+                    # else: it ends here (CommonMark 5.2).
+                    items.pop()
+                    empty_item = False
             else:
                 indent = list_item_indent(relative, in_paragraph=container is not None)
                 if indent is not None:
                     items.append(base + indent)
-                    container = None if BARE_LIST_MARKER_RE.match(relative) else "item"
+                    empty_item = BARE_LIST_MARKER_RE.match(relative) is not None
+                    container = "item" if list_item_paragraph(relative) else None
                 elif BLOCK_QUOTE_RE.match(relative):
                     open_ = block_quote_paragraph(relative, after_paragraph=container == "quote")
                     container = "quote" if open_ else None
@@ -583,7 +682,8 @@ def unfenced_lines(lines: list[str]) -> list[str]:
             # underline in the plan closes it.
             items.append(indent)
             paragraph_start = None
-            container = None if BARE_LIST_MARKER_RE.match(line) else "item"
+            empty_item = BARE_LIST_MARKER_RE.match(line) is not None
+            container = "item" if list_item_paragraph(line) else None
             continue
         kept.append(line)
         if BLOCK_QUOTE_RE.match(line):
@@ -698,8 +798,26 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def is_special_file(path: Path) -> bool:
+    """Whether ``path``, symlinks followed, exists and is neither a regular file nor a directory.
+
+    Checked before PLAN is opened: a FIFO with no writer would block the open
+    forever.  A path that cannot be stat'ed (absent, a dangling symlink, a
+    symlink loop) is not special; reading it fails with the could-not-read
+    message.  A directory is not special either and fails the same way.
+    """
+    try:
+        mode = os.stat(path).st_mode
+    except OSError:
+        return False
+    return not (stat.S_ISREG(mode) or stat.S_ISDIR(mode))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if is_special_file(args.plan):
+        print(f"{args.plan}: not a regular file", file=sys.stderr)
+        return 2
     try:
         text = args.plan.read_text(encoding="utf-8")
     except (OSError, UnicodeError, ValueError) as error:

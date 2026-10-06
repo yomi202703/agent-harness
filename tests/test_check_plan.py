@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -1492,8 +1493,11 @@ class CheckPlanTests(unittest.TestCase):
 
     # A47: a bare list marker (`-`, `+`, `*`, or digits with `.` or `)`, alone on
     # its line) opens an item whose content indent is the marker's width plus
-    # one (CommonMark 5.2: an item that begins with a blank line), so indented
-    # lines under it are the item's as A40 says.
+    # one (CommonMark 5.2: an item that begins with a blank line), so an indented
+    # line directly under it is the item's as A40 says.  A55 (failure record
+    # f-ah-20261005-185527): the item may begin with at most one blank line, so
+    # a blank line directly after the marker ends the empty item and the lines
+    # below it are the plan's, whatever their indent.
 
     def test_a_validation_line_indented_under_a_bare_marker_is_the_items(self) -> None:
         plan = self.SECTIONS + "### Phase 1: a\n-\n  Validation: x\n"
@@ -1502,15 +1506,65 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
 
-    def test_a_plan_indented_under_a_bare_marker_and_a_blank_line_is_the_items(self) -> None:
+    def test_a_plan_indented_under_a_bare_marker_and_a_blank_line_is_the_plans(self) -> None:
+        # Rewritten for A55: until round 8 this pinned 1 (the item kept open past
+        # the blank line); the empty item ends at the blank line and the indented
+        # headings and Validation line below are top-level.
         plan = (
             "-\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n"
             "  ### Phase 1: a\n  Validation: x\n"
         )
         returncode, stdout, stderr = self.run_main(self.write_plan(plan))
-        self.assertEqual(returncode, 1)
+        self.assertEqual(returncode, 0)
         self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_a_blank_line_after_a_bare_marker_ends_the_item_for_every_marker_shape(self) -> None:
+        # The Validation line sits at the old content indent, where round 8 made
+        # it the item's.  Shapes whose content indent is four or more (`12)`,
+        # `   -`) are left out: a top-level line indented that far is indented
+        # code, so the rule is not observable through a Validation line there.
+        for marker, indent in (("-", 2), ("+", 2), ("*", 2), ("1.", 3), ("-\t", 2), ("-  ", 2)):
+            with self.subTest(marker=repr(marker)):
+                pad = " " * indent
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "\n\n" + pad + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_bare_marker_given_content_then_a_blank_line_keeps_its_item_open(self) -> None:
+        # The item began with one blank line at most and then had content, so a
+        # later blank line is inside it (CommonMark 5.2) and `  Validation: x` is
+        # still the item's.
+        plan = self.SECTIONS + "### Phase 1: a\n-\n  note\n\n  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_an_item_with_text_then_a_blank_line_and_an_indented_line_is_unchanged_by_a55(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n\n  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = (
+            "- example\n\n  ## What\n  ## Done criteria\n  ## Open items\n  ## Phases\n"
+            "  ### Phase 1: a\n  Validation: x\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
         self.assertEqual(stderr, self.ALL_HIDDEN)
+
+    def test_a_nested_bare_marker_ends_at_a_blank_line_but_the_outer_item_stays_open(self) -> None:
+        # `    Validation: x` is indented past the outer item's content indent,
+        # so it is still the outer item's once the empty nested item has ended.
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  -\n\n    Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  -\n\nValidation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
 
     def test_every_bare_marker_shape_opens_an_item_of_marker_width_plus_one(self) -> None:
         for marker, indent in (("-", 2), ("+", 2), ("*", 2), ("1.", 3), ("12)", 4), ("   -", 5), ("-  ", 2), ("-\t", 2)):
@@ -1582,6 +1636,170 @@ class CheckPlanTests(unittest.TestCase):
         returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
         self.assertEqual(returncode, 1)
         self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    # A51: a tab after a list marker is marker padding (CommonMark 5.2; tabs
+    # reach the next tab stop of width 4, 2.2), so `-` TAB `note` opens an item
+    # as `- note` does, with a content indent measured in columns.  Indentation
+    # of the item's continuation lines is measured in columns the same way.
+
+    def test_a_tab_after_the_marker_opens_an_item_whose_indented_line_is_the_items(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n-\tnote\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_tab_after_the_marker_opens_a_paragraph_that_takes_a_lazy_line(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n-\tnote\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_tab_after_an_ordered_marker_opens_an_item_too(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n1.\tnote\n  Validation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_validation_line_after_a_tab_marker_item_and_a_blank_line_is_the_plans(self) -> None:
+        plan = self.SECTIONS + "### Phase 1: a\n-\tnote\n\nValidation: x\n"
+        returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, "")
+
+    def test_tabs_mixed_with_spaces_after_the_marker_open_an_item_for_every_marker_shape(self) -> None:
+        for marker in ("-\t", "+\t", "*\t", "1.\t", "12)\t", "- \t", "-\t ", "   -\t"):
+            with self.subTest(marker=repr(marker)):
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "note\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_continuation_line_indented_with_a_tab_is_measured_in_columns(self) -> None:
+        # `-` TAB `note` has a content indent of four columns; a tab reaches
+        # column four, so the line is inside the item, and after a blank line
+        # as well (the item has content).  Spaces then a tab reach column four
+        # too; a line of two spaces after a blank line is indented less and
+        # top-level.
+        for indent in ("\t", "  \t", " \t"):
+            with self.subTest(indent=repr(indent)):
+                plan = self.SECTIONS + "### Phase 1: a\n-\tnote\n\n" + indent + "Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\n-\tnote\n\n  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_tab_reaching_past_the_content_indent_leaves_its_remainder_as_spaces(self) -> None:
+        # `- note` has a content indent of two columns; a tab reaches column
+        # four, leaving two columns inside the item, so `\t- b` is a nested
+        # marker line whose indented Validation line is content.
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n\n\t- b\n\t  Validation: x\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_five_or_more_columns_after_the_marker_fall_back_to_marker_width_plus_one(self) -> None:
+        # CommonMark 5.2: the text is indented code inside the item, whose content
+        # indent is the marker's width plus one; no paragraph is open, so an
+        # unindented line ends the item while an indented one is content.
+        for marker in ("-     ", "-\t\t", "1.      ", "1.\t\t"):
+            with self.subTest(marker=repr(marker)):
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "note\n   Validation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+                plan = self.SECTIONS + "### Phase 1: a\n" + marker + "note\nValidation: x\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stderr, "")
+
+    def test_a_tab_after_the_marker_still_opens_a_list_fence(self) -> None:
+        plan = "-\t```\n" + "".join("    " + line + "\n" for line in self.ALL_FOUR_AND_A_PHASE.splitlines())
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, self.ALL_HIDDEN)
+        plan = "-\t```\n    hidden\n" + self.ALL_FOUR_AND_A_PHASE
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_column_helpers_expand_tabs_to_the_next_tab_stop(self) -> None:
+        self.assertEqual(checker.columns("\t"), 4)
+        self.assertEqual(checker.columns("\t", 1), 3)
+        self.assertEqual(checker.columns(" \t"), 4)
+        self.assertEqual(checker.columns("\t\t"), 8)
+        self.assertEqual(checker.columns("  "), 2)
+        self.assertEqual(checker.leading_columns("\tx"), 4)
+        self.assertEqual(checker.leading_columns("  \tx"), 4)
+        self.assertEqual(checker.leading_columns("     x"), 5)
+        self.assertEqual(checker.strip_columns("\tValidation", 2), "  Validation")
+        self.assertEqual(checker.strip_columns("\tValidation", 4), "Validation")
+        self.assertEqual(checker.strip_columns("    Validation", 2), "  Validation")
+        self.assertEqual(checker.strip_columns(" x", 2), "x")
+        self.assertEqual(checker.list_item_indent("-\tnote"), 4)
+        self.assertEqual(checker.list_item_indent("1.\tnote"), 4)
+        self.assertEqual(checker.list_item_indent("-     note"), 2)
+        self.assertEqual(checker.list_item_indent("- \tnote"), 4)
+        self.assertEqual(checker.list_item_indent("-\t"), 2)
+
+    # A56: a labelled Validation line carrying content is the phase's Validation
+    # line, exactly as the sealed check feeds it (`VALIDATION_RE` unchanged).
+
+    def test_a_labelled_validation_line_with_content_serves_the_phase(self) -> None:
+        for vline in ("Validation (manual): x\n", "Validation(b): seen\n"):
+            with self.subTest(line=vline.rstrip("\n")):
+                plan = self.SECTIONS + "### Phase 1: a\n" + vline
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    # A54: PLAN, once symlinks are followed, must be a regular file or a
+    # directory; a FIFO there is refused before it is opened.
+
+    def test_a_fifo_plan_is_refused_before_it_is_opened(self) -> None:
+        fifo = self.base / "plan.fifo"
+        os.mkfifo(fifo)
+        returncode, stdout, stderr = self.run_main(fifo)
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(stderr, f"{fifo}: not a regular file\n")
+
+    def test_a_fifo_plan_reached_through_a_symlink_is_refused_too(self) -> None:
+        fifo = self.base / "real.fifo"
+        os.mkfifo(fifo)
+        link = self.base / "plan.md"
+        link.symlink_to(fifo)
+        returncode, _stdout, stderr = self.run_main(link)
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stderr, f"{link}: not a regular file\n")
+
+    def test_a_directory_as_the_plan_keeps_the_could_not_read_message(self) -> None:
+        directory = self.base / "plan.d"
+        directory.mkdir()
+        returncode, _stdout, stderr = self.run_main(directory)
+        self.assertEqual(returncode, 2)
+        self.assertTrue(stderr.startswith(f"{directory}: could not read UTF-8 file: "), stderr)
+        self.assertNotIn("not a regular file", stderr)
+
+    def test_a_dangling_symlink_as_the_plan_keeps_the_could_not_read_message(self) -> None:
+        link = self.base / "plan.md"
+        link.symlink_to(self.base / "nowhere.md")
+        returncode, _stdout, stderr = self.run_main(link)
+        self.assertEqual(returncode, 2)
+        self.assertTrue(stderr.startswith(f"{link}: could not read UTF-8 file: "), stderr)
+        self.assertNotIn("not a regular file", stderr)
+
+    def test_a_regular_plan_file_is_read_as_before(self) -> None:
+        returncode, _stdout, stderr = self.run_main(self.write_plan(self.valid_plan()))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
 
     def test_absent_file_exits_two(self) -> None:
         returncode, stdout, stderr = self.run_main(self.base / "absent.md")

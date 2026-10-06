@@ -28,7 +28,11 @@ names (the part before ``#``); any other makes the record malformed (exit 2,
 Every JSON file the check reads, the record and each result file, must not
 repeat a key inside an object: one that does is malformed (exit 2, ``<file>:
 duplicate key: <key>``, the first repeated key), since a reader keeping the
-last value would let a contradictory ``ok`` pass silently.
+last value would let a contradictory ``ok`` pass silently.  Every such file,
+the briefs file included once its digest matched, must also be JSON as RFC
+8259 defines it: ``NaN``, ``Infinity`` and ``-Infinity``, which Python's
+default reader admits, are not, and a file holding one cannot be read (exit 2,
+``<file>: could not read JSON``).
 
 Every name in ``dispatch_dirs`` and every ``path`` under ``briefs`` must be a
 relative path without a ``..`` segment that resolves inside RUN_DIR; one that
@@ -37,7 +41,15 @@ record malformed (exit 2, ``<record>: path escapes the run directory:
 <name>``).  One containing a NUL character cannot name a file at all and is
 malformed too (exit 2, ``<record>: dispatch name contains a NUL character:
 <name>`` or ``<record>: briefs[<dir>] path contains a NUL character: <path>``,
-the name shown as a Python literal), checked before containment.
+the name shown as a Python literal), checked before containment.  A dispatch
+directory ``RUN_DIR/<name>`` that is itself a symlink (its last component;
+RUN_DIR may be reached through one) is malformed too, even when its target
+lies inside RUN_DIR (exit 2, ``<record>: dispatch directory is a symlink:
+<name>``), since it would let another generation's results discharge seats
+that never landed in this one; every named dispatch directory is judged with
+``lstat`` after the record is shape-checked and before any dispatch directory
+is listed.  A dispatch directory that is absent or not a directory keeps the
+``could not read directory`` message.
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
@@ -140,10 +152,21 @@ def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict[str, obj
     return result
 
 
+def _refuse_constant(name: str) -> object:
+    """Refuse ``NaN``, ``Infinity`` and ``-Infinity``, which RFC 8259 JSON does not have.
+
+    Passed as ``parse_constant``: Python's default reader admits them, and a
+    result or record holding one would otherwise pass as JSON.
+    """
+    raise ValueError(f"{name} is not JSON")
+
+
 def _load_json(path: Path) -> object:
     try:
         return json.loads(
-            path.read_text(encoding="utf-8"), object_pairs_hook=_object_without_duplicates
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_object_without_duplicates,
+            parse_constant=_refuse_constant,
         )
     except DuplicateKeyError as error:
         raise RecordError(f"{path}: duplicate key: {error.key}") from error
@@ -171,7 +194,11 @@ def _load_briefs(path: Path) -> list[object]:
         return result
 
     try:
-        briefs = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=collect)
+        briefs = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=collect,
+            parse_constant=_refuse_constant,
+        )
     except (OSError, UnicodeError, ValueError) as error:
         raise RecordError(f"{path}: could not read JSON: {error}") from error
     if not isinstance(briefs, list):
@@ -197,6 +224,22 @@ def refuse_special_file(path: Path) -> None:
         return
     if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
         raise RecordError(f"{path}: not a regular file")
+
+
+def refuse_symlinked_dispatch_dir(run_dir: Path, name: str, record_path: Path | None) -> None:
+    """Raise RecordError when ``RUN_DIR/<name>`` is itself a symlink (A53).
+
+    Judged with ``lstat`` on the last component only, so RUN_DIR and the
+    parents of a nested name may be reached through symlinks.  A path that
+    cannot be stat'ed (absent) passes; listing it fails later with the
+    ``could not read directory`` message.
+    """
+    try:
+        mode = os.lstat(run_dir / name).st_mode
+    except OSError:
+        return
+    if stat.S_ISLNK(mode):
+        raise RecordError(f"{record_path}: dispatch directory is a symlink: {name}")
 
 
 def _is_list_of_str(value: object) -> bool:
@@ -352,7 +395,11 @@ def landed_seats(
     The briefs file the record names for a dispatch dir is not read as a result.
     A ``*.json`` symlink whose target escapes RUN_DIR, or its own dispatch
     directory, raises RecordError before any entry of its directory is parsed.
+    A dispatch directory that is itself a symlink raises RecordError before any
+    dispatch directory is listed (``refuse_symlinked_dispatch_dir``).
     """
+    for name in dispatch_dirs:
+        refuse_symlinked_dispatch_dir(run_dir, name, record_path)
     landed: set[str] = set()
     for name in dispatch_dirs:
         brief_file = None
