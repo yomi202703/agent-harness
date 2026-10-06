@@ -207,3 +207,19 @@ default_timeout = 5
 
 [hooks.matchers]
 PreToolUse = "Bash"
+
+# Notified waiting rather than hand polling. agentlog-review (2026-10-05)
+# measured 484 Bash calls, 98 errors and 56 background bare-sleep timers in
+# one API-probe session. Refuses idle sleeps, foreground sleep-then-peek and
+# foreground sleeping condition loops; background condition loops notify on
+# exit and pass. Uncertain shell syntax passes; unreadable payloads deny like
+# heredoc-guard. Claude only: codex was not verified to carry PreToolUse.
+[[hooks]]
+id = "idle-wait-guard"
+script = "harness/hooks/idle_wait_guard.py"
+claude_events = ["PreToolUse"]
+codex_events = []
+default_timeout = 5
+
+[hooks.matchers]
+PreToolUse = "Bash"
