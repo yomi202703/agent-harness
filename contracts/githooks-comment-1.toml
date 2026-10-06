@@ -1,6 +1,6 @@
 # scripts/git-hooks/pre-commit's header still says gate 1 delegates to rika-chan's hook; the
 # code has called skills/leak-check/hooks/pre-commit since 2026-07-21, and rika-chan is
-# retired (d-ah-20261005-185633). Header comment only. Owner 2026-10-06: 「直して」.
+# retired (d-ah-20261005-185633, superseded by d-ah-20261005-185809). Header comment only. Owner 2026-10-06: 「直して」.
 lane = "githooks-comment-1"
 owned_paths = ["scripts/git-hooks/pre-commit"]
 forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
