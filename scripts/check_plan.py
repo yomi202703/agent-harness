@@ -14,19 +14,36 @@ piece on stderr:
    satisfies a required name (``What``, ``Done criteria``, ``Open items``,
    ``Phases``) when, case folded, it is that name exactly or continues it with
    a character that is not a letter or digit: ``## 5. Open items for this
-   discussion`` counts, ``## Open itemsXYZ`` does not.  A missing one is
-   reported as ``missing section: Open items``.
+   discussion`` counts, ``## Open itemsXYZ`` does not.  A character that ends
+   no line here (a form feed and the others listed below) is no such boundary
+   either: ``## What`` FF ``## Done criteria`` names neither section.  A
+   missing one is reported as ``missing section: Open items``.
 2. At least one phase heading is present; a plan without any is reported as
    ``no phase headings``.  A level-3 heading is a phase heading when the text
    after ``### `` is ``Phase`` followed by the end of the line or by a
    character that is not a letter or digit: ``### Phase 1: a``, ``### Phase: a``
-   and ``### Phase`` count, ``### Phasebook`` and ``### Phases`` do not.
+   and ``### Phase`` count, ``### Phasebook`` and ``### Phases`` do not, nor
+   does ``### Phase`` FF ``1: a`` (the same boundary rule as for a section).
 3. Every phase heading is followed, before the next heading of level 1 to 3,
    by at least one Validation line: a line matching
    ``^Validation(\\s*\\([^)]*\\))?:`` with something other than spaces or tabs
    after the colon.  ``Validation: seen red`` counts; ``Validation:``,
    ``Validation:   `` and ``Validation (manual):`` do not.  A phase without one
    is reported as ``<heading text>: no Validation line``.
+
+A line ends at a newline (LF, U+000A), a carriage return not followed by a
+newline (CR, U+000D) or a carriage return and a following newline (CRLF), and
+a line is a sequence of characters other than those (CommonMark 2.1).  Plans
+with LF, CR or CRLF endings are read alike.  Every other character is text
+inside its line: a form feed (U+000C), a vertical tab (U+000B), the file,
+group and record separators (U+001C to U+001E), next line (U+0085), U+2028 and
+U+2029 end no line, though Python's ``str.splitlines()`` breaks on each.  So
+``note`` FF ``Validation: x`` is one line of text and no Validation line,
+``intro`` VT ``## What`` is one line and no heading, and a skeleton whose
+newlines are all form feeds is one line that satisfies no section: it is a
+level-2 heading, but its name ``What`` FF ``## Done criteria`` ... continues
+``What`` without a word boundary, since a character that ends no line is no
+boundary either (above).
 
 An ATX heading is one to six ``#`` followed by a space, a tab or the end of the
 line (CommonMark 4.2); ``##What`` is not a heading.  A bare ``##`` is a level-2
@@ -89,7 +106,11 @@ note``, ``5) item``) is paragraph text there and the paragraph goes on, so
 phase has no Validation line, where ``Validation: x``, ``1. note``, ``---`` or
 ``Validation: x``, ``- note``, ``---`` leaves the Validation line standing and
 the ``---`` a thematic break; ``2. note`` with no underline after it leaves the
-paragraph, Validation line included, as it is.  A bare marker (no text)
+paragraph, Validation line included, as it is.  What the item would hold
+changes nothing: ``2. ```` directly after a paragraph line is paragraph text
+too and opens no fence, so ``Validation: x``, ``2. ````, ``---`` is one setext
+heading, where ``1. ```` opens an item and its fence and the Validation line
+stands.  A bare marker (no text)
 directly after a paragraph line is paragraph text too (an empty item cannot
 interrupt a paragraph), except that a lone ``-`` there is a setext underline,
 as below.  After a blank line, a heading, a fence, a thematic break or an HTML
@@ -203,6 +224,14 @@ from pathlib import Path
 
 REQUIRED_SECTIONS = ("What", "Done criteria", "Open items", "Phases")
 
+# A line ending (CommonMark 2.1): CRLF, a bare CR or a bare LF.  Nothing else
+# ends a line; ``split_lines`` applies it where ``str.splitlines()`` would also
+# break on form feed, vertical tab, U+001C to U+001E, U+0085, U+2028 and U+2029.
+LINE_ENDING_RE = re.compile(r"\r\n|\r|\n")
+# The characters ``str.splitlines()`` breaks on that end no line here.  Each is
+# text inside its line, and none is a word boundary after a required name or
+# after ``Phase`` (``continues_word``).
+NON_LINE_ENDINGS = frozenset("\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 # An ATX heading marker is followed by a space, a tab or the end of the line
 # (CommonMark 4.2); ``##What`` is not a heading.
 HEADING_END = r"(?:[ \t]|$)"
@@ -314,6 +343,19 @@ BLANK_LINE_RE = re.compile(r"^[ \t]*$")
 NO_PHASES_MESSAGE = "no phase headings"
 
 
+def split_lines(text: str) -> list[str]:
+    """The lines of ``text``, split at LF, CR and CRLF only (CommonMark 2.1).
+
+    A final line ending produces no empty trailing line, as with
+    ``str.splitlines()``; every other character, form feed and U+2028 included,
+    stays inside its line.
+    """
+    lines = LINE_ENDING_RE.split(text)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def html_block_end(line: str, in_paragraph: bool = False) -> tuple[str, ...] | None:
     """The end condition of the HTML block ``line`` opens, or None.
 
@@ -389,19 +431,25 @@ def marker_spacing(indent: str, marker: str, spacing: str) -> int:
     return columns(spacing, len(indent) + len(marker))
 
 
-def list_fence_opener(line: str) -> tuple[str, int] | None:
+def list_fence_opener(line: str, in_paragraph: bool = False) -> tuple[str, int] | None:
     """The fence characters and content indent of a fence opened inside a list item, or None.
 
     The content indent is the marker's indent plus its width plus the one to
     four columns of spaces or tabs that follow it (CommonMark 5.2); five or more
     columns make the fence indented code, not a fence.  The fence itself is
-    checked as ``fence_opener`` checks a top-level one.
+    checked as ``fence_opener`` checks a top-level one.  With ``in_paragraph``
+    (the previous line is a paragraph line) only a marker that may interrupt a
+    paragraph opens the item (``marker_interrupts_paragraph``): holding a fence
+    does not let ``2. ```` interrupt where ``2. note`` may not, so the line is
+    paragraph text and no fence opens.
     """
     match = LIST_FENCE_RE.match(line)
     if not match:
         return None
     indent, marker, spacing, fence, info = match.groups()
     if fence[0] == "`" and "`" in info:
+        return None
+    if in_paragraph and not marker_interrupts_paragraph(marker):
         return None
     width = marker_spacing(indent, marker, spacing)
     if width > MAX_MARKER_SPACING:
@@ -673,7 +721,16 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                 opener = fence
             paragraph_start, container = None, None
             continue
-        marker_fence = list_fence_opener(relative)
+        # A marker line holding a fence interrupts a paragraph only as the same
+        # marker with text would (CommonMark 5.2): after a paragraph line of an
+        # open item or quote, or of the plan, ``2. ```` is paragraph text, as the
+        # marker tests below judge ``2. note``; after a list item's line at the
+        # top level it is a sibling item.
+        if items:
+            marker_in_paragraph = container is not None
+        else:
+            marker_in_paragraph = paragraph_start is not None or container == "quote"
+        marker_fence = list_fence_opener(relative, in_paragraph=marker_in_paragraph)
         if marker_fence is not None:
             fence, indent = marker_fence
             list_fence = (fence, base + indent)
@@ -751,6 +808,18 @@ def unfenced_lines(lines: list[str]) -> list[str]:
     return kept
 
 
+def continues_word(rest: str) -> bool:
+    """Whether ``rest`` continues the word before it, with no boundary at its start.
+
+    Empty text ends the word.  A letter or digit continues it (``## Open
+    itemsXYZ``), and so does a character that ends no line here (a form feed,
+    ``NON_LINE_ENDINGS``): ``## What`` FF ``## Done criteria`` is one heading
+    whose name continues ``What``, not a What heading.  Any other character is
+    a boundary.
+    """
+    return rest != "" and (rest[0].isalnum() or rest[0] in NON_LINE_ENDINGS)
+
+
 def heading_line(line: str) -> str:
     """The line with a heading indent of one to three spaces removed.
 
@@ -766,7 +835,7 @@ def is_phase_heading(line: str) -> bool:
     if not match:
         return False
     rest = heading_line(line)[match.end():]
-    return rest == "" or not rest[0].isalnum()
+    return not continues_word(rest)
 
 
 def phase_heading_text(line: str) -> str:
@@ -791,7 +860,7 @@ def satisfies(name: str, required: str) -> bool:
     if not folded.startswith(wanted):
         return False
     rest = folded[len(wanted):]
-    return rest == "" or not rest[0].isalnum()
+    return not continues_word(rest)
 
 
 def missing_sections(lines: list[str]) -> list[str]:
@@ -834,7 +903,7 @@ def phases_without_validation(lines: list[str]) -> list[str]:
 
 def check_text(text: str) -> list[str]:
     """Every message the plan text earns; empty when the plan passes."""
-    lines = unfenced_lines(text.splitlines())
+    lines = unfenced_lines(split_lines(text))
     messages = [f"missing section: {name}" for name in missing_sections(lines)]
     if not has_phase_heading(lines):
         messages.append(NO_PHASES_MESSAGE)
