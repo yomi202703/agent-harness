@@ -7,7 +7,9 @@ for the run (Claude Code Bash `run_in_background`), not an aggregate shell
 `events[]`: each event has `seq`, stable `event_id`, `worker`, `attempt_id`,
 `kind` and `payload`. Report publication alone is completion. A question,
 UI `blocked`, pane diagnostic, or `stalled_suspect` wakes you without ending
-the worker's assignment. `died` is terminal. A backend error is nonterminal.
+the worker's assignment. `died` and `failed` are terminal. `failed` includes a starting entry older than
+600 seconds after `created_at` (a spawn killed mid-start); pre-lifecycle entries
+without `spawn_state` keep their original pane-observation behavior. A backend error is nonterminal.
 
 Spawn omits `--report` to allocate `$RUN/<name>-<attempt uuid>/report.md`;
 `status_file` is beside it. The ledger and spawn result contain the paths and

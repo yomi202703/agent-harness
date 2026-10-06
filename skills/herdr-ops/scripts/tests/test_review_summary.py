@@ -26,7 +26,7 @@ class ReviewSummaryTests(unittest.TestCase):
         self.assertEqual(stdout.count('\n'), 1)
         self.assertEqual(out['result'], {
             'verdict': 'changes-needed', 'checks': 'unit=pass lint=fail',
-            'diffstat': '2 files, +10 -3', 'findings': VALID.splitlines()[3:]})
+            'diffstat': '2 files, +10 -3', 'findings': [{'finding': line} for line in VALID.splitlines()[3:]]})
 
     def test_verdicts_and_no_checks_or_findings(self):
         for verdict in ('ok', 'changes-needed', 'blocking'):
@@ -79,7 +79,7 @@ class ReviewSummaryTests(unittest.TestCase):
         body = prefix + '"' * (1500 - len(prefix.encode()))
         code, out, stdout, _ = self.run_report(body)
         self.assertEqual(code, 0, out)
-        self.assertEqual(out['result']['findings'], body.splitlines()[3:])
+        self.assertEqual(out['result']['findings'], [{'finding': line} for line in body.splitlines()[3:]])
         self.assertLessEqual(len(stdout.encode()), 4096)
         code, out, _, _ = self.run_report(body + 'x')
         self.assertEqual(code, 1)
@@ -163,7 +163,45 @@ class RefusedSampleTests(unittest.TestCase):
         brief = C.compose_reviewer_brief('/r/report.md', 'task', 'base', 'branch', 'a' * 32)
         example = brief.split('Example:\n', 1)[1].split('No diff hunks', 1)[0]
         result = review_summary.parse_report(example.encode())
-        self.assertEqual(result['findings'], ['- [minor] src/a.py:12 Handle empty input.'])
+        self.assertEqual(result['findings'], [{'finding': '- [minor] src/a.py:12 Handle empty input.'}])
         for rule in ('- [<blocking or minor>] <path>:<line>', 'nothing else', 'counts and reasons go in a finding', '<sha>:1'):
             self.assertIn(rule, brief)
         self.assertNotIn('...', brief.split('line 2: ', 1)[1].split('\n', 1)[0])
+
+
+class ThemeTests(unittest.TestCase):
+    def test_valid_link_and_absent_link(self):
+        import review_summary as V
+        body = HEADERS + FINDING.rstrip() + " same_theme_as: 1:2\n" + FINDING
+        parsed = V.parse_report(body.encode(), {"1:2"})
+        self.assertEqual(parsed["findings"][0]["same_theme_as"], "1:2")
+        self.assertNotIn("same_theme_as", parsed["findings"][1])
+        self.assertNotIn("same_theme_as", parsed["findings"][0]["finding"])
+
+    def test_missing_unknown_malformed_and_duplicate_links_refused(self):
+        import review_summary as V
+        for suffix in (" same_theme_as: 2:1", " same_theme_as: 0:1", " same_theme_as: 1:0",
+                       " same_theme_as: 1:2 trailing", " same_theme_as: 1:2 same_theme_as: 1:2",
+                       " same_theme_as:"):
+            with self.subTest(suffix=suffix), self.assertRaises(V.Malformed):
+                V.parse_report((HEADERS + FINDING.rstrip() + suffix).encode(), {"1:2"})
+        with self.assertRaises(V.Malformed):
+            V.parse_report((HEADERS + FINDING.rstrip() + " same_theme_as: 1:2").encode())
+
+    def test_cli_validates_against_registry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "review.md"
+            prior = root / "prior.json"
+            report.write_text(HEADERS + FINDING.rstrip() + " same_theme_as: 1:2\n")
+            prior.write_text(json.dumps([{"id": "1:2", "finding": FINDING.rstrip()}]))
+            fake = F.FakeHerdr([])
+            self.addCleanup(fake.close)
+            code, out, _, _ = F.run("review_summary.py", ["--report", str(report),
+                "--prior-findings", str(prior)], fake.env())
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["result"]["findings"][0]["same_theme_as"], "1:2")
+            prior.write_text("[]")
+            code, out, _, _ = F.run("review_summary.py", ["--report", str(report),
+                "--prior-findings", str(prior)], fake.env())
+            self.assertEqual((code, out["error"]["code"]), (1, "review_malformed"))

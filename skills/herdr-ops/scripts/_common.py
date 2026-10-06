@@ -110,6 +110,9 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
 
 NEXT = {
+    "round_busy": "Keep the running round; inspect its record.",
+    "round_error": "Inspect the round record and ledger before retrying.",
+    "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
     "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
     "agent_name_not_found": "The fresh-tab retry failed or the old tab could not close. Inspect the named tabs and run cleanup.py with this ledger before retrying; the writer worktree is kept.",
@@ -219,7 +222,7 @@ def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str 
     ) + task
 
 
-def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None) -> str:
+def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None, prior_findings=None) -> str:
     return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
@@ -238,7 +241,12 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
         "- [minor] src/a.py:12 Handle empty input.\n"
         "No diff hunks, no test output, no code blocks.\n\n"
-    ) + task
+    ) + task + ("\n\nEarlier findings (id and text):\n" +
+        json.dumps(list(prior_findings), ensure_ascii=False) +
+        "\nJudge semantic repeats, including at different paths or lines. For each finding "
+        "that is the same problem as an earlier finding, append ` same_theme_as: <round>:<index>` "
+        "on that finding's line, using an id above. Otherwise omit the mark.\n"
+        if prior_findings is not None else "")
 
 
 # Prefer the fields consumed by smoke_live and the documented recipe. If even
@@ -250,7 +258,7 @@ _OUTPUT_FIELDS = frozenset((
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
     "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
     "delivery_ok", "close_failed", "resend", "question_key", "question_event", "receipt",
-    "brief_bytes", "prompt_s", "prompt_timeout_ms",
+    "brief_bytes", "prompt_s", "prompt_timeout_ms", "repeats",
 ))
 
 

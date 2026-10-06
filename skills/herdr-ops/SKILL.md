@@ -35,23 +35,32 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
-RUN="$HOME/.local/state/herdr-ops/runs/$(date +%Y%m%dT%H%M%S)-$$"; mkdir -p "$RUN"
-python3 $S/pin_check.py || exit 1
-python3 $S/spawn.py --name w1 --created-file "$RUN/ledger.json" || exit 1
-# task.txt contains the task; deliver adds the report/attempt protocol
-python3 $S/deliver.py --target w1 --created-file "$RUN/ledger.json" --task-file "$RUN/task.txt" || exit 1
-# A large brief: --prompt-timeout-ms bounds `agent prompt` (default 30000); result has brief_bytes, prompt_s.
-# Repeat spawn/deliver for other workers on this ledger.
-python3 $S/wait_any.py --created-file "$RUN/ledger.json"  # one background task
-# Re-arm with --after-seq <batch last_seq>; ack through that seq after handling.
-python3 $S/cleanup.py --created-file "$RUN/ledger.json"
+python3 "$S/round.py" --lane "$LANE" --worktree "$WORKTREE" --branch "$BRANCH" \
+  --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --task-file "$TASK" --round-dir "$RUN"
 ```
 
-Use `wait_any.py` by default for more than one worker. Read `reference/ops/multiwait.md` for batches, immediate re-arm, post-handling ack and keyed answers. `wait_report.py --target <pane> --report <path>` remains the single-worker/diagnostic path; use `wait_any` for background jobs too.
+One invocation runs one writer/reviewer round; writer kind defaults to codex
+(`--writer-kind claude` reverses the pair). Use the same round directory for
+revision rounds: the previous findings are included in both workers' task.
+After clearing a delivery block or delivering a caller answer with
+`--resolve-key`, add `--resume` to continue the same exit-12 round and attempts.
+Exit 0 means ok, 10 changes-needed, 11 blocking, 12 a worker question, 2 an
+error/refusal. Follow `detail_path` for the complete record when stdout overflows.
+For bare workers, parallel assignments or recovery outside a completed round,
+use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
+batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
 
 ## Readers and writers
 
-A writer gets `--write` and its own branch and worktree (`--worktree` for a farm lane). After its report lands, spawn a reader reviewer with `--cwd <writer worktree>`, deliver `--reviewer --base <base_commit> --branch <branch>` with the writer's task file and a separate report, wait, then run `review_summary.py --report <path>`. Read only that validated review summary; never run `git diff` on a writer branch or read raw test output. For `changes-needed` or `blocking`, send the findings to a writer round on the same branch.
+`round.py` spawns a writer with `--write` on the supplied lane, then a reader
+with `--cwd` there and the opposite family. It validates the review and closes
+only that round's tabs. The worktree survives. Read its validated result, never
+run `git diff` on a writer branch or read raw test output. Choose another round
+for `changes-needed` or `blocking`. The reviewer marks semantic repeats with
+`same_theme_as`; the record keeps those ids beside exact path/line `prior`
+links and counts marked findings in `repeats`. The caller decides escalation.
+Questions return to the caller without an answer or tab cleanup; inspect the
+record and ledger before continuing. Merging is the owner's act.
 
 ## Read next
 

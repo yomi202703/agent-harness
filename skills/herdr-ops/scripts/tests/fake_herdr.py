@@ -22,7 +22,8 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 
 FAKE_SRC = r'''#!/usr/bin/env python3
-import json, os, sys, fcntl, time, subprocess, shlex
+import json, os, sys, fcntl, time, subprocess, shlex, re
+from pathlib import Path
 script = os.environ["FAKE_HERDR_SCRIPT"]
 log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
@@ -55,6 +56,17 @@ with open(script + ".lock", "a") as lock:
                     output = fh.read()
                 sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
                 sys.exit(0)
+            if "publish_report" in entry or "append_status" in entry:
+                # Simulate the worker's brief protocol, not herdr output.
+                report = Path(re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
+                report.parent.mkdir(parents=True, exist_ok=True)
+                if "append_status" in entry:
+                    with Path(str(report) + ".status").open("a") as fh:
+                        fh.write(entry["append_status"] + "\n")
+                if "publish_report" in entry:
+                    tmp = Path(str(report) + ".tmp")
+                    tmp.write_text(entry["publish_report"])
+                    tmp.replace(report)
             sys.stdout.write(entry.get("stdout", ""))
             sys.stderr.write(entry.get("stderr", ""))
             sys.exit(entry.get("exit", 0))

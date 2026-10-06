@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Submit a prompt and confirm working or done. Delivery, not completion."""
+"""Submit a prompt and confirm delivery, including fresh report/status evidence."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,8 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
-import wait_any as A  # noqa: E402
+import wait_any as A
+import review_summary as V  # noqa: E402
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> None:
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
+    parser.add_argument("--prior-findings")
     parser.add_argument("--base")
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
@@ -81,6 +83,12 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
         parser.error("--base and --branch require --reviewer")
+    if args.prior_findings and not args.reviewer:
+        parser.error("--prior-findings requires --reviewer")
+    try:
+        prior_findings = V.load_prior(args.prior_findings) if args.prior_findings else None
+    except (OSError, ValueError, TypeError):
+        C.emit_error(VERB, "review_malformed", "invalid prior findings registry", exit_code=2)
     C.set_trace_path(args.report if args.report and os.path.isabs(args.report) else None)
     C.begin()
     C.require_herdr_env()
@@ -92,7 +100,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.task_file is not None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
             task = fh.read()
-            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id)
+            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)
@@ -129,6 +137,19 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "delivery_unconfirmed", "cannot establish prior agent status; no prompt sent")
     if prior_status == "blocked":
         C.emit_error(VERB, "blocked", "agent was blocked before delivery; no prompt sent")
+
+    # A completed pane can stay done throughout a fast new attempt. Snapshot
+    # disk evidence before sending, so old report/status files cannot confirm it.
+    def evidence():
+        if not args.report:
+            return None
+        return (C.read_status(args.report),
+                os.stat(args.report).st_mtime_ns if os.path.isfile(args.report) else None)
+
+    before = evidence()
+    def fresh_evidence():
+        after = evidence()
+        return after is not None and after != before and (after[0] or after[1] is not None)
 
     prompts = 0
     # How close the brief came to its bound: bytes sent and the slowest prompt call.
@@ -173,6 +194,8 @@ def main(argv: list[str] | None = None) -> None:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered()
+        if fresh_evidence():
+            delivered("attempt_files")
         # A timeout may miss a fast working -> done transition. Never repeat a
         # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)
