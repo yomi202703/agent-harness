@@ -1,12 +1,13 @@
 """Only synthetic log fixtures. Each parser contract has an executable regression."""
 from pathlib import Path
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import closing, redirect_stdout, redirect_stderr
 from io import StringIO
 import json
 import tempfile
+import sqlite3
 import unittest
 
-from detectors import Policy, detect_session, error_result, similar
+from detectors import CATEGORIES, Policy, detect_session, error_result, similar
 from parser import ClaudeParser
 from review import run, main, safe_output, escaped
 
@@ -142,26 +143,6 @@ class ReviewTests(unittest.TestCase):
                 rows = [r for r in detect_session([inline], Policy())[0] if r['category'] == 'reread']
                 self.assertEqual(len(rows), 1)
 
-    def test_evaluation_no_pooled_sessions_is_unmeasurable(self):
-        from evaluate import evaluate
-        offer = self.record(type='attachment', attachment={'type': 'skill_listing', 'content': '- demo: D'})
-        self.write([offer] + self.reads([{}, {}]))
-        run(self.root, self.out, Policy())
-        pool = Path(self.tmp.name) / 'pooled.jsonl'
-        pool.write_text(json.dumps({'category': 'unused_config', 'session_id': None, 'locator': {}}) + '\n' +
-                        json.dumps({'category': 'reread', 'session_id': 'parent', 'locator': {}}) + '\n')
-        result = evaluate(self.root, self.out, pool)
-        self.assertEqual(result['breakage'], 0)
-        config = result['coverage']['unused_config']
-        self.assertEqual(config['coverage_status'], 'unmeasurable')
-        self.assertEqual(config['coverage_reason'], 'no pooled sessions to compare with')
-        self.assertIsNone(config['session_share'])
-        self.assertEqual(config['detected_sessions'], 1)
-        self.assertEqual(result['coverage']['reread']['session_share'], 1)
-        self.assertEqual(result['coverage']['reread']['coverage_status'], 'measurable')
-        self.assertIn('unused_config | unmeasurable: no pooled sessions', (self.out / 'evaluation.md').read_text())
-        self.assertIn('coverage is unmeasurable', (self.out / 'report.md').read_text())
-
     def test_different_disjoint_ranges_not_reread(self):
         rows = self.findings(self.reads([{'offset': 1, 'limit': 10}, {'offset': 11, 'limit': 10}]))
         self.assertFalse(any(x['category'] == 'reread' for x in rows))
@@ -176,13 +157,35 @@ class ReviewTests(unittest.TestCase):
         inventory = self.record(type='attachment', attachment={'type': 'deferred_tools_record', 'entries': [{'name': 'mcp__srv__one'}]})
         text = self.record([{'type': 'text', 'text': 'mcp__srv__one'}])
         t = self.write([inventory, text])
-        rows, _ = detect_session([t], Policy())
-        self.assertEqual(rows[0]['category'], 'unused_config')
+        rows, stats = detect_session([t], Policy())
+        self.assertEqual(rows, [])
+        self.assertEqual(stats['configuration'], [{'kind': 'mcp', 'name': 'srv', 'offered': True, 'used': False}])
         slash = self.record([{'type': 'text', 'text': '<command-name>/demo</command-name>'}], type='user')
         listing = self.record(type='attachment', attachment={'type': 'skill_listing', 'content': '- demo: desc\n- other'})
         t = self.write([inventory, listing, slash, self.call('mcp__srv__one', {}, 'mc')])
-        rows, _ = detect_session([t], Policy())
-        self.assertEqual([(x['details']['kind'], x['details']['name']) for x in rows], [('skill', 'other')])
+        rows, stats = detect_session([t], Policy())
+        self.assertEqual(rows, [])
+        self.assertEqual(stats['configuration'], [
+            {'kind': 'mcp', 'name': 'srv', 'offered': True, 'used': True},
+            {'kind': 'skill', 'name': 'demo', 'offered': True, 'used': True},
+            {'kind': 'skill', 'name': 'other', 'offered': True, 'used': False}])
+
+    def test_unused_offers_are_inventory_only(self):
+        offer = self.record(type='attachment', attachment={'type': 'skill_listing', 'content': '- demo: D'})
+        self.write([offer])
+        metrics = run(self.root, self.out, Policy())
+        self.assertNotIn('unused_config', CATEGORIES)
+        self.assertNotIn('unused_config', metrics['findings'])
+        self.assertEqual((self.out / 'findings.jsonl').read_text(), '')
+        report = (self.out / 'report.md').read_text()
+        self.assertNotIn('unused_config', report)
+        self.assertIn('## Fleet offered versus used skills / MCP servers', report)
+        self.assertIn('| skill | demo | 1 | 0 | 1 | yes |', report)
+        self.assertIn('Missing inventories are cannot-see', report)
+        with closing(sqlite3.connect(self.out / 'agentlog.db')) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM findings').fetchone(), (0,))
+            self.assertEqual(db.execute('SELECT offered,used FROM offers').fetchall(), [(1, 0)])
+            self.assertEqual(db.execute('SELECT * FROM fleet_configuration').fetchall(), [('skill', 'demo', 1, 0, 1, 1)])
 
     def test_missing_inventory_cannot_see(self):
         _, stats = detect_session([self.write([self.call('Bash', {})])], Policy())
@@ -280,16 +283,6 @@ class ReviewTests(unittest.TestCase):
         b['message']['id'] = a['message']['id']
         t = self.write([a, b, a])
         self.assertEqual(t.messages[0]['content'], [{'type': 'text', 'text': 'first'}, {'type': 'thinking', 'thinking': 'second'}])
-
-    def test_evaluation_exact_audit_and_aggregate_attribution(self):
-        from evaluate import audit, attributed
-        rows = self.findings(self.reads([{}, {}]))
-        checked, errors = audit(self.root.resolve(), rows, {'parent'})
-        self.assertEqual(errors, [])
-        self.assertGreater(checked, 0)
-        rows[0]['locator'] = {**rows[0]['locator'], 'uuid': 'wrong'}
-        self.assertEqual(audit(self.root.resolve(), rows, {'parent'})[1][0]['reason'], 'uuid mismatch')
-        self.assertEqual(attributed({'session_id': None, 'locator': {'example_session_ids': ['parent', 'other']}}, {'parent'}), {'parent'})
 
     def test_child_use_covers_parent_offer(self):
         offer = self.record(type='attachment', attachment={'type': 'skill_listing', 'content': '- demo: D'})

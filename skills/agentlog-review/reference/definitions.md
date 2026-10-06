@@ -11,7 +11,6 @@ separate execution contexts. Parent session summaries include their children.
 | retry_loop | 5 subsequent calls; --retry-window; token Jaccard >=0.6; --retry-similarity | Error result precedes same-tool call with similar arguments; exact retries included |
 | oversized_output | >8000 UTF-8 bytes; --output-bytes | String result bytes, or canonical JSON bytes for structured content; share of parent session tool-result bytes |
 | wait_poll | deployed hook; --wait-classifier-path | Bash call denied by imported find_violation; nearby calls form one episode |
-| unused_config | no numeric threshold | Explicit skill listing or deferred MCP tool inventory, with no explicit invocation in parent or children |
 
 findings.jsonl is complete. Successful Read residency requires a result. Write, Edit, MultiEdit,
 NotebookEdit and edited_text_file attachments invalidate reads. Edits invalidate
@@ -69,7 +68,7 @@ Each findings.jsonl record has schema_version=1, category, session_id (parent),
 project, context, isSidechain, source_session_id, agent_id, locator, related and
 details. Locator has corpus-relative file, 1-based physical line, uuid and
 tool_use_id where present. Related pointers cite prior reads/calls/error results.
-Details contain category metrics and target/config names, never raw tool results
+Details contain category metrics and target names, never raw tool results
 or prompts. Paths and names may be private; outputs belong in local state.
 
 metrics.json contains selected session/file counts, usage, sidechain counts,
@@ -91,8 +90,9 @@ ranked. retry_loop ranks by qualifying retry/error count;
 repeat_call by occurrence count; reread by finding count per lexical file path,
 context and parent session; oversized_output by result bytes. Ties use stable
 identity/locator order. Repeat/retry retain grouped_calls signature identity.
-No per-session quotas or report-only output floor apply. unused_config appears
-only in fleet totals and the configuration table. `--report-limit` (default 10)
+No per-session quotas or report-only output floor apply. Offered-versus-used
+configuration is informational inventory, not a finding or evidence of wasted
+work. Missing inventories mean cannot-see. `--report-limit` (default 10)
 controls that table alone, ranked by sessions where offered=1 and used=0 (not
 offered count minus all uses). Query fleet_configuration for the complete table.
 Never-used means offered in at least one selected parent session and invoked in
@@ -153,16 +153,7 @@ fork copies in separate files remain separate calls.
 
 ## Benchmark comparison
 
-Run `evaluate.py --root SNAPSHOT --review OUTPUT --pooled POOLED.jsonl` to audit
-primary/related physical locators and compare real-session category coverage.
-It writes evaluation.json and evaluation.md under the review directory. Explicit aggregate
-session_ids are credited; null/config-only rows stay separate and have no session
-recall denominator. With no pooled sessions, coverage is explicitly
-unmeasurable (coverage_status and coverage_reason), including unused_config
-on the frozen benchmark; detected-session counts do not establish coverage. Benchmark-native types, thresholds and scope differ: API
-errors without tool retries, rewritten files, repeated user-turn labels, output
-filter opportunities, and external configuration audits are not equivalent.
-Coverage measures overlap with the union, not statistical recall against truth.
+Benchmark comparison tooling lives in `~/Projects/agentlog-bench/src/evaluate.py`.
 
 ## Grouped call evidence
 

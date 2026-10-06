@@ -7,7 +7,7 @@ import re
 from parser import canonical, mcp_server
 from wait_poll import WaitClassifier, wall_span
 
-CATEGORIES = ('reread', 'repeat_call', 'retry_loop', 'oversized_output', 'unused_config', 'wait_poll')
+CATEGORIES = ('reread', 'repeat_call', 'retry_loop', 'oversized_output', 'wait_poll')
 
 
 @dataclass
@@ -273,9 +273,6 @@ def detect_session(transcripts, policy, classifier=None):
         offers.update({k: v for k, v in offered.items() if k not in offers})
         used.update(invoked)
         visible.update(visibility)
-    for key in sorted(offers.keys() - used):
-        t, e = offers[key]
-        rows.append(finding('unused_config', t, e, {'kind': key[0], 'name': key[1], 'basis': 'explicit offer; no explicit invocation'}))
     for r in rows:
         if r['category'] == 'oversized_output':
             r['details']['session_output_share'] = r['details']['bytes'] / total if total else 0
