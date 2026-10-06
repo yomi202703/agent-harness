@@ -955,3 +955,11 @@ After acceptance, in order: the sealed check gains its section for the new recor
 grill-run-p0o rewrites Phase 0's reader and its tests, the lane is admitted and closed, Phase 2's run file and
 manifest are written, and generation g12 runs over the admitted commit as the first run on the new instrument.
 Pending for the owner, one per turn: P-p, then P-j, P-k, P-l, P-m, P-n.
+
+P-p ruled by the owner 「A」 (2026-10-06): the amended text stands as written, the standing word included; unit
+d-ah-20261006-130406 (kind owner-ruling, constrained-by d-ah-20261006-125452). From here a generation of the audit
+loop is dispatched once this log names it with the object id it reads, and the owner may withdraw the word at any
+turn. Work now follows the order the P-o paragraph fixed: the sealed check's section (n) for the new record shape,
+red first on the committed tree (P-b); lane grill-run-p0o over Phase 0's reader and tests; admission and close;
+Phase 2's run file and manifest; generation g12 over the admitted commit. Pending for the owner, one per turn: P-j,
+P-k, P-l, P-m, P-n.
