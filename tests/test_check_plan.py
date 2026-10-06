@@ -1760,6 +1760,145 @@ class CheckPlanTests(unittest.TestCase):
                 self.assertEqual(stdout, "")
                 self.assertEqual(stderr, "")
 
+    # A58: only a bullet or a `1.` item may interrupt a paragraph (CommonMark
+    # 5.2).  An ordered marker with another number continues the paragraph it
+    # follows, so `Validation: x`, `2. note`, `---` is one setext heading and
+    # the phase has no Validation line; `1. note` and `- note` interrupt, so the
+    # Validation line stands and the `---` is a thematic break.
+
+    def test_an_ordered_marker_not_starting_at_one_continues_the_paragraph_so_a_rule_underlines_it(
+        self,
+    ) -> None:
+        for marker in ("2. note", "5. item", "2) note", "14. x", "999999999. x"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "\n---\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_a_bullet_or_a_one_marker_interrupts_the_paragraph_so_the_rule_is_a_break(self) -> None:
+        # `01.` has the number 1 (CommonMark 5.2 speaks of the start number).
+        for marker in ("1. note", "1) note", "01. note", "- note", "+ note", "* note", "-\tnote"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "\n---\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_an_ordered_marker_not_starting_at_one_with_no_underline_leaves_the_paragraph(self) -> None:
+        for marker in ("2. note", "5. item"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_an_ordered_marker_after_a_blank_line_opens_an_item_whatever_its_number(self) -> None:
+        for marker in ("2. note", "5. item", "2) note"):
+            with self.subTest(marker=marker):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n\n" + marker + "\n---\n"
+                returncode, stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 0)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+    def test_an_ordered_marker_after_a_heading_opens_an_item(self) -> None:
+        # No paragraph is open directly after the phase heading, so `2. x` is an
+        # item and the `---` after it a thematic break; the Validation line below
+        # is the plan's.
+        plan = self.SECTIONS + "### Phase 1: a\n2. x\n---\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_the_setext_heading_text_takes_in_the_continued_marker_line(self) -> None:
+        # The heading is `## Validation: x 2. note`: a level-2 heading that satisfies
+        # no section, so only the phase is reported.
+        plan = (
+            "## What\n## Done criteria\n## Open items\n"
+            "### Phase 1: a\nValidation: x\n2. Phases\n---\n"
+        )
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "missing section: Phases\nPhase 1: a: no Validation line\n")
+
+    def test_an_ordered_marker_at_an_items_content_indent_continues_the_items_paragraph(self) -> None:
+        # Inside `- a`, `2.     code` after the item's paragraph line is that
+        # paragraph's text (it cannot interrupt it), so the paragraph stays open
+        # and `Validation: y` continues it lazily.  `1.     code` opens a nested
+        # item whose text is indented code: no paragraph is open after it, and
+        # the unindented Validation line ends the items and is the plan's.
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  2.     code\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+        plan = self.SECTIONS + "### Phase 1: a\n- a\n  1.     code\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_ordered_marker_less_indented_than_the_item_is_a_sibling_item_whatever_its_number(
+        self,
+    ) -> None:
+        # `2.     code` after `- note` fails the item's indent, not its paragraph:
+        # it is a new item (indented code inside, no paragraph open), so the
+        # Validation line below is the plan's, as before A58.
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n2.     code\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+        plan = self.SECTIONS + "### Phase 1: a\n- note\n2. x\n---\nValidation: y\n"
+        returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_bare_marker_after_a_paragraph_line_is_still_paragraph_text(self) -> None:
+        for marker in ("2.\n", "1.\n", "*\n"):
+            with self.subTest(marker=marker.strip()):
+                plan = self.SECTIONS + "### Phase 1: a\nValidation: x\n" + marker + "---\n"
+                returncode, _stdout, stderr = self.run_main(self.write_plan(plan))
+                self.assertEqual(returncode, 1)
+                self.assertEqual(stderr, "Phase 1: a: no Validation line\n")
+
+    def test_marker_interrupts_paragraph_admits_bullets_and_the_number_one(self) -> None:
+        for marker in ("-", "+", "*", "1.", "1)", "01.", "000000001."):
+            with self.subTest(marker=marker):
+                self.assertTrue(checker.marker_interrupts_paragraph(marker))
+        for marker in ("2.", "2)", "0.", "10.", "14)", "999999999."):
+            with self.subTest(marker=marker):
+                self.assertFalse(checker.marker_interrupts_paragraph(marker))
+
+    def test_list_item_indent_after_a_paragraph_line_admits_only_an_interrupting_marker(self) -> None:
+        self.assertEqual(checker.list_item_indent("2. note", in_paragraph=True), None)
+        self.assertEqual(checker.list_item_indent("5) item", in_paragraph=True), None)
+        self.assertEqual(checker.list_item_indent("2.", in_paragraph=True), None)
+        self.assertEqual(checker.list_item_indent("1. note", in_paragraph=True), 3)
+        self.assertEqual(checker.list_item_indent("01. note", in_paragraph=True), 4)
+        self.assertEqual(checker.list_item_indent("- note", in_paragraph=True), 2)
+        self.assertEqual(checker.list_item_indent("2. note"), 3)
+        self.assertEqual(checker.list_item_indent("5) item"), 3)
+        self.assertEqual(checker.list_item_indent("2."), 3)
+
+    def test_a_non_interrupting_marker_is_lazy_text_after_a_quote_and_a_sibling_after_an_item(
+        self,
+    ) -> None:
+        # The quote's paragraph goes on through `2. x` as it does through a bare
+        # marker; after an item's line the marker fails the item's indent and
+        # starts a new container, as before.  Inside a quote, `> 2. x` after the
+        # quote's paragraph line leaves that paragraph open.
+        self.assertTrue(checker.is_lazy_continuation("2. x", "quote"))
+        self.assertTrue(checker.is_lazy_continuation("2.", "quote"))
+        self.assertFalse(checker.is_lazy_continuation("1. x", "quote"))
+        self.assertFalse(checker.is_lazy_continuation("- x", "quote"))
+        self.assertFalse(checker.is_lazy_continuation("2. x", "item"))
+        self.assertFalse(checker.is_lazy_continuation("2.", "item"))
+        self.assertTrue(checker.block_quote_paragraph("> 2. x", after_paragraph=True))
+        self.assertTrue(checker.block_quote_paragraph("> 1. x", after_paragraph=True))
+        self.assertTrue(checker.block_quote_paragraph("> 2. x", after_paragraph=False))
+
     # A54: PLAN, once symlinks are followed, must be a regular file or a
     # directory; a FIFO there is refused before it is opened.
 

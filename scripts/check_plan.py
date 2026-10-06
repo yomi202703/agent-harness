@@ -77,10 +77,27 @@ followed by ``  Validation: x``, and a plan indented two spaces under ``-
 example`` is no plan, with or without a blank line between.  Such lines are
 still read for fences, as below, and for nested marker lines.  A line indented
 one to three spaces with no list item open is top-level, as a heading or a
-Validation line indented that way is.  A bare marker directly after a
-paragraph line of the plan is paragraph text, not an item (an empty item
-cannot interrupt a paragraph), except that a lone ``-`` there is a setext
-underline, as below.
+Validation line indented that way is.
+
+Only some markers interrupt a paragraph (CommonMark 5.2): a marker line that
+directly follows a paragraph line, of the plan, of a list item or of a block
+quote, opens an item only when it is a bullet (``-``, ``+``, ``*``) with text,
+or an ordered marker whose number is 1 (``1.``, ``1)``; ``01.`` too, its
+number being 1) with text.  An ordered marker with any other number (``2.
+note``, ``5) item``) is paragraph text there and the paragraph goes on, so
+``Validation: x``, ``2. note``, ``---`` is one setext heading (below) and the
+phase has no Validation line, where ``Validation: x``, ``1. note``, ``---`` or
+``Validation: x``, ``- note``, ``---`` leaves the Validation line standing and
+the ``---`` a thematic break; ``2. note`` with no underline after it leaves the
+paragraph, Validation line included, as it is.  A bare marker (no text)
+directly after a paragraph line is paragraph text too (an empty item cannot
+interrupt a paragraph), except that a lone ``-`` there is a setext underline,
+as below.  After a blank line, a heading, a fence, a thematic break or an HTML
+block no paragraph is open and every marker opens an item, as does a marker
+less indented than an open item's content that follows that item's paragraph
+(a sibling item: ``- note`` then ``2. x`` is two items).  The same rule decides
+a marker line at a list item's content indent after the item's paragraph line
+and a marker line inside a block quote after the quote's paragraph line.
 
 A fence may open inside a list item.  A fence opener of the shape above sitting
 at the content indent, plus at most three spaces, opens a fenced block inside
@@ -124,8 +141,13 @@ a kind-7 HTML tag there is text.  The container's paragraph ends at a blank
 line, a heading, a fence, a thematic break or an HTML block start; after that,
 unindented lines are the plan's again (``- note``, a blank line, ``Validation:
 x`` serves the phase), and a ``---`` after a lazy line is a thematic break.  A
-lazy line that is itself a block-quote line or a list-marker line starts a new
-container instead.  A block quote's paragraph is open only after a quote line
+lazy line that is itself a block-quote line, or a list-marker line that may
+interrupt a paragraph (a bullet or a ``1.`` marker with text, as above), starts
+a new container instead; a marker line that may not (``2. x``, a bare marker)
+is lazy text after a block quote's paragraph line, and after a list item's
+paragraph line it is a sibling item, since the item's indent, not its
+paragraph, is what the line fails to continue.  A block quote's paragraph is
+open only after a quote line
 whose content is a paragraph line or a list item with text, so ``> ## What``
 followed by ``Validation: x`` leaves the Validation line to the plan.  Nothing
 else changes for a block quote: ``> ### Phase 9: x`` is not a phase heading and
@@ -216,9 +238,13 @@ CLOSING_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 LIST_FENCE_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+)(`{3,}|~{3,})(.*)$")
 # A list item's marker line (CommonMark 5.2): the marker's indent, the marker,
 # spaces or tabs, then text.  Matched relative to the enclosing item's content
-# indent; ``list_item_indent`` refuses a thematic break and measures the
-# spacing in columns.
+# indent; ``list_item_indent`` refuses a thematic break, measures the spacing
+# in columns and, after a paragraph line, admits only a marker that may
+# interrupt a paragraph (``marker_interrupts_paragraph``).
 LIST_ITEM_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+)\S")
+# The start number of an ordered marker that may interrupt a paragraph
+# (CommonMark 5.2); a bullet always may, when it carries text.
+INTERRUPTING_START = 1
 # A marker alone on its line (CommonMark 5.2: an item that begins with a blank
 # line); its content indent is the marker's indent plus its width plus one.
 BARE_LIST_MARKER_RE = re.compile(r"^( {0,3})([-+*]|\d{1,9}[.)])[ \t]*$")
@@ -383,6 +409,19 @@ def list_fence_opener(line: str) -> tuple[str, int] | None:
     return fence, len(indent) + len(marker) + width
 
 
+def marker_interrupts_paragraph(marker: str) -> bool:
+    """Whether a list marker carrying text may interrupt a paragraph (CommonMark 5.2).
+
+    A bullet (``-``, ``+``, ``*``) may; an ordered marker (``1.``, ``1)``) may
+    only when its number is 1, so ``2.`` and ``5)`` continue the paragraph
+    they follow.  ``01.`` has the number 1 and may.  A bare marker never may,
+    whatever its shape; ``list_item_indent`` judges that case itself.
+    """
+    if not marker[0].isdigit():
+        return True
+    return int(marker[:-1]) == INTERRUPTING_START
+
+
 def list_item_indent(line: str, in_paragraph: bool = False) -> int | None:
     """The content indent of the list item ``line`` starts, or None.
 
@@ -393,15 +432,19 @@ def list_item_indent(line: str, in_paragraph: bool = False) -> int | None:
     (the text is indented code) and for a marker alone on its line (an item
     that begins with a blank line) it is the marker's indent plus its width
     plus one.  A thematic break (``- - -``) is not a marker line.  With
-    ``in_paragraph`` (the previous line is a paragraph line of the plan or of a
-    block quote) a bare marker is paragraph text: an empty item cannot
-    interrupt a paragraph.
+    ``in_paragraph`` (the previous line is a paragraph line of the plan, of a
+    list item or of a block quote) only a marker that may interrupt a
+    paragraph opens an item (``marker_interrupts_paragraph``: a bullet or a
+    ``1.`` marker, with text); an ordered marker with another number and a
+    bare marker are paragraph text, since neither can interrupt a paragraph.
     """
     if THEMATIC_BREAK_RE.match(line):
         return None
     match = LIST_ITEM_RE.match(line)
     if match:
         indent, marker, spacing = match.groups()
+        if in_paragraph and not marker_interrupts_paragraph(marker):
+            return None
         width = marker_spacing(indent, marker, spacing)
         if width > MAX_MARKER_SPACING:
             width = 1
@@ -437,11 +480,13 @@ def is_lazy_continuation(line: str, container: str) -> bool:
     list item (``"item"``) even without the quote marker or the item's indent,
     and belongs to that container.  Nothing that starts a block is such text:
     not a blank line, an ATX heading, a thematic break, a fence opener, a
-    block-quote line, a list item's marker line or an HTML block start (a
-    kind-7 tag cannot interrupt a paragraph and so is text, CommonMark 4.6).
-    A bare list marker, an empty item, cannot interrupt a paragraph and is
-    text after a block quote's line; after a list item's line it is a sibling
-    item and starts a new container.
+    block-quote line, a list item's marker line that may interrupt a paragraph
+    or an HTML block start (a kind-7 tag cannot interrupt a paragraph and so
+    is text, CommonMark 4.6).  A marker line that may not interrupt a
+    paragraph (a bare marker, an empty item; an ordered marker whose number is
+    not 1, ``2. x``; see ``marker_interrupts_paragraph``) is text after a block
+    quote's line; after a list item's line it is a sibling item and starts a
+    new container, since it fails the item's indent, not its paragraph.
     """
     if BLANK_LINE_RE.match(line) or ATX_HEADING_RE.match(line) or THEMATIC_BREAK_RE.match(line):
         return False
@@ -450,7 +495,7 @@ def is_lazy_continuation(line: str, container: str) -> bool:
     if html_block_end(line, in_paragraph=True) is not None:
         return False
     if list_item_indent(line) is not None:
-        return container == "quote" and BARE_LIST_MARKER_RE.match(line) is not None
+        return container == "quote" and list_item_indent(line, in_paragraph=True) is None
     return True
 
 
@@ -462,8 +507,11 @@ def block_quote_paragraph(line: str, after_paragraph: bool) -> bool:
     there or a list item's marker line with text; it is not open after a blank
     remainder, an ATX heading, a thematic break, a fence opener, an HTML block
     start, a bare list marker or, with ``after_paragraph`` (the previous line
-    left this quote's paragraph open), a setext underline.  Lines without a
-    ``>`` that follow an open paragraph continue it lazily (CommonMark 5.1).
+    left this quote's paragraph open), a setext underline.  With
+    ``after_paragraph`` a marker line that may not interrupt a paragraph
+    (``2. x``, a bare marker) is paragraph text and leaves the paragraph open.
+    Lines without a ``>`` that follow an open paragraph continue it lazily
+    (CommonMark 5.1).
     """
     inner = line
     while (match := BLOCK_QUOTE_RE.match(inner)) is not None:
@@ -643,6 +691,9 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                     items.pop()
                     empty_item = False
             else:
+                # After the container's paragraph line only a marker that may
+                # interrupt a paragraph opens a nested item; ``2. x`` and a
+                # bare marker are the paragraph's text.
                 indent = list_item_indent(relative, in_paragraph=container is not None)
                 if indent is not None:
                     items.append(base + indent)
@@ -672,9 +723,10 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                 html_end = end
             paragraph_start, container = None, None
             continue
-        # A bare marker after a paragraph line of the plan or of a block quote
-        # is text (an empty item cannot interrupt a paragraph); after a list
-        # item's line it is a sibling item.
+        # After a paragraph line of the plan or of a block quote only a bullet
+        # or a ``1.`` marker with text opens an item; a bare marker or ``2. x``
+        # is text (neither can interrupt a paragraph).  After a list item's
+        # line every marker is a sibling item.
         indent = list_item_indent(line, in_paragraph=paragraph_start is not None or container == "quote")
         if indent is not None:
             # A marker line opens an item and ends the paragraph above it; the
