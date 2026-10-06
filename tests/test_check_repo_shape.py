@@ -1,6 +1,6 @@
 """A repository's shape, for the rules one git command decides.
 
-Every fixture is a real git repository. Four of the seven rules are answers
+Every fixture is a real git repository. The rules include answers
 git gives about ignore state, history and the index, and a dictionary standing
 in for git would be testing the stand-in.
 """
@@ -32,6 +32,8 @@ class RepoFixture(unittest.TestCase):
         self.git("config", "user.name", "Shape Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "commit.gpgsign", "false")
+        # Fixtures exercise git's index and history, not the machine's hooks.
+        self.git("config", "core.hooksPath", "/dev/null")
         self.write(".gitignore", "*.pyc\n")
         self.write("README.md", "# fixture\n")
         self.git("add", ".gitignore", "README.md")
@@ -78,6 +80,94 @@ class ShapeTests(RepoFixture):
         (self.root / "README.md").unlink()
         self.write("AGENTS.md", "# vault - repository instructions\n")
         self.assertEqual(self.check().returncode, 0)
+
+
+class DocsShapeTests(RepoFixture):
+    def track(self, *paths: str) -> None:
+        for path in paths:
+            self.write(path, "fixture\n")
+        self.git("add", "--", *paths)
+
+    def test_docs_shape_accepts_exact_files_and_direct_children(self) -> None:
+        self.track(
+            "docs/TODO.jsonl", "docs/TODO.policy.json", "docs/sources.md",
+            "docs/decisions/README.md", "docs/decisions/units/one.md",
+            "docs/decisions/units/arbitrary.txt",
+            "docs/decisions/relations/one.json", "docs/failures/one.md",
+        )
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_docs_shape_without_docs_passes(self) -> None:
+        self.assertFalse((self.root / "docs").exists())
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_docs_shape_untracked_and_ignored_files_do_not_count(self) -> None:
+        self.write("docs/API.md", "untracked\n")
+        self.write("docs/reference/ignored.md", "ignored\n")
+        self.write(".gitignore", "*.pyc\ndocs/reference/\n")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_docs_shape_reports_each_unnamed_file(self) -> None:
+        paths = ("docs/API.md", "docs/TODO.jsonl.bak",
+                 "docs/decisions/decisions.md", "docs/decisions/decisions-index.md")
+        self.track(*paths)
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(result.violations), len(paths))
+        for path in paths:
+            self.assertTrue(any(repr(path) in v for v in result.violations))
+
+    def test_docs_shape_collapses_first_unnamed_directory_once(self) -> None:
+        self.track("docs/reference/a.md", "docs/reference/b.md",
+                   "docs/reference/deeper/c.md", "docs/archive/a.md")
+        result = self.check()
+        self.assertEqual(len(result.violations), 2, result)
+        self.assertIn("'docs/archive/'", result.violations[0])
+        self.assertIn("'docs/reference/'", result.violations[1])
+
+    def test_docs_shape_direct_children_only_and_file_names_are_not_directories(self) -> None:
+        directories = ("docs/decisions/units/nested",
+                       "docs/decisions/relations/nested", "docs/failures/nested",
+                       "docs/decisions/other", "docs/TODO.jsonl",
+                       "docs/TODO.policy.json", "docs/sources.md",
+                       "docs/decisions/README.md")
+        for directory in directories:
+            self.track(f"{directory}/a.md", f"{directory}/deeper/b.md")
+        result = self.check()
+        self.assertEqual(len(result.violations), len(directories), result)
+        for directory in directories:
+            self.assertTrue(any(repr(directory + "/") in v
+                                for v in result.violations), directory)
+
+    def test_docs_shape_existing_committed_files_are_not_exempt(self) -> None:
+        self.track("docs/decisions/2026-01-01.md")
+        self.git("commit", "-qm", "legacy ledger")
+        self.assertOneViolation("docs/decisions/2026-01-01.md")
+
+    def test_docs_shape_uses_index_even_when_file_is_missing_on_disk(self) -> None:
+        self.track("docs/API.md")
+        (self.root / "docs/API.md").unlink()
+        self.assertOneViolation("docs/API.md")
+        self.git("add", "-u")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_docs_shape_unusual_paths_remain_one_line_each(self) -> None:
+        paths = ("docs/line\nbreak.md", 'docs/quote".md', "docs/日本語.md")
+        self.track(*paths)
+        result = self.check()
+        self.assertEqual(len(result.violations), len(paths))
+        for path in paths:
+            self.assertTrue(any(repr(path) in v for v in result.violations))
+        self.assertTrue(all("\n" not in v for v in result.violations))
+
+    def test_docs_shape_cli_reports_violations_and_returns_one(self) -> None:
+        self.track("docs/API.md")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = checker.main(["--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("docs/API.md", err.getvalue())
+        self.assertEqual(out.getvalue(), "")
 
 
 class EnvTests(RepoFixture):
@@ -359,10 +449,10 @@ class CommandLineTests(RepoFixture):
         self.assertEqual(code, 1)
         self.assertIn("a client engagement and no data/", stderr.getvalue())
 
-    def test_this_repository_passes_and_prints_its_token(self) -> None:
+    def test_a_clean_repository_passes_and_prints_its_token(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
-            code = checker.main([])
+            code = checker.main(["--root", str(self.root)])
         self.assertEqual(code, 0)
         self.assertIn("REPO-SHAPE-OK", out.getvalue())
 
