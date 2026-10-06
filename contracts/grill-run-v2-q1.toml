@@ -1,0 +1,35 @@
+# Row t-ah-20261007-022124, design phase 1 (the queue): _dev/plan/grill-run-v2-design.md section 9 item 1.
+lane = "grill-run-v2-q1"
+owned_paths = [
+  "scripts/check_todo.py",
+  "scripts/new_todo.py",
+  "scripts/run_todo_done.py",
+  "tests/test_check_todo.py",
+  "tests/test_new_todo.py",
+  "tests/test_run_todo_done.py",
+  "docs/TODO.jsonl",
+  "harness/global/reference/governance-todo.md",
+  "harness/generated/**",
+  "skills/docops/scripts/check_repo.py",
+  "tests/test_docops_check_repo.py",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/decisions/**",
+  "docs/failures/**",
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+]
+
+[[acceptance]]
+name = "queue-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_check_todo.py", "tests/test_new_todo.py", "tests/test_run_todo_done.py", "tests/test_docops_check_repo.py"]
+
+[[acceptance]]
+name = "queue-check"
+command = ["python3", "scripts/check_todo.py", "docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "render"
+command = ["python3", "scripts/render_harness.py", "--check"]
