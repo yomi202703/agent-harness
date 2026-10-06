@@ -53,8 +53,8 @@ import phases as phases_mod  # noqa: E402
 HERDR_OPS = Path.home() / ".claude" / "skills" / "herdr-ops" / "scripts"
 VERIFY_RUN = Path.home() / "harness" / "agent-harness" / "harness" / "verify" / "run.sh"
 
-# The one place a global verdict may be written, on the principle
-# scripts/evidence_state.py states for its own finalize().
+# The one place a global verdict may be written: a phase returns a local
+# result, and only the run's end turns the results into one of these.
 PASSED = "passed"
 FAILED = "failed"
 UNEVALUATED = "unevaluated"
