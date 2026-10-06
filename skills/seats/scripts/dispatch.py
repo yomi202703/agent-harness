@@ -35,7 +35,9 @@ import argparse
 import importlib
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -220,8 +222,8 @@ def coverage(rows: list[dict]) -> dict:
 
 
 def dispatch(*, repo, rev, run_path, runtime_name, dest, manifest_path=gates.DEFAULT_MANIFEST,
-             live_runner=None, worker_shell_runner=None, worker_runner=None, replay=verify.replay_once,
-             out=sys.stdout) -> int:
+             work_root=None, live_runner=None, worker_shell_runner=None, worker_runner=None,
+             replay=verify.replay_once, out=sys.stdout) -> int:
     """The run. The three runner arguments are injection points for tests only:
     live_runner and worker_shell_runner take (argv, cwd=, env=) for the probes,
     worker_runner takes (argv, cwd=, env=, timeout=) -> (code, out, err) for the
@@ -261,9 +263,25 @@ def dispatch(*, repo, rev, run_path, runtime_name, dest, manifest_path=gates.DEF
         return 1
     ids = materialise.resolve(repo, rev)
     object_id = ids["commit"]
-    work_root = dest / "work"
-    hooks_dir = dest / "hooks"
+    # copies live outside the owner's HOME, which the claude worker's sandbox
+    # denies wholesale (launch_claude); the default is a fresh directory under
+    # the system temp root, removed when the run ends
+    own_work_root = work_root is None
+    work_root = Path(work_root) if work_root else Path(tempfile.mkdtemp(prefix="seats-work-"))
+    hooks_dir = work_root / "hooks"
     hooks_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        return _dispatch(repo=repo, run=run, runtime=runtime, launcher=launcher, worker_version=worker_version,
+                         object_id=object_id, dest=dest, work_root=work_root, hooks_dir=hooks_dir,
+                         manifest=manifest, live_runner=live_runner, worker_shell_runner=worker_shell_runner,
+                         worker_runner=worker_runner, replay=replay, out=out)
+    finally:
+        if own_work_root:
+            shutil.rmtree(work_root, ignore_errors=True)
+
+
+def _dispatch(*, repo, run, runtime, launcher, worker_version, object_id, dest, work_root, hooks_dir, manifest,
+              live_runner, worker_shell_runner, worker_runner, replay, out) -> int:
 
     g = run_gates(repo=repo, object_id=object_id, runtime=runtime, launcher=launcher, work_root=work_root,
                   hooks_dir=hooks_dir, manifest=manifest, live_runner=live_runner,
@@ -271,6 +289,7 @@ def dispatch(*, repo, rev, run_path, runtime_name, dest, manifest_path=gates.DEF
     hdr = header(repo=repo, object_id=object_id, runtime=runtime, worker_version=worker_version, run=run,
                  env_digest=g["env_digest"], boundary=g["boundary"], worker_boundary=g["worker_boundary"],
                  oracle=g["oracle"], baseline=g["baseline"])
+    hdr["work_root"] = str(work_root)
     (dest / "header.json").write_text(json.dumps(hdr, indent=1, sort_keys=True), encoding="utf-8")
     (dest / "gates.json").write_text(json.dumps(g, indent=1, sort_keys=True, default=str), encoding="utf-8")
     print(f"HEADER: {dest / 'header.json'}", file=out)
@@ -332,10 +351,12 @@ def main(argv=None) -> int:
     ap.add_argument("--runtime", default=os.environ.get("SEATS_DEFAULT_RUNTIME"))
     ap.add_argument("--dest", required=True)
     ap.add_argument("--manifest", default=str(gates.DEFAULT_MANIFEST))
+    ap.add_argument("--work-root", default=None,
+                    help="where copies are cut; default a fresh directory under the system temp root, outside HOME")
     a = ap.parse_args(argv)
     try:
         return dispatch(repo=a.repo, rev=a.rev, run_path=a.run, runtime_name=a.runtime, dest=a.dest,
-                        manifest_path=a.manifest)
+                        manifest_path=a.manifest, work_root=a.work_root)
     except (materialise.MaterialiseError, gates.GateError, verify.VerifyError, OSError) as exc:
         print(f"ERROR: {exc}")
         print("NEXT: read the error; the run wrote nothing to the tree and can be repeated")
