@@ -1,0 +1,36 @@
+# Writing run: the checker half of landing 1 of d-ah-20261006-210203 (a TODO row carries its decision unit as
+# the plan). Timestamped row ids allocated through the git common dir, a repo-local policy file that names the
+# grandfathered ids and turns the rules on, a required `decision` on every other row, and immutability of a
+# row's body, done and decision once its id is on main. check_todo.py stays shared by every repository and
+# changes nothing where no policy file exists. The queue itself is backfilled by a later lane, because the
+# installed commit hook validates docs/TODO.jsonl with main's checker until this lane lands.
+# Material: branch trial/todo-claim-claude (e1c734e7) from the 2026-10-06 bare-agent bake-off; its claim script
+# belongs to landing 3 and is not carried. docs/decisions is not owned.
+lane = "todo-ids-1"
+owned_paths = [
+  "scripts/check_todo.py",
+  "scripts/new_todo.py",
+  "scripts/run_todo_done.py",
+  "tests/test_check_todo.py",
+  "tests/test_new_todo.py",
+  "tests/test_run_todo_done.py",
+  "harness/global/reference/governance-todo.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+  "skills/**",
+  "scripts/new_decision.py",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3", "scripts/check_todo.py", "docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "todo-tests"
+command = ["python3", "-m", "unittest", "tests.test_check_todo", "tests.test_new_todo", "tests.test_run_todo_done", "-q"]
+red_at_base = "tests/test_new_todo.py does not exist before this lane; the allocator and its test are what the lane adds"
