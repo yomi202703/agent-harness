@@ -42,14 +42,17 @@ record malformed (exit 2, ``<record>: path escapes the run directory:
 malformed too (exit 2, ``<record>: dispatch name contains a NUL character:
 <name>`` or ``<record>: briefs[<dir>] path contains a NUL character: <path>``,
 the name shown as a Python literal), checked before containment.  A dispatch
-directory ``RUN_DIR/<name>`` that is itself a symlink (its last component;
-RUN_DIR may be reached through one) is malformed too, even when its target
-lies inside RUN_DIR (exit 2, ``<record>: dispatch directory is a symlink:
-<name>``), since it would let another generation's results discharge seats
-that never landed in this one; every named dispatch directory is judged with
-``lstat`` after the record is shape-checked and before any dispatch directory
-is listed.  A dispatch directory that is absent or not a directory keeps the
-``could not read directory`` message.
+directory ``RUN_DIR/<name>`` any component of whose name is a symlink
+(``RUN_DIR/g9`` or ``RUN_DIR/g9/dispatch`` for ``g9/dispatch``; RUN_DIR itself
+may be reached through one, only the components inside the recorded name are
+judged) is malformed too, even when its target lies inside RUN_DIR (exit 2,
+``<record>: dispatch directory is a symlink: <name>``, the name as recorded,
+followed by the linked component in parentheses when it is not the whole
+name), since a symlinked name makes the record describe one directory while
+the checker reads another; every component of every named dispatch directory
+is judged with ``lstat`` after the record is shape-checked and before any
+dispatch directory is listed.  A dispatch directory that is absent or not a
+directory keeps the ``could not read directory`` message.
 
 A dispatch directory holds seat result files: every ``*.json`` in it except
 ``ledger.json`` and the briefs file the record names for that directory, when
@@ -96,7 +99,14 @@ duplicate-key-refusing reader and must hold a JSON list (the briefs files are
 lists, ``[]`` included); anything else is a malformed record (exit 2, ``<briefs
 path>: briefs file is not a JSON list``), so a record cannot name a seat result
 as a directory's briefs file and so keep it from being read; a list with a
-repeated key inside is ``<briefs path>: duplicate key: <key>``.  When ``commit``
+repeated key inside is ``<briefs path>: duplicate key: <key>``.  A briefs file
+is the seats skill's dispatch input: every element of the list must be an
+object holding ``seat`` and ``brief``, both strings, other keys beside them
+allowed; a list holding anything else (``[42]``, ``[{}]``, ``[{"seat":
+"attacker"}]``, ``[{"seat": 1, "brief": "x"}]``) is a malformed record (exit 2,
+``<briefs path>: briefs file is not a list of objects holding seat and
+brief``), judged after the list and repeated-key tests; the empty list holds
+no element and passes.  When ``commit``
 is not null, every dispatch dir must also have an entry in ``briefs``: a dir
 without one is exit 1 with ``brief digest missing: <dispatch dir>``.  A null
 ``commit`` waives only that coverage rule.
@@ -174,14 +184,26 @@ def _load_json(path: Path) -> object:
         raise RecordError(f"{path}: could not read JSON: {error}") from error
 
 
+def _is_brief(element: object) -> bool:
+    """Whether ``element`` is an object holding string ``seat`` and ``brief`` (other keys allowed)."""
+    return (
+        isinstance(element, dict)
+        and isinstance(element.get("seat"), str)
+        and isinstance(element.get("brief"), str)
+    )
+
+
 def _load_briefs(path: Path) -> list[object]:
-    """Read the briefs file ``path``, which must hold a JSON list without a repeated key.
+    """Read the briefs file ``path``: a JSON list of briefs without a repeated key.
 
     The shape is judged first: a document that is not a list is ``briefs file is
     not a JSON list`` whatever its objects repeat, so a seat result named as a
     briefs file is refused as such; a list whose objects repeat a key is
     ``duplicate key: <key>`` (the first one repeated), as for any JSON the check
-    reads.  Called only once the digest matched, so the file was readable.
+    reads.  A list whose elements are not all briefs (an object holding string
+    ``seat`` and ``brief``, ``_is_brief``) is ``briefs file is not a list of
+    objects holding seat and brief``; the empty list passes.  Called only once
+    the digest matched, so the file was readable.
     """
     repeated: list[str] = []
 
@@ -205,6 +227,8 @@ def _load_briefs(path: Path) -> list[object]:
         raise RecordError(f"{path}: briefs file is not a JSON list")
     if repeated:
         raise RecordError(f"{path}: duplicate key: {repeated[0]}")
+    if not all(_is_brief(element) for element in briefs):
+        raise RecordError(f"{path}: briefs file is not a list of objects holding seat and brief")
     return briefs
 
 
@@ -227,19 +251,30 @@ def refuse_special_file(path: Path) -> None:
 
 
 def refuse_symlinked_dispatch_dir(run_dir: Path, name: str, record_path: Path | None) -> None:
-    """Raise RecordError when ``RUN_DIR/<name>`` is itself a symlink (A53).
+    """Raise RecordError when a component of ``RUN_DIR/<name>`` is a symlink (A53, A59).
 
-    Judged with ``lstat`` on the last component only, so RUN_DIR and the
-    parents of a nested name may be reached through symlinks.  A path that
-    cannot be stat'ed (absent) passes; listing it fails later with the
-    ``could not read directory`` message.
+    Every component of the recorded name is judged with ``lstat``, the first
+    first (``RUN_DIR/g9``, then ``RUN_DIR/g9/dispatch`` for ``g9/dispatch``),
+    so a symlinked parent cannot make the record describe one directory while
+    the checker reads another.  RUN_DIR itself is not a component and may be
+    reached through a symlink.  The message names the directory as recorded
+    and, when the link is not the whole name, the linked component in
+    parentheses.  A component that cannot be stat'ed (absent) ends the judging
+    and passes; listing the directory fails later with the ``could not read
+    directory`` message.
     """
-    try:
-        mode = os.lstat(run_dir / name).st_mode
-    except OSError:
-        return
-    if stat.S_ISLNK(mode):
-        raise RecordError(f"{record_path}: dispatch directory is a symlink: {name}")
+    parts = Path(name).parts
+    for depth in range(1, len(parts) + 1):
+        component = Path(*parts[:depth])
+        try:
+            mode = os.lstat(run_dir / component).st_mode
+        except OSError:
+            return
+        if stat.S_ISLNK(mode):
+            message = f"{record_path}: dispatch directory is a symlink: {name}"
+            if str(component) != name:
+                message += f" ({component})"
+            raise RecordError(message)
 
 
 def _is_list_of_str(value: object) -> bool:
@@ -395,8 +430,9 @@ def landed_seats(
     The briefs file the record names for a dispatch dir is not read as a result.
     A ``*.json`` symlink whose target escapes RUN_DIR, or its own dispatch
     directory, raises RecordError before any entry of its directory is parsed.
-    A dispatch directory that is itself a symlink raises RecordError before any
-    dispatch directory is listed (``refuse_symlinked_dispatch_dir``).
+    A dispatch directory any component of whose name is a symlink raises
+    RecordError before any dispatch directory is listed
+    (``refuse_symlinked_dispatch_dir``).
     """
     for name in dispatch_dirs:
         refuse_symlinked_dispatch_dir(run_dir, name, record_path)
