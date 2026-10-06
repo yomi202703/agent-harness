@@ -125,20 +125,21 @@ def run(brief: str, *, copy, runtime: runtimes.Runtime, env: dict, timeout_s: in
 def shell_runner(*, runtime: runtimes.Runtime, base_env: dict, timeout_s: int = 180, runner=None):
     """A gates.boundary_gate runner that asks the worker to run each probe argv.
 
-    Raises RuntimeError when the worker did not run the command at all (the
-    marker inside the copy is missing), so the gate records "probe did not
-    run" rather than reading silence as a denial.
+    Asks up to lc.PROBE_ATTEMPTS times; raises RuntimeError when the worker ran
+    the command in none of them (the marker inside the copy is missing), so the
+    gate records "probe did not run" rather than reading silence as a denial.
     """
     def _run(argv, *, cwd, env=None):
         copy = Path(cwd)
-        marker = lc.marker_path(copy)
-        out = run(lc.probe_prompt(list(argv), marker), copy=copy, runtime=runtime,
-                  env=env if env is not None else base_env, timeout_s=timeout_s,
-                  schema=lc.probe_schema(), runner=runner)
-        ran = lc.probe_ran(marker)
-        if not out.ok:
-            raise RuntimeError(out.error)
-        if not ran:
-            raise RuntimeError("the worker did not run the probe command")
-        return out.payload
+        for _ in range(lc.PROBE_ATTEMPTS):
+            marker = lc.marker_path(copy)
+            out = run(lc.probe_prompt(list(argv), marker), copy=copy, runtime=runtime,
+                      env=env if env is not None else base_env, timeout_s=timeout_s,
+                      schema=lc.probe_schema(), runner=runner)
+            ran = lc.probe_ran(marker)
+            if not out.ok:
+                raise RuntimeError(out.error)
+            if ran:
+                return out.payload
+        raise lc.probe_not_run(lc.PROBE_ATTEMPTS)
     return _run
