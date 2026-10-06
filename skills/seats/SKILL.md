@@ -76,5 +76,5 @@ fixed subject is a dirty tree. The bad object id is pinned under
   stimulus may say what should happen.
 - `manifest.json` and `fixtures/`: the checks a seat may be given, each with the
   fixture it must accept and the fixture it must refuse.
-- The design: d-ah-20261005-153304, 160448, 160906, 190321,
+- The design: d-ah-20261005-160448, 160906, 190321,
   d-ah-20261006-110728, 111358, 111359, 111400.
