@@ -71,8 +71,9 @@ is exact signature identity; no raw result is stored. Repeat counts include all
 matching executed calls and first_locator_json is the initial call; retry counts
 and first/last locators include qualifying retry calls only. Each category
 preserves independent groups; similar retries with different arguments do not
-collapse. Human examples rank by occurrence_count and cap fleet lists at three
-rows from one project/session; the view itself is uncapped.
+collapse. Human repeat examples rank by occurrence_count; retry examples rank by
+finding_count (qualifying retries after errors). Both lists show at most three
+groups fleet-wide; the view itself is uncapped.
 
 ```sql
 SELECT category,session,context,tool_name,occurrence_count,finding_count,
@@ -89,3 +90,23 @@ ORDER BY offered_unused_sessions DESC,kind,name;
 
 Schema version 2 is rebuilt rather than migrated; findings/metrics JSON retain
 schema_version=1 because their additive fields preserve the existing contract.
+
+
+v1.3 keeps SQLite schema version 2: wait_poll uses the existing findings table
+and complete row_json/details_json columns, with its call FK pointing to the
+first deniable call. No migration or new table is needed. Later covered calls
+are physical related locators in row_json. Details include cycles,
+literal_idle_seconds, first/last locators and timestamps, nullable wall span and
+rule names. The classifier's resolved path/hash/status are in metrics.json and
+the report header, not duplicated across findings.
+
+```sql
+SELECT session, json_extract(details_json,'$.cycles') cycles,
+       json_extract(details_json,'$.literal_idle_seconds') idle_seconds,
+       json_extract(details_json,'$.rules') rules
+FROM findings WHERE category='wait_poll'
+ORDER BY idle_seconds DESC, cycles DESC LIMIT 3;
+
+SELECT sum(json_extract(details_json,'$.cycles')) covered_calls
+FROM findings WHERE category='wait_poll';
+```

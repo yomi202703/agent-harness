@@ -65,18 +65,16 @@ class PageTests(V11Tests):
             self.assertEqual(db.execute('SELECT count(*) FROM tool_calls').fetchone()[0], 0)
         self.assertEqual(metrics['session_count'], 0)
 
-    def test_report_session_caps_signal_priority_and_media(self):
+    def test_report_category_summary_and_media_metadata(self):
         self.write(self.reads([{}, {}, {}]))
         self.write([self.call('Read', {'file_path': '/a.pdf'}, 'pdf'),
                     self.result('pdf', 'x' * 100), self.call('Read', {'file_path': '/i'}, 'image'),
                     self.result('image', [{'type': 'image', 'source': {'data': 'x' * 100}}])], 'project/noisy.jsonl')
-        metrics = run(self.root, self.out, Policy(output_bytes=10), report_limit=1, report_output_bytes=20)
+        metrics = run(self.root, self.out, Policy(output_bytes=10), report_limit=1)
         report = (self.out / 'report.md').read_text()
-        self.assertEqual(report.count('\n### '), 1)
-        self.assertIn('### project / parent', report)
-        self.assertIn('additional findings', report)
-        self.assertLess(report.index('#### reread'), report.index('#### oversized_output'))
-        self.assertIn('Biggest outputs: pdf', report)
+        self.assertNotIn('\n### ', report)
+        self.assertIn('## Top oversized_output candidates', report)
+        self.assertNotIn('Biggest outputs:', report)
         with closing(sqlite3.connect(self.out / 'agentlog.db')) as db:
             self.assertEqual(set(x[0] for x in db.execute('SELECT output_kind FROM results')), {'text_or_other', 'pdf', 'media'})
             # One pathological name cannot make a summary exceed its ceiling.

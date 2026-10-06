@@ -83,11 +83,9 @@ Outputs: findings.jsonl (schema_version, category, session_id, project, context,
 locator containing relative corpus file, physical line, uuid/tool_use_id,
 related locators and category-specific details); metrics.json (coverage,
 diagnostics, thresholds, usage, config visibility, elapsed wall time); report.md
-(fleet counts, top sessions/files, biggest outputs, unused config and every
-session's counts/visibility plus linked finding details). No raw result/prompt
-text is exported. Paths/config names can still be private. Report size is bounded
-by configurable `--report-limit=20` examples per ranking/session, with omitted
-count and findings.jsonl pointer; detection itself is never truncated.
+(fleet counts, fixed category summaries and the configuration table, as defined
+in v1.3 below). No raw result/prompt text is exported. Paths/config names can
+still be private; detection itself is never truncated.
 
 ## Rejected alternatives and limitations
 
@@ -212,22 +210,14 @@ and the skill only.
    Offer/use union is by project/parent session across children; unoffered use
    counts too. Fleet never-used means offered somewhere and used nowhere in the
    selected scope, not an installed-skill claim.
-5. Report examples and counts come from SQLite. Rank sessions by combined
-   reread/repeat_call/retry_loop counts, then all findings; show these categories
-   first in every selected session. Named `report_limit=10` is top sessions and
-   rows per category/ranking, overridden by `--report-limit`. Fleet configuration
-   lists all names in normal output. Complete rows stay in the db and JSONL.
-6. Target a 512 KiB maximum UTF-8 summary. Normal size is O(N² + fleet names)
-   because there are N sessions and N rows per category; a whole-line byte budget
+5. Report examples and counts come from SQLite; v1.3 below defines the current
+   selection policy. Complete rows stay in the db and JSONL.
+6. Target a 512 KiB maximum UTF-8 summary; a whole-line byte budget
    with a final evidence pointer enforces the ceiling even for large names,
    locators or inventories. A ceiling-truncated configuration table is complete
    in the database view. Outputs are individually atomic, not a set transaction.
 7. Keep the permissive named detection default `output_bytes=8000`, overridden
-   by `--output-bytes`; introduce `report_output_bytes=32768`, overridden by
-   `--report-output-bytes`, for strictly-above-floor human rankings. This keeps
-   false-positive-over-false-negative detection while making the volume ranking
-   selective. Separate observed image/document `media`, remaining PDF Reads
-   `pdf`, and `text_or_other`. Media encoding volume is not token consumption.
+   by `--output-bytes`; output_kind remains observed metadata.
 8. Datasette is an optional local viewer; sqlite3 CLI or Python sqlite3 suffices.
 
 ### Frozen-snapshot measurements
@@ -245,9 +235,7 @@ Above 8,000 bytes: 3,926; above 32,768: 1,141; above 65,536: 883;
 above 131,072: 791. By observed kind, media has 936 results (933 above 8,000;
 921 above 32,768), text/other has 50,536 (2,993 above 8,000; only 220 above
 32,768), and PDF without observed media has 63 (none above either floor).
-Only 3 text/other results exceed 65,536, so that alternative would bury most
-large text candidates. These measurements justify 32 KiB for report ranking
-while retaining the lower detection floor. These are encoding bytes, not waste.
+These historical distributions measure encoding bytes, not waste.
 
 The final default run took 24.87 seconds, with zero parse errors. Database:
 124,436,480 bytes; report: 855 lines / 281,935 bytes, 10 per-session sections,
@@ -277,15 +265,6 @@ database.py and review.py, with synthetic regressions in test_v12.py.
   finding_count distinguish grouped evidence from per-occurrence findings, which
   remain complete and retain JSON schema version 1. A short signature digest is
   presentation only, never grouping identity.
-- Rank grouped human examples by occurrence count. Cap every fleet candidate /
-  output-kind list at three rows per project/parent session, before selecting
-  top-N. Per-session grouped examples retain the configurable N cap. Fleet
-  category and session counts still mean emitted per-occurrence findings.
-- Cap the fleet configuration table at N names ranked by sessions actually
-  offered but unused, not offered sessions minus unoffered uses; point to the
-  uncapped fleet_configuration view. Distinguish output findings at/below the
-  ranking floor from eligible findings cut by row caps, and grouped signature
-  omissions from individual candidate totals.
 - Retain PDF-without-pages versus explicit-pages separation as an explicit known
   blind spot: no evidence establishes full-page residency for the omitted form.
 - Close and remove agentlog.db.tmp in finally, including construction exceptions;
@@ -319,7 +298,7 @@ coverage bases, not claims of useful output or wasted tokens.
 Tests cover invented 1-699 / 700-1299 / 1300-1929 paging plus genuine rereading,
 structured text and arrow prefixes, explicit notices and error fallback, sparse
 numbered coverage, context isolation, first/last locators and grouping counts,
-three-row fleet concentration, output-floor/cap omissions, bounded inventories,
+bounded inventories,
 and injected render/construction failures without private temporary residue.
 
 The baseline top ten rereads were all continuations beyond the preceding
@@ -332,3 +311,67 @@ Remaining limits include requested-bound fallback on 983 unnumbered Read results
 requested PDF coverage, per-context mutations only, and first-successful-result
 residency when a call has multiple distinct results. These are candidates, not
 measured waste; the report's counts still include all per-occurrence rows.
+
+
+## v1.3 lane 5: hook-backed waits and fixed category summaries (2026-10-06)
+
+Exactly two changes follow the owner's design review. This section supersedes
+historical report-selection policy above; frozen measurements remain history.
+
+- Import the deployed idle_wait_guard.py by resolved path at analysis time,
+  with an override flag and path/hash provenance. Its guarded main makes import
+  inert. Missing file/function disables only wait_poll and produces one header
+  line. Reuse sleep helpers rather than duplicating deny logic.
+- Group deniable Bash calls in the same file/context when no more than two
+  other calls intervene; compaction splits. Preserve every covered locator,
+  cycles, literal sleep sum, rule names and available first-to-last call span.
+  Findings use existing JSON and SQLite columns; no schema version change.
+- Render five independent top-three sections: wait seconds/cycles, retry/error
+  count, repeated occurrence count, reread count per file/context/session, result
+  bytes. Keep grouped_calls, fleet totals, configuration table and output_kind.
+  Remove session rankings/sections, per-session quotas, separate output-kind
+  rankings and report-only detection policy. --report-limit controls only the
+  existing configuration table. REPORT_MAX_BYTES remains a safety ceiling.
+- definitions.md is the semantic contract; SKILL.md keeps task choices and
+  reference pointers. Synthetic tests cover hook imports, missing classifiers,
+  background/work exemptions, grouping boundaries, durations, provenance,
+  fixed list sizes and natural metric order. Snapshot outputs remain external.
+
+
+### v1.3 frozen-snapshot measurements
+
+Default run against claude-projects-20261005 (162 main + 151 nested files):
+zero parse errors; report 13,338 UTF-8 bytes / 72 lines (owner's v1.2 live
+comparison: 253 KB / 706 lines). wait_poll yields 36 episodes covering all 301
+hook-deniable calls among 43,682 Bash calls, exactly matching a fresh direct-hook
+sweep. Rule counts: rule-1 idle-sleep 272, rule-2 foreground-peek 20,
+rule-3 foreground-loop 9. The leading episode has 133 cycles and 159,813 literal
+idle seconds, rule-1 idle-sleep. No raw commands or log bodies enter this tree.
+
+Classifier SHA-256: a07aecc1f31dae2db483ab910195149619b9d46ebe9f4ff9b370a5d9dcde96c7.
+All 301 covered physical locators are unique, with zero missing/extra compared
+to direct classification of stored calls. Each category section contains three
+items. SQLite integrity_check is ok and foreign_key_check has no violations.
+Other category counts remain reread 274, repeat_call 841, retry_loop 872,
+oversized_output 3926, unused_config 2879. Evidence stays under
+~/.local/state/agentlog-review/v13-snapshot/.
+
+
+### v1.3 blocking-review corrections
+
+Import catches any Exception and disables only wait_poll, with the exception
+class in the one-line provenance notice. Each find_violation call also catches
+Exception independently: the command stays unclassified, classifier_errors
+increments in metrics.json and the report header, and later calls continue.
+Synthetic RuntimeError/NameError import fixtures verify successful CLI exit and
+continued repeat detection; a per-command RuntimeError fixture verifies error
+counts, preserved valid locators and continued classification.
+
+Episode durations now separate foreground_idle_seconds (the ranking key, then
+cycles) from background_timer_seconds (shown separately, never ranked). Both
+sum accepted literal sleeps once per call; neither measures elapsed agent idle
+time. A mixed foreground/background fixture with a 3599-second background timer
+verifies split accounting and that a shorter foreground-only episode ranks above
+it. The earlier frozen measurement's literal-idle sum above is historical and
+includes background timers; rerun measurements and acceptance receipts are
+reported externally after the correction commit.
