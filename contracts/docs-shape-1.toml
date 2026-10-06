@@ -1,0 +1,20 @@
+# check_repo_shape.py reports every tracked path under docs/ that the drawn shape does not name
+# (d-ah-20261007-005440). Every present item is reported; nothing is grandfathered.
+lane = "docs-shape-1"
+owned_paths = [
+  "scripts/check_repo_shape.py",
+  "tests/test_check_repo_shape.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+  "skills/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "repo-shape-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_check_repo_shape.py"]

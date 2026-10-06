@@ -15,6 +15,7 @@
 │   └── received/                     originals and conversation history, when any exist
 ├── docs/                             the one governance directory
 │   ├── TODO.jsonl                    what is next
+│   ├── TODO.policy.json              grandfathered row ids; only where the TODO policy is on
 │   ├── decisions/                    why; append-only
 │   │   ├── README.md                 freeze pointer, once the repo leaves the prose ledger
 │   │   ├── units/                    one file per decision

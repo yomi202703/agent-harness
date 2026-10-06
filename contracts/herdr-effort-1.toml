@@ -1,0 +1,27 @@
+# herdr codex panes run gpt-6.1-sol at effort high through a second codex-ops client pin, TUI_EFFORT;
+# codex exec callers stay at medium (d-ah-20261007-005052). No caller passes the effort.
+lane = "herdr-effort-1"
+owned_paths = [
+  "skills/codex-ops/**",
+  "skills/herdr-ops/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "codex-ops-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/codex-ops/scripts/tests"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
