@@ -975,3 +975,13 @@ retired reader already carried: the record's own shape, GEN, the FIFO and symlin
 receipt is `phase0/red-r14.json`. One word of Validation (b) is corrected to the field dispatch.py writes: the
 ledger row's digest field is `header`, not `header_digest`. Lane grill-run-p0o (contract with `red_at_base`)
 rewrites check_generation.py and its tests next. Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
+
+Lane grill-run-p0o admitted and closed (2026-10-06). One fresh-context worker rewrote `scripts/check_generation.py`
+and its tests to Targets (b) as amended in one commit (8361b38f), check_plan.py untouched; receipts green at the
+lane tree, merged as 6221edb4, rerun by hand on main (sealed green, 306 tests, plan check 0), closed at 5ecd754e.
+Two findings of the worker fixed before commit and five doubts accepted are carried in unit d-ah-20261006-133854
+(relation constrained-by d-ah-20261006-125452). grill-run's seats manifest and fixtures are in the tree at
+`skills/grill-run/seats-manifest.json` (checks `plan` and `generation`, accept and refuse faces, `fixtures_root`
+beside it), written by the main session as Phase 2's artefact until run.py takes it over, the new reader giving 0
+and 1 on the generation faces. Next: generation g12, the first run on the new instrument, named here with its
+object id before dispatch. Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.

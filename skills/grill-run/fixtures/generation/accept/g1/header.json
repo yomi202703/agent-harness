@@ -1,0 +1,46 @@
+{
+ "boundary": {
+  "probe_set": "probes-v1",
+  "runner": "pass",
+  "runner_profile": "fixture",
+  "worker": "pass"
+ },
+ "copy_profile": "git-v1",
+ "env": {
+  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "manifest": "fixture",
+  "toolchain": []
+ },
+ "header": "header-v1",
+ "manifest": {
+  "checks": {
+   "generation": {
+    "baseline": "pass",
+    "self_test": "pass"
+   },
+   "plan": {
+    "baseline": "pass",
+    "self_test": "pass"
+   }
+  },
+  "version": "manifest-v1"
+ },
+ "mtime_policy": "fixture",
+ "object_id": "7c1f3e9a2b4d6f8012345678abcdef9876543210",
+ "qualified": [
+  "plan",
+  "generation"
+ ],
+ "red": [],
+ "repo": "/repo",
+ "run_kind": "normal",
+ "ts": "2026-10-06T05:00:00Z",
+ "work_root": "/work",
+ "worker": {
+  "effort": "high",
+  "launcher": "launch_codex:run",
+  "model": "fixture",
+  "runtime": "codex",
+  "version": "0"
+ }
+}
