@@ -10,6 +10,10 @@ the lane again or changing its registry, worktree, or lane branch.
 
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
+--abandon, used on the owner's word for that lane, also closes unlanded work:
+the registry retains full hashes and subjects before the branch is force-deleted,
+and the close commit names them for recovery. Uncommitted changes still refuse
+the close.
 
 Opening a lane was scripted from the first day; closing one never was. So every
 lane ever opened read as open, and a worktree sitting next to the repository
@@ -147,7 +151,8 @@ def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> st
             exists = _commit_git(repo, env, "ls-tree", old, "--", registry_path)
             head_rows = (_commit_git(repo, env, "show", f"{old}:{registry_path}")
                          if exists else "")
-            row = registry_mod._row(closed)
+            close_row = recorded_row(repo / registry_path, closed, registry_mod)
+            row = json.dumps(close_row, sort_keys=True) + "\n"
             lines = head_rows.splitlines(keepends=True)
             found = False
             for i, line in enumerate(lines):
@@ -173,7 +178,14 @@ def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> st
             _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
                         mode, contract_blob, contract_path)
             tree = _commit_git(repo, env, "write-tree").strip()
-            message.write_text(f"farm: close {closed.lane}\n", encoding="utf-8")
+            body = ""
+            if "abandoned" in close_row:
+                body = ("\nAbandon this lane on the owner's word. Recover its "
+                        "unlanded commits by hash:\n"
+                        + "".join(f"{c['hash']} {c['subject']}\n"
+                                  for c in close_row["abandoned"]))
+            message.write_text(f"farm: close {closed.lane}\n" + body,
+                               encoding="utf-8")
             for hook, hook_args in (("pre-commit", ()),
                                     ("prepare-commit-msg", (str(message), "message")),
                                     ("commit-msg", (str(message),))):
@@ -215,6 +227,39 @@ def recovery_command(repo: Path, registry: Path, lane: str) -> str:
                        "--commit-only"])
 
 
+def recorded_row(registry: Path, entry, registry_mod) -> dict:
+    """Keep abandonment metadata the shared registry reader does not expose."""
+    row = json.loads(registry_mod._row(entry))
+    for line in registry.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        stored = json.loads(line)
+        if stored.get("lane") == entry.lane and "abandoned" in stored:
+            row["abandoned"] = stored["abandoned"]
+    return row
+
+
+def record_close(registry: Path, lane: str, when: str, registry_mod,
+                 abandoned: list[dict[str, str]] | None):
+    """Edit only this row, preserving other lanes' abandonment records."""
+    entry = registry_mod.find(registry, lane)
+    if entry.closed_at:
+        raise registry_mod.RegistryError(
+            f"lane {lane!r} was already closed at {entry.closed_at}")
+    lines = registry.read_text(encoding="utf-8").splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("lane") == lane:
+            row["closed_at"] = when
+            if abandoned is not None:
+                row["abandoned"] = abandoned
+            lines[i] = json.dumps(row, sort_keys=True) + "\n"
+    registry.write_text("".join(lines), encoding="utf-8")
+    return registry_mod.find(registry, lane)
+
+
 def closed_row_in_head(repo: Path, registry: Path, entry, registry_mod) -> bool:
     try:
         path = registry.resolve().relative_to(repo).as_posix()
@@ -223,7 +268,7 @@ def closed_row_in_head(repo: Path, registry: Path, entry, registry_mod) -> bool:
     result = _git(repo, "show", f"HEAD:{path}")
     if result.returncode:
         return False
-    row = json.loads(registry_mod._row(entry))
+    row = recorded_row(registry, entry, registry_mod)
     try:
         return any(json.loads(line) == row for line in result.stdout.splitlines()
                    if line.strip())
@@ -238,14 +283,14 @@ def has_receipts(worktree: Path) -> bool:
                if line.strip())
 
 
-def worktree_issues(worktree: Path, target: str) -> list[str]:
+def worktree_issues(worktree: Path, target: str, abandon: bool = False) -> list[str]:
     """Why this worktree cannot be removed, or an empty list."""
     issues: list[str] = []
     unmerged = _git(worktree, "rev-list", "--count", f"{target}..HEAD")
     if unmerged.returncode != 0:
         return [f"cannot compare against {target}: {unmerged.stderr.strip()}"]
     count = unmerged.stdout.strip()
-    if count != "0":
+    if count != "0" and not abandon:
         log = _git(worktree, "log", "--oneline", f"{target}..HEAD").stdout
         issues.append(
             f"{count} commit(s) are not in {target}; removing the worktree "
@@ -263,17 +308,36 @@ def worktree_issues(worktree: Path, target: str) -> list[str]:
     return issues
 
 
-def delete_lane_branch(repo: Path, branch: str, target: str) -> str:
-    """Recheck the lane ref against the target, then attempt only safe deletion."""
+def delete_lane_branch(repo: Path, branch: str, target: str,
+                       abandoned_tip: str = "") -> str:
+    """Delete landed work, or force-delete only the recorded abandoned tip."""
     ref = f"refs/heads/{branch}"
     exists = _git(repo, "show-ref", "--verify", "--quiet", ref)
     if exists.returncode != 0:
         return f"branch kept: {branch} (branch does not exist or cannot be read)"
-    unmerged = _git(repo, "rev-list", "--count", f"{target}..{ref}")
-    if unmerged.returncode != 0 or unmerged.stdout.strip() != "0":
-        reason = ("commits are not in " + target if unmerged.returncode == 0
-                  else "cannot compare against " + target)
-        return f"branch kept: {branch} ({reason})"
+    if abandoned_tip:
+        worktrees = _git(repo, "worktree", "list", "--porcelain")
+        if worktrees.returncode or f"branch {ref}" in worktrees.stdout.splitlines():
+            return f"branch kept: {branch} (cannot certify branch is not checked out)"
+        # Unlike branch -D, update-ref takes an expected old hash. This forces
+        # deletion of unmerged work without deleting commits absent from the
+        # record if a writer moves the branch after the worktree is removed.
+        deleted = _git(repo, "update-ref", "--no-deref", "-d", ref, abandoned_tip)
+        if deleted.returncode:
+            reason = " ".join(deleted.stderr.split())
+            return f"branch kept: {branch} (branch moved or deletion refused: {reason})"
+        # branch -D would also remove the branch's local configuration.
+        configured = _git(repo, "config", "--remove-section", f"branch.{branch}")
+        if configured.returncode not in (0, 128):
+            print(f"close-lane: WARNING: branch deleted but config cleanup failed: "
+                  f"{configured.stderr.strip()}", file=sys.stderr)
+        return f"branch deleted: {branch}"
+    else:
+        unmerged = _git(repo, "rev-list", "--count", f"{target}..{ref}")
+        if unmerged.returncode != 0 or unmerged.stdout.strip() != "0":
+            reason = ("commits are not in " + target if unmerged.returncode == 0
+                      else "cannot compare against " + target)
+            return f"branch kept: {branch} ({reason})"
     deleted = _git(repo, "branch", "-d", "--", branch)
     if deleted.returncode != 0:
         reason = " ".join(deleted.stderr.split()) or "git branch -d refused"
@@ -293,6 +357,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--now", help="ISO8601, for tests")
     parser.add_argument("--keep-worktree", action="store_true",
                         help="record the close without removing the worktree")
+    parser.add_argument("--abandon", action="store_true",
+                        help="on the owner's word for this lane, record unlanded "
+                             "commits, remove the worktree and force-delete its branch")
     parser.add_argument("--no-commit", action="store_true",
                         help="record the close without committing it (legacy behaviour)")
     parser.add_argument("--commit-only", action="store_true",
@@ -300,6 +367,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
     args = parser.parse_args(argv)
+    if args.abandon and (args.keep_worktree or args.commit_only):
+        parser.error("--abandon cannot be combined with --keep-worktree or --commit-only")
     if args.commit_only and (args.no_commit or args.check_only or args.keep_worktree):
         parser.error("--commit-only cannot be combined with --no-commit, "
                      "--check-only or --keep-worktree")
@@ -351,7 +420,7 @@ def main(argv: list[str] | None = None) -> int:
     worktree = registry_mod.worktree_path(entry)
     present = worktree.is_dir()
     if present:
-        issues = worktree_issues(worktree, args.target)
+        issues = worktree_issues(worktree, args.target, args.abandon)
         if issues:
             print(f"close-lane: refusing {args.lane} ── {len(issues)} reason(s):",
                   file=sys.stderr)
@@ -360,6 +429,31 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     else:
         print(f"close-lane: no worktree at {worktree}; recording the close only")
+
+    branch = f"lane/{args.lane}"
+    abandoned = None
+    abandoned_tip = ""
+    if args.abandon:
+        ref = f"refs/heads/{branch}"
+        if present:
+            checked_out = _git(worktree, "symbolic-ref", "--quiet", "HEAD")
+            if checked_out.returncode or checked_out.stdout.strip() != ref:
+                print("close-lane: refusing abandonment: lane branch is not "
+                      "checked out in its worktree", file=sys.stderr)
+                return 1
+        tip = _git(repo, "rev-parse", "--verify", ref)
+        if tip.returncode:
+            print(f"close-lane: cannot read lane branch: {tip.stderr.strip()}",
+                  file=sys.stderr)
+            return 1
+        abandoned_tip = tip.stdout.strip()
+        log = _git(repo, "log", "--format=%H %s", f"{args.target}..{abandoned_tip}")
+        if log.returncode:
+            print(f"close-lane: cannot compare against {args.target}: "
+                  f"{log.stderr.strip()}", file=sys.stderr)
+            return 1
+        abandoned = [dict(zip(("hash", "subject"), line.split(" ", 1)))
+                     for line in log.stdout.splitlines()]
 
     if args.check_only:
         print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
@@ -379,10 +473,13 @@ def main(argv: list[str] | None = None) -> int:
     if present and not args.keep_worktree:
         # open_lane.py creates exactly this ref. Do not delete a different
         # branch if someone has switched the worktree since opening the lane.
-        branch = f"lane/{args.lane}"
         checked_out = _git(worktree, "symbolic-ref", "--quiet", "HEAD")
         lane_checked_out = (checked_out.returncode == 0
                             and checked_out.stdout.strip() == f"refs/heads/{branch}")
+        if args.abandon and not lane_checked_out:
+            print("close-lane: refusing abandonment: lane branch is no longer "
+                  "checked out in its worktree", file=sys.stderr)
+            return 1
         # `git worktree remove` refuses any untracked file, and the receipt tree
         # is untracked by design -- integrate.py writes it there and reads it
         # back. git cannot tell a receipt from a stray source file, which is
@@ -396,10 +493,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"left open so the lane and the worktree stay in step: "
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
-    closed = registry_mod.close(registry, args.lane, when)
-    if present and not args.keep_worktree:
-        branch_status = (delete_lane_branch(repo, branch, args.target)
-                         if lane_checked_out else
+    closed = record_close(registry, args.lane, when, registry_mod, abandoned)
+    if args.abandon or (present and not args.keep_worktree):
+        branch_status = (delete_lane_branch(repo, branch, args.target, abandoned_tip)
+                         if args.abandon or lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
     commit = ""
     if paths is not None:
