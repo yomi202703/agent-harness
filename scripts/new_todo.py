@@ -118,10 +118,10 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     if view.undecodable_queue or view.undecodable_policy:
         raise SystemExit("queue git blobs cannot be evaluated")
     if head is not None and before != head:
+        migrated_rows = [(key, check_todo.migrated(row))
+                         for key, row in check_todo._rows_by_id(head).items()]
         migration = (check_todo.queue_shape(head) == "legacy" and
-            check_todo._rows_by_id(before) == {
-                key: check_todo.migrated(row)
-                for key, row in check_todo._rows_by_id(head).items()})
+                     list(check_todo._rows_by_id(before).items()) == migrated_rows)
         if not migration and not check_todo.has_write_receipt(queue, head, before):
             raise SystemExit("queue has unscripted changes; nothing was written")
     policy, problem = check_todo.load_policy(queue.parent)
@@ -132,10 +132,17 @@ def write_queue(queue: Path, before: str, after: str) -> None:
         raise SystemExit("\n".join(result.errors + result.violations))
     # Refuse immutable changes, removals and adoption rollback before writing.
     head_rows, after_rows = check_todo._rows_by_id(head or ""), check_todo._rows_by_id(after)
+    for key, row in check_todo._rows_by_id(before).items():
+        if row.get("status") == "done" and after_rows.get(key, {}).get("status") != "done":
+            raise SystemExit(f"done row {key} is final; a returning defect is a new row")
+    if [key for key in after_rows if key in head_rows] != list(head_rows):
+        raise SystemExit("existing v2 rows must retain their file order; nothing was written")
     for key, row in head_rows.items():
         if key not in after_rows:
             raise SystemExit(f"v2 row {key} must be retained")
         expected = check_todo.migrated(row) if check_todo.queue_shape(head or "") == "legacy" else row
+        if expected.get("status") == "done" and after_rows[key].get("status") != "done":
+            raise SystemExit(f"done row {key} is final; a returning defect is a new row")
         for field in check_todo.V2_IMMUTABLE:
             if expected.get(field) != after_rows[key].get(field):
                 raise SystemExit(f"immutable field {field!r} of {key}; nothing was written")
@@ -159,6 +166,8 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
     matches = [row for row in rows if row.get("id") == row_id_value]
     if len(matches) != 1:
         raise SystemExit(f"expected exactly one row {row_id_value}")
+    if matches[0].get("status") == "done" and changes.get("status", "done") != "done":
+        raise SystemExit(f"done row {row_id_value} is final; a returning defect is a new row")
     matches[0].update(changes)
     after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     write_queue(queue, before, after)

@@ -51,12 +51,19 @@ changes from stdin. It refuses `done`: the reviewer declares completion with
 optional `acceptance`, refuses unfinished dependencies, and sets `status: done`
 only after reviewer ok and a passing or absent check. Its default audit and
 `--exit-on-satisfied` remain read-only; a passing command alone is not completion.
+The writer and staged guard refuse changing a done row to another status: a
+returning defect takes a new row (d-ah-20261007-021526).
+For a legacy queue, every audit command still runs from the installation's
+repository root, as before adoption, including audits of other repositories.
+Only v2 commands use the queue's repository root when its file is under
+`docs/`; a v2 file elsewhere uses the installation root.
 The later `run.py` owns these operations during a run. A worker reports; only
 the reviewer declares completion (d-ah-20261007-021526).
 
 At commit, the shared validator freezes existing `id`, `decision`, `body`, `p`,
-`owned_paths`, `acceptance` and provenance `origin`, refuses row removal, and
-requires a script-issued receipt for mutable state and new rows. Receipts live
+`owned_paths`, `acceptance`, provenance `origin` and existing row order,
+refuses row removal, and requires a script-issued receipt for mutable state
+and new rows. Receipts live
 in the **per-worktree** git directory at `todo-writes/`, bound to the absolute
 queue path, HEAD queue bytes and exact proposed bytes. A script cannot launder a
 manual change through a later update; a receipt for different HEAD queue contents or proposed

@@ -440,11 +440,14 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     """
     # A policy blob that will not decode is a policy that exists, so it is
     # refused outright.  A queue blob is refused wherever any policy is in play;
-    # with none in the working tree, the index or HEAD the index is not this
-    # validator's business, exactly as before the policy existed.
+    # Legacy queues with no policy keep their previous index behavior. An
+    # adopted HEAD keeps the guard active even if its policy is absent.
     if view.undecodable_policy:
         return Result(errors=view.undecodable_policy + view.undecodable_queue)
+    head_shape = queue_shape(view.head_queue or "")
+    staged_shape = queue_shape(view.staged_queue or "")
     if view.undecodable_queue and (working_policy
+                                   or head_shape == "v2"
                                    or view.staged_policy is not None
                                    or view.head_policy is not None):
         return Result(errors=view.undecodable_queue)
@@ -461,23 +464,24 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
         if view.head_queue is not None and queue_shape(view.head_queue) == "v2":
             return Result(violations=(f"{path}: adopted v2 queue must be retained",))
         return Result()
-    if staged_policy is None and head_policy is None:
+    if (staged_policy is None and head_policy is None
+            and head_shape != "v2" and staged_shape != "v2"):
         return Result()
 
     issues: list[str] = []
-    if staged_policy is not None:
+    if staged_policy is not None or staged_shape == "v2":
         staged_label = path.with_name(f"{path.name} (staged)")
         issues.extend(
             check_text(staged_label, view.staged_queue, staged_policy).violations)
     head_rows = _rows_by_id(view.head_queue or "")
     staged_rows = _rows_by_id(view.staged_queue)
-    head_shape = queue_shape(view.head_queue or "")
-    staged_shape = queue_shape(view.staged_queue)
     if head_shape == "v2" or staged_shape == "v2":
         if head_shape == "v2" and staged_shape != "v2":
             issues.append(f"{path}: adopted v2 queue cannot revert to legacy")
         if staged_policy is None:
             issues.append(f"{policy_path}: adopted v2 queue must retain its policy")
+        if [row_id for row_id in staged_rows if row_id in head_rows] != list(head_rows):
+            issues.append(f"{path}: existing v2 rows must retain their file order")
         for row_id, before in head_rows.items():
             after = staged_rows.get(row_id)
             if after is None:
@@ -487,6 +491,8 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
                     issues.append(f"{path}: migration of {row_id} must only rename "
                                   "done to acceptance and set status open")
             else:
+                if before.get("status") == "done" and after.get("status") != "done":
+                    issues.append(f"{path}: done row {row_id} is final; a returning defect is a new row")
                 for field in V2_IMMUTABLE:
                     if after.get(field) != before.get(field):
                         issues.append(f"{path}: staged change alters {field!r} of "

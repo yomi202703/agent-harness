@@ -270,6 +270,46 @@ class V2WriterTests(CleanEnv):
             new_todo.update(self.queue, rid, {"status": "open"})
         self.assertEqual(self.queue.read_text(), before)
 
+    def test_done_status_is_final_before_and_after_commit(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.update(self.queue, rid, {"status": "done"}, reviewer_ok=True)
+        for committed in (False, True):
+            if committed:
+                self.git("add", ".", cwd=self.base)
+                self.git("commit", "--no-verify", "-qm", "complete", cwd=self.base)
+            for status in ("open", "waiting_owner", "blocked"):
+                for reviewer_ok in (False, True):
+                    with self.subTest(committed=committed, status=status, reviewer_ok=reviewer_ok):
+                        before = self.queue.read_text()
+                        with self.assertRaisesRegex(SystemExit, "done row .* is final"):
+                            new_todo.update(self.queue, rid,
+                                            {"status": status, "reason": "returning defect"},
+                                            reviewer_ok=reviewer_ok)
+                        self.assertEqual(self.queue.read_text(), before)
+
+    def test_writer_cannot_issue_receipt_for_reordered_rows(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.add(self.queue, self.payload(origin=rid), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        before = self.queue.read_text()
+        after = ''.join(line + '\n' for line in reversed(before.splitlines()))
+        with self.assertRaisesRegex(SystemExit, "retain their file order"):
+            new_todo.write_queue(self.queue, before, after)
+        self.assertEqual(self.queue.read_text(), before)
+        self.assertFalse(check_todo.has_write_receipt(self.queue, before, after))
+
+    def test_writer_cannot_reopen_an_uncommitted_completion(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.update(self.queue, rid, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        row = json.loads(before)
+        row["status"] = "open"
+        after = json.dumps(row) + '\n'
+        with self.assertRaisesRegex(SystemExit, "done row .* is final"):
+            new_todo.write_queue(self.queue, before, after)
+        self.assertEqual(self.queue.read_text(), before)
+
     def test_cli_update_writes_and_missing_id_refuses(self):
         rid = new_todo.add(self.queue, self.payload(), FIXED)
         result = subprocess.run([sys.executable, str(SCRIPT), "update", "--id", rid,

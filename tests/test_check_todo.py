@@ -682,6 +682,72 @@ class V2StagedTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("through the queue scripts", err)
 
+    def test_existing_row_order_is_retained_during_and_after_adoption(self):
+        rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
+        code, err = self.staged(*reversed(rows))
+        self.assertEqual(code, 1)
+        self.assertIn("retain their file order", err)
+        self.adopt()
+        # A receipt authorises mutable state, never a priority/order change.
+        before = self.queue.read_text()
+        after = ''.join(json.dumps(row) + '\n' for row in reversed(rows))
+        checker.record_write(self.queue, before, after)
+        code, err = self.staged(*reversed(rows))
+        self.assertEqual(code, 1)
+        self.assertIn("retain their file order", err)
+
+    def test_v2_index_without_any_committed_or_staged_policy_is_validated(self):
+        # Keep a valid working file and policy: only the index is invalid.
+        working = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
+        for head in (None, ''.join(json.dumps(row) + '\n' for row in working)):
+            with self.subTest(head=head):
+                staged = json.dumps(working[0] | {"status": "working"}) + '\n'
+                result = checker.check_staged(
+                    self.queue, checker.GitView(head, staged, None, None))
+                self.assertEqual(result.returncode, 1)
+                self.assertTrue(any("(staged):1: v2 requires TODO.policy.json" in issue
+                                    for issue in result.violations))
+                self.assertTrue(any("key 'status' must be" in issue
+                                    for issue in result.violations))
+
+    def test_done_cannot_be_reopened_even_with_a_receipt(self):
+        import new_todo
+        self.adopt()
+        new_todo.update(self.queue, ROW_ID, {"status": "done"}, reviewer_ok=True)
+        self.git("add", "docs")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "complete")
+        before = self.queue.read_text()
+        rows = list(checker._rows_by_id(before).values())
+        rows[1]["status"] = "open"
+        after = ''.join(json.dumps(row) + '\n' for row in rows)
+        checker.record_write(self.queue, before, after)
+        code, err = self.staged(*rows)
+        self.assertEqual(code, 1)
+        self.assertIn("done row", err)
+        self.assertIn("is final", err)
+
+    def test_missing_index_policy_cannot_hide_behind_valid_working_policy(self):
+        self.git("rm", "-q", "--cached", "docs/TODO.policy.json")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", "legacy without policy")
+        rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
+        self.write(*rows)
+        self.git("add", "docs/TODO.jsonl")
+        self.assertEqual(checker.check_file(self.queue, staged=False).returncode, 0)
+        code, err = self.main_result()
+        self.assertEqual(code, 1)
+        self.assertIn("(staged):1: v2 requires TODO.policy.json", err)
+
+    def test_reordered_migration_cannot_be_laundered_through_update(self):
+        import new_todo
+        rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
+        self.write(*reversed(rows))
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "unscripted changes"):
+            new_todo.update(self.queue, ROW_ID, {"reason": "answer"})
+        self.assertEqual(self.queue.read_text(), before)
+
     def test_task_fields_deletion_id_change_and_downgrade_are_refused(self):
         self.adopt()
         for fields in ({"p": 1}, {"owned_paths": ["different"]},

@@ -116,6 +116,17 @@ class RunTodoDoneTests(unittest.TestCase):
         self.write(row("test -f scripts/check_todo.py"))
         self.assertIn("SATISFIED", self.run_main()[1])
 
+    def test_external_legacy_queue_keeps_installation_root_for_audits(self) -> None:
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        self.path = docs / 'TODO.jsonl'
+        self.write(row("test -f scripts/check_todo.py"))
+        for arguments in ((), ('--exit-on-satisfied',)):
+            with self.subTest(arguments=arguments):
+                code, out, err = self.run_main(*arguments)
+                self.assertEqual(code, 1 if arguments else 0, err)
+                self.assertIn('SATISFIED', out)
+
     def test_the_real_queue_is_validated_and_every_row_is_evaluable(self) -> None:
         """Run the actual file. Nothing is asserted about how many rows are
         satisfied -- that moves with the work -- only that each needle gives an
@@ -191,6 +202,21 @@ class V2CompletionTests(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(err):
             code = runner.main([str(queue), '--reviewer-ok', self.RID])
         self.assertEqual(code, 0, err.getvalue())
+
+    def test_external_v2_audit_uses_queue_root_without_completing(self):
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        self.path = docs / 'TODO.jsonl'
+        (docs / 'TODO.policy.json').write_text(json.dumps({"grandfathered": [self.RID]}))
+        (docs.parent / 'result').write_text('present')
+        self.write(self.v2(acceptance='test -f result'))
+        before = self.path.read_text()
+        for arguments in ((), ('--exit-on-satisfied',)):
+            with self.subTest(arguments=arguments):
+                code, out, err = self.run_main(*arguments)
+                self.assertEqual(code, 1 if arguments else 0, err)
+                self.assertIn('SATISFIED', out)
+                self.assertEqual(self.path.read_text(), before)
 
     def test_acceptance_that_changes_queue_cannot_complete_stale_row(self):
         self.write(self.v2(acceptance='test -f result'))

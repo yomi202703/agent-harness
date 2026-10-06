@@ -61,7 +61,8 @@ def report(path: Path, file=None) -> tuple[int, int]:
             continue
         if command is None:
             continue
-        state, detail = evaluate(command, cwd=queue_root(path))
+        cwd = queue_root(path) if "status" in row else ROOT
+        state, detail = evaluate(command, cwd=cwd)
         # The line number moves when a row above is removed; an id, where the
         # queue's policy gives rows one, does not.
         label = f"row {index} {row['id']}" if "id" in row else f"row {index}"
