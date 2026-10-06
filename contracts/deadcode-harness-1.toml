@@ -20,6 +20,7 @@ on_deviation = "stop_and_report"
 [[acceptance]]
 name = "deadcode-tests"
 command = ["python3", "-m", "pytest", "-q", "skills/deadcode/scripts/tests"]
+red_at_base = "skills/deadcode does not exist at the base; this lane creates the skill and its tests, so the command is red until the first commit lands"
 
 [[acceptance]]
 name = "skillctl"
