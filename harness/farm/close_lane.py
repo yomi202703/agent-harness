@@ -224,8 +224,11 @@ def closed_row_in_head(repo: Path, registry: Path, entry, registry_mod) -> bool:
     if result.returncode:
         return False
     row = json.loads(registry_mod._row(entry))
-    return any(json.loads(line) == row for line in result.stdout.splitlines()
-               if line.strip())
+    try:
+        return any(json.loads(line) == row for line in result.stdout.splitlines()
+                   if line.strip())
+    except json.JSONDecodeError:
+        return False
 
 
 def has_receipts(worktree: Path) -> bool:
@@ -318,6 +321,18 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         try:
             paths = commit_paths(repo, registry, entry.contract)
+            if closed_row_in_head(repo, registry, entry, registry_mod):
+                contract_path = paths[1]
+                blob = _commit_git(repo, dict(os.environ), "hash-object", "--",
+                                   contract_path).strip()
+                mode = ("100755" if (repo / contract_path).stat().st_mode & 0o111
+                        else "100644")
+                head_contract = _git(repo, "ls-tree", "HEAD", "--", contract_path)
+                if (head_contract.returncode == 0
+                        and head_contract.stdout.split()[:3] == [mode, "blob", blob]):
+                    print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} "
+                          "record already committed")
+                    return 0
             commit = commit_close(repo, paths, entry, registry_mod)
         except (CommitError, OSError, ValueError) as exc:
             print(f"close-lane: close recorded but commit failed: {exc}\n"
@@ -328,7 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     if entry.closed_at:
         print(f"close-lane: lane {args.lane!r} was already closed at "
               f"{entry.closed_at}", file=sys.stderr)
-        if not closed_row_in_head(repo, registry, entry, registry_mod):
+        if (registry.resolve().is_relative_to(repo)
+                and not closed_row_in_head(repo, registry, entry, registry_mod)):
             print(f"Run: {recovery}", file=sys.stderr)
         return 2
 
