@@ -1,0 +1,37 @@
+# Row t-ah-20261007-021543: every live citation of a superseded decision names its successor or is dropped.
+# Units, relations, failure records, TODO rows and closed lanes' contracts are never edited.
+lane = "cite-fix-1"
+owned_paths = [
+  "harness/global/reference/governance-todo.md",
+  "scripts/check_todo.py",
+  "scripts/new_todo.py",
+  "scripts/render_harness.py",
+  "scripts/check_superseded_citations.py",
+  "harness/generated/**",
+  "skills/codex-ops/**",
+  "skills/herdr-ops/scripts/flags.py",
+  "skills/seats/scripts/launch_codex.py",
+  "tests/test_check_todo.py",
+  "tests/test_new_todo.py",
+  "tests/test_check_superseded_citations.py",
+]
+forbidden_paths = [
+  "docs/**",
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+]
+
+[[acceptance]]
+name = "superseded-citations"
+command = ["python3", "scripts/check_superseded_citations.py"]
+red_at_base = "15 live citations of superseded decisions are on main when this lane opens; clearing them is the lane's task"
+
+[[acceptance]]
+name = "citation-tests"
+red_at_base = "LiveTreeTests runs the citation check over this tree, red for the same 15 hits"
+command = ["python3", "-m", "pytest", "-q", "tests/test_check_superseded_citations.py", "tests/test_check_todo.py", "tests/test_new_todo.py", "skills/codex-ops/scripts/tests/test_client.py"]
+
+[[acceptance]]
+name = "render"
+command = ["python3", "scripts/render_harness.py", "--check"]
