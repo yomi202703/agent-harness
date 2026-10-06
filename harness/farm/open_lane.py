@@ -167,13 +167,20 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
 def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
     """Run acceptance in a disposable detached checkout; return refusals."""
     halts = []
-    with tempfile.TemporaryDirectory(prefix="farm-base-check-") as temporary:
+    temporary_parent = Path(tempfile.gettempdir()).resolve()
+    if temporary_parent.is_relative_to(repo.resolve()):
+        return ["(base-check) temporary directory is inside the repository; "
+                "NEXT: set TMPDIR to a directory outside the repository"]
+    with tempfile.TemporaryDirectory(prefix="farm-base-check-",
+                                     dir=temporary_parent) as temporary:
         worktree = Path(temporary) / "worktree"
-        made = _git(repo, "worktree", "add", "--detach", "-q",
-                    str(worktree), base_commit)
-        if made.returncode != 0:
-            return [f"(base-check) cannot create detached worktree: {made.stderr.strip()}"]
         try:
+            made = _git(repo, "worktree", "add", "--detach", "-q",
+                        str(worktree), base_commit)
+            if made.returncode != 0:
+                halts.append(f"(base-check) cannot create detached worktree: "
+                             f"{made.stderr.strip()}")
+                return halts
             for item in acceptance:
                 # Spool both streams to disk so a noisy suite cannot fill memory.
                 with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
@@ -205,8 +212,14 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
             removed = _git(repo, "worktree", "remove", "--force", "--force",
                            str(worktree))
             if removed.returncode != 0:
-                halts.append(f"(base-check) cannot remove temporary worktree: "
-                             f"{removed.stderr.strip()}")
+                # A failed or interrupted add can register a checkout whose
+                # directory is incomplete or absent. Remove its files before
+                # pruning so git can discard that stale registration.
+                shutil.rmtree(worktree, ignore_errors=True)
+                pruned = _git(repo, "worktree", "prune", "--expire", "now")
+                if pruned.returncode != 0:
+                    halts.append(f"(base-check) cannot prune temporary worktree: "
+                                 f"{pruned.stderr.strip()}")
     return halts
 
 

@@ -261,6 +261,55 @@ class BaseAcceptance(OpenLaneTest):
         self.assertIn("check: cannot run command", text)
         self.assert_nothing_opened()
 
+    def test_exception_after_worktree_add_cleans_registration(self):
+        for error in (RuntimeError, KeyboardInterrupt):
+            for directory_state in ("complete", "incomplete", "missing"):
+                with self.subTest(error=error, directory_state=directory_state):
+                    before = git(self.repo, "worktree", "list", "--porcelain")
+                    original_git = self.mod._git
+
+                    def interrupted_add(repo, *args):
+                        result = original_git(repo, *args)
+                        if args[:2] == ("worktree", "add"):
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            if directory_state == "missing":
+                                self.mod.shutil.rmtree(Path(args[-2]))
+                            elif directory_state == "incomplete":
+                                (Path(args[-2]) / ".git").unlink()
+                            raise error("interrupted after registration")
+                        return result
+
+                    with patch.object(self.mod.tempfile, "tempdir", str(self.root)), \
+                            patch.object(self.mod, "_git", side_effect=interrupted_add):
+                        with self.assertRaises(error):
+                            self.open_lane("alpha")
+                    self.assertEqual(git(self.repo, "worktree", "list", "--porcelain"),
+                                     before)
+                    self.assertEqual(list(self.root.glob("farm-base-check-*")), [])
+                    self.assert_nothing_opened()
+
+    def test_tmpdir_inside_repository_is_refused_before_worktree_add(self):
+        inside = self.repo / "temporary"
+        inside.mkdir()
+        alias = self.root / "temporary-alias"
+        alias.symlink_to(inside, target_is_directory=True)
+        for parent in (inside, alias):
+            with self.subTest(parent=parent):
+                before = git(self.repo, "worktree", "list", "--porcelain")
+                with patch.dict(os.environ, {"TMPDIR": str(parent)}), \
+                        patch.object(self.mod.tempfile, "tempdir", None), \
+                        patch.object(self.mod, "_git", wraps=self.mod._git) as calls:
+                    code, text = self.open_lane("alpha")
+                self.assertEqual(code, 1, text)
+                self.assertIn("temporary directory is inside the repository", text)
+                self.assertIn("NEXT: set TMPDIR", text)
+                self.assertFalse(any(call.args[1:3] == ("worktree", "add")
+                                     for call in calls.call_args_list))
+                self.assertEqual(list(inside.iterdir()), [])
+                self.assertEqual(git(self.repo, "worktree", "list", "--porcelain"),
+                                 before)
+                self.assert_nothing_opened()
+
     def test_existing_refusals_do_not_run_base_commands(self):
         self.set_acceptance("raise SystemExit(8)")
         (self.repo / "src" / "a.py").write_text("dirty\n", encoding="utf-8")
