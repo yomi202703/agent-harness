@@ -1,0 +1,24 @@
+# Writing run: agentlog-review v1.4, the cuts deferred from the ChatGPT design review (d-ah-20261006-131413).
+# unused_config leaves the finding categories and stays as the offered-versus-used inventory, since an
+# offered tool that was never called is not evidence of waste; evaluate.py, benchmark tooling rather than
+# part of the review loop, leaves the skill for ~/Projects/agentlog-bench.
+lane = "agentlog-review-7"
+owned_paths = [
+  "skills/agentlog-review/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
