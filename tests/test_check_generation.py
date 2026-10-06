@@ -1719,6 +1719,200 @@ class CheckGenerationTests(unittest.TestCase):
         self.assertEqual(returncode, 0)
         self.assertEqual(stderr, "")
 
+    # A52: `NaN`, `Infinity` and `-Infinity` are not JSON (RFC 8259); a result,
+    # the record or the briefs file holding one cannot be read.
+
+    def test_a_result_holding_a_non_json_constant_is_could_not_read_json_naming_it(self) -> None:
+        for name, constant in (
+            ("00-coldread.json", "NaN"),
+            ("01-assumption.json", "Infinity"),
+            ("03-citation.json", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                self.write_results("g9", *((seat, True) for seat in SEATS))
+                entry = self.run_dir / "g9" / name
+                entry.write_text(
+                    '{"seat": "%s#0", "ok": true, "payload": %s}\n' % (name[3:-5], constant),
+                    encoding="utf-8",
+                )
+                self.write_record(generation="g9", dispatch_dirs=["g9"])
+                returncode, stdout, stderr = self.run_main("g9")
+                self.assertEqual(returncode, 2)
+                self.assertEqual(stdout, "")
+                self.assertTrue(stderr.startswith(f"{entry}: could not read JSON: "), stderr)
+                self.assertEqual(stderr.count("\n"), 1)
+
+    def test_a_record_holding_nan_beside_the_required_keys_is_could_not_read_json(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        record = self.run_dir / "g9.record.json"
+        record.write_text(
+            '{"generation": "g9", "commit": null, "dispatch_dirs": ["g9"], "holes": [], '
+            '"briefs": {}, "cost": NaN}\n',
+            encoding="utf-8",
+        )
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertTrue(stderr.startswith(f"{record}: could not read JSON: "), stderr)
+
+    def test_a_briefs_file_holding_nan_is_could_not_read_json_once_its_digest_matches(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        name, digest = self.write_brief("g9", '[{"seat": "attacker", "cost": NaN}]\n')
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=COMMIT,
+            briefs={"g9": {"path": name, "sha256": digest}},
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertTrue(stderr.startswith(f"{self.run_dir / name}: could not read JSON: "), stderr)
+
+    def test_a_briefs_file_holding_nan_with_a_stale_digest_is_still_a_mismatch(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        name, _digest = self.write_brief("g9", '[{"cost": NaN}]\n')
+        self.write_record(
+            generation="g9",
+            dispatch_dirs=["g9"],
+            commit=COMMIT,
+            briefs={"g9": {"path": name, "sha256": "0" * 64}},
+        )
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 1)
+        self.assertEqual(stderr, "brief digest mismatch: g9\n")
+
+    def test_a_good_run_directory_is_unchanged_by_the_constant_rule(self) -> None:
+        self.write_record(dispatch_dirs=self.all_seats_landed())
+        returncode, _stdout, stderr = self.run_main()
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_the_json_literals_true_false_and_null_are_still_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "00-coldread.json").write_text(
+            '{"seat": "coldread#0", "ok": true, "retry": false, "error": null, "cost": 1.5e3}\n',
+            encoding="utf-8",
+        )
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    # A53: a dispatch directory `RUN_DIR/<name>` that is itself a symlink is a
+    # malformed record, judged with lstat before any dispatch directory is
+    # listed; RUN_DIR itself may be reached through a symlink.
+
+    def test_a_dispatch_dir_symlinked_to_another_generations_is_a_malformed_record(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9").symlink_to(self.run_dir / "g1")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(stdout, "")
+        self.assertEqual(
+            stderr, f"{self.run_dir / 'g9.record.json'}: dispatch directory is a symlink: g9\n"
+        )
+
+    def test_a_dispatch_dir_symlinked_with_a_relative_target_is_refused_too(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9").symlink_to(Path("g1"))
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr, f"{self.run_dir / 'g9.record.json'}: dispatch directory is a symlink: g9\n"
+        )
+
+    def test_the_same_record_passes_once_the_symlink_is_replaced_by_the_real_directory(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9").symlink_to(self.run_dir / "g1")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, _stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        (self.run_dir / "g9").unlink()
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_the_dispatch_dir_symlink_is_refused_before_any_entry_is_opened(self) -> None:
+        self.write_results("g1", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g1" / "00-broken.json").write_text("not JSON", encoding="utf-8")
+        os.mkfifo(self.run_dir / "g1" / "zz-fifo.json")
+        (self.run_dir / "g9").symlink_to(self.run_dir / "g1")
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr, f"{self.run_dir / 'g9.record.json'}: dispatch directory is a symlink: g9\n"
+        )
+
+    def test_every_named_dispatch_dir_is_judged_before_any_is_listed(self) -> None:
+        # The first dispatch dir is real but holds an unreadable entry; the
+        # second is a symlink.  The symlink is named, so no entry was opened.
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "g9" / "00-broken.json").write_text("not JSON", encoding="utf-8")
+        (self.run_dir / "g9-ext").symlink_to(self.run_dir / "g9")
+        self.write_record(generation="g9", dispatch_dirs=["g9", "g9-ext"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr, f"{self.run_dir / 'g9.record.json'}: dispatch directory is a symlink: g9-ext\n"
+        )
+
+    def test_a_symlinked_dispatch_dir_escaping_the_run_dir_keeps_the_containment_message(self) -> None:
+        outside = self.write_outside("attacker.json", "{}").parent
+        (self.run_dir / "g9").symlink_to(outside)
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr, f"{self.run_dir / 'g9.record.json'}: path escapes the run directory: g9\n"
+        )
+
+    def test_a_nested_dispatch_dir_whose_last_component_is_a_symlink_names_the_record_spelling(self) -> None:
+        self.write_results("gens/g1", *((seat, True) for seat in SEATS))
+        (self.run_dir / "gens" / "g9").symlink_to(self.run_dir / "gens" / "g1")
+        self.write_record(generation="g9", dispatch_dirs=["gens/g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 2)
+        self.assertEqual(
+            stderr,
+            f"{self.run_dir / 'g9.record.json'}: dispatch directory is a symlink: gens/g9\n",
+        )
+
+    def test_a_dispatch_dir_under_a_symlinked_parent_is_read(self) -> None:
+        # Only the last component is judged: `gens` may be a symlink.
+        self.write_results("real/g9", *((seat, True) for seat in SEATS))
+        (self.run_dir / "gens").symlink_to(self.run_dir / "real")
+        self.write_record(generation="g9", dispatch_dirs=["gens/g9"])
+        returncode, _stdout, stderr = self.run_main("g9")
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_a_run_dir_reached_through_a_symlink_is_read(self) -> None:
+        self.write_results("g9", *((seat, True) for seat in SEATS))
+        self.write_record(generation="g9", dispatch_dirs=["g9"])
+        with tempfile.TemporaryDirectory() as other:
+            link = Path(other) / "run"
+            link.symlink_to(self.run_dir)
+            returncode, _stdout, stderr = self.run_main("g9", run_dir=link)
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stderr, "")
+
+    def test_an_absent_or_non_directory_dispatch_dir_keeps_its_message(self) -> None:
+        dirs = self.all_seats_landed()
+        (self.run_dir / "g1-file").write_text("", encoding="utf-8")
+        for extra in ("g1-gone", "g1-file"):
+            with self.subTest(dispatch_dir=extra):
+                self.write_record(dispatch_dirs=dirs + [extra])
+                returncode, _stdout, stderr = self.run_main()
+                self.assertEqual(returncode, 2)
+                self.assertTrue(
+                    stderr.startswith(f"{self.run_dir / extra}: could not read directory: "), stderr
+                )
+                self.assertNotIn("is a symlink", stderr)
+
     def test_absent_record_exits_two_and_names_it(self) -> None:
         returncode, stdout, stderr = self.run_main("g9")
         self.assertEqual(returncode, 2)
