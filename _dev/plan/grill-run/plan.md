@@ -785,3 +785,18 @@ generation (q508, q509 resolved by it). The sealed check gained section (k), see
 `phase0/red-r11.json`, tree 4e314e50; the FIFO plan case waited out the run helper's 120 s timeout), and lane
 grill-run-p0l opens from main after that commit, the four owned files identical to b24ef127 (`git diff` empty,
 asserted before opening). Pending for the owner, one per turn: P-j, P-k, P-l, P-m.
+
+Round 9 admitted at 87c56504 (merge of lane grill-run-p0l at 631cfd7b, one worker commit, green on both acceptances
+with receipts of tree 01a58463; the worker's first dispatch stopped on a network error before reading anything and
+the second landed). A51 to A55 repaired as the sealed section (k) pins them, A56 confirmed by the worker as already
+pinned; tabs after list markers are marker padding measured in columns, the bare-marker item ends at a blank line
+directly after its marker (the A47 pin of round 8 turned, failure record f-ah-20261005-185527), a plan that is not
+a regular file is refused before it is opened, NaN and the infinities are refused as not JSON, and a symlinked
+dispatch directory is a malformed record judged before any directory is listed. The sealed check and the two test
+modules (354 tests, 318 before) were run by hand on the merge result on main, both green; the plan check is 0 and
+the g9 record checks 0 under the repaired code. The worker's doubts are accepted and carried in unit
+d-ah-20261006-111757 (relation constrained-by d-ah-20261005-110815). The lane's open line reached main inside
+another session's registry commit (b00cade6), so the lane has no opening commit of its own. Generation g10 reads
+this merge commit, with that unit as its decision text; its actionable set smaller than six is progress, not
+smaller is a plateau (two consecutive non-progress rounds) and the remainder goes to the owner. Pending for the
+owner, one per turn: P-j, P-k, P-l, P-m.
