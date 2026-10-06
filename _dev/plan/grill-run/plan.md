@@ -828,3 +828,19 @@ identical successor, which is a new owner question, P-n, behind P-m. The sealed 
 on the committed unfixed tree 44f33fe2 (receipt `phase0/red-r12.json`, tree ac100ad0; A57, A58 and A59 red, A60 and
 the controls green), and lane grill-run-p0m opens from main after this commit, the four owned files identical to
 87c56504 (`git diff` empty, asserted before opening). Pending for the owner, one per turn: P-j, P-k, P-l, P-m, P-n.
+
+Round 10 admitted at 00733743 (merge of lane grill-run-p0m at 4033153d, two worker commits, green on both
+acceptances with receipts of tree 5c0a2a33; the worker's one dispatch landed). A57 to A59 repaired as the sealed
+section (l) pins them, A60 confirmed by the worker as already pinned by a test; a briefs file is a list of objects
+holding `seat` and `brief` and anything else named as one is a malformed record, only a bullet or a `1.` item
+interrupts a paragraph (the start number read as an integer, so `01.` does too), and every component of a nested
+dispatch directory name under RUN_DIR is judged with lstat before any directory is listed, the A53 message
+unchanged for a single component. One admitted A53 test that asserted a dispatch directory under a symlinked parent
+is read was inverted, the only test changed outside A57's fixtures. The sealed check and the two test modules (386
+tests, 354 before) were run by hand on the merge result on main, both green; the plan check is 0 and the g9 and g10
+records check 0 under the repaired code. The worker's doubts are accepted and carried in unit d-ah-20261006-115835
+(relation constrained-by d-ah-20261005-110815); the one left cheap to revisit is that an ordered marker after a
+block quote's line is read as the quote's lazy text, where cmark opens a list. Generation g11 reads this merge
+commit, with that unit as its decision text; its actionable set smaller than four is progress, none ends the loop,
+not smaller is a round without progress, the first of a new streak. Pending for the owner, one per turn: P-j, P-k,
+P-l, P-m, P-n.
