@@ -1243,3 +1243,9 @@ d-ah-20261006-162611 (relation constrained-by d-ah-20261005-110815) carries the 
 the round-14 cases red-first on main (drafted and seen red on main: the defect cases alone red, their controls
 green), then lane grill-run-p0q with brief r15, the scope of the lane following P-r. Pending for the owner, one per
 turn: P-r.
+
+P-r ruled by the owner 「はい」 (2026-10-06) on the 勧め: repair round 14 takes A73, A74 and A76, the three findings that
+repeat themes earlier rounds repaired, together with A72 and A75 in one lane, grill-run-p0q, behind one sealed
+section (q) written red-first on main; unit d-ah-20261006-163051 (kind owner-ruling). The ruling covers these three
+findings and the rule of d-ah-20261006-150646 stands for the next repeat. Pending for the owner, one per turn:
+none.
