@@ -69,6 +69,31 @@ class VerifyRunTest(unittest.TestCase):
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 2)
 
+    def test_missing_receipt_directory_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "missing" / "r.json"
+            proc = subprocess.run(["bash", str(WRAPPER), "--out", str(out),
+                                   "--", "true"],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("could not write receipt", proc.stderr)
+            self.assertIn(str(out), proc.stderr)
+            self.assertFalse(out.exists())
+            self.assertFalse(out.parent.exists())
+
+    def test_unwritable_receipt_path_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # A directory cannot be opened as a file, even by a privileged user.
+            out = Path(tmp) / "r.json"
+            out.mkdir()
+            proc = subprocess.run(["bash", str(WRAPPER), "--out", str(out),
+                                   "--", "true"],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("could not write receipt", proc.stderr)
+            self.assertIn(str(out), proc.stderr)
+            self.assertTrue(out.is_dir())
+
 
 if __name__ == "__main__":
     unittest.main()

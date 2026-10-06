@@ -28,7 +28,7 @@ FINISHED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # pipe split an argument containing a newline into two list elements, so
 # `prog $'a\nb'` and `prog a b` recorded the same receipt for different
 # commands, and receipts.py compares argv for equality.
-python3 - "$OUT" "$CODE" "$STARTED" "$FINISHED" "$TREE" "$@" <<'PY'
+if python3 - "$OUT" "$CODE" "$STARTED" "$FINISHED" "$TREE" "$@" <<'PY'
 import json
 import sys
 out, code, started, finished, tree = sys.argv[1:6]
@@ -44,4 +44,9 @@ with open(out, "w", encoding="utf-8") as fh:
     }, fh, sort_keys=True)
     fh.write("\n")
 PY
-exit "$CODE"
+then
+  exit "$CODE"
+else
+  printf 'run.sh: could not write receipt: %s\n' "$OUT" >&2
+  exit 1
+fi
