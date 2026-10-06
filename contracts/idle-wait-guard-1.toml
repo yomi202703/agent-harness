@@ -1,0 +1,23 @@
+# Writing run: a Claude PreToolUse Bash hook that refuses idle waiting done by hand (a bare
+# sleep with nothing to wait on, and foreground sleep-then-peek polling of a background job) and
+# answers with the notified way to wait: start the long job itself in the background, or one
+# background until-loop on its done condition. Motivated by agentlog-review on the owner's logs
+# (2026-10-05): one session spent 484 Bash calls, 98 of them errors, polling a probe log with sleep.
+# Installing the rendered hook is the owner's act after integration; docs/decisions is not owned.
+lane = "idle-wait-guard-1"
+owned_paths = [
+  "harness/hooks/idle_wait_guard.py",
+  "harness/config/hooks.toml",
+  "tests/test_idle_wait_guard.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "idle-wait-guard-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_idle_wait_guard.py", "tests/test_hook_declaration_closure.py", "tests/test_render_harness.py"]
