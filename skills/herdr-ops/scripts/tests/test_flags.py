@@ -14,11 +14,20 @@ class FlagsTests(unittest.TestCase):
 
     def test_flags_codex_rejects_model_or_effort_changes(self):
         # codex's model is codex-ops' pin: restating it is fine, changing it is refused.
-        self.assertEqual(flags.codex_args(codex_client.MODEL, codex_client.EFFORT), flags.codex_args())
+        self.assertEqual(flags.codex_args(codex_client.MODEL, codex_client.TUI_EFFORT), flags.codex_args())
         with self.assertRaises(flags.CodexOpsError):
             flags.codex_args("other-model")
         with self.assertRaises(flags.CodexOpsError):
             flags.codex_args(effort="low")
+
+    def test_flags_codex_tui_effort_refuses_other_levels(self):
+        self.assertEqual(codex_client.TUI_EFFORT, "high")
+        for effort in (codex_client.EFFORT, "low", "xhigh", "max", ""):
+            with self.subTest(effort=effort):
+                with self.assertRaises(flags.CodexOpsError):
+                    flags.codex_args(effort=effort)
+        self.assertEqual(flags.codex_args(effort=codex_client.TUI_EFFORT),
+                         flags.codex_args())
 
     def test_flags_claude_args_empty(self):
         self.assertEqual(flags.args_for("claude"), [])
@@ -28,12 +37,12 @@ class FlagsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             flags.args_for("claude", effort="high")
 
-    def test_flags_codex_args_pinned(self):
+    def test_flags_codex_tui_effort_pinned(self):
         # The argv is codex-ops' tui_args, byte for byte; nothing is added here.
         a = flags.codex_args()
         self.assertEqual(a, codex_client.tui_args())
         self.assertEqual(a[a.index("-m") + 1], codex_client.MODEL)
-        self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", a)
+        self.assertIn(f"model_reasoning_effort={codex_client.TUI_EFFORT}", a)
         self.assertEqual(flags.args_for("codex"), a)
         # Omitted effort is the codex pin.
         self.assertEqual(flags.args_for("codex", model=codex_client.MODEL), a)

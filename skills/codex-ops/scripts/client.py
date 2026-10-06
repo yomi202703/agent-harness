@@ -38,11 +38,12 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# One pair for every caller, at every dispatch (d-ah-20260806-007,
-# d-ah-20260930-041326). A bare run inherits ~/.codex/config.toml and nothing
-# in the stream names the model, so the pin is the only receipt.
+# Every dispatch pins the model; exec uses EFFORT and herdr panes use
+# TUI_EFFORT (d-ah-20261007-005052). A bare run inherits ~/.codex/config.toml
+# and nothing in the stream names the model, so the pin is the only receipt.
 MODEL = "gpt-6.1-sol"
 EFFORT = "medium"
+TUI_EFFORT = "high"
 
 # Post-turn compaction threshold, percent of the context window. 272000 is
 # every model's window and the effective ceiling is 95% of it, so 90 compacts
@@ -404,8 +405,8 @@ def update_codex(bin="codex", command=_command):
         return {"before": before, "after": after, "upgraded": upgraded, "admitted": newly}
 
 
-def _pins():
-    return ["-m", MODEL, "-c", f"model_reasoning_effort={EFFORT}",
+def _pins(effort=EFFORT):
+    return ["-m", MODEL, "-c", f"model_reasoning_effort={effort}",
             "-c", f"model_post_turn_compact_threshold_percent={COMPACT_PERCENT}"]
 
 
@@ -479,7 +480,7 @@ def tui_args(bin="codex"):
     (UPDATE_ARGS); call update_codex() first. Checks the version.
     """
     check_version(bin)
-    return _pins() + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
+    return _pins(TUI_EFFORT) + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
 
 
 def _subprocess_runner(argv, *, cwd, env, timeout):

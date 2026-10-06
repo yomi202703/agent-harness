@@ -89,6 +89,8 @@ def local_checks(bin):
     levels = [e.get("effort") for e in (model or {}).get("supported_reasoning_levels", [])]
     check("pinned effort supported", cx.EFFORT in levels, f"{cx.EFFORT} in {levels}",
           relies="client.EFFORT")
+    check("pinned TUI effort supported", cx.TUI_EFFORT in levels, f"{cx.TUI_EFFORT} in {levels}",
+          relies="client.TUI_EFFORT")
     if model:
         check("context window", model.get("context_window") == 272000
               and model.get("effective_context_window_percent") == 95,

@@ -14,10 +14,11 @@ def codex_args(model: str | None = None, effort: str | None = None) -> list[str]
     # d-ah-20260930-034248); its model and effort are the client's pin. A
     # caller may restate the pin but not change it. Both refusals, and the
     # binary's, are CodexOpsError.
-    if (model, effort) != (model and codex_client.MODEL, effort and codex_client.EFFORT):
+    if ((model is not None and model != codex_client.MODEL)
+            or (effort is not None and effort != codex_client.TUI_EFFORT)):
         raise codex_client.CodexOpsError(
-            "argument", f"codex runs codex-ops' pin {codex_client.MODEL}/{codex_client.EFFORT}, "
-            f"not {model or codex_client.MODEL}/{effort or codex_client.EFFORT}")
+            "argument", f"codex runs codex-ops' pin {codex_client.MODEL}/{codex_client.TUI_EFFORT}, "
+            f"not {model or codex_client.MODEL}/{effort or codex_client.TUI_EFFORT}")
     return codex_client.tui_args()
 
 

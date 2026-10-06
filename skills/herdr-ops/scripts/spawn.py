@@ -199,7 +199,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if args.kind == "codex":
             # Record what the argv pinned, so the ledger and result name it.
             args.model = args.model or flags.codex_client.MODEL
-            args.effort = args.effort or flags.codex_client.EFFORT
+            args.effort = args.effort or flags.codex_client.TUI_EFFORT
 
     # Serialize allocation through tab/start publication: concurrent spawns cannot
     # overwrite the ledger or allocate each other's report/status channels.

@@ -323,11 +323,11 @@ class SpawnTests(unittest.TestCase):
         self._fake_codex(fake, f"echo 'codex-cli {codex_client.TESTED_VERSION}'\n")
         code, out, _, err = self._spawn_codex(fake)
         self.assertEqual(code, 0, (out, err))
-        self.assertEqual((out["result"]["model"], out["result"]["effort"]), (codex_client.MODEL, codex_client.EFFORT))
+        self.assertEqual((out["result"]["model"], out["result"]["effort"]), (codex_client.MODEL, codex_client.TUI_EFFORT))
         start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
         agent = start[start.index("--") + 1:]
         self.assertEqual(agent[agent.index("-m") + 1], codex_client.MODEL)
-        self.assertIn(f"model_reasoning_effort={codex_client.EFFORT}", agent)
+        self.assertIn(f"model_reasoning_effort={codex_client.TUI_EFFORT}", agent)
         at = agent.index("agents.enabled=false") - 1
         self.assertEqual(agent[at:at + 6], list(codex_client.DEPTH0_ARGS))
         self.assertEqual(agent[-1], codex_client.BYPASS_FLAG)
