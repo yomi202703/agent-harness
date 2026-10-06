@@ -230,6 +230,40 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"]])
 
 
+    def test_finished_pane_confirms_new_attempt_status_without_leaving_done(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.md"
+            task = root / "task.txt"
+            task.write_text("Next attempt")
+            fake = self._fake([
+                {"match": ["agent", "prompt"], "stdout": F.agent_info("done"),
+                 "append_status": "activity: started new attempt"},
+                {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
+            ], prior_status="done")
+            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+                "--report", str(report), "--attempt-id", "fresh-attempt"], fake.env())
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["result"]["confirmed_by"], "attempt_files")
+            self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 1)
+
+    def test_finished_pane_old_status_cannot_confirm_delivery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.md"
+            Path(str(report) + ".status").write_text("activity: prior attempt\n")
+            task = root / "task.txt"
+            task.write_text("Next attempt")
+            fake = self._fake([
+                {"match": ["agent", "prompt"], "stdout": F.agent_info("done")},
+                {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
+                {"match": ["agent", "get"], "stdout": F.agent_info("done")},
+            ], prior_status="done")
+            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+                "--report", str(report)], fake.env())
+            self.assertEqual((code, out["error"]["code"]), (1, "delivery_unconfirmed"))
+
+
 class ReviewerDeliveryTests(unittest.TestCase):
     def test_brief(self):
         import _common as C

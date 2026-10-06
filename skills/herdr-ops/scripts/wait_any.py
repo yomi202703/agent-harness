@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from datetime import datetime
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ import _run_state as R
 VERB = "wait_any"
 DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
 DEFAULT_POLL_MS = 500
+START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
 GET_TIMEOUT_S = 10
 KEY = re.compile(r"\[key=([a-zA-Z0-9][a-zA-Z0-9_.-]*)\]")
 
@@ -103,7 +105,14 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
 
         if result_ready():
             continue
-        lifecycle = entry.get("spawn_state", "running" if entry.get("started") else "starting")
+        # Pre-lifecycle ledgers observed panes even when started was false.
+        lifecycle = entry.get("spawn_state", "running")
+        if lifecycle == "starting":
+            created = entry.get("created_at")
+            began = (datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
+                     if created else worker.setdefault("starting_since", time.time()))
+            if time.time() - began >= START_DEADLINE_S:
+                lifecycle = "failed"
         if lifecycle == "failed":
             add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"]})
             worker.update(terminal="failed", paused=False)

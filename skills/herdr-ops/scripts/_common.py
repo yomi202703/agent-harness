@@ -110,6 +110,9 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 # listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
 
 NEXT = {
+    "round_busy": "Keep the running round; inspect its record.",
+    "round_error": "Inspect the round record and ledger before retrying.",
+    "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
     "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
     "agent_name_not_found": "The fresh-tab retry failed or the old tab could not close. Inspect the named tabs and run cleanup.py with this ledger before retrying; the writer worktree is kept.",

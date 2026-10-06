@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Submit a prompt and confirm working or done. Delivery, not completion."""
+"""Submit a prompt and confirm delivery, including fresh report/status evidence."""
 from __future__ import annotations
 
 import argparse
@@ -130,6 +130,19 @@ def main(argv: list[str] | None = None) -> None:
     if prior_status == "blocked":
         C.emit_error(VERB, "blocked", "agent was blocked before delivery; no prompt sent")
 
+    # A completed pane can stay done throughout a fast new attempt. Snapshot
+    # disk evidence before sending, so old report/status files cannot confirm it.
+    def evidence():
+        if not args.report:
+            return None
+        return (C.read_status(args.report),
+                os.stat(args.report).st_mtime_ns if os.path.isfile(args.report) else None)
+
+    before = evidence()
+    def fresh_evidence():
+        after = evidence()
+        return after is not None and after != before and (after[0] or after[1] is not None)
+
     prompts = 0
     # How close the brief came to its bound: bytes sent and the slowest prompt call.
     measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
@@ -173,6 +186,8 @@ def main(argv: list[str] | None = None) -> None:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered()
+        if fresh_evidence():
+            delivered("attempt_files")
         # A timeout may miss a fast working -> done transition. Never repeat a
         # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)

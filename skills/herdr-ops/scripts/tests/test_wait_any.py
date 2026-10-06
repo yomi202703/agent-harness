@@ -83,6 +83,25 @@ class RunTests(unittest.TestCase):
     def state(self):
         return R.read_json(self.root / "wait-state.json")
 
+    def test_pre_lifecycle_started_false_keeps_original_death_reading(self):
+        self.entries[0]["started"] = False
+        self.save_ledger()
+        fake = F.FakeHerdr([{"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1}])
+        self.addCleanup(fake.close)
+        out = self.run_cli("wait_any.py", ["--created-file", str(self.ledger_path)], fake)
+        self.assertEqual([e["kind"] for e in out["events"]], ["died"])
+        self.assertEqual(out["active_workers"], [])
+
+    def test_abandoned_start_expires_after_created_at(self):
+        from datetime import datetime, timezone
+        self.entries[0].update(started=False, spawn_state="starting",
+            created_at=datetime.fromtimestamp(time.time() - A.START_DEADLINE_S - 1, timezone.utc).isoformat())
+        self.save_ledger()
+        out = self.wait()
+        self.assertEqual([e["kind"] for e in out["events"]], ["failed"])
+        self.assertEqual(out["active_workers"], [])
+        self.assertEqual(self.fake.calls(), [])
+
     def test_starting_not_found_then_running_report(self):
         self.entries = []
         self.save_ledger()
