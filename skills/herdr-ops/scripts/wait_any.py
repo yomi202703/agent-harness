@@ -103,6 +103,12 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
 
         if result_ready():
             continue
+        lifecycle = entry.get("spawn_state", "running" if entry.get("started") else "starting")
+        if lifecycle == "failed":
+            add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"]})
+            worker.update(terminal="failed", paused=False)
+            ingest()
+            continue
         if lines:
             ingest()
             continue
@@ -119,7 +125,9 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         if call["exit"] != 0:
             code = C.error_code(call)
-            if code == "agent_not_found":
+            if code == "agent_not_found" and lifecycle == "starting":
+                continue
+            if code == "agent_not_found" and lifecycle == "running":
                 add(entry, "died", "died", {"target": target})
                 worker["terminal"] = "died"
             elif worker.get("error") != code:

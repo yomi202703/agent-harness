@@ -19,6 +19,8 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 ## Held by code
 
+- `spawn.py --env KEY=VALUE` is repeatable, confirms exports before agent start, refuses credential and `HERDR_*` keys, and records keys only in the ledger, trace and stdout.
+
 - Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow` (d-ah-20261003-095547). `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.
 - Scripts print one JSON line, capped at 1024 bytes (overflow at `detail_path`); validated `review_summary.py` envelopes retain all findings within 4096 bytes. An error carries `code`, `message` and `next`: do what `next` says.
 - `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. `deliver.py` and `wait_report.py` stop on `blocked`; `wait_any.py` batches it. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
