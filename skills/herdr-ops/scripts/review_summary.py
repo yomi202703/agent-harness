@@ -17,7 +17,7 @@ EXPECT = {
     1: "expected `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`",
     2: "expected `checks: ` then one or more `<name>=pass|fail` tokens, one space apart, nothing else; or `checks: none named`",
     3: "expected `diffstat: <files> files, +<added> -<deleted>`",
-    "finding": "expected `- [blocking] <path>:<line> <sentence>` or `- [minor] ...`, square brackets literal",
+    "finding": "expected `- [<blocking or minor>] <path>:<line> <sentence>`, square brackets literal",
 }
 
 

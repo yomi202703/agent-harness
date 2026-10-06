@@ -131,7 +131,7 @@ class RefusedSampleTests(unittest.TestCase):
 
     def test_finding_without_brackets_or_line(self):
         body = HEADERS + '- minor dir/sub: Placeholder sentence.\n- minor other check: Placeholder.\n'
-        self.assert_refused(body, 4, 'square brackets', '- [blocking] <path>:<line>')
+        self.assert_refused(body, 4, 'square brackets', '- [<blocking or minor>] <path>:<line> <sentence>`')
 
     def test_finding_with_colon_severity(self):
         body = HEADERS + '- minor: dir/file.py:156 Placeholder sentence.\n' + FINDING
