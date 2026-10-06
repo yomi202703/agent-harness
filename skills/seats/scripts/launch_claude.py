@@ -213,14 +213,15 @@ def shell_runner(*, runtime: runtimes.Runtime, base_env: dict, live_repo, timeou
     """A gates.boundary_gate runner that asks the worker to run each probe argv."""
     def _run(argv_, *, cwd, env=None):
         copy = Path(cwd)
-        marker = lc.marker_path(copy)
-        out = run(lc.probe_prompt(list(argv_), marker), copy=copy, runtime=runtime,
-                  env=env if env is not None else base_env, timeout_s=timeout_s,
-                  schema=lc.probe_schema(), live_repo=live_repo, runner=runner)
-        ran = lc.probe_ran(marker)
-        if not out.ok:
-            raise RuntimeError(out.error)
-        if not ran:
-            raise RuntimeError("the worker did not run the probe command")
-        return out.payload
+        for _ in range(lc.PROBE_ATTEMPTS):
+            marker = lc.marker_path(copy)
+            out = run(lc.probe_prompt(list(argv_), marker), copy=copy, runtime=runtime,
+                      env=env if env is not None else base_env, timeout_s=timeout_s,
+                      schema=lc.probe_schema(), live_repo=live_repo, runner=runner)
+            ran = lc.probe_ran(marker)
+            if not out.ok:
+                raise RuntimeError(out.error)
+            if ran:
+                return out.payload
+        raise lc.probe_not_run(lc.PROBE_ATTEMPTS)
     return _run

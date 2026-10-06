@@ -152,9 +152,19 @@ def test_claude_shell_runner_needs_the_marker(tmp_path):
     copy.mkdir()
     run = launch_claude.shell_runner(runtime=rt, base_env={}, live_repo=tmp_path, runner=obedient)
     assert run(["/bin/sh", "-c", "true"], cwd=str(copy)) == {"exit": 0, "stdout": ""}
-    run = launch_claude.shell_runner(runtime=rt, base_env={}, live_repo=tmp_path, runner=idle)
-    with pytest.raises(RuntimeError, match="did not run"):
+    calls = []
+
+    def flaky(argv, *, cwd, env, timeout):
+        calls.append(1)
+        return (obedient if len(calls) == 2 else idle)(argv, cwd=cwd, env=env, timeout=timeout)
+    run = launch_claude.shell_runner(runtime=rt, base_env={}, live_repo=tmp_path, runner=flaky)
+    assert run(["/bin/sh", "-c", "true"], cwd=str(copy)) == {"exit": 0, "stdout": ""}
+    assert len(calls) == 2
+    calls.clear()
+    run = launch_claude.shell_runner(runtime=rt, base_env={}, live_repo=tmp_path, runner=lambda *a, **k: (calls.append(1), idle(*a, **k))[1])
+    with pytest.raises(RuntimeError, match=f"did not run the probe command in {lc.PROBE_ATTEMPTS} attempts"):
         run(["/bin/sh", "-c", "true"], cwd=str(copy))
+    assert len(calls) == lc.PROBE_ATTEMPTS
 
 
 # -------------------------------------------------------------------- codex --

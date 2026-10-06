@@ -188,6 +188,17 @@ def control_brief(control: dict, *, budget_s: int) -> str:
 
 # -------------------------------------------------------------------- probe --
 
+# How many times a launcher asks the worker to run one probe before the gate reads it as not run.
+# The worker is a model: measured 2026-10-06 on the claude runtime, g12-r2 ran all seven probes and
+# g13-r2 / g13-r3 declined two and one (f-ah-20261006-150744). No standalone sandbox runtime exists
+# on this machine to run the probe without the model, so a declined probe is re-asked, not failed.
+PROBE_ATTEMPTS = 3
+
+
+def probe_not_run(attempts: int) -> RuntimeError:
+    return RuntimeError(f"the worker did not run the probe command in {attempts} attempts")
+
+
 def probe_prompt(argv: list[str], marker: Path) -> str:
     quoted = " ".join(_sh_quote(t) for t in argv)
     return "\n".join([
