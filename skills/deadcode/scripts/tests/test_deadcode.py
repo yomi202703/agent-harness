@@ -90,6 +90,19 @@ def test_missing_and_failed_detector(tree, monkeypatch):
     assert status['status'] == 'not_run' and 'syntax error' in status['reason'] and not rows
 
 
+def test_deadcode_well_done_is_successful_empty_result(tree, monkeypatch):
+    tool = tree / 'deadcode'
+    tool.write_text('#!/bin/sh\n')
+    tool.chmod(0o755)
+    monkeypatch.setitem(dc.TOOLS, 'deadcode', tool)
+    responses = iter([subprocess.CompletedProcess([], 0, 'deadcode 2.4.1\n', ''),
+                      subprocess.CompletedProcess([], 0, 'Well done!\n', '')])
+    monkeypatch.setattr(dc, 'run_command', lambda *a: next(responses))
+    status, rows = dc.run_adapter('deadcode', tree, ['referenced.py'], 60)
+    assert status['status'] == 'ran'
+    assert rows == []
+
+
 def test_parsers(tree):
     row, = dc.parse_vulture('referenced.py:4: unused function \'foo\' (60% confidence)', tree)
     assert row['symbol'] == 'foo' and row['confidence']['numeric'] == 60

@@ -76,7 +76,7 @@ def parse_vulture(output, root):
 def parse_deadcode(output, root):
     found = []
     for text in output.splitlines():
-        if not text.strip():
+        if not text.strip() or text.strip() == 'Well done!':
             continue
         m = re.fullmatch(r'(.+?):(\d+):(\d+):?\s+(DC\d+)\s+(.+)', text)
         if not m:
