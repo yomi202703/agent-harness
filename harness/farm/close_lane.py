@@ -507,6 +507,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
     if args.abandon:
+        for commit in abandoned:
+            print(f"close-lane: abandoning {commit['hash']} {commit['subject']}",
+                  file=sys.stderr, flush=True)
         try:
             branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
         except BranchDeleteError as exc:

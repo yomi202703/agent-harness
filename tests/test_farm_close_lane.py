@@ -122,6 +122,31 @@ class CloseLaneTest(unittest.TestCase):
             self.assertEqual(self.git(self.repo, "show", "-s", "--format=%s",
                                       commit["hash"]).strip(), commit["subject"])
 
+    def test_abandon_prints_commits_before_deletion_when_record_close_fails(self) -> None:
+        commits = self.unlanded_commits()
+        before = self.registry.read_bytes()
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        errors = io.StringIO()
+        delete_branch = self.mod.delete_lane_branch
+
+        def delete_after_output(*args):
+            for commit in commits:
+                self.assertIn(f"{commit['hash']} {commit['subject']}",
+                              errors.getvalue())
+            return delete_branch(*args)
+
+        with redirect_stderr(errors), \
+                patch.object(self.mod, "delete_lane_branch", side_effect=delete_after_output), \
+                patch.object(self.mod, "record_close", side_effect=OSError("registry unwritable")), \
+                self.assertRaisesRegex(OSError, "registry unwritable"):
+            self.run_close("--abandon")
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        self.assertFalse(self.worktree.exists())
+        self.assertEqual(self.git(self.repo, "branch", "--list", "lane/demo"), "")
+        for commit in commits:
+            self.assertIn(f"{commit['hash']} {commit['subject']}", errors.getvalue())
+
     def test_abandon_dirty_tracked_staged_and_untracked_files_refuse(self) -> None:
         self.unlanded_commits()
         (self.worktree / "README.md").write_text("edited\n", encoding="utf-8")
