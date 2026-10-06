@@ -76,12 +76,15 @@ def report(path: Path, file=None) -> tuple[int, int]:
     satisfied = unevaluated = 0
     for index, row in enumerate(rows_of(path), start=1):
         state, detail = evaluate(row["done"])
+        # The line number moves when a row above is removed; an id, where the
+        # queue's policy gives rows one, does not.
+        label = f"row {index} {row['id']}" if "id" in row else f"row {index}"
         if state == "satisfied":
             satisfied += 1
-            print(f"SATISFIED row {index} p{row['p']}: {row['done']}", file=file)
+            print(f"SATISFIED {label} p{row['p']}: {row['done']}", file=file)
         elif state == "unevaluated":
             unevaluated += 1
-            print(f"UNEVALUATED row {index} p{row['p']} ({detail}): {row['done']}",
+            print(f"UNEVALUATED {label} p{row['p']} ({detail}): {row['done']}",
                   file=file)
     print(f"TODO-DONE {satisfied} satisfied, {unevaluated} unevaluated, "
           f"of {len(rows_of(path))} rows", file=file)
@@ -97,7 +100,9 @@ def main(argv: list[str] | None = None) -> int:
              "wants the queue's staleness to fail something")
     args = parser.parse_args(argv)
     path = Path(args.path)
-    validation = check_todo.check_file(path)
+    # The working file is what runs here, so it is what is validated; the
+    # staged view is the commit's business, not this command's.
+    validation = check_todo.check_file(path, staged=False)
     if validation.returncode:
         for message in (*validation.errors, *validation.violations):
             print(message, file=sys.stderr)

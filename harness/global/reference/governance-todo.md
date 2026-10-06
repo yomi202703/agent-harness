@@ -12,6 +12,15 @@ Read this when reading `docs/TODO.jsonl` to pick the next item, when writing to 
 
 `scripts/check_todo.py` checks the record and command shape but never executes `done`; executing data would turn the queue into a script. The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished, so the three reader-and-writer rules above bind the writer and reader directly.
 
+## a queue with a policy file
+
+A repository may keep `TODO.policy.json` beside its queue (d-ah-20261006-210203). Its presence turns on rules the validator enforces only there: every row carries an `id`, and every row the policy does not list as grandfathered carries a `decision` naming the unit that is its plan, the envelope a worker builds inside and a reviewer judges against. Without the file the validator behaves as it always has, so a repository that has not opted in changes nothing. The validator's messages state the rules; what is here is what it cannot observe.
+
+- A row's id is never written by hand. In a repository with a policy, its own `scripts/new_todo.py add` allocates the id and appends the row; it refuses a queue without a policy.
+- A changed task is a new row with a new id. Once a row's id is committed, its task text, its finish check and its decision do not change; editing it is refused at commit, while changing its priority or removing the row stays open.
+- The grandfathered list is written once, by `new_todo.py backfill` when the policy is first enabled, and is not added to afterwards.
+- When a repository without `scripts/new_todo.py` wants these rules, it is the retrigger of d-ah-20261006-210203, not a copy of the script.
+
 ## the "won't do" lookup
 
 - A "won't do" is recorded in decisions only (the dated call, with rationale) and removed from TODO; do NOT keep a "won't-do" index in TODO (it duplicates decisions and bloats the queue). When you need the list of rejected items to avoid re-proposing one, grep decisions (and archive) for the dated "won't do" calls before proposing. Under the unit form, a "won't do" is an ordinary unit whose `choice` states the rejection; grep `docs/decisions/units/` (or the path the freeze pointer names) the same way.
