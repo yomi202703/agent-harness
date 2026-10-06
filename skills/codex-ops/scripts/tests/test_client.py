@@ -10,9 +10,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import client  # noqa: E402
 
 
-def test_pins_are_one_pair():
+def test_exec_pins():
     assert client.MODEL == "gpt-6.1-sol"
     assert client.EFFORT == "medium"
+
+
+def test_tui_effort_is_high_while_exec_stays_medium(tested, tmp_path):
+    assert client.TUI_EFFORT == "high"
+    tui = client.tui_args()
+    fresh = client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path)
+    resume = client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path, resume="t-1")
+    assert "model_reasoning_effort=high" in tui
+    assert "model_reasoning_effort=medium" not in tui
+    for argv in (fresh, resume):
+        assert "model_reasoning_effort=medium" in argv
+        assert "model_reasoning_effort=high" not in argv
 
 
 def test_the_compaction_pin_sits_under_the_reachable_ceiling():
