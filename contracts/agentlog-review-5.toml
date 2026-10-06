@@ -1,0 +1,28 @@
+# Writing run: agentlog-review v1.3 after a three-round design review with ChatGPT (2026-10-06).
+# Two changes only: a wait_poll detector that classifies Bash calls with the deployed
+# idle_wait_guard hook's own find_violation() (imported by path, read-only, never copied), and a
+# report.md cut to a fixed top 3 per category with each category's natural metric, deleting the
+# report-only output floor, the media/PDF/text rankings and the per-session cap machinery.
+# The hook itself is not owned. docs/decisions is not owned; any unit is written on main after
+# integration.
+lane = "agentlog-review-5"
+owned_paths = [
+  "skills/agentlog-review/**",
+  "_dev/plan/agentlog-review-design.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
