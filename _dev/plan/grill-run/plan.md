@@ -123,7 +123,11 @@ open phase's sealed check or contract, whose change would leave the lane judged 
 one the merge is read against (P-e, ruled by the owner 「OK」 2026-10-05; the hazard the sentence used to
 cite, two writers on one worktree, does not arise because the lane has its own worktree, and two writers
 on one file is what the contract's owned and forbidden paths prevent: ChatGPT round 2, objection 4;
-NousResearch/hermes-agent issue 71175, 2026-07-25). The commits the main session makes directly on
+NousResearch/hermes-agent issue 71175, 2026-07-25). Because observation (a) of Phase 0's sealed check reads
+this plan, which the main session writes while a lane is open, the lane's receipts can be older than the plan
+the merge is read against: so before a lane is closed the main session re-runs the sealed check and the
+phase's tests by hand on the merge result on main, and a red there is a round's finding, not a closed lane
+(P-k, ruled by the owner 「A」 2026-10-06: the practice of rounds 1 to 12 written down). The commits the main session makes directly on
 main, outside any lane, are: the sealed check of a phase and its extensions, the lane contracts, the lane
 registry lines, this plan's log, the decision units and relations, and the failure records; a sealed check
 is written before the lane that it judges opens, so it cannot travel through that lane.
@@ -1005,3 +1009,8 @@ P-j ruled by the owner 「OK」 to A (2026-10-06): done criterion 1 now says tha
 the sealed check is written after the code exists, seen red on the unrepaired tree with a receipt before the
 round's repair lane opens, and green once that lane is integrated; unit d-ah-20261006-135323 (kind owner-ruling).
 Nothing in the practice changes. Pending for the owner, one per turn: P-k, P-l, P-m, P-n.
+
+P-k ruled by the owner 「A」 (2026-10-06): section 3's writing route now carries the rule that the main session re-
+runs the sealed check and the phase's tests on the merge result before a lane closes, a red there being a round's
+finding; unit d-ah-20261006-135833 (kind owner-ruling). Nothing in the practice changes. Pending for the owner, one
+per turn: P-l, P-m, P-n.
