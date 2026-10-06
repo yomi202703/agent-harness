@@ -1,1 +1,0 @@
-../../chatgpt-app/scripts/client.py
