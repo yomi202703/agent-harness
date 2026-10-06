@@ -120,6 +120,19 @@ def test_node_repl_is_switched_off_only_while_configured(tmp_path, monkeypatch):
     assert client.tool_args() == list(client.TOOL_ARGS)
 
 
+def test_exec_argv_reads_node_repl_from_the_home_it_is_given(tested, tmp_path, monkeypatch):
+    owner = tmp_path / "owner"; owner.mkdir()
+    (owner / "config.toml").write_text('[mcp_servers.node_repl]\ncommand = "node"\n', encoding="utf-8")
+    relocated = tmp_path / "relocated"; relocated.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(owner))
+    assert "mcp_servers.node_repl.enabled=false" in client.exec_argv("p", access=client.READ_ONLY, cwd=tmp_path)
+    # the relocated home defines no node_repl: the override alone would define a
+    # server with no transport there, and codex refuses to start
+    assert "mcp_servers.node_repl.enabled=false" not in client.exec_argv(
+        "p", access=client.READ_ONLY, cwd=tmp_path, home=relocated)
+    assert client.has_node_repl(relocated) is False and client.has_node_repl(owner) is True
+
+
 def test_exec_argv_bypass(tested, tmp_path):
     cmd = client.exec_argv("p", access=client.BYPASS, cwd=tmp_path)
     assert client.BYPASS_FLAG in cmd and "--sandbox" not in cmd
