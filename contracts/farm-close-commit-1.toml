@@ -1,0 +1,22 @@
+# Writing run: close_lane.py commits its own record. Sessions committed a closed lane's registry line
+# and contract through a private GIT_INDEX_FILE, then had to reset the shared index for those paths;
+# when that reset failed (index.lock held) or was skipped, the shared index kept the pre-commit
+# lanes.jsonl, which blocked the next integrate.sh merge ("local changes would be overwritten") and
+# would delete the line on the next ordinary commit. Seen three times on 2026-10-06 (1481ca3b,
+# 5b7af04a, and once in the agentlog session); e8928564 restored a line an earlier commit swept.
+lane = "farm-close-commit-1"
+owned_paths = [
+  "harness/farm/close_lane.py",
+  "tests/test_farm_close_lane.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py", "tests/test_farm_open_lane.py", "tests/test_farm_integrate.py", "tests/test_farm_registry.py"]
