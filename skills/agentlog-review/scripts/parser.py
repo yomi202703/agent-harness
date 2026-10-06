@@ -50,6 +50,7 @@ class Event:
     parent_uuid: str | None = None
     source_session: str | None = None
     agent_id: str | None = None
+    timestamp: str | None = None
 
 
 @dataclass
@@ -109,7 +110,8 @@ class ClaudeParser:
 
                 def emit(kind, data, tool_id=None):
                     t.events.append(Event(kind, context, {**loc, 'tool_use_id': tool_id}, data,
-                                          side, r.get('parentUuid'), r.get('sessionId'), agent))
+                                          side, r.get('parentUuid'), r.get('sessionId'), agent,
+                                          timestamp if isinstance(timestamp, str) else None))
 
                 if r.get('subtype') == 'compact_boundary':
                     emit('compact', {'metadata': r.get('compactMetadata', {}),

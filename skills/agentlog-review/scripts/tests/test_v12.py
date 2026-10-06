@@ -66,7 +66,7 @@ class CoverageTests(V11Tests):
                 run(self.root, self.out, Policy())
         self.assertFalse((self.out / 'agentlog.db.tmp').exists())
 
-    def test_grouping_count_locators_context_and_session_cap(self):
+    def test_grouping_count_locators_context_and_fixed_top_three(self):
         for session in ('busy', 'other', 'third', 'fourth'):
             records = []
             for signature in range(5):
@@ -87,22 +87,26 @@ class CoverageTests(V11Tests):
         for category in ('repeat_call', 'retry_loop'):
             section = report.split(f'## Top {category} candidates')[1].split('\n## ')[0]
             lines = [line for line in section.splitlines() if line.startswith('- **')]
-            self.assertEqual(len(lines), 10)
+            self.assertEqual(len(lines), 3)
             self.assertEqual(sum('session project / busy;' in line for line in lines), 3)
-            self.assertTrue(all('first ' in line and 'last ' in line and 'occurrences' in line for line in lines))
-        self.assertIn('Top-list per-session cap=3', report)
+            self.assertTrue(all('first ' in line and 'last ' in line and ('occurrences' in line or 'retries after errors' in line) for line in lines))
+        self.assertNotIn('per-session cap', report)
 
-    def test_output_floor_omissions_separate_from_cap_and_fleet_cap(self):
+    def test_detection_floor_and_fleet_table_limit(self):
         offer = self.record(type='attachment', attachment={'type': 'skill_listing',
                              'content': '\n'.join(f'- skill{i}: invented' for i in range(10))})
         records = [offer]
         for i, size in enumerate((11, 15, 30, 40, 50)):
             records += [self.call('X', {'i': i}, str(i)), self.result(str(i), 'x' * size)]
         self.write(records)
-        run(self.root, self.out, Policy(output_bytes=10), report_limit=1, report_output_bytes=20)
+        run(self.root, self.out, Policy(output_bytes=10), report_limit=1)
         report = (self.out / 'report.md').read_text()
-        self.assertIn('2 findings at or below the output ranking floor', report)
-        self.assertIn('2 additional findings omitted by row cap', report)
+        self.assertNotIn('ranking floor', report)
+        self.assertNotIn('omitted by row cap', report)
+        section = report.split('## Top oversized_output candidates')[1].split('\n## ')[0]
+        self.assertEqual(sum(line.startswith('- **') for line in section.splitlines()), 3)
+        self.assertLess(section.index('50 bytes'), section.index('40 bytes'))
+        self.assertLess(section.index('40 bytes'), section.index('30 bytes'))
         table = report.split('## Fleet offered versus used')[1].split('Only explicit offers')[0]
         self.assertEqual(sum(line.startswith('| skill |') for line in table.splitlines()), 1)
         self.assertIn('fleet_configuration', table)

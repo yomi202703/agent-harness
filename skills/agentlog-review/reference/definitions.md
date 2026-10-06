@@ -10,10 +10,10 @@ separate execution contexts. Parent session summaries include their children.
 | repeat_call | occurrence 2; --repeat-min-count | Identical tool name and canonical JSON arguments in one context |
 | retry_loop | 5 subsequent calls; --retry-window; token Jaccard >=0.6; --retry-similarity | Error result precedes same-tool call with similar arguments; exact retries included |
 | oversized_output | >8000 UTF-8 bytes; --output-bytes | String result bytes, or canonical JSON bytes for structured content; share of parent session tool-result bytes |
+| wait_poll | deployed hook; --wait-classifier-path | Bash call denied by imported find_violation; nearby calls form one episode |
 | unused_config | no numeric threshold | Explicit skill listing or deferred MCP tool inventory, with no explicit invocation in parent or children |
 
-`--report-limit` defaults to 10 sessions and 10 rows per category/ranking; findings.jsonl is
-complete. Successful Read residency requires a result. Write, Edit, MultiEdit,
+findings.jsonl is complete. Successful Read residency requires a result. Write, Edit, MultiEdit,
 NotebookEdit and edited_text_file attachments invalidate reads. Edits invalidate
 even if unsuccessful, conservatively. Compaction drops all read residency,
 including references to files in retained summaries. At parse time, tab/arrow
@@ -84,21 +84,63 @@ The database is rebuilt, including an empty selection; no incremental merging.
 SQLite stores private tool arguments; the output guard refuses Git repositories
 (including worktrees via their .git file) and the input root after resolving symlinks.
 
-The human report is derived from SQLite. Sessions rank by combined reread,
-repeat_call and retry_loop counts, then total findings. Each of those categories
-appears before volume/configuration examples. The named `report_output_bytes`
-default is 32768 (`--report-output-bytes`), strictly above the floor; detection
-keeps `output_bytes=8000` for permissive candidates. Fleet output rankings separate
-`media` (observed image/document blocks), `pdf` (Read of a .pdf without a media
-block) and `text_or_other` (everything else, not a guarantee of plain text).
-Media encoding bytes are not text/token consumption. Findings below the ranking
-floor remain in SQLite and JSONL. A hard 524288-byte UTF-8 ceiling ends the report
-at a whole-line boundary with an evidence pointer, even with pathological names
-or large inventories. The fleet configuration table shows at most top-N names ranked by the count of
-sessions where offered=1 and used=0 (not offered count minus all uses). Query
-fleet_configuration for the complete offered/used table.
+The human report is derived from SQLite and contains a fixed top three per
+category, with no combined score or per-session sections. wait_poll ranks by
+literal_idle_seconds then cycles; retry_loop by qualifying retry/error count;
+repeat_call by occurrence count; reread by finding count per lexical file path,
+context and parent session; oversized_output by result bytes. Ties use stable
+identity/locator order. Repeat/retry retain grouped_calls signature identity.
+No per-session quotas or report-only output floor apply. unused_config appears
+only in fleet totals and the configuration table. `--report-limit` (default 10)
+controls that table alone, ranked by sessions where offered=1 and used=0 (not
+offered count minus all uses). Query fleet_configuration for the complete table.
 Never-used means offered in at least one selected parent session and invoked in
 none; used counts also include sessions with no recorded offer.
+
+output_kind remains metadata: media is an observed image/document block; pdf is
+Read of a .pdf without observed media; text_or_other is everything else. Encoding
+bytes do not establish token consumption. Detection keeps the >8000-byte default
+floor (`--output-bytes`). Complete evidence is in findings.jsonl and agentlog.db.
+REPORT_MAX_BYTES remains a 524288-byte UTF-8 safety ceiling, asserted after
+rendering; pathological names/locators are cut at a whole-line boundary with an
+evidence pointer. Normal reports need no truncation.
+
+## Hook-backed waits (v1.3)
+
+At analysis time, import idle_wait_guard.py by path with importlib; never copy its
+deny logic. Resolve the real skill directory, then ../../harness/hooks/idle_wait_guard.py;
+`--wait-classifier-path` overrides it. The deployed hook guards main() with
+__main__, so import does not read stdin or run its CLI. metrics.json's
+wait_poll_classifier records resolved path, sha256, status and any unavailability
+reason; report.md includes the same provenance in one header line. Missing files
+or a missing callable find_violation report unavailable and leave wait_poll empty
+without failing the run. Other categories still run. Changes to the hook affect
+future classifications; the recorded hash identifies the version used.
+
+Classify every parsed, deduplicated Bash call with command and
+run_in_background is True. Non-None return values are rule names, irrespective
+of results or whether a background call later completed. Group within a single
+transcript/context: two successive deniable calls join if at most two other tool
+calls intervene (call-index distance <=3). Compaction splits episodes. Results,
+text, inventories and other contexts do not advance that context's call index.
+There is no timestamp-gap cutoff; file/context boundaries never join. A single
+deniable call is an episode too. This call-distance policy is implemented in
+detectors.py and tested with synthetic gaps and compaction.
+
+Each wait_poll finding has cycles (deniable call count), literal_idle_seconds,
+first_locator, last_locator, first_timestamp, last_timestamp, wall_span_seconds
+and sorted unique rules. Its primary locator is the first call; related includes
+all later deniable calls, preserving every covered call. Wall span is last minus
+first call timestamp, null for absent/invalid/incompatible/backward timestamps.
+It excludes the last call's execution duration. Literal idle seconds sum each
+accepted literal sleep once per call, using the imported hook's _parts and _sleep
+helpers; a loop body is counted once, never multiplied by unknown iterations.
+If helpers are unavailable, parse only plain command-position sleep N[smhd]
+(integer or decimal with digits before the dot), with no expansions or extra
+arguments. Unknown durations contribute zero. No raw commands enter findings or
+the wait report; SQLite retains ordinary tool input evidence. Literal sums are
+not measured idle time. Parser replay deduplication can lower raw hook counts;
+fork copies in separate files remain separate calls.
 
 ## Benchmark comparison
 
@@ -113,7 +155,7 @@ errors without tool retries, rewritten files, repeated user-turn labels, output
 filter opportunities, and external configuration audits are not equivalent.
 Coverage measures overlap with the union, not statistical recall against truth.
 
-## Grouped human rankings (v1.2)
+## Grouped call evidence
 
 `grouped_calls` groups each repeat_call/retry_loop category by full tool name,
 canonical JSON input and context. Per-occurrence findings and category/session
@@ -125,16 +167,6 @@ candidate; retries cite first/last qualifying retry calls. A 12-hex SHA-256 pref
 of tool name + NUL + canonical input identifies signatures in the summary; the
 view retains complete inputs for exact identity, so hash collisions do not merge
 groups. Similar but different retry inputs remain separate signatures.
-
-Fleet top candidate/output lists use a hard three-row cap per project/parent
-session, applied after ranking within each session and before the global top-N
-selection. Lists can therefore contain fewer than N rows. This also applies to
-rereads and each output-kind list. Aggregated session/file rankings have one row
-per identity. Per-session repeat/retry examples are grouped and count omitted
-signature groups separately from emitted candidate counts. Oversized outputs
-report findings at/below the ranking floor separately from eligible findings cut
-by the per-session row cap. Fleet configuration is row-capped so a long inventory
-cannot consume an unbounded prefix ahead of per-session sections.
 
 On exception (including database construction), run's finally block closes the
 store and removes agentlog.db.tmp; previously published agentlog.db is retained

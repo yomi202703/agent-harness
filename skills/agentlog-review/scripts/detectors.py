@@ -5,8 +5,9 @@ import posixpath
 import re
 
 from parser import canonical, mcp_server
+from wait_poll import WaitClassifier, wall_span
 
-CATEGORIES = ('reread', 'repeat_call', 'retry_loop', 'oversized_output', 'unused_config')
+CATEGORIES = ('reread', 'repeat_call', 'retry_loop', 'oversized_output', 'unused_config', 'wait_poll')
 
 
 @dataclass
@@ -147,7 +148,9 @@ def finding(category, transcript, event, details, related=()):
             'related': list(related), 'details': details}
 
 
-def detect(transcript, policy):
+def detect(transcript, policy, classifier=None):
+    classifier = classifier if classifier is not None else WaitClassifier()
+    episodes = {}
     rows = []
     contexts = defaultdict(lambda: {'calls': {}, 'repeats': {}, 'reads': defaultdict(list),
                                     'errors': [], 'index': 0, 'epoch': 0, 'versions': Counter(), 'realized': set()})
@@ -158,6 +161,7 @@ def detect(transcript, policy):
         if e.kind == 'compact':
             s['reads'].clear()
             s['epoch'] += 1
+            episodes.pop(e.context, None)
         elif e.kind == 'edit':
             path = path_identity({'path': e.data['path']}, e.data['cwd'])
             s['reads'].pop(path, None)
@@ -171,6 +175,28 @@ def detect(transcript, policy):
         elif e.kind == 'call':
             s['index'] += 1
             name, args = e.data['name'], e.data['arguments']
+            rule = classifier.classify(args) if name == 'Bash' else None
+            if rule is not None:
+                episode = episodes.get(e.context)
+                if episode is None or s['index'] - episode['index'] > 3:
+                    row = finding('wait_poll', transcript, e,
+                                  {'cycles': 0, 'literal_idle_seconds': 0,
+                                   'first_locator': e.locator, 'last_locator': e.locator,
+                                   'first_timestamp': e.timestamp, 'last_timestamp': e.timestamp,
+                                   'wall_span_seconds': None, 'rules': []})
+                    episode = {'row': row, 'index': s['index']}
+                    episodes[e.context] = episode
+                    rows.append(row)
+                else:
+                    episode['row']['related'].append(e.locator)
+                d = episode['row']['details']
+                d['cycles'] += 1
+                d['literal_idle_seconds'] += classifier.idle_seconds(args['command'])
+                d['last_locator'] = e.locator
+                d['last_timestamp'] = e.timestamp
+                d['wall_span_seconds'] = wall_span(d['first_timestamp'], e.timestamp)
+                d['rules'] = sorted(set(d['rules']) | {rule})
+                episode['index'] = s['index']
             tid = e.locator['tool_use_id']
             path = path_identity(args, e.data['cwd'])
             if name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
@@ -234,10 +260,11 @@ def detect(transcript, policy):
     return rows, output_total, offers, used, visible
 
 
-def detect_session(transcripts, policy):
+def detect_session(transcripts, policy, classifier=None):
+    classifier = classifier if classifier is not None else WaitClassifier()
     rows, total, offers, used, visible = [], 0, {}, set(), set()
     for t in transcripts:
-        found, volume, offered, invoked, visibility = detect(t, policy)
+        found, volume, offered, invoked, visibility = detect(t, policy, classifier)
         rows.extend(found)
         total += volume
         offers.update({k: v for k, v in offered.items() if k not in offers})
