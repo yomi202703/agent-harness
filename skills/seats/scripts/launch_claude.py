@@ -12,9 +12,13 @@ Choices this file makes (d-ah-20261006-110728):
   owner's credential directories. Writes outside the copy are denied by the
   sandbox's own default.
 - CLAUDE_CONFIG_DIR is the runtime's dedicated directory, so the owner's
-  settings, hooks and history never load into a seat. Whether the credential
-  follows the directory was unknown when this was written; a worker that
-  cannot start comes back as a hole, never as an empty answer.
+  settings, hooks and history never load into a seat. The credential does
+  not follow the directory alone: measured 2026-10-06, the CLI finds its
+  keychain entry only with the real HOME and USER in its environment, so the
+  CLI process gets those two back and the sandbox denies the seat's shell
+  every read and write under that HOME. Copies therefore live outside HOME
+  (dispatch.py's work root). A worker that cannot start comes back as a
+  hole, never as an empty answer.
 - One session, no persistence, structured output through the CLI's JSON
   schema flag. The payload is the structured answer; the transcript is the
   CLI's result text.
@@ -55,27 +59,60 @@ def version(runner=None) -> str:
     return out.strip()
 
 
-def settings(*, live_repo, deny_read=CREDENTIAL_DIRS) -> dict:
-    denied = [str(Path(live_repo).resolve())] + [os.path.expanduser(d) for d in deny_read]
+def real_home() -> str:
+    return os.path.expanduser("~" + (os.environ.get("USER") or ""))
+
+
+USER_DATA_ROOTS = ("/Users", "/Volumes")
+
+
+def settings(*, live_repo, copy=None, scratch=None, deny_read=CREDENTIAL_DIRS) -> dict:
+    """The sandbox settings for one worker.
+
+    The CLI's sandbox is a deny list for reads, so the allow list the runner
+    wants is approximated: every user-data root, the owner's HOME, the live
+    tree and the work root the copy sits in are denied, and the copy and the
+    scratch are allowed back (measured 2026-10-06: allowRead inside a denied
+    root is honoured). Writes are the other way round: the sandbox already
+    refuses a write outside the cwd and allowWrite, and a denyWrite on the
+    work root beats the allowWrite on the copy inside it (measured
+    2026-10-06: every write in the copy failed "Operation not permitted"), so
+    the work root goes on the read deny list only. The network is denied
+    outright.
+    """
+    denied = [str(Path(live_repo).resolve()), real_home(), *USER_DATA_ROOTS]
+    denied += [os.path.expanduser(d) for d in deny_read]
+    deny_read_paths = list(denied)
+    allowed = []
+    if copy is not None:
+        copy = Path(copy).resolve()
+        deny_read_paths.append(str(copy.parent))
+        allowed.append(str(copy))
+    if scratch is not None:
+        allowed.append(str(Path(scratch).resolve()))
+    fs = {"denyRead": deny_read_paths, "denyWrite": denied}
+    if allowed:
+        fs["allowRead"] = allowed
+        fs["allowWrite"] = allowed
     return {
         "sandbox": {
             "enabled": True,
             "allowUnsandboxedCommands": False,
             "failIfUnavailable": True,
             "autoAllowBashIfSandboxed": True,
-            "filesystem": {"denyRead": denied, "denyWrite": denied},
+            "filesystem": fs,
             "network": {"allowedDomains": []},
         },
         "permissions": {"deny": [f"{t}" for t in DISALLOWED]},
     }
 
 
-def argv(prompt: str, *, schema: dict, live_repo, model: str, effort: str) -> list[str]:
+def argv(prompt: str, *, schema: dict, live_repo, model: str, effort: str, copy=None, scratch=None) -> list[str]:
     return [
         CLI, "-p", prompt,
         "--output-format", "json",
         "--json-schema", json.dumps(schema, separators=(",", ":")),
-        "--settings", json.dumps(settings(live_repo=live_repo), separators=(",", ":")),
+        "--settings", json.dumps(settings(live_repo=live_repo, copy=copy, scratch=scratch), separators=(",", ":")),
         "--setting-sources", "",
         "--tools", "Bash",
         "--disallowedTools", *DISALLOWED,
@@ -95,6 +132,11 @@ def _env(runtime: runtimes.Runtime, env: dict) -> dict:
     out = dict(env)
     lc.ensure_config_dir(runtime.config_dir)
     out[runtime.config_env] = str(runtime.config_dir)
+    # the keychain lookup needs the real HOME and USER (see the module note);
+    # the sandbox denies the seat's shell that HOME
+    out["HOME"] = real_home()
+    if os.environ.get("USER"):
+        out["USER"] = os.environ["USER"]
     # the CLI itself is a node program outside the shell sandbox; it needs a
     # PATH that reaches it. The seat's shell inherits the manifest's PATH
     # through the CLI, with the CLI's own directory appended by the CLI.
@@ -142,7 +184,9 @@ def read_result(stdout: str):
 def run(brief: str, *, copy, runtime: runtimes.Runtime, env: dict, timeout_s: int, schema: dict,
         live_repo, runner=None) -> Outcome:
     runner = runner or _subprocess_runner
-    cmd = argv(brief, schema=schema, live_repo=live_repo, model=runtime.model, effort=runtime.effort)
+    scratch = Path(env["TMPDIR"]).parent if env.get("TMPDIR") else None
+    cmd = argv(brief, schema=schema, live_repo=live_repo, model=runtime.model, effort=runtime.effort,
+               copy=copy, scratch=scratch)
     try:
         code, out, err = runner(cmd, cwd=str(Path(copy).resolve()), env=_env(runtime, env), timeout=timeout_s + 30)
     except subprocess.TimeoutExpired:
@@ -155,7 +199,7 @@ def run(brief: str, *, copy, runtime: runtimes.Runtime, env: dict, timeout_s: in
         if "not logged in" in (text + err).lower():
             return Outcome(False, kind="hole:auth", transcript=out + err,
                            error=f"the worker is not logged in from {runtime.config_dir}; NEXT: run"
-                                 f" `{runtime.config_env}={runtime.config_dir} {CLI} login` once, as the owner")
+                                 f" `{runtime.config_env}={runtime.config_dir} {CLI} auth login` once, as the owner")
         kind = "hole:sandbox" if "sandbox" in (err or "").lower() else "hole:exit"
         return Outcome(False, error=f"exit {code}: {tail or text[:200]}", kind=kind, transcript=out + err)
     try:

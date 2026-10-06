@@ -1,5 +1,6 @@
 import io
 import json
+import pathlib
 import subprocess
 
 import pytest
@@ -90,7 +91,8 @@ def test_a_normal_run_end_to_end(repo, tmp_path, manifest_dir):
     assert all(r["header"] == hdr_digest for r in rows for hdr_digest in [rows[0]["header"]])
     assert "SEAT: a admitted:new" in text and "COVERAGE: verifier/mutation-gap/pre-fix admitted:new" in text
     assert "LEDGER:" in text
-    assert not (tmp_path / "dest" / "work" / "copyA").exists() and not list((tmp_path / "dest" / "work").glob("copyB*"))
+    assert not pathlib.Path(hdr["work_root"]).exists(), "the work root and every copy under it are gone"
+    assert not pathlib.Path(hdr["work_root"]).is_relative_to(pathlib.Path.home())
     assert (repo / "docs" / "notes.txt").read_text() == "one\ntwo\nthree\n"
 
 
