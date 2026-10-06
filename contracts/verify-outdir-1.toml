@@ -1,0 +1,18 @@
+# Writing run: harness/verify/run.sh exits non-zero when it cannot write the receipt.
+lane = "verify-outdir-1"
+owned_paths = [
+  "harness/verify/run.sh",
+  "tests/test_verify_run.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/verify-outdir-1.toml",
+  "registry.toml",
+  "_dev/plan/**",
+  "docs/TODO.jsonl",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "verify-run-tests"
+command = ["python3", "-m", "unittest", "tests.test_verify_run", "tests.test_farm_receipts", "-q"]
