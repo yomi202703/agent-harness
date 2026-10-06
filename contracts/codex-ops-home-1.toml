@@ -1,0 +1,34 @@
+# Writing run: codex_client.exec_argv decides the node_repl override from the process's CODEX_HOME,
+# but a caller that relocates the home through auth_env(env, home=...) runs codex against another
+# config.toml. On the seats launcher's dedicated home, which defines no node_repl, the override
+# alone defines a server with no transport and codex refuses to start ("invalid transport",
+# measured 2026-10-06 on 0.160.1). exec_argv takes the home the run will use; the seats launcher
+# passes its config dir. docs/decisions is not owned.
+lane = "codex-ops-home-1"
+owned_paths = [
+  "skills/codex-ops/**",
+  "skills/seats/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/decisions/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "codex-ops-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/codex-ops/scripts/tests"]
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/seats/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
