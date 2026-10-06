@@ -96,6 +96,41 @@ class WaitPollTests(V11Tests):
         self.assertEqual(json.loads((self.out / 'metrics.json').read_text())['classifier_errors'], 2)
         self.assertIn('classifier_errors=2', (self.out / 'report.md').read_text())
 
+    def test_duration_helper_exceptions_are_counted_and_run_continues(self):
+        hook = self.root / 'raising_helpers.py'
+        calls = self.waits(['sleep 5', 'broken', 'broken', 'sleep 10'])
+        calls[2]['message']['content'][0]['input']['run_in_background'] = True
+        self.write(calls + self.reads([{'file_path': '/file'}] * 2))
+        for helper in ('_parts', '_sleep'):
+            with self.subTest(helper=helper):
+                hook.write_text(
+                    'def find_violation(command, run_in_background):\n'
+                    '    return "synthetic-rule"\n'
+                    'def _parts(command):\n'
+                    + ('    if command == "broken":\n'
+                       '        raise RuntimeError("broken parts")\n' if helper == '_parts' else '')
+                    + '    return [command.split()]\n'
+                    'def _sleep(part):\n'
+                    + ('    if part == ["broken"]:\n'
+                       '        raise RuntimeError("broken sleep")\n' if helper == '_sleep' else '')
+                    + '    return float(part[1])\n')
+                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                    self.assertEqual(main(['--root', str(self.root), '--out', str(self.out),
+                                           '--wait-classifier-path', str(hook)]), 0)
+                metrics = json.loads((self.out / 'metrics.json').read_text())
+                self.assertEqual(metrics['classifier_errors'], 2)
+                self.assertEqual(metrics['wait_poll_classifier']['status'], 'available')
+                self.assertEqual(metrics['wait_poll_calls'], 2)
+                self.assertGreater(metrics['findings']['repeat_call'], 0)
+                self.assertGreater(metrics['findings']['reread'], 0)
+                rows = [json.loads(line) for line in (self.out / 'findings.jsonl').read_text().splitlines()]
+                episode = next(row for row in rows if row['category'] == 'wait_poll')
+                self.assertEqual(episode['details']['cycles'], 2)
+                self.assertEqual(episode['details']['foreground_idle_seconds'], 15)
+                self.assertEqual(episode['details']['background_timer_seconds'], 0)
+                self.assertEqual([episode['locator']['line'], episode['related'][0]['line']], [1, 4])
+                self.assertIn('classifier_errors=2', (self.out / 'report.md').read_text())
+
     def test_background_duration_is_separate_and_never_ranks(self):
         calls = self.waits(['sleep 3599; echo waited', 'sleep 2; echo .'])
         calls[0]['message']['content'][0]['input']['run_in_background'] = True
@@ -121,7 +156,7 @@ class WaitPollTests(V11Tests):
         self.assertEqual(out.getvalue() + err.getvalue(), '')
         self.assertEqual(classifier.path, default_classifier_path())
         self.assertEqual(classifier.metadata['sha256'], hashlib.sha256(classifier.path.read_bytes()).hexdigest())
-        self.assertEqual(classifier.classify({'command': 'sleep 25; echo .'}), 'rule-1 idle-sleep')
+        self.assertEqual(classifier.classify({'command': 'sleep 25; echo .'}), ('rule-1 idle-sleep', 25))
 
     def test_helpers_count_only_accepted_literals_and_loop_once(self):
         classifier = WaitClassifier()

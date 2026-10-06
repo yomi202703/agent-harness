@@ -30,11 +30,13 @@ class WaitClassifier:
             self.metadata['reason'] = f'{type(exc).__name__}: {exc}'.replace('\n', ' ')
 
     def classify(self, arguments):
+        """Return (rule, idle seconds), or None if unclassified or either step fails."""
         command = arguments.get('command')
         if self.module is None or not isinstance(command, str):
             return None
         try:
-            return self.module.find_violation(command, arguments.get('run_in_background') is True)
+            rule = self.module.find_violation(command, arguments.get('run_in_background') is True)
+            return (rule, self.idle_seconds(command)) if rule is not None else None
         except Exception:
             self.classifier_errors += 1
             return None
