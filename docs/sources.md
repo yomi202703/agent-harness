@@ -19,7 +19,7 @@ Origin index for outside material this repository has swept. One entry per sweep
 
 - Asked by the owner on 2026-10-05 (「と相談して」) when the fourth seats cut, copy and replay, was drafted after d-ah-20261005-160448 and d-ah-20261005-160906: the draft, the three committed units and the open questions were sent to the ChatGPT desktop app at reasoning effort max, one conversation, not temporary.
 - Material: `_dev/archive/survey-20261005-verification/chatgpt-20261005-copy-replay.md`, prompt and reply verbatim. Its main points: a tree image and a git image are different copies, a synthetic git repository with only the needed objects, a stimulus and envelope split for the recipe, dedicated launcher homes, Seatbelt around the child process, and a close-time subject that is a manifest hash of HEAD, index and worktree.
-- Read by d-ah-20261005-190321 (the owner alone starts a seat run; three gates before one starts). The owner had put the fourth cut on hold and asked for the re-survey below before deciding whether the attack frame stands.
+- Read by d-ah-20261005-190321 (the owner alone starts a seat run; three gates before one starts) and by d-ah-20261006-110728 (copy and replay: tree-v1 and git-v1 copies cut by the runner's materialiser, a constructed environment, Seatbelt around the child shell, a recipe split into the seat's stimulus and the runner's envelope). The owner had put the fourth cut on hold and asked for the re-survey below before deciding whether the attack frame stands.
 
 ## 2026-10-05 — re-survey: how others isolate and reproduce an agent-produced break, and whether an attacker role is needed
 
