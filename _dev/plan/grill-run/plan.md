@@ -1139,3 +1139,25 @@ each, kind `normal`, runtime `codex` first (the permissions profile of d-ah-2026
 manifest `skills/grill- run/seats-manifest.json`, destination `runs/g13/` under the state directory, the record
 written before dispatch with its destinations to come. The consultation reads unit d-ah-20261006-145022. Pending
 for the owner, one per turn: P-n.
+
+Round 13 dispatched and read (2026-10-06): generation g13 is INCOMPLETE, every seat `seat-retry exhausted`, the
+named state and never convergence. Four dispatches per seat, the cap: on codex (`runs/g13/`, `runs/g13-r1/`) the
+worker boundary passed seven of seven under the permissions profile (4c67f6bd) and all twelve seat turns ended
+`hole:turn-failed`, the runtime flagging every brief for possible cybersecurity risk (the g6, g8, g9 flag, now on
+every seat); on claude (`runs/g13-r2/`, `runs/g13-r3/`) the worker boundary gate failed before any seat opened, two
+probes and then one at `probe did not run: the worker did not run the probe command`, the runner boundary and the
+probes the worker did run at pass, where g12-r2's claude worker ran all seven. The record names the two codex
+destinations and six holes and the reader returns 1 naming them: the instrument reads the INCOMPLETE generation. No
+count enters the P-h series (an INCOMPLETE generation informs and does not discharge; the first comparison on the
+new instrument waits for a COMPLETE second count). Two failure records: f-ah-20261006-150744 (claude as the
+qualifying fallback runtime) and f-ah-20261006-150745 (codex running the seats). The consultation (unit
+d-ah-20261006-145022 alone) returned thirteen points: two oracle gaps written into sealed section (p) on main,
+green at writing as A63 to A65 were, the admitted code already handling each (A70 the definition parser's title and
+`<...>` paths; A71 the marker-line generalisation, a thematic break, an HTML block start and a block quote on a
+list marker line), each case checked against markdown-it first; eleven dropped with a reason in the ledger or
+folded under P-h (the metric point's new half, that changing the instrument changes the count, is open item 7's own
+rule). Unit d-ah-20261006-150954 (relation constrained-by d-ah-20261005-110815) carries the round. How the loop
+continues is the owner's: P-q, asked behind P-n (勧め: wait for the seats skill's owners on both runtimes, the claude
+gate's probes run by the launcher's shell as the codex launcher's are, and the codex flag taken up with the brief's
+wording, then g14 over 450456f4 with section (p) under the standing word). Pending for the owner, one per turn:
+P-n, P-q.

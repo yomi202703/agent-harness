@@ -260,6 +260,21 @@ Exit 0 only when every observation below holds; every failing one is printed to 
           Validation under `## Appendix` after a complete Phases section is that section's text (0, no `no
           Validation line`), as is a `### Phase 0: z` under `## What` (0); an empty Phases section alone is
           `no phase headings` as before (1); the admitted code counted a phase heading anywhere.
+  (p) the g13 consultation's two oracle gaps (audit round 13; g13's seats landed nowhere, every seat
+      `hole:turn-failed` on codex and the claude worker boundary unqualified twice, so the generation is
+      INCOMPLETE; the consultation read the round-12 unit and named what section (o) left unpinned; the admitted
+      code already handles each, so these cases are green at writing, as A63 to A65 were):
+      A70 the link reference definition parser's title and `<...>` destination paths: a title holding a
+          Validation line on the definition's line (`[note]: /nowhere "Validation: x"`) or on its own line
+          (`[note]: /nowhere`, `"Validation: seen red"`) is no Validation line (1, naming the phase), and a
+          pointy-bracket destination holding a space (`[note]: <no where>`) is a definition, the `Validation: x`
+          after it standing (0); section (o) fed bare `/nowhere` destinations only;
+      A71 the marker-line generalisation the round-12 worker chose (CommonMark 5.2): a thematic break on a list
+          marker line (`- ***`) opens no paragraph, so `<a>` after it opens an HTML block that swallows the
+          sections (1, every section missing); an HTML block start on the marker line (`- <a>`) opens no
+          paragraph either, so an unindented `Validation: x` after it is a new paragraph serving the phase (0);
+          a block quote on the marker line (`- > note`) opens a paragraph inside the quote, so `<a>` after it
+          cannot interrupt and the sections stand (0); section (o) pinned the ATX heading on the marker line only.
   (n) the record of the rewritten seats skill (P-o, ruled 「B」, and P-p, ruled 「A」, 2026-10-06), Targets (b)
       as amended; every case is a synthetic run directory built from the shapes `skills/seats/scripts/dispatch.py`
       writes: a destination holds `header.json` (`"header": "header-v1"`, `object_id`, `worker`, ...),
@@ -791,6 +806,34 @@ def main() -> int:
         plan_case("P-l", "phase-under-appendix-no-validation", body + phase + "## Appendix\n### Phase 2: b\n", 0, absent=("no Validation line", "no phase headings"))
         plan_case("P-l", "phase-under-what", "## What\n### Phase 0: z\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n" + phase, 0, absent=("no Validation line", "no phase headings"))
         plan_case("P-l", "phases-empty", body, 1, "no phase headings")
+
+    # (p) the g13 consultation's oracle gaps, synthetic; green at writing
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def plan_case(label: str, name: str, text: str, want: int, *needles: str, absent: tuple[str, ...] = ()) -> None:
+            p = t / f"{name}.md"
+            p.write_bytes(text.encode("utf-8"))
+            code, err = run("scripts/check_plan.py", str(p))
+            if code != want:
+                failures.append(f"(p) {label} check_plan.py on {name} returned {code}, not {want}: {err.strip()[:160]!r}")
+            for needle in needles:
+                if needle not in err:
+                    failures.append(f"(p) {label} {name}: stderr lacks {needle!r}: {err.strip()[:160]!r}")
+            for needle in absent:
+                if needle in err:
+                    failures.append(f"(p) {label} {name}: stderr names {needle!r}, which it must not: {err.strip()[:160]!r}")
+
+        body = "## What\nx\n## Done criteria\nx\n## Open items\nx\n## Phases\n"
+        phase = "### Phase 1: a\nValidation: x\n"
+        # A70: a definition's title and <...> destination
+        plan_case("A70", "definition-title-validation", body + "### Phase 1: a\n[note]: /nowhere \"Validation: x\"\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A70", "definition-title-own-line", body + "### Phase 1: a\n[note]: /nowhere\n\"Validation: seen red\"\n", 1, "Phase 1: a", "no Validation line")
+        plan_case("A70", "definition-pointy-then-validation", body + "### Phase 1: a\n[note]: <no where>\nValidation: x\n", 0, absent=("no Validation line",))
+        # A71: a thematic break, an HTML block start or a block quote on the marker line
+        plan_case("A71", "thematic-item-html", "- ***\n<a>\n" + body + phase, 1, "missing section: What", "missing section: Phases")
+        plan_case("A71", "html-item-validation", body + "### Phase 1: a\n- <a>\nValidation: x\n", 0, absent=("no Validation line",))
+        plan_case("A71", "quote-item-html", "- > note\n<a>\n" + body + phase, 0, absent=("missing section",))
 
     # (n) the record shape of the rewritten seats skill (P-o, P-p), synthetic runs only
     with tempfile.TemporaryDirectory() as tmp:
