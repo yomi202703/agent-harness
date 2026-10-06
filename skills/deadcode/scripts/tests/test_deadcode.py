@@ -10,6 +10,47 @@ dc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dc)
 
 
+# Exact stdout captures; replay commands build temporary inputs and install nothing.
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py vulture version ; vulture 2.16 ; 2026-10-06
+VULTURE_VERSION = b'vulture 2.16\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py vulture clean ; vulture 2.16 ; 2026-10-06
+VULTURE_CLEAN = b''
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py vulture findings ; vulture 2.16 ; 2026-10-06
+VULTURE_FINDINGS = b"referenced.py:2: unused import 'renamed' (90% confidence)\nreferenced.py:4: unused function 'foo' (60% confidence)\n"
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py deadcode version ; deadcode 2.4.1 ; 2026-10-06
+DEADCODE_VERSION = b'2.4.1\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py deadcode clean ; deadcode 2.4.1 ; 2026-10-06
+DEADCODE_CLEAN = b'\x1b[1mWell done!\x1b[0m \xe2\x9c\xa8 \xf0\x9f\x9a\x80 \xe2\x9c\xa8\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py deadcode findings ; deadcode 2.4.1 ; 2026-10-06
+DEADCODE_FINDINGS = b'referenced.py:2:7: DC07 Import `renamed` is never used\nreferenced.py:4:0: DC02 Function `foo` is never used\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff version ; ruff 0.15.11 ; 2026-10-06
+RUFF_VERSION = b'ruff 0.15.11\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff clean ; ruff 0.15.11 ; 2026-10-06
+RUFF_CLEAN = b'[]'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff findings ; ruff 0.15.11 ; 2026-10-06
+RUFF_FINDINGS = b'[\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 10,\n      "row": 1\n    },\n    "filename": "-",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 2\n          },\n          "location": {\n            "column": 1,\n            "row": 1\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 8,\n      "row": 1\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 1,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  },\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 21,\n      "row": 2\n    },\n    "filename": "-",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 3\n          },\n          "location": {\n            "column": 1,\n            "row": 2\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 14,\n      "row": 2\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 2,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  }\n]'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip version ; knip 6.13.1 ; 2026-10-06
+KNIP_VERSION = b'6.13.1\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip clean ; knip 6.13.1 ; 2026-10-06
+KNIP_CLEAN = b'{"issues":[]}\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip findings ; knip 6.13.1 ; 2026-10-06
+KNIP_FINDINGS = b'{"issues":[{"file":"orphan.js","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.js"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}\n'
+
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip nested ; knip 6.13.1 ; 2026-10-06
+KNIP_NESTED = b'{"issues":[{"file":"orphan.ts","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.ts"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"package.json","dependencies":[{"name":"unused-dep"}],"devDependencies":[],"exports":[],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}\n'
+
+
 @pytest.fixture
 def tree(tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
@@ -83,11 +124,12 @@ def test_missing_and_failed_detector(tree, monkeypatch):
     fake.write_text('#!/bin/sh\n')
     fake.chmod(0o755)
     monkeypatch.setitem(dc.TOOLS, 'vulture', fake)
-    responses = iter([subprocess.CompletedProcess([], 0, 'vulture 2.16', ''),
-                      subprocess.CompletedProcess([], 1, '', 'syntax error')])
+    # Inject a failed process code while reusing captured stdout.
+    responses = iter([subprocess.CompletedProcess([], 0, VULTURE_VERSION.decode(), ''),
+                      subprocess.CompletedProcess([], 2, VULTURE_CLEAN.decode(), '')])
     monkeypatch.setattr(dc, 'run_command', lambda *a: next(responses))
     status, rows = dc.run_adapter('vulture', tree, ['referenced.py'], 60)
-    assert status['status'] == 'not_run' and 'syntax error' in status['reason'] and not rows
+    assert status['status'] == 'not_run' and 'exit 2' in status['reason'] and not rows
 
 
 def test_deadcode_well_done_is_successful_empty_result(tree, monkeypatch):
@@ -95,8 +137,8 @@ def test_deadcode_well_done_is_successful_empty_result(tree, monkeypatch):
     tool.write_text('#!/bin/sh\n')
     tool.chmod(0o755)
     monkeypatch.setitem(dc.TOOLS, 'deadcode', tool)
-    responses = iter([subprocess.CompletedProcess([], 0, 'deadcode 2.4.1\n', ''),
-                      subprocess.CompletedProcess([], 0, 'Well done!\n', '')])
+    responses = iter([subprocess.CompletedProcess([], 0, DEADCODE_VERSION.decode(), ''),
+                      subprocess.CompletedProcess([], 0, DEADCODE_CLEAN.decode(), '')])
     monkeypatch.setattr(dc, 'run_command', lambda *a: next(responses))
     status, rows = dc.run_adapter('deadcode', tree, ['referenced.py'], 60)
     assert status['status'] == 'ran'
@@ -104,27 +146,26 @@ def test_deadcode_well_done_is_successful_empty_result(tree, monkeypatch):
 
 
 def test_parsers(tree):
-    row, = dc.parse_vulture('referenced.py:4: unused function \'foo\' (60% confidence)', tree)
-    assert row['symbol'] == 'foo' and row['confidence']['numeric'] == 60
-    row, = dc.parse_deadcode('referenced.py:4:1: DC02 Function `foo` is never used', tree)
-    assert row['symbol'] == 'foo'
-    row, = dc.parse_ruff(json.dumps([{'code': 'F401', 'message': '`os` imported but unused',
-                                    'filename': str(tree / 'referenced.py'), 'location': {'row': 4}}]), tree)
-    assert row['unit'] == 'symbol' and row['symbol'] == 'os'
-    alias, = dc.parse_ruff(json.dumps([{'code': 'F401', 'message': '`os as renamed` imported but unused',
-                                      'filename': str(tree / 'referenced.py'), 'location': {'row': 4}}]), tree)
-    assert alias['symbol'] == 'renamed'
-    # Captured from installed Knip 6.13.1 on a throwaway package (no installs).
-    output = '{"issues":[{"file":"orphan.js","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.js"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}'
-    rows = dc.parse_knip(output, tree)
+    imported, function = dc.parse_vulture(VULTURE_FINDINGS.decode(), tree)
+    assert imported['symbol'] == 'renamed' and imported['confidence']['numeric'] == 90
+    assert function['symbol'] == 'foo' and function['confidence']['numeric'] == 60
+    imported, function = dc.parse_deadcode(DEADCODE_FINDINGS.decode(), tree)
+    assert imported['symbol'] == 'renamed' and function['symbol'] == 'foo'
+    rows = dc.parse_ruff(RUFF_FINDINGS.decode(), tree)
+    assert [(r['unit'], r['symbol'], r['line']) for r in rows] == [
+        ('symbol', 'os', 1), ('symbol', 'os', 2)]
+    rows = dc.parse_knip(KNIP_FINDINGS.decode(), tree)
     assert [(r['path'], r['unit'], r['symbol'], r['line']) for r in rows] == [
         ('orphan.js', 'file', None, None),
         ('lib.js', 'export', 'unused', 2),
         ('src/lib.ts', 'export', 'unused', 2)]
+    # Deliberate corruption/schema mismatch of captured output, not detector fixtures.
     with pytest.raises(ValueError):
-        dc.parse_vulture('unknown format', tree)
+        dc.parse_vulture(VULTURE_FINDINGS.decode()[:-2], tree)
     with pytest.raises(ValueError):
-        dc.parse_knip('{}', tree)
+        dc.parse_knip(RUFF_CLEAN.decode(), tree)
+    with pytest.raises(ValueError):
+        dc.parse_deadcode(DEADCODE_CLEAN.decode().replace('Well done!', ''), tree)
 
 
 def test_adapter_commands_read_only(tree, monkeypatch):
@@ -137,8 +178,8 @@ def test_adapter_commands_read_only(tree, monkeypatch):
     def run(argv, root):
         calls.append([str(x) for x in argv])
         if '--version' in argv:
-            return subprocess.CompletedProcess(argv, 0, 'fixture', '')
-        output = '{"issues":[]}' if '--reporter' in argv else '[]' if 'check' in argv else ''
+            return subprocess.CompletedProcess(argv, 0, globals()[name.upper() + '_VERSION'].decode(), '')
+        output = globals()[name.upper() + '_CLEAN'].decode()
         return subprocess.CompletedProcess(argv, 0, output, '')
     monkeypatch.setattr(dc, 'run_command', run)
     for name in dc.TOOLS:
@@ -201,8 +242,9 @@ def test_malformed_and_timeout_not_run(tree, monkeypatch):
     tool.write_text('x')
     tool.chmod(0o755)
     monkeypatch.setitem(dc.TOOLS, 'ruff', tool)
-    responses = iter([subprocess.CompletedProcess([], 0, 'ruff fixture', ''),
-                      subprocess.CompletedProcess([], 0, 'not json', '')])
+    # Deliberately truncate captured JSON to exercise malformed-output handling.
+    responses = iter([subprocess.CompletedProcess([], 0, RUFF_VERSION.decode(), ''),
+                      subprocess.CompletedProcess([], 0, RUFF_FINDINGS.decode()[:-1], '')])
     monkeypatch.setattr(dc, 'run_command', lambda *a: next(responses))
     status, rows = dc.run_adapter('ruff', tree, ['referenced.py'], 60)
     assert status['status'] == 'not_run' and status['reason'] and not rows
@@ -226,23 +268,20 @@ def test_knip_nested_package_paths(tree, monkeypatch):
     tool.write_text('#!/bin/sh\n')
     tool.chmod(0o755)
     monkeypatch.setitem(dc.TOOLS, 'knip', tool)
-    responses = iter([subprocess.CompletedProcess([], 0, '6.13.1', ''),
-                      subprocess.CompletedProcess([], 1, json.dumps({'issues': [
-                          {'file': 'orphan.ts', 'files': [{'name': 'orphan.ts'}]},
-                          {'file': 'lib.ts', 'exports': [{'name': 'unused', 'line': 2}]},
-                          {'file': 'package.json', 'dependencies': [{'name': 'unused-dep'}]}]}), '')])
+    responses = iter([subprocess.CompletedProcess([], 0, KNIP_VERSION.decode(), ''),
+                      subprocess.CompletedProcess([], 1, KNIP_NESTED.decode(), '')])
     calls = []
     def run(argv, root):
         calls.append(argv)
         return next(responses)
     monkeypatch.setattr(dc, 'run_command', run)
     status, rows = dc.run_adapter('knip', tree,
-        ['nested/package.json', 'nested/orphan.ts', 'nested/lib.ts'], 60)
+        ['nested/package.json', 'nested/orphan.ts', 'nested/lib.js', 'nested/src/lib.ts'], 60)
     assert status['status'] == 'ran'
     assert calls[1][2] == str(tree / 'nested')
     assert [(r['path'], r['unit']) for r in rows] == [
-        ('nested/orphan.ts', 'file'), ('nested/lib.ts', 'export'),
-        ('nested/package.json', 'dependency')]
+        ('nested/orphan.ts', 'file'), ('nested/package.json', 'dependency'),
+        ('nested/lib.js', 'export'), ('nested/src/lib.ts', 'export')]
 
 
 def test_only_filters_after_file_script_merge(tree, monkeypatch):

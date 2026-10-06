@@ -75,8 +75,10 @@ def parse_vulture(output, root):
 
 def parse_deadcode(output, root):
     found = []
+    # deadcode 2.4.1 styles its success banner even with --no-color/NO_COLOR.
+    output = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output)
     for text in output.splitlines():
-        if not text.strip() or text.strip() == 'Well done!':
+        if not text.strip() or text.strip().startswith('Well done!'):
             continue
         m = re.fullmatch(r'(.+?):(\d+):(\d+):?\s+(DC\d+)\s+(.+)', text)
         if not m:
