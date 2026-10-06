@@ -17,9 +17,17 @@ piece on stderr:
    discussion`` counts, ``## Open itemsXYZ`` does not.  A character that ends
    no line here (a form feed and the others listed below) is no such boundary
    either: ``## What`` FF ``## Done criteria`` names neither section.  A
-   missing one is reported as ``missing section: Open items``.
-2. At least one phase heading is present; a plan without any is reported as
-   ``no phase headings``.  A level-3 heading is a phase heading when the text
+   missing one is reported as ``missing section: Open items``.  A heading's
+   name is its raw content stripped of spaces and tabs only, after the
+   optional closing sequence of ``#``s (CommonMark 4.2): ``## What ##`` and
+   ``## What`` followed by spaces and a tab name ``What``, where ``## What``
+   FF names ``What`` FF, which is not the What section.
+2. At least one phase heading is present inside the Phases section: the
+   lines from the first ``## Phases`` heading to the next level-2 heading or
+   the end of the plan.  A plan whose Phases section holds none is reported
+   as ``no phase headings``, whatever ``### Phase`` headings lie under other
+   sections: such a heading is that section's text, neither counted nor asked
+   for a Validation line.  A level-3 heading is a phase heading when the text
    after ``### `` is ``Phase`` followed by the end of the line or by a
    character that is not a letter or digit: ``### Phase 1: a``, ``### Phase: a``
    and ``### Phase`` count, ``### Phasebook`` and ``### Phases`` do not, nor
@@ -94,7 +102,27 @@ followed by ``  Validation: x``, and a plan indented two spaces under ``-
 example`` is no plan, with or without a blank line between.  Such lines are
 still read for fences, as below, and for nested marker lines.  A line indented
 one to three spaces with no list item open is top-level, as a heading or a
-Validation line indented that way is.
+Validation line indented that way is.  A marker line whose text is an ATX
+heading (``- ## What``, ``1. ## What``), a thematic break or an HTML block
+start holds that block and leaves no paragraph open, so the line after it is
+no lazy continuation: ``- ## note`` then ``text`` closes the list, and a
+following ``  ### Phase 2: b`` at the item's content indent is a top-level
+phase heading; ``- ## What`` then ``<a>`` opens a kind-7 HTML block (below)
+that hides the sections written inside it.
+
+A link reference definition (CommonMark 4.7: ``[label]: destination`` with an
+optional title, the label spanning lines without a blank line, the ``]:`` and
+destination allowed on a later line) is parsed off the front of the plan's
+paragraph that holds it, once that paragraph closes, and its lines are not the
+plan's text: ``[note``, ``Validation: seen red]: /nowhere`` after a phase
+heading is one definition and the phase has no Validation line.  A definition
+begins only where a paragraph could begin, never inside one, and its lines
+behave as the paragraph's until it closes (``<a>`` after one is text).  A
+one-line definition followed by ``Validation: x`` keeps the Validation line;
+``[note``, ``Validation: x`` with no destination anywhere is a paragraph whose
+second line is a Validation line, as is a definition whose destination or
+title is invalid.  A paragraph of definitions alone makes no setext heading:
+its ``---`` is a thematic break and its ``===`` paragraph text.
 
 Only some markers interrupt a paragraph (CommonMark 5.2): a marker line that
 directly follows a paragraph line, of the plan, of a list item or of a block
@@ -238,8 +266,12 @@ HEADING_END = r"(?:[ \t]|$)"
 # A level-2 heading, applied to the line with its heading indent removed.
 SECTION_RE = re.compile(r"^##" + HEADING_END)
 # ``## 5. Open items ...`` -> ``Open items ...``: strip the marker and an
-# optional ``N.`` number.
-SECTION_NAME_RE = re.compile(r"^##[ \t]*(?:\d+\.\s*)?")
+# optional ``N.`` number.  Spaces and tabs only: a form feed after the number
+# is text of the name (``heading_name``).
+SECTION_NAME_RE = re.compile(r"^##[ \t]*(?:\d+\.[ \t]*)?")
+# The optional closing sequence of an ATX heading (CommonMark 4.2): ``#``s
+# preceded by a space or a tab, or making up the whole content, at the end.
+CLOSING_SEQUENCE_RE = re.compile(r"(?:^|[ \t]+)#+$")
 # A level-3 heading whose text begins with ``Phase``; what follows is checked
 # by ``is_phase_heading``.
 PHASE_HEADING_RE = re.compile(r"^###[ \t]+Phase")
@@ -339,6 +371,27 @@ HTML_7_START_RE = re.compile(
     r"|/(" + _TAG_NAME + r")[ \t]*>)[ \t]*$"
 )
 BLANK_LINE_RE = re.compile(r"^[ \t]*$")
+
+# A link reference definition (CommonMark 4.7) at the start of a paragraph's
+# content: a link label (``[`` ... ``]``, at most 999 characters between, no
+# unescaped bracket, at least one character other than a space, a tab or a
+# line ending), a colon, optional spaces or tabs with up to one line ending, a
+# link destination (``<...>`` without a line ending, or a nonempty run of
+# characters other than ASCII control characters or spaces with balanced
+# parentheses), an optional title (``"..."``, ``'...'`` or ``(...)``) after
+# such spacing, and nothing but spaces or tabs to the end of its line.  The
+# functions below follow commonmark.js's ``parseReference``.
+LINK_LABEL_RE = re.compile(r"\[((?:[^\\\[\]]|\\.){0,999})\]", re.DOTALL)
+LINK_DESTINATION_BRACES_RE = re.compile(r"<(?:[^<>\n\\]|\\.)*>")
+LINK_TITLE_RE = re.compile(
+    r"\"(?:\\.|[^\"\\])*\"" r"|'(?:\\.|[^'\\])*'" r"|\((?:\\.|[^()\\])*\)", re.DOTALL
+)
+# Spaces or tabs including up to one line ending (``spnl``), and the spaces or
+# tabs that may follow a definition before the end of its line.
+SPNL_RE = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+LINE_END_RE = re.compile(r"[ \t]*(?:\n|$)")
+# The ASCII punctuation a backslash may escape (CommonMark 2.4).
+ESCAPABLE = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
 NO_PHASES_MESSAGE = "no phase headings"
 
@@ -509,15 +562,22 @@ def list_item_indent(line: str, in_paragraph: bool = False) -> int | None:
 def list_item_paragraph(line: str) -> bool:
     """Whether the marker line ``line`` opens the item's paragraph.
 
-    It does when the marker carries text one to four columns after it; a bare
-    marker (the item begins with a blank line) and a marker whose text sits
-    five or more columns past it (indented code) leave no paragraph open.
+    It does when the marker carries text one to four columns after it and that
+    text is a paragraph line; a bare marker (the item begins with a blank
+    line) and a marker whose text sits five or more columns past it (indented
+    code) leave no paragraph open, and so does a marker whose text is an ATX
+    heading (``- ## What``), a thematic break or an HTML block start: the item
+    holds that block, no paragraph is open after it (CommonMark 5.2), so a
+    following line is no lazy continuation and a kind-7 tag there opens a block.
     """
     match = LIST_ITEM_RE.match(line)
     if not match:
         return False
     indent, marker, spacing = match.groups()
-    return marker_spacing(indent, marker, spacing) <= MAX_MARKER_SPACING
+    if marker_spacing(indent, marker, spacing) > MAX_MARKER_SPACING:
+        return False
+    text = line[match.end() - 1:]
+    return is_paragraph_line(text, after_paragraph=False) and html_block_end(text) is None
 
 
 def is_lazy_continuation(line: str, container: str) -> bool:
@@ -621,6 +681,90 @@ def is_paragraph_line(line: str, after_paragraph: bool) -> bool:
     return True
 
 
+def link_destination_end(text: str, pos: int) -> int | None:
+    """Where the link destination starting at ``text[pos]`` ends, or None (CommonMark 4.7).
+
+    ``<...>`` holds no line ending or unescaped ``<`` or ``>``; a bare
+    destination is nonempty, holds no ASCII control character or space and its
+    parentheses balance, a backslash escaping the punctuation after it.
+    """
+    if text.startswith("<", pos):
+        match = LINK_DESTINATION_BRACES_RE.match(text, pos)
+        return match.end() if match else None
+    start = pos
+    depth = 0
+    while pos < len(text):
+        char = text[pos]
+        if char == "\\" and pos + 1 < len(text) and text[pos + 1] in ESCAPABLE:
+            pos += 2
+            continue
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        elif ord(char) <= 0x20 or ord(char) == 0x7F:
+            break
+        pos += 1
+    if pos == start or depth != 0:
+        return None
+    return pos
+
+
+def link_reference_definition_end(text: str) -> int | None:
+    """The length of the link reference definition ``text`` begins with, or None.
+
+    ``text`` is a paragraph's content, its lines joined by LF.  The definition
+    is label, colon, destination, an optional title and the end of its line;
+    a title that is not followed by the end of its line is discarded and the
+    definition ends at the destination's line instead (commonmark.js).  The
+    length always ends at a line boundary: after a LF or at the end of ``text``.
+    """
+    match = LINK_LABEL_RE.match(text)
+    if not match or not match.group(1).strip(" \t\n"):
+        return None
+    pos = match.end()
+    if not text.startswith(":", pos):
+        return None
+    pos = SPNL_RE.match(text, pos + 1).end()
+    before_title = link_destination_end(text, pos)
+    if before_title is None:
+        return None
+    pos = SPNL_RE.match(text, before_title).end()
+    if pos != before_title:
+        title = LINK_TITLE_RE.match(text, pos)
+        if title is not None:
+            end = LINE_END_RE.match(text, title.end())
+            if end is not None:
+                return end.end()
+    end = LINE_END_RE.match(text, before_title)
+    return end.end() if end is not None else None
+
+
+def link_definition_lines(lines: list[str]) -> int:
+    """How many leading lines of the paragraph ``lines`` are link reference definitions.
+
+    CommonMark 4.7: definitions are parsed off the front of a paragraph's
+    content (its lines with their leading spaces and tabs removed, joined by
+    LF) once the paragraph closes, one after another; they cannot interrupt a
+    paragraph, so none begins past the first line that is not one.  A
+    definition consumes whole lines (``link_reference_definition_end``), so
+    the count is in lines.
+    """
+    content = "\n".join(line.lstrip(" \t") for line in lines)
+    consumed = 0
+    while content.startswith("["):
+        end = link_reference_definition_end(content)
+        if end is None:
+            break
+        if end >= len(content):
+            return len(lines)
+        consumed += content[:end].count("\n")
+        content = content[end:]
+    return consumed
+
+
 def unfenced_lines(lines: list[str]) -> list[str]:
     """The lines outside fenced code blocks and HTML blocks, setext headings made ATX.
 
@@ -674,6 +818,19 @@ def unfenced_lines(lines: list[str]) -> list[str]:
     # innermost open list item, "quote" for a block quote; None when no
     # container's paragraph is open.  A lazy continuation line belongs to it.
     container: str | None = None
+
+    def end_paragraph() -> None:
+        """Close the plan's open paragraph, dropping the link reference definitions it begins with.
+
+        CommonMark 4.7: definitions are parsed off the front of the paragraph
+        once it closes; their lines are not the plan's text, so a
+        ``Validation:`` line inside a multi-line label is no Validation line.
+        """
+        nonlocal paragraph_start
+        if paragraph_start is not None:
+            del kept[paragraph_start:paragraph_start + link_definition_lines(kept[paragraph_start:])]
+            paragraph_start = None
+
     for line in lines:
         if html_end is not None:
             if html_block_closes(line, html_end):
@@ -719,7 +876,8 @@ def unfenced_lines(lines: list[str]) -> list[str]:
                 list_fence = (fence, base)  # a fence on a continuation line of the item
             else:
                 opener = fence
-            paragraph_start, container = None, None
+            end_paragraph()
+            container = None
             continue
         # A marker line holding a fence interrupts a paragraph only as the same
         # marker with text would (CommonMark 5.2): after a paragraph line of an
@@ -735,7 +893,8 @@ def unfenced_lines(lines: list[str]) -> list[str]:
             fence, indent = marker_fence
             list_fence = (fence, base + indent)
             items.append(base + indent)
-            paragraph_start, container = None, None
+            end_paragraph()
+            container = None
             continue
         if items:
             # Inside an open list item: the line is the item's content, read
@@ -768,6 +927,17 @@ def unfenced_lines(lines: list[str]) -> list[str]:
         if container is not None and is_lazy_continuation(line, container):
             continue  # the block quote's paragraph goes on; the line is not the plan's
         if paragraph_start is not None and SETEXT_UNDERLINE_RE.match(line):
+            # The paragraph's leading link reference definitions are no heading
+            # text (CommonMark 4.7); a paragraph of definitions alone makes no
+            # heading, and its underline is then a thematic break (``---``) or
+            # the paragraph's text (``===``, ``-``), which stays open.
+            del kept[paragraph_start:paragraph_start + link_definition_lines(kept[paragraph_start:])]
+            if len(kept) == paragraph_start:
+                if THEMATIC_BREAK_RE.match(line):
+                    paragraph_start = None
+                kept.append(line)
+                container = None
+                continue
             level = 1 if line.lstrip(" ").startswith("=") else 2
             text = " ".join(kept_line.strip() for kept_line in kept[paragraph_start:])
             del kept[paragraph_start:]
@@ -778,7 +948,8 @@ def unfenced_lines(lines: list[str]) -> list[str]:
         if end is not None:
             if end == () or not html_block_closes(line, end):
                 html_end = end
-            paragraph_start, container = None, None
+            end_paragraph()
+            container = None
             continue
         # After a paragraph line of the plan or of a block quote only a bullet
         # or a ``1.`` marker with text opens an item; a bare marker or ``2. x``
@@ -790,21 +961,25 @@ def unfenced_lines(lines: list[str]) -> list[str]:
             # item's own paragraph, if the marker carries text, is open but no
             # underline in the plan closes it.
             items.append(indent)
-            paragraph_start = None
+            end_paragraph()
             empty_item = BARE_LIST_MARKER_RE.match(line) is not None
             container = "item" if list_item_paragraph(line) else None
             continue
-        kept.append(line)
         if BLOCK_QUOTE_RE.match(line):
-            paragraph_start = None
+            end_paragraph()
+            kept.append(line)
             open_ = block_quote_paragraph(line, after_paragraph=container == "quote")
             container = "quote" if open_ else None
         elif is_paragraph_line(line, after_paragraph=in_paragraph):
+            kept.append(line)
             if paragraph_start is None:
                 paragraph_start = len(kept) - 1
             container = None
         else:
-            paragraph_start, container = None, None
+            end_paragraph()
+            kept.append(line)
+            container = None
+    end_paragraph()
     return kept
 
 
@@ -838,9 +1013,21 @@ def is_phase_heading(line: str) -> bool:
     return not continues_word(rest)
 
 
+def heading_name(content: str) -> str:
+    """The name an ATX heading's raw ``content`` gives (CommonMark 4.2).
+
+    The content is stripped of spaces and tabs only, and of the optional
+    closing sequence of ``#``s before them.  Every other character is text of
+    the name: ``## What`` FF names ``What`` FF, which is not ``What``, where
+    ``str.strip()`` would have cut the form feed away.
+    """
+    name = content.strip(" \t")
+    return CLOSING_SEQUENCE_RE.sub("", name, count=1).strip(" \t")
+
+
 def phase_heading_text(line: str) -> str:
     """The text of a phase heading line, without indent or marker."""
-    return PHASE_MARKER_RE.sub("", heading_line(line), count=1).strip()
+    return heading_name(PHASE_MARKER_RE.sub("", heading_line(line), count=1))
 
 
 def is_section_heading(line: str) -> bool:
@@ -850,7 +1037,7 @@ def is_section_heading(line: str) -> bool:
 
 def section_name(line: str) -> str:
     """The name of a ``## `` heading line, without indent, marker or leading number."""
-    return SECTION_NAME_RE.sub("", heading_line(line), count=1).strip()
+    return heading_name(SECTION_NAME_RE.sub("", heading_line(line), count=1))
 
 
 def satisfies(name: str, required: str) -> bool:
@@ -870,6 +1057,26 @@ def missing_sections(lines: list[str]) -> list[str]:
         for required in REQUIRED_SECTIONS
         if not any(satisfies(name, required) for name in names)
     ]
+
+
+def phases_section(lines: list[str]) -> list[str]:
+    """The lines of the Phases section, where alone a phase heading counts.
+
+    The section runs from the first level-2 heading that satisfies ``Phases``
+    to the next level-2 heading (ATX, or a setext heading already made ATX) or
+    the end of the plan; when the plan holds two ``## Phases`` headings the
+    first one's section is the Phases section.  A plan without the heading has
+    an empty Phases section.
+    """
+    start: int | None = None
+    for index, line in enumerate(lines):
+        if not is_section_heading(line):
+            continue
+        if start is not None:
+            return lines[start:index]
+        if satisfies(section_name(line), "Phases"):
+            start = index + 1
+    return [] if start is None else lines[start:]
 
 
 def has_phase_heading(lines: list[str]) -> bool:
@@ -905,10 +1112,13 @@ def check_text(text: str) -> list[str]:
     """Every message the plan text earns; empty when the plan passes."""
     lines = unfenced_lines(split_lines(text))
     messages = [f"missing section: {name}" for name in missing_sections(lines)]
-    if not has_phase_heading(lines):
+    # A ``### Phase`` heading counts, and is asked for its Validation line,
+    # only inside the Phases section; elsewhere it is that section's text.
+    phases = phases_section(lines)
+    if not has_phase_heading(phases):
         messages.append(NO_PHASES_MESSAGE)
     messages.extend(
-        f"{heading}: no Validation line" for heading in phases_without_validation(lines)
+        f"{heading}: no Validation line" for heading in phases_without_validation(phases)
     )
     return messages
 
