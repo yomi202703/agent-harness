@@ -38,6 +38,7 @@ python3 $S/pin_check.py || exit 1
 python3 $S/spawn.py --name w1 --created-file "$RUN/ledger.json" || exit 1
 # task.txt contains the task; deliver adds the report/attempt protocol
 python3 $S/deliver.py --target w1 --created-file "$RUN/ledger.json" --task-file "$RUN/task.txt" || exit 1
+# A large brief: --prompt-timeout-ms bounds `agent prompt` (default 30000); result has brief_bytes, prompt_s.
 # Repeat spawn/deliver for other workers on this ledger.
 python3 $S/wait_any.py --created-file "$RUN/ledger.json"  # one background task
 # Re-arm with --after-seq <batch last_seq>; ack through that seq after handling.

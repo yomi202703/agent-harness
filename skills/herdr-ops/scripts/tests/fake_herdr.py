@@ -2,7 +2,7 @@
 
 `FakeHerdr(entries)` writes an executable named `herdr` into a temp dir and
 points `HERDR_BIN_PATH` and `PATH` at it. Each entry is
-`{"match": [argv prefix], "stdout": str, "stderr": str, "exit": int, "count": n}`;
+`{"match": [argv prefix], "stdout": str, "stderr": str, "exit": int, "count": n, "sleep": s}`;
 the first unconsumed entry whose `match` is a prefix of the call's argv is
 consumed (`count` -1 means unlimited). Every call's argv is appended to the log.
 The live herdr is never touched: `HERDR_ENV=1` is set by the tests themselves.
@@ -22,7 +22,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 
 FAKE_SRC = r'''#!/usr/bin/env python3
-import json, os, sys, fcntl
+import json, os, sys, fcntl, time
 script = os.environ["FAKE_HERDR_SCRIPT"]
 log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
@@ -42,6 +42,8 @@ with open(script + ".lock", "a") as lock:
                 entry["count"] = count - 1
             with open(script, "w", encoding="utf-8") as fh:
                 json.dump(entries, fh)
+            lock.close()
+            time.sleep(entry.get("sleep", 0))
             sys.stdout.write(entry.get("stdout", ""))
             sys.stderr.write(entry.get("stderr", ""))
             sys.exit(entry.get("exit", 0))

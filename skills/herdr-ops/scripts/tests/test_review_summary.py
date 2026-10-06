@@ -94,3 +94,76 @@ class ReviewSummaryTests(unittest.TestCase):
             code, out, _, _ = F.run('review_summary.py', ['--report', directory], fake.env())
         self.assertEqual(code, 1)
         self.assertEqual(out['error']['code'], 'review_malformed')
+
+
+HEADERS = 'verdict: ok\nchecks: alpha=pass beta=pass\ndiffstat: 3 files, +30 -4\n'
+FINDING = '- [minor] dir/file.py:7 Placeholder sentence.\n'
+
+
+class RefusedSampleTests(unittest.TestCase):
+    """One case per refused reviewer report, its rejected line kept and its content replaced."""
+
+    run_report = ReviewSummaryTests.run_report
+
+    def assert_refused(self, body, line, *needles):
+        code, out, stdout, _ = self.run_report(body)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out['error']['code'], 'review_malformed')
+        self.assertEqual(out['error'].get('line'), line)
+        self.assertIn(f'line {line}:' if line else 'exceeds', out['error']['message'])
+        for needle in needles:
+            self.assertIn(needle, out['error']['message'])
+        self.assertNotIn('Placeholder', stdout)
+        self.assertNotIn('qualifier', stdout)
+        return out['error']['message']
+
+    def test_checks_with_parenthesised_qualifiers(self):
+        body = ('verdict: changes-needed\n'
+                'checks: alpha=pass beta=fail(qualifier only) gamma=fail(qualifier) delta=pass(1/2/3)\n'
+                'diffstat: 13 files, +530 -311\n' + FINDING * 5)
+        self.assert_refused(body, 2, 'token 2', '`<name>=pass|fail` tokens', 'put counts and reasons in a finding')
+
+    def test_checks_with_qualifier_on_first_token(self):
+        body = ('verdict: ok\n'
+                'checks: alpha=pass(7/7 qualifier; other collection fails, unrelated) beta=pass\n'
+                'diffstat: 11 files, +1206 -16\n' + FINDING * 2)
+        self.assert_refused(body, 2, 'token 1')
+
+    def test_finding_without_brackets_or_line(self):
+        body = HEADERS + '- minor dir/sub: Placeholder sentence.\n- minor other check: Placeholder.\n'
+        self.assert_refused(body, 4, 'square brackets', '- [<blocking or minor>] <path>:<line> <sentence>`')
+
+    def test_finding_with_colon_severity(self):
+        body = HEADERS + '- minor: dir/file.py:156 Placeholder sentence.\n' + FINDING
+        self.assert_refused(body, 4, 'square brackets')
+
+    def test_finding_citing_a_bare_commit(self):
+        body = HEADERS + FINDING + '- [minor] 0123abcd Placeholder sentence about the commit message.\n'
+        self.assert_refused(body, 5, '<sha>:1')
+        code, out, _, _ = self.run_report(body.replace('0123abcd ', '0123abcd:1 '))
+        self.assertEqual(code, 0, out)
+
+    def test_writer_report_given_as_review(self):
+        body = '# Report: placeholder\n\n## Commits\n' + '- `0123abc` placeholder commit line\n' * 60
+        self.assertIn('check --report', self.assert_refused(body, None))
+
+    def test_still_malformed_after_protocol_change(self):
+        # The protocol now says the shape plainly; the parser did not relax to meet old mistakes.
+        for body in (HEADERS.replace('beta=pass', 'beta=pass(qualifier)'),
+                     HEADERS + '- minor dir/file.py:7 Placeholder sentence.\n',
+                     HEADERS + '- [minor] dir/file.py Placeholder sentence.\n',
+                     HEADERS + '- [minor] dir/file.py:7\n'):
+            with self.subTest(body=body):
+                code, out, _, _ = self.run_report(body)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out['error']['code'], 'review_malformed')
+
+    def test_protocol_example_parses(self):
+        import review_summary
+        brief = C.compose_reviewer_brief('/r/report.md', 'task', 'base', 'branch', 'a' * 32)
+        example = brief.split('Example:\n', 1)[1].split('No diff hunks', 1)[0]
+        result = review_summary.parse_report(example.encode())
+        self.assertEqual(result['findings'], ['- [minor] src/a.py:12 Handle empty input.'])
+        for rule in ('- [<blocking or minor>] <path>:<line>', 'nothing else', 'counts and reasons go in a finding', '<sha>:1'):
+            self.assertIn(rule, brief)
+        self.assertNotIn('...', brief.split('line 2: ', 1)[1].split('\n', 1)[0])
