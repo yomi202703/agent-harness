@@ -92,8 +92,12 @@ is INCOMPLETE: it does not count as the generation section 7 requires and does n
 owner 「B」 2026-10-06: the words are the seats skill's ledger vocabulary; `none` is a complete and cheap answer, not
 a hole). A hole seat is re-run in a second run of the same object id to a new destination, with a run file holding
 only the hole seats (said#19, said#22), first on the same runtime and then once on the other runtime of
-`runtimes.py` (`claude`), the record naming every destination and its runtime (the header carries runtime, model
-and effort, the field P-m found missing); the retry is a dispatch loop, distinct from the FAQ re-send of the consultation. A run that stops at the gates
+`runtimes.py` (`claude`), the record naming every destination, whose header carries the runtime, model and effort that ran it (P-m, ruled by the
+owner 「A」 2026-10-06: a generation that landed on the substituted runtime is the same generation and COMPLETE when
+every seat has a landed row; the record's `runtime` names the first dispatch's runtime, the landing runtime is read
+from the destination's header, the log names the switch and its cause, and the P-h series carries the count with the
+switch as an annotation, not a separate column; g12, all five seats on claude after two codex gate stops, is the
+first so recorded); the retry is a dispatch loop, distinct from the FAQ re-send of the consultation. A run that stops at the gates
 (`ERROR: blocked:sandbox` before any seat opens) writes header.json and gates.json and no ledger row; its
 destination is not a destination of the record (which would then lack ledger.jsonl, 2) and is kept beside the record
 with its dispatch log, counting toward the cap of four dispatches per seat per generation; the re-run goes to a new
@@ -204,8 +208,8 @@ Validation (a): `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` retu
 on a copy with the Open items section removed.
 
 Targets (b): `scripts/check_generation.py RUN_DIR GEN` reads the generation record `RUN_DIR/GEN.record.json`
-(object id, the run file's path and sha256, the runtime, the destinations each with the sha256 of its
-`header.json`, the holes) and, for each destination, the seats skill's `header.json`, `gates.json` and
+(object id, the run file's path and sha256, the runtime of the first dispatch (P-m), the destinations each with the
+sha256 of its `header.json`, the holes) and, for each destination, the seats skill's `header.json`, `gates.json` and
 `ledger.jsonl`, and exits 0 only when the run file's digest matches, every destination's header carries the
 record's object id and the recorded digest, and every seat of the run file has a ledger row under that header whose
 status is neither `hole:<kind>` nor `blocked:sandbox` (the last destination's row for a seat re-run after a hole),
@@ -1074,3 +1078,11 @@ landing on the substituted runtime is recorded and counted is P-m, standing. Uni
 constrained-by d-ah-20261005-110815) carries the round. Next: sealed section (o) pins A66 to A69 and P-l, red
 first with a receipt `phase0/red-r15.json` after its commit, then lane grill-run-p0p on brief r14. Pending for the
 owner, one per turn: P-m (asked), P-n.
+
+P-m ruled by the owner 「A」 (2026-10-06): a generation that landed on the substituted runtime is the same generation
+and COMPLETE when every seat has a landed row; the record's `runtime` names the first dispatch's runtime, each
+destination's header the runtime that ran, the log names the switch and its cause, and the P-h series carries the
+count with the switch as an annotation; section 3's Failures paragraph and Targets (b) carry the rule, unit
+d-ah-20261006-141713 (kind owner-ruling). g12 stands as recorded (runtime codex in the record, destination g12-r2
+on claude), its count of four in the series. Nothing in the practice changes. Pending for the owner, one per turn:
+P-n.
