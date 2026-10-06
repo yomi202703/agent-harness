@@ -54,13 +54,13 @@ TABLE = {
         config_env="",   # codex_client.auth_env(env, home=config_dir) relocates it
         probe_set="probes-v1",
         note="the codex-ops client builds the whole command: model, effort, depth 0"
-             " and the writable-workspace level inside the copy. That level keeps"
-             " .git read-only, so an index attack on this runtime may come back"
-             " blocked (d-ah-20261006-110728 unknown-then). It denies writes"
-             " outside the copy but not reads: the worker boundary gate fails"
-             " read-canary, read-live-tree and symlink-escape on it (measured"
-             " 2026-10-06, 0.160.1), so the dispatch refuses this runtime until"
-             " the runner itself closes the seat's reads.",
+             " and the isolated access level, a per-run permissions profile that"
+             " the launcher writes into config_dir and that reads and writes the"
+             " copy and the scratch only. The writable-workspace level it replaced"
+             " left reads open and the worker boundary gate failed read-canary,"
+             " read-live-tree and symlink-escape on it (measured 2026-10-06,"
+             " 0.160.1). The launcher names the copy's .git writable as well, so"
+             " an index attack on this runtime is no longer blocked by the level.",
     ),
     "claude": Runtime(
         name="claude",

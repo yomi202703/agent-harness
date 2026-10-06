@@ -14,7 +14,7 @@ run.payload, run.thread_id, run.usage
 
 The client owns everything about codex: the binary and its version, model and effort, depth 0, auth, stdin, the strict schema, the argv, and how the run is judged. A caller chooses only what the run means:
 
-- `access`: `READ_ONLY` to inspect, `WORKSPACE_WRITE` to edit inside `cwd`, `BYPASS` only when something outside codex contains the worker.
+- `access`: `READ_ONLY` to inspect, `WORKSPACE_WRITE` to edit inside `cwd`, `BYPASS` only when something outside codex contains the worker. Those three leave reads open to the whole disk. `ISOLATED` closes them too: `isolated_profile(name, home=, writable=)` writes a permissions profile into the home the run loads, and `exec_argv(access=ISOLATED, profile=name, home=)` selects it; the caller owns the process and removes the profile after. `run_exec` refuses it.
 - `cwd`: the tree the run works in. Under a sandbox, a path outside it fails quietly, so keep inputs and outputs inside it.
 - `resume=thread_id` to continue a thread instead of starting fresh.
 - `schema` when a program reads the answer; without it, `run.payload` is text.

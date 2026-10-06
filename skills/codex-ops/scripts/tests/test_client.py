@@ -587,3 +587,54 @@ def test_a_failed_brew_upgrade_is_an_update_error(tmp_path, monkeypatch, state):
     with pytest.raises(client.CodexOpsError) as exc:
         client.update_codex(bin, command=Brew(tmp_path, outdated=True, upgrade_code=1))
     assert exc.value.kind == "update" and "download failed" in exc.value.message
+
+
+def test_isolated_profile_closes_reads_to_the_named_paths(tested, tmp_path, monkeypatch):
+    home = tmp_path / "home"; home.mkdir()
+    fake = tmp_path / "bin"; fake.mkdir()
+    real = tmp_path / "Caskroom" / "codex" / "0.0.0" / "bin"; real.mkdir(parents=True)
+    (real / "codex").write_text("#!/bin/sh\n"); (real / "codex").chmod(0o755)
+    (fake / "codex").symlink_to(real / "codex")
+    monkeypatch.setenv("PATH", str(fake))
+    path = client.isolated_profile("seat-1", home=home, writable=[tmp_path / "copy", tmp_path / "scratch"],
+                                   readable=[tmp_path / "pack"])
+    assert path == home / "seat-1.config.toml"
+    import tomllib
+    data = tomllib.loads(path.read_text())
+    assert data["default_permissions"] == "seat-1"
+    fs = data["permissions"]["seat-1"]["filesystem"]
+    assert fs[":root"] == "deny" and fs[":slash_tmp"] == "deny" and fs[":minimal"] == "read"
+    assert fs[str(fake)] == "read" and fs[str(real)] == "read", "the binary and its target stay readable"
+    assert fs[str(tmp_path / "pack")] == "read"
+    assert fs[str(tmp_path / "copy")] == "write" and fs[str(tmp_path / "scratch")] == "write"
+    assert data["permissions"]["seat-1"]["network"] == {"enabled": False}
+    assert "workspace_roots" not in data["permissions"]["seat-1"]
+    assert "~" not in path.read_text() and "/tmp\"" not in path.read_text().replace(str(tmp_path), "")
+
+
+@pytest.mark.parametrize("kwargs, says", [
+    ({"name": "bad name"}, "profile name"),
+    ({"name": ""}, "profile name"),
+    ({"writable": []}, "writable"),
+    ({"writable": ["relative/copy"]}, "absolute"),
+    ({"home": "/no/such/home"}, "home"),
+])
+def test_isolated_profile_refuses_a_bad_call(tested, tmp_path, kwargs, says):
+    call = {"name": "ok", "home": tmp_path, "writable": [tmp_path / "copy"], **kwargs}
+    name = call.pop("name")
+    with pytest.raises(client.CodexOpsError) as err:
+        client.isolated_profile(name, **call)
+    assert err.value.kind == "argument" and says in str(err.value)
+
+
+def test_exec_argv_isolated_selects_the_profile_and_no_sandbox_level(tested, tmp_path):
+    cmd = client.exec_argv("p", access=client.ISOLATED, profile="seat-1", cwd=tmp_path)
+    assert cmd[:4] == ["codex", "exec", "-p", "seat-1"]
+    assert "--sandbox" not in cmd and "sandbox_mode" not in " ".join(cmd) and client.BYPASS_FLAG not in cmd
+    assert cmd[cmd.index("-C") + 1] == str(tmp_path) and "agents.enabled=false" in cmd
+    with pytest.raises(client.CodexOpsError, match="profile"):
+        client.exec_argv("p", access=client.ISOLATED, cwd=tmp_path)
+    with pytest.raises(client.CodexOpsError, match="profile"):
+        client.exec_argv("p", access=client.READ_ONLY, profile="seat-1", cwd=tmp_path)
+    with pytest.raises(client.CodexOpsError, match="ISOLATED"):
+        client.run_exec("p", access=client.ISOLATED, cwd=tmp_path, runner=lambda *a, **k: (0, "", ""))

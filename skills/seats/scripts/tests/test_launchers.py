@@ -1,5 +1,6 @@
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -168,18 +169,42 @@ def test_codex_run_goes_through_the_client_with_a_dedicated_home(tmp_path):
 
     def runner(argv, *, cwd, env, timeout):
         seen.update(argv=argv, cwd=cwd, env=env, timeout=timeout)
+        profile = argv[argv.index("-p") + 1]
+        seen["profile_text"] = (Path(env["CODEX_HOME"]) / f"{profile}.config.toml").read_text()
         out = argv[argv.index("-o") + 1]
         with open(out, "w") as fh:
             json.dump({"none": True}, fh)
         return 0, _codex_stream(), ""
     rt = runtimes.get("codex")
-    out = launch_codex.run("brief", copy=tmp_path, runtime=rt, env={"PATH": "/usr/bin"}, timeout_s=10,
-                           schema=lc.stimulus_schema(), runner=runner)
+    copy = tmp_path / "copy"; copy.mkdir()
+    scratch = tmp_path / "scratch"; (scratch / "tmp").mkdir(parents=True)
+    out = launch_codex.run("brief", copy=copy, runtime=rt, env={"PATH": "/usr/bin", "TMPDIR": str(scratch / "tmp")},
+                           timeout_s=10, schema=lc.stimulus_schema(), runner=runner)
     assert out.ok and out.payload == {"none": True} and out.usage == [{"input_tokens": 1}]
-    assert seen["cwd"] == str(tmp_path.resolve()) and seen["env"]["PATH"] == "/usr/bin"
+    assert seen["cwd"] == str(copy.resolve()) and seen["env"]["PATH"] == "/usr/bin"
     home = [v for k, v in seen["env"].items() if v == str(rt.config_dir)]
     assert home and rt.config_dir.is_dir(), "the client relocated the worker's home to the runtime's directory"
-    assert "--sandbox" in seen["argv"] and "-C" in seen["argv"]
+    assert "--sandbox" not in seen["argv"] and "-C" in seen["argv"]
+    profile = seen["argv"][seen["argv"].index("-p") + 1]
+    assert profile.startswith("seat-") and seen["profile_text"], "the run selected a profile that existed while it ran"
+    assert not (rt.config_dir / f"{profile}.config.toml").exists(), "the profile is removed when the run ends"
+    text = seen["profile_text"]
+    assert '":root" = "deny"' in text and f'"{copy.resolve()}" = "write"' in text
+    assert f'"{copy.resolve() / ".git"}" = "write"' in text, "the copy's .git is writable like the claude seat's"
+    assert f'"{scratch.resolve()}" = "write"' in text and "enabled = false" in text
+    assert str(tmp_path) not in text.replace(str(copy.resolve()), "").replace(str(scratch.resolve()), ""), \
+        "nothing but the copy and the scratch is granted"
+
+
+def test_codex_profile_reads_the_toolchain_prefixes_never_the_root(tmp_path):
+    (tmp_path / "brew" / "bin").mkdir(parents=True)
+    (tmp_path / "clt" / "usr" / "bin").mkdir(parents=True)
+    (tmp_path / "plain").mkdir()
+    path = ":".join([str(tmp_path / "brew" / "bin"), str(tmp_path / "clt" / "usr" / "bin"), "/bin",
+                     str(tmp_path / "plain"), "relative/bin", str(tmp_path / "missing" / "bin"), ""])
+    reads = launch_codex.toolchain_reads(path)
+    assert reads == [tmp_path / "brew", tmp_path / "clt" / "usr", Path("/bin"), tmp_path / "plain"]
+    assert Path("/") not in reads
 
 
 def test_codex_hole_carries_the_kind(tmp_path):

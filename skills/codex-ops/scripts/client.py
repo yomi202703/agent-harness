@@ -16,6 +16,8 @@ schema, the argv, how the stream is read and what counts as a failure.
 
     run_exec()                  runs codex exec and returns a Run, or raises
     exec_argv() + outcome()     the same, for a caller that owns the process
+    isolated_profile()          the permissions profile that closes reads too;
+                                exec_argv(access=ISOLATED, profile=) selects it
     tui_args()                  argv after `codex` for a herdr pane worker
     update_codex()              bring a Homebrew codex up to date and admit it
 
@@ -50,8 +52,27 @@ COMPACT_PERCENT = 90
 READ_ONLY = "read-only"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
-ACCESS = (READ_ONLY, WORKSPACE_WRITE, BYPASS)
+# ISOLATED is not a --sandbox level. The three levels above deny writes and
+# network but leave reads open to the whole disk (asked codex itself, then
+# measured 2026-10-06 on 0.160.1: a file under $HOME, the live tree and a
+# symlink out of the cwd were all read under workspace-write). A named
+# permissions profile closes reads as well: `:root` denied, `:minimal` (the
+# runtime's own exceptions) and the codex binary's prefix readable, the paths
+# the caller names writable, network off. isolated_profile() writes it as
+# <home>/<name>.config.toml and exec_argv(access=ISOLATED, profile=name)
+# selects it with -p, without --sandbox, because that flag picks the legacy
+# levels over the profile. Measured with `codex sandbox -P` and a live
+# `codex exec -p` on the same day: the three read probes denied, the cwd
+# readable and writable, writes outside and DNS denied.
+ISOLATED = "isolated"
+ACCESS = (READ_ONLY, WORKSPACE_WRITE, BYPASS, ISOLATED)
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
+PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+# What every isolated profile reads besides the caller's paths. Without the
+# binary's own prefix the fs sandbox helper cannot exec codex and the session
+# fails to start ("execvp() of '/opt/homebrew/bin/codex' failed: Operation not
+# permitted", measured 2026-10-06 on 0.160.1).
+MINIMAL_READ = ":minimal"
 
 # The exact build every fact in ../reference/codex-manual.md was measured on.
 # Move it only after `remeasure.py --live` passes on the new build. A build
@@ -190,6 +211,64 @@ def auth_env(env, home=None):
     out = dict(env)
     out["CODEX_HOME"] = str(home or codex_home())
     return out
+
+
+def binary_prefixes(bin="codex"):
+    """The directories the sandbox must read for codex to exec itself: the
+    directory of `bin` on PATH and of its resolved target, deduplicated."""
+    path = shutil.which(bin)
+    if not path:
+        raise CodexOpsError("binary", f"{bin} is not on PATH")
+    dirs = []
+    for p in (Path(path).parent, Path(os.path.realpath(path)).parent):
+        if p not in dirs:
+            dirs.append(p)
+    return dirs
+
+
+def _toml_str(value):
+    return json.dumps(str(value))
+
+
+def isolated_profile(name, *, home, writable, readable=(), bin="codex"):
+    """Write <home>/<name>.config.toml selecting a permissions profile that
+    closes reads, and return its path. Select it with exec_argv(access=ISOLATED,
+    profile=name, home=home).
+
+    The profile denies `:root` and `:slash_tmp`, reads `:minimal` and the
+    codex binary's prefixes, reads `readable`, writes `writable` (the cwd
+    among them) and turns network off. Nothing else is reachable: no $HOME, no
+    /tmp, no live tree. A `.git` under a writable path stays read-only unless
+    named in `writable` itself (measured 2026-10-06). Paths must be absolute.
+    The caller removes the file when the run ends; one name per concurrent
+    run, since the home is shared.
+    """
+    if not PROFILE_NAME.match(name or ""):
+        raise CodexOpsError("argument", f"profile name must match {PROFILE_NAME.pattern}, got {name!r}")
+    writable = [Path(p) for p in writable]
+    readable = [Path(p) for p in readable]
+    if not writable:
+        raise CodexOpsError("argument", "an isolated profile needs at least one writable path (the cwd)")
+    for p in writable + readable:
+        if not p.is_absolute():
+            raise CodexOpsError("argument", f"profile paths must be absolute, got {p}")
+    home = Path(home)
+    if not home.is_dir():
+        raise CodexOpsError("argument", f"home must be an existing directory, got {home}")
+    # :slash_tmp is granted by default even under a denied :root (a /tmp file
+    # was read until the token was denied, measured 2026-10-06); the user temp
+    # directory under /var/folders is not, and :tmpdir follows the process's
+    # TMPDIR, which a caller points into a writable path or leaves alone.
+    lines = [f"default_permissions = {_toml_str(name)}", "", f"[permissions.{name}.filesystem]",
+             f'":root" = "deny"', f'":slash_tmp" = "deny"', f'"{MINIMAL_READ}" = "read"']
+    grants = [(p, "read") for p in binary_prefixes(bin)] + [(p, "read") for p in readable] \
+        + [(p, "write") for p in writable]
+    for p, mode in grants:
+        lines.append(f"{_toml_str(p)} = {_toml_str(mode)}")
+    lines += ["", f"[permissions.{name}.network]", "enabled = false", ""]
+    path = home / f"{name}.config.toml"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 
 _VERSIONS = {}
@@ -331,7 +410,7 @@ def _pins():
 
 
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
-              resume=None, bin="codex", home=None):
+              resume=None, bin="codex", home=None, profile=None):
     """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
     For a caller that runs the process itself: run it with cwd=cwd, stdin
@@ -343,9 +422,17 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
     rather than the one the session opened in (measured 2026-10-03), so the
     sandbox goes through -c and the cwd only through the process.
+
+    access=ISOLATED needs `profile`, the name isolated_profile() wrote under
+    `home`; it is selected with -p and no --sandbox. The resume form with a
+    profile is unmeasured.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
+    if access == ISOLATED and not (profile and PROFILE_NAME.match(profile)):
+        raise CodexOpsError("argument", "access=ISOLATED needs profile=<name written by isolated_profile()>")
+    if access != ISOLATED and profile is not None:
+        raise CodexOpsError("argument", f"profile goes with access=ISOLATED only, not {access!r}")
     if not prompt or not str(prompt).strip():
         raise CodexOpsError("argument", "the prompt is empty")
     if not cwd or not Path(cwd).is_dir():
@@ -364,6 +451,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
+    elif access == ISOLATED:
+        cmd += ["-p", profile]
     elif resume:
         cmd += ["-c", f"sandbox_mode={access}"]
     else:
@@ -412,6 +501,11 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
     task succeeded: a command the sandbox refused still ends in exit 0, so the
     caller checks its own postcondition.
     """
+    if access == ISOLATED:
+        # the profile lives in the home the run loads; run_exec runs on the
+        # owner's, which no caller writes profiles into. Own the process:
+        # isolated_profile() + exec_argv(..., home=) + outcome().
+        raise CodexOpsError("argument", "run_exec does not take access=ISOLATED; use exec_argv with a profile")
     runner = runner or _subprocess_runner
     with tempfile.TemporaryDirectory(prefix="codex-ops-") as tmp:
         schema_path = None
