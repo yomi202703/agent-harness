@@ -1,0 +1,22 @@
+# Writing run: the reviewer minor left open on agentlog-review-7 (d-ah-20261006-141010).
+# reference/definitions.md says `--report-limit` "controls that table alone" without naming the table.
+lane = "agentlog-review-8"
+owned_paths = [
+  "skills/agentlog-review/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "harness/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "agentlog-review"]
+
+[[acceptance]]
+name = "agentlog-review-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/agentlog-review/scripts/tests", "-t", "skills/agentlog-review/scripts", "-q"]
