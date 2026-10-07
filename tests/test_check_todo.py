@@ -682,19 +682,25 @@ class V2StagedTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("through the queue scripts", err)
 
-    def test_existing_row_order_is_retained_during_and_after_adoption(self):
+    def test_reordering_is_valid_during_and_after_adoption_without_receipt(self):
         rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
         code, err = self.staged(*reversed(rows))
-        self.assertEqual(code, 1)
-        self.assertIn("retain their file order", err)
+        self.assertEqual(code, 0, err)
         self.adopt()
-        # A receipt authorises mutable state, never a priority/order change.
-        before = self.queue.read_text()
-        after = ''.join(json.dumps(row) + '\n' for row in reversed(rows))
-        checker.record_write(self.queue, before, after)
+        code, err = self.staged(*reversed(rows))
+        self.assertEqual(code, 0, err)
+
+    def test_reordering_preserves_receipt_but_cannot_authorise_state_edit(self):
+        import new_todo
+        self.adopt()
+        new_todo.update(self.queue, ROW_ID, {"reason": "answer"})
+        rows = list(checker._rows_by_id(self.queue.read_text()).values())
+        code, err = self.staged(*reversed(rows))
+        self.assertEqual(code, 0, err)
+        rows[0]["reason"] = "manual edit"
         code, err = self.staged(*reversed(rows))
         self.assertEqual(code, 1)
-        self.assertIn("retain their file order", err)
+        self.assertIn("through the queue scripts", err)
 
     def test_v2_index_without_any_committed_or_staged_policy_is_validated(self):
         # Keep a valid working file and policy: only the index is invalid.
@@ -739,14 +745,14 @@ class V2StagedTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("(staged):1: v2 requires TODO.policy.json", err)
 
-    def test_reordered_migration_cannot_be_laundered_through_update(self):
+    def test_reordered_migration_can_be_updated_and_sorted(self):
         import new_todo
         rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
         self.write(*reversed(rows))
-        before = self.queue.read_text()
-        with self.assertRaisesRegex(SystemExit, "unscripted changes"):
-            new_todo.update(self.queue, ROW_ID, {"reason": "answer"})
-        self.assertEqual(self.queue.read_text(), before)
+        new_todo.update(self.queue, ROW_ID, {"reason": "answer"})
+        written = list(checker._rows_by_id(self.queue.read_text()).values())
+        self.assertEqual(written, sorted(written, key=lambda row: (row["p"], row["id"])))
+        self.assertEqual(next(row for row in written if row['id'] == ROW_ID)['reason'], 'answer')
 
     def test_task_fields_deletion_id_change_and_downgrade_are_refused(self):
         self.adopt()

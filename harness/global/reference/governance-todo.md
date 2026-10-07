@@ -6,7 +6,10 @@ Read this when reading `docs/TODO.jsonl` to pick the next item, when writing to 
 
 `docs/TODO.jsonl` contains one work item per line. A question or measurement
 prompt that cannot supply an observation showing the work is finished does not
-enter the queue. Lower `p` comes first; ties stay in file order. In v2, the run
+enter the queue. Lower `p` comes first; ties rank by `id`, oldest first
+(d-ah-20261007-031909, replacing the file-order tie rule). File order has no
+meaning. Every queue script writes rows sorted by `(p, id)`, restoring that
+order on its next write; validation never refuses an unsorted file. In v2, the run
 ranks a row by the lowest priority of itself and the rows waiting on it, without
 rewriting `p` (d-ah-20261007-021526).
 
@@ -61,13 +64,15 @@ The later `run.py` owns these operations during a run. A worker reports; only
 the reviewer declares completion (d-ah-20261007-021526).
 
 At commit, the shared validator freezes existing `id`, `decision`, `body`, `p`,
-`owned_paths`, `acceptance`, provenance `origin` and existing row order,
+`owned_paths`, `acceptance` and provenance `origin`,
 refuses row removal, and requires a script-issued receipt for mutable state
 and new rows. Receipts live
 in the **per-worktree** git directory at `todo-writes/`, bound to the absolute
-queue path, HEAD queue bytes and exact proposed bytes. A script cannot launder a
-manual change through a later update; a receipt for different HEAD queue contents or proposed
-bytes does not authorise the commit. This is a cooperative guard for agents who
+queue path, HEAD queue lines and proposed lines, independent of line order.
+Line contents and multiplicity remain bound; a reorder needs no receipt and
+does not invalidate an existing receipt. A script cannot launder a manual
+state edit through a later update; a receipt for different HEAD queue contents
+or proposed lines does not authorise the commit. This is a cooperative guard for agents who
 can already write `.git`, not an authentication boundary against that access.
 The unit review receipts, derivability and superseded-unit checks of
 d-ah-20261006-210203 landing 2 (queue semantics replaced by d-ah-20261007-021526)
@@ -82,6 +87,10 @@ and writes reviewed statuses; it retains finished rows as described above.
 - A reader takes the lower `p` first.
 - Items with the same `p` stay in file order.
 - A finished item is deleted rather than marked complete.
+
+Every script writes the queue sorted by `(p, id)`, so equal-`p` rows in file
+order are oldest id first; line order carries no other meaning under
+d-ah-20261007-031909. An unsorted file is accepted and sorted on the next write.
 
 The checker cannot enforce which item a reader takes, cannot observe the order in which a reader reads equal-priority items, and cannot know when an item has finished. Those judgments bind a legacy reader; v2 delegates them to its run
 and reviewer.

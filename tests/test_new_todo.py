@@ -89,6 +89,15 @@ class AddTests(CleanEnv):
                          "t-ah-20260920-143013")
         self.assertEqual(len(self.queue.read_text().splitlines()), 2)
 
+    def test_legacy_add_restores_priority_and_id_order(self) -> None:
+        first = new_todo.add(self.queue, ruled(row(p=3)), FIXED)
+        second = new_todo.add(self.queue, ruled(row(p=1)), FIXED)
+        lines = self.queue.read_text().splitlines()
+        self.queue.write_text('\n'.join(reversed(lines)) + '\n')
+        third = new_todo.add(self.queue, ruled(row(p=1)), datetime(2026, 9, 19))
+        self.assertEqual(list(check_todo._rows_by_id(self.queue.read_text())),
+                         [third, second, first])
+
     def test_a_row_carrying_an_id_is_refused(self) -> None:
         with self.assertRaises(SystemExit):
             new_todo.add(self.queue, row(id="t-ah-20260920-143012"), FIXED)
@@ -209,6 +218,13 @@ class BackfillTests(CleanEnv):
             new_todo.backfill(self.queue, FIXED)
         self.assertEqual(self.queue.read_text(), before)
 
+    def test_backfill_sorts_without_changing_row_contents(self) -> None:
+        self.commit("2026-09-01T09:00:00", row("Low", p=3), row("High", p=1))
+        ids = new_todo.backfill(self.queue, FIXED)
+        rows = list(check_todo._rows_by_id(self.queue.read_text()).values())
+        self.assertEqual([item['id'] for item in rows], list(reversed(ids)))
+        self.assertEqual([item['body'] for item in rows], ['High', 'Low'])
+
     def test_the_backfill_commit_passes_the_staged_check(self) -> None:
         self.commit("2026-09-01T09:00:00", row())
         new_todo.backfill(self.queue, FIXED)
@@ -287,17 +303,28 @@ class V2WriterTests(CleanEnv):
                                             reviewer_ok=reviewer_ok)
                         self.assertEqual(self.queue.read_text(), before)
 
-    def test_writer_cannot_issue_receipt_for_reordered_rows(self):
+    def test_next_write_sorts_reordered_rows_before_and_after_commit(self):
         rid = new_todo.add(self.queue, self.payload(), FIXED)
         new_todo.add(self.queue, self.payload(origin=rid), FIXED)
-        self.git("add", ".", cwd=self.base)
-        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
-        before = self.queue.read_text()
-        after = ''.join(line + '\n' for line in reversed(before.splitlines()))
-        with self.assertRaisesRegex(SystemExit, "retain their file order"):
-            new_todo.write_queue(self.queue, before, after)
-        self.assertEqual(self.queue.read_text(), before)
-        self.assertFalse(check_todo.has_write_receipt(self.queue, before, after))
+        for committed in (False, True):
+            if committed:
+                self.git("add", ".", cwd=self.base)
+                self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+            before = self.queue.read_text()
+            self.queue.write_text(''.join(line + '\n' for line in reversed(before.splitlines())))
+            new_todo.update(self.queue, rid, {"reason": "answer"})
+            rows = list(check_todo._rows_by_id(self.queue.read_text()).values())
+            self.assertEqual(rows, sorted(rows, key=lambda row: (row['p'], row['id'])))
+            self.git('add', '.', cwd=self.base)
+            self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_add_sorts_by_priority_then_oldest_id(self):
+        rid = new_todo.add(self.queue, self.payload(p=3), FIXED)
+        early = new_todo.add(self.queue, self.payload(p=1, origin=rid), FIXED)
+        earlier = new_todo.add(self.queue, self.payload(p=1, origin=rid),
+                               datetime(2026, 9, 19, 0, 0, 0))
+        self.assertEqual(list(check_todo._rows_by_id(self.queue.read_text())),
+                         [earlier, early, rid])
 
     def test_writer_cannot_reopen_an_uncommitted_completion(self):
         rid = new_todo.add(self.queue, self.payload(), FIXED)

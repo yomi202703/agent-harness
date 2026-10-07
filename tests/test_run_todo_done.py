@@ -176,6 +176,17 @@ class V2CompletionTests(unittest.TestCase):
             self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
         self.assertEqual(self.path.read_text(), before)
 
+    def test_reviewer_completion_restores_priority_and_id_order(self):
+        other = 't-ah-20261006-120001'
+        (self.path.parent / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [self.RID, other]}))
+        self.write(self.v2(id=other, p=3), self.v2(p=1))
+        code, _, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 0, err)
+        rows = runner.rows_of(self.path)
+        self.assertEqual([item['id'] for item in rows], [self.RID, other])
+        self.assertEqual(rows[0]['status'], 'done')
+
     def test_waiting_blocked_done_and_unfinished_dependency_cannot_complete(self):
         for fields in ({"status": "waiting_owner", "reason": "question"},
                        {"status": "blocked", "reason": "unknown dependency"},

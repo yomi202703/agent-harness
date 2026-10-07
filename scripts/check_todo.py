@@ -6,7 +6,8 @@ All rows then require status and use optional acceptance instead of done.
 Legacy queues (with or without TODO.policy.json) keep their previous rules.
 The staged guard permits only an exact one-time migration, retains v2 rows,
 freezes task fields and requires script receipts for mutable fields/new rows.
-Receipts live in the worktree's git directory and bind HEAD plus queue bytes.
+Receipts live in the worktree's git directory and bind HEAD plus queue lines,
+independent of line order (d-ah-20261007-031909).
 The receipt and supersession gates of d-ah-20261006-210203 landing 2,
 replaced in queue semantics by d-ah-20261007-021526, are unaffected here.
 """
@@ -330,6 +331,11 @@ def migrated(row: dict) -> dict:
     return out
 
 
+def unordered_lines(text: str | None) -> list[str] | None:
+    """Bind every line and its multiplicity, without giving file order meaning."""
+    return sorted(text.splitlines()) if text is not None else None
+
+
 def receipt_path(path: Path, head: str | None, text: str) -> Path | None:
     result = subprocess.run(
         ("git", "-C", str(path.parent), "rev-parse", "--absolute-git-dir"),
@@ -337,7 +343,8 @@ def receipt_path(path: Path, head: str | None, text: str) -> Path | None:
     if result.returncode:
         return None
     digest = hashlib.sha256(json.dumps(
-        [str(path.resolve()), head, text], ensure_ascii=False).encode()).hexdigest()
+        [str(path.resolve()), unordered_lines(head), unordered_lines(text)],
+        ensure_ascii=False).encode()).hexdigest()
     return Path(result.stdout.strip()) / "todo-writes" / digest
 
 
@@ -480,8 +487,6 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             issues.append(f"{path}: adopted v2 queue cannot revert to legacy")
         if staged_policy is None:
             issues.append(f"{policy_path}: adopted v2 queue must retain its policy")
-        if [row_id for row_id in staged_rows if row_id in head_rows] != list(head_rows):
-            issues.append(f"{path}: existing v2 rows must retain their file order")
         for row_id, before in head_rows.items():
             after = staged_rows.get(row_id)
             if after is None:

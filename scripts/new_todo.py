@@ -21,8 +21,8 @@ Usage, from anywhere:
 policy file beside it (there an id is an unexpected key), puts the allocated id
 first, validates the queue as it would stand with the row appended (policy
 included, so a row with no `decision` is refused where the policy requires
-one), and appends it. A refused row costs nothing but the claimed second. The
-id is printed on stdout.
+one), and writes rows sorted by (p, id). A refused row costs nothing but the
+claimed second. The id is printed on stdout.
 
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the
@@ -106,8 +106,16 @@ def compose(row_id_value: str, row: dict) -> str:
     return json.dumps({"id": row_id_value, **row}, ensure_ascii=False)
 
 
+def sorted_queue(text: str) -> str:
+    """Write validated rows by priority then oldest id, preserving each line."""
+    def rank(line: str) -> tuple[int, str]:
+        row = json.loads(line)
+        return row["p"], row["id"]
+    return "".join(line + "\n" for line in sorted(text.splitlines(), key=rank))
+
+
 def write_queue(queue: Path, before: str, after: str) -> None:
-    """Atomically replace a queue and authorise exactly these bytes at commit.
+    """Atomically write sorted rows and authorise these lines at commit.
 
     This is a cooperative commit guard, not a boundary against a caller who
     can forge files in .git. A previous manual change cannot acquire a receipt
@@ -117,11 +125,12 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     head = view.head_queue
     if view.undecodable_queue or view.undecodable_policy:
         raise SystemExit("queue git blobs cannot be evaluated")
-    if head is not None and before != head:
-        migrated_rows = [(key, check_todo.migrated(row))
-                         for key, row in check_todo._rows_by_id(head).items()]
+    if (head is not None and
+            check_todo.unordered_lines(before) != check_todo.unordered_lines(head)):
+        migrated_rows = {key: check_todo.migrated(row)
+                         for key, row in check_todo._rows_by_id(head).items()}
         migration = (check_todo.queue_shape(head) == "legacy" and
-                     list(check_todo._rows_by_id(before).items()) == migrated_rows)
+                     check_todo._rows_by_id(before) == migrated_rows)
         if not migration and not check_todo.has_write_receipt(queue, head, before):
             raise SystemExit("queue has unscripted changes; nothing was written")
     policy, problem = check_todo.load_policy(queue.parent)
@@ -130,13 +139,12 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     result = check_todo.check_text(queue, after, policy)
     if result.returncode:
         raise SystemExit("\n".join(result.errors + result.violations))
+    after = sorted_queue(after)
     # Refuse immutable changes, removals and adoption rollback before writing.
     head_rows, after_rows = check_todo._rows_by_id(head or ""), check_todo._rows_by_id(after)
     for key, row in check_todo._rows_by_id(before).items():
         if row.get("status") == "done" and after_rows.get(key, {}).get("status") != "done":
             raise SystemExit(f"done row {key} is final; a returning defect is a new row")
-    if [key for key in after_rows if key in head_rows] != list(head_rows):
-        raise SystemExit("existing v2 rows must retain their file order; nothing was written")
     for key, row in head_rows.items():
         if key not in after_rows:
             raise SystemExit(f"v2 row {key} must be retained")
@@ -215,10 +223,7 @@ def add(queue: Path, row: object, now: datetime) -> str:
     if v2:
         write_queue(queue, before, text + line + "\n")
         return new_id
-    needs_newline = queue.exists() and not queue.read_bytes().endswith(b"\n") \
-        and queue.stat().st_size > 0
-    with queue.open("a", encoding="utf-8") as stream:
-        stream.write(("\n" if needs_newline else "") + line + "\n")
+    _replace(queue, sorted_queue(text + line + "\n"))
     return new_id
 
 
@@ -296,7 +301,7 @@ def backfill(queue: Path, now: datetime) -> list[str]:
         raise SystemExit(
             "the backfilled queue would not validate; nothing was written:\n"
             + "\n".join(f"  {message}" for message in result.violations))
-    _replace(queue, new_text)
+    _replace(queue, sorted_queue(new_text))
     _replace(policy_path, policy_text)
     return new_ids
 
