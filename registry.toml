@@ -19,6 +19,11 @@ source = "skills/seats"
 enabled = true
 requires = ["chatgpt-app", "codex-ops", "grok-ops"]
 
+[skills.grill-run]
+source = "skills/grill-run"
+enabled = true
+requires = ["herdr-ops", "seats", "grok-ops", "chatgpt-app", "codex-ops"]
+
 [skills.work-report]
 source = "skills/work-report"
 enabled = true
