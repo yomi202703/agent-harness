@@ -21,7 +21,8 @@ Owner's words:
 - 2026-10-06: 「何度agent立てても同じ指摘が部分的にあるんだったらそりゃ冗長でしょ?」
 - 2026-10-06: 「そのbranchで継続作業させたら良いのでは？同じ作業の引き継ぎ役はずっと同じbranch上で良いじゃん。」
 - 2026-10-07: 「1branch上で作業が無くなるまでやったあと、seatsを回すで良い気もしますね. 1回というよりも1席ずつ、の方が良いと思います.」
-- 2026-10-07: 「3でoK」 (the round cap)
+- 2026-10-07: 「3でoK」 (the round cap; replaced by no cap, d-ah-20261007-130600)
+- 2026-10-07: 「reviewerと作業者はtodo decisiondrivenで会話するなら制限なんてなくね？todoみるんだから全部1回目だろ.」
 - 2026-10-07: 「操作不可能なtodoがなくなったら、だ.」, and 「OKどちらも.」 to a script deciding operability
 - 2026-10-07: 「あとseatsに裸agentがまだ入っていないな... chatgptも入っていない.」
 - 2026-10-07: 「unitをかく→unitに紐づいたtodoをみる→agentにはそのtodoの存在だけ知らせる」, then 「ok」
@@ -112,15 +113,22 @@ id, where the queue and the units live, the report protocol and, from round 2, e
 that row. A worker that cannot tell what to build from the row and its unit answers `needs_decision`.
 
 ```
-for round in 1..3:
+loop:                                                   # no round cap (d-ah-20261007-130600)
     r = round.py(lane, unit, row, earlier findings)     # writer -> reviewer of the other model family
     worker failed, died or timed out: retry once without spending the round; then waiting_owner
     needs_decision: waiting_owner with the question; after the answer, resume this same round
     reviewer ok, acceptance (if any) passes, the queue untouched: status done
     reviewer ok but acceptance fails: round not ok; the output is a finding for the next round
     a finding marked same_theme_as an earlier one: waiting_owner "repeat"
-round 3 ended not ok: waiting_owner "cap reached"
 ```
+
+What ends the loop without a cap (d-ah-20261007-130600):
+
+- The writer's unit of work is the invariant a finding violates, closed at every sibling site in the changed area,
+  not only the line the finding cites.
+- The reviewer reports a defect class once, anchored at one site and listing every sibling site, and labels a
+  follow-on of an earlier fix round, saying whether that fix introduced, left behind or moved the defect.
+- A fix round whose own code introduced defects beyond what the finding needed is reverted to the minimal fix.
 
 - **Who decides done.** The worker reports; only the reviewer declares a row complete; `run.py` applies it.
 - **same_theme_as** means an earlier finding's defect is still there after a fix was made for it, not a finding in
@@ -176,7 +184,7 @@ Six seats, fixed, in this order, each run once on the head at its start, recordi
    (f-ah-20261007-011922); an answer delivered with `--resolve-key` is recorded even when the delivery check reports
    unconfirmed (f-ah-20261007-015237); the two minors deferred from herdr-chain-1.
 3. **run.py and inspect_unit.** Sections 3 to 7, tested over fake round.py, seats, naked-agent and chatgpt-app
-   calls: every unit state with its precedence; exit 0 only at `READY_TO_LAND`; the cap at exactly round 3; a resumed
+   calls: every unit state with its precedence; exit 0 only at `READY_TO_LAND`; no round cap, the loop ending only at reviewer ok or a same_theme_as recurrence; a resumed
    round spending nothing; a worker's queue edit refused; seats running beside `waiting_owner` rows; a returning
    defect stopping the final sweep; the stale-main check refusing `READY_TO_LAND`.
 4. **Adoption.** One inventory of every existing row against the row contract (`body`, `p`, `owned_paths`,
