@@ -116,6 +116,17 @@ class RunTodoDoneTests(unittest.TestCase):
         self.write(row("test -f scripts/check_todo.py"))
         self.assertIn("SATISFIED", self.run_main()[1])
 
+    def test_external_legacy_queue_keeps_installation_root_for_audits(self) -> None:
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        self.path = docs / 'TODO.jsonl'
+        self.write(row("test -f scripts/check_todo.py"))
+        for arguments in ((), ('--exit-on-satisfied',)):
+            with self.subTest(arguments=arguments):
+                code, out, err = self.run_main(*arguments)
+                self.assertEqual(code, 1 if arguments else 0, err)
+                self.assertIn('SATISFIED', out)
+
     def test_the_real_queue_is_validated_and_every_row_is_evaluable(self) -> None:
         """Run the actual file. Nothing is asserted about how many rows are
         satisfied -- that moves with the work -- only that each needle gives an
@@ -126,6 +137,108 @@ class RunTodoDoneTests(unittest.TestCase):
             code = runner.main([str(real)])
         self.assertIn(code, (0, 1))
         self.assertNotIn("UNEVALUATED", out.getvalue())
+
+
+class V2CompletionTests(unittest.TestCase):
+    write = RunTodoDoneTests.write
+    run_main = RunTodoDoneTests.run_main
+    RID = 't-ah-20261006-120000'
+
+    def setUp(self):
+        RunTodoDoneTests.setUp(self)
+        (self.path.parent / "TODO.policy.json").write_text(json.dumps({"grandfathered": [self.RID]}))
+
+    def v2(self, **fields):
+        return json.dumps({"id": self.RID, "body": "Work", "p": 2,
+                           "status": "open", **fields})
+
+    def test_passing_audit_does_not_complete(self):
+        self.write(self.v2(acceptance="test -d scripts"))
+        before = self.path.read_text()
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_reviewer_ok_retains_row_with_optional_acceptance(self):
+        for fields in ({}, {"acceptance": "test -d scripts"}):
+            self.write(self.v2(**fields))
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.path.read_text().splitlines()), 1)
+            self.assertEqual(json.loads(self.path.read_text())["status"], "done")
+            self.assertIn('DONE', out)
+
+    def test_failed_or_unevaluated_acceptance_leaves_row_open(self):
+        self.write(self.v2(acceptance="test -f absent"))
+        before = self.path.read_text()
+        self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 1)
+        self.assertEqual(self.path.read_text(), before)
+        with mock.patch.object(runner, 'evaluate', return_value=('unevaluated', 'timeout')):
+            self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_reviewer_completion_restores_priority_and_id_order(self):
+        other = 't-ah-20261006-120001'
+        (self.path.parent / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [self.RID, other]}))
+        self.write(self.v2(id=other, p=3), self.v2(p=1))
+        code, _, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 0, err)
+        rows = runner.rows_of(self.path)
+        self.assertEqual([item['id'] for item in rows], [self.RID, other])
+        self.assertEqual(rows[0]['status'], 'done')
+
+    def test_waiting_blocked_done_and_unfinished_dependency_cannot_complete(self):
+        for fields in ({"status": "waiting_owner", "reason": "question"},
+                       {"status": "blocked", "reason": "unknown dependency"},
+                       {"status": "done"}, {"depends_on": ['t-ah-20261006-120001']}):
+            self.write(self.v2(**fields))
+            before = self.path.read_text()
+            self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
+            self.assertEqual(self.path.read_text(), before)
+
+    def test_completed_rows_are_not_reported_as_stale(self):
+        self.write(self.v2(status="done", acceptance="test -d scripts"))
+        with mock.patch.object(runner, 'evaluate') as evaluate:
+            self.assertEqual(self.run_main('--exit-on-satisfied')[0], 0)
+        evaluate.assert_not_called()
+
+    def test_external_repo_acceptance_runs_from_its_root(self):
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        queue = docs / 'TODO.jsonl'
+        (docs / 'TODO.policy.json').write_text(json.dumps({"grandfathered": [self.RID]}))
+        (self.path.parent / 'result').write_text('present')
+        queue.write_text(self.v2(acceptance='test -f result') + '\n')
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = runner.main([str(queue), '--reviewer-ok', self.RID])
+        self.assertEqual(code, 0, err.getvalue())
+
+    def test_external_v2_audit_uses_queue_root_without_completing(self):
+        docs = self.path.parent / 'docs'
+        docs.mkdir()
+        self.path = docs / 'TODO.jsonl'
+        (docs / 'TODO.policy.json').write_text(json.dumps({"grandfathered": [self.RID]}))
+        (docs.parent / 'result').write_text('present')
+        self.write(self.v2(acceptance='test -f result'))
+        before = self.path.read_text()
+        for arguments in ((), ('--exit-on-satisfied',)):
+            with self.subTest(arguments=arguments):
+                code, out, err = self.run_main(*arguments)
+                self.assertEqual(code, 1 if arguments else 0, err)
+                self.assertIn('SATISFIED', out)
+                self.assertEqual(self.path.read_text(), before)
+
+    def test_acceptance_that_changes_queue_cannot_complete_stale_row(self):
+        self.write(self.v2(acceptance='test -f result'))
+        def changed(*args, **kwargs):
+            self.write(self.v2(acceptance='test -f different'))
+            return 'satisfied', 'exit 0'
+        with mock.patch.object(runner, 'evaluate', side_effect=changed):
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 2)
+        self.assertIn('queue changed during acceptance', err)
+        self.assertEqual(json.loads(self.path.read_text())['status'], 'open')
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ no violation (a violation wins). Human output starts with the absolute real root
 and every later line starts with a path under it; a non-zero exit ends with a
 `<root>: NEXT:` line naming the move. --json prints one object {root, checks,
 next}; each check has name, argv, exit, lines, state (passed/failed/error/
-skipped), with the delegated stdout and stderr captured into lines.
+skipped), with the delegated stdout and stderr captured into lines. The todo check
+reports TODO-SHAPE legacy or v2 even when it passes.
 
 --no-staged-only is forwarded to the record validators and turns off their
 append-only index guards: for a read-only look at a repository you are not

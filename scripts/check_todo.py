@@ -1,51 +1,21 @@
 #!/usr/bin/env python3
-"""Validate the repository's three-key JSONL TODO format.
+"""Validate legacy and grill-run v2 TODO queues without executing checks.
 
-Usage:
-    python3 scripts/check_todo.py PATH
-
-Exit 0 means every row passed, exit 1 means a row rule fired, and exit 2
-means the requested file could not be evaluated.  The ``done`` value is
-validated as data and is never executed here.
-
-A ``done`` is read for its exit status alone, so this validator rejects every
-shell form that would report a status other than the check's own -- a chain, a
-pipeline, a background job -- and every form that would let the check write or
-read outside itself.  A glob is allowed: it is the only shell feature the live
-rows depend on.
-
-A repository opts into three more rules with a policy file, ``TODO.policy.json``
-beside the queue (d-ah-20261006-210203, replaced by d-ah-20261007-021526).
-This validator still implements the original policy format; the successor
-defines grill-run v2's status-bearing rows and acceptance checks.
-Without a policy this validator is exactly
-what it was before the policy existed -- the same three keys, the same messages
--- because every other repository on this machine is gated by it and none of
-their queues carries an id.  With one:
-
-- every row carries an ``id`` of the form t-ah-YYYYMMDD-HHMMSS, and no id repeats;
-- every row whose id the policy does not list as grandfathered carries a
-  ``decision`` naming a unit in ``decisions/units/`` beside the queue;
-- ``depends_on``, ``owned_paths``, ``kind`` and ``parent`` (d-ah-20261006-162029)
-  are admitted and checked for type only;
-- inside git, what is staged is held to the staged policy, so an unstaged
-  edit can neither switch the rules off nor satisfy them for the commit;
-- a staged queue that alters the body, done or decision of an id HEAD already
-  holds is refused wherever HEAD or the index carries a policy, since a
-  changed task is a new id.  Removing a
-  row and changing its p stay allowed.  Once HEAD holds a policy, the staged
-  policy may not grandfather an id HEAD's does not, and a grandfathered id may
-  not name a row HEAD's queue does not hold, because the exemption is a fixed
-  list of the rows present when the policy landed.
-
-The immutability rule rides on this command because this command is what both
-commit hooks already run on the queue; a check reached by no hook is not a rule.
-``scripts/new_todo.py`` allocates ids and writes the policy file.
+A file adopts v2 when any row contains status, acceptance, reason or origin.
+All rows then require status and use optional acceptance instead of done.
+Legacy queues (with or without TODO.policy.json) keep their previous rules.
+The staged guard permits only an exact one-time migration, retains v2 rows,
+freezes task fields and requires script receipts for mutable fields/new rows.
+Receipts live in the worktree's git directory and bind HEAD plus queue lines,
+independent of line order (d-ah-20261007-031909).
+The receipt and supersession gates of d-ah-20261006-210203 landing 2,
+replaced in queue semantics by d-ah-20261007-021526, are unaffected here.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -70,6 +40,12 @@ ID_FORM = "t-ah-YYYYMMDD-HHMMSS"
 UNIT_ID_RE = re.compile(r"[a-z][a-z0-9]*-[a-z0-9]+-\d{8}-\d{3,}")
 UNITS_DIR = Path("decisions") / "units"
 IMMUTABLE_FIELDS = ("body", "done", "decision")
+V2_MARKERS = frozenset({"status", "acceptance", "reason", "origin"})
+V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
+                     "status", "acceptance", "depends_on", "origin", "reason"})
+STATUSES = ("open", "waiting_owner", "blocked", "done")
+V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin")
+MUTABLE = frozenset({"status", "reason", "depends_on"})
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
 # Each token here either moves the exit status away from the check itself or
 # lets the check touch something it was not handed.  A ``done`` is read for one
@@ -97,6 +73,7 @@ DONE_FORBIDDEN = tuple(token for token, _reason in DONE_FORBIDDEN_REASONS)
 @dataclass(frozen=True)
 class Result:
     row_count: int = 0
+    shape: str | None = None
     violations: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
 
@@ -212,7 +189,7 @@ def _check_policy_row(
 
 
 def _check_row(
-    path: Path, line_number: int, line: str, policy: Policy | None = None
+    path: Path, line_number: int, line: str, policy: Policy | None = None, shape: str = "legacy"
 ) -> list[str]:
     try:
         row = json.loads(line)
@@ -230,12 +207,14 @@ def _check_row(
 
     issues: list[str] = []
     actual_keys = set(row)
-    for key in KEYS:
+    for key in (("id", "body", "p", "status") if shape == "v2" else KEYS):
         if key not in actual_keys:
             issues.append(_line_issue(path, line_number, f"missing key {key!r}"))
-    allowed = KEY_SET if policy is None else POLICY_KEY_SET
+    allowed = V2_KEYS if shape == "v2" else (KEY_SET if policy is None else POLICY_KEY_SET)
     for key in sorted(actual_keys - allowed):
         issues.append(_line_issue(path, line_number, f"unexpected key {key!r}"))
+    if shape == "v2" and policy is None:
+        issues.append(_line_issue(path, line_number, "v2 requires TODO.policy.json"))
     if policy is not None:
         issues.extend(_check_policy_row(path, line_number, row, policy))
 
@@ -251,11 +230,23 @@ def _check_row(
             _line_issue(path, line_number, "key 'p' must be an integer 1, 2, or 3")
         )
 
-    if "done" in row:
-        done = row["done"]
+    if shape == "v2":
+        if not isinstance(row.get("status"), str) or row["status"] not in STATUSES:
+            issues.append(_line_issue(path, line_number,
+                "key 'status' must be open, waiting_owner, blocked or done"))
+        for key in ("reason", "origin"):
+            if key in row and not (isinstance(row[key], str) and row[key].strip()):
+                issues.append(_line_issue(path, line_number,
+                    f"key {key!r} must be a non-empty string"))
+        if row.get("status") in ("waiting_owner", "blocked") and "reason" not in row:
+            issues.append(_line_issue(path, line_number,
+                "waiting_owner and blocked rows require 'reason'"))
+    command_key = "acceptance" if shape == "v2" else "done"
+    if command_key in row:
+        done = row[command_key]
         if not isinstance(done, str):
             issues.append(
-                _line_issue(path, line_number, "key 'done' must be a string")
+                _line_issue(path, line_number, f"key {command_key!r} must be a string")
             )
         else:
             command = done[2:] if done.startswith("! ") else done
@@ -264,7 +255,7 @@ def _check_row(
                     _line_issue(
                         path,
                         line_number,
-                        "key 'done' must start with optional '! ' followed by "
+                        f"key {command_key!r} must start with optional '! ' followed by "
                         "'test ', '[ ', 'grep -q ', or 'python3 '",
                     )
                 )
@@ -278,7 +269,7 @@ def _check_row(
                     _line_issue(
                         path,
                         line_number,
-                        f"key 'done' contains forbidden token {token!r}: it "
+                        f"key {command_key!r} contains forbidden token {token!r}: it "
                         f"{reason}",
                     )
                 )
@@ -319,15 +310,66 @@ def _check_ids(path: Path, lines: list[str]) -> list[str]:
     return issues
 
 
+def queue_shape(text: str) -> str:
+    """Recognise adoption file-wide, including malformed/mixed queue rows."""
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict) and V2_MARKERS.intersection(row):
+            return "v2"
+    return "legacy"
+
+
+def migrated(row: dict) -> dict:
+    """The only allowed one-time edit to existing rows in phase 1."""
+    out = dict(row)
+    if "done" in out:
+        out["acceptance"] = out.pop("done")
+    out["status"] = "open"
+    return out
+
+
+def unordered_lines(text: str | None) -> list[str] | None:
+    """Bind every line and its multiplicity, without giving file order meaning."""
+    return sorted(text.splitlines()) if text is not None else None
+
+
+def receipt_path(path: Path, head: str | None, text: str) -> Path | None:
+    result = subprocess.run(
+        ("git", "-C", str(path.parent), "rev-parse", "--absolute-git-dir"),
+        capture_output=True, text=True, check=False)
+    if result.returncode:
+        return None
+    digest = hashlib.sha256(json.dumps(
+        [str(path.resolve()), unordered_lines(head), unordered_lines(text)],
+        ensure_ascii=False).encode()).hexdigest()
+    return Path(result.stdout.strip()) / "todo-writes" / digest
+
+
+def has_write_receipt(path: Path, head: str | None, text: str) -> bool:
+    receipt = receipt_path(path, head, text)
+    return receipt is not None and receipt.is_file()
+
+
+def record_write(path: Path, head: str | None, text: str) -> None:
+    receipt = receipt_path(path, head, text)
+    if receipt is not None:
+        receipt.parent.mkdir(exist_ok=True)
+        receipt.write_text("script-issued queue write\n", encoding="utf-8")
+
+
 def check_text(path: Path, text: str, policy: Policy | None) -> Result:
     """Validate a queue's text as if it were the file at ``path``."""
     lines = text.splitlines()
+    shape = queue_shape(text)
     violations: list[str] = []
     for line_number, line in enumerate(lines, start=1):
-        violations.extend(_check_row(path, line_number, line, policy))
+        violations.extend(_check_row(path, line_number, line, policy, shape))
     if policy is not None:
         violations.extend(_check_ids(path, lines))
-    return Result(row_count=len(lines), violations=tuple(violations))
+    return Result(row_count=len(lines), shape=shape, violations=tuple(violations))
 
 
 class Undecodable(Exception):
@@ -405,11 +447,14 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     """
     # A policy blob that will not decode is a policy that exists, so it is
     # refused outright.  A queue blob is refused wherever any policy is in play;
-    # with none in the working tree, the index or HEAD the index is not this
-    # validator's business, exactly as before the policy existed.
+    # Legacy queues with no policy keep their previous index behavior. An
+    # adopted HEAD keeps the guard active even if its policy is absent.
     if view.undecodable_policy:
         return Result(errors=view.undecodable_policy + view.undecodable_queue)
+    head_shape = queue_shape(view.head_queue or "")
+    staged_shape = queue_shape(view.staged_queue or "")
     if view.undecodable_queue and (working_policy
+                                   or head_shape == "v2"
                                    or view.staged_policy is not None
                                    or view.head_policy is not None):
         return Result(errors=view.undecodable_queue)
@@ -422,23 +467,67 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             return Result(errors=(problem,))
     if view.head_policy is not None:
         head_policy, _ = parse_policy(policy_path, view.head_policy)
-    if view.staged_queue is None or (staged_policy is None and head_policy is None):
+    if view.staged_queue is None:
+        if view.head_queue is not None and queue_shape(view.head_queue) == "v2":
+            return Result(violations=(f"{path}: adopted v2 queue must be retained",))
+        return Result()
+    if (staged_policy is None and head_policy is None
+            and head_shape != "v2" and staged_shape != "v2"):
         return Result()
 
     issues: list[str] = []
-    if staged_policy is not None:
+    if staged_policy is not None or staged_shape == "v2":
         staged_label = path.with_name(f"{path.name} (staged)")
         issues.extend(
             check_text(staged_label, view.staged_queue, staged_policy).violations)
-    if view.head_queue is None:
-        return Result(violations=tuple(issues))
-    head_rows = _rows_by_id(view.head_queue)
+    head_rows = _rows_by_id(view.head_queue or "")
     staged_rows = _rows_by_id(view.staged_queue)
+    if head_shape == "v2" or staged_shape == "v2":
+        if head_shape == "v2" and staged_shape != "v2":
+            issues.append(f"{path}: adopted v2 queue cannot revert to legacy")
+        if staged_policy is None:
+            issues.append(f"{policy_path}: adopted v2 queue must retain its policy")
+        for row_id, before in head_rows.items():
+            after = staged_rows.get(row_id)
+            if after is None:
+                issues.append(f"{path}: v2 row {row_id} must be retained")
+            elif head_shape == "legacy":
+                if after != migrated(before):
+                    issues.append(f"{path}: migration of {row_id} must only rename "
+                                  "done to acceptance and set status open")
+            else:
+                if before.get("status") == "done" and after.get("status") != "done":
+                    issues.append(f"{path}: done row {row_id} is final; a returning defect is a new row")
+                for field in V2_IMMUTABLE:
+                    if after.get(field) != before.get(field):
+                        issues.append(f"{path}: staged change alters {field!r} of "
+                                      f"{row_id}; a changed task is a new id")
+        controlled_change = any(
+            row_id not in head_rows or any(
+                row.get(key) != head_rows[row_id].get(key) for key in MUTABLE)
+            for row_id, row in staged_rows.items())
+        # The initial, exact migration is the one exception, not a worker edit.
+        if head_shape == "legacy":
+            controlled_change = set(staged_rows) != set(head_rows)
+        for row_id in set(staged_rows) - set(head_rows):
+            row = staged_rows[row_id]
+            if "owned_paths" not in row:
+                issues.append(f"{path}: new v2 row {row_id} requires owned_paths")
+            if row.get("status") == "done":
+                issues.append(f"{path}: new v2 row {row_id} cannot be admitted done")
+            if "origin" not in row and sum(
+                    other.get("decision") == row.get("decision") and "origin" not in other
+                    for other in staged_rows.values()) > 1:
+                issues.append(f"{path}: a unit is admitted with exactly one row; "
+                              f"further row {row_id} requires origin")
+        if controlled_change and not has_write_receipt(path, view.head_queue, view.staged_queue):
+            issues.append(f"{path}: status, reason, depends_on and new v2 rows "
+                          "must be written through the queue scripts")
     for row_id, row in staged_rows.items():
         before = head_rows.get(row_id)
         if before is None:
             continue
-        for field in IMMUTABLE_FIELDS:
+        for field in (() if head_shape == "v2" or staged_shape == "v2" else IMMUTABLE_FIELDS):
             if row.get(field) != before.get(field):
                 issues.append(
                     f"{path}: staged change alters {field!r} of {row_id}, which "
@@ -475,12 +564,12 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
 
     policy, problem = load_policy(path.parent)
     if problem is not None:
-        return Result(errors=(problem,))
+        return Result(shape=queue_shape(text), errors=(problem,))
     result = check_text(path, text, policy)
     if not staged:
         return result
     view = check_staged(path, git_view(path), working_policy=policy is not None)
-    return Result(row_count=result.row_count,
+    return Result(row_count=result.row_count, shape=result.shape,
                   violations=result.violations + view.violations,
                   errors=view.errors)
 
@@ -502,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
         print(message, file=sys.stderr)
     for message in result.errors:
         print(message, file=sys.stderr)
+    if result.shape is not None:
+        print(f"{args.path}: TODO-SHAPE {result.shape}")
     if result.returncode == 0:
         print(f"TODO-OK {result.row_count}")
     return result.returncode

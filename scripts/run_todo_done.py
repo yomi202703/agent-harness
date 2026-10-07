@@ -1,34 +1,10 @@
 #!/usr/bin/env python3
-"""Run every queue row's ``done`` command and report which rows are satisfied.
+"""Report legacy done/v2 acceptance checks; apply a reviewer's v2 completion.
 
-Usage:
-    python3 scripts/run_todo_done.py PATH [--exit-on-satisfied]
-
-``check_todo.py`` validates ``done`` as data and never executes it.  That
-promise is kept: this is a separate command, and it refuses to run anything
-until ``check_todo`` passes over the same file, so what runs here is only what
-the validator already approved -- one of four openers (``test ``, ``[ ``,
-``grep -q ``, ``python3 ``) and no ``;``, ``&&``, ``||``, ``$(``, backtick or
-newline.  It executes commands written in this repository, which is the same
-trust ``scripts/check.py`` already extends to the route it runs.
-
-Why it exists.  A ``done`` needle is the one executable claim in the governance
-layer -- a decision record's ``confirmation`` is prose for a reader and cannot
-be run (d-ah-20261001-210308) -- and nothing ran these either.  Measured
-2026-10-01 over n=26 open rows, the first time they had all been run: 2 were
-already satisfied.  One was real, TDF having adopted the docops gate in another
-session, and one was a needle that went true on an unrelated mention of a
-version string while its work sat undone.  Neither was going to be noticed by
-reading the queue, because a row reads the same whether or not its needle still
-means what it meant.
-
-Exit codes.  0 when every row was evaluated, whatever the answers; 1 with
-``--exit-on-satisfied`` when at least one row is satisfied; 2 when the file
-could not be read or validated, or when a row's command could not be evaluated
-at all.  A ``done`` that exits nonzero is the ORDINARY case -- the work is not
-finished -- and is never an error.  A timeout or an OSError is a different
-thing from an answer and is reported as ``UNEVALUATED``, never as open: a check
-that could not run has not said no.
+Default and --exit-on-satisfied are read-only audits. --reviewer-ok ROW
+is the reviewer's explicit declaration: run that row's optional acceptance,
+then retain the row and set status done through the queue writer. A passing
+check alone never completes a row. No red-first check is required.
 """
 
 from __future__ import annotations
@@ -42,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_todo
+import new_todo
 
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_S = 60
@@ -70,25 +47,68 @@ def evaluate(done: str, cwd: Path = ROOT, timeout: int = TIMEOUT_S):
             f"exit {completed.returncode}")
 
 
+def queue_root(path: Path) -> Path:
+    return path.resolve().parent.parent if path.resolve().parent.name == "docs" else ROOT
+
+
 def report(path: Path, file=None) -> tuple[int, int]:
     """Print one line per row. Returns (satisfied, unevaluated) counts."""
     file = file or sys.stdout
     satisfied = unevaluated = 0
     for index, row in enumerate(rows_of(path), start=1):
-        state, detail = evaluate(row["done"])
+        command = row.get("acceptance") if "status" in row else row["done"]
+        if "status" in row and row["status"] != "open":
+            continue
+        if command is None:
+            continue
+        cwd = queue_root(path) if "status" in row else ROOT
+        state, detail = evaluate(command, cwd=cwd)
         # The line number moves when a row above is removed; an id, where the
         # queue's policy gives rows one, does not.
         label = f"row {index} {row['id']}" if "id" in row else f"row {index}"
         if state == "satisfied":
             satisfied += 1
-            print(f"SATISFIED {label} p{row['p']}: {row['done']}", file=file)
+            print(f"SATISFIED {label} p{row['p']}: {command}", file=file)
         elif state == "unevaluated":
             unevaluated += 1
-            print(f"UNEVALUATED {label} p{row['p']} ({detail}): {row['done']}",
+            print(f"UNEVALUATED {label} p{row['p']} ({detail}): {command}",
                   file=file)
     print(f"TODO-DONE {satisfied} satisfied, {unevaluated} unevaluated, "
           f"of {len(rows_of(path))} rows", file=file)
     return satisfied, unevaluated
+
+
+def complete(path: Path, row_id: str) -> int:
+    """Apply reviewer ok only when the optional command passes."""
+    before = path.read_text(encoding="utf-8")
+    rows = rows_of(path)
+    matches = [row for row in rows if row.get("id") == row_id]
+    if len(matches) != 1 or "status" not in matches[0]:
+        print(f"{path}: reviewer completion requires one v2 row {row_id}", file=sys.stderr)
+        return 2
+    row = matches[0]
+    if row["status"] != "open":
+        print(f"{path}: {row_id} is {row['status']}, not open", file=sys.stderr)
+        return 2
+    if any(next((other.get("status") for other in rows if other.get("id") == dep), None) != "done"
+           for dep in row.get("depends_on", [])):
+        print(f"{path}: {row_id} has unfinished dependencies", file=sys.stderr)
+        return 2
+    if "acceptance" in row:
+        state, detail = evaluate(row["acceptance"], cwd=queue_root(path))
+        if state != "satisfied":
+            print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)
+            return 2 if state == "unevaluated" else 1
+    if path.read_text(encoding="utf-8") != before:
+        print(f"{path}: queue changed during acceptance; reviewer ok was not applied", file=sys.stderr)
+        return 2
+    try:
+        new_todo.update(path, row_id, {"status": "done"}, reviewer_ok=True)
+    except (SystemExit, OSError, ValueError) as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        return 2
+    print(f"DONE {row_id}: reviewer ok and acceptance passed or absent")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         "--exit-on-satisfied", action="store_true",
         help="exit 1 when a row's done is already true, for a caller that "
              "wants the queue's staleness to fail something")
+    parser.add_argument("--reviewer-ok", metavar="ROW",
+                        help="apply the reviewer's ok after optional acceptance passes")
     args = parser.parse_args(argv)
     path = Path(args.path)
     # The working file is what runs here, so it is what is validated; the
@@ -109,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"refusing to run: {path} does not pass check_todo.py, and this "
               f"command only runs what that validator approved", file=sys.stderr)
         return 2
+    if args.reviewer_ok:
+        return complete(path, args.reviewer_ok)
     satisfied, unevaluated = report(path)
     if unevaluated:
         return 2

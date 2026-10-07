@@ -128,3 +128,27 @@ class RepoTest(unittest.TestCase):
         result = self.run_check('--json', '--root', str(self.root / 'missing'))
         self.assertEqual(result.returncode, 2)
         self.assertIn('checks', json.loads(result.stdout))
+
+
+class QueueShapeTest(unittest.TestCase):
+    setUp = RepoTest.setUp
+    run_check = RepoTest.run_check
+    def test_legacy_queue_with_no_policy_passes_and_reports_shape(self):
+        (self.root / 'docs').mkdir()
+        (self.root / 'docs/TODO.jsonl').write_text(json.dumps(
+            {'body': 'Work', 'p': 2, 'done': 'test -f result'}) + '\n')
+        result = self.run_check('--json')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        lines = json.loads(result.stdout)['checks'][1]['lines']
+        self.assertEqual(lines, [f'{self.root}/docs/TODO.jsonl: TODO-SHAPE legacy'])
+
+    def test_v2_queue_passes_and_reports_shape_in_human_and_json_output(self):
+        unit = ledger(self.root)
+        (self.root / 'docs/TODO.policy.json').write_text('{"grandfathered": []}')
+        (self.root / 'docs/TODO.jsonl').write_text(json.dumps(
+            {'id': 't-ah-20261007-120000', 'body': 'Work', 'p': 2,
+             'decision': unit, 'status': 'open'}) + '\n')
+        for options in ((), ('--json',)):
+            result = self.run_check(*options)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn('TODO-SHAPE v2', result.stdout)
