@@ -11,63 +11,47 @@ root = "~/.agents/skills"
 claude = "~/.claude/skills"
 codex = "~/.agents/skills"
 codex_legacy = "~/.codex/skills"
+gemini = "~/.gemini/skills"
+pi = "~/.pi/agent/skills"
 
 [skills.seats]
 source = "skills/seats"
-# claude only: the skill exists so a claude session can open grok seats, and a
-# grok session opening grok seats is not a shape this was designed for.
-targets = ["claude"]
-# the `outside` seat runs ask.py through scripts/chatgpt_client.py; the codex
-# and grok runtimes build their argv through scripts/codex_client.py and
-# scripts/grok_client.py.
+enabled = true
 requires = ["chatgpt-app", "codex-ops", "grok-ops"]
 
 [skills.work-report]
 source = "skills/work-report"
-targets = ["claude", "codex"]
+enabled = true
 
 [skills.xlsx-router]
 source = "skills/xlsx-router"
-targets = ["claude", "codex"]
+enabled = true
 
 [skills.leak-check]
 source = "skills/leak-check"
-targets = ["claude", "codex"]
+enabled = true
 
 [skills.herdr-ops]
 source = "skills/herdr-ops"
-# grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
-targets = ["claude", "codex"]
-# codex workers get their argv from scripts/codex_client.py.
+enabled = true
 requires = ["codex-ops"]
 
 [skills.chatgpt-app]
 source = "skills/chatgpt-app"
-# claude only: it drives the owner's ChatGPT.app from a claude session, and is
-# the launcher behind the seats `outside` seat; seats itself is claude-only.
-targets = ["claude"]
+enabled = true
 
 [skills.grok-ops]
 source = "skills/grok-ops"
-# claude is the other LLM calling grok. the codex surface (~/.agents/skills) is what grok itself reads. same two faces as herdr-ops.
-targets = ["claude", "codex"]
+enabled = true
 
 [skills.codex-ops]
 source = "skills/codex-ops"
-# claude and codex: seats and herdr-ops link its client (grill did too until its
-# deletion 2026-10-03), and herdr-ops is installed on both, so skillctl requires both here.
-targets = ["claude", "codex"]
+enabled = true
 
 [skills.opencode-ops]
 source = "skills/opencode-ops"
-# claude and codex: the shared opencode client lives here, installed on both
-# surfaces like codex-ops, so skillctl requires both here.
-targets = ["claude", "codex"]
-
-[skills.agentlog-review]
-source = "skills/agentlog-review"
-targets = ["claude"]
+enabled = true
 
 [skills.deadcode]
 source = "skills/deadcode"
-targets = ["claude"]
+enabled = true

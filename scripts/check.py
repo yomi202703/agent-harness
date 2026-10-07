@@ -26,6 +26,7 @@ def route_commands() -> list[list[str]]:
     return [
         [sys.executable, "scripts/render_harness.py", "--check"],
         [sys.executable, "scripts/skillctl.py", "validate", "--all"],
+        [sys.executable, "scripts/check_skill_lifecycle.py"],
         [sys.executable, "scripts/check_decision_records.py"],
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
         # Added 2026-10-05 with the fourth governance role (d-ah-20261005-013713):
