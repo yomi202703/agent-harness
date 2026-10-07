@@ -75,6 +75,12 @@ source = "skills/codex-ops"
 # deletion 2026-10-03), and herdr-ops is installed on both, so skillctl requires both here.
 targets = ["claude", "codex"]
 
+[skills.opencode-ops]
+source = "skills/opencode-ops"
+# claude and codex: the shared opencode client lives here, installed on both
+# surfaces like codex-ops, so skillctl requires both here.
+targets = ["claude", "codex"]
+
 [skills.agentlog-review]
 source = "skills/agentlog-review"
 targets = ["claude"]

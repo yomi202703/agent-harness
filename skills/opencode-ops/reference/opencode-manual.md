@@ -1,0 +1,241 @@
+# opencode manual
+
+The measurement ledger behind `../scripts/client.py`, for whoever changes
+the client. Each fact carries how it was learned: `measured` (a live model
+call), `local` (a command with no model call), `help` (`--help` text),
+`docs` (opencode.ai/docs, fetched 2026-10-07). All measurements below were
+taken on 2026-10-07 on opencode 1.18.35 at /opt/homebrew/bin/opencode,
+unless a line says otherwise. A launcher that parses from memory breaks
+silently when the CLI changes, and the fix starts by measuring again.
+
+## 1. Versions
+
+- `opencode --version` prints `1.18.35` (local). `client.TESTED_VERSION` is
+  `"1.18.35"`, and `check_version()` refuses any other build, patch
+  included. Command: `opencode --version` -> `1.18.35`.
+- `which opencode` -> `/opt/homebrew/bin/opencode` (local).
+- `opencode --version` writes the version to stdout with exit 0; a missing
+  binary raises `OpencodeOpsError("binary")` (local, covered by tests with a
+  fake script).
+
+## 2. The non-interactive run command
+
+- `opencode run [message..]` runs opencode with a message and exits (help).
+  Full `opencode run --help` output on 1.18.35 (local):
+
+```text
+opencode run [message..]
+
+run opencode with a message
+
+Positionals:
+  message  message to send                                                     [array] [default: []]
+
+Options:
+  -h, --help         show help                                                             [boolean]
+  -v, --version      show version number                                                   [boolean]
+      --print-logs   print logs to stderr                                                  [boolean]
+      --log-level    log level                  [string] [choices: "DEBUG", "INFO", "WARN", "ERROR"]
+      --pure         run without external plugins                                          [boolean]
+      --command      the command to run, use message for args                               [string]
+  -c, --continue     continue the last session                                             [boolean]
+  -s, --session      session id to continue                                                 [string]
+      --fork         fork the session before continuing (requires --continue or --session) [boolean]
+      --share        share the session                                                     [boolean]
+  -m, --model        model to use in the format of provider/model                           [string]
+      --agent        agent to use                                                           [string]
+      --format       format: default (formatted) or json (raw JSON events)
+                                          [string] [choices: "default", "json"] [default: "default"]
+  -f, --file         file(s) to attach to message                                            [array]
+      --title        title for the session (uses truncated prompt if no value provided)     [string]
+      --attach       attach to a running opencode server (e.g., http://localhost:4096)      [string]
+  -p, --password     basic auth password (defaults to OPENCODE_SERVER_PASSWORD)             [string]
+  -u, --username     basic auth username (defaults to OPENCODE_SERVER_USERNAME or 'opencode')
+                                                                                            [string]
+      --dir          directory to run in, path on remote server if attaching                [string]
+      --port         port for the local server (defaults to random port if no value provided)
+                                                                                            [number]
+      --variant      model variant (provider-specific reasoning effort, e.g., high, max, minimal)
+                                                                                            [string]
+      --thinking     show thinking blocks                                                  [boolean]
+  -i, --interactive  run in direct interactive split-footer mode          [boolean] [default: false]
+      --auto         auto-approve permissions that are not explicitly denied (dangerous!)
+                                                                          [boolean] [default: false]
+```
+
+- The docs CLI page says the same: "`opencode run [message..]`. Run opencode
+  in non-interactive mode by passing a prompt directly. ... This is useful
+  for scripting, automation, or when you want a quick answer without
+  launching the full TUI." (docs, https://opencode.ai/docs/cli/, fetched
+  2026-10-07).
+- Bare `opencode [project]` starts the TUI (help); the client never invokes
+  it without `run`.
+
+## 3. The model pin and the receipt
+
+- `client.MODEL` is `"opencode/muse-spark-1.3-contributor-free"`, passed as
+  `-m` on every dispatch.
+- A bare `opencode run` without `-m` inherits the `model` key of the resolved
+  config. On this machine `opencode debug config` shows
+  `"model": "openrouter/sakana/fugu-ultra"` (local), so the `-m` pin is the
+  only receipt that a run used the contributor-free model. Measured: a run
+  with no `-m` succeeded on the configured default (prompt answered
+  `default-model-probe`, 2026-10-07).
+- `opencode models` lists `opencode/muse-spark-1.3-contributor-free` among the
+  `opencode/*-free` models (local, 2026-10-07).
+- The `step_finish` event carries per-run `tokens` (`total`, `input`,
+  `output`, `reasoning`, `cache`) and `cost`. The pinned-model probe below
+  cost 0 with ~13.5K input tokens (measured).
+
+## 4. Machine-readable output
+
+- `--format json` writes raw JSON events, one object per line, to stdout
+  (help; measured). Live run through the client (measured 2026-10-07):
+
+```sh
+opencode run --format json -m opencode/muse-spark-1.3-contributor-free \
+  --dir /tmp/opencode-probe "Reply with exactly: probe-ok"
+# exit 0, stdout:
+{"type":"step_start","timestamp":1791343949522,"sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","part":{"id":"prt_1146b76ce001zIYtWUrr2aEv0O","messageID":"msg_1146b6a06001MoAD9PHjBvmkjd","sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","type":"step-start"}}
+{"type":"text","timestamp":1791343949640,"sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","part":{"id":"prt_1146b7743001hu05wYFk5rMfYy","messageID":"msg_1146b6a06001MoAD9PHjBvmkjd","sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","type":"text","text":"probe-ok","time":{"start":1791343949635,"end":1791343949639},"metadata":{"openai":{"itemId":"msg_01a1146b76b67626a3e41f94ec7c65f7"}}}}
+{"type":"step_finish","timestamp":1791343949756,"sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","part":{"id":"prt_1146b77b2001PFz1zufHq0OjMK","reason":"stop","messageID":"msg_1146b6a06001MoAD9PHjBvmkjd","sessionID":"ses_eeb9498c0ffePFi6E0QLB6pTB9","type":"step-finish","tokens":{"total":13634,"input":13502,"output":12,"reasoning":7,"cache":{"write":0,"read":113}},"cost":0}}
+```
+
+- `read_output()` joins the `part.text` of every `{"type":"text"}` event.
+  That is the answer; nothing else on stdout names the model.
+- `--format default` is human-formatted text (help); the client never uses
+  it, because it is not machine-readable.
+
+## 5. Working directory
+
+- `--dir` is the "directory to run in" (help). The client always passes it,
+  resolved absolute, and starts the process in the same directory.
+- `--attach` makes `--dir` a path on the remote server (help); the client
+  never passes `--attach`, so `--dir` is always local.
+
+## 6. File and shell permissions, and how to restrict them
+
+- opencode gates tool calls through a `permission` config with three
+  actions: `"allow"` (run), `"ask"` (prompt), `"deny"` (block) (docs,
+  https://opencode.ai/docs/permissions/, fetched 2026-10-07).
+- Defaults are permissive: most permissions default to `"allow"`;
+  `doom_loop` and `external_directory` default to `"ask"`; `read` is
+  `"allow"` except `*.env` files, which are denied (docs).
+- Permission keys are tool names plus guards: `read`, `edit` (covers
+  `write`, `edit`, `apply_patch`), `glob`, `grep`, `bash`, `task`,
+  `external_directory`, `todowrite`, `webfetch`, `websearch`, `lsp`,
+  `skill`, `question`, `doom_loop` (docs). `edit` and `bash` accept
+  pattern objects (`"rm *": "deny"`); the rest accept the shorthand only
+  (docs, https://opencode.ai/docs/agents/#permissions).
+- `external_directory` fires when a tool touches paths outside the project
+  working directory, so keeping inputs and outputs inside `--dir` keeps the
+  run inside the allowed workspace (docs).
+- Restriction route the client uses: the `OPENCODE_PERMISSION` environment
+  variable carries inlined JSON permissions config (docs,
+  https://opencode.ai/docs/cli/#environment-variables). Measured
+  (local, 2026-10-07):
+
+```sh
+OPENCODE_PERMISSION='{"edit":"deny","bash":"deny"}' opencode debug config
+# -> "permission": { "edit": "deny", "bash": "deny" }
+```
+
+- `--auto` auto-approves permissions "that are not explicitly denied", and
+  explicit `"deny"` rules are still enforced (docs). The client never passes
+  `--auto`, so an `ask` stops the run instead of acting; combine with
+  `deny` rules for a run that can read but cannot write or shell out.
+- The default agent is `build` with all tools enabled; `--agent plan`
+  selects the restricted planning agent (file edits and bash ask by
+  default) (docs, https://opencode.ai/docs/agents/). Measured: a
+  `--agent plan` run of a toy prompt succeeded on the pinned model
+  (2026-10-07).
+
+## 7. How a failed run shows itself
+
+- Bad model id (measured 2026-10-07): exit 1, and stdout carries the error
+  as a JSON event:
+
+```sh
+opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode-probe "hi"
+# exit 1, stdout:
+{"type":"error","timestamp":1791343953368,"sessionID":"ses_eeb947c9fffe242ODatpQbYPI6","error":{"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_57dadc17"}}}
+```
+
+- Bad flag (local, 2026-10-07): `opencode run --bogus-flag ...` exits 1
+  printing usage text to stdout/stderr, with no JSON events at all.
+- Free-tier throttle (measured 2026-10-07, transient: the next identical
+  run seconds later succeeded): exit non-zero with a `{"type":"error"}`
+  event whose unwrapped message is `Error from provider (Console):
+  OpenCode's free tier can only be used from within OpenCode` (HTTP 403
+  from `https://opencode.ai/zen/v1/responses`). `hole()` surfaces the
+  unwrapped provider message; `run()` maps it to `OpencodeOpsError`
+  kind `"usage-limit"`. Do not treat it as an auth failure: it clears on
+  its own.
+- Exit 0 without any `{"type":"text"}` part is a hole too (`"exit 0
+  without answer text"`): there is nothing to read. A stdout line that is
+  not JSON is a protocol failure.
+- A completed run is not a successful task: check the file the task had to
+  write.
+
+## 8. Subagents, and how to stop them
+
+- Subagents are invoked by the primary agent through the `task` tool, or
+  manually by `@` mentioning them (docs, https://opencode.ai/docs/agents/).
+  Built-in subagents: `general` (full tool access), `explore` and `scout`
+  (read-only) (docs).
+- To stop subagents: deny the `task` permission. `permission.task` controls
+  which subagents an agent can invoke via the Task tool with glob patterns;
+  `"task": {"*": "deny"}` removes subagents from the Task tool description
+  so the model will not attempt to invoke them (docs,
+  https://opencode.ai/docs/agents/#task-permissions). The client passes
+  this as part of `OPENCODE_PERMISSION`, e.g.
+  `{"task": {"*": "deny"}}`. Not live-measured; rests on the docs above.
+- There is no CLI flag that selects subagent depth; the permission route is
+  the only one (docs; no depth flag appears in `opencode run --help`).
+
+## 9. What to do on a non-zero exit
+
+- Keep stdout and stderr. `hole()` names the reason: a provider/auth error
+  from the `error` event, else the stderr tail, else the bare exit code.
+- `usage-limit` (free-tier throttle): wait and retry once, or fall back to
+  a paid model. Retrying immediately in a loop does not help.
+- `auth`: the owner runs `opencode auth login` once; nothing here signs in.
+  Credentials live in `~/.local/share/opencode/auth.json` (docs,
+  https://opencode.ai/docs/cli/#login).
+- `exit` / `protocol` / `payload`: do not retry blindly; the command, the
+  model id, or the parser is what is wrong.
+- A caller timeout surfaces as `OpencodeOpsError("timeout")`; rerun with a
+  longer timeout.
+
+## 10. What "contributor-free" means for the data sent
+
+- The Zen docs list `Muse Spark 1.3 Contributor Free` as Free input /
+  output / cached reads "for a limited time" while the team collects
+  feedback (https://opencode.ai/docs/zen/, fetched 2026-10-07).
+- The data term, from the same page's model-specific terms: "**Muse Spark
+  1.3 Contributor Free:** Heavily discounted token pricing in exchange for
+  permission to use your prompts and completions to train future Meta
+  models." A mirrored Zen reference states it identically and adds
+  "training use for Muse Spark Contributor" to the model-specific terms
+  (https://open-code.ai/en/docs/zen, fetched 2026-10-07).
+- Practical reading: prompts and completions — including code and files the
+  agent reads in the run's directory — may be used to train future Meta
+  models. Use the pinned free model for toy prompts, learning, and
+  open-source work only; keep proprietary code, credentials-adjacent
+  material, and regulated data off it.
+- Auth on this machine: `opencode auth list` shows an `OpenAI oauth`
+  credential plus `OPENROUTER_API_KEY` and `GEMINI_API_KEY` environment
+  entries (local, 2026-10-07); the Zen free models route through
+  `https://opencode.ai/zen/v1` (seen in the 403's response metadata
+  above). No file from this repository was sent to any network service for
+  these measurements; every live prompt was a toy `Reply with exactly: …`
+  prompt in /tmp/opencode-probe.
+
+## 11. Sessions
+
+- `-c/--continue`, `-s/--session`, and `--fork` continue or fork a session
+  (help). The client never passes them: every `run()` starts a fresh
+  session, so runs do not inherit earlier context.
+- `opencode session list`, `opencode export [sessionID]`, and
+  `opencode stats` exist for inspecting past sessions (help); the client
+  does not parse them.
