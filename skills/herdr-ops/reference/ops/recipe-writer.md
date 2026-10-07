@@ -52,7 +52,9 @@ of delivery; a record-write failure sends nothing. Receipt writes are best
 effort evidence and never determine closure. Recovery reads the final report
 and status file first: a completed worker advances without a send, even if its
 pane is unchanged or gone. With no completion, a living worker receives the
-latest durable answers, including with zero receipts; a gone worker is `died`. Every replay uses the same id and text and tells
+latest durable answers, including with zero receipts; a gone worker uses the
+shared recovery policy: `died` if the counted retry is unspent, `exhausted` if
+spent. Every replay uses the same id and text and tells
 the worker to acknowledge an applied id without applying it twice. The next
 generated brief includes those records. Manually closing a key cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
@@ -67,8 +69,11 @@ A controller lost without an outcome is recorded as `died` (or `exhausted` after
 its retry) when the next caller acquires the lock. A missing/corrupt round record
 is preserved, with a terminal `stop.json` beside it; a new round is not allocated.
 An unfinished round without a recovery flag refuses a duplicate start.
-`deliver.py` marks refusals with `recoverable`; round.py honors that producer
-contract, with unmarked delivery refusals treated as terminal. Cleanup closes
+Worker observations, including delivery refusals, use the shared normalizer
+and recovery policy in `_worker_failure.py`. The normalized `failure_event`
+and persisted retry count determine the stop state: vanished workers and
+transient failures are `died` if the retry is unspent, `exhausted` if spent;
+terminal refusals name a cause an answer or retry cannot fix. Cleanup closes
 only that round's tabs, keeping its worktree. Inspect the named cause and trace
 when an error stops the round.
 

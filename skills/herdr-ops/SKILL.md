@@ -67,7 +67,8 @@ Worker observations share one normalizer and one recovery policy: a vanished
 ledger-bound worker is never a terminal bad target, including during brief
 delivery to a replacement. The round record saves the normalized `failure_event`
 with its stop state; the policy uses the persisted retry count.
-Recoverable delivery failures stop as `died`, exit 2, and require the one counted
+Recoverable delivery failures use that shared policy: `died` if the retry is
+unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed
 writer work, and closes every tab in the round's ledger before a replacement

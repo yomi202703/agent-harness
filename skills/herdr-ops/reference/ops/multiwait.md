@@ -101,8 +101,9 @@ timestamp. A new same-key question revision requires a new answer record.
 resume and the one counted `--retry` read the worker's report and status file
 first. A final report advances without a pane send, whether the pane is idle,
 done or gone. Only an unfinished living attempt receives the latest recorded
-answers under their original ids; a gone attempt without a report is `died`,
-and a replacement receives the records in its brief. Direct `--answer-id`
+answers under their original ids; a gone attempt without a report uses the
+shared round recovery policy: `died` if the counted retry is unspent,
+`exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
 replay also skips sending when the attempt already has a final report.
 Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
 revision and cannot substitute for a durable answer when resuming a round.
