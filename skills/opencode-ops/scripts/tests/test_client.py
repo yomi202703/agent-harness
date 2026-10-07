@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import unittest
+from unittest.mock import patch
 
 import client
 
@@ -197,6 +198,17 @@ class ReadOutputTest(unittest.TestCase):
             client.read_output("")
         self.assertEqual(err.exception.kind, "payload")
 
+    def test_rejects_partial_text_with_an_error_event(self):
+        stream = text_part("partial") + "\n" + line(type="error")
+        with self.assertRaises(client.OpencodeOpsError) as err:
+            client.read_output(stream)
+        self.assertEqual(err.exception.kind, "exit")
+
+    def test_rejects_partial_text_with_a_parse_failure(self):
+        with self.assertRaises(client.OpencodeOpsError) as err:
+            client.read_output(STREAM + "\nnot json")
+        self.assertEqual(err.exception.kind, "protocol")
+
 
 class RunTest(unittest.TestCase):
     def setUp(self):
@@ -238,15 +250,45 @@ class RunTest(unittest.TestCase):
             client.run("hi", self.tmp, runner=runner)
 
     def _kind_of(self, code, out, err):
+        return self._failure_of(code, out, err).kind
+
+    def _failure_of(self, code, out, err):
         def runner(argv, *, cwd, env, timeout):
             return code, out, err
         with self.assertRaises(client.OpencodeOpsError) as caught:
             client.run("hi", self.tmp, runner=runner)
-        return caught.exception.kind
+        # Both public judgement paths must return the same reason.
+        self.assertEqual(client.hole(code, out, err), caught.exception.message)
+        return caught.exception
 
     def test_bad_flag_maps_to_exit_not_protocol(self):
         kind = self._kind_of(1, "opencode run [message..]\nrun opencode with a message", "bad flag")
         self.assertEqual(kind, "exit")
+
+    def test_bad_flag_without_stderr_keeps_exit_and_process_advice(self):
+        failure = self._failure_of(
+            1, "opencode run [message..]\nrun opencode with a message", "")
+        self.assertEqual(failure.kind, "exit")
+        self.assertIn("exit 1", failure.message)
+        self.assertIn("opencode run [message..]", failure.message)
+        self.assertNotIn("not JSON", failure.message)
+        self.assertEqual(failure.next, client.NEXT["exit"])
+
+    def test_process_failure_cannot_be_overridden_by_diagnostic_words(self):
+        failure = self._failure_of(7, "usage", "not JSON; no answer text; auth")
+        self.assertEqual(failure.kind, "exit")
+        self.assertIn("exit 7", failure.message)
+        self.assertIn("stderr: not JSON; no answer text; auth", failure.message)
+
+    def test_nonzero_exit_with_text_is_still_process_failure(self):
+        failure = self._failure_of(2, STREAM, "")
+        self.assertEqual(failure.kind, "exit")
+        self.assertIn("exit 2", failure.message)
+
+    def test_nonzero_exit_without_output_keeps_code(self):
+        failure = self._failure_of(3, "", "")
+        self.assertEqual(failure.kind, "exit")
+        self.assertEqual(failure.message, "exit 3")
 
     def test_non_json_stdout_on_exit_zero_is_protocol(self):
         self.assertEqual(self._kind_of(0, STREAM + "\nnot json", ""), "protocol")
@@ -255,13 +297,76 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self._kind_of(1, "", "author of the change"), "exit")
 
     def test_free_tier_refusal_has_its_own_kind(self):
+        # Message recorded in manual §7, 2026-10-07, opencode 1.18.35.
         out = line(type="error", error={"data": {"message":
             "Error from provider (Console): OpenCode's free tier can only be used from within OpenCode"}})
         self.assertEqual(self._kind_of(1, out, ""), "origin-refused")
 
-    def test_usage_limit_still_maps(self):
-        out = line(type="error", error={"data": {"message": "You hit your usage limit, reset at 5pm"}})
-        self.assertEqual(self._kind_of(1, out, ""), "usage-limit")
+    def test_exact_origin_refusal_without_events(self):
+        for out, err in ((client.ORIGIN_REFUSAL_MESSAGE, ""),
+                         ("usage", client.ORIGIN_REFUSAL_MESSAGE)):
+            with self.subTest(stdout=out, stderr=err):
+                self.assertEqual(self._kind_of(1, out, err), "origin-refused")
+
+    def test_origin_refusal_is_unwrapped_from_response_body(self):
+        out = line(type="error", error={"data": {"responseBody": json.dumps(
+            {"error": {"message": client.ORIGIN_REFUSAL_MESSAGE}})}})
+        self.assertEqual(self._kind_of(1, out, ""), "origin-refused")
+
+    def test_unmeasured_quota_message_is_not_an_origin_refusal(self):
+        # Synthetic regression inputs, not captured provider messages.
+        self.assertEqual(client.QUOTA_MESSAGES, frozenset())
+        for message in ("Free tier quota exceeded", "You hit your usage limit, reset at 5pm",
+                        "FreeTierError", client.ORIGIN_REFUSAL_MESSAGE + " extra"):
+            with self.subTest(message=message):
+                out = line(type="error", error={"data": {"message": message}})
+                self.assertEqual(self._kind_of(1, out, ""), "exit")
+
+    def test_usage_limit_requires_an_admitted_exact_message(self):
+        # Exercise the dormant branch with a test-only allowlist. This
+        # message is synthetic; production admits no quota messages.
+        message = "Free tier quota exceeded"
+        with patch.object(client, "QUOTA_MESSAGES", frozenset({message})):
+            for code, out, err in (
+                (1, "", message),
+                (1, message, ""),
+                (1, line(type="error", error={"data": {"message": message}}), ""),
+                (0, STREAM + "\n" + line(type="error", error={"data": {"message": message}}), ""),
+            ):
+                with self.subTest(code=code, stdout=out, stderr=err):
+                    failure = self._failure_of(code, out, err)
+                    self.assertEqual(failure.kind, "usage-limit")
+                    self.assertEqual(failure.next, client.NEXT["usage-limit"])
+            self.assertEqual(self._kind_of(1, "", message + " extra"), "exit")
+
+    def test_error_event_after_text_fails_even_on_exit_zero(self):
+        out = STREAM + "\n" + line(type="error", error={"data": {"message": "failed"}})
+        failure = self._failure_of(0, out, "")
+        self.assertEqual(failure.kind, "exit")
+        self.assertIn("error event: failed", failure.message)
+
+    def test_error_events_take_priority_over_parse_failures(self):
+        for code in (0, 1):
+            for message in ("failed", client.ORIGIN_REFUSAL_MESSAGE):
+                with self.subTest(code=code, message=message):
+                    out = "not json\n" + line(type="error", error={"data": {"message": message}})
+                    failure = self._failure_of(code, out, "stderr detail")
+                    expected = "origin-refused" if message == client.ORIGIN_REFUSAL_MESSAGE else "exit"
+                    self.assertEqual(failure.kind, expected)
+                    self.assertIn(f"exit {code}", failure.message)
+                    self.assertIn("stderr detail", failure.message)
+
+    def test_message_less_error_event_still_fails(self):
+        self.assertEqual(self._kind_of(0, STREAM + "\n" + line(type="error"), ""), "exit")
+
+    def test_exit_zero_without_text_is_payload(self):
+        self.assertEqual(self._kind_of(0, line(type="step_finish"), ""), "payload")
+
+    def test_non_object_or_malformed_text_event_is_protocol(self):
+        for bad in ("[]", "null", line(type="text", part="wrong"),
+                    line(type="text", part={"text": 42})):
+            with self.subTest(bad=bad):
+                self.assertEqual(self._kind_of(0, STREAM + "\n" + bad, ""), "protocol")
 
     def test_run_timeout_is_a_kind(self):
         import subprocess

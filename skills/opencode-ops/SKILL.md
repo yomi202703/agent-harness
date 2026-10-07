@@ -38,6 +38,12 @@ A failure looks like this: exit 1 with a `{"type":"error"}` event on stdout
 carrying the provider's message (bad model id), or exit 1 with usage text
 and no JSON at all (bad flag). Exit 0 with no `text` part is a failure too.
 `hole()` names the reason; `run()` raises it as an `OpencodeOpsError` kind.
+Both use one parsed decision: any error event fails even with exit 0 and
+partial text; otherwise a non-zero exit keeps its code and stderr. Only
+exit 0 with a malformed stream is `protocol`. The exact measured
+client-origin refusal is `origin-refused`; other process/provider failures
+are `exit`. Quota messages are UNKNOWN on 1.18.35 (2026-10-07), so
+`usage-limit` recognition stays inactive until a message is measured.
 
 Subagents run through the `task` tool (`general` has full tool access;
 `explore`/`scout` are read-only). Stop them with `"task": "deny"` in the
@@ -50,8 +56,9 @@ to use this specific tool call." and the run exits 0 without stalling), so
 pre-allow every path the run may touch, e.g. `external_directory` for its
 input/output directories, and deny the rest.
 
-A caller that owns the process uses `run_command()` then `hole()` +
-`read_output()`; the common case is `run()`, which does all three.
+A caller that owns the process uses `run_command()`, checks `hole()` is
+None, then calls `read_output()`; the common case is `run()`, which builds
+the command and uses the same parser and classification.
 
 A returned string means the run completed with answer text, not that the
 task did: always check the file the task had to write. Every refusal or

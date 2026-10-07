@@ -178,8 +178,10 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
 
 - Bad flag (local, 2026-10-07): `opencode run --bogus-flag ...` exits 1
   printing usage text to stdout/stderr, with no JSON events at all.
-  `hole()` keeps the exit code and the stderr tail (`"exit 1: ..."`), and
-  `run()` maps it to kind `"exit"`, not `"protocol"`.
+  `hole()` keeps the exit code and the stderr tail (`"exit 1: ..."`), or
+  stdout when stderr is empty, and `run()` reports kind `"exit"`. A parse
+  diagnostic cannot override a non-zero exit, including when stderr is
+  empty or contains words such as "not JSON".
 - Free-tier origin refusal (measured 2026-10-07): exit non-zero with a
   `{"type":"error"}` event whose unwrapped message is `Error from provider
   (Console): OpenCode's free tier can only be used from within OpenCode`
@@ -190,9 +192,39 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
   dedicated `OpencodeOpsError` kind `"origin-refused"` (not `"usage-limit"`,
   not `"auth"`): the provider refused this client origin, which is not the
   quota being spent and not a login problem.
-- Exit 0 without any `{"type":"text"}` part is a hole too (`"exit 0
-  without answer text"`): there is nothing to read. A stdout line that is
-  not JSON is a protocol failure.
+- Client classification policy (local regression checks, 2026-10-07;
+  tested CLI version 1.18.35): parse stdout once into object events,
+  error messages, answer text and a possible parse failure. One ordered
+  decision is shared by `hole()` and `run()`:
+  1. Any `{"type":"error"}` event fails, even alongside answer text with
+     exit 0. Preserve the error message, exit code and stderr.
+  2. Otherwise any non-zero exit fails, preserving its code and stderr
+     (stdout if stderr is empty). Match the unwrapped provider message or
+     whole stripped stderr/stdout exactly against the measured origin
+     refusal in this section; that is `origin-refused`. An exactly matched
+     measured quota message would be `usage-limit`. All other process or
+     provider failures are `exit`; no keyword guessing for quota or auth.
+  3. Only exit 0 without error events can be `protocol`: a non-JSON line,
+     non-object JSON value or malformed text event.
+  4. Exit 0 with a valid stream but no nonblank answer text is `payload`
+     (`"exit 0 without answer text"`); otherwise return the joined text.
+  The same exact-message categories apply to error-event failures in step
+  1. `read_output()` applies the exit-0 decision and also refuses partial
+  text with error events. These are client rules tested with constructed
+  inputs, not claims of additional live CLI observations.
+- Quota message: **UNKNOWN** on 2026-10-07, opencode 1.18.35. The existing
+  live-run ledger (§4, this section, §8) records no quota refusal; the
+  round-2 test string "You hit your usage limit, reset at 5pm" was a
+  constructed input, not an observation. `QUOTA_MESSAGES` is empty, so
+  `usage-limit` recognition stays inactive until a real message is
+  measured and entered here. "Free tier quota exceeded" is another
+  constructed regression input: it is `exit`, never `origin-refused`.
+  No new network measurement was made in round 3.
+- Local command for these rules (2026-10-07, client pins 1.18.35):
+  `python3 -m unittest discover -s skills/opencode-ops/scripts/tests -t skills/opencode-ops/scripts -q`.
+  Result: exit 0, `Ran 49 tests`, `OK`.
+  Tests fake the runner/binary, cover each decision branch and exercise the
+  inactive quota branch with an explicitly test-only message allowlist.
 - A completed run is not a successful task: check the file the task had to
   write.
 
@@ -218,19 +250,27 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
 
 ## 9. What to do on a non-zero exit
 
-- Keep stdout and stderr. `hole()` names the reason: a provider/auth error
-  from the `error` event, else the stderr tail, else the bare exit code.
-  `run()` maps the reason to a kind with whole-word matches, so e.g.
-  "author" in stderr stays kind `"exit"` rather than `"auth"`.
+- Keep stdout and stderr. `hole()` and `run()` use the same parsed outcome
+  and ordered decision (§7); `run()` never infers a kind from `hole()`'s
+  prose. An error event always fails; a non-zero exit never becomes a
+  protocol failure. A generic process failure keeps its exit code and
+  stderr, using stdout only when stderr is empty. Diagnostic words such as
+  "author", "auth", "free tier", "quota" or "not JSON" cannot change its
+  kind.
 - `origin-refused` (the free-tier 403): wait, retry once; if it repeats,
   fall back to a paid model. Do not re-login.
-- `usage-limit`: the allowance is spent; wait for the reset the message
-  names, or fall back to a paid model.
-- `auth`: the owner runs `opencode auth login` once; nothing here signs in.
+- `usage-limit`: reserved for an exact measured quota message; none has
+  been observed (UNKNOWN, 2026-10-07, 1.18.35). Until then quota-looking
+  failures stay `exit`; inspect their actual message before deciding to
+  wait or change models.
+- Auth refusal classification is also unmeasured and stays `exit`.
+  If the message calls for login, the owner runs `opencode auth login`
+  once; nothing here signs in.
   Credentials live in `~/.local/share/opencode/auth.json` (docs,
   https://opencode.ai/docs/cli/#login).
-- `exit` / `protocol` / `payload`: do not retry blindly; the command, the
-  model id, or the parser is what is wrong.
+- `exit` / `protocol` / `payload`: inspect the captured failure before
+  retrying. A process or provider failure stays `exit`; only a malformed
+  exit-0 stream calls for the `protocol` advice to re-measure the manual.
 - A caller timeout surfaces as `OpencodeOpsError("timeout")`; rerun with a
   longer timeout.
 

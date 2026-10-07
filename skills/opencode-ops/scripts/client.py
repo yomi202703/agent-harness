@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 # Every dispatch pins the model. A bare `opencode run` without -m inherits
@@ -38,6 +39,14 @@ BIN = "opencode"
 TIMEOUT = 600
 
 _VERSIONS = {}
+
+# Exact unwrapped provider message measured on 2026-10-07, opencode 1.18.35
+# (manual §7). No quota message was observed: recognition stays disabled
+# until a measured message is recorded there. Do not infer it from keywords.
+ORIGIN_REFUSAL_MESSAGE = (
+    "Error from provider (Console): OpenCode's free tier can only be used from within OpenCode"
+)
+QUOTA_MESSAGES = frozenset()
 
 # What each failure kind means for the caller's next move.
 NEXT = {
@@ -178,44 +187,18 @@ def run(prompt, cwd, model=MODEL, agent=None, permission=None, timeout=TIMEOUT,
                                 timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise OpencodeOpsError("timeout", f"no exit after {timeout}s") from exc
-    reason = hole(code, out, err)
-    if reason is not None:
-        raise OpencodeOpsError(_kind(reason, code), reason)
-    return read_output(out)
-
-
-def _kind(reason, code):
-    """The failure kind for a hole() reason. Whole-word matches only: a
-    substring match turned "author" into "auth"."""
-    lower = reason.lower()
-    if re.search(r"freetiererror|\bfree tier\b", lower):
-        # The provider refused this client origin, not the quota (measured
-        # 2026-10-07: seen once in ~10 runs; the next identical run passed).
-        return "origin-refused"
-    if re.search(r"\busage limit\b|\bquota\b", lower):
-        return "usage-limit"
-    if re.search(r"\bnot logged in\b|\bauth\b", lower):
-        return "auth"
-    if "not JSON" in reason:
-        return "protocol"
-    if "answer text" in reason:
-        return "payload" if code == 0 else "protocol"
-    return "exit"
+    outcome = _parse_outcome(code, out, err)
+    failure = _classify(outcome)
+    if failure is not None:
+        raise OpencodeOpsError(failure.kind, failure.reason)
+    return outcome.answer
 
 
 # ---- reading what a run produced ------------------------------------------
 
 def iter_events(stdout):
     """Each JSON object event of a `--format json` stream, skipping blanks."""
-    for line in (stdout or "").split("\n"):
-        if not line.strip():
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict):
-            yield event
+    yield from _parse_outcome(0, stdout, "").events
 
 
 def _error_text(event):
@@ -226,7 +209,8 @@ def _error_text(event):
         if isinstance(body, str):
             try:
                 inner = json.loads(body)
-                msg = (inner.get("error") or {}).get("message")
+                error = inner.get("error") if isinstance(inner, dict) else None
+                msg = error.get("message") if isinstance(error, dict) else None
                 if msg:
                     return str(msg)
             except ValueError:
@@ -238,54 +222,106 @@ def _error_text(event):
     return str(err)[:400] if err else ""
 
 
-def hole(returncode, stdout, stderr):
-    """None when the run completed with answer text, else the reason string.
+@dataclass(frozen=True)
+class _Outcome:
+    returncode: int
+    stdout: str
+    stderr: str
+    events: tuple
+    parse_failure: str | None
+    errors: tuple
+    answer: str
 
-    A run shows failure as a non-zero exit, usually with a `{"type":"error"}`
-    event on stdout carrying the provider's message (measured 2026-10-07).
-    The exit code is checked first, so a usage-text stdout (e.g. a bad flag,
-    exit 1) keeps its exit code and stderr instead of reading as a stream
-    problem. Exit 0 without answer text is also a hole: there is nothing to
-    read. A stdout line that is not JSON is a protocol failure.
-    """
+
+@dataclass(frozen=True)
+class _Failure:
+    kind: str
+    reason: str
+
+
+def _parse_outcome(returncode, stdout, stderr):
+    """Parse once, retaining errors even beside text or malformed lines."""
     events = []
-    not_json = None
+    errors = []
+    texts = []
+    parse_failure = None
     for line in (stdout or "").split("\n"):
         if not line.strip():
             continue
         try:
             event = json.loads(line)
         except ValueError:
-            if not_json is None:
-                not_json = line.strip()[:200]
+            if parse_failure is None:
+                parse_failure = f"a stdout line is not JSON: {line.strip()[:200]}"
             continue
-        if isinstance(event, dict):
-            events.append(event)
-    errors = [_error_text(e) for e in events if e.get("type") == "error"]
-    texts = [((e.get("part") or {}).get("text") or "")
-             for e in events if e.get("type") == "text"]
-    answered = any(t.strip() for t in texts)
-    if returncode != 0:
-        detail = errors[-1] if errors else ""
-        tail = " | ".join(l for l in (stderr or "").splitlines() if l.strip())[:400]
-        note = f"a stdout line is not JSON: {not_json}" if not_json and not detail and not tail else ""
-        why = detail or tail or note or f"exit {returncode}"
-        return f"exit {returncode}: {why}"[:600]
-    if not_json is not None:
-        return f"a stdout line is not JSON: {not_json}"
-    if not answered:
-        return "exit 0 without answer text"
+        if not isinstance(event, dict):
+            if parse_failure is None:
+                parse_failure = f"a stdout line is not a JSON object: {line.strip()[:200]}"
+            continue
+        events.append(event)
+        if event.get("type") == "error":
+            errors.append(_error_text(event))
+        elif event.get("type") == "text":
+            part = event.get("part")
+            text = part.get("text") if isinstance(part, dict) else None
+            if isinstance(text, str):
+                texts.append(text)
+            elif parse_failure is None:
+                parse_failure = "a text event has no string part.text"
+    return _Outcome(returncode, stdout or "", stderr or "", tuple(events),
+                    parse_failure, tuple(errors), "".join(texts).strip())
+
+
+def _classify(outcome):
+    """One ordered decision shared by hole(), run() and read_output()."""
+    # Error events always fail, including exit 0 with partial answer text.
+    # Neither parse diagnostics nor answer text can override process failure.
+    if outcome.errors or outcome.returncode != 0:
+        messages = outcome.errors if outcome.errors else (
+            outcome.stderr.strip(), outcome.stdout.strip())
+        kind = "exit"
+        if ORIGIN_REFUSAL_MESSAGE in messages:
+            kind = "origin-refused"
+        elif any(message in QUOTA_MESSAGES for message in messages):
+            kind = "usage-limit"
+        details = []
+        if outcome.errors:
+            details.append(f"error event: {outcome.errors[-1] or 'no message'}")
+        if outcome.stderr.strip():
+            tail = " | ".join(outcome.stderr.strip().splitlines())[-400:]
+            details.append(f"stderr: {tail}")
+        elif not outcome.errors and outcome.stdout.strip():
+            details.append(f"stdout: {outcome.stdout.strip()[:400]}")
+        reason = f"exit {outcome.returncode}"
+        if details:
+            reason += ": " + "; ".join(details)
+        return _Failure(kind, reason)
+    if outcome.parse_failure is not None:
+        return _Failure("protocol", outcome.parse_failure)
+    if not outcome.answer:
+        return _Failure("payload", "exit 0 without answer text")
     return None
+
+
+def hole(returncode, stdout, stderr):
+    """Reason string or None, using the same parsed decision as run().
+
+    Error event -> failure at any exit status; non-zero exit -> exact
+    measured provider refusal or process failure; only exit 0 can be a
+    protocol failure. Exit 0 without answer text is a payload failure.
+    """
+    failure = _classify(_parse_outcome(returncode, stdout, stderr))
+    return failure.reason if failure is not None else None
 
 
 def read_output(stdout):
     """The answer text of a `--format json` stream: joined `text` parts.
 
-    Raises OpencodeOpsError("payload") when the stream carries no text.
+    Uses the exit-0 decision: rejects error events, malformed streams and
+    missing text instead of returning a partial answer.
     """
-    texts = [((e.get("part") or {}).get("text") or "")
-             for e in iter_events(stdout) if e.get("type") == "text"]
-    answer = "".join(t for t in texts if t).strip()
-    if not answer:
-        raise OpencodeOpsError("payload", "the stream carries no answer text")
-    return answer
+    outcome = _parse_outcome(0, stdout, "")
+    failure = _classify(outcome)
+    if failure is not None:
+        raise OpencodeOpsError(failure.kind, failure.reason)
+    return outcome.answer
