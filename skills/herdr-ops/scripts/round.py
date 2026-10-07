@@ -12,8 +12,8 @@ Findings retain review_summary's text in `finding`; `prior` lists R:I references
 `same_theme_as: R:I` suffix; the validator admits only earlier ids. `repeats`
 counts marked findings, without changing verdicts or judging themes.
 
-Exit codes: 0 ok; 10 changes-needed; 11 blocking; 12 needs_decision or
-worker_blocked (including pane blocked); 2 refusal/error, with code/message/next.
+Exit codes: 0 ok; 10 changes-needed; 11 blocking; 12 needs_decision,
+worker_blocked or recoverable delivery error; 2 refusal/error, with code/message/next.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs and open questions for the caller; no answer is sent.
@@ -55,6 +55,7 @@ class RoundParser(argparse.ArgumentParser):
 class Refusal(Exception):
     def __init__(self, error):
         self.error = error
+        self.exit_code = EXITS.get(error["code"], 2)
         super().__init__(error["message"])
 
 
@@ -186,6 +187,16 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.")
 
 
+def cleanup_retry(record, ledger):
+    # A dead spawn may have published attempts the controller never saved.
+    # Retire every tab recorded by this round before starting a replacement.
+    # Clean a copy so the active ledger remains available for the new attempt.
+    saved = C.load_ledger(ledger)
+    retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
+    R.atomic_json(retired, saved)
+    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+
+
 def prepare_retry(args, record, save):
     if record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
@@ -205,6 +216,8 @@ def prepare_retry(args, record, save):
     save()  # spend the single retry durably before any external action
     if record["stage"] == "allocated":
         record["stage"] = "spawn_writer"
+    if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
+        cleanup_retry(record, ledger)
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
@@ -216,14 +229,7 @@ def prepare_retry(args, record, save):
             observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
             if observed["exit"] != 0 or status != "working" or record.get("error", {}).get("code") == "timeout":
-                # Stop the previous attempt before a replacement can write on
-                # the same branch. Give cleanup only this owned attempt; its
-                # cleaned marker must not retire the round's active ledger.
-                saved = C.load_ledger(ledger)
-                retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
-                R.atomic_json(retired, {**saved, "created": [old for old in saved["created"]
-                                                          if old["attempt_id"] == entry["attempt_id"]]})
-                record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+                cleanup_retry(record, ledger)
                 record[role] = {"kind": entry["kind"], "model": None}
                 record["stage"] = "spawn_" + role
             else:
@@ -299,6 +305,9 @@ def run(args, previous, record, save, resume=False):
                     record["stage"] = "wait_" + role
                 if exc.error["code"] == "blocked":
                     exc.error["code"] = "worker_blocked"
+                # Delivery recovery reuses this attempt; it is an exit-12
+                # pause, never an uncounted recovery from a died controller.
+                exc.exit_code = 12
                 raise
         record["stage"] = "wait_" + role
         save()
@@ -367,8 +376,9 @@ def main(argv=None):
                     refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
                 record = previous.pop()
                 number = record["round"]
-                if args.resume and record["stage"] not in ("wait_writer", "wait_reviewer", "deliver_writer", "deliver_reviewer"):
-                    refuse("round_resume", "this stage needs a retry", "Use --retry once.")
+                if args.resume and (record.get("exit_code") != 12 or record["stage"] not in
+                                    ("wait_writer", "wait_reviewer", "deliver_writer", "deliver_reviewer")):
+                    refuse("round_resume", "only an exit-12 delivery or wait can resume", "Use --retry once for an interrupted/failed round.")
             else:
                 number = len(previous) + 1
             path = directory / f"round-{number}.json"
@@ -391,7 +401,7 @@ def main(argv=None):
             try:
                 run(args, previous, record, save, resume=args.resume or args.retry)
             except Refusal as exc:
-                record.update(error=exc.error, exit_code=EXITS.get(exc.error["code"], 2))
+                record.update(error=exc.error, exit_code=exc.exit_code)
                 if record["exit_code"] == 12:
                     record["verdict"] = exc.error["code"]
                 save()
@@ -404,7 +414,7 @@ def main(argv=None):
                      extra={"next": "Keep the running round; inspect its record."})
     except Refusal as exc:
         error = exc.error
-        C.emit_error(VERB, error["code"], error["message"], exit_code=EXITS.get(error["code"], 2),
+        C.emit_error(VERB, error["code"], error["message"], exit_code=exc.exit_code,
                      extra={**error, **({"round": record} if record else {})})
     except (OSError, ValueError, KeyError, TypeError, W.WorktreeError) as exc:
         if record:

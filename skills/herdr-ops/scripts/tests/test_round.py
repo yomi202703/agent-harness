@@ -84,10 +84,87 @@ class RoundTests(unittest.TestCase):
         return json.loads((self.run_dir / f"round-{number}.json").read_text())
 
     def add_retry_cleanup(self, fake, tab):
+        tabs = [tab] if isinstance(tab, str) else tab
         entries = json.loads(Path(fake.script).read_text())
         Path(fake.script).write_text(json.dumps([
-            {"match": ["tab", "list"], "stdout": F.tab_list([tab])},
-            {"match": ["tab", "list"], "stdout": F.tab_list([])}, *entries]))
+            {"match": ["tab", "list"], "stdout": F.tab_list([*tabs, "w8T:tOther", "w8T:t1"])},
+            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther", "w8T:t1"])}, *entries]))
+
+    def test_resume_requires_exit_twelve_and_never_recovers_died_round(self):
+        for role, pane in (("writer", "w8T:p11"), ("reviewer", "w8T:p12")):
+            fake = self.fake()
+            self.run_dir = self.root / role
+            entries = json.loads(Path(fake.script).read_text())
+            entries.insert(0, {"match": ["agent", "get", pane], "stdout": F.agent_info("blocked")})
+            Path(fake.script).write_text(json.dumps(entries))
+            code, out = self.run_round(fake)
+            self.assertEqual(code, 12, out)
+            before = self.record(1)
+            before.pop("error")
+            before[role].pop("deadline", None)
+            for stage in ("wait_" + role, "deliver_" + role):
+                for exit_code in (None, 2):
+                    for retry_count in (0, 1):
+                        with self.subTest(stage=stage, exit_code=exit_code, retry_count=retry_count):
+                            before.update(stage=stage, retry_count=retry_count)
+                            before.pop("exit_code", None)
+                            if exit_code is not None:
+                                before["exit_code"] = exit_code
+                            path = self.run_dir / "round-1.json"
+                            path.write_text(json.dumps(before))
+                            saved = path.read_bytes()
+                            recovery = self.fake()
+                            for _ in range(2):
+                                code, out = self.run_round(recovery, "--resume", "--timeout-ms", "200")
+                                self.assertEqual((code, out["error"]["code"]), (2, "round_resume"))
+                                self.assertEqual(path.read_bytes(), saved)
+                            self.assertEqual(recovery.calls(), [])
+
+    def test_retry_from_spawn_closes_all_recorded_tabs_before_respawn(self):
+        for role, pane in (("writer", "w8T:p11"), ("reviewer", "w8T:p12")):
+            with self.subTest(role=role):
+                self.run_dir = self.root / role
+                fake = self.fake()
+                entries = json.loads(Path(fake.script).read_text())
+                entries.insert(0, {"match": ["agent", "get", pane], "stdout": F.agent_info("blocked")})
+                Path(fake.script).write_text(json.dumps(entries))
+                code, out = self.run_round(fake)
+                self.assertEqual(code, 12, out)
+                before = self.record(1)
+                ledger = json.loads(Path(before["paths"]["ledger"]).read_text())
+                tabs = [entry["tab_id"] for entry in ledger["created"]]
+                # spawn.py published the attempt, but the controller died
+                # before saving its returned identity in the round record.
+                before.update(stage="spawn_" + role)
+                before[role] = {"kind": before[role]["kind"], "model": None}
+                before.pop("exit_code")
+                before.pop("error")
+                path = self.run_dir / "round-1.json"
+                path.write_text(json.dumps(before))
+                recovery = self.fake()
+                # Replacement tabs have distinct identities from the old run.
+                script = Path(recovery.script)
+                script.write_text(script.read_text().replace("w8T:p1", "w8T:p2").replace("w8T:t1", "w8T:t2"))
+                if role == "reviewer":
+                    entries = json.loads(script.read_text())
+                    for item in entries:
+                        if item["match"] == ["agent", "prompt", "w8T:p21"]:
+                            item["publish_report"] = "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n"
+                    script.write_text(json.dumps(entries))
+                self.add_retry_cleanup(recovery, tabs)
+                code, out = self.run_round(recovery, "--retry")
+                self.assertEqual(code, 0, out)
+                after = self.record(1)
+                self.assertEqual(after["retry_count"], 1)
+                self.assertEqual(after["retry_cleanup"]["closed"], tabs)
+                calls = recovery.calls()
+                start = next(i for i, call in enumerate(calls) if call[:2] == ["agent", "start"])
+                self.assertEqual([call[-1] for call in calls[:start] if call[:2] == ["tab", "close"]], tabs)
+                self.assertFalse(any(call[:2] == ["tab", "close"] and call[-1] in ("w8T:tOther", "w8T:t1") for call in calls))
+                self.assertIsNotNone(json.loads(Path(after["paths"]["ledger"]).read_text()).get("cleaned_at"))
+                if role == "reviewer":
+                    self.assertEqual(after["writer"], before["writer"])
+                self.assertFalse((self.run_dir / "round-2.json").exists())
 
     def test_row_briefs_and_missing_nonopen_or_wrong_unit_refused(self):
         for change in ({"id": "other"}, {"status": "done"}, {"status": "waiting_owner"},
@@ -140,6 +217,10 @@ class RoundTests(unittest.TestCase):
         before.pop("exit_code")
         before.pop("error")
         (self.run_dir / "round-1.json").write_text(json.dumps(before))
+        refused = self.fake()
+        code, out = self.run_round(refused, "--resume", "--timeout-ms", "200")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_resume"))
+        self.assertEqual(refused.calls(), [])
         subprocess.run(["git", "-C", str(self.lane), "-c", "core.hooksPath=/dev/null",
                         "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                         "commit", "--allow-empty", "-qm", "Writer progress"], check=True)
@@ -160,7 +241,8 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(len([c for c in recovery.calls() if c[:2] == ["agent", "start"]]), 1)
         self.assertFalse((self.run_dir / "round-2.json").exists())
         self.assertEqual(head, subprocess.check_output(["git", "-C", str(self.lane), "rev-parse", "HEAD"]))
-        after.update(stage="wait_reviewer", exit_code=2)
+        after.update(stage="wait_reviewer")
+        after.pop("exit_code")
         (self.run_dir / "round-1.json").write_text(json.dumps(after))
         code, out = self.run_round(recovery, "--retry")
         self.assertEqual((code, out["error"]["code"]), (2, "round_retry_exhausted"))
@@ -277,8 +359,9 @@ class RoundTests(unittest.TestCase):
                 item.pop("publish_report")
         Path(fake.script).write_text(json.dumps(entries))
         code, out = self.run_round(fake)
-        self.assertEqual((code, out["error"]["code"]), (2, "delivery_unconfirmed"))
+        self.assertEqual((code, out["error"]["code"]), (12, "delivery_unconfirmed"))
         before = self.record(1)
+        self.assertEqual(before["exit_code"], 12)
         self.assertEqual(before["stage"], "wait_writer")
         Path(before["writer"]["report"]).write_text("writer done\n")
         code, out = self.run_round(fake, "--resume")
@@ -299,7 +382,8 @@ class RoundTests(unittest.TestCase):
                            "stdout": F.err("agent_not_ready"), "exit": 1})
         Path(fake.script).write_text(json.dumps(entries))
         code, out = self.run_round(fake, "--resume")
-        self.assertEqual((code, out["error"]["code"]), (2, "agent_not_ready"))
+        self.assertEqual((code, out["error"]["code"]), (12, "agent_not_ready"))
+        self.assertEqual(self.record(1)["exit_code"], 12)
         code, out = self.run_round(fake, "--resume")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.record(1)["writer"]["attempt_id"], before["writer"]["attempt_id"])

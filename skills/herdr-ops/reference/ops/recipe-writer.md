@@ -39,9 +39,10 @@ caller handles the surfaced question; the script never answers it. Recover using
 It resumes a saved wait attempt; a blocked delivery instead delivers the saved
 brief to the same pane and attempt before waiting. It continues the same round
 and chain. Clear a pane delivery block before resuming that path. An unresolved
-question still returns exit 12. A delivery error other than blocked can also
-resume on the saved attempt; accepted input is followed by waiting rather than
-sending the brief again. `deliver.py --resolve-key` saves the answer and closes
+question still returns exit 12. A recoverable delivery error other than blocked
+also returns exit 12 and can resume on the saved attempt; accepted input is
+followed by waiting rather than sending the brief again.
+`deliver.py --resolve-key` saves the answer and closes
 its question even when the accepted prompt's delivery check is unconfirmed
 (exit 1, `prompt_sent: true`, `delivery_confirmed: false`). Its receipt carries
 the caller's words into the next generated brief. A rejected prompt leaves the
@@ -49,9 +50,11 @@ question open.
 
 Use `--retry` once after a controller or worker dies, fails or times out. The
 record keeps its round number and counts the retry, preserving commits and a
-completed writer. A still-working attempt can finish; otherwise cleanup closes
-only the replaced attempt's ledger tab before a fresh attempt starts. The
-writer/reviewer deadline defaults to 60 minutes (`--timeout-ms 3600000`). A
+completed writer's work. A round with no exit code cannot use `--resume`.
+A still-working attempt can finish; before any replacement is spawned, cleanup
+closes every tab recorded in the round's ledger, including attempts published by
+a spawn whose controller died before saving its identity. The writer/reviewer
+deadline defaults to 60 minutes (`--timeout-ms 3600000`). A
 second retry is refused for the caller to escalate; no new round is allocated
 for timeout recovery. An unfinished round without a recovery flag still refuses
 a duplicate start. If a review is malformed, ask the reviewer
