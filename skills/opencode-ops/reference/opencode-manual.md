@@ -124,9 +124,14 @@ opencode run --format json -m opencode/muse-spark-1.3-contributor-free \
 - Permission keys are tool names plus guards: `read`, `edit` (covers
   `write`, `edit`, `apply_patch`), `glob`, `grep`, `bash`, `task`,
   `external_directory`, `todowrite`, `webfetch`, `websearch`, `lsp`,
-  `skill`, `question`, `doom_loop` (docs). `edit` and `bash` accept
-  pattern objects (`"rm *": "deny"`); the rest accept the shorthand only
-  (docs, https://opencode.ai/docs/agents/#permissions).
+  `skill`, `question`, `doom_loop` (docs). The agents reference says `read`,
+  `edit`, `glob`, `grep`, `list`, `bash`, `task`, `external_directory`,
+  `lsp`, and `skill` accept either a shorthand action or a pattern object,
+  and the remaining keys shorthand only (docs,
+  https://opencode.ai/docs/agents/#permissions). Measured here on
+  2026-10-07: `edit`/`bash` shorthand via `OPENCODE_PERMISSION` in the
+  resolved config, and `task` in both shorthand and pattern-object form,
+  each followed by a passing live run (see §8).
 - `external_directory` fires when a tool touches paths outside the project
   working directory, so keeping inputs and outputs inside `--dir` keeps the
   run inside the allowed workspace (docs).
@@ -144,6 +149,16 @@ OPENCODE_PERMISSION='{"edit":"deny","bash":"deny"}' opencode debug config
   explicit `"deny"` rules are still enforced (docs). The client never passes
   `--auto`, so an `ask` stops the run instead of acting; combine with
   `deny` rules for a run that can read but cannot write or shell out.
+- What `ask` does with nobody watching (measured live 2026-10-07, pinned
+  model, cwd `$TMPDIR/oc-probe/work`): a prompt to read
+  `$TMPDIR/oc-probe/outer/note.txt` (outside `--dir`) produced a `tool_use`
+  event for `read` with `state.status: "error"` and `state.error: "The user
+  rejected permission to use this specific tool call."`; the run exited 0
+  without stalling and without ever showing a dialog. With
+  `OPENCODE_PERMISSION='{"external_directory": {"<outer>/*": "allow"}}'`
+  the same prompt completed the read and answered `alpha`. So in
+  non-interactive `run`, `ask` is an auto-reject: pre-allow every outside
+  path the run needs.
 - The default agent is `build` with all tools enabled; `--agent plan`
   selects the restricted planning agent (file edits and bash ask by
   default) (docs, https://opencode.ai/docs/agents/). Measured: a
@@ -163,14 +178,18 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
 
 - Bad flag (local, 2026-10-07): `opencode run --bogus-flag ...` exits 1
   printing usage text to stdout/stderr, with no JSON events at all.
-- Free-tier throttle (measured 2026-10-07, transient: the next identical
-  run seconds later succeeded): exit non-zero with a `{"type":"error"}`
-  event whose unwrapped message is `Error from provider (Console):
-  OpenCode's free tier can only be used from within OpenCode` (HTTP 403
-  from `https://opencode.ai/zen/v1/responses`). `hole()` surfaces the
-  unwrapped provider message; `run()` maps it to `OpencodeOpsError`
-  kind `"usage-limit"`. Do not treat it as an auth failure: it clears on
-  its own.
+  `hole()` keeps the exit code and the stderr tail (`"exit 1: ..."`), and
+  `run()` maps it to kind `"exit"`, not `"protocol"`.
+- Free-tier origin refusal (measured 2026-10-07): exit non-zero with a
+  `{"type":"error"}` event whose unwrapped message is `Error from provider
+  (Console): OpenCode's free tier can only be used from within OpenCode`
+  (HTTP 403 from `https://opencode.ai/zen/v1/responses`). Observed once in
+  about ten live runs that day; the next identical run seconds later
+  succeeded. That is the whole frequency record: one sighting, one recovery.
+  `hole()` surfaces the unwrapped provider message; `run()` maps it to a
+  dedicated `OpencodeOpsError` kind `"origin-refused"` (not `"usage-limit"`,
+  not `"auth"`): the provider refused this client origin, which is not the
+  quota being spent and not a login problem.
 - Exit 0 without any `{"type":"text"}` part is a hole too (`"exit 0
   without answer text"`): there is nothing to read. A stdout line that is
   not JSON is a protocol failure.
@@ -187,9 +206,13 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
   which subagents an agent can invoke via the Task tool with glob patterns;
   `"task": {"*": "deny"}` removes subagents from the Task tool description
   so the model will not attempt to invoke them (docs,
-  https://opencode.ai/docs/agents/#task-permissions). The client passes
-  this as part of `OPENCODE_PERMISSION`, e.g.
-  `{"task": {"*": "deny"}}`. Not live-measured; rests on the docs above.
+  https://opencode.ai/docs/agents/#task-permissions). Both the object form
+  and the shorthand were measured live on 2026-10-07: `OPENCODE_PERMISSION`
+  set to `{"task":{"*":"deny"}}` and to `{"task":"deny"}` each show up in
+  `opencode debug config` as given, and a toy run of the pinned model
+  through the client exits 0 with answer text under each
+  (`task-obj`, `task-short`). Either form is accepted; the client examples
+  use the shorthand.
 - There is no CLI flag that selects subagent depth; the permission route is
   the only one (docs; no depth flag appears in `opencode run --help`).
 
@@ -197,8 +220,12 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
 
 - Keep stdout and stderr. `hole()` names the reason: a provider/auth error
   from the `error` event, else the stderr tail, else the bare exit code.
-- `usage-limit` (free-tier throttle): wait and retry once, or fall back to
-  a paid model. Retrying immediately in a loop does not help.
+  `run()` maps the reason to a kind with whole-word matches, so e.g.
+  "author" in stderr stays kind `"exit"` rather than `"auth"`.
+- `origin-refused` (the free-tier 403): wait, retry once; if it repeats,
+  fall back to a paid model. Do not re-login.
+- `usage-limit`: the allowance is spent; wait for the reset the message
+  names, or fall back to a paid model.
 - `auth`: the owner runs `opencode auth login` once; nothing here signs in.
   Credentials live in `~/.local/share/opencode/auth.json` (docs,
   https://opencode.ai/docs/cli/#login).
@@ -228,8 +255,9 @@ opencode run --format json -m no-such-provider/no-such-model --dir /tmp/opencode
   entries (local, 2026-10-07); the Zen free models route through
   `https://opencode.ai/zen/v1` (seen in the 403's response metadata
   above). No file from this repository was sent to any network service for
-  these measurements; every live prompt was a toy `Reply with exactly: …`
-  prompt in /tmp/opencode-probe.
+  these measurements; every live prompt was a harmless toy prompt (mostly
+  `Reply with exactly: …`, plus one read of a one-word scratch file)
+  run in /tmp/opencode-probe (round 1) or $TMPDIR/oc-probe (round 2).
 
 ## 11. Sessions
 

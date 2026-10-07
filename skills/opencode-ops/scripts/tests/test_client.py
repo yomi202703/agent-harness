@@ -177,6 +177,12 @@ class HoleTest(unittest.TestCase):
         reason = client.hole(0, STREAM + "\nnot json", "")
         self.assertIn("not JSON", reason)
 
+    def test_nonzero_exit_keeps_its_code_and_stderr(self):
+        # The bad-flag case from the manual: usage text on stdout, exit 1.
+        reason = client.hole(1, "opencode run [message..]\nrun opencode with a message", "bad flag")
+        self.assertIn("exit 1", reason)
+        self.assertIn("bad flag", reason)
+
 
 class ReadOutputTest(unittest.TestCase):
     def test_joins_text_parts(self):
@@ -230,6 +236,32 @@ class RunTest(unittest.TestCase):
             return 1, line(type="error", error={"data": {"message": "nope"}}), ""
         with self.assertRaises(client.OpencodeOpsError):
             client.run("hi", self.tmp, runner=runner)
+
+    def _kind_of(self, code, out, err):
+        def runner(argv, *, cwd, env, timeout):
+            return code, out, err
+        with self.assertRaises(client.OpencodeOpsError) as caught:
+            client.run("hi", self.tmp, runner=runner)
+        return caught.exception.kind
+
+    def test_bad_flag_maps_to_exit_not_protocol(self):
+        kind = self._kind_of(1, "opencode run [message..]\nrun opencode with a message", "bad flag")
+        self.assertEqual(kind, "exit")
+
+    def test_non_json_stdout_on_exit_zero_is_protocol(self):
+        self.assertEqual(self._kind_of(0, STREAM + "\nnot json", ""), "protocol")
+
+    def test_author_is_not_auth(self):
+        self.assertEqual(self._kind_of(1, "", "author of the change"), "exit")
+
+    def test_free_tier_refusal_has_its_own_kind(self):
+        out = line(type="error", error={"data": {"message":
+            "Error from provider (Console): OpenCode's free tier can only be used from within OpenCode"}})
+        self.assertEqual(self._kind_of(1, out, ""), "origin-refused")
+
+    def test_usage_limit_still_maps(self):
+        out = line(type="error", error={"data": {"message": "You hit your usage limit, reset at 5pm"}})
+        self.assertEqual(self._kind_of(1, out, ""), "usage-limit")
 
     def test_run_timeout_is_a_kind(self):
         import subprocess

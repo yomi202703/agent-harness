@@ -46,6 +46,9 @@ NEXT = {
     "binary": "install opencode or pass the path of the tested binary as bin",
     "argument": "fix the call as the ERROR line says; the client does not guess",
     "auth": "ask the owner to run `opencode auth login` once; nothing here signs in",
+    "origin-refused": "the free tier refused this client origin, not the quota: "
+                      "wait, retry once; if it repeats, fall back to a paid model. "
+                      "Do not re-login; this is not an auth failure",
     "usage-limit": "the free-tier allowance is spent or throttled; wait and "
                    "retry once, or fall back to a paid model",
     "exit": "opencode exited with a failure; the reason names stdout or stderr",
@@ -177,13 +180,27 @@ def run(prompt, cwd, model=MODEL, agent=None, permission=None, timeout=TIMEOUT,
         raise OpencodeOpsError("timeout", f"no exit after {timeout}s") from exc
     reason = hole(code, out, err)
     if reason is not None:
-        kind = "usage-limit" if "free tier" in reason.lower() or "usage limit" in reason.lower() \
-            else "auth" if "not logged in" in reason.lower() or "auth" in reason.lower() \
-            else "exit"
-        if "answer text" in reason or "not JSON" in reason:
-            kind = "payload" if code == 0 else "protocol"
-        raise OpencodeOpsError(kind, reason)
+        raise OpencodeOpsError(_kind(reason, code), reason)
     return read_output(out)
+
+
+def _kind(reason, code):
+    """The failure kind for a hole() reason. Whole-word matches only: a
+    substring match turned "author" into "auth"."""
+    lower = reason.lower()
+    if re.search(r"freetiererror|\bfree tier\b", lower):
+        # The provider refused this client origin, not the quota (measured
+        # 2026-10-07: seen once in ~10 runs; the next identical run passed).
+        return "origin-refused"
+    if re.search(r"\busage limit\b|\bquota\b", lower):
+        return "usage-limit"
+    if re.search(r"\bnot logged in\b|\bauth\b", lower):
+        return "auth"
+    if "not JSON" in reason:
+        return "protocol"
+    if "answer text" in reason:
+        return "payload" if code == 0 else "protocol"
+    return "exit"
 
 
 # ---- reading what a run produced ------------------------------------------
@@ -226,27 +243,36 @@ def hole(returncode, stdout, stderr):
 
     A run shows failure as a non-zero exit, usually with a `{"type":"error"}`
     event on stdout carrying the provider's message (measured 2026-10-07).
-    Exit 0 without answer text is also a hole: there is nothing to read.
+    The exit code is checked first, so a usage-text stdout (e.g. a bad flag,
+    exit 1) keeps its exit code and stderr instead of reading as a stream
+    problem. Exit 0 without answer text is also a hole: there is nothing to
+    read. A stdout line that is not JSON is a protocol failure.
     """
     events = []
+    not_json = None
     for line in (stdout or "").split("\n"):
         if not line.strip():
             continue
         try:
             event = json.loads(line)
         except ValueError:
-            return f"a stdout line is not JSON: {line.strip()[:200]}"
+            if not_json is None:
+                not_json = line.strip()[:200]
+            continue
         if isinstance(event, dict):
             events.append(event)
     errors = [_error_text(e) for e in events if e.get("type") == "error"]
     texts = [((e.get("part") or {}).get("text") or "")
              for e in events if e.get("type") == "text"]
     answered = any(t.strip() for t in texts)
-    if errors or returncode != 0:
+    if returncode != 0:
         detail = errors[-1] if errors else ""
         tail = " | ".join(l for l in (stderr or "").splitlines() if l.strip())[:400]
-        why = detail or tail or f"exit {returncode}"
+        note = f"a stdout line is not JSON: {not_json}" if not_json and not detail and not tail else ""
+        why = detail or tail or note or f"exit {returncode}"
         return f"exit {returncode}: {why}"[:600]
+    if not_json is not None:
+        return f"a stdout line is not JSON: {not_json}"
     if not answered:
         return "exit 0 without answer text"
     return None

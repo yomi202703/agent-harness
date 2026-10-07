@@ -28,6 +28,28 @@ A caller chooses only what the run means:
   e.g. `{"edit": "deny", "bash": "deny", "task": "deny"}`. Deny is enforced
   even under `--auto`; the client never passes `--auto`.
 
+Defaults you are restricting from: the `build` agent allows everything.
+`read` is allow except `*.env` files, which are denied; `doom_loop` and
+`external_directory` (any path outside `--dir`) ask. Nothing about the
+defaults is safe to assume twice: they are quoted from the docs in the
+manual and re-measured when the version moves.
+
+A failure looks like this: exit 1 with a `{"type":"error"}` event on stdout
+carrying the provider's message (bad model id), or exit 1 with usage text
+and no JSON at all (bad flag). Exit 0 with no `text` part is a failure too.
+`hole()` names the reason; `run()` raises it as an `OpencodeOpsError` kind.
+
+Subagents run through the `task` tool (`general` has full tool access;
+`explore`/`scout` are read-only). Stop them with `"task": "deny"` in the
+permission map (object form `{"task": {"*": "deny"}}` also measured).
+
+Unattended runs must leave nothing at `ask`: there is nobody to answer the
+dialog. In a non-interactive `run`, an `ask` is auto-rejected, not queued
+(measured: an outside-`--dir` read fails with "The user rejected permission
+to use this specific tool call." and the run exits 0 without stalling), so
+pre-allow every path the run may touch, e.g. `external_directory` for its
+input/output directories, and deny the rest.
+
 A caller that owns the process uses `run_command()` then `hole()` +
 `read_output()`; the common case is `run()`, which does all three.
 
@@ -36,7 +58,7 @@ task did: always check the file the task had to write. Every refusal or
 failure is `OpencodeOpsError`; `report()` is an ERROR line and a NEXT line,
 so do what NEXT says. On a non-zero exit, keep stdout and stderr and do not
 retry blindly: `hole()` names the reason (bad model, bad flag, free-tier
-throttle), and most of them do not clear on retry.
+refusal), and most of them do not clear on retry.
 
 ## Reference
 
