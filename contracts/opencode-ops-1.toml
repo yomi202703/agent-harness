@@ -1,0 +1,24 @@
+# A new skill opencode-ops, modelled on codex-ops: the operator card, a client that builds the opencode argv and
+# classifies a failed run, and a dated measurement ledger, for the opencode CLI and the free Muse Spark 1.3 model.
+# Written by an opencode worker itself on the owner's word (2026-10-07).
+lane = "opencode-ops-1"
+owned_paths = [
+  "skills/opencode-ops/**",
+  "registry.toml",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/**",
+  "harness/**",
+  "contracts/**",
+  "skills/codex-ops/**",
+  "skills/herdr-ops/**",
+]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "opencode-ops"]
+
+[[acceptance]]
+name = "opencode-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/opencode-ops/scripts/tests", "-t", "skills/opencode-ops/scripts", "-q"]
