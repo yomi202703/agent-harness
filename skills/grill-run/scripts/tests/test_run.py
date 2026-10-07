@@ -1,0 +1,658 @@
+"""Phase 3 contract tests: real git/queue writers, fake external processes only."""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+from inspect_unit import EXITS, SEATS, inspect_unit, ranked_operable
+from round_adapter import LOOP_RULES, extend_prompt
+from run import DEADLINES, Runner, StepError, invoke, main
+
+UNIT = "d-ah-20261007-021526"
+ROW = "t-ah-20261007-022124"
+
+
+def row(name=ROW, status="open", **extra):
+    return dict(id=name, decision=UNIT, body="Build the admitted unit", p=2,
+                status=status, owned_paths=["code.txt"], **extra)
+
+
+def inspect(rows, **kw):
+    return inspect_unit(rows, UNIT, head="head", **kw)
+
+
+@pytest.mark.parametrize("state,rows,kw", [
+    ("BUSY", [row()], dict(busy=True)),
+    ("RUNNABLE", [row()], {}),
+    ("NEEDS_SEATS", [row(status="waiting_owner", reason="why")], {}),
+    ("WAITING_OWNER", [row(status="waiting_owner", reason="why")], dict(first_pass=6)),
+    ("BLOCKED", [row(status="blocked", reason="cycle")], {}),
+    ("READY_TO_LAND", [row(status="done")], dict(first_pass=6, final_head="head", acceptance_ok=True, merge_ok=True)),
+    ("BLOCKED", [], {}),
+])
+def test_each_unit_state_and_exit(state, rows, kw):
+    result = inspect(rows, **kw)
+    assert result.state == state
+    assert result.exit_code == EXITS[state]
+
+
+@pytest.mark.parametrize("rows,kw,expected", [
+    # BUSY against every otherwise possible state.
+    ([row()], dict(busy=True), "BUSY"),
+    ([row(status="waiting_owner", reason="q")], dict(busy=True), "BUSY"),
+    ([row(status="waiting_owner", reason="q")], dict(busy=True, first_pass=6), "BUSY"),
+    ([row(status="blocked", reason="b")], dict(busy=True), "BUSY"),
+    ([row(status="done")], dict(busy=True, first_pass=6, final_head="head", acceptance_ok=True, merge_ok=True), "BUSY"),
+    # A workable row wins against seats, waits, and structural blocks.
+    ([row(), row("q", "waiting_owner", reason="q")], {}, "RUNNABLE"),
+    ([row(), row("q", "waiting_owner", reason="q")], dict(first_pass=6), "RUNNABLE"),
+    ([row(), row("b", "blocked", reason="b")], {}, "RUNNABLE"),
+    # First-pass seats win over owner waits. Blocks suppress seats.
+    ([row(status="waiting_owner", reason="q")], {}, "NEEDS_SEATS"),
+    ([row(status="waiting_owner", reason="q"), row("b", "blocked", reason="b")], {}, "WAITING_OWNER"),
+    ([row(status="blocked", reason="b")], {}, "BLOCKED"),
+    # NEEDS_SEATS also outranks a blocked dependency on a waiting owner (not structural).
+    ([row(depends_on=["q"]), row("q", "waiting_owner", reason="q")], {}, "NEEDS_SEATS"),
+])
+def test_all_colliding_precedence_pairs(rows, kw, expected):
+    assert inspect(rows, **kw).state == expected
+
+
+def test_wait_lists_every_question_and_block():
+    result = inspect([row(status="waiting_owner", reason="one"), row("q", "waiting_owner", reason="two"),
+                      row("b", "blocked", reason="three")], first_pass=6)
+    assert result.questions == ((ROW, "one"), ("q", "two"))
+    assert result.blocked == (("b", "three"),)
+
+
+@pytest.mark.parametrize("rows,fragment", [
+    ([row(depends_on=["missing"])], "unknown"),
+    ([row(depends_on=["b"]), row("b", depends_on=[ROW])], "cycle"),
+])
+def test_structural_dependencies_suppress_seats(rows, fragment):
+    result = inspect(rows)
+    assert result.state == "BLOCKED"
+    assert fragment in result.blocked[0][1]
+
+
+def test_live_row_not_operable_and_priority_inherits_without_mutation():
+    rows = [row("parent", depends_on=["dep"]), row("dep"), row("other")]
+    rows[0]["p"] = 1
+    assert ranked_operable(rows, UNIT)[0]["id"] == "dep"
+    assert rows[1]["p"] == 2
+    assert inspect([row()], live_rows=[ROW], first_pass=6).state == "BLOCKED"
+    # Later queue decision supersedes design file-order tie wording.
+    assert ranked_operable([row("z"), row("a")], UNIT)[0]["id"] == "a"
+
+
+@pytest.mark.parametrize("proof", [dict(acceptance_ok=False, merge_ok=True), dict(acceptance_ok=True, merge_ok=False)])
+def test_readiness_requires_both_proofs(proof):
+    assert inspect([row(status="done")], first_pass=6, final_head="head", **proof).exit_code == 22
+
+
+def test_stale_final_head_needs_a_new_sweep():
+    assert inspect([row(status="done")], first_pass=6, final_head="old", acceptance_ok=True, merge_ok=True).state == "NEEDS_SEATS"
+
+
+FAKE = r'''
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+mode, config_path, log_path, *args = sys.argv[1:]
+config = json.loads(Path(config_path).read_text())
+log = json.loads(Path(log_path).read_text()) if Path(log_path).exists() else []
+request = json.load(sys.stdin) if mode in ("naked-agent", "chatgpt-app", "derive") else None
+seat = json.loads(Path(args[args.index("--run") + 1]).read_text())["seats"][0]["seat"] if mode == "seats" else mode
+n = sum(x["mode"] == mode and x["seat"] == seat for x in log)
+entry = dict(mode=mode, seat=seat, args=args, request=request)
+if mode == "round":
+    entry["history"] = json.loads(Path(__import__("os").environ["GRILL_HISTORY"]).read_text())
+    entry["prompt"] = (Path(args[args.index("--round-dir") + 1]) / "loop-prompt.txt").read_text()
+log.append(entry)
+Path(log_path).write_text(json.dumps(log))
+responses = config.get(seat, config.get(mode, []))
+response = responses[min(n, len(responses) - 1)] if responses else {}
+if "sleep" in response:
+    time.sleep(response["sleep"])
+if mode == "round":
+    if response.get("commit"):
+        Path("code.txt").write_text(str(n) + response["commit"])
+        subprocess.run(["git", "add", "--", "code.txt"], check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "Fake worker change", "--", "code.txt"], check=True, capture_output=True)
+    if response.get("queue_edit"):
+        queue = Path("docs/TODO.jsonl")
+        before = queue.read_text()
+        rows = [json.loads(x) for x in before.splitlines()]
+        rows[0]["reason"] = "unauthorised worker/reviewer change"
+        queue.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        subprocess.run(["git", "add", "--", str(queue)], check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "Fake queue edit", "--", str(queue)], check=True, capture_output=True)
+        if response.get("revert_queue"):
+            queue.write_text(before)
+            subprocess.run(["git", "add", "--", str(queue)], check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "Fake queue restoration", "--", str(queue)], check=True, capture_output=True)
+    result = dict(verdict="ok", findings=[])
+    result.update(response.get("result", {}))
+    print(json.dumps({"result": result}))
+elif mode == "seats":
+    destination = Path(args[args.index("--dest") + 1])
+    destination.mkdir(parents=True, exist_ok=True)
+    record = dict(seat=seat, status="none")
+    record.update(response.get("record", {}))
+    (destination / "ledger.jsonl").write_text(json.dumps(record) + "\n")
+elif mode in ("naked-agent", "chatgpt-app"):
+    print(json.dumps(response.get("result", {"findings": []})))
+elif mode == "derive":
+    finding = request["finding"]
+    verdict = dict(derived=True, body=finding["claim"], owned_paths=["code.txt"], question="", acceptance=None, same_theme_as=finding.get("same_theme_as"))
+    verdict.update(response.get("result", {}))
+    print(json.dumps(verdict))
+elif mode == "deliver":
+    ledger = Path(args[args.index("--created-file") + 1])
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    answer = dict(question_key=args[args.index("--resolve-key") + 1], answer=args[args.index("--text") + 1])
+    (ledger.parent / "answer-fake.json").write_text(json.dumps(answer))
+    print(json.dumps({"result": {"recorded": True}}))
+sys.exit(response.get("exit", 0))
+'''
+
+
+class Case:
+    def __init__(self, tmp_path):
+        self.repo = tmp_path / "repo"
+        self.repo.mkdir()
+        self.config = tmp_path / "config.json"
+        self.config.write_text("{}")
+        self.log = tmp_path / "calls.json"
+        self.fake = tmp_path / "fake.py"
+        self.fake.write_text(FAKE)
+        self.commands = {name: [sys.executable, str(self.fake), name, str(self.config), str(self.log)]
+                         for name in ("round", "seats", "naked-agent", "chatgpt-app", "derive", "integrate", "deliver")}
+        self.git("init", "-b", "main")
+        self.git("config", "core.hooksPath", "/dev/null")
+        self.git("config", "user.name", "Fake Worker")
+        self.git("config", "user.email", "fake@example.invalid")
+        units = self.repo / "docs/decisions/units"
+        units.mkdir(parents=True)
+        (units / (UNIT + ".md")).write_text("# Unit\nBuild code.txt with checks. Seats authorised.\n")
+        self.queue = self.repo / "docs/TODO.jsonl"
+        self.write_rows([row()])
+        (self.repo / "docs/TODO.policy.json").write_text('{"grandfathered": []}')
+        (self.repo / "code.txt").write_text("base")
+        self.git("add", ".")
+        self.git("commit", "-m", "Fixture")
+        self.git("checkout", "-b", "lane/unit-" + UNIT)
+
+    def git(self, *args, check=True):
+        return subprocess.run(["git", *args], cwd=self.repo, text=True, capture_output=True, check=check)
+
+    def write_rows(self, rows):
+        self.queue.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def seed(self, rows):
+        self.write_rows(rows)
+        self.git("add", "docs/TODO.jsonl")
+        self.git("commit", "-m", "Seed queue")
+
+    def setup(self, **config):
+        self.config.write_text(json.dumps(config))
+
+    def runner(self, **kw):
+        return Runner(self.repo, UNIT, commands=self.commands, **kw)
+
+    def calls(self, name=None):
+        log = json.loads(self.log.read_text()) if self.log.exists() else []
+        return [c for c in log if name is None or c["mode"] == name]
+
+
+@pytest.fixture
+def case(tmp_path):
+    return Case(tmp_path)
+
+
+def finding(claim="Fix newly found defect", **kw):
+    return dict(claim=claim, evidence="A replay or independent observation", affected_scope=["code.txt"],
+                proposed_action="Fix the invariant", **kw)
+
+
+def changes(text, **kw):
+    return dict(exit=10, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)]))
+
+
+def test_more_than_three_rounds_history_all_rules_and_ready(case):
+    case.setup(round=[changes("defect " + str(i)) for i in range(5)] + [dict(commit="fixed")])
+    runner = case.runner()
+    result = runner.run()
+    assert result.state == "READY_TO_LAND"
+    assert result.exit_code == 0
+    assert runner.round_progress(ROW)["spent"] == 6
+    rounds = case.calls("round")
+    assert len(rounds) == 6
+    for i, call in enumerate(rounds):
+        assert len(call["history"]) == i
+        if i:
+            for j in range(i):
+                assert "defect " + str(j) in call["prompt"]
+            assert "every sibling site" in call["prompt"]
+            assert "defect class once" in call["prompt"]
+            assert "introduced, left behind, or moved" in call["prompt"]
+            assert "minimal fix instead of repairing on top" in call["prompt"]
+    assert [c["seat"] for c in case.calls("seats")] == list(SEATS[:4]) * 2
+    assert len(case.calls("naked-agent")) == 2
+    assert len(case.calls("chatgpt-app")) == 2
+    assert "main" == case.git("branch", "--list", "main").stdout.strip()
+    assert case.git("status", "--porcelain").stdout == ""
+    assert runner.report(result)["message"].startswith("全行")
+
+
+def test_semantic_repeat_stops_on_first_occurrence(case):
+    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1")])
+    runner = case.runner()
+    result = runner.run()
+    assert result.exit_code == 21
+    assert len(case.calls("round")) == 2
+    assert runner.selected()[0]["reason"].startswith("repeat")
+
+
+@pytest.mark.parametrize("failure", [
+    dict(exit=2, result=dict(stop_state="died", error={"message": "worker failed"})),
+    dict(exit=2, result=dict(stop_state="died", error={"message": "worker died"})),
+    dict(exit=2, result=dict(stop_state="died", error={"message": "reviewer timeout"})),
+])
+def test_worker_failure_death_timeout_retries_once_spends_no_round(case, failure):
+    case.setup(round=[failure, {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    assert runner.round_progress(ROW)["spent"] == 1
+    assert "--retry" in case.calls("round")[1]["args"]
+    assert case.calls("round")[1]["history"] == []
+
+
+def test_second_worker_failure_waits_without_spending(case):
+    case.setup(round=[dict(exit=2, result=dict(stop_state="died", error={"message": "gone"}))])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("round")) == 2
+    assert runner.round_progress(ROW)["spent"] == 0
+
+
+def test_resume_same_round_spends_nothing_including_unconfirmed_answer(case, tmp_path):
+    case.setup(round=[dict(exit=12, result=dict(stop_state="needs_decision", error={"message": "which invariant?"})), {}],
+               deliver=[dict(exit=2)])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert runner.round_progress(ROW)["spent"] == 0
+    ledger = tmp_path / "round-ledger/ledger.json"
+    resumed = case.runner()
+    assert resumed.run(answer=(ROW, "Use the unit's invariant."),
+                       answer_options=dict(ledger=ledger, target="fake-worker", key="invariant")).exit_code == 0
+    calls = case.calls("round")
+    assert "--resume" in calls[-1]["args"]
+    assert calls[-1]["history"] == []
+    assert resumed.round_progress(ROW)["spent"] == 1
+    assert "Owner: Use the unit's invariant." in resumed.selected()[0]["reason"]
+
+
+@pytest.mark.parametrize("role,reverted", [("worker", False), ("reviewer", False), ("reviewer", True)])
+def test_any_queue_commit_fails_even_edit_then_revert(case, role, reverted):
+    case.setup(round=[dict(queue_edit=role, revert_queue=reverted)])
+    runner = case.runner()
+    result = runner.run()
+    assert result.exit_code == 22
+    assert "queue" in result.reason or "TODO.jsonl" in result.reason
+    assert runner.selected()[0]["status"] == "open"
+    assert len(case.calls("round")) == 1
+    assert not case.calls("integrate")
+
+
+def test_seats_run_beside_waiting_owner_in_first_pass(case):
+    case.seed([row(status="waiting_owner", reason="choose meaning")])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert [r["seat"] for r in runner.state["seat_records"]] == list(SEATS)
+    assert not case.calls("round")
+    assert not case.calls("integrate")
+
+
+def test_final_sweep_returning_defect_stops_immediately(case):
+    case.setup(subject=[{}, dict(record=dict(status="admitted:new", claim="returned", same_theme_as=ROW))])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert [r["seat"] for r in runner.state["seat_records"]] == list(SEATS) + ["subject"]
+    assert next(r for r in runner.selected() if r["id"] == ROW)["status"] == "done"
+    returned = next(r for r in runner.selected() if r["id"] != ROW)
+    assert returned["status"] == "waiting_owner"
+    assert returned["reason"].startswith("repeat")
+    assert len(case.calls("derive")) == 1
+
+
+def test_open_matching_finding_linked_not_duplicated(case):
+    case.seed([row(status="waiting_owner", reason="question")])
+    case.setup(subject=[dict(record=dict(status="admitted:new", claim="same unresolved defect", same_theme_as=ROW))])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(runner.selected()) == 1
+    assert runner.state["links"][0]["row"] == ROW
+    assert len(case.calls("derive")) == 1
+
+
+def test_outside_normalised_findings_independently_reviewed_and_underived_waits(case):
+    case.setup(**{"naked-agent": [dict(result=dict(findings=[finding()]))],
+                  "derive": [dict(result=dict(derived=False, question="Does the unit authorise this fix?"))]})
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("derive")) == 1
+    request = case.calls("naked-agent")[0]["request"]
+    assert set(request) == {"unit_text", "change_description", "deadline"}
+    derived = case.calls("derive")[0]["request"]
+    assert set(derived["finding"]) >= {"claim", "evidence", "affected_scope", "proposed_action"}
+    assert next(r for r in runner.selected() if r["id"] != ROW)["reason"] == "Does the unit authorise this fix?"
+    assert runner.report(runner.inspect())["added_rows_by_origin"] == {"seat:naked-agent": 1}
+
+
+def test_new_seat_rows_worked_and_final_sweep_restarts_without_cap(case):
+    case.setup(subject=[{}, dict(record=dict(status="admitted:new", claim="new sweep defect")), {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    assert len(runner.selected()) == 2
+    assert all(r["status"] == "done" for r in runner.selected())
+    assert [r["seat"] for r in runner.state["seat_records"]] == list(SEATS) + ["subject"] + list(SEATS)
+    assert len(case.calls("round")) == 2
+
+
+def test_current_main_integrate_failure_refuses_ready(case):
+    case.setup(integrate=[dict(exit=1)])
+    runner = case.runner()
+    assert runner.run().exit_code == 22
+    assert "--check-only" in case.calls("integrate")[0]["args"]
+    assert runner.selected()[0]["status"] == "done"
+
+
+def test_stale_main_merge_conflict_refuses_ready_even_with_integrate_success(case):
+    case.git("checkout", "main")
+    (case.repo / "code.txt").write_text("main changed")
+    case.git("commit", "-am", "Concurrent main change")
+    case.git("checkout", "lane/unit-" + UNIT)
+    case.setup(round=[dict(commit="lane changed")])
+    runner = case.runner()
+    assert runner.run().exit_code == 22
+    assert len(case.calls("integrate")) == 1
+    assert case.git("merge-tree", "--write-tree", "main", runner.branch, check=False).returncode != 0
+
+
+def test_busy_live_lock_wins_over_everything_without_external_calls(case):
+    runner = case.runner()
+    runner.lock_path.parent.mkdir(parents=True)
+    with runner.lock_path.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert runner.run().exit_code == 20
+    assert case.calls() == []
+
+
+def test_cli_exit_zero_only_at_ready_and_inspector_runnable_nonzero(case, capsys, tmp_path):
+    commands = tmp_path / "commands.json"
+    commands.write_text(json.dumps(case.commands))
+    args = [UNIT, "--repo", str(case.repo), "--commands", str(commands)]
+    assert main(args, inspect_only=True) == 23
+    assert json.loads(capsys.readouterr().out)["state"] == "RUNNABLE"
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "READY_TO_LAND"
+
+
+def test_invalid_queue_and_multiple_initial_rows_refused(case):
+    case.seed([row(), row("t-ah-20261007-022125")])
+    assert case.runner().run().exit_code == 22
+    assert case.calls() == []
+
+
+def test_deadline_values_pinned():
+    assert DEADLINES == dict(round=60 * 60, acceptance=10 * 60, seat=30 * 60, **{"chatgpt-app": 20 * 60})
+
+
+@pytest.mark.parametrize("name,kind", [("round", "round"), ("subject", "seat"),
+                                       ("naked-agent", "seat"), ("chatgpt-app", "chatgpt-app"), ("derive", "seat")])
+def test_every_external_deadline_enforced_one_retry_then_owner(case, name, kind):
+    config = {name: [dict(sleep=2)]}
+    if name == "derive":
+        config["subject"] = [dict(record=dict(status="admitted:new", claim="derive this"))]
+    case.setup(**config)
+    deadlines = dict(DEADLINES, **{kind: 0.25})
+    runner = case.runner(deadlines=deadlines)
+    start = time.monotonic()
+    assert runner.run().exit_code == 21
+    assert time.monotonic() - start < 12
+    mode = "seats" if name == "subject" else name
+    assert len([c for c in case.calls(mode) if c["seat"] == name]) == 2
+    if name == "round":
+        assert runner.round_progress(ROW)["spent"] == 0
+    else:
+        assert any("after retry" in r.get("reason", "") for r in runner.selected())
+
+
+def test_acceptance_deadline_one_retry_then_owner_without_round_spend(case):
+    check = case.repo / "check.py"
+    check.write_text("import time\ntime.sleep(2)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Add slow check")
+    case.seed([row(acceptance="python3 check.py")])
+    runner = case.runner(deadlines=dict(DEADLINES, acceptance=0.3))
+    assert runner.run().exit_code == 21
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert len(runner.state["steps"]["acceptance:" + ROW]) == 2
+    assert len(case.calls("round")) == 1
+
+
+def test_acceptance_failure_after_ok_spends_round_and_carries_finding(case):
+    check = case.repo / "check.py"
+    check.write_text("from pathlib import Path\nraise SystemExit(0 if Path('code.txt').read_text() != 'base' else 1)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Add machine check")
+    case.seed([row(acceptance="python3 check.py")])
+    case.setup(round=[{}, dict(commit="fixed")])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    assert runner.round_progress(ROW)["spent"] == 2
+    assert "acceptance failed" in case.calls("round")[1]["prompt"]
+
+
+def test_seat_hole_retries_once_not_an_empty_seat(case):
+    case.setup(subject=[dict(record=dict(status="hole:worker"))])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len([c for c in case.calls("seats") if c["seat"] == "subject"]) == 2
+    assert next(r for r in runner.selected() if r["id"] != ROW)["origin"] == "seat:subject"
+
+
+def test_subprocess_deadline_kills_its_child_group(tmp_path):
+    script = tmp_path / "late.py"
+    marker = tmp_path / "late-marker"
+    script.write_text("import time\nfrom pathlib import Path\ntime.sleep(.7)\nPath(" + repr(str(marker)) + ").write_text('late')\n")
+    with pytest.raises(StepError):
+        invoke([sys.executable, str(script)], cwd=tmp_path, timeout=0.1)
+    time.sleep(0.8)
+    assert not marker.exists()
+
+
+def test_loop_prompt_carries_all_findings_without_loss():
+    history = [{"round": 1, "findings": ["one", "two"]}, {"round": 2, "findings": ["three"]}]
+    text = extend_prompt("row id", history)
+    assert json.dumps(history) in text
+    assert LOOP_RULES in text
+
+
+def test_prerequisite_admitted_by_reviewer_and_dependency_written_by_queue_script(case):
+    case.setup(round=[dict(result=dict(prerequisites=[finding("Build prerequisite")])), {}, {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    original = next(r for r in runner.selected() if r["id"] == ROW)
+    prerequisite = next(r for r in runner.selected() if r["id"] != ROW)
+    assert original["depends_on"] == [prerequisite["id"]]
+    assert prerequisite["origin"] == ROW
+    assert prerequisite["p"] == 1
+    assert prerequisite["status"] == "done"
+    calls = case.calls("round")
+    assert calls[1]["args"][calls[1]["args"].index("--row") + 1] == prerequisite["id"]
+    assert calls[2]["args"][calls[2]["args"].index("--row") + 1] == ROW
+    assert case.calls("derive")[0]["request"]["seat"] == "round-prerequisite"
+    git_dir = Path(case.git("rev-parse", "--absolute-git-dir").stdout.strip())
+    assert list((git_dir / "todo-writes").glob("*"))
+
+
+def test_real_round_adapter_extends_generated_prompt_and_extracts_report_protocol(tmp_path):
+    tool = tmp_path / "round.py"
+    report = tmp_path / "report.md"
+    report.write_text("grill-prerequisite: " + json.dumps(finding()) + "\n")
+    tool.write_text('''import json
+from pathlib import Path
+from types import SimpleNamespace
+
+def task_text(args, previous, record):
+    return "Row id, queue, units, report protocol\\n"
+def drive(args, directory):
+    return {"writer": {"report": ''' + repr(str(report)) + '''}}
+def main():
+    args = SimpleNamespace()
+    record = drive(args, Path("."))
+    record["prompt"] = task_text(args, [], record)
+    print(json.dumps(record))
+''')
+    history = tmp_path / "history.json"
+    history.write_text(json.dumps([dict(round=1, findings=["one", "two"])]))
+    proc = subprocess.run([sys.executable, str(SCRIPTS / "round_adapter.py")], text=True,
+        capture_output=True, check=True, env=dict(os.environ, GRILL_ROUND_TOOL=str(tool), GRILL_HISTORY=str(history)))
+    result = json.loads(proc.stdout)
+    assert result["prerequisites"] == [finding()]
+    assert "one" in result["prompt"] and "two" in result["prompt"]
+    assert LOOP_RULES in result["prompt"]
+
+
+def test_acceptance_failure_output_is_carried_in_full(case):
+    (case.repo / "check.py").write_text("print('unique acceptance evidence')\nraise SystemExit(1)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Check output")
+    case.seed([row(acceptance="python3 check.py")])
+    case.setup(round=[{}, changes("repeat", same_theme_as="1:1")])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert "unique acceptance evidence" in case.calls("round")[1]["prompt"]
+
+
+@pytest.mark.parametrize("name,kind", [("round", "round"), ("subject", "seat"),
+                                       ("naked-agent", "seat"), ("chatgpt-app", "chatgpt-app"), ("derive", "seat")])
+def test_deadline_retry_can_recover_without_an_owner_hold(case, name, kind):
+    config = {name: [dict(sleep=2), {}]}
+    if name == "derive":
+        config["subject"] = [dict(record=dict(status="admitted:new", claim="new defect")), {}]
+    case.setup(**config)
+    runner = case.runner(deadlines=dict(DEADLINES, **{kind: 0.3}))
+    assert runner.run().exit_code == 0
+    assert all(r["status"] == "done" for r in runner.selected())
+    assert not runner.state["steps"]
+
+
+def test_final_acceptance_deadline_creates_new_owner_row_preserves_done(case):
+    (case.repo / "check.py").write_text("import time\ntime.sleep(2)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Slow final check")
+    case.seed([row(status="done", acceptance="python3 check.py")])
+    runner = case.runner(deadlines=dict(DEADLINES, acceptance=0.2))
+    assert runner.run().exit_code == 21
+    assert next(r for r in runner.selected() if r["id"] == ROW)["status"] == "done"
+    added = next(r for r in runner.selected() if r["id"] != ROW)
+    assert added["status"] == "waiting_owner"
+    assert added["origin"] == ROW
+
+
+def test_main_move_during_readiness_refused(case):
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    old_main = case.git("rev-parse", "main").stdout.strip()
+    old_invoke = runner.executor
+    def moving(argv, **kwargs):
+        result = old_invoke(argv, **kwargs)
+        if isinstance(argv, list) and "--check-only" in argv:
+            case.git("update-ref", "refs/heads/main", runner.head(), old_main)
+        return result
+    runner.executor = moving
+    assert runner.run().exit_code == 22
+
+
+def test_outside_bridge_naked_has_web_only_no_tree(monkeypatch, tmp_path, capsys):
+    import io
+    from types import SimpleNamespace
+    import external
+    observed = {}
+    def run_single(prompt, **kwargs):
+        observed.update(kwargs)
+        assert list(Path(kwargs["cwd"]).iterdir()) == []
+        assert "no repository tree" in prompt
+        return SimpleNamespace(payload={"findings": []})
+    monkeypatch.setattr(external, "load_tool", lambda *a: SimpleNamespace(run_single=run_single))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(dict(unit_text="unit", change_description="diff", deadline=1800))))
+    assert external.main(["naked-agent", "--tools-root", str(tmp_path)]) == 0
+    assert observed["tools"] == ("web_search", "web_fetch")
+    assert {"Read", "Bash", "Write", "Edit"} <= set(observed["deny"])
+    assert json.loads(capsys.readouterr().out) == {"findings": []}
+
+
+def test_outside_bridge_chatgpt_uses_client_fresh_chat_and_deadline(monkeypatch, tmp_path, capsys):
+    import io
+    from types import SimpleNamespace
+    import external
+    observed = {}
+    def command(prompt, meta, timeout):
+        observed.update(prompt=prompt, timeout=timeout)
+        return ["fake-chatgpt-client"]
+    client = SimpleNamespace(command=command, parse_reply=json.loads)
+    monkeypatch.setattr(external, "load_tool", lambda *a: client)
+    def run_process(argv, **kwargs):
+        assert argv == ["fake-chatgpt-client"]
+        assert kwargs["timeout"] == 1200
+        return subprocess.CompletedProcess(argv, 0, '{"findings": []}', '')
+    monkeypatch.setattr(external.subprocess, "run", run_process)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(dict(unit_text="unit", change_description="diff", deadline=1200))))
+    assert external.main(["chatgpt-app", "--tools-root", str(tmp_path)]) == 0
+    assert observed["timeout"] == 1200
+    assert json.loads(capsys.readouterr().out) == {"findings": []}
+
+
+def test_inspector_cannot_write_an_owner_answer(case):
+    case.seed([row(status="waiting_owner", reason="question")])
+    runner = case.runner()
+    before = case.queue.read_bytes()
+    assert runner.run(inspect_only=True, answer=(ROW, "answer")).exit_code == 22
+    assert case.queue.read_bytes() == before
+    assert not case.calls()
+
+
+def test_blocking_review_and_changes_needed_share_next_round_path(case):
+    case.setup(round=[dict(exit=11, result=dict(verdict="blocking", findings=[dict(finding="blocking defect")])), {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    assert runner.round_progress(ROW)["spent"] == 2
+    assert "blocking defect" in case.calls("round")[1]["prompt"]
+
+
+def test_worktree_change_during_integrate_check_refuses_ready(case):
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    old_invoke = runner.executor
+    def changing(argv, **kwargs):
+        result = old_invoke(argv, **kwargs)
+        if isinstance(argv, list) and "--check-only" in argv:
+            (case.repo / "code.txt").write_text("uncommitted concurrent change")
+        return result
+    runner.executor = changing
+    assert runner.run().exit_code == 22
