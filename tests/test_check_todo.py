@@ -654,6 +654,7 @@ class InventoryTests(unittest.TestCase):
     setUp = PolicyTests.setUp
     policy = PolicyTests.policy
     v2 = V2ShapeTests.v2
+    legacy = staticmethod(PolicyTests.row)
     inventory_id = "d-ah-20261007-195058"
 
     def policy_text(self, **fields):
@@ -681,6 +682,14 @@ class InventoryTests(unittest.TestCase):
             self.assertIsNone(error)
             self.assertEqual(policy.inventoried, expected)
 
+    def test_policy_accepts_existing_sequence_and_clock_decision_ids(self):
+        for value in ("d-ah-20260807-003", self.inventory_id, "d-other-20260807-003"):
+            with self.subTest(value=value):
+                policy, error = checker.parse_policy(
+                    self.base / "TODO.policy.json", self.policy_text(inventoried=value))
+                self.assertIsNone(error)
+                self.assertEqual(policy.inventoried, value)
+
     def test_policy_refuses_other_new_keys(self):
         for fields in ({"other": self.inventory_id},
                        {"inventoried": self.inventory_id, "other": True}):
@@ -691,8 +700,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_policy_refuses_malformed_inventory_id(self):
         for value in (None, 1, [], "", UNIT + ".md", ROW_ID,
-                      "d-ah-20261007-001", "d-ah-20261301-120000",
-                      "d-ah-20261007-250000"):
+                      "d-ah-20261007-01", "d-ah-2026107-001",
+                      "d-ah-20261007-abc", "r-ah-20261007-001"):
             with self.subTest(value=value):
                 policy, error = checker.parse_policy(self.base / "TODO.policy.json",
                                                     self.policy_text(inventoried=value))
@@ -710,17 +719,63 @@ class InventoryTests(unittest.TestCase):
 
     def test_inventory_retains_every_row(self):
         self.assert_refused(self.check([self.v2(), self.v2(id=OLD_ID)], [self.v2()]),
-                            f"v2 row {OLD_ID} must be retained")
+                            f"inventory row {OLD_ID} must be retained")
 
     def test_inventory_cannot_add_a_row_even_with_a_receipt(self):
         with mock.patch.object(checker, "has_write_receipt", return_value=True):
             result = self.check([self.v2()], [self.v2(), self.v2(id=OLD_ID, origin=ROW_ID)])
         self.assert_refused(result, "inventory cannot add row")
 
+    def test_legacy_inventory_cannot_delete_rows_including_the_last_row(self):
+        row = self.legacy(owned_paths=["scripts/**"])
+        for after in ([row], []):
+            with self.subTest(after=after):
+                result = self.check([row, row | {"id": OLD_ID}], after)
+                self.assert_refused(result, f"inventory row {OLD_ID} must be retained")
+
+    def test_legacy_inventory_cannot_delete_the_queue_file(self):
+        result = checker.check_staged(self.base / "TODO.jsonl", checker.GitView(
+            json.dumps(self.legacy()) + '\n', None,
+            self.policy_text(), self.policy_text(inventoried=self.inventory_id)))
+        self.assert_refused(result, "inventory queue must be retained")
+
+    def test_inventory_cannot_drop_unidentified_or_duplicate_head_rows(self):
+        row = self.legacy(owned_paths=["scripts/**"])
+        unidentified = {key: value for key, value in row.items() if key != "id"}
+        for before in ([row, unidentified], [row, row]):
+            with self.subTest(before=before):
+                self.assert_refused(self.check(before, [row]),
+                                    "inventory requires every HEAD row to have a unique id")
+
+    def test_legacy_inventory_cannot_add_rows_with_or_without_receipt(self):
+        row = self.legacy(owned_paths=["scripts/**"])
+        for before in ([], [row]):
+            for receipt in (False, True):
+                with self.subTest(before=before, receipt=receipt):
+                    with mock.patch.object(checker, "has_write_receipt", return_value=receipt):
+                        result = self.check(before, [*before, row | {
+                            "id": "t-ah-20261007-120001"}])
+                    self.assert_refused(result, "inventory cannot add row")
+
+    def test_legacy_inventory_changes_only_inventory_fields(self):
+        before = self.legacy()
+        after = before | {"body": "Clarified work", "p": 1, "owned_paths": ["scripts/**"]}
+        result = self.check([before], [after])
+        self.assertEqual(result.returncode, 0, result)
+        for fields in ({"decision": None}, {"depends_on": [OLD_ID]},
+                       {"done": "test -f changed"}):
+            with self.subTest(fields=fields):
+                self.assert_refused(self.check([before], [after | fields]), "inventory cannot alter")
+
+    def test_inventory_cannot_change_state_by_adopting_v2(self):
+        before = self.legacy(owned_paths=["scripts/**"])
+        self.assert_refused(self.check([before], [checker.migrated(before)]),
+                            "inventory cannot alter 'status'")
+
     def test_inventory_cannot_change_identity_decision_or_origin(self):
         for fields, message in (({"id": OLD_ID}, "must be retained"),
-                                ({"decision": "d-ah-20261007-195058"}, "alters 'decision'"),
-                                ({"origin": "seat:contract"}, "alters 'origin'")):
+                                ({"decision": "d-ah-20261007-195058"}, "inventory cannot alter 'decision'"),
+                                ({"origin": "seat:contract"}, "inventory cannot alter 'origin'")):
             with self.subTest(fields=fields):
                 self.assert_refused(self.check([self.v2()], [self.v2(**fields)]), message)
 
