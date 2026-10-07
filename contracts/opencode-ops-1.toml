@@ -17,8 +17,10 @@ forbidden_paths = [
 
 [[acceptance]]
 name = "skillctl"
+red_at_base = "the skill does not exist until this lane writes it"
 command = ["python3", "scripts/skillctl.py", "validate", "opencode-ops"]
 
 [[acceptance]]
 name = "opencode-ops-tests"
+red_at_base = "the skill does not exist until this lane writes it"
 command = ["python3", "-m", "unittest", "discover", "-s", "skills/opencode-ops/scripts/tests", "-t", "skills/opencode-ops/scripts", "-q"]
