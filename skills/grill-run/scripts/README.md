@@ -35,6 +35,31 @@ spends one. A worker failure retries one whole attempt in a fresh directory and
 spends nothing. Every attempt includes output reading, parsing and validation;
 malformed output consumes the retry like a crash.
 
+`Runner.retry_step(policy, attempt)` takes only the durable retry policy key
+and one whole-attempt callable. It calls the attempt at most twice and knows
+nothing about subprocesses or result formats. The callable returns its accepted
+final value; callers apply that value without further validation:
+
+- Writer and reviewer share `work_row.round_attempt`, returning `RoundOutcome`
+  after checking the reviewer findings, owner question, repeat metadata and
+  writer prerequisite normalisation.
+- `complete.completion_attempt` returns `Acceptance` after checking both the
+  child's exit and the queue's resulting `done` status. A failed machine check
+  is an accepted negative outcome, carried into the next round; malformed
+  completion or a deadline consumes the retry instead.
+- `readiness.final_acceptance_attempt` returns `Acceptance` only after checking
+  that the command left the head and worktree unchanged.
+- Each of the six seats, including every chatgpt-app call, uses
+  `next_seat.seat_attempt` and `Runner.seat_attempt`. The returned findings have
+  passed their final normalisation and theme-reference checks.
+- `Runner.derive_attempt` returns `Derivation` with a complete row or link.
+  It resolves theme references, returning defects and inherited scope inside
+  the attempt, then checks the exact prospective row through `check_todo.py`
+  using a disposable queue, copied policy and read-only decision link. This
+  includes the writer's body, ownership, acceptance and waiting-reason rules.
+  `add_row` only applies this prepared payload through the queue writer; no
+  row is added and no id is allocated during validation.
+
 Only controller queue commits move the persisted expected hash. Before each
 queue write `Runner.check_queue_write` compares the working file with that hash.
 Owner waits and answers never establish another baseline. Separately,

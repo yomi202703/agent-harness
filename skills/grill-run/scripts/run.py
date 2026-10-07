@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import dataclass
 import fcntl
 import hashlib
 import json
@@ -18,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
@@ -26,6 +28,30 @@ from process_scope import RunError, StepError, invoke
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+
+
+@dataclass(frozen=True)
+class RoundOutcome:
+    verdict: str
+    findings: list
+    prerequisites: list
+    repeated: bool
+    question: str
+
+
+@dataclass(frozen=True)
+class Acceptance:
+    passed: bool
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class Derivation:
+    derived: bool
+    question: str
+    row: dict
+    linked_row: str | None = None
+    returning: bool = False
 
 
 def atomic_json(path, value):
@@ -146,13 +172,17 @@ class Runner:
             payload=json.dumps(payload, ensure_ascii=False) if payload is not None else None,
             env=env, **options)
 
-    def retry_step(self, key, function):
-        """One durable retry for a timed out/failed step; successful steps reset."""
-        errors = self.state["steps"].setdefault(key, [])
+    def retry_step(self, policy, attempt):
+        """Policy is a durable step key with one retry; attempt returns an accepted value.
+
+        Only the callable knows how to execute or judge its step. The retry
+        boundary has no output stages and never inspects its return value.
+        """
+        errors = self.state["steps"].setdefault(policy, [])
         while len(errors) < 2:
             try:
-                result = function()
-                self.state["steps"].pop(key, None)
+                result = attempt()
+                self.state["steps"].pop(policy, None)
                 self.save()
                 return result
             except (StepError, OSError, ValueError, TypeError, KeyError) as error:
@@ -184,21 +214,49 @@ class Runner:
         self.commit_queue(f"Update grill-run row {row}")
 
     def add(self, body, *, origin, status="open", reason=None, owned_paths=None, p=1, acceptance=None):
+        return self.add_row(self.row_payload(body, origin=origin, status=status, reason=reason,
+            owned_paths=owned_paths, p=p, acceptance=acceptance))
+
+    def row_payload(self, body, *, origin, status="open", reason=None, owned_paths=None, p=1, acceptance=None):
         paths = owned_paths if owned_paths is not None else sorted({p for r in self.selected() for p in r.get("owned_paths", [])})
         # Grandfathered rows can lack ownership until the adoption inventory.
         if not paths:
-            raise RunError("a new row requires owned_paths; inventory the admitted row first")
+            raise StepError("a new row requires owned_paths; inventory the admitted row first")
         row = dict(body=body, p=p, decision=self.unit, owned_paths=paths, origin=origin, status=status)
         if reason:
             row["reason"] = reason
-        if acceptance:
+        if acceptance is not None:
             row["acceptance"] = acceptance
+        return row
+
+    def validate_row(self, row):
+        """Check the exact proposed payload with the queue's existing validator.
+
+        Use a disposable queue, policy and read-only unit link. No real row id
+        is allocated and no queue write happens during a derivation attempt.
+        """
+        rows = self.rows()
+        taken = {r["id"] for r in rows}
+        number = 0
+        while (candidate := f"t-ah-29990101-{number:06d}") in taken:
+            number += 1
+        with tempfile.TemporaryDirectory(prefix="grill-validate-") as temporary:
+            directory = Path(temporary)
+            queue = directory / "TODO.jsonl"
+            queue.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n"
+                for r in [*rows, dict(id=candidate, **row)]))
+            (directory / "TODO.policy.json").write_bytes((self.queue.parent / "TODO.policy.json").read_bytes())
+            (directory / "decisions").symlink_to(self.queue.parent / "decisions", target_is_directory=True)
+            self.require_success(self.call("check", [queue]))
+
+    def add_row(self, row):
+        """Apply an already prepared row; derivability never runs after retry."""
         self.check_queue_write()
         proc = self.require_success(self.call("update", ["add", "--queue", self.queue], payload=row))
         row_id = proc.stdout.strip()
         if row_id not in {r["id"] for r in self.rows()}:
             raise RunError("queue writer did not return its new row id")
-        self.commit_queue(f"Add grill-run finding from {origin}")
+        self.commit_queue(f"Add grill-run finding from {row['origin']}")
         return row_id
 
     def wait(self, row, reason):
@@ -216,7 +274,7 @@ class Runner:
     def work_row(self, row_id):
         progress = self.round_progress(row_id)
 
-        def attempt():
+        def round_attempt():
             # Each launch gets a new directory, including retries and answers.
             # Stopped or exhausted round.py records are never rewritten/revived.
             directory = self.directory / "rows" / row_id / ("attempt-" + str(len(progress["attempts"]) + 1))
@@ -253,19 +311,34 @@ class Runner:
             if not isinstance(error, dict):
                 raise StepError("round error is not an object")
             outcome = result.get("stop_state") or error.get("stop_state")
-            if outcome == "needs_decision" or proc.returncode == 12:
-                return "needs_decision", result
-            if proc.returncode not in (0, 10, 11) or outcome in ("died", "exhausted", "terminal"):
+            needs_answer = outcome == "needs_decision" or proc.returncode == 12
+            if not needs_answer and (proc.returncode not in (0, 10, 11) or outcome in ("died", "exhausted", "terminal")):
                 raise StepError("round failure: " + str(result))
-            expected = {0: "ok", 10: "changes-needed", 11: "blocking"}[proc.returncode]
-            if (not isinstance(result.get("findings"), list) or result.get("verdict") != expected
+            expected = "needs_decision" if needs_answer else {0: "ok", 10: "changes-needed", 11: "blocking"}[proc.returncode]
+            findings = result.get("findings", [] if needs_answer else None)
+            if (not isinstance(findings, list) or (not needs_answer and result.get("verdict") != expected)
                     or not isinstance(result.get("prerequisites", []), list)):
                 raise StepError("round returned invalid reviewer verdict/findings")
-            return expected, result
+            question = error.get("message", "needs_decision: answer the round's question")
+            if not isinstance(question, str) or not question.strip():
+                raise StepError("round returned an invalid owner question")
+            repeats = result.get("repeats", 0)
+            if type(repeats) is not int or repeats < 0:
+                raise StepError("round returned an invalid repeat count")
+            for finding in findings:
+                text = finding.get("finding") if isinstance(finding, dict) else finding
+                if not isinstance(text, str) or not text.strip():
+                    raise StepError("round returned an invalid finding")
+                if isinstance(finding, dict) and "same_theme_as" in finding and (
+                        not isinstance(finding["same_theme_as"], str) or not finding["same_theme_as"].strip()):
+                    raise StepError("round returned an invalid finding theme")
+            prerequisites = [self.normalise_finding(f) for f in result.get("prerequisites", [])]
+            return RoundOutcome(expected, findings, prerequisites,
+                bool(repeats) or any(isinstance(f, dict) and f.get("same_theme_as") for f in findings), question)
 
         key = "round:" + row_id + ":" + str(progress["cycle"])
         try:
-            verdict, result = self.retry_step(key, attempt)
+            result = self.retry_step(key, round_attempt)
         except StepError as error:
             self.wait(row_id, "round failure after retry: " + str(error))
             return
@@ -274,42 +347,41 @@ class Runner:
                 return
             raise
         progress["cycle"] += 1
-        findings = result.get("findings", [])
-        if verdict == "needs_decision":
+        findings = result.findings
+        if result.verdict == "needs_decision":
             if findings:
                 progress["history"].append({"round": progress["cycle"], "findings": findings})
-            self.wait(row_id, result.get("error", {}).get("message", "needs_decision: answer the round's question"))
+            self.wait(row_id, result.question)
             self.save()
             return
         progress["spent"] += 1
-        if any(isinstance(f, dict) and f.get("same_theme_as") for f in findings) or result.get("repeats", 0):
+        if result.repeated:
             progress["history"].append({"round": progress["cycle"], "findings": findings})
             self.wait(row_id, "repeat: an earlier finding returned after its fix")
             self.save()
             return
-        prerequisites = result.get("prerequisites", [])
+        prerequisites = result.prerequisites
         if prerequisites:
             dependencies = list(next(r for r in self.rows() if r["id"] == row_id).get("depends_on", []))
             for index, prerequisite in enumerate(prerequisites):
                 try:
                     verdict_row = self.retry_step("prerequisite:" + row_id + ":" + str(progress["spent"]) + ":" + str(index),
-                                                  lambda: self.derive(prerequisite, "round-prerequisite"))
+                                                  lambda: self.derive_attempt(prerequisite, "round-prerequisite", origin=row_id))
                 except StepError as error:
                     self.wait(row_id, "prerequisite derivability deadline after retry: " + str(error))
                     self.save()
                     return
-                if not verdict_row["derived"]:
-                    self.wait(row_id, verdict_row["question"])
+                if not verdict_row.derived:
+                    self.wait(row_id, verdict_row.question)
                     self.save()
                     return
-                dependencies.append(self.add(verdict_row["body"], origin=row_id, p=1,
-                    owned_paths=verdict_row["owned_paths"], acceptance=verdict_row.get("acceptance")))
+                dependencies.append(self.add_row(verdict_row.row))
             self.update(row_id, {"depends_on": dependencies})
             findings = findings + ["New prerequisites must finish before this row: " + ", ".join(dependencies)]
             progress["history"].append({"round": progress["cycle"], "findings": findings})
             self.save()
             return
-        if verdict == "ok":
+        if result.verdict == "ok":
             row = next(r for r in self.rows() if r["id"] == row_id)
             check = self.complete(row)
             if check is None:  # second acceptance timeout => waiting_owner, no round spent
@@ -326,34 +398,51 @@ class Runner:
     def complete(self, row):
         """The queue script both checks acceptance and applies reviewer ok."""
         env = dict(os.environ, GRILL_DONE_TOOL=str(ROOT / "scripts/run_todo_done.py"))
-        def perform():
+        def completion_attempt():
             self.check_queue_write()
             result = self.call("complete", [self.queue, "--reviewer-ok", row["id"]], kind="acceptance", env=env)
             # The existing script distinguishes unevaluated (2) and a failed check (1).
             if result.returncode == 2 and ("unevaluated" in result.stderr or "no answer in" in result.stderr):
                 raise StepError(result.stderr)
-            return result
+            if result.returncode == 0:
+                current = next((r for r in self.rows() if r["id"] == row["id"]), None)
+                if current is None or current.get("status") != "done":
+                    raise StepError("queue completion returned success without setting done")
+                return Acceptance(True)
+            if result.returncode != 1:
+                raise StepError("queue completion refused: " + result.stderr)
+            return Acceptance(False, "acceptance failed after reviewer ok: " + result.stdout + result.stderr)
         try:
-            result = self.retry_step("acceptance:" + row["id"] + ":" + str(self.round_progress(row["id"])["cycle"]), perform)
+            result = self.retry_step("acceptance:" + row["id"] + ":" + str(self.round_progress(row["id"])["cycle"]), completion_attempt)
         except StepError as error:
             self.wait(row["id"], "acceptance deadline/failure after retry: " + str(error))
             return None
-        if result.returncode == 0:
-            current = next(r for r in self.rows() if r["id"] == row["id"])
-            if current["status"] != "done":
-                raise RunError("queue completion returned success without setting done")
+        if result.passed:
             self.commit_queue(f"Complete reviewed grill-run row {row['id']}")
             return True
-        if result.returncode != 1:
-            raise RunError("queue completion refused: " + result.stderr)
-        self.state["acceptance_finding"] = "acceptance failed after reviewer ok: " + result.stdout + result.stderr
+        self.state["acceptance_finding"] = result.detail
         return False
 
     def description(self, head):
         return self.git("diff", "--stat", self.state["base"], head).stdout + "\n" + self.git(
             "diff", self.state["base"], head, "--", ".", ":(exclude)docs/TODO.jsonl").stdout
 
-    def seat_findings(self, seat, head, destination):
+    def normalise_finding(self, finding):
+        """The final finding check shared by writer requests and all six seats."""
+        if not isinstance(finding, dict):
+            raise StepError("finding is not an object")
+        if not all(isinstance(finding.get(k), str) and finding[k].strip()
+                   for k in ("claim", "evidence", "proposed_action")):
+            raise StepError("finding has missing/empty text")
+        scope = finding.get("affected_scope")
+        if not isinstance(scope, list) or not all(isinstance(p, str) and p.strip() for p in scope):
+            raise StepError("finding scope must be paths")
+        theme = finding.get("same_theme_as")
+        if theme is not None and (not isinstance(theme, str) or theme not in {r["id"] for r in self.selected()}):
+            raise StepError("same_theme_as names no row of this unit")
+        return dict(finding)
+
+    def seat_attempt(self, seat, head, destination):
         if seat in SEATS[:4]:
             scope = sorted({p for r in self.selected() for p in r.get("owned_paths", [])})
             if not scope:
@@ -378,23 +467,16 @@ class Runner:
                 return []
             if not str(record.get("status", "")).startswith("admitted:"):
                 raise StepError("seat hole/unverified: " + json.dumps(record))
-            return [dict(claim=record["claim"], evidence=json.dumps(record, ensure_ascii=False),
+            return [self.normalise_finding(dict(claim=record["claim"], evidence=json.dumps(record, ensure_ascii=False),
                          affected_scope=scope, proposed_action="Fix the replayed defect the unit derives.",
-                         same_theme_as=record.get("same_theme_as"))]
+                         same_theme_as=record.get("same_theme_as")))]
         kind = "chatgpt-app" if seat == "chatgpt-app" else "seat"
         request = dict(self.seat_context(head), deadline=self.deadlines[kind])
         result = decode(self.require_success(self.call(seat, kind=kind, payload=request)))
         findings = result.get("findings")
         if not isinstance(findings, list):
             raise StepError("outside seat did not return findings")
-        for finding in findings:
-            if not isinstance(finding, dict) or any(k not in finding for k in ("claim", "evidence", "affected_scope", "proposed_action")):
-                raise StepError("outside finding is not normalised")
-            if not all(isinstance(finding[k], str) and finding[k].strip() for k in ("claim", "evidence", "proposed_action")):
-                raise StepError("outside finding has empty text")
-            if not isinstance(finding["affected_scope"], list):
-                raise StepError("outside finding scope must be paths")
-        return findings
+        return [self.normalise_finding(finding) for finding in findings]
 
     def seat_context(self, head):
         return dict(unit=self.unit, unit_text=self.unit_text(), head=head,
@@ -404,7 +486,8 @@ class Runner:
     def unit_text(self):
         return (self.repo / "docs/decisions/units" / (self.unit + ".md")).read_text()
 
-    def derive(self, finding, seat):
+    def derive_attempt(self, finding, seat, *, origin=None):
+        """Return the final row/link, including all queue and theme checks."""
         request = dict(finding=finding, seat=seat, unit_text=self.unit_text(), rows=self.selected(),
                        repo=str(self.repo), deadline=self.deadlines["seat"])
         result = decode(self.require_success(self.call("derive", payload=request)))
@@ -412,28 +495,40 @@ class Runner:
             raise StepError("derivability reviewer returned no boolean verdict")
         if result["derived"] and (not result.get("body") or not result.get("owned_paths")):
             raise StepError("derived finding has no task or ownership")
-        if result.get("same_theme_as") and result["same_theme_as"] not in {r["id"] for r in self.selected()}:
+        theme = result.get("same_theme_as")
+        if theme is not None and (not isinstance(theme, str) or theme not in {r["id"] for r in self.selected()}):
             raise StepError("same_theme_as names no row of this unit")
-        if not result["derived"] and not result.get("question"):
+        if finding.get("same_theme_as") and theme and finding["same_theme_as"] != theme:
+            raise StepError("seat and derivability reviewer name different themes")
+        theme = finding.get("same_theme_as") or theme
+        question = result.get("question", "")
+        if not isinstance(question, str) or (not result["derived"] and not question.strip()):
             raise StepError("underived finding has no owner question")
-        return result
+        match = next((r for r in self.selected() if r["id"] == theme), None)
+        returning = origin is None and match is not None and match["status"] == "done"
+        waiting = returning or not result["derived"]
+        reason = "repeat: returning defect after " + theme if returning else question
+        paths = result.get("owned_paths")
+        if not result["derived"] and paths == []:
+            paths = None  # an owner question inherits the admitted scope
+        body = result.get("body")
+        if body is None or (not result["derived"] and body == ""):
+            body = finding["claim"]
+        payload = self.row_payload(body, origin=origin or "seat:" + seat,
+            status="waiting_owner" if waiting else "open", reason=reason if waiting else None,
+            owned_paths=paths, acceptance=result.get("acceptance"))
+        self.validate_row(payload)
+        return Derivation(result["derived"], reason, payload,
+            match["id"] if origin is None and match and not returning else None, returning)
 
     def admit_finding(self, finding, verdict, seat):
-        theme = finding.get("same_theme_as") or verdict.get("same_theme_as")
-        match = next((r for r in self.selected() if r["id"] == theme), None)
-        if theme and match is None:
-            raise StepError("same_theme_as names no row of this unit")
-        if match and match["status"] != "done":
-            self.state["links"].append(dict(seat=seat, row=match["id"], finding=finding))
+        """Apply a derivation's accepted decision without rejudging its output."""
+        if verdict.linked_row:
+            self.state["links"].append(dict(seat=seat, row=verdict.linked_row, finding=finding))
             self.save()
             return False
-        returning = match is not None
-        waiting = returning or not verdict["derived"]
-        reason = "repeat: returning defect after " + theme if returning else verdict.get("question")
-        self.add(verdict.get("body") or finding["claim"], origin="seat:" + seat,
-                 status="waiting_owner" if waiting else "open", reason=reason if waiting else None,
-                 owned_paths=verdict.get("owned_paths") or None, acceptance=verdict.get("acceptance"))
-        if returning:
+        self.add_row(verdict.row)
+        if verdict.returning:
             self.state["seats_stopped"] = True
         self.save()
         return True
@@ -458,18 +553,18 @@ class Runner:
         self.save()
         try:
             if "findings" not in pending:
-                def attempt():
+                def seat_attempt():
                     number = pending.get("attempts", 0) + 1
                     pending["attempts"] = number
                     self.save()
-                    return self.seat_findings(seat, head, destination / ("attempt-" + str(number)))
-                pending["findings"] = self.retry_step(key, attempt)
+                    return self.seat_attempt(seat, head, destination / ("attempt-" + str(number)))
+                pending["findings"] = self.retry_step(key, seat_attempt)
                 pending["applied"] = 0
                 self.save()
             added = pending.get("added", False)
             for i in range(pending["applied"], len(pending["findings"])):
                 finding = pending["findings"][i]
-                verdict = self.retry_step(key + ":derive:" + str(i), lambda: self.derive(finding, seat))
+                verdict = self.retry_step(key + ":derive:" + str(i), lambda: self.derive_attempt(finding, seat))
                 added = self.admit_finding(finding, verdict, seat) or added
                 pending.update(applied=i + 1, added=added)
                 self.save()
@@ -499,22 +594,23 @@ class Runner:
         for row in self.selected():
             if not row.get("acceptance"):
                 continue
-            def check():
-                return self.executor(row["acceptance"], cwd=self.repo, timeout=self.deadlines["acceptance"], shell=True)
+            def final_acceptance_attempt():
+                result = self.executor(row["acceptance"], cwd=self.repo, timeout=self.deadlines["acceptance"], shell=True)
+                if self.head() != head or self.git("status", "--porcelain").stdout.strip():
+                    raise StepError("head/worktree changed during acceptance")
+                return Acceptance(result.returncode == 0, result.stdout + result.stderr)
             try:
-                result = self.retry_step("final-acceptance:" + row["id"] + ":" + head, check)
+                result = self.retry_step("final-acceptance:" + row["id"] + ":" + head, final_acceptance_attempt)
             except StepError as error:
                 if mutate:
                     self.add("Resolve acceptance deadline for " + row["id"], origin=row["id"],
                              status="waiting_owner", reason=str(error), owned_paths=row.get("owned_paths"))
-                return False, "acceptance timed out after retry"
-            if result.returncode:
+                return False, "acceptance deadline/validation failed after retry"
+            if not result.passed:
                 if mutate:
                     self.add("Restore acceptance for " + row["id"], origin=row["id"],
                              owned_paths=row.get("owned_paths"), acceptance=row["acceptance"])
                 return False, "acceptance failed on the final head"
-        if self.head() != head or self.git("status", "--porcelain").stdout.strip():
-            return False, "head/worktree changed during acceptance"
         main = self.git("rev-parse", self.main_ref).stdout.strip()
         integrated = self.call("integrate", [self.lane, "--repo", self.repo, "--check-only"])
         merged = self.git("merge-tree", "--write-tree", main, self.branch, check=False)

@@ -1216,3 +1216,123 @@ def test_committed_queue_hash_uses_exact_blob_bytes(case):
     runner.update(ROW, {'reason': 'Controller write'})
     runner.check_queue_write()
     assert runner.state['queue_hash'] != ''
+
+
+@pytest.mark.parametrize("source", ["seat", "prerequisite"])
+def test_derive_attempt_last_queue_field_check_retries_whole_call(case, source):
+    config = {"derive": [dict(result=dict(owned_paths="code.txt"))]}
+    if source == "seat":
+        config["subject"] = [dict(record=dict(status="admitted:new", claim="Derived defect"))]
+    else:
+        config["round"] = [dict(result=dict(prerequisites=[finding("Derived prerequisite")]))]
+    case.setup(**config)
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("derive")) == 2
+    assert len(runner.selected()) == (2 if source == "seat" else 1)
+    waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
+    assert "owned_paths" in waiting["reason"]
+    # Re-entering a stopped step neither calls derive a third time nor writes a
+    # partially validated row. The policy belongs to this attempt sequence.
+    assert case.runner().run().exit_code == 21
+    assert len(case.calls("derive")) == 2
+
+
+@pytest.mark.parametrize("fields", [dict(body=17), dict(owned_paths=[17]),
+                                     dict(acceptance="echo invalid"), dict(acceptance="")])
+def test_derive_attempt_validates_every_written_field_before_return(case, fields):
+    case.setup(subject=[dict(record=dict(status="admitted:new", claim="Derived defect"))],
+               derive=[dict(result=fields)])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("derive")) == 2
+    assert len(runner.selected()) == 2  # original done row and the seat hole only
+    assert next(r for r in runner.selected() if r["status"] == "waiting_owner")["body"] == "Resolve seat subject"
+
+
+def test_derive_attempt_last_check_can_recover_without_partial_rows(case):
+    case.setup(subject=[dict(record=dict(status="admitted:new", claim="Derived defect")), {}],
+               derive=[dict(result=dict(owned_paths="code.txt")), {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 0
+    assert len(case.calls("derive")) == 2
+    assert len(runner.selected()) == 2
+    assert all(r["status"] == "done" for r in runner.selected())
+
+
+def test_underived_attempt_normalises_empty_ownership_before_row_validation(case):
+    case.setup(subject=[dict(record=dict(status="admitted:new", claim="Ask the owner"))],
+               derive=[dict(result=dict(derived=False, body="", owned_paths=[], question="Authorise this scope?"))])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
+    assert waiting["owned_paths"] == ["code.txt"]
+    assert waiting["body"] == "Ask the owner"
+    assert waiting["reason"] == "Authorise this scope?"
+    assert len(case.calls("derive")) == 1
+
+
+@pytest.mark.parametrize("role", ["writer", "reviewer"])
+def test_round_attempt_last_role_check_retries_whole_round(case, role):
+    if role == "writer":
+        bad = dict(result=dict(prerequisites=[finding(same_theme_as="unknown-row")]))
+    else:
+        bad = dict(result=dict(findings=[dict(finding="A reviewer defect", same_theme_as=[])]))
+    case.setup(round=[bad, bad, {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("round")) == 2
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert len(runner.selected()) == 1
+    assert "after retry" in runner.selected()[0]["reason"]
+    directories = [c["args"][c["args"].index("--round-dir") + 1] for c in case.calls("round")]
+    assert directories[0] != directories[1]
+
+
+@pytest.mark.parametrize("seat", SEATS)
+def test_seat_attempt_last_theme_check_retries_whole_call(case, seat):
+    # Every other field passes. The last normalisation/cross-field check finds
+    # a theme which is not a row of this unit, before any derive call can run.
+    if seat in SEATS[:4]:
+        bad = dict(record=dict(status="admitted:new", claim="Defect", same_theme_as="unknown-row"))
+    else:
+        bad = dict(result=dict(findings=[finding(same_theme_as="unknown-row")]))
+    case.setup(**{seat: [bad]})
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    mode = "seats" if seat in SEATS[:4] else seat
+    assert len([c for c in case.calls(mode) if c["seat"] == seat]) == 2
+    assert case.calls("derive") == []
+    waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
+    assert waiting["origin"] == "seat:" + seat
+    assert "same_theme_as" in waiting["reason"]
+
+
+def test_completion_attempt_last_done_check_retries_whole_acceptance(case):
+    # A fake completion child says success but leaves the row open. Its exit
+    # code parses correctly; only the final queue/status cross-check fails.
+    case.commands["complete"] = [sys.executable, str(case.fake), "complete", str(case.config), str(case.log)]
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert len(case.calls("complete")) == 2
+    assert len(case.calls("round")) == 1
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert "without setting done" in runner.selected()[0]["reason"]
+
+
+def test_final_acceptance_attempt_last_worktree_check_retries_whole_command(case, tmp_path):
+    calls = tmp_path / "final-check-calls.txt"
+    (case.repo / "check.py").write_text("from pathlib import Path\n"
+        + "p = Path(" + repr(str(calls)) + ")\np.write_text(p.read_text() + 'call\\n' if p.exists() else 'call\\n')\n"
+        + "Path('code.txt').write_text('unexpected acceptance change')\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Check with unexpected effect")
+    case.seed([row(status="done", acceptance="python3 check.py")])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    assert calls.read_text().splitlines() == ["call", "call"]
+    assert next(r for r in runner.selected() if r["id"] == ROW)["status"] == "done"
+    waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
+    assert "head/worktree changed" in waiting["reason"]
+    assert case.calls("integrate") == []
