@@ -1,0 +1,20 @@
+# Row t-ah-20261007-022124, design phase 4 (_dev/plan/grill-run-v2-design.md section 9 item 4), second part, step 2 of 2:
+# the one inventory of every docs/TODO.jsonl row, admitted by the `inventoried` key (d-ah-20261007-195058) that
+# lane grill-run-v2-q5a taught scripts/check_todo.py. Opened only after q5a has landed.
+lane = "grill-run-v2-q5b"
+owned_paths = ["docs/TODO.jsonl","docs/TODO.policy.json"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["docs/decisions/**","harness/**","contracts/**","skills/**","scripts/**"]
+
+[[acceptance]]
+name = "check-todo-tests"
+command = ["python3","-m","pytest","-q","tests/test_check_todo.py"]
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3","scripts/check_todo.py","docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "inventoried"
+command = ["python3","-c","import json,sys;p=json.load(open('docs/TODO.policy.json'));r=[json.loads(l) for l in open('docs/TODO.jsonl') if l.strip()];sys.exit(0 if p.get('inventoried')=='d-ah-20261007-195058' and all(x.get('owned_paths') for x in r) else 1)"]
+red_at_base = "the policy has no inventoried key and 32 rows lack owned_paths at the base"

@@ -1,0 +1,21 @@
+# Row t-ah-20261007-022124, design phase 4 (_dev/plan/grill-run-v2-design.md section 9 item 4), second part, step 1 of 2:
+# scripts/check_todo.py learns the one-shot `inventoried` key of docs/TODO.policy.json (d-ah-20261007-195058).
+# Split from abandoned lane grill-run-v2-q5: the global pre-commit runs the main tree's checker, so the checker
+# has to land before the inventory commit (lane grill-run-v2-q5b) can pass it.
+lane = "grill-run-v2-q5a"
+owned_paths = ["scripts/check_todo.py","tests/test_check_todo.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["docs/**","harness/**","contracts/**","skills/**","scripts/git-hooks/**","scripts/git-hooks-global/**"]
+
+[[acceptance]]
+name = "check-todo-tests"
+command = ["python3","-m","pytest","-q","tests/test_check_todo.py"]
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3","scripts/check_todo.py","docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "inventoried-key-known"
+command = ["grep","-q","inventoried","scripts/check_todo.py"]
+red_at_base = "the checker at the base knows only the grandfathered key"
