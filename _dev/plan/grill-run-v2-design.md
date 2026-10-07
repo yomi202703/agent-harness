@@ -119,9 +119,14 @@ to `waiting_owner`. A timeout spends no round.
 **Children** (d-ah-20261007-171737). One function is the only place `run.py` and its adapters start a child. It
 starts the child in a new process group, waits with that step's own deadline, and kills and reaps the whole group in a
 `finally` before it returns. A herdr worker is owned through a ledger the same function creates before anything is
-spawned and cleans up in the same `finally`. A record of what ran is for audit, never for deciding what to kill. A
-retry wraps one whole attempt, from launch through reading, parsing and validating its output, so a malformed output
-is a retryable failure like a crash.
+spawned and cleans up in the same `finally`. A record of what ran is for audit, never for deciding what to kill.
+
+**Retries** (d-ah-20261007-180152). The retry function takes one argument, a callable that performs one whole attempt
+of a step, and calls it again on a retryable failure; it knows nothing of launching, reading, parsing or validating.
+Each step (deriving a row's fields, writer, reviewer, `acceptance`, a seat, a chatgpt-app call) supplies that callable,
+and what it returns is the step's accepted final value: every check of the step's output, a later normalisation or
+cross-field check included, runs inside it. No check of a step's output runs after the retry function returns, so a
+malformed or invalid output is a retryable failure like a crash.
 
 ## 6. Working one row
 
@@ -206,7 +211,7 @@ Six seats, fixed, in this order, each run once on the head at its start, recordi
 3. **run.py and inspect_unit.** Sections 3 to 7, tested over fake round.py, seats, naked-agent and chatgpt-app
    calls: every unit state with its precedence; exit 0 only at `READY_TO_LAND`; no round cap, the loop ending only at reviewer ok or a same_theme_as recurrence; a resumed
    round spending nothing; a worker's queue edit refused; the queue baseline moving only at `run.py`'s own commits;
-   every child started by the one spawning function and its group gone at each deadline; an owner answer leaving
+   every child started by the one spawning function and its group gone at each deadline; for every retried step, a failure at its last check retrying the whole attempt once before `waiting_owner`; an owner answer leaving
    earlier round records unchanged; seats running beside `waiting_owner` rows; a returning
    defect stopping the final sweep; the stale-main check refusing `READY_TO_LAND`.
 4. **Adoption.** One inventory of every existing row against the row contract (`body`, `p`, `owned_paths`,
