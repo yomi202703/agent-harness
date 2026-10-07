@@ -40,7 +40,7 @@ Spawn each worker into a new tab with spawn.py, one ledger file at
 <abs run dir>/ledger.json, fresh attempt report paths allocated by spawn.py under <abs run dir>/,
 and wait on the ledger with wait_any.py. Follow ops/multiwait.md: immediately
 re-arm above each batch last_seq and ack only after handling; relay owner
-questions with keys, then close the exact key after confirmed answer delivery. Run cleanup.py on your ledger
+questions with keys, then deliver the answer with --resolve-key to durably record it and close its exact revision before any send; replay keeps the same id and text. Run cleanup.py on your ledger
 before you write your own report. Never spawn a worker any other way, and
 never touch a tab your ledger does not name.
 
@@ -67,7 +67,7 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | spawn | `occupied` | the new pane already runs an agent process; the tab is in the ledger. Run `cleanup.py`, then spawn again under a new name. |
 | spawn | `timeout` | 8 `agent_pane_busy` retries (250 ms apart) or the start timeout expired; the tab is in the ledger with `started: false`. Run `cleanup.py`, then retry once with the same defaults; a second `timeout` is a hole, report it. |
 | spawn | `error` | `tab create` or `agent start` failed with another code (in the message). Clean up, report. |
-| spawn | `agent_name_not_found` | Spawn retries once in a fresh tab under the same name, keeping a writer's worktree. A second failure names both tab ids; a close failure names the failed tab and says the retry tab was not created. Inspect them and run `cleanup.py` with this ledger before retrying. On 0.9.0, closing the target tab during start reproduced it in 3/10 rounds, with every fresh retry succeeding; 0/140 other spawns, and two earlier sightings remain unexplained (contract §11). |
+| spawn | `agent_name_not_found` | The ledger-bound worker vanished: normalized `WORKER_GONE`. Keep its worktree and ledger. `round.py` records `died` before its counted retry, `exhausted` after it; spawn does not create a hidden replacement tab. Standalone callers inspect and clean their ledger before allocating a new worker (contract §11). |
 | deliver | `blocked` | the prompt was rejected or a later `agent get` observed blocked; no re-prompt was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
 | deliver | `agent_not_ready` | start has not reached `interactive_ready`; spawn should have waited. Clean up and respawn rather than busy-looping prompts. |
 | deliver | `agent_prompt_stalled` | two prompts, no `working` or `done` within `--timeout-ms`, and `agent get` still reads idle/ready. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |

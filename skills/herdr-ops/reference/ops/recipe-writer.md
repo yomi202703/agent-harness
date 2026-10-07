@@ -5,12 +5,14 @@ Use `round.py` for a lane's writer/reviewer round:
 ```bash
 python3 "$S/round.py" --lane "$LANE" --worktree "$WRITER_WORKTREE" \
   --branch "$WRITER_BRANCH" --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" \
-  --task-file "$RUN/task.txt" --round-dir "$RUN/rounds"
+  --round-dir "$RUN/rounds"
 ```
 
 The writer defaults to codex and the reviewer to claude; `--writer-kind claude`
-reverses them. The task names the assignment and checks. The reviewer reads the
-diff and commit messages and runs those checks. Read the validated round envelope,
+reverses them. The row must exist and be open in the worktree's `docs/TODO.jsonl`,
+and name the supplied unit. The generated task names the row, queue and units
+directory, and carries all earlier findings. Caller task files are refused.
+The reviewer reads the diff and commit messages and runs those checks. Read the validated round envelope,
 following `detail_path` for overflow, never the writer diff or raw test output.
 The same round directory supplies prior findings to a fresh revision attempt.
 `prior` links exact path/line matches. The reviewer gets all earlier finding ids
@@ -30,17 +32,50 @@ with that reviewer's ledger and attempt id, then wait and run `review_summary.py
 A second ledger identity needs a separate directory, never one beside an existing
 ledger's wait state. Read `multiwait.md` for re-arm, ack and keyed answers.
 
-On exit 12, round.py preserves the tabs, ledger, reports and status files. The
-caller handles the surfaced question; the script never answers it. Recover using
-`pending.py` and the recorded ledger, deliver an authorized answer with
-`--resolve-key`, then rerun the same `round.py` command with `--resume`.
-It resumes a saved wait attempt; a blocked delivery instead delivers the saved
-brief to the same pane and attempt before waiting. It continues the same round
-and chain. Clear a pane delivery block before resuming that path. An unresolved
-question still returns exit 12. Other unfinished error rounds refuse duplicate starts. If a review is malformed, ask the reviewer
-to rewrite its report and rerun `review_summary.py`; never inspect the malformed content.
-Cleanup with the recorded ledger closes only that round's tabs, not its worktree.
-Errors name the next move; inspect the record and trace before retrying.
+Every stopped round persists `stop_state` in `round-<N>.json`; recovery flags
+are checked against that state, independently of the exit code:
+
+| State | Exit | Recovery |
+| --- | --- | --- |
+| `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
+| `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
+| `exhausted` | 2 | The retry failed or its controller died; the row goes to the owner. Neither flag is allowed. |
+| `terminal` | 2 | The error names a cause an answer or retry cannot fix, including missing/corrupt state, run identity mismatch or invalid delivery target. Neither flag is allowed. |
+
+Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
+the surfaced question; the script never answers it. Use `pending.py` and the
+recorded ledger to locate the question. Before any send,
+`deliver.py --resolve-key` commits the question revision, a stable answer id and
+exact answer text to `answer-<id>.json`, with a monotonic per-question sequence.
+The highest sequence is latest; repeating its text reuses its id. This answers the question independently
+of delivery; a record-write failure sends nothing. Receipt writes are best
+effort evidence and never determine closure. Recovery reads the final report
+and status file first: a completed worker advances without a send, even if its
+pane is unchanged or gone. With no completion, a living worker receives the
+latest durable answers, including with zero receipts; a gone worker uses the
+shared recovery policy: `died` if the counted retry is unspent, `exhausted` if
+spent. Every replay uses the same id and text and tells
+the worker to acknowledge an applied id without applying it twice. The next
+generated brief includes those records. Manually closing a key cannot authorize
+resume, and an older answer cannot satisfy a newer question using that key.
+
+A retry preserves commits and completed writer work, and records `retry_count`
+and the previous attempt identities before any external action. A still-working
+attempt can finish; before a replacement is spawned, cleanup closes every tab
+recorded in the round's ledger, including attempts a dead spawn published before
+returning. An unfinished living worker receives recorded answers under their original ids; a replacement
+receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
+A controller lost without an outcome is recorded as `died` (or `exhausted` after
+its retry) when the next caller acquires the lock. A missing/corrupt round record
+is preserved, with a terminal `stop.json` beside it; a new round is not allocated.
+An unfinished round without a recovery flag refuses a duplicate start.
+Worker observations, including delivery refusals, use the shared normalizer
+and recovery policy in `_worker_failure.py`. The normalized `failure_event`
+and persisted retry count determine the stop state: vanished workers and
+transient failures are `died` if the retry is unspent, `exhausted` if spent;
+terminal refusals name a cause an answer or retry cannot fix. Cleanup closes
+only that round's tabs, keeping its worktree. Inspect the named cause and trace
+when an error stops the round.
 
 After the owner merges:
 

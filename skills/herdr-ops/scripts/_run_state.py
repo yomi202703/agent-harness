@@ -235,13 +235,27 @@ def stored_state(directory, run_id):
     return state, journal
 
 
-def snapshot(directory, run_id):
+def close_answered_questions(directory, state):
+    """An answer record, independent of delivery, closes exactly its revision."""
+    changed = False
+    for answer in answers(directory, state["run_id"]):
+        key = answer["question_key"]
+        current = state["open_questions"].get(key)
+        if current is not None and answer["question_event"] == current["event_id"]:
+            del state["open_questions"][key]
+            changed = True
+    return changed
+
+
+def snapshot(directory, run_id, *, reconcile_answers=True):
     """Disk-only consistent transaction view; does not repair or create files."""
     state, journal = stored_state(directory, run_id)
     events = event_log(directory)
     if journal:
         known = {e["event_id"] for e in events}
         events += [e for e in journal["events"] if e["event_id"] not in known]
+    if reconcile_answers:
+        close_answered_questions(directory, state)
     return state, events
 
 
@@ -278,19 +292,45 @@ def load(directory, run_id):
     # Validate before journal recovery: a wrong-ledger call must not mutate state.
     stored_state(directory, run_id)
     recover(directory)
-    state, events = snapshot(directory, run_id)
+    state, events = snapshot(directory, run_id, reconcile_answers=False)
     if state["last_seq"] != len(events):
         raise ValueError("state/event sequence mismatch; preserve files for inspection")
+    if close_answered_questions(directory, state):
+        commit(directory, state, [])
     return state, events
 
 
-def question(state, entries, target, key):
-    eligible = {attempt(e) for e in entries if target in (e.get("name"), e.get("pane_id"))}
-    matches = [q for k, q in state["open_questions"].items()
-               if q["attempt_id"] in eligible and (k == key or q["key"] == key)]
-    if len(matches) != 1:
-        raise ValueError("key must identify exactly one open question for this target")
-    return matches[0]
+def answers(directory, run_id):
+    values = []
+    for path in sorted(Path(directory).glob("answer-*.json")):
+        value = read_json(path)
+        if (not isinstance(value, dict) or value.get("run_id") != run_id
+                or path.name != f"answer-{value.get('answer_id')}.json"
+                or type(value.get("sequence")) is not int or value["sequence"] < 1
+                or not all(isinstance(value.get(k), str) for k in
+                           ("answer_id", "answer", "question_key", "question_event", "attempt_id", "question_kind"))):
+            raise ValueError(f"invalid answer record: {path}")
+        values.append(value)
+    return sorted(values, key=lambda a: (a["question_key"], a["sequence"]))
+
+
+def record_answer(directory, run_id, question, text):
+    """Under state.lock, commit exact caller input before any pane send."""
+    sequence = 1 + max((a["sequence"] for a in answers(directory, run_id)
+                        if a["question_key"] == question["question_key"]), default=0)
+    value = {"run_id": run_id, "answer_id": uuid.uuid4().hex, "answer": text,
+             "sequence": sequence,
+             "question_key": question["question_key"], "question_event": question["event_id"],
+             "attempt_id": question["attempt_id"], "question_kind": question["kind"],
+             "recorded_at": C.now_iso()}
+    atomic_json(Path(directory) / f"answer-{value['answer_id']}.json", value)
+    return value
+
+
+def answer_prompt(value):
+    return (f"Answer id: {value['answer_id']}\nQuestion key: {value['question_key']}\n"
+            "An answer id already applied is acknowledged and not applied twice.\n"
+            "Exact answer text follows:\n" + value["answer"])
 
 
 def close_question(directory, run_id, key, event_id):

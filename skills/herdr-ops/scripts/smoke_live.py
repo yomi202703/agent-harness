@@ -35,6 +35,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _worker_failure as P  # noqa: E402
 import _common as C  # noqa: E402
 
 VERB = "smoke_live"
@@ -138,13 +139,11 @@ def make_repo(path: str) -> str:
 
 def startup_blocked(rec: dict) -> bool:
     """Recognize startup refusals, including spawn's wrapped herdr error."""
-    error = (rec.get("stdout") or {}).get("error") or {}
-    code = error.get("code")
-    message = str(error.get("message", ""))
-    return code == "blocked" or (
-        code in {"error", "agent_not_ready"} and "blocked" in message
-        and (code == "agent_not_ready" or "agent_not_ready" in message or "code=blocked" in message)
-    )
+    out = rec.get("stdout") or {}
+    if out.get("detail_path"):
+        with open(out["detail_path"], encoding="utf-8") as fh:
+            out = json.load(fh)
+    return P.startup_blocked(out.get("error") or {})
 
 
 def trust_setup(out: str, repo: str, args: argparse.Namespace) -> None:

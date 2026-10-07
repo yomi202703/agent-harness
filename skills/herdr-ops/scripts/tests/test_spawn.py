@@ -114,84 +114,39 @@ class SpawnTests(unittest.TestCase):
         ])
         code, out, _, _ = self._spawn(fake)
         self.assertEqual(code, 1, out)
+        self.assertEqual(out["error"]["failure_event"], "TRANSIENT_FAILURE")
         self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
         code, out, _, _ = F.run("wait_any.py", ["--created-file", self.ledger, "--timeout-ms", "0"], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual([e["kind"] for e in out["result"]["events"]], ["failed"])
 
-    def test_name_not_found_retries_once_in_fresh_tab(self):
+    def test_name_not_found_is_normalized_without_hidden_tab_retry(self):
         fake = self._fake(self._name_retry_entries())
         code, out, _, _ = self._spawn(fake)
-        self.assertEqual(code, 0, out)
-        self.assertEqual(out["result"]["attempts"], 2)
-        self.assertEqual(out["result"]["tab_id"], "w8T:tS")
-        calls = fake.calls()
-        starts = [c for c in calls if c[:2] == ["agent", "start"]]
-        self.assertEqual(len(starts), 2)
-        self.assertEqual(starts[0][:5], starts[1][:5])
-        self.assertEqual(starts[0][7:], starts[1][7:])
-        self.assertEqual([c[6] for c in starts], ["w8T:pV", "w8T:pW"])
-        creates = [c for c in calls if c[:2] == ["tab", "create"]]
-        self.assertEqual(creates[0], creates[1])
-        self.assertIn("--no-focus", creates[1])
-        close_index = calls.index(["tab", "close", "w8T:tR"])
-        self.assertLess(calls.index(starts[0]), close_index)
-        self.assertLess(close_index, calls.index(starts[1]))
-        counts = measure.aggregate([measure.read_trace(Path(self.dir))])
-        self.assertEqual(counts["agent_name_not_found"], 1)
-        self.assertEqual(counts["retries"]["agent_name_not_found"], 1)
-
-    def test_second_name_not_found_is_terminal(self):
-        fake = self._fake(self._name_retry_entries(second={
-            "match": ["agent", "start", "w1"], "stderr": F.err("agent_name_not_found"), "exit": 1}))
-        code, out, _, _ = self._spawn(fake)
         self.assertEqual((code, out["error"]["code"]), (1, "agent_name_not_found"))
-        for tab_id in ("w8T:tR", "w8T:tS"):
-            self.assertIn(tab_id, out["error"]["message"])
-        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 2)
-        self.assertFalse(self._ledger()["created"][0]["started"])
+        self.assertEqual(out["error"]["failure_event"], "WORKER_GONE")
+        self.assertTrue(out["error"]["recoverable"])
+        self.assertEqual([c[:2] for c in fake.calls()], [["tab", "create"], ["agent", "start"]])
+        entry, = self._ledger()["created"]
+        self.assertEqual(entry["spawn_state"], "failed")
+        self.assertFalse(entry["started"])
+        self.assertEqual(entry["tab_id"], "w8T:tR")
 
-    def test_failed_tab_retired_and_cleanup_does_not_close_it_again(self):
-        fake = self._fake(self._name_retry_entries() + [
-            # Even if the old id appears live, cleanup must ignore the retired entry.
-            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR", "w8T:tS"])},
-            {"match": ["tab", "close", "w8T:tS"], "stdout": F.TAB_CLOSE_OK},
-            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR"])},
+    def test_failed_start_leaves_only_ledger_tab_for_cleanup(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start"], "stdout": F.err("agent_name_not_found"), "exit": 1},
+            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR", "w8T:tOther"])},
+            {"match": ["tab", "close", "w8T:tR"], "stdout": F.TAB_CLOSE_OK},
+            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther"])},
         ])
         code, out, _, _ = self._spawn(fake)
-        self.assertEqual(code, 0, out)
-        ledger = self._ledger()
-        self.assertEqual([e["tab_id"] for e in ledger["created"]], ["w8T:tS"])
-        retired, = ledger["closed"]
-        self.assertEqual(retired["tab_id"], "w8T:tR")
-        self.assertTrue(retired["closed_at"])
-        self.assertFalse(retired["started"])
-        self.assertEqual(retired["attempt_id"], ledger["created"][0]["attempt_id"])
+        self.assertEqual(code, 1, out)
         code, out, _, _ = F.run("cleanup.py", ["--created-file", self.ledger], fake.env())
         self.assertEqual(code, 0, out)
-        self.assertEqual(out["result"]["closed"], ["w8T:tS"])
-        self.assertEqual(fake.calls().count(["tab", "close", "w8T:tR"]), 1)
-
-    def test_name_not_found_close_failure_stops_without_new_tab(self):
-        for close in (
-            {"match": ["tab", "close", "w8T:tR"], "stderr": F.err("close_failed"), "exit": 1},
-            {"match": ["tab", "close", "w8T:tR"], "stdout": F.ok({"type": "unexpected"})},
-        ):
-            with self.subTest(close=close):
-                fake = self._fake(self._name_retry_entries(close=close))
-                code, out, _, _ = self._spawn(fake)
-                self.assertEqual((code, out["error"]["code"]), (1, "agent_name_not_found"))
-                self.assertIn("w8T:tR", out["error"]["message"])
-                self.assertIn("retry tab not created", out["error"]["message"])
-                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["tab", "create"]]), 1)
-                self.assertEqual(self._ledger()["created"][-1]["tab_id"], "w8T:tR")
-
-    def test_name_not_found_already_absent_tab_retries(self):
-        fake = self._fake(self._name_retry_entries(live=False))
-        code, out, _, _ = self._spawn(fake)
-        self.assertEqual(code, 0, out)
-        self.assertFalse(any(c[:2] == ["tab", "close"] for c in fake.calls()))
-        self.assertEqual(self._ledger()["closed"][0]["tab_id"], "w8T:tR")
+        self.assertEqual(out["result"]["closed"], ["w8T:tR"])
+        self.assertEqual([c for c in fake.calls() if c[:2] == ["tab", "close"]],
+                         [["tab", "close", "w8T:tR"]])
 
     def test_spawn_busy_twice_then_ok(self):
         fake = self._fake([

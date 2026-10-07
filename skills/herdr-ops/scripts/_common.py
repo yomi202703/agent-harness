@@ -11,6 +11,8 @@ reads what to do from the envelope and not from a table in a reference file
 """
 from __future__ import annotations
 
+import _worker_failure as F
+
 import atexit
 from contextlib import contextmanager
 import time
@@ -115,7 +117,7 @@ NEXT = {
     "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
     "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
-    "agent_name_not_found": "The fresh-tab retry failed or the old tab could not close. Inspect the named tabs and run cleanup.py with this ledger before retrying; the writer worktree is kept.",
+    "agent_name_not_found": "The ledger-bound worker vanished during start. Keep its worktree; round.py permits one counted retry, then sends the row to the owner.",
     "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
     "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",
     "ledger_missing": "Pass --created-file naming the existing run ledger; use pending.py to locate it before waiting or acknowledging.",
@@ -123,7 +125,9 @@ NEXT = {
     "bad_ack": "Acknowledge only a handled batch through its last_seq; do not acknowledge future events.",
     "report_in_use": "Use a fresh run ledger or omit --report to allocate a new attempt path.",
     "question_not_found": "Run pending.py; pass --created-file and the exact question_key for the intended target.",
-    "delivery_close_failed": "Delivery succeeded: close the saved question record using wait_any --close-key and --question-event; do not resend the answer.",
+    "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
+    "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
+    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
                     "then move the pin in one commit.",
@@ -157,8 +161,7 @@ NEXT = {
     "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
     "agent_prompt_stalled": "One re-prompt already went; do not send a third. Show the owner herdr agent read "
                             "<target> --source visible.",
-    "delivery_unconfirmed": "Do not re-prompt. Run herdr agent explain <target> and decide with the owner whether "
-                            "the task arrived.",
+    "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
     "needs_decision": "The owner's turn: show them the line, send their answer in the worker's pane, then resume "
                       "wait_report with --status-from <status_lines>.",
     "worker_blocked": "The owner's turn: show them the line; never answer it yourself. Once they have answered in the "
@@ -257,7 +260,7 @@ _OUTPUT_FIELDS = frozenset((
     "branch", "worktree", "base_commit", "report", "bytes", "waited_ms", "closed",
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
     "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
-    "delivery_ok", "close_failed", "resend", "question_key", "question_event", "receipt",
+    "answer_id", "answer_record", "prompt_sent", "resolved_key", "resend", "question_key", "question_event", "receipt",
     "brief_bytes", "prompt_s", "prompt_timeout_ms", "repeats",
 ))
 
@@ -411,6 +414,7 @@ def _run_herdr(argv: list[str], timeout_s: float) -> dict:
 
 class HerdrCallError(OSError):
     """A herdr transport/launch failure, distinct from local run files."""
+    failure_event = F.TRANSIENT_FAILURE
 
 
 def run_herdr(argv: list[str], timeout_s: float) -> dict:
@@ -423,6 +427,7 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
         raise HerdrCallError(f"herdr {' '.join(argv[:2])} failed: {exc}") from exc
     trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
           exit=call["exit"], error_code=error_code(call))
+    call["failure_event"] = F.normalize(call)
     return call
 
 

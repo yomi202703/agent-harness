@@ -96,20 +96,18 @@ class SpawnWriteTests(Base):
         self.assertTrue(entry["write"])
         self.assertEqual(entry["writer"]["branch"], w["branch"])
 
-    def test_name_retry_reuses_writer_worktree(self):
+    def test_vanished_start_keeps_writer_worktree_without_hidden_replacement(self):
         from tests.test_spawn import SpawnTests
         repo = make_repo(self.tmp)
-        entries = SpawnTests()._name_retry_entries()
-        fake = self._fake(entries)
+        fake = self._fake(SpawnTests()._name_retry_entries())
         code, out, _, _ = self.spawn(fake, repo, ["--write"])
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 1, out)
         ledger = self.led()
-        old, = ledger["closed"]
-        new, = ledger["created"]
-        self.assertEqual(old["writer"], new["writer"])
-        self.assertEqual(old["cwd"], new["cwd"])
-        creates = [c for c in fake.calls() if c[:2] == ["tab", "create"]]
-        self.assertEqual(creates[0], creates[1])
+        entry, = ledger["created"]
+        self.assertEqual(entry["spawn_state"], "failed")
+        self.assertTrue(Path(entry["writer"]["worktree"]).exists())
+        self.assertEqual(entry["writer"]["base_commit"], git(repo, "rev-parse", "HEAD").strip())
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["tab", "create"]]), 1)
         self.assertEqual(git(repo, "worktree", "list").count("\n"), 2)
         self.assertEqual(len(git(repo, "branch", "--list", "deleg/*").splitlines()), 1)
 

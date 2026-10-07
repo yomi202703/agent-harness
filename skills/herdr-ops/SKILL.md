@@ -36,15 +36,47 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
 python3 "$S/round.py" --lane "$LANE" --worktree "$WORKTREE" --branch "$BRANCH" \
-  --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --task-file "$TASK" --round-dir "$RUN"
+  --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --round-dir "$RUN"
 ```
 
 One invocation runs one writer/reviewer round; writer kind defaults to codex
 (`--writer-kind claude` reverses the pair). Use the same round directory for
-revision rounds: the previous findings are included in both workers' task.
-After clearing a delivery block or delivering a caller answer with
-`--resolve-key`, add `--resume` to continue the same exit-12 round and attempts.
-Exit 0 means ok, 10 changes-needed, 11 blocking, 12 a worker question, 2 an
+revision rounds: all earlier findings are included in both workers' task.
+The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
+queue and its decision-unit directory. There is no caller-written task file.
+Before any keyed answer is sent, `deliver.py --resolve-key` durably saves its
+question revision, monotonic per-question sequence, stable answer id and exact
+text in `answer-<id>.json`. The highest sequence is the latest accepted answer;
+repeating its text reuses its id, even when revisions share a timestamp.
+That record answers the question even if no send or receipt ever happens.
+If recording fails, nothing is sent. Every send and replay carries the same id
+and text and tells the worker to acknowledge an applied id without applying it
+twice. Receipts are evidence only; their failure never reopens a question.
+Recorded answers reach the next generated brief. `--answer-id <id>` replays an
+existing record. Recovery reads the worker's final report and status file first.
+A finished worker advances without any pane send, even if its pane is gone.
+Only an unfinished living worker receives a replay of the latest answers; a
+gone worker with no report is `died` before the counted retry and `exhausted`
+when that retry is spent; a replacement receives the records
+in its brief.
+Recovery follows the persisted `stop_state` in the round record. Only
+`needs_decision` returns exit 12 and accepts `--resume`, after the recorded
+question revision has a durable answer. Resume uses completion evidence first,
+then replays only if work is unfinished.
+Worker observations share one normalizer and one recovery policy: a vanished
+ledger-bound worker is never a terminal bad target, including during brief
+delivery to a replacement. The round record saves the normalized `failure_event`
+with its stop state; the policy uses the persisted retry count.
+Recoverable delivery failures use that shared policy: `died` if the retry is
+unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
+`--retry` on the same record and round number. A controller lost without an
+outcome follows that retry path too. Retry preserves commits and completed
+writer work, and closes every tab in the round's ledger before a replacement
+spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
+or retry cannot fix) return exit 2 and accept neither recovery flag; exhausted
+rows go to the owner. `--timeout-ms` defaults to 3600000 per writer/reviewer;
+timeout recovery does not allocate a new round.
+Exit 0 means ok, 10 changes-needed, 11 blocking, 12 needs_decision, 2 an
 error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for

@@ -77,20 +77,36 @@ python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
   --text-file "$RUN/owner-answer.txt" --resolve-key <question_key>
 ```
 
-Delivery validates the open key before prompting and closes only that question
-revision after confirmed delivery. An unconfirmed/rejected delivery leaves
-it open. `delivery_close_failed` carries `delivery_ok: true`, `resend: false`,
-`question_key`, `question_event` and a confirmed-delivery receipt path. Close
-only, without resending:
+Delivery validates the key and durably writes `answer-<id>.json` before any
+pane send. The record holds the exact question revision, stable answer id and
+verbatim answer text, with a monotonic sequence for that question key. Once it
+exists the question is answered, including when the controller dies before
+sending. A record-write failure sends nothing.
+Receipts are optional evidence: zero receipts, or permanently failing receipt
+writes, do not reopen the question.
+
+Every send carries the same answer id and exact text. The prompt instructs the
+worker to acknowledge an id already applied without applying it twice. Replay
+an existing answer without supplying its text again:
 
 ```bash
-python3 "$S/wait_any.py" --created-file "$RUN/ledger.json" \
-  --close-key <question_key> --question-event <question_event>
+python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
+  --answer-id <answer_id>
 ```
 
-A newer same-key revision refuses an older close. Close-only is idempotent;
-only use it for a confirmed answer. If delivery was interrupted before a
-receipt was published, inspect the pane before deciding to send anything.
+Repeating `--resolve-key` with the latest accepted text reuses its recorded id;
+changed text is refused. Latest means the highest sequence, regardless of
+timestamp. A new same-key question revision requires a new answer record.
+`round.py --resume` accepts the recorded answer even with zero receipts. Both
+resume and the one counted `--retry` read the worker's report and status file
+first. A final report advances without a pane send, whether the pane is idle,
+done or gone. Only an unfinished living attempt receives the latest recorded
+answers under their original ids; a gone attempt without a report uses the
+shared round recovery policy: `died` if the counted retry is unspent,
+`exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
+replay also skips sending when the attempt already has a final report.
+Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
+revision and cannot substitute for a durable answer when resuming a round.
 Worker reports do not resolve questions, and event ack is separate from closure.
 
 ## Settles, pause and deadlines

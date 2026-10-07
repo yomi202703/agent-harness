@@ -128,9 +128,9 @@ class TraceTests(unittest.TestCase):
                 self.assertEqual(result['retries'], {code: 1})
                 self.assertEqual([r['count'] for r in rows if r['event'] == 'sleep'], [1])
             else:
-                self.assertEqual(proc.returncode, 0, proc.stdout)
+                self.assertEqual(proc.returncode, 1, proc.stdout)
                 self.assertEqual(result['agent_name_not_found'], 1)
-                self.assertEqual(result['retries'], {code: 1})
+                self.assertEqual(result['retries'], {})
                 self.assertFalse(any(r['event'] == 'sleep' for r in rows))
 
 

@@ -11,7 +11,8 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
-import wait_any as A
+import _worker_failure as F  # noqa: E402
+import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
 
 VERB = "deliver"
@@ -27,13 +28,67 @@ def wait_working(target: str, timeout_ms: int) -> dict:
     return C.run_herdr(["agent", "wait", target, "--until", "working", "--until", "done", "--timeout", str(timeout_ms)], timeout_ms / 1000 + 30)
 
 
+class Delivery:
+    """Answer acceptance is write-ahead; receipts are best-effort evidence."""
+    def __init__(self):
+        self.sent = False
+        self.resolution = {}
+        self.receipt = None
+
+    def error(self, code, message, *, event=F.TERMINAL_REFUSAL, exit_code=1, extra=None):
+        C.emit_error(VERB, code, message, exit_code=exit_code,
+                     extra={**(extra or {}), **self.resolution,
+                            "prompt_sent": self.sent, **F.fields(event)})
+
+    def check(self, call, context, *, bound=True, fallback="error", allow=(), extra=None):
+        event = F.observation(call, bound=bound)
+        if event is not None and event not in allow:
+            self.error(F.delivery_code(call, event, fallback),
+                       f"{context}: {call['json']}", event=event,
+                       exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=extra)
+        return event
+
+    def recorded(self, directory, value):
+        self.receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
+        self.resolution = {"answer_id": value["answer_id"],
+                           "answer_record": str(directory / f"answer-{value['answer_id']}.json"),
+                           "resolved_key": value["question_key"], "receipt": str(self.receipt)}
+
+    def evidence(self, confirmed=False):
+        if self.receipt is not None:
+            try:
+                R.atomic_json(self.receipt, {**self.resolution, "prompt_sent": self.sent,
+                    "delivery_confirmed": confirmed, "recorded_at": C.now_iso()})
+            except OSError:
+                pass  # Evidence cannot revoke or prevent an accepted answer.
+
+    def confirm(self):
+        self.evidence(confirmed=True)
+        return self.resolution
+
+
 def main(argv: list[str] | None = None) -> None:
+    delivery = Delivery()
+    try:
+        deliver(argv, delivery)
+    except R.RunIdentityMismatch as exc:
+        delivery.error("run_identity_mismatch", str(exc), exit_code=2)
+    except C.HerdrCallError as exc:
+        delivery.error("error", str(exc), event=F.exception_event(exc))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        delivery.error("local_state_failed", str(exc), exit_code=2)
+
+
+def deliver(argv: list[str] | None = None, delivery=None) -> None:
+    delivery = delivery or Delivery()
+    error = delivery.error
     parser = argparse.ArgumentParser(prog="deliver.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--target", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
     group.add_argument("--text-file")
     group.add_argument("--task-file")
+    group.add_argument("--answer-id", help="replay an existing durable answer without changing its text")
     parser.add_argument("--report")
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
@@ -49,10 +104,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS,
                         help="bound on the `agent prompt` call that carries the brief (default 30000)")
     args = parser.parse_args(argv)
+    replaying = bool(args.answer_id)
     if args.prompt_timeout_ms <= 0:
         parser.error("--prompt-timeout-ms must be positive")
-    if args.resolve_key and not args.created_file:
-        parser.error("--resolve-key requires --created-file")
+    if (args.resolve_key or args.answer_id) and not args.created_file:
+        parser.error("--resolve-key and --answer-id require --created-file")
+    if args.resolve_key and args.answer_id:
+        parser.error("--resolve-key and --answer-id are mutually exclusive")
     # Older callers pass only --report. Recover spawn identity from either
     # the run directory or its per-attempt child, without requiring a new flag.
     if args.task_file and args.report and not args.created_file:
@@ -66,19 +124,25 @@ def main(argv: list[str] | None = None) -> None:
                 break
     ledger = C.load_ledger(args.created_file) if args.created_file else None
     selected = None
+    if ledger is not None and (not R.is_ledger(ledger)
+            or not isinstance(ledger["run_id"], str) or not ledger["run_id"]
+            or any(not isinstance(e, dict) for e in ledger["created"])):
+        error("ledger_invalid", "expected ledger with run_id and created list", exit_code=2)
     if ledger:
+        with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
+            R.admit_ledger(args.created_file, ledger)
         entries = [e for e in ledger.get("created", [])
                    if args.target in (e.get("name"), e.get("pane_id"))
                    and (not args.report or os.path.realpath(e.get("report", "")) == os.path.realpath(args.report))
                    and (not args.attempt_id or R.attempt(e) == args.attempt_id)]
         if len(entries) != 1:
-            C.emit_error(VERB, "question_not_found", "target/report must identify one ledger attempt", exit_code=2)
+            error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
         args.attempt_id = R.attempt(selected)
         if args.task_file and not args.report:
             args.report = selected.get("report")
     elif args.created_file:
-        C.emit_error(VERB, "question_not_found", "ledger not found", exit_code=2)
+        error("question_not_found", "ledger not found", exit_code=2)
     if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
@@ -88,13 +152,14 @@ def main(argv: list[str] | None = None) -> None:
     try:
         prior_findings = V.load_prior(args.prior_findings) if args.prior_findings else None
     except (OSError, ValueError, TypeError):
-        C.emit_error(VERB, "review_malformed", "invalid prior findings registry", exit_code=2)
+        error("review_malformed", "invalid prior findings registry", exit_code=2)
     C.set_trace_path(args.report if args.report and os.path.isabs(args.report) else None)
     C.begin()
-    C.require_herdr_env()
+    if os.environ.get("HERDR_ENV") != "1":
+        error("not_in_herdr", "HERDR_ENV is not 1")
 
     if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
-        C.emit_error(VERB, "report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
+        error("report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
     if args.task_file is None and (args.report is not None or args.writer or args.reviewer):
         parser.error("--report, --writer and --reviewer require --task-file")
     if args.task_file is not None:
@@ -112,31 +177,60 @@ def main(argv: list[str] | None = None) -> None:
     else:
         text = args.text
 
-    question = None
-    if args.resolve_key:
+    if args.resolve_key or args.answer_id:
+        directory = R.run_dir(args.created_file)
         try:
-            with R.lock(R.run_dir(args.created_file) / "state.lock"):
-                state, _ = R.load(R.run_dir(args.created_file), ledger["run_id"])
+            with R.lock(directory / "state.lock"):
+                state, _ = R.load(directory, ledger["run_id"])
                 state, events = A.scan(ledger, state, 0, observe_panes=False)
-                R.commit(R.run_dir(args.created_file), state, events)
-                try:
-                    question = R.question(state, ledger.get("created", []), args.target, args.resolve_key)
-                except ValueError as exc:
-                    C.emit_error(VERB, "question_not_found", str(exc), exit_code=2)
+                R.commit(directory, state, events)
+                recorded = R.answers(directory, ledger["run_id"])
+                if args.answer_id:
+                    matches = [a for a in recorded if a["answer_id"] == args.answer_id]
+                    if len(matches) != 1:
+                        error("answer_not_found", "answer id must identify one recorded answer", exit_code=2)
+                    value = matches[0]
+                else:
+                    eligible = {R.attempt(selected)}
+                    matches = [q for q in state["open_questions"].values()
+                               if q["attempt_id"] in eligible
+                               and args.resolve_key in (q["key"], q["question_key"])]
+                    if len(matches) == 1:
+                        value = R.record_answer(directory, ledger["run_id"], matches[0], text)
+                    else:
+                        # Repeating the same keyed answer reuses its identity;
+                        # changing an accepted answer is never a resend.
+                        replaying = True
+                        matches = [a for a in recorded if a["attempt_id"] in eligible
+                                   and args.resolve_key in (a["question_key"], a["question_key"].split(":", 1)[-1])]
+                        if not matches:
+                            error("question_not_found", "key must identify a question for this target", exit_code=2)
+                        value = max(matches, key=lambda a: a["sequence"])
+                        if value["answer"] != text:
+                            error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
+            delivery.recorded(directory, value)
+            text = R.answer_prompt(value)
         except R.RunIdentityMismatch as exc:
-            C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
+            error("run_identity_mismatch", str(exc), exit_code=2)
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            C.emit_error(VERB, "local_state_failed", str(exc))
+            error("answer_record_failed", str(exc), exit_code=2)
 
     # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:
         args.target = selected.get("pane_id") or args.target
+    def completed_replay(prompts=0):
+        if replaying and selected.get("report") and os.path.isfile(selected["report"]):
+            C.emit_result(VERB, {"prompts": prompts, "confirmed_by": "worker_report", **delivery.resolution})
+
+    completed_replay()
     prior = C.run_herdr(["agent", "get", args.target], 30)
+    completed_replay()  # The worker may finish during a slow pane observation.
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-    if prior["exit"] != 0 or prior_status is None:
-        C.emit_error(VERB, "delivery_unconfirmed", "cannot establish prior agent status; no prompt sent")
-    if prior_status == "blocked":
-        C.emit_error(VERB, "blocked", "agent was blocked before delivery; no prompt sent")
+    delivery.check(prior, "cannot establish prior agent status; no prompt sent",
+                   bound=selected is not None, fallback="delivery_unconfirmed")
+    if prior_status is None:
+        error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
+              event=F.TRANSIENT_FAILURE)
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
@@ -156,40 +250,35 @@ def main(argv: list[str] | None = None) -> None:
     measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
                "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
+    def unconfirmed(message):
+        error("delivery_unconfirmed", message,
+              event=F.TRANSIENT_FAILURE)
+
     def delivered(confirmed_by=None):
         result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts,
-                  "prior_status": prior_status, **measure}
+                  "prior_status": prior_status, **measure, **delivery.confirm()}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
-        if question:
-            directory = R.run_dir(args.created_file)
-            receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
-            close_info = {"question_key": question["question_key"], "question_event": question["event_id"],
-                          "delivery_ok": True, "resend": False}
-            try:
-                R.atomic_json(receipt, {**close_info, "confirmed_at": C.now_iso(), "target": args.target})
-                R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
-            except (OSError, ValueError, KeyError) as exc:
-                C.emit_error(VERB, "delivery_close_failed", f"delivery ok, close failed: {exc}; do not resend",
-                             extra={**close_info, "close_failed": True, "receipt": str(receipt)})
-            result.update(close_info, resolved_key=question["question_key"], receipt=str(receipt))
         C.emit_result(VERB, result)
 
     for round_no in (1, 2):
+        completed_replay(prompts)
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
             prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
+            if prompt["exit"] == 0:
+                delivery.sent = True
+                delivery.evidence()
             measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
-        if prompt["exit"] != 0:
-            code = C.error_code(prompt)
-            if code == "agent_blocked":
-                C.emit_error(VERB, "blocked", f"prompt rejected before any input was sent: {prompt['json']}")
-            if code == "agent_not_ready":
-                C.emit_error(VERB, "agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}")
-            C.emit_error(VERB, "error", f"agent prompt failed: code={code} {prompt['json']}", extra=measure)
+        completed_replay(prompts)
+        delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
+        completed_replay(prompts)
+        if not fresh_evidence():
+            delivery.check(waited, "delivery wait failed",
+                           allow=(F.TRANSIENT_FAILURE,))
         if waited["exit"] == 0 and "result" in waited["json"]:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
@@ -199,28 +288,27 @@ def main(argv: list[str] | None = None) -> None:
         # A timeout may miss a fast working -> done transition. Never repeat a
         # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)
+        completed_replay(prompts)
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+        delivery.check(observed, "delivery observation failed",
+                       fallback="delivery_unconfirmed")
         if observed["exit"] == 0:
-            if status == "blocked":
-                C.emit_error(VERB, "blocked", "agent get observed blocked; no re-prompt sent")
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered("agent_get")
             if prior_status == "done":
                 if status is not None and status != "done":
                     delivered("agent_get")
-                C.emit_error(VERB, "delivery_unconfirmed", "agent remains done from its prior turn; no re-prompt sent")
+                unconfirmed("agent remains done from its prior turn; no re-prompt sent")
             if status in ("idle", "ready"):
                 if round_no == 1:
                     continue
             else:
-                C.emit_error(VERB, "delivery_unconfirmed", f"agent get observed {status!r}; no re-prompt sent")
-        else:
-            C.emit_error(VERB, "delivery_unconfirmed", f"agent get failed: code={C.error_code(observed)}; no re-prompt sent")
+                unconfirmed(f"agent get observed {status!r}; no re-prompt sent")
         if round_no == 2:
-            C.emit_error(
-                VERB,
+            error(
                 "agent_prompt_stalled",
                 f"no working state within {args.timeout_ms} ms after {prompts} prompts: code={C.error_code(waited)}",
+                event=F.TRANSIENT_FAILURE,
             )
 
 
