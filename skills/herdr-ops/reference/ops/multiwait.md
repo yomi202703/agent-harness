@@ -78,10 +78,12 @@ python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
 ```
 
 Delivery validates the open key before prompting and closes only that question
-revision after confirmed delivery. An unconfirmed/rejected delivery leaves
-it open. `delivery_close_failed` carries `delivery_ok: true`, `resend: false`,
-`question_key`, `question_event` and a confirmed-delivery receipt path. Close
-only, without resending:
+revision once the answer prompt is accepted, including unconfirmed delivery.
+The receipt preserves the answer with `prompt_sent: true` and
+`delivery_confirmed: false` when the check was unconfirmed. A rejected prompt
+leaves the key open. `delivery_close_failed` carries `resend: false`,
+`question_key`, `question_event` and the sent-answer receipt path. Close only,
+without resending:
 
 ```bash
 python3 "$S/wait_any.py" --created-file "$RUN/ledger.json" \
@@ -89,7 +91,7 @@ python3 "$S/wait_any.py" --created-file "$RUN/ledger.json" \
 ```
 
 A newer same-key revision refuses an older close. Close-only is idempotent;
-only use it for a confirmed answer. If delivery was interrupted before a
+only use it for an answer with a sent-prompt receipt. If delivery was interrupted before a
 receipt was published, inspect the pane before deciding to send anything.
 Worker reports do not resolve questions, and event ack is separate from closure.
 

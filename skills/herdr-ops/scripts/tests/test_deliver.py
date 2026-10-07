@@ -27,6 +27,39 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(out["error"]["code"], "blocked")
         self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "wait"]], [])
 
+    def test_terminal_ledger_refusals_are_marked_nonrecoverable_before_send(self):
+        for cause in ("missing", "corrupt", "shape", "entries", "identity"):
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                ledger = root / "ledger.json"
+                if cause == "corrupt":
+                    ledger.write_text("{broken")
+                elif cause == "shape":
+                    ledger.write_text("[]")
+                elif cause == "entries":
+                    ledger.write_text(json.dumps({"run_id": "test", "created": [42]}))
+                elif cause == "identity":
+                    ledger.write_text(json.dumps({"run_id": "test", "created": []}))
+                    (root / "wait-state.json").write_text(json.dumps({"version": 1, "run_id": "other"}))
+                fake = self._fake([])
+                code, out, _, stderr = F.run("deliver.py", ["--target", "w1", "--created-file", str(ledger),
+                    "--text", "hello"], fake.env())
+                self.assertEqual(code, 2, (out, stderr))
+                self.assertFalse(out["error"]["recoverable"])
+                if cause == "identity":
+                    self.assertEqual(out["error"]["code"], "run_identity_mismatch")
+                self.assertEqual(fake.calls(), [])
+
+    def test_prompt_refusal_recoverability_is_declared_by_delivery(self):
+        for cause, recoverable in (("agent_not_ready", True), ("agent_blocked", True),
+                                    ("timeout", True), ("socket_error", True), ("invalid_request", False)):
+            with self.subTest(cause=cause):
+                fake = self._fake([{"match": ["agent", "prompt"], "stdout": F.err(cause), "exit": 1}])
+                code, out, _, _ = self._deliver(fake)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out["error"]["recoverable"], recoverable)
+                self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"], ["agent", "prompt"]])
+
     def test_deliver_ok_single_prompt(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1", "hello"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt")},
@@ -225,8 +258,9 @@ class DeliverTests(unittest.TestCase):
         fake = F.FakeHerdr([{"match": ["agent", "get"], "stderr": F.err("agent_not_found"), "exit": 1}])
         self.addCleanup(fake.close)
         code, out, _, _ = self._deliver(fake)
-        self.assertEqual(code, 1)
-        self.assertEqual(out["error"]["code"], "delivery_unconfirmed")
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"]["code"], "invalid_target")
+        self.assertFalse(out["error"]["recoverable"])
         self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"]])
 
 
