@@ -1,0 +1,32 @@
+# Row t-ah-20261007-022124, design phase 4 (_dev/plan/grill-run-v2-design.md section 9 item 4), first part:
+# skills/grill-run/SKILL.md and its registry entry, the v1 elements section 8 drops (check_plan.py,
+# check_generation.py, their tests, the v1 fixtures and seats manifest), and v1's plan moved to _dev/archive/.
+# The row inventory of docs/TODO.jsonl is a later lane (d-ah-20261007-021526).
+lane = "grill-run-v2-q4"
+owned_paths = [
+  "skills/grill-run/**",
+  "registry.toml",
+  "scripts/check_plan.py",
+  "scripts/check_generation.py",
+  "tests/test_check_plan.py",
+  "tests/test_check_generation.py",
+  "_dev/plan/grill-run/**",
+  "_dev/archive/grill-run-v1/**",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/**",
+  "harness/**",
+  "contracts/**",
+  "skills/herdr-ops/**",
+]
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "grill-run"]
+red_at_base = "skills/grill-run has no SKILL.md and no registry entry at the base; this lane adds both"
+
