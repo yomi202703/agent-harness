@@ -462,6 +462,20 @@ os._exit(9)
         self.assertEqual([q["key"] for q in self.pending()["open_questions"]], ["two"])
         self.assertEqual(len(self.wait()["events"]), 2)  # answering is not queue ack
 
+    def test_rejected_answer_leaves_question_open_without_receipt(self):
+        self.status("needs-decision: [key=one] choose")
+        self.wait()
+        answer = F.FakeHerdr([
+            {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "prompt"], "stdout": F.err("agent_blocked"), "exit": 1},
+        ])
+        self.addCleanup(answer.close)
+        code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "answer",
+            "--created-file", str(self.ledger_path), "--resolve-key", "one"], answer.env())
+        self.assertEqual((code, out["error"]["code"]), (1, "blocked"))
+        self.assertEqual(len(self.pending()["open_questions"]), 1)
+        self.assertEqual(list(self.root.glob("delivery-*.json")), [])
+
     def test_resolve_key_reconciles_status_before_first_wait(self):
         self.status("needs-decision: [key=one] choose")
         answer = F.FakeHerdr([

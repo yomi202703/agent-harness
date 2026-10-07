@@ -36,14 +36,23 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
 python3 "$S/round.py" --lane "$LANE" --worktree "$WORKTREE" --branch "$BRANCH" \
-  --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --task-file "$TASK" --round-dir "$RUN"
+  --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --round-dir "$RUN"
 ```
 
 One invocation runs one writer/reviewer round; writer kind defaults to codex
 (`--writer-kind claude` reverses the pair). Use the same round directory for
-revision rounds: the previous findings are included in both workers' task.
+revision rounds: all earlier findings are included in both workers' task.
+The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
+queue and its decision-unit directory. There is no caller-written task file.
+Keyed needs_decision answers are saved in delivery receipts and included in the
+next generated brief, including answers whose delivery check was unconfirmed.
 After clearing a delivery block or delivering a caller answer with
 `--resolve-key`, add `--resume` to continue the same exit-12 round and attempts.
+Delivery errors can also use `--resume`. Use `--retry` once for an interrupted,
+failed or timed-out round: it preserves the record, round number and commits,
+retains a completed writer, and replaces only the missing reporter. A second
+retry is refused for the caller to escalate. `--timeout-ms` defaults to 3600000
+per writer/reviewer; timeout recovery does not allocate a new round.
 Exit 0 means ok, 10 changes-needed, 11 blocking, 12 a worker question, 2 an
 error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,

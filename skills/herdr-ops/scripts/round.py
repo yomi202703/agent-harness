@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Run one writer -> opposite-family reader round on an existing lane.
 
-Required: --lane --worktree --branch --base --unit --row --task-file --round-dir.
+Required: --lane --worktree --branch --base --unit --row --round-dir.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
-The original task plus previous findings becomes the task file for both workers.
+The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
+Both briefs name the queue and units, and include all earlier findings and
+recorded needs_decision answers. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Reviewers append the optional
 `same_theme_as: R:I` suffix; the validator admits only earlier ids. `repeats`
@@ -16,9 +18,11 @@ Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs and open questions for the caller; no answer is sent.
 Use --resume after the caller delivers an answer with --resolve-key or clears a
-delivery block to continue the same exit-12 round and attempt. Other unfinished
-error rounds refuse duplicates. Completed reviews clean up only that round's
-ledger tabs, never the worktree. Nothing lands a branch.
+delivery block to continue the same round and attempt. Delivery errors can also
+resume. Use --retry once for an interrupted/failed round, keeping its number and
+commits; a second retry is refused. Each worker has a 60-minute deadline.
+Completed reviews clean up only that round's ledger tabs, never the worktree.
+Nothing lands a branch.
 """
 from __future__ import annotations
 
@@ -29,6 +33,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
+import uuid
 
 import _common as C
 import _run_state as R
@@ -38,6 +44,7 @@ VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11,
          "needs_decision": 12, "worker_blocked": 12}
+DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 
 
 class RoundParser(argparse.ArgumentParser):
@@ -97,7 +104,39 @@ def annotate(findings, previous):
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
 
 
-def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
+def assignment(args):
+    queue = Path(args.worktree) / "docs/TODO.jsonl"
+    rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if any(not isinstance(row, dict) for row in rows):
+        refuse("round_row", "queue contains a non-object row", "Repair the queue before retrying.")
+    matches = [row for row in rows if row.get("id") == args.row]
+    if len(matches) != 1:
+        refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
+    row = matches[0]
+    if row.get("status") != "open":
+        refuse("round_row", "row status must be open", "Work an open v2 row.")
+    if row.get("decision") != args.unit:
+        refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
+    return (f"Work TODO row {args.row}. Read it in {queue}.\n"
+            f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
+            "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
+            "Do not edit the TODO queue; report work for the reviewer to assess.\n")
+
+
+def task_text(args, previous, record):
+    text = assignment(args)
+    findings = prior_findings(previous)
+    if findings:
+        text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"
+    # Receipts are the only caller-authored addition to a generated assignment.
+    answers = [R.read_json(path) for path in sorted(Path(args.round_dir).expanduser().resolve().rglob("delivery-*.json"))]
+    record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
+    if record["answers"]:
+        text += "\nRecorded answers to needs_decision:\n" + json.dumps(record["answers"], ensure_ascii=False) + "\n"
+    return text
+
+
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
     while True:
         # A resumed caller may have already consumed result events, and answered
         # questions remain in the append-only event log after their key closes.
@@ -111,7 +150,13 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
         if questions:
             batch = {"open_questions": questions, "last_seq": state["last_seq"], "events": []}
         else:
-            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff)
+            options = []
+            if deadline is not None:
+                remaining = int((deadline - time.time()) * 1000)
+                if remaining <= 0:
+                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that ask the owner.")
+                options = ["--timeout-ms", min(remaining, 30000)]
+            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
         # Questions survive concurrent report publication and never get answered.
         questions = batch.get("open_questions", [])
@@ -141,52 +186,99 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
             refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.")
 
 
+def prepare_retry(args, record, save):
+    if record.get("retry_count", 0) >= 1:
+        refuse("round_retry_exhausted", "this round has already been retried once",
+               "Ask the owner; keep this round record and its commits.")
+    ledger = record["paths"].get("ledger")
+    if ledger and Path(ledger).exists():
+        saved = C.load_ledger(ledger)
+        with R.lock(R.run_dir(ledger) / "state.lock"):
+            state, _ = R.load(R.run_dir(ledger), saved["run_id"])
+        if state["open_questions"]:
+            refuse("round_retry_question", "resolve the open question before recovery",
+                   "Deliver the answer with --resolve-key, then use --resume.")
+        record["wait_seq"] = state["last_seq"]
+    record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
+        "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
+    record["retry_count"] = 1
+    save()  # spend the single retry durably before any external action
+    if record["stage"] == "allocated":
+        record["stage"] = "spawn_writer"
+    if record["stage"].startswith(("wait_", "deliver_")):
+        role = record["stage"].split("_", 1)[1]
+        entry = record[role]
+        if entry.get("report") and Path(entry["report"]).is_file():
+            record["stage"] = "wait_" + role
+        else:
+            # If only the controller died, a still-working attempt can finish
+            # its own commits. Otherwise replace the failed/missing reporter.
+            observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+            status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+            if observed["exit"] != 0 or status != "working" or record.get("error", {}).get("code") == "timeout":
+                # Stop the previous attempt before a replacement can write on
+                # the same branch. Give cleanup only this owned attempt; its
+                # cleaned marker must not retire the round's active ledger.
+                saved = C.load_ledger(ledger)
+                retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
+                R.atomic_json(retired, {**saved, "created": [old for old in saved["created"]
+                                                          if old["attempt_id"] == entry["attempt_id"]]})
+                record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+                record[role] = {"kind": entry["kind"], "model": None}
+                record["stage"] = "spawn_" + role
+            else:
+                record["stage"] = "wait_" + role
+        record[role].pop("deadline", None)
+    save()
+
+
 def run(args, previous, record, save, resume=False):
     directory = Path(record["paths"]["directory"])
-    if not resume:
+    if "ledger" not in record["paths"]:
         record["pin"] = call("pin_check.py")
         save()
-        directory.mkdir()
+        directory.mkdir(exist_ok=True)
         ledger = directory / "ledger.json"
         task = directory / "task.txt"
         registry = directory / "prior-findings.json"
-        text = Path(args.task_file).read_text(encoding="utf-8")
-        if previous:
-            text += "\n\nPrevious round findings:\n" + json.dumps(previous[-1]["findings"], ensure_ascii=False) + "\n"
-        task.write_text(text, encoding="utf-8")
         R.atomic_json(registry, prior_findings(previous))
         record["paths"].update(ledger=str(ledger), task=str(task), prior_findings=str(registry))
-    else:
+    if resume:
         record.pop("error", None)
         record.pop("exit_code", None)
         record["verdict"] = None
     ledger = Path(record["paths"]["ledger"])
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
+    task.write_text(task_text(args, previous, record), encoding="utf-8")
     # Legacy exit-12 records did not carry the registry or sequence checkpoint.
     R.atomic_json(registry, prior_findings(previous))
-    if resume and "wait_seq" not in record:
+    if resume and "wait_seq" not in record and ledger.exists():
         saved = C.load_ledger(str(ledger))
         with R.lock(R.run_dir(ledger) / "state.lock"):
             state, events = R.snapshot(R.run_dir(ledger), saved["run_id"])
         record["wait_seq"] = state["last_seq"]
         record["writer"].setdefault("last_seq", max((event["seq"] for event in events
-            if event["attempt_id"] == record["writer"]["attempt_id"] and event["kind"] == "result"), default=0))
+            if event["attempt_id"] == record["writer"].get("attempt_id") and event["kind"] == "result"), default=0))
     record["paths"]["prior_findings"] = str(registry)
-    first_role = record["stage"].split("_", 1)[1] if resume else "writer"
+    first_role = record["stage"].split("_", 1)[-1] if resume else "writer"
     for role in ("writer", "reviewer"):
+        if resume and first_role in ("summary", "cleanup"):
+            continue
         if role == "writer" and first_role == "reviewer":
             continue
-        if not resume or role != first_role:
+        if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
             kind = record[role]["kind"]
-            name = f"{role[0]}-r{record['round']}"
+            lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
+            name = f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}"
             options = ["--write", "--worktree", args.worktree] if role == "writer" else []
             entry = call("spawn.py", "--name", name, "--kind", kind, "--cwd", args.worktree,
                          "--created-file", ledger, *options)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "report", "status_file", "pane_id")})
+            record[role]["deadline"] = time.time() + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         if record["stage"] == "deliver_" + role:
@@ -201,6 +293,10 @@ def run(args, previous, record, save, resume=False):
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
             except Refusal as exc:
+                # Once input was accepted, resume waits on that attempt rather
+                # than delivering the brief a second time.
+                if exc.error.get("prompt_sent"):
+                    record["stage"] = "wait_" + role
                 if exc.error["code"] == "blocked":
                     exc.error["code"] = "worker_blocked"
                 raise
@@ -211,7 +307,8 @@ def run(args, previous, record, save, resume=False):
             save()
         # The reviewer starts after the writer's last durable batch, not at zero.
         cutoff = record.get("wait_seq", record["writer"].get("last_seq", 0))
-        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint)
+        record[role].setdefault("deadline", time.time() + args.timeout_ms / 1000)
+        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint, record[role]["deadline"])
         save()
     record["stage"] = "review_summary"
     save()
@@ -227,11 +324,16 @@ def run(args, previous, record, save, resume=False):
 
 def main(argv=None):
     parser = RoundParser(description=__doc__)
-    for flag in ("lane", "worktree", "branch", "base", "unit", "row", "task-file", "round-dir"):
+    for flag in ("lane", "worktree", "branch", "base", "unit", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
-    parser.add_argument("--resume", action="store_true", help="continue the latest exit-12 round after the caller resolves its question")
+    recovery = parser.add_mutually_exclusive_group()
+    recovery.add_argument("--resume", action="store_true", help="continue a saved delivery or wait after resolving its question or delivery error")
+    recovery.add_argument("--retry", action="store_true", help="retry the latest interrupted/failed round once, preserving its number and commits")
+    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
     args = parser.parse_args(argv)
+    if args.timeout_ms <= 0:
+        parser.error("--timeout-ms must be positive")
     record = None
     try:
         if os.environ.get("HERDR_ENV") != "1":
@@ -242,6 +344,7 @@ def main(argv=None):
         args.base = W.git(args.worktree, "rev-parse", "--verify", args.base + "^{commit}").stdout.strip()
         if W.git(args.worktree, "merge-base", "--is-ancestor", args.base, "HEAD", check=False).returncode:
             refuse("base_mismatch", "base is not an ancestor of the lane", "Pass the lane's base commit.")
+        assignment(args)  # refuse a missing/non-open row before any worker starts
         directory = Path(args.round_dir).expanduser().resolve()
         directory.mkdir(parents=True, exist_ok=True)
         C.set_trace_path(str(directory / "round.json"))
@@ -256,30 +359,37 @@ def main(argv=None):
             for index, old in enumerate(previous):
                 if any(old[k] != v for k, v in identity.items()):
                     refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
-                if old["stage"] != "complete" and not (args.resume and index == len(previous) - 1
-                        and old.get("exit_code") == 12 and old["stage"] in
-                        ("wait_writer", "wait_reviewer", "deliver_writer", "deliver_reviewer")):
-                    refuse("round_incomplete", "a prior round is unfinished", "After resolving an exit-12 question, pass --resume; otherwise inspect the record and ledger.")
+                if old["stage"] != "complete" and not ((args.resume or args.retry) and index == len(previous) - 1):
+                    refuse("round_incomplete", "a prior round is unfinished", "Resolve a question/delivery error with --resume, or retry an interrupted/failed round once with --retry.")
             prior_findings(previous)  # validate history before creating any worker
-            if args.resume:
+            if args.resume or args.retry:
                 if not previous or previous[-1]["stage"] == "complete":
-                    refuse("round_resume", "there is no exit-12 round to resume", "Omit --resume to start a new round.")
+                    refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
                 record = previous.pop()
                 number = record["round"]
+                if args.resume and record["stage"] not in ("wait_writer", "wait_reviewer", "deliver_writer", "deliver_reviewer"):
+                    refuse("round_resume", "this stage needs a retry", "Use --retry once.")
             else:
                 number = len(previous) + 1
             path = directory / f"round-{number}.json"
-            if not args.resume:
+            if not (args.resume or args.retry):
                 record = {**identity, "round": number, "stage": "allocated", "verdict": None,
+                      "retry_count": 0, "retries": [],
                       "checks": None, "diffstat": None, "findings": [], "repeats": 0,
                       "writer": {"kind": args.writer_kind, "model": None},
                       "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)
+            if args.retry:
+                prepare_retry(args, record, save)
+            elif args.resume and record.get("exit_code") == 12:
+                # Owner wait time is not worker execution time.
+                role = record["stage"].split("_", 1)[1]
+                record[role].pop("deadline", None)
             save()
             try:
-                run(args, previous, record, save, resume=args.resume)
+                run(args, previous, record, save, resume=args.resume or args.retry)
             except Refusal as exc:
                 record.update(error=exc.error, exit_code=EXITS.get(exc.error["code"], 2))
                 if record["exit_code"] == 12:

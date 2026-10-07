@@ -11,7 +11,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
-import wait_any as A
+import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
 
 VERB = "deliver"
@@ -156,23 +156,35 @@ def main(argv: list[str] | None = None) -> None:
     measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
                "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
+    def resolve(confirmed):
+        if not question:
+            return {}
+        directory = R.run_dir(args.created_file)
+        receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
+        close_info = {"question_key": question["question_key"], "question_event": question["event_id"],
+                      "delivery_ok": confirmed, "delivery_confirmed": confirmed,
+                      "prompt_sent": True, "resend": False}
+        try:
+            R.atomic_json(receipt, {**close_info, "recorded_at": C.now_iso(), "target": args.target,
+                                   "question_kind": question["kind"], "question": question["line"],
+                                   "answer": text})
+            R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
+        except (OSError, ValueError, KeyError) as exc:
+            C.emit_error(VERB, "delivery_close_failed", f"prompt sent, close failed: {exc}; do not resend",
+                         extra={**close_info, "close_failed": True, "receipt": str(receipt)})
+        return {**close_info, "resolved_key": question["question_key"], "receipt": str(receipt)}
+
+    def unconfirmed(message):
+        # agent prompt succeeded. A missed working transition must not leave
+        # the answered question open or invite the caller to send it twice.
+        C.emit_error(VERB, "delivery_unconfirmed", message,
+                     extra={"prompt_sent": True, **resolve(False)})
+
     def delivered(confirmed_by=None):
         result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts,
-                  "prior_status": prior_status, **measure}
+                  "prior_status": prior_status, **measure, **resolve(True)}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
-        if question:
-            directory = R.run_dir(args.created_file)
-            receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
-            close_info = {"question_key": question["question_key"], "question_event": question["event_id"],
-                          "delivery_ok": True, "resend": False}
-            try:
-                R.atomic_json(receipt, {**close_info, "confirmed_at": C.now_iso(), "target": args.target})
-                R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
-            except (OSError, ValueError, KeyError) as exc:
-                C.emit_error(VERB, "delivery_close_failed", f"delivery ok, close failed: {exc}; do not resend",
-                             extra={**close_info, "close_failed": True, "receipt": str(receipt)})
-            result.update(close_info, resolved_key=question["question_key"], receipt=str(receipt))
         C.emit_result(VERB, result)
 
     for round_no in (1, 2):
@@ -208,14 +220,14 @@ def main(argv: list[str] | None = None) -> None:
             if prior_status == "done":
                 if status is not None and status != "done":
                     delivered("agent_get")
-                C.emit_error(VERB, "delivery_unconfirmed", "agent remains done from its prior turn; no re-prompt sent")
+                unconfirmed("agent remains done from its prior turn; no re-prompt sent")
             if status in ("idle", "ready"):
                 if round_no == 1:
                     continue
             else:
-                C.emit_error(VERB, "delivery_unconfirmed", f"agent get observed {status!r}; no re-prompt sent")
+                unconfirmed(f"agent get observed {status!r}; no re-prompt sent")
         else:
-            C.emit_error(VERB, "delivery_unconfirmed", f"agent get failed: code={C.error_code(observed)}; no re-prompt sent")
+            unconfirmed(f"agent get failed: code={C.error_code(observed)}; no re-prompt sent")
         if round_no == 2:
             C.emit_error(
                 VERB,

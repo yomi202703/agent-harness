@@ -25,8 +25,11 @@ class RoundTests(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD")
         self.lane = (self.root / "lane").resolve()
         self.git("worktree", "add", "-q", "-b", "lane", str(self.lane))
-        self.task = self.root / "task.txt"
-        self.task.write_text("Fix the assigned behavior. Check unit tests.\n")
+        self.queue = self.lane / "docs/TODO.jsonl"
+        self.queue.parent.mkdir()
+        self.row = {"id": "todo-test", "decision": "d-test", "body": "Fix the assigned behavior.",
+                    "p": 1, "status": "open", "acceptance": "python3 -m unittest"}
+        self.queue.write_text(json.dumps(self.row) + "\n")
         self.run_dir = self.root / "rounds"
 
     def git(self, *args):
@@ -68,7 +71,7 @@ class RoundTests(unittest.TestCase):
     def run_round(self, fake, *extra):
         code, out, stdout, stderr = F.run("round.py", ["--lane", "lane", "--worktree", str(self.lane),
             "--branch", "lane", "--base", self.base, "--unit", "d-test", "--row", "todo-test",
-            "--task-file", str(self.task), "--round-dir", str(self.run_dir), *extra],
+            "--round-dir", str(self.run_dir), *extra],
             fake.env(TMPDIR=str(self.root), CODEX_OPS_STATE=str(self.root / "codex-state"),
                      HERDR_SOCKET_PATH=fake.pin_socket))
         self.assertIsNotNone(out, stderr)
@@ -79,6 +82,227 @@ class RoundTests(unittest.TestCase):
 
     def record(self, number):
         return json.loads((self.run_dir / f"round-{number}.json").read_text())
+
+    def add_retry_cleanup(self, fake, tab):
+        entries = json.loads(Path(fake.script).read_text())
+        Path(fake.script).write_text(json.dumps([
+            {"match": ["tab", "list"], "stdout": F.tab_list([tab])},
+            {"match": ["tab", "list"], "stdout": F.tab_list([])}, *entries]))
+
+    def test_row_briefs_and_missing_nonopen_or_wrong_unit_refused(self):
+        for change in ({"id": "other"}, {"status": "done"}, {"status": "waiting_owner"},
+                       {"status": "blocked"}, {"status": None}, {"decision": "other"}):
+            with self.subTest(change=change):
+                self.queue.write_text(json.dumps({**self.row, **change}) + "\n")
+                fake = self.fake()
+                code, out = self.run_round(fake)
+                self.assertEqual((code, out["error"]["code"]), (2, "round_row"))
+                self.assertEqual(fake.calls(), [])
+        self.queue.write_text(json.dumps(self.row) + "\n")
+        code, out = self.run_round(self.fake(), "--task-file", "caller-brief")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_usage"))
+        code, out = self.run_round(self.fake())
+        self.assertEqual(code, 0, out)
+        for role in ("writer", "reviewer"):
+            brief = Path(self.record(1)[role]["report"]).parent.joinpath("brief.txt").read_text()
+            for token in ("todo-test", str(self.queue), str(self.queue.parent / "decisions/units"),
+                          "needs_decision", "Do not edit the TODO queue"):
+                self.assertIn(token, brief)
+
+    def test_names_differ_across_lanes(self):
+        first = self.fake()
+        code, out = self.run_round(first)
+        self.assertEqual(code, 0, out)
+        self.run_dir = self.root / "other-rounds"
+        second = self.fake()
+        code, out = self.run_round(second, "--lane", "another-lane")
+        self.assertEqual(code, 0, out)
+        names = [[c[2] for c in fake.calls() if c[:2] == ["agent", "start"]] for fake in (first, second)]
+        self.assertTrue(set(names[0]).isdisjoint(names[1]))
+        self.assertTrue(all(len(name) <= 32 for group in names for name in group))
+
+    def test_process_died_at_reviewer_retries_same_record_and_retains_writer(self):
+        fake = self.fake(reviewer_question="needs-decision: [key=scope] Which scope?")
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        before = self.record(1)
+        # Recreate a controller lost at wait_reviewer with no exit code; the
+        # network-lost reviewer never published a report or question.
+        status = Path(before["reviewer"]["status_file"])
+        status.write_text("")
+        import _run_state as R
+        directory = Path(before["paths"]["directory"])
+        saved = json.loads(Path(before["paths"]["ledger"]).read_text())
+        with R.lock(directory / "state.lock"):
+            state, _ = R.load(directory, saved["run_id"])
+            state["open_questions"] = {}
+            R.commit(directory, state, [])
+        before.pop("exit_code")
+        before.pop("error")
+        (self.run_dir / "round-1.json").write_text(json.dumps(before))
+        subprocess.run(["git", "-C", str(self.lane), "-c", "core.hooksPath=/dev/null",
+                        "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "Writer progress"], check=True)
+        head = subprocess.check_output(["git", "-C", str(self.lane), "rev-parse", "HEAD"])
+        recovery = self.fake()
+        entries = json.loads(Path(recovery.script).read_text())
+        for item in entries:
+            if item["match"] == ["agent", "prompt", "w8T:p11"]:
+                item["publish_report"] = "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n"
+        Path(recovery.script).write_text(json.dumps(entries))
+        self.add_retry_cleanup(recovery, "w8T:t12")
+        code, out = self.run_round(recovery, "--retry")
+        self.assertEqual(code, 0, out)
+        after = self.record(1)
+        self.assertEqual(after["retry_count"], 1)
+        self.assertEqual(after["writer"]["attempt_id"], before["writer"]["attempt_id"])
+        self.assertNotEqual(after["reviewer"]["attempt_id"], before["reviewer"]["attempt_id"])
+        self.assertEqual(len([c for c in recovery.calls() if c[:2] == ["agent", "start"]]), 1)
+        self.assertFalse((self.run_dir / "round-2.json").exists())
+        self.assertEqual(head, subprocess.check_output(["git", "-C", str(self.lane), "rev-parse", "HEAD"]))
+        after.update(stage="wait_reviewer", exit_code=2)
+        (self.run_dir / "round-1.json").write_text(json.dumps(after))
+        code, out = self.run_round(recovery, "--retry")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_retry_exhausted"))
+
+    def test_unconfirmed_answer_closes_question_and_reaches_next_brief(self):
+        fake = self.fake(question="needs-decision: [key=scope] Which scope?")
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        before = self.record(1)
+        entry = before["writer"]
+        key = out["error"]["questions"][0]["question_key"]
+        entries = json.loads(Path(fake.script).read_text())
+        entries = [
+            {"match": ["agent", "get", entry["pane_id"]], "stdout": F.agent_info("done"), "count": 2},
+            {"match": ["agent", "prompt", entry["pane_id"]], "stdout": F.agent_info("done")},
+            {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("done")},
+            *entries]
+        Path(fake.script).write_text(json.dumps(entries))
+        code, answer, _, _ = F.run("deliver.py", ["--target", entry["pane_id"],
+            "--created-file", before["paths"]["ledger"], "--attempt-id", entry["attempt_id"],
+            "--text", "Use exactly the admitted scope.", "--resolve-key", key], fake.env())
+        if answer.get("detail_path"):
+            answer = json.loads(Path(answer["detail_path"]).read_text())
+        self.assertEqual((code, answer["error"]["code"]), (1, "delivery_unconfirmed"))
+        receipt = json.loads(Path(answer["error"]["receipt"]).read_text())
+        self.assertFalse(receipt["delivery_confirmed"])
+        self.assertEqual(receipt["answer"], "Use exactly the admitted scope.")
+        self.assertFalse(json.loads(Path(before["paths"]["directory"]).joinpath("wait-state.json").read_text())["open_questions"])
+        Path(entry["report"]).write_text("writer done\n")
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual(code, 0, out)
+        after = self.record(1)
+        self.assertEqual(after["writer"]["attempt_id"], entry["attempt_id"])
+        brief = Path(after["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertIn("Use exactly the admitted scope.", brief)
+        self.assertIn('"delivery_confirmed": false', brief)
+
+    def test_died_writer_gets_one_fresh_attempt_on_same_round(self):
+        fake = self.fake()
+        entries = json.loads(Path(fake.script).read_text())
+        for item in entries:
+            if item["match"] == ["agent", "get", "w8T:p11"]:
+                item["count"] = 1
+            if item["match"] == ["agent", "prompt", "w8T:p11"]:
+                item.pop("publish_report")
+        entries.append({"match": ["agent", "get", "w8T:p11"], "stdout": F.err("agent_not_found"), "exit": 1})
+        Path(fake.script).write_text(json.dumps(entries))
+        code, out = self.run_round(fake)
+        self.assertEqual((code, out["error"]["code"]), (2, "died"))
+        before = self.record(1)
+        recovery = self.fake()
+        self.add_retry_cleanup(recovery, "w8T:t11")
+        code, out = self.run_round(recovery, "--retry")
+        self.assertEqual(code, 0, out)
+        after = self.record(1)
+        self.assertNotEqual(after["writer"]["attempt_id"], before["writer"]["attempt_id"])
+        self.assertEqual(after["retries"][0]["error"]["code"], "died")
+        self.assertEqual(after["retry_cleanup"]["closed"], ["w8T:t11"])
+        self.assertFalse((self.run_dir / "round-2.json").exists())
+
+    def test_retry_allocated_round_before_ledger_exists(self):
+        self.run_dir.mkdir()
+        path = self.run_dir / "round-1.json"
+        path.write_text(json.dumps({"lane": "lane", "branch": "lane", "base": self.base,
+            "unit": "d-test", "row": "todo-test", "worktree": str(self.lane), "round": 1,
+            "stage": "allocated", "findings": [], "writer": {"kind": "codex"},
+            "reviewer": {"kind": "claude"},
+            "paths": {"record": str(path), "directory": str(self.run_dir / "round-1")}}))
+        code, out = self.run_round(self.fake(), "--retry")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.record(1)["retry_count"], 1)
+        self.assertFalse((self.run_dir / "round-2.json").exists())
+
+    def test_controller_lost_after_send_waits_without_redelivery(self):
+        ledger = self.root / "ledger.json"
+        ledger.write_text(json.dumps({"run_id": "test", "created": []}))
+        record = {"stage": "deliver_writer", "paths": {"ledger": str(ledger)},
+                  "writer": {"kind": "codex", "attempt_id": "w1", "pane_id": "p1", "model": None},
+                  "reviewer": {"kind": "claude"}}
+        observed = {"exit": 0, "json": json.loads(F.agent_info("working"))}
+        with patch.object(Q.C, "run_herdr", return_value=observed), patch.object(Q, "call") as call:
+            Q.prepare_retry(None, record, lambda: None)
+        self.assertEqual(record["stage"], "wait_writer")
+        self.assertEqual(record["retry_count"], 1)
+        self.assertEqual(record["writer"]["attempt_id"], "w1")
+        call.assert_not_called()
+
+    def test_timeout_retries_once_without_spending_round(self):
+        fake = self.fake()
+        entries = json.loads(Path(fake.script).read_text())
+        for item in entries:
+            if item["match"] == ["agent", "prompt", "w8T:p11"]:
+                item.pop("publish_report")
+        entries.insert(0, {"match": ["agent", "get", "w8T:p11"], "stdout": F.agent_info("working"), "count": -1})
+        Path(fake.script).write_text(json.dumps(entries))
+        code, out = self.run_round(fake, "--timeout-ms", "300")
+        self.assertEqual((code, out["error"]["code"]), (2, "timeout"))
+        before = self.record(1)
+        recovery = self.fake()
+        self.add_retry_cleanup(recovery, "w8T:t11")
+        code, out = self.run_round(recovery, "--retry")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.record(1)["retry_count"], 1)
+        self.assertNotEqual(self.record(1)["writer"]["attempt_id"], before["writer"]["attempt_id"])
+        self.assertFalse((self.run_dir / "round-2.json").exists())
+
+    def test_unconfirmed_brief_resume_waits_without_resending(self):
+        fake = self.fake()
+        entries = json.loads(Path(fake.script).read_text())
+        for item in entries:
+            if item["match"] in (["agent", "get", "w8T:p11"], ["agent", "wait", "w8T:p11"]):
+                item["stdout"] = F.agent_info("done")
+            if item["match"] == ["agent", "prompt", "w8T:p11"]:
+                item.pop("publish_report")
+        Path(fake.script).write_text(json.dumps(entries))
+        code, out = self.run_round(fake)
+        self.assertEqual((code, out["error"]["code"]), (2, "delivery_unconfirmed"))
+        before = self.record(1)
+        self.assertEqual(before["stage"], "wait_writer")
+        Path(before["writer"]["report"]).write_text("writer done\n")
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([c for c in fake.calls() if c[:3] == ["agent", "prompt", "w8T:p11"]]), 1)
+        self.assertEqual(self.record(1)["writer"]["attempt_id"], before["writer"]["attempt_id"])
+
+    def test_resumed_delivery_error_stays_resumable(self):
+        fake = self.fake()
+        entries = json.loads(Path(fake.script).read_text())
+        entries.insert(0, {"match": ["agent", "get", "w8T:p11"], "stdout": F.agent_info("blocked")})
+        Path(fake.script).write_text(json.dumps(entries))
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        before = self.record(1)
+        entries = json.loads(Path(fake.script).read_text())
+        entries.insert(0, {"match": ["agent", "prompt", "w8T:p11"],
+                           "stdout": F.err("agent_not_ready"), "exit": 1})
+        Path(fake.script).write_text(json.dumps(entries))
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual((code, out["error"]["code"]), (2, "agent_not_ready"))
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.record(1)["writer"]["attempt_id"], before["writer"]["attempt_id"])
 
     def test_ok_round_and_opposite_reviewer(self):
         fake = self.fake()
@@ -223,6 +447,7 @@ class RoundTests(unittest.TestCase):
                 code, out = self.run_round(self.fake())
                 self.assertEqual(code, 0, out)
                 self.assertIn("Fix empty input", Path(self.record(2)["paths"]["task"]).read_text())
+                self.assertIn("Use the original scope.", Path(self.record(2)["paths"]["task"]).read_text())
 
     def test_malformed_legacy_history_is_json_refusal_before_spawn(self):
         code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input."))
@@ -260,6 +485,9 @@ class RoundTests(unittest.TestCase):
         code, out = self.run_round(self.fake("ok", "- [minor] c.py:2 Empty input again. same_theme_as: 1:1"))
         self.assertEqual(code, 0, out)  # repeat count never decides an exit code
         three = self.record(3)
+        writer_task = Path(three["paths"]["task"]).read_text()
+        self.assertIn("Fix empty input.", writer_task)
+        self.assertIn("Empty input remains broken.", writer_task)
         brief = Path(three["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
         self.assertIn('"id": "1:1"', brief)
         self.assertIn('"id": "2:1"', brief)
@@ -295,6 +523,6 @@ class RoundTests(unittest.TestCase):
                 self.assertEqual(after[role]["report"], before[role]["report"])
                 prompts = [c for c in fake.calls() if c[:3] == ["agent", "prompt", pane]]
                 self.assertEqual(len(prompts), 1)
-                self.assertIn(self.task.read_text(), prompts[0][-1])
+                self.assertIn("Work TODO row todo-test", prompts[0][-1])
                 self.assertIn(before[role]["attempt_id"], prompts[0][-1])
                 self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 2)
