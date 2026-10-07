@@ -650,6 +650,136 @@ class V2ShapeTests(unittest.TestCase):
         self.assertIn("TODO-SHAPE v2", result.stdout)
 
 
+class InventoryTests(unittest.TestCase):
+    setUp = PolicyTests.setUp
+    policy = PolicyTests.policy
+    v2 = V2ShapeTests.v2
+    inventory_id = "d-ah-20261007-195058"
+
+    def policy_text(self, **fields):
+        return json.dumps({"grandfathered": [OLD_ID], **fields})
+
+    def check(self, before, after, *, head_inventoried=False, staged_fields=None):
+        head_policy = self.policy_text(**(
+            {"inventoried": self.inventory_id} if head_inventoried else {}))
+        if staged_fields is None:
+            staged_fields = {"inventoried": self.inventory_id}
+        view = checker.GitView(
+            ''.join(json.dumps(row) + '\n' for row in before),
+            ''.join(json.dumps(row) + '\n' for row in after),
+            head_policy, self.policy_text(**staged_fields))
+        return checker.check_staged(self.base / "TODO.jsonl", view)
+
+    def assert_refused(self, result, message):
+        self.assertEqual(result.returncode, 1, result)
+        self.assertTrue(any(message in issue for issue in result.violations), result)
+
+    def test_policy_accepts_optional_inventory_decision_id(self):
+        for fields, expected in (({}, None), ({"inventoried": self.inventory_id}, self.inventory_id)):
+            policy, error = checker.parse_policy(self.base / "TODO.policy.json",
+                                                self.policy_text(**fields))
+            self.assertIsNone(error)
+            self.assertEqual(policy.inventoried, expected)
+
+    def test_policy_refuses_other_new_keys(self):
+        for fields in ({"other": self.inventory_id},
+                       {"inventoried": self.inventory_id, "other": True}):
+            policy, error = checker.parse_policy(self.base / "TODO.policy.json",
+                                                self.policy_text(**fields))
+            self.assertIsNone(policy)
+            self.assertIn("no other keys", error)
+
+    def test_policy_refuses_malformed_inventory_id(self):
+        for value in (None, 1, [], "", UNIT + ".md", ROW_ID,
+                      "d-ah-20261007-001", "d-ah-20261301-120000",
+                      "d-ah-20261007-250000"):
+            with self.subTest(value=value):
+                policy, error = checker.parse_policy(self.base / "TODO.policy.json",
+                                                    self.policy_text(inventoried=value))
+                self.assertIsNone(policy)
+                self.assertIn("'inventoried'", error)
+
+    def test_first_inventory_allows_only_the_four_task_fields(self):
+        before = self.v2()
+        del before["owned_paths"]
+        for fields in ({"body": "Clarified work"}, {"p": 1},
+                       {"acceptance": "test -f revised"}, {}):
+            with self.subTest(fields=fields):
+                result = self.check([before], [before | {"owned_paths": ["scripts/x.py"]} | fields])
+                self.assertEqual(result.returncode, 0, result)
+
+    def test_inventory_retains_every_row(self):
+        self.assert_refused(self.check([self.v2(), self.v2(id=OLD_ID)], [self.v2()]),
+                            f"v2 row {OLD_ID} must be retained")
+
+    def test_inventory_cannot_add_a_row_even_with_a_receipt(self):
+        with mock.patch.object(checker, "has_write_receipt", return_value=True):
+            result = self.check([self.v2()], [self.v2(), self.v2(id=OLD_ID, origin=ROW_ID)])
+        self.assert_refused(result, "inventory cannot add row")
+
+    def test_inventory_cannot_change_identity_decision_or_origin(self):
+        for fields, message in (({"id": OLD_ID}, "must be retained"),
+                                ({"decision": "d-ah-20261007-195058"}, "alters 'decision'"),
+                                ({"origin": "seat:contract"}, "alters 'origin'")):
+            with self.subTest(fields=fields):
+                self.assert_refused(self.check([self.v2()], [self.v2(**fields)]), message)
+
+    def test_inventory_cannot_change_status_reason_or_dependencies_even_with_receipt(self):
+        for field, value in (("status", "done"), ("reason", "answer"),
+                             ("depends_on", [OLD_ID])):
+            with self.subTest(field=field):
+                with mock.patch.object(checker, "has_write_receipt", return_value=True):
+                    result = self.check([self.v2()], [self.v2(**{field: value})])
+                self.assert_refused(result, f"inventory cannot alter {field!r}")
+
+    def test_second_inventory_cannot_change_immutable_fields(self):
+        for field, value in (("body", "Changed"), ("p", 1),
+                             ("owned_paths", ["different/**"]),
+                             ("acceptance", "test -f different")):
+            with self.subTest(field=field):
+                result = self.check([self.v2()], [self.v2(**{field: value})], head_inventoried=True)
+                self.assert_refused(result, f"alters {field!r}")
+
+    def test_committed_inventory_marker_cannot_change(self):
+        result = self.check([self.v2()], [self.v2()], head_inventoried=True,
+                            staged_fields={"inventoried": "d-ah-20261007-021526"})
+        self.assert_refused(result, "inventoried cannot be removed or changed")
+
+    def test_committed_inventory_marker_cannot_be_removed(self):
+        result = self.check([self.v2()], [self.v2()], head_inventoried=True, staged_fields={})
+        self.assert_refused(result, "inventoried cannot be removed or changed")
+
+    def test_removing_the_policy_cannot_remove_inventory_marker(self):
+        rows = json.dumps(self.v2()) + '\n'
+        result = checker.check_staged(self.base / "TODO.jsonl", checker.GitView(
+            rows, rows, self.policy_text(inventoried=self.inventory_id), None))
+        self.assert_refused(result, "inventoried cannot be removed or changed")
+
+    def test_inventoried_rows_require_nonempty_owned_paths_in_file_and_index(self):
+        policy, error = checker.parse_policy(self.base / "TODO.policy.json",
+                                            self.policy_text(inventoried=self.inventory_id))
+        self.assertIsNone(error)
+        for owned_paths in (None, [], [""]):
+            with self.subTest(owned_paths=owned_paths):
+                row = self.v2(owned_paths=owned_paths)
+                if owned_paths is None:
+                    del row["owned_paths"]
+                result = checker.check_text(self.base / "TODO.jsonl", json.dumps(row), policy)
+                self.assert_refused(result, "owned_paths")
+                self.assert_refused(self.check([row], [row], head_inventoried=True), "owned_paths")
+                self.assert_refused(self.check([row], [row]), "owned_paths")
+
+    def test_uninventoried_existing_row_may_still_lack_owned_paths(self):
+        row = self.v2()
+        del row["owned_paths"]
+        result = self.check([row], [row], staged_fields={})
+        self.assertEqual(result.returncode, 0, result)
+
+    def test_unchanged_inventoried_queue_passes(self):
+        result = self.check([self.v2()], [self.v2()], head_inventoried=True)
+        self.assertEqual(result.returncode, 0, result)
+
+
 class V2StagedTests(unittest.TestCase):
     setUp = ImmutabilityTests.setUp
     git = ImmutabilityTests.git
