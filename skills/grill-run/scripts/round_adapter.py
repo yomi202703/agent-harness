@@ -5,6 +5,9 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
+import uuid
+from process_scope import adapter_scope
 
 LOOP_RULES = """Loop rules:
 - Fix the invariant at every sibling site in the changed area, not only the cited line.
@@ -52,7 +55,35 @@ def main():
             record["prerequisites"] = prerequisites
         return record
     tool.drive = collect
-    tool.main()
+    active = {}
+    if hasattr(tool, "wait"):
+        wait = tool.wait
+        def phase(name, deadline):
+            path = Path(os.environ["GRILL_PHASE_PATH"])
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(dict(phase=name + ":" + uuid.uuid4().hex, deadline=deadline)))
+            temporary.replace(path)
+        def cleanup():
+            if active.get("ledger"):
+                tool.call("cleanup.py", "--created-file", active["ledger"])
+        def bounded_wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+            active["ledger"] = str(ledger)
+            phase("worker", deadline)
+            try:
+                return wait(entry, ledger, cutoff, checkpoint, deadline)
+            except tool.Refusal as error:
+                if error.error.get("code") == "timeout":
+                    cleanup()
+                raise
+            finally:
+                # Administrative work between roles has a bounded allowance;
+                # the next role publishes its own existing absolute deadline.
+                phase("control", time.time() + float(os.environ["GRILL_ROUND_SECONDS"]))
+        tool.wait = bounded_wait
+    else:
+        cleanup = lambda: None  # tiny fake tools need only task/drive/main
+    with adapter_scope(on_terminate=cleanup):
+        tool.main()
 
 
 if __name__ == "__main__":

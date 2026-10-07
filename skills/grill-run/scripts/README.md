@@ -37,8 +37,10 @@ same round resumes; a needs-decision stop and resume consume no round. Other
 owner waits need only `--answer ROW WORDS`. A returning defect is an owner stop
 at its first occurrence, including during a final sweep. Status changes, added
 rows and dependencies are applied with the queue scripts and committed by path.
-A worker/reviewer queue edit (including an edit followed by a restoration in a
-later commit) refuses the round and stops as `BLOCKED`, preserving the evidence.
+Controller queue commits refresh unfinished rounds' queue snapshots on every
+write path, including an owner answer after exhausted retries. A worker/reviewer
+queue edit (including an edit followed by a restoration in a later commit)
+refuses the round and stops as `BLOCKED`, preserving the evidence.
 
 `round_adapter.py` executes the existing round CLI in a subprocess, extending
 its generated task with all controller findings and the three invariant/fix
@@ -55,10 +57,14 @@ the next task. A timeout retries once and consumes no round; a second waits.
 Final acceptance failures create a new row because done rows are final.
 
 The first four seats call the existing seats dispatch, one seat per run file,
-using the `mutation-gap` mode at each locus and the installed manifest. Their
-replayed ledger findings go to a separate codex derivability call. The outside
-seats receive only the unit text and a description generated from the branch
-diff. The naked grok client gets an empty cwd, web search/fetch tools and denies
+using the `mutation-gap` mode at each locus and the installed manifest.
+`seats_adapter.py` adds the admitted unit text and each row's acceptance to the
+generated brief. All six seats receive the mechanically collected unit and row
+checks, with the starting head recorded beside that context. The manifest
+continues to qualify replay oracles; it is not substituted for the unit's
+acceptance commands. Replayed ledger findings go to a separate codex derivability
+call. Outside seats also receive a description generated from the branch diff.
+The naked grok client gets an empty cwd, web search/fetch tools and denies
 filesystem/terminal tools. ChatGPT uses the shared client in a fresh chat.
 Their JSON findings must contain the same four normalisation fields. Client
 pins/argv/response judgement stay in their existing clients. Skill registration
@@ -74,10 +80,14 @@ Narrow readings used where the design leaves a protocol unspecified:
 - An added row interrupts a final sweep; after work it restarts at subject.
   First-pass progress is retained across added rows and owner answers.
 - Unverified/malformed seat output is a hole, never evidence of an empty seat.
-- The subprocess round watchdog is sixty minutes for the invocation; the same
-  value is passed to the existing per-writer/reviewer deadline. Local queue and
-  integration scripts use a bounded control call, independent of shortened
-  agent deadlines used in tests.
+- The round adapter publishes each writer/reviewer deadline to the outer
+  watchdog, giving each role its full sixty minutes. Administrative work before
+  or between roles has the same bounded allowance. A timeout closes only that
+  round's ledger-bound workers. `process_scope.py` tracks adapter child groups,
+  including sandbox replay sessions, and closes them on completion or watchdog
+  termination. Acceptance has a single outer watchdog; its adapter does not
+  race a second deadline. Local queue and integration scripts use a bounded
+  control call, independent of shortened agent deadlines used in tests.
 - An optional prerequisite line is a request, never authority to write a row;
   the independent reviewer and queue writer still decide admission and shape.
 

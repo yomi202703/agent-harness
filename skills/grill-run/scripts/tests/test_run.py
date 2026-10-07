@@ -117,6 +117,9 @@ request = json.load(sys.stdin) if mode in ("naked-agent", "chatgpt-app", "derive
 seat = json.loads(Path(args[args.index("--run") + 1]).read_text())["seats"][0]["seat"] if mode == "seats" else mode
 n = sum(x["mode"] == mode and x["seat"] == seat for x in log)
 entry = dict(mode=mode, seat=seat, args=args, request=request)
+if mode == "seats":
+    context = __import__("os").environ.get("GRILL_SEAT_CONTEXT")
+    entry["context"] = json.loads(Path(context).read_text()) if context else None
 if mode == "round":
     entry["history"] = json.loads(Path(__import__("os").environ["GRILL_HISTORY"]).read_text())
     entry["prompt"] = (Path(args[args.index("--round-dir") + 1]) / "loop-prompt.txt").read_text()
@@ -355,7 +358,7 @@ def test_outside_normalised_findings_independently_reviewed_and_underived_waits(
     assert runner.run().exit_code == 21
     assert len(case.calls("derive")) == 1
     request = case.calls("naked-agent")[0]["request"]
-    assert set(request) == {"unit_text", "change_description", "deadline"}
+    assert set(request) == {"unit", "unit_text", "head", "rows", "change_description", "deadline"}
     derived = case.calls("derive")[0]["request"]
     assert set(derived["finding"]) >= {"claim", "evidence", "affected_scope", "proposed_action"}
     assert next(r for r in runner.selected() if r["id"] != ROW)["reason"] == "Does the unit authorise this fix?"
@@ -656,3 +659,256 @@ def test_worktree_change_during_integrate_check_refuses_ready(case):
         return result
     runner.executor = changing
     assert runner.run().exit_code == 22
+
+
+@pytest.mark.parametrize("site", ["needs_decision", "retry_exhaustion", "answer_resume", "answer_exhausted",
+                                  "depends_on", "reason", "done", "added_row"])
+def test_controller_queue_writes_do_not_poison_an_unfinished_round_guard(case, site, tmp_path):
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress.update(start_head=runner.head(), queue_before=case.queue.read_bytes().hex())
+    if site == "needs_decision":
+        case.setup(round=[dict(exit=12, result=dict(stop_state="needs_decision", error={"message": "which?"}))])
+        runner.work_row(ROW)
+    elif site == "retry_exhaustion":
+        progress["retry"] = 1
+        case.setup(round=[dict(exit=2, result=dict(stop_state="exhausted", error={"message": "gone"}))])
+        runner.work_row(ROW)
+    elif site.startswith("answer_"):
+        runner.wait(ROW, "question")
+        assert not runner.guard_queue(progress["start_head"], bytes.fromhex(progress["queue_before"]))
+        progress["recovery"] = "resume" if site == "answer_resume" else "retry"
+        runner.answer(ROW, "Owner's answer", ledger=tmp_path / "ledger.json", target="fake", key="q")
+    elif site == "depends_on":
+        runner.update(ROW, {"depends_on": []})
+    elif site == "reason":
+        runner.update(ROW, {"reason": "Controller observation"})
+    elif site == "done":
+        assert runner.complete(runner.selected()[0])
+    else:
+        runner.add("A derived prerequisite", origin=ROW)
+    assert not runner.guard_queue(progress["start_head"], bytes.fromhex(progress["queue_before"]))
+    # Advancing the baseline must still reject the very next agent queue commit.
+    case.setup(round=[dict(queue_edit="worker")])
+    runner.work_row(ROW)
+    assert runner.state.get("guard_failure")
+
+
+def test_owner_answer_after_exhausted_worker_retry_can_reach_ready(case):
+    failure = dict(exit=2, result=dict(stop_state="died", error={"message": "worker gone"}))
+    case.setup(round=[failure, failure, {}])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    resumed = case.runner()
+    assert resumed.run(answer=(ROW, "Retry with the existing unit.")).exit_code == 0
+    assert resumed.round_progress(ROW)["spent"] == 1
+    assert "guard_failure" not in resumed.state
+
+
+@pytest.mark.parametrize("seat", SEATS)
+def test_every_seat_receives_admitted_unit_and_each_rows_acceptance(case, seat):
+    case.seed([row(status="waiting_owner", reason="question", acceptance="python3 unit_check.py")])
+    runner = case.runner()
+    assert runner.run().exit_code == 21
+    call = next(c for c in case.calls() if c["seat"] == seat)
+    context = call["context"] if seat in SEATS[:4] else call["request"]
+    assert context["unit"] == UNIT
+    assert context["unit_text"] == runner.unit_text()
+    assert context["rows"][0]["id"] == ROW
+    assert context["rows"][0]["acceptance"] == "python3 unit_check.py"
+    assert context["head"] == runner.state["seat_records"][SEATS.index(seat)]["head"]
+
+
+@pytest.mark.parametrize("seat", SEATS[:4])
+def test_real_seats_adapter_delivers_context_to_the_dispatched_brief(tmp_path, seat):
+    context = dict(unit=UNIT, unit_text="Rule: only reviewed checks complete a row.",
+                   rows=[row(acceptance="python3 unique_unit_check.py")], head="head")
+    path = tmp_path / "context.json"
+    path.write_text(json.dumps(context))
+    tool = tmp_path / "dispatch.py"
+    tool.write_text('''from types import SimpleNamespace
+lc = SimpleNamespace(seat_brief=lambda seat, **kwargs: "Original replay protocol")
+def main():
+    print(lc.seat_brief({"seat": ''' + repr(seat) + '''}, run_kind="normal", budget_s=1800))
+    return 0
+''')
+    result = subprocess.run([sys.executable, str(SCRIPTS / "seats_adapter.py")], text=True, capture_output=True,
+        env=dict(os.environ, GRILL_SEATS_TOOL=str(tool), GRILL_SEAT_CONTEXT=str(path)), check=True)
+    assert "Original replay protocol" in result.stdout
+    assert context["unit_text"] in result.stdout
+    assert ROW in result.stdout and "python3 unique_unit_check.py" in result.stdout
+
+
+def fake_role_round(tmp_path, durations):
+    """A round tool with the real per-role wait API and no live workers."""
+    tool = tmp_path / "role_round.py"
+    tool.write_text('''import json, time, os, subprocess, sys
+from pathlib import Path
+class Refusal(Exception):
+    def __init__(self, error):
+        self.error = error
+        super().__init__(str(error))
+def task_text(*args):
+    return "row"
+def call(*args):
+    with Path(os.environ["CLEANUP_MARKER"]).open("a") as log:
+        log.write("closed own ledger\\n")
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+    duration = entry["duration"]
+    # A child would leak if only its direct parent were killed.
+    subprocess.Popen([sys.executable, "-c", "import time; from pathlib import Path; time.sleep(1.3); Path(" + repr(os.environ["LATE_MARKER"]) + ").write_text('late')"])
+    until = time.time() + duration
+    while time.time() < until:
+        if time.time() >= deadline:
+            raise Refusal({"code": "timeout"})
+        time.sleep(.01)
+    return 1
+def drive(args, directory):
+    if os.environ.get("ATTEMPT_MARKER"):
+        with Path(os.environ["ATTEMPT_MARKER"]).open("a") as log:
+            log.write("invocation\\n")
+    budget = float(os.environ["GRILL_ROUND_SECONDS"])
+    for role, duration in zip(("writer", "reviewer"), ''' + repr(durations) + '''):
+        wait({"duration": duration}, directory / "ledger.json", deadline=time.time() + budget)
+    return {"writer": {}, "verdict": "ok", "findings": []}
+def main():
+    try:
+        print(json.dumps(drive(None, Path("."))))
+    except Refusal as error:
+        print(json.dumps({"stop_state": "died", "error": error.error}))
+        raise SystemExit(2)
+''')
+    return tool
+
+
+@pytest.mark.parametrize("durations,success", [([.38, .38], True), ([.8, 0], False), ([.1, .8], False)])
+def test_writer_reviewer_each_get_separate_deadline_and_timeout_cleanup(tmp_path, durations, success):
+    tool = fake_role_round(tmp_path, durations)
+    history = tmp_path / "history.json"
+    history.write_text("[]")
+    phase = tmp_path / "phase.json"
+    late = tmp_path / "late"
+    cleanup = tmp_path / "cleanup"
+    env = dict(os.environ, GRILL_ROUND_TOOL=str(tool), GRILL_HISTORY=str(history),
+               GRILL_PHASE_PATH=str(phase), GRILL_ROUND_SECONDS=".6", GRILL_OWNED_GROUP="1",
+               LATE_MARKER=str(late), CLEANUP_MARKER=str(cleanup))
+    started = time.monotonic()
+    try:
+        result = invoke([sys.executable, str(SCRIPTS / "round_adapter.py")], cwd=tmp_path,
+                        timeout=.6, env=env, phase_path=phase)
+    except StepError:
+        assert not success
+    else:
+        assert (result.returncode == 0) == success
+    assert time.monotonic() - started < 1.2
+    if not success:
+        assert cleanup.exists()
+    time.sleep(1.4)
+    assert not late.exists()
+
+
+@pytest.mark.parametrize("boundary", ["complete", "final-acceptance", "seats", "naked-agent", "chatgpt-app", "derive"])
+def test_deadlines_leave_no_acceptance_or_adapter_descendants(case, tmp_path, boundary):
+    marker = tmp_path / (boundary + "-late")
+    child = tmp_path / "late.py"
+    child.write_text("import time\nfrom pathlib import Path\ntime.sleep(.9)\nPath(" + repr(str(marker)) + ").write_text('late')\n")
+    if boundary in ("complete", "final-acceptance"):
+        check = case.repo / "check.py"
+        check.write_text("import subprocess, sys, time\nsubprocess.Popen([sys.executable, " + repr(str(child)) + "])\ntime.sleep(3)\n")
+        case.git("add", "check.py")
+        case.git("commit", "-m", "Slow check with descendant")
+        case.seed([row(status="done" if boundary == "final-acceptance" else "open", acceptance="python3 check.py")])
+        runner = case.runner(deadlines=dict(DEADLINES, acceptance=.35))
+        assert runner.run().exit_code == 21
+        if boundary == "complete":
+            assert runner.round_progress(ROW)["spent"] == 0
+    else:
+        # A nested session (the seats sandbox) plus inherited CLI children
+        # (outside clients) must both be closed by adapter termination.
+        tool = tmp_path / "fake_tool.py"
+        tool.write_text('''import subprocess, sys, time
+from types import SimpleNamespace
+lc = SimpleNamespace(seat_brief=lambda *a, **kw: "generic")
+def work(*args, **kwargs):
+    with subprocess.Popen([sys.executable, ''' + repr(str(child)) + '''], start_new_session=True) as child:
+        time.sleep(3)
+def main():
+    return work()
+run_single = work
+run_exec = work
+READ_ONLY = "read"
+def command(*args):
+    return [sys.executable, ''' + repr(str(child)) + ''']
+''')
+        if boundary == "seats":
+            context = tmp_path / "context.json"
+            context.write_text(json.dumps(dict(unit=UNIT, unit_text="unit", rows=[])))
+            argv = [sys.executable, str(SCRIPTS / "seats_adapter.py")]
+            env = dict(os.environ, GRILL_SEATS_TOOL=str(tool), GRILL_SEAT_CONTEXT=str(context), GRILL_OWNED_GROUP="1")
+            payload = None
+        else:
+            # Copy only the fake clients to an isolated tools root.
+            for name in ("grok-ops", "chatgpt-app", "codex-ops"):
+                target = tmp_path / "tools/skills" / name / "scripts/client.py"
+                target.parent.mkdir(parents=True)
+                target.write_text(tool.read_text())
+            argv = [sys.executable, str(SCRIPTS / "external.py"), boundary, "--tools-root", str(tmp_path / "tools")]
+            env = dict(os.environ, GRILL_OWNED_GROUP="1")
+            payload = json.dumps(dict(unit_text="unit", change_description="diff", rows=[], deadline=.35, repo=str(case.repo)))
+        with pytest.raises(StepError):
+            invoke(argv, cwd=tmp_path, timeout=.35, env=env, payload=payload)
+    time.sleep(1)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("role", ["writer", "reviewer"])
+def test_each_role_deadline_retries_once_then_waits_without_round_spend(case, tmp_path, role):
+    tool = fake_role_round(tmp_path, [.8, 0] if role == "writer" else [.05, .8])
+    cleanup = tmp_path / "cleanup"
+    late = tmp_path / "late"
+    wrapper = tmp_path / "round_entry.py"
+    wrapper.write_text("import os, runpy, sys\nsys.path.insert(0, " + repr(str(SCRIPTS)) + ")\nos.environ['GRILL_ROUND_TOOL'] = " + repr(str(tool))
+        + "\nos.environ['CLEANUP_MARKER'] = " + repr(str(cleanup))
+        + "\nos.environ['LATE_MARKER'] = " + repr(str(late))
+        + "\nos.environ['ATTEMPT_MARKER'] = " + repr(str(tmp_path / "attempts"))
+        + "\nrunpy.run_path(" + repr(str(SCRIPTS / "round_adapter.py")) + ", run_name='__main__')\n")
+    case.commands["round"] = [sys.executable, str(wrapper)]
+    runner = case.runner(deadlines=dict(DEADLINES, round=.4))
+    assert runner.run().exit_code == 21
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert (tmp_path / "attempts").read_text().splitlines() == ["invocation", "invocation"]
+    assert cleanup.read_text().count("closed own ledger") >= 2
+    time.sleep(1.4)
+    assert not late.exists()
+
+
+def test_full_round_can_exceed_one_role_deadline_and_still_reach_ready(case, tmp_path):
+    tool = fake_role_round(tmp_path, [.38, .38])
+    wrapper = tmp_path / "round_entry.py"
+    wrapper.write_text("import os, runpy, sys\nsys.path.insert(0, " + repr(str(SCRIPTS))
+        + ")\nos.environ['GRILL_ROUND_TOOL'] = " + repr(str(tool))
+        + "\nos.environ['CLEANUP_MARKER'] = " + repr(str(tmp_path / "cleanup"))
+        + "\nos.environ['LATE_MARKER'] = " + repr(str(tmp_path / "late"))
+        + "\nrunpy.run_path(" + repr(str(SCRIPTS / "round_adapter.py")) + ", run_name='__main__')\n")
+    case.commands["round"] = [sys.executable, str(wrapper)]
+    runner = case.runner(deadlines=dict(DEADLINES, round=.6))
+    assert runner.run().exit_code == 0
+    assert runner.round_progress(ROW)["spent"] == 1
+    assert runner.round_progress(ROW)["retry"] == 0
+
+
+def test_chatgpt_inner_deadline_also_closes_cli_grandchildren(tmp_path):
+    marker = tmp_path / "late"
+    child = tmp_path / "child.py"
+    child.write_text("import time\nfrom pathlib import Path\ntime.sleep(.6)\nPath(" + repr(str(marker)) + ").write_text('late')\n")
+    cli = tmp_path / "cli.py"
+    cli.write_text("import subprocess, sys, time\nsubprocess.Popen([sys.executable, " + repr(str(child)) + "])\ntime.sleep(3)\n")
+    client = tmp_path / "tools/skills/chatgpt-app/scripts/client.py"
+    client.parent.mkdir(parents=True)
+    client.write_text("def command(*args):\n    return " + repr([sys.executable, str(cli)]) + "\n")
+    request = dict(unit_text="unit", change_description="diff", rows=[], deadline=.2)
+    result = invoke([sys.executable, str(SCRIPTS / "external.py"), "chatgpt-app", "--tools-root", str(tmp_path / "tools")],
+        cwd=tmp_path, timeout=1.2, env=dict(os.environ, GRILL_OWNED_GROUP="1"), payload=json.dumps(request))
+    assert result.returncode == 2
+    time.sleep(.7)
+    assert not marker.exists()

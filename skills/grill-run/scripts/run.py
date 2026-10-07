@@ -19,6 +19,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
@@ -43,17 +44,52 @@ def atomic_json(path, value):
     temp.replace(path)
 
 
-def invoke(argv, *, cwd, timeout, payload=None, env=None, shell=False):
+def invoke(argv, *, cwd, timeout, payload=None, env=None, shell=False, phase_path=None):
     """Own the subprocess group so a deadline also stops acceptance descendants."""
     with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE if payload is not None else subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                           env=env, shell=shell, start_new_session=True) as process:
+        end = time.monotonic() + timeout
+        phase = None
         try:
-            stdout, stderr = process.communicate(payload, timeout=timeout)
+            while True:
+                if phase_path and Path(phase_path).exists():
+                    checkpoint = json.loads(Path(phase_path).read_text())
+                    if checkpoint["phase"] != phase:
+                        phase = checkpoint["phase"]
+                        end = time.monotonic() + max(0, checkpoint["deadline"] - time.time())
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                try:
+                    stdout, stderr = process.communicate(payload, timeout=min(remaining, 0.1) if phase_path else remaining)
+                    break
+                except subprocess.TimeoutExpired:
+                    payload = None  # communicate retains the pending input
+                    if not phase_path:
+                        raise
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            # Give adapters a chance to close the nested sessions they own.
+            if env and env.get("GRILL_OWNED_GROUP") == "1":
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             process.communicate()
             raise StepError(f"deadline exceeded ({timeout}s)")
+        # A successful parent must not leave background work behind either.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
@@ -136,7 +172,7 @@ class Runner:
             "check": [sys.executable, str(scripts / "check_todo.py")],
             "update": [sys.executable, str(scripts / "new_todo.py")],
             "complete": [sys.executable, str(HERE / "complete_adapter.py")],
-            "seats": [sys.executable, str(ROOT / "skills/seats/scripts/dispatch.py")],
+            "seats": [sys.executable, str(HERE / "seats_adapter.py")],
             "integrate": ["bash", str(ROOT / "harness/farm/integrate.sh")],
             "deliver": [sys.executable, str(ROOT / "skills/herdr-ops/scripts/deliver.py")],
         }
@@ -145,10 +181,16 @@ class Runner:
         return defaults[name]
 
     def call(self, name, args=(), *, kind="seat", payload=None, env=None):
+        options = {}
+        if name == "round":
+            options["phase_path"] = env["GRILL_PHASE_PATH"]
+        env = dict(os.environ if env is None else env)
+        if name in ("round", "complete", "seats", "naked-agent", "chatgpt-app", "derive"):
+            env["GRILL_OWNED_GROUP"] = "1"
         return self.executor(self.tool(name) + list(map(str, args)), cwd=self.repo,
             timeout=(self.deadlines[kind] if name not in ("check", "update", "integrate") else DEADLINES["acceptance"]),
             payload=json.dumps(payload, ensure_ascii=False) if payload is not None else None,
-            env=env)
+            env=env, **options)
 
     def retry_step(self, key, function):
         """One durable retry for a timed out/failed step; successful steps reset."""
@@ -169,10 +211,23 @@ class Runner:
             raise StepError(f"exit {result.returncode}: {result.stderr[-2000:]} {result.stdout[-2000:]}")
         return result
 
+    def refresh_queue_guards(self):
+        """Only controller queue writes advance unfinished rounds' baselines.
+
+        Each agent invocation is guarded before any controller write is allowed,
+        so edit-and-revert commits cannot be hidden by a status change.
+        """
+        for progress in self.state["rows"].values():
+            if "start_head" in progress:
+                progress["start_head"] = self.head()
+                progress["queue_before"] = self.queue.read_bytes().hex()
+        self.save()
+
     def commit_queue(self, message):
         self.git("add", "--", "docs/TODO.jsonl")
         if self.git("diff", "--cached", "--quiet", "--", "docs/TODO.jsonl", check=False).returncode:
             self.git("commit", "--only", "-m", message, "--", "docs/TODO.jsonl")
+        self.refresh_queue_guards()
 
     def update(self, row, changes):
         self.require_success(self.call("update", ["update", "--queue", self.queue, "--id", row], payload=changes))
@@ -215,8 +270,11 @@ class Runner:
         atomic_json(history_path, progress["history"])
         # This prompt artifact also makes adapter input reviewable without a live agent.
         (directory / "loop-prompt.txt").write_text(extend_prompt("Work TODO row " + row_id, progress["history"]))
-        env = dict(os.environ, GRILL_ROUND_TOOL=str(ROOT / "skills/herdr-ops/scripts/round.py"),
-                   GRILL_HISTORY=str(history_path))
+        phase_path = directory / "phase.json"
+        phase_path.unlink(missing_ok=True)
+        env = dict(os.environ, GRILL_ROUND_SECONDS=str(self.deadlines["round"]),
+                   GRILL_PHASE_PATH=str(phase_path), GRILL_HISTORY=str(history_path),
+                   GRILL_ROUND_TOOL=str(ROOT / "skills/herdr-ops/scripts/round.py"))
         args = ["--lane", self.lane, "--worktree", self.repo, "--branch", self.branch,
                 "--base", self.state["base"], "--unit", self.unit, "--row", row_id,
                 "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000)]
@@ -306,8 +364,7 @@ class Runner:
 
     def complete(self, row):
         """The queue script both checks acceptance and applies reviewer ok."""
-        env = dict(os.environ, GRILL_DONE_TOOL=str(ROOT / "scripts/run_todo_done.py"),
-                   GRILL_ACCEPTANCE_SECONDS=str(self.deadlines["acceptance"]))
+        env = dict(os.environ, GRILL_DONE_TOOL=str(ROOT / "scripts/run_todo_done.py"))
         def perform():
             result = self.call("complete", [self.queue, "--reviewer-ok", row["id"]], kind="acceptance", env=env)
             # The existing script distinguishes unevaluated (2) and a failed check (1).
@@ -343,8 +400,12 @@ class Runner:
                         budget_s=int(self.deadlines["seat"]))
             plan = destination / "run.json"
             atomic_json(plan, {"kind": "normal", "seats": [spec]})
+            context = destination / "context.json"
+            atomic_json(context, self.seat_context(head))
+            env = dict(os.environ, GRILL_SEATS_TOOL=str(ROOT / "skills/seats/scripts/dispatch.py"),
+                       GRILL_SEAT_CONTEXT=str(context))
             result = self.call("seats", ["--repo", self.repo, "--rev", head, "--run", plan,
-                              "--runtime", "claude", "--dest", destination / "dispatch"], kind="seat")
+                              "--runtime", "claude", "--dest", destination / "dispatch"], kind="seat", env=env)
             self.require_success(result)
             ledger = destination / "dispatch/ledger.jsonl"
             records = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
@@ -359,8 +420,7 @@ class Runner:
                          affected_scope=scope, proposed_action="Fix the replayed defect the unit derives.",
                          same_theme_as=record.get("same_theme_as"))]
         kind = "chatgpt-app" if seat == "chatgpt-app" else "seat"
-        request = dict(unit_text=self.unit_text(), change_description=self.description(head),
-                       deadline=self.deadlines[kind])
+        request = dict(self.seat_context(head), deadline=self.deadlines[kind])
         result = decode(self.require_success(self.call(seat, kind=kind, payload=request)))
         findings = result.get("findings")
         if not isinstance(findings, list):
@@ -373,6 +433,11 @@ class Runner:
             if not isinstance(finding["affected_scope"], list):
                 raise StepError("outside finding scope must be paths")
         return findings
+
+    def seat_context(self, head):
+        return dict(unit=self.unit, unit_text=self.unit_text(), head=head,
+                    rows=[{k: r[k] for k in ("id", "body", "owned_paths", "acceptance") if k in r}
+                          for r in self.selected()], change_description=self.description(head))
 
     def unit_text(self):
         return (self.repo / "docs/decisions/units" / (self.unit + ".md")).read_text()
@@ -516,9 +581,6 @@ class Runner:
             progress.update(retry=0, recovery=None)
         self.update(row_id, {"status": "open", "reason": row.get("reason", "") + "\nOwner: " + words})
         self.state["seats_stopped"] = False
-        if progress.get("recovery") == "resume":
-            progress["start_head"] = self.head()
-            progress["queue_before"] = self.queue.read_bytes().hex()
         self.save()
 
     def run(self, *, inspect_only=False, answer=None, answer_options=None):

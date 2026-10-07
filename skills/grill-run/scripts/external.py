@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 from round_adapter import load_tool
+from process_scope import adapter_scope
 
 FINDING_FIELDS = ("claim", "evidence", "affected_scope", "proposed_action")
 
@@ -23,7 +24,8 @@ def outside_prompt(request):
             "web APIs if useful. You have no repository tree. Return one JSON object with a findings "
             "array, each with claim, evidence, affected_scope (relative paths), proposed_action, "
             "and optional same_theme_as (an earlier row id). No finding means an empty array.\n\n"
-            "UNIT:\n" + request["unit_text"] + "\n\nCHANGE DESCRIPTION:\n" + request["change_description"])
+            "UNIT:\n" + request["unit_text"] + "\n\nCHANGE DESCRIPTION:\n" + request["change_description"]
+            + "\n\nROWS AND ACCEPTANCE:\n" + json.dumps(request.get("rows", []), ensure_ascii=False))
 
 
 def schema():
@@ -80,7 +82,8 @@ def main(argv=None):
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
+        with adapter_scope():
+            raise SystemExit(main())
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         raise SystemExit(2)
