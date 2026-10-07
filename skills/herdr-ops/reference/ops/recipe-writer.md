@@ -46,10 +46,13 @@ Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
 the surfaced question; the script never answers it. Use `pending.py` and the
 recorded ledger to locate the question. Before any send,
 `deliver.py --resolve-key` commits the question revision, a stable answer id and
-exact answer text to `answer-<id>.json`. This answers the question independently
+exact answer text to `answer-<id>.json`, with a monotonic per-question sequence.
+The highest sequence is latest; repeating its text reuses its id. This answers the question independently
 of delivery; a record-write failure sends nothing. Receipt writes are best
-effort evidence and never determine closure. Resume replays the durable answer,
-including with zero receipts. Every replay uses the same id and text and tells
+effort evidence and never determine closure. Recovery reads the final report
+and status file first: a completed worker advances without a send, even if its
+pane is unchanged or gone. With no completion, a living worker receives the
+latest durable answers, including with zero receipts; a gone worker is `died`. Every replay uses the same id and text and tells
 the worker to acknowledge an applied id without applying it twice. The next
 generated brief includes those records. Manually closing a key cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
@@ -58,7 +61,7 @@ A retry preserves commits and completed writer work, and records `retry_count`
 and the previous attempt identities before any external action. A still-working
 attempt can finish; before a replacement is spawned, cleanup closes every tab
 recorded in the round's ledger, including attempts a dead spawn published before
-returning. Recovery replays recorded answers under their original ids; a replacement
+returning. An unfinished living worker receives recorded answers under their original ids; a replacement
 receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
 A controller lost without an outcome is recorded as `died` (or `exhausted` after
 its retry) when the next caller acquires the lock. A missing/corrupt round record

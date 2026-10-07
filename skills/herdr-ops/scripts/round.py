@@ -40,6 +40,7 @@ import uuid
 import _common as C
 import _run_state as R
 import _worktree as W
+import wait_any as A
 
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
@@ -137,7 +138,8 @@ def task_text(args, previous, record):
     if findings:
         text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"
     # Durable answers are the only caller-authored addition to an assignment.
-    answers = [R.read_json(path) for path in sorted(Path(args.round_dir).expanduser().resolve().rglob("answer-*.json"))]
+    answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
+    answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
@@ -212,6 +214,22 @@ def cleanup_retry(record, ledger):
         R.commit(R.run_dir(ledger), state, [])
 
 
+def worker_evidence(ledger, entry):
+    """Reconcile the worker's report/status before any recovery pane action."""
+    saved = C.load_ledger(str(ledger))
+    directory = R.run_dir(ledger)
+    with R.lock(directory / "state.lock"):
+        state, _ = R.load(directory, saved["run_id"])
+        worker = state["workers"].get(entry.get("attempt_id"), {})
+        # A report published after a death observation still completes the work.
+        if entry.get("report") and Path(entry["report"]).is_file() and worker.get("terminal") != "result":
+            worker.pop("terminal", None)
+        state, events = A.scan(saved, state, 0, observe_panes=False)
+        R.commit(directory, state, events)
+        state, _ = R.load(directory, saved["run_id"])
+    return state
+
+
 def prepare_retry(args, record, save):
     if record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
@@ -219,10 +237,15 @@ def prepare_retry(args, record, save):
     ledger = record["paths"].get("ledger")
     if ledger and Path(ledger).exists():
         saved = C.load_ledger(ledger)
-        with R.lock(R.run_dir(ledger) / "state.lock"):
-            state, _ = R.load(R.run_dir(ledger), saved["run_id"])
+        role = record["stage"].split("_", 1)[-1]
+        state = worker_evidence(ledger, record.get(role, {}))
         questions = [q for q in state["open_questions"].values() if q["kind"] == "needs_decision"]
         if questions:
+            role = next((role for role in ("writer", "reviewer")
+                         if record[role].get("attempt_id") == questions[0]["attempt_id"]), None)
+            if role is None:
+                refuse("round_state", "question names no recorded worker", "Preserve the round for inspection.")
+            record["stage"] = "wait_" + role
             raise Refusal({"code": "needs_decision", "message": questions[0]["line"],
                            "questions": questions, "ledger": str(ledger)}, "needs_decision")
         record["wait_seq"] = state["last_seq"]
@@ -234,6 +257,11 @@ def prepare_retry(args, record, save):
     save()  # spend the single retry durably before any external action
     if record["stage"] == "allocated":
         record["stage"] = "spawn_writer"
+    role = record["stage"].split("_", 1)[-1]
+    entry = record.get(role, {})
+    if (record["stage"] == "spawn_" + role
+            and all(entry.get(k) for k in ("attempt_id", "pane_id", "report"))):
+        record["stage"] = "wait_" + role
     if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
         cleanup_retry(record, ledger)
     if record["stage"].startswith(("wait_", "deliver_")):
@@ -246,7 +274,13 @@ def prepare_retry(args, record, save):
             # its own commits. Otherwise replace the failed/missing reporter.
             observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-            if observed["exit"] != 0 or status != "working" or record.get("error", {}).get("code") == "timeout":
+            worker_evidence(ledger, entry)
+            answered = any(a["attempt_id"] == entry["attempt_id"]
+                           for a in R.answers(R.run_dir(ledger), saved["run_id"]))
+            if entry.get("report") and Path(entry["report"]).is_file():
+                record["stage"] = "wait_" + role
+            elif (observed["exit"] != 0 or (status != "working" and not (status and answered))
+                  or record.get("error", {}).get("code") == "timeout"):
                 cleanup_retry(record, ledger)
                 record[role] = {"kind": entry["kind"], "model": None}
                 record["stage"] = "spawn_" + role
@@ -308,6 +342,20 @@ def run(args, previous, record, save, resume=False):
             record[role]["deadline"] = time.time() + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
+        elif record["stage"] in ("deliver_" + role, "wait_" + role):
+            state = worker_evidence(ledger, record[role])
+            if Path(record[role]["report"]).is_file() or state["open_questions"]:
+                record["stage"] = "wait_" + role
+            elif record["stage"] == "wait_" + role:
+                saved = C.load_ledger(str(ledger))
+                latest = {a["question_key"]: a for a in R.answers(directory, saved["run_id"])
+                          if a["attempt_id"] == record[role]["attempt_id"]}
+                for answer in latest.values():
+                    state = worker_evidence(ledger, record[role])
+                    if Path(record[role]["report"]).is_file() or state["open_questions"]:
+                        break
+                    call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
+                         "--answer-id", answer["answer_id"])
         if record["stage"] == "deliver_" + role:
             # Only a counted retry can re-enter delivery after a failed send.
             # An answered needs_decision always resumes at the wait stage.
@@ -327,12 +375,6 @@ def run(args, previous, record, save, resume=False):
                 if exc.error["code"] == "blocked":
                     exc.error["code"] = "worker_blocked"
                 raise
-        if resume and record["stage"] == "wait_" + role:
-            saved = C.load_ledger(str(ledger))
-            for answer in R.answers(directory, saved["run_id"]):
-                if answer["attempt_id"] == record[role]["attempt_id"]:
-                    call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
-                         "--answer-id", answer["answer_id"])
         record["stage"] = "wait_" + role
         save()
         def checkpoint(seq):

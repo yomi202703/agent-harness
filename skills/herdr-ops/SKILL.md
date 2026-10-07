@@ -45,17 +45,23 @@ revision rounds: all earlier findings are included in both workers' task.
 The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
 queue and its decision-unit directory. There is no caller-written task file.
 Before any keyed answer is sent, `deliver.py --resolve-key` durably saves its
-question revision, stable answer id and exact text in `answer-<id>.json`.
+question revision, monotonic per-question sequence, stable answer id and exact
+text in `answer-<id>.json`. The highest sequence is the latest accepted answer;
+repeating its text reuses its id, even when revisions share a timestamp.
 That record answers the question even if no send or receipt ever happens.
 If recording fails, nothing is sent. Every send and replay carries the same id
 and text and tells the worker to acknowledge an applied id without applying it
 twice. Receipts are evidence only; their failure never reopens a question.
 Recorded answers reach the next generated brief. `--answer-id <id>` replays an
-existing record; a died round's recovery replays it to its surviving worker or
-includes it in the replacement's brief.
+existing record. Recovery reads the worker's final report and status file first.
+A finished worker advances without any pane send, even if its pane is gone.
+Only an unfinished living worker receives a replay of the latest answers; a
+gone worker with no report is `died`, and a replacement receives the records
+in its brief.
 Recovery follows the persisted `stop_state` in the round record. Only
 `needs_decision` returns exit 12 and accepts `--resume`, after the recorded
-question revision has a durable answer. Resume replays that answer.
+question revision has a durable answer. Resume uses completion evidence first,
+then replays only if work is unfinished.
 Recoverable delivery failures stop as `died`, exit 2, and require the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed

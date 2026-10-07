@@ -311,6 +311,141 @@ class RoundTests(unittest.TestCase):
         ]
         Path(fake.script).write_text(json.dumps(entries))
 
+    def answered_round(self, role):
+        option = "question" if role == "writer" else "reviewer_question"
+        fake = self.fake(**{option: "needs-decision: [key=scope] Which scope?"})
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        record = self.record(1)
+        directory = Path(record["paths"]["directory"])
+        ledger = Q.C.load_ledger(record["paths"]["ledger"])
+        with Q.R.lock(directory / "state.lock"):
+            answer = Q.R.record_answer(directory, ledger["run_id"], record["question"], "Keep the scope.")
+        return fake, record, answer
+
+    def test_completed_worker_never_replayed_at_any_recovery_entry(self):
+        for flag, stages in (("--resume", ("wait",)), ("--retry", ("spawn", "deliver", "wait"))):
+            for role in ("writer", "reviewer"):
+                for stage in stages:
+                    for pane in ("done", "idle", "gone"):
+                        with self.subTest(flag=flag, role=role, stage=stage, pane=pane):
+                            self.run_dir = self.root / f"completed-{flag}-{role}-{stage}-{pane}"
+                            fake, before, _ = self.answered_round(role)
+                            entry = before[role]
+                            report = Path(entry["report"])
+                            tmp = Path(str(report) + ".tmp")
+                            tmp.write_text("writer done\n" if role == "writer" else
+                                           "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n")
+                            tmp.replace(report)
+                            if flag == "--retry":
+                                before.update(stage=stage + "_" + role, stop_state=None)
+                                before.pop("exit_code")
+                                # Completion also wins over an earlier pane death event.
+                                directory = Path(before["paths"]["directory"])
+                                ledger = Q.C.load_ledger(before["paths"]["ledger"])
+                                with Q.R.lock(directory / "state.lock"):
+                                    state, _ = Q.R.load(directory, ledger["run_id"])
+                                    state["workers"][entry["attempt_id"]]["terminal"] = "died"
+                                    Q.R.commit(directory, state, [])
+                                (self.run_dir / "round-1.json").write_text(json.dumps(before))
+                            entries = json.loads(Path(fake.script).read_text())
+                            entries.insert(0, {"match": ["agent", "get", entry["pane_id"]],
+                                "stdout": F.err("agent_not_found") if pane == "gone" else F.agent_info(pane),
+                                "exit": 1 if pane == "gone" else 0, "count": -1})
+                            Path(fake.script).write_text(json.dumps(entries))
+                            start = len(fake.calls())
+                            code, out = self.run_round(fake, flag)
+                            self.assertEqual(code, 0, out)
+                            after = self.record(1)
+                            self.assertEqual(after[role]["attempt_id"], entry["attempt_id"])
+                            self.assertEqual(after["retry_count"], int(flag == "--retry"))
+                            self.assertFalse(any(c[:2] in (["agent", "prompt"], ["agent", "get"])
+                                                 and c[2] == entry["pane_id"] for c in fake.calls()[start:]))
+                            self.assertFalse((self.run_dir / "round-2.json").exists())
+
+    def test_living_unfinished_worker_replays_from_each_retry_stage(self):
+        for role in ("writer", "reviewer"):
+            for stage in ("spawn", "wait", "deliver"):
+                for pane in ("working", "idle", "done"):
+                    with self.subTest(role=role, stage=stage, pane=pane):
+                        self.run_dir = self.root / f"unfinished-{role}-{stage}-{pane}"
+                        fake, before, answer = self.answered_round(role)
+                        before.update(stage=stage + "_" + role, stop_state=None)
+                        before.pop("exit_code")
+                        (self.run_dir / "round-1.json").write_text(json.dumps(before))
+                        self.add_answer_replay(fake, before[role], role)
+                        entries = json.loads(Path(fake.script).read_text())
+                        entries.insert(0, {"match": ["agent", "get", before[role]["pane_id"]],
+                                           "stdout": F.agent_info(pane)})
+                        Path(fake.script).write_text(json.dumps(entries))
+                        code, out = self.run_round(fake, "--retry")
+                        self.assertEqual(code, 0, out)
+                        self.assertEqual(self.record(1)[role]["attempt_id"], before[role]["attempt_id"])
+                        replay = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"]
+                                  and c[-1].startswith("Answer id:")]
+                        self.assertEqual(replay, [Q.R.answer_prompt(answer)])
+                        self.assertEqual(self.record(1)["retry_count"], 1)
+
+    def test_gone_unfinished_worker_dies_on_resume_then_gets_counted_replacement(self):
+        for role in ("writer", "reviewer"):
+            with self.subTest(role=role):
+                self.run_dir = self.root / f"gone-{role}"
+                fake, before, answer = self.answered_round(role)
+                entry = before[role]
+                entries = json.loads(Path(fake.script).read_text())
+                entries.insert(0, {"match": ["agent", "get", entry["pane_id"]],
+                    "stdout": F.err("agent_not_found"), "exit": 1, "count": -1})
+                Path(fake.script).write_text(json.dumps(entries))
+                code, out = self.run_round(fake, "--resume")
+                self.assertEqual((code, out["error"]["stop_state"]), (2, "died"))
+                self.assertEqual(self.record(1)["retry_count"], 0)
+                code, out = self.run_round(fake, "--resume")
+                self.assertEqual((code, out["error"]["code"]), (2, "round_resume"))
+                recovery = self.fake()
+                entries = json.loads(Path(recovery.script).read_text())
+                entries.insert(0, {"match": ["agent", "get", entry["pane_id"]],
+                                   "stdout": F.err("agent_not_found"), "exit": 1})
+                if role == "reviewer":
+                    # The replacement is the first pane created by this new fake.
+                    for item in entries:
+                        if item["match"] == ["agent", "prompt", "w8T:p11"]:
+                            item["publish_report"] = "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n"
+                Path(recovery.script).write_text(json.dumps(entries))
+                self.add_retry_cleanup(recovery, ["w8T:t11"] if role == "writer" else ["w8T:t11", "w8T:t12"])
+                code, out = self.run_round(recovery, "--retry")
+                self.assertEqual(code, 0, out)
+                after = self.record(1)
+                self.assertEqual(after["retry_count"], 1)
+                self.assertNotEqual(after[role]["attempt_id"], entry["attempt_id"])
+                brief = Path(after[role]["report"]).parent.joinpath("brief.txt").read_text()
+                self.assertIn(Q.R.answer_prompt(answer), brief)
+
+    def test_completed_review_recovery_never_replays_either_worker(self):
+        for stage in ("review_summary", "cleanup"):
+            with self.subTest(stage=stage):
+                self.run_dir = self.root / stage
+                fake, before, _ = self.answered_round("reviewer")
+                Path(before["reviewer"]["report"]).write_text(
+                    "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n")
+                before.update(stage=stage, stop_state=None)
+                before.pop("exit_code")
+                (self.run_dir / "round-1.json").write_text(json.dumps(before))
+                start = len(fake.calls())
+                code, out = self.run_round(fake, "--retry")
+                self.assertEqual(code, 0, out)
+                self.assertFalse(any(c[:2] in (["agent", "get"], ["agent", "prompt"])
+                                     for c in fake.calls()[start:]))
+
+    def test_recovery_reads_new_question_revision_before_replaying_old_answer(self):
+        fake, before, _ = self.answered_round("writer")
+        with Path(before["writer"]["status_file"]).open("a") as fh:
+            fh.write("needs-decision: [key=scope] Revised question?\n")
+        start = len(fake.calls())
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual((code, out["error"]["stop_state"]), (12, "needs_decision"))
+        self.assertNotEqual(self.record(1)["question"]["event_id"], before["question"]["event_id"])
+        self.assertFalse(any(c[:2] == ["agent", "prompt"] for c in fake.calls()[start:]))
+
     def test_answer_record_allows_resume_with_zero_receipts_at_both_crash_boundaries(self):
         import sys
         for role in ("writer", "reviewer"):
@@ -409,6 +544,10 @@ cli.R.atomic_json=write""")
         before.pop("exit_code")
         (self.run_dir / "round-1.json").write_text(json.dumps(before))
         recovery = self.fake()
+        entries = json.loads(Path(recovery.script).read_text())
+        entries.insert(0, {"match": ["agent", "get", before["writer"]["pane_id"]],
+                           "stdout": F.err("agent_not_found"), "exit": 1})
+        Path(recovery.script).write_text(json.dumps(entries))
         self.add_retry_cleanup(recovery, "w8T:t11")
         code, out = self.run_round(recovery, "--retry")
         self.assertEqual(code, 0, out)
@@ -852,6 +991,7 @@ cli.R.atomic_json=write""")
         for changes in ({}, {"question_key": "other"}, {"question_event": "other"}):
             if changes:
                 answer = {"run_id": ledger["run_id"], "answer_id": "wrong", "answer": "wrong",
+                          "sequence": 1,
                           "question_key": question["question_key"], "question_event": question["event_id"],
                           "question_kind": "needs_decision", "attempt_id": before["writer"]["attempt_id"], **changes}
                 R.atomic_json(directory / "answer-wrong.json", answer)

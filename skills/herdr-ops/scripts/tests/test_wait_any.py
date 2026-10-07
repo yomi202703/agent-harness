@@ -618,6 +618,94 @@ cli.R.atomic_json=write""".replace("FOREVER", repr(forever))
         self.assertNotEqual(first["event_id"], newer["event_id"])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
+    def test_same_second_revisions_use_sequence_and_latest_text_is_idempotent(self):
+        fake = self.answer_fake()
+        results = []
+        for text, answer_id in (("first", "f" * 32), ("latest", "0" * 32)):
+            self.status("needs-decision: [key=answer] choose " + text)
+            self.wait()
+            args = self.answer_args()
+            args[args.index("--text") + 1] = text
+            setup = """from unittest.mock import patch
+from types import SimpleNamespace
+cli.C.now_iso=lambda: '2026-10-07T15:00:00Z'
+original=cli.R.record_answer
+def record(*a):
+    with patch.object(cli.R.uuid, 'uuid4', return_value=SimpleNamespace(hex=ANSWER_ID)):
+        return original(*a)
+cli.R.record_answer=record
+""".replace("ANSWER_ID", repr(answer_id))
+            code, out, _ = launch_fault("deliver", args, fake, setup)
+            self.assertEqual(code, 0, out)
+            results.append(out["result"])
+        records = R.answers(self.root, "r")
+        self.assertEqual([a["sequence"] for a in records], [1, 2])
+        self.assertEqual([a["recorded_at"] for a in records], ["2026-10-07T15:00:00Z"] * 2)
+        self.assertEqual([a["answer_id"] for a in records], ["f" * 32, "0" * 32])
+        repeated = self.run_cli("deliver.py", args, fake)
+        self.assertEqual(repeated["answer_id"], results[-1]["answer_id"])
+        self.assertEqual(len(R.answers(self.root, "r")), 2)
+        prompts = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"]]
+        self.assertEqual(prompts[-1], prompts[-2])
+        args[args.index("--text") + 1] = "first"
+        code, out, _, _ = F.run("deliver.py", args, fake.env())
+        self.assertEqual((code, out["error"]["code"]), (2, "answer_conflict"))
+
+    def test_replay_with_completed_report_never_observes_or_prompts_pane(self):
+        self.status("needs-decision: [key=answer] choose")
+        question = self.wait()["open_questions"][0]
+        with R.lock(self.root / "state.lock"):
+            answer = R.record_answer(self.root, "r", question, "accepted")
+        self.report()
+        fake = F.FakeHerdr([])
+        self.addCleanup(fake.close)
+        result = self.run_cli("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
+                                             "--answer-id", answer["answer_id"]], fake)
+        self.assertEqual((result["prompts"], result["confirmed_by"]), (0, "worker_report"))
+        self.assertEqual(fake.calls(), [])
+        args = self.answer_args()
+        args[args.index("--text") + 1] = "accepted"
+        repeated = self.run_cli("deliver.py", args, fake)
+        self.assertEqual(repeated["answer_id"], answer["answer_id"])
+        self.assertEqual(fake.calls(), [])
+
+    def test_replay_worker_reporting_during_get_or_send_finishes_without_confirmation_wait(self):
+        for boundary in ("get", "prompt"):
+            with self.subTest(boundary=boundary):
+                self.status("needs-decision: [key=answer] choose " + boundary)
+                question = self.wait()["open_questions"][0]
+                with R.lock(self.root / "state.lock"):
+                    answer = R.record_answer(self.root, "r", question, "accepted")
+                calls = [] if boundary == "get" else [
+                    {"match": ["agent", "get"], "stdout": F.agent_info("done")}]
+                fake = F.FakeHerdr([*calls, {"match": ["agent", boundary], "stdout": F.agent_info("done"),
+                    "report": self.entries[0]["report"], "publish_report": "finished"}])
+                self.addCleanup(fake.close)
+                result = self.run_cli("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
+                    "--answer-id", answer["answer_id"]], fake)
+                self.assertEqual(result["confirmed_by"], "worker_report")
+                self.assertEqual(result["prompts"], int(boundary == "prompt"))
+                self.assertFalse(any(c[:2] == ["agent", "wait"] for c in fake.calls()))
+                Path(self.entries[0]["report"]).unlink()
+
+    def test_replay_worker_disappearing_before_or_during_send_is_recoverable(self):
+        self.status("needs-decision: [key=answer] choose")
+        question = self.wait()["open_questions"][0]
+        with R.lock(self.root / "state.lock"):
+            answer = R.record_answer(self.root, "r", question, "accepted")
+        for boundary in ("get", "prompt"):
+            with self.subTest(boundary=boundary):
+                calls = [] if boundary == "get" else [
+                    {"match": ["agent", "get"], "stdout": F.agent_info("idle")}]
+                fake = F.FakeHerdr([*calls, {"match": ["agent", boundary],
+                                           "stdout": F.err("agent_not_found"), "exit": 1}])
+                self.addCleanup(fake.close)
+                code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
+                    "--answer-id", answer["answer_id"]], fake.env())
+                self.assertEqual(code, 1, out)
+                self.assertTrue(out["error"]["recoverable"])
+                self.assertEqual(self.pending()["open_questions"], [])
+
 
 class AllocationTests(unittest.TestCase):
     def setUp(self):

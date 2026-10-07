@@ -79,8 +79,9 @@ python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
 
 Delivery validates the key and durably writes `answer-<id>.json` before any
 pane send. The record holds the exact question revision, stable answer id and
-verbatim answer text. Once it exists the question is answered, including when
-the controller dies before sending. A record-write failure sends nothing.
+verbatim answer text, with a monotonic sequence for that question key. Once it
+exists the question is answered, including when the controller dies before
+sending. A record-write failure sends nothing.
 Receipts are optional evidence: zero receipts, or permanently failing receipt
 writes, do not reopen the question.
 
@@ -93,11 +94,16 @@ python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
   --answer-id <answer_id>
 ```
 
-Repeating `--resolve-key` with the same text reuses the recorded id; changed
-text is refused. A new same-key question revision requires a new answer record.
-`round.py --resume` accepts the recorded answer even with zero receipts, then
-replays it. A died round uses its one counted `--retry`, which resends the same
-record to a surviving attempt or includes it in a replacement's brief.
+Repeating `--resolve-key` with the latest accepted text reuses its recorded id;
+changed text is refused. Latest means the highest sequence, regardless of
+timestamp. A new same-key question revision requires a new answer record.
+`round.py --resume` accepts the recorded answer even with zero receipts. Both
+resume and the one counted `--retry` read the worker's report and status file
+first. A final report advances without a pane send, whether the pane is idle,
+done or gone. Only an unfinished living attempt receives the latest recorded
+answers under their original ids; a gone attempt without a report is `died`,
+and a replacement receives the records in its brief. Direct `--answer-id`
+replay also skips sending when the attempt already has a final report.
 Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
 revision and cannot substitute for a durable answer when resuming a round.
 Worker reports do not resolve questions, and event ack is separate from closure.

@@ -95,6 +95,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS,
                         help="bound on the `agent prompt` call that carries the brief (default 30000)")
     args = parser.parse_args(argv)
+    replaying = bool(args.answer_id)
     if args.prompt_timeout_ms <= 0:
         parser.error("--prompt-timeout-ms must be positive")
     if (args.resolve_key or args.answer_id) and not args.created_file:
@@ -190,11 +191,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                     else:
                         # Repeating the same keyed answer reuses its identity;
                         # changing an accepted answer is never a resend.
+                        replaying = True
                         matches = [a for a in recorded if a["attempt_id"] in eligible
                                    and args.resolve_key in (a["question_key"], a["question_key"].split(":", 1)[-1])]
                         if not matches:
                             error("question_not_found", "key must identify a question for this target", exit_code=2)
-                        value = max(matches, key=lambda a: a["recorded_at"])
+                        value = max(matches, key=lambda a: a["sequence"])
                         if value["answer"] != text:
                             error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
             delivery.recorded(directory, value)
@@ -207,10 +209,18 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:
         args.target = selected.get("pane_id") or args.target
+    def completed_replay(prompts=0):
+        if replaying and selected.get("report") and os.path.isfile(selected["report"]):
+            C.emit_result(VERB, {"prompts": prompts, "confirmed_by": "worker_report", **delivery.resolution})
+
+    completed_replay()
     prior = C.run_herdr(["agent", "get", args.target], 30)
+    completed_replay()  # The worker may finish during a slow pane observation.
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
     if prior["exit"] != 0 or prior_status is None:
         if C.error_code(prior) == "agent_not_found":
+            if replaying:
+                error("died", "recorded answer's worker no longer exists", recoverable=True)
             error("invalid_target", "target agent does not exist; no prompt sent", exit_code=2)
         error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent", recoverable=True)
     if prior_status == "blocked":
@@ -246,6 +256,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         C.emit_result(VERB, result)
 
     for round_no in (1, 2):
+        completed_replay(prompts)
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
             prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
@@ -254,6 +265,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 delivery.evidence()
             measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
+        completed_replay(prompts)
         if prompt["exit"] != 0:
             code = C.error_code(prompt)
             if code == "agent_blocked":
@@ -261,9 +273,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             if code == "agent_not_ready":
                 error("agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}", recoverable=True)
             error("error", f"agent prompt failed: code={code} {prompt['json']}",
-                  recoverable=code in ("timeout", "socket_error"), extra=measure)
+                  recoverable=code in ("timeout", "socket_error") or (replaying and code == "agent_not_found"),
+                  extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
+        completed_replay(prompts)
         if waited["exit"] == 0 and "result" in waited["json"]:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
@@ -273,6 +287,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         # A timeout may miss a fast working -> done transition. Never repeat a
         # task unless a fresh observation says the worker can accept input.
         observed = C.run_herdr(["agent", "get", args.target], 30)
+        completed_replay(prompts)
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
         if observed["exit"] == 0:
             if status == "blocked":

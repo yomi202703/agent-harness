@@ -306,16 +306,20 @@ def answers(directory, run_id):
         value = read_json(path)
         if (not isinstance(value, dict) or value.get("run_id") != run_id
                 or path.name != f"answer-{value.get('answer_id')}.json"
+                or type(value.get("sequence")) is not int or value["sequence"] < 1
                 or not all(isinstance(value.get(k), str) for k in
                            ("answer_id", "answer", "question_key", "question_event", "attempt_id", "question_kind"))):
             raise ValueError(f"invalid answer record: {path}")
         values.append(value)
-    return values
+    return sorted(values, key=lambda a: (a["question_key"], a["sequence"]))
 
 
 def record_answer(directory, run_id, question, text):
     """Under state.lock, commit exact caller input before any pane send."""
+    sequence = 1 + max((a["sequence"] for a in answers(directory, run_id)
+                        if a["question_key"] == question["question_key"]), default=0)
     value = {"run_id": run_id, "answer_id": uuid.uuid4().hex, "answer": text,
+             "sequence": sequence,
              "question_key": question["question_key"], "question_event": question["event_id"],
              "attempt_id": question["attempt_id"], "question_kind": question["kind"],
              "recorded_at": C.now_iso()}
