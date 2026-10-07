@@ -16,3 +16,4 @@ forbidden_paths = [
 [[acceptance]]
 name = "grill-run-tests"
 command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "skills/grill-run/scripts does not exist at the base; this lane creates run.py, inspect_unit and their tests, so the suite collects nothing until the first commit lands"
