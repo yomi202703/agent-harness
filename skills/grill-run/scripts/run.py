@@ -12,29 +12,20 @@ import argparse
 from collections import Counter
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import signal
-import subprocess
 import sys
-import time
 
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
+from process_scope import RunError, StepError, invoke
 
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-
-
-class RunError(RuntimeError):
-    pass
-
-
-class StepError(RunError):
-    pass
 
 
 def atomic_json(path, value):
@@ -42,55 +33,6 @@ def atomic_json(path, value):
     temp = path.with_name(path.name + ".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
     temp.replace(path)
-
-
-def invoke(argv, *, cwd, timeout, payload=None, env=None, shell=False, phase_path=None):
-    """Own the subprocess group so a deadline also stops acceptance descendants."""
-    with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE if payload is not None else subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          env=env, shell=shell, start_new_session=True) as process:
-        end = time.monotonic() + timeout
-        phase = None
-        try:
-            while True:
-                if phase_path and Path(phase_path).exists():
-                    checkpoint = json.loads(Path(phase_path).read_text())
-                    if checkpoint["phase"] != phase:
-                        phase = checkpoint["phase"]
-                        end = time.monotonic() + max(0, checkpoint["deadline"] - time.time())
-                remaining = end - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(argv, timeout)
-                try:
-                    stdout, stderr = process.communicate(payload, timeout=min(remaining, 0.1) if phase_path else remaining)
-                    break
-                except subprocess.TimeoutExpired:
-                    payload = None  # communicate retains the pending input
-                    if not phase_path:
-                        raise
-        except subprocess.TimeoutExpired:
-            # Give adapters a chance to close the nested sessions they own.
-            if env and env.get("GRILL_OWNED_GROUP") == "1":
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    process.communicate(timeout=1)
-                except subprocess.TimeoutExpired:
-                    pass
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.communicate()
-            raise StepError(f"deadline exceeded ({timeout}s)")
-        # A successful parent must not leave background work behind either.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
 def decode(proc):
@@ -101,7 +43,10 @@ def decode(proc):
             value = json.loads(Path(pointer).read_text())
         if not isinstance(value, dict):
             raise ValueError("not an object")
-        return value.get("result", value)
+        value = value.get("result", value)
+        if not isinstance(value, dict):
+            raise ValueError("result is not an object")
+        return value
     except (ValueError, TypeError, AttributeError, OSError) as error:
         raise StepError(f"invalid subprocess result: {error}; {proc.stderr[-1000:]}") from error
 
@@ -142,14 +87,20 @@ class Runner:
             "unit": unit, "branch": self.branch, "base": self.head(), "rows": {},
             "first_pass": 0, "sweep": None, "final_head": None, "seats_stopped": False,
             "seat_records": [], "links": [], "steps": {}}
+        if "queue_hash" not in self.state:
+            if self.path.exists():
+                raise RunError("legacy checkpoint has no committed queue hash; preserve it for inspection")
+            self.state["queue_hash"] = hashlib.sha256(
+                self.git("show", "HEAD:docs/TODO.jsonl", binary=True).stdout).hexdigest()
         if self.state["unit"] != unit or self.state["branch"] != self.branch:
             raise RunError("runtime belongs to a different unit or branch")
 
     def save(self):
         atomic_json(self.path, self.state)
 
-    def git(self, *args, check=True):
-        result = self.executor(["git", *map(str, args)], cwd=self.repo, timeout=60)
+    def git(self, *args, check=True, binary=False):
+        options = {"text": False} if binary else {}
+        result = self.executor(["git", *map(str, args)], cwd=self.repo, timeout=60, **options)
         if check and result.returncode:
             raise RunError(result.stderr.strip() or result.stdout.strip())
         return result
@@ -174,7 +125,7 @@ class Runner:
             "complete": [sys.executable, str(HERE / "complete_adapter.py")],
             "seats": [sys.executable, str(HERE / "seats_adapter.py")],
             "integrate": ["bash", str(ROOT / "harness/farm/integrate.sh")],
-            "deliver": [sys.executable, str(ROOT / "skills/herdr-ops/scripts/deliver.py")],
+            "cleanup": [sys.executable, str(ROOT / "skills/herdr-ops/scripts/cleanup.py")],
         }
         if name in ("naked-agent", "chatgpt-app", "derive"):
             return [sys.executable, str(HERE / "external.py"), name, "--tools-root", str(ROOT)]
@@ -182,11 +133,14 @@ class Runner:
 
     def call(self, name, args=(), *, kind="seat", payload=None, env=None):
         options = {}
-        if name == "round":
-            options["phase_path"] = env["GRILL_PHASE_PATH"]
         env = dict(os.environ if env is None else env)
+        if name == "round":
+            options.update(phase_path=env["GRILL_PHASE_PATH"],
+                           ledger=Path(args[args.index("--round-dir") + 1]) / "owned/ledger.json",
+                           cleanup=self.tool("cleanup"))
         if name in ("round", "complete", "seats", "naked-agent", "chatgpt-app", "derive"):
             env["GRILL_OWNED_GROUP"] = "1"
+        env["GRILL_STEP_SECONDS"] = str(self.deadlines[kind])
         return self.executor(self.tool(name) + list(map(str, args)), cwd=self.repo,
             timeout=(self.deadlines[kind] if name not in ("check", "update", "integrate") else DEADLINES["acceptance"]),
             payload=json.dumps(payload, ensure_ascii=False) if payload is not None else None,
@@ -201,7 +155,7 @@ class Runner:
                 self.state["steps"].pop(key, None)
                 self.save()
                 return result
-            except (StepError, OSError) as error:
+            except (StepError, OSError, ValueError, TypeError, KeyError) as error:
                 errors.append(str(error))
                 self.save()
         raise StepError("; ".join(errors))
@@ -211,25 +165,21 @@ class Runner:
             raise StepError(f"exit {result.returncode}: {result.stderr[-2000:]} {result.stdout[-2000:]}")
         return result
 
-    def refresh_queue_guards(self):
-        """Only controller queue writes advance unfinished rounds' baselines.
-
-        Each agent invocation is guarded before any controller write is allowed,
-        so edit-and-revert commits cannot be hidden by a status change.
-        """
-        for progress in self.state["rows"].values():
-            if "start_head" in progress:
-                progress["start_head"] = self.head()
-                progress["queue_before"] = self.queue.read_bytes().hex()
-        self.save()
+    def check_queue_write(self):
+        """The sole pre-write check, against the controller's last committed hash."""
+        if hashlib.sha256(self.queue.read_bytes()).hexdigest() != self.state["queue_hash"]:
+            raise RunError("queue differs from run.py's last committed write; refusing queue write")
 
     def commit_queue(self, message):
         self.git("add", "--", "docs/TODO.jsonl")
         if self.git("diff", "--cached", "--quiet", "--", "docs/TODO.jsonl", check=False).returncode:
             self.git("commit", "--only", "-m", message, "--", "docs/TODO.jsonl")
-        self.refresh_queue_guards()
+            committed = hashlib.sha256(self.git("show", "HEAD:docs/TODO.jsonl", binary=True).stdout).hexdigest()
+            self.state["queue_hash"] = committed
+            self.save()
 
     def update(self, row, changes):
+        self.check_queue_write()
         self.require_success(self.call("update", ["update", "--queue", self.queue, "--id", row], payload=changes))
         self.commit_queue(f"Update grill-run row {row}")
 
@@ -243,6 +193,7 @@ class Runner:
             row["reason"] = reason
         if acceptance:
             row["acceptance"] = acceptance
+        self.check_queue_write()
         proc = self.require_success(self.call("update", ["add", "--queue", self.queue], payload=row))
         row_id = proc.stdout.strip()
         if row_id not in {r["id"] for r in self.rows()}:
@@ -251,80 +202,90 @@ class Runner:
         return row_id
 
     def wait(self, row, reason):
-        self.update(row, {"status": "waiting_owner", "reason": reason})
+        earlier = next(r for r in self.selected() if r["id"] == row).get("reason", "")
+        self.update(row, {"status": "waiting_owner", "reason": reason + ("\nEarlier reason:\n" + earlier if earlier else "")})
 
-    def guard_queue(self, start_head, before):
-        """Catch edit+revert commits too, as well as uncommitted queue writes."""
-        touched = self.git("log", "--format=%H", f"{start_head}..HEAD", "--", "docs/TODO.jsonl").stdout.strip()
-        return bool(touched or self.queue.read_bytes() != before or
-                    self.git("diff", "--cached", "--name-only", "--", "docs/TODO.jsonl").stdout.strip())
+    def round_touched_queue(self, start_head):
+        """Read every commit diff, including edits restored by a later commit."""
+        return bool(self.git("log", "-m", "--format=", "--name-only", f"{start_head}..HEAD",
+                             "--", "docs/TODO.jsonl").stdout.strip())
 
     def round_progress(self, row):
-        return self.state["rows"].setdefault(row, {"spent": 0, "history": [], "retry": 0, "recovery": None})
+        return self.state["rows"].setdefault(row, {"spent": 0, "history": [], "attempts": [], "cycle": 0})
 
     def work_row(self, row_id):
         progress = self.round_progress(row_id)
-        directory = self.directory / "rows" / row_id
-        directory.mkdir(parents=True, exist_ok=True)
-        history_path = directory / "controller-findings.json"
-        atomic_json(history_path, progress["history"])
-        # This prompt artifact also makes adapter input reviewable without a live agent.
-        (directory / "loop-prompt.txt").write_text(extend_prompt("Work TODO row " + row_id, progress["history"]))
-        phase_path = directory / "phase.json"
-        phase_path.unlink(missing_ok=True)
-        env = dict(os.environ, GRILL_ROUND_SECONDS=str(self.deadlines["round"]),
-                   GRILL_PHASE_PATH=str(phase_path), GRILL_HISTORY=str(history_path),
-                   GRILL_ROUND_TOOL=str(ROOT / "skills/herdr-ops/scripts/round.py"))
-        args = ["--lane", self.lane, "--worktree", self.repo, "--branch", self.branch,
-                "--base", self.state["base"], "--unit", self.unit, "--row", row_id,
-                "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000)]
-        if progress["recovery"]:
-            args.append("--" + progress["recovery"])
-        start = progress.setdefault("start_head", self.head())
-        before = bytes.fromhex(progress.setdefault("queue_before", self.queue.read_bytes().hex()))
-        self.save()
-        try:
-            proc = self.call("round", args, kind="round", env=env)
+
+        def attempt():
+            # Each launch gets a new directory, including retries and answers.
+            # Stopped or exhausted round.py records are never rewritten/revived.
+            directory = self.directory / "rows" / row_id / ("attempt-" + str(len(progress["attempts"]) + 1))
+            directory.mkdir(parents=True, exist_ok=False)
+            record = dict(directory=str(directory), start_head=self.head())
+            progress["attempts"].append(record)
+            self.save()
+            history_path = directory / "controller-findings.json"
+            atomic_json(history_path, progress["history"])
+            reason = next(r for r in self.selected() if r["id"] == row_id).get("reason", "")
+            (directory / "loop-prompt.txt").write_text(extend_prompt("Work TODO row " + row_id, progress["history"], reason))
+            phase_path = directory / "phase.json"
+            env = dict(os.environ, GRILL_ROUND_SECONDS=str(self.deadlines["round"]),
+                       GRILL_PHASE_PATH=str(phase_path), GRILL_HISTORY=str(history_path), GRILL_REASON=reason,
+                       GRILL_OWNED_LEDGER=str(directory / "owned/ledger.json"),
+                       GRILL_ROUND_TOOL=str(ROOT / "skills/herdr-ops/scripts/round.py"))
+            args = ["--lane", self.lane, "--worktree", self.repo, "--branch", self.branch,
+                    "--base", self.state["base"], "--unit", self.unit, "--row", row_id,
+                    "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000)]
+            try:
+                proc = self.call("round", args, kind="round", env=env)
+            finally:
+                if self.round_touched_queue(record["start_head"]):
+                    progress["spent"] += 1
+                    progress["history"].append({"round": progress["spent"], "findings": [
+                        "worker/reviewer touched docs/TODO.jsonl; round refused"]})
+                    self.state["guard_failure"] = "worker/reviewer commit touched docs/TODO.jsonl; round refused"
+                    self.save()
+                    raise RunError(self.state["guard_failure"])
             result = decode(proc)
-        except (StepError, OSError) as error:
-            result = {"stop_state": "died", "error": {"message": str(error)}}
-            proc = subprocess.CompletedProcess([], 2)
-        if self.guard_queue(start, before):
-            progress["spent"] += 1
-            progress["history"].append({"round": progress["spent"], "findings": ["worker/reviewer touched docs/TODO.jsonl; round refused"]})
-            self.state["guard_failure"] = "worker/reviewer commit or working edit touched docs/TODO.jsonl; round refused"
+            record["result"] = result
             self.save()
+            error = result.get("error", {})
+            if not isinstance(error, dict):
+                raise StepError("round error is not an object")
+            outcome = result.get("stop_state") or error.get("stop_state")
+            if outcome == "needs_decision" or proc.returncode == 12:
+                return "needs_decision", result
+            if proc.returncode not in (0, 10, 11) or outcome in ("died", "exhausted", "terminal"):
+                raise StepError("round failure: " + str(result))
+            expected = {0: "ok", 10: "changes-needed", 11: "blocking"}[proc.returncode]
+            if (not isinstance(result.get("findings"), list) or result.get("verdict") != expected
+                    or not isinstance(result.get("prerequisites", []), list)):
+                raise StepError("round returned invalid reviewer verdict/findings")
+            return expected, result
+
+        key = "round:" + row_id + ":" + str(progress["cycle"])
+        try:
+            verdict, result = self.retry_step(key, attempt)
+        except StepError as error:
+            self.wait(row_id, "round failure after retry: " + str(error))
             return
-        error = result.get("error", {})
-        outcome = result.get("stop_state") or error.get("stop_state")
-        if not outcome and proc.returncode == 12:
-            outcome = "needs_decision"
-        if outcome == "needs_decision":
-            progress.update(recovery="resume", question=result)
+        except RunError:
+            if self.state.get("guard_failure"):
+                return
+            raise
+        progress["cycle"] += 1
+        findings = result.get("findings", [])
+        if verdict == "needs_decision":
+            if findings:
+                progress["history"].append({"round": progress["cycle"], "findings": findings})
+            self.wait(row_id, result.get("error", {}).get("message", "needs_decision: answer the round's question"))
             self.save()
-            self.wait(row_id, error.get("message", "needs_decision: answer the round's question"))
-            return
-        if proc.returncode not in (0, 10, 11) or outcome in ("died", "exhausted", "terminal"):
-            if progress["retry"] == 0 and outcome not in ("exhausted", "terminal"):
-                progress.update(retry=1, recovery="retry")
-            else:
-                self.wait(row_id, "round failure after retry or terminal refusal: " + str(error or result))
-            self.save()
-            return
-        findings = result.get("findings")
-        verdict = result.get("verdict")
-        expected = {0: "ok", 10: "changes-needed", 11: "blocking"}[proc.returncode]
-        if not isinstance(findings, list) or verdict != expected:
-            self.wait(row_id, "round returned an invalid reviewer verdict/findings")
             return
         progress["spent"] += 1
-        progress.update(retry=0, recovery=None)
-        progress.pop("start_head", None)
-        progress.pop("queue_before", None)
         if any(isinstance(f, dict) and f.get("same_theme_as") for f in findings) or result.get("repeats", 0):
-            progress["history"].append({"round": progress["spent"], "findings": findings})
-            self.save()
+            progress["history"].append({"round": progress["cycle"], "findings": findings})
             self.wait(row_id, "repeat: an earlier finding returned after its fix")
+            self.save()
             return
         prerequisites = result.get("prerequisites", [])
         if prerequisites:
@@ -345,7 +306,7 @@ class Runner:
                     owned_paths=verdict_row["owned_paths"], acceptance=verdict_row.get("acceptance")))
             self.update(row_id, {"depends_on": dependencies})
             findings = findings + ["New prerequisites must finish before this row: " + ", ".join(dependencies)]
-            progress["history"].append({"round": progress["spent"], "findings": findings})
+            progress["history"].append({"round": progress["cycle"], "findings": findings})
             self.save()
             return
         if verdict == "ok":
@@ -359,20 +320,21 @@ class Runner:
                 self.save()
                 return
             findings = [self.state.pop("acceptance_finding")]
-        progress["history"].append({"round": progress["spent"], "findings": findings})
+        progress["history"].append({"round": progress["cycle"], "findings": findings})
         self.save()
 
     def complete(self, row):
         """The queue script both checks acceptance and applies reviewer ok."""
         env = dict(os.environ, GRILL_DONE_TOOL=str(ROOT / "scripts/run_todo_done.py"))
         def perform():
+            self.check_queue_write()
             result = self.call("complete", [self.queue, "--reviewer-ok", row["id"]], kind="acceptance", env=env)
             # The existing script distinguishes unevaluated (2) and a failed check (1).
             if result.returncode == 2 and ("unevaluated" in result.stderr or "no answer in" in result.stderr):
                 raise StepError(result.stderr)
             return result
         try:
-            result = self.retry_step("acceptance:" + row["id"], perform)
+            result = self.retry_step("acceptance:" + row["id"] + ":" + str(self.round_progress(row["id"])["cycle"]), perform)
         except StepError as error:
             self.wait(row["id"], "acceptance deadline/failure after retry: " + str(error))
             return None
@@ -409,7 +371,7 @@ class Runner:
             self.require_success(result)
             ledger = destination / "dispatch/ledger.jsonl"
             records = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
-            if len(records) != 1 or records[0].get("seat") != seat:
+            if len(records) != 1 or not isinstance(records[0], dict) or records[0].get("seat") != seat:
                 raise StepError("seat dispatch did not produce exactly its requested seat")
             record = records[0]
             if record.get("status") == "none":
@@ -450,6 +412,8 @@ class Runner:
             raise StepError("derivability reviewer returned no boolean verdict")
         if result["derived"] and (not result.get("body") or not result.get("owned_paths")):
             raise StepError("derived finding has no task or ownership")
+        if result.get("same_theme_as") and result["same_theme_as"] not in {r["id"] for r in self.selected()}:
+            raise StepError("same_theme_as names no row of this unit")
         if not result["derived"] and not result.get("question"):
             raise StepError("underived finding has no owner question")
         return result
@@ -494,7 +458,12 @@ class Runner:
         self.save()
         try:
             if "findings" not in pending:
-                pending["findings"] = self.retry_step(key, lambda: self.seat_findings(seat, head, destination))
+                def attempt():
+                    number = pending.get("attempts", 0) + 1
+                    pending["attempts"] = number
+                    self.save()
+                    return self.seat_findings(seat, head, destination / ("attempt-" + str(number)))
+                pending["findings"] = self.retry_step(key, attempt)
                 pending["applied"] = 0
                 self.save()
             added = pending.get("added", False)
@@ -533,7 +502,7 @@ class Runner:
             def check():
                 return self.executor(row["acceptance"], cwd=self.repo, timeout=self.deadlines["acceptance"], shell=True)
             try:
-                result = self.retry_step("final-acceptance:" + row["id"], check)
+                result = self.retry_step("final-acceptance:" + row["id"] + ":" + head, check)
             except StepError as error:
                 if mutate:
                     self.add("Resolve acceptance deadline for " + row["id"], origin=row["id"],
@@ -562,28 +531,18 @@ class Runner:
             final_head=self.state["final_head"], head=self.head(), sweep_active=self.state["sweep"] is not None,
             seats_stopped=self.state["seats_stopped"], acceptance_ok=proof, merge_ok=proof)
 
-    def answer(self, row_id, words, *, ledger=None, target=None, key=None):
+    def answer(self, row_id, words):
+        """Record the answer; subsequent work allocates a new immutable attempt."""
         row = next((r for r in self.selected() if r["id"] == row_id), None)
         if not row or row["status"] != "waiting_owner":
             raise RunError("answer requires a waiting_owner row")
-        progress = self.state["rows"].get(row_id, {})
-        if progress.get("recovery") == "resume":
-            if not all((ledger, target, key)):
-                raise RunError("round answer requires --answer-ledger, --answer-target and --resolve-key")
-            result = self.call("deliver", ["--created-file", ledger, "--target", target,
-                               "--resolve-key", key, "--text", words], kind="round")
-            # A durable answer is authoritative even if pane delivery is unconfirmed.
-            if result.returncode:
-                recorded = [json.loads(p.read_text()) for p in Path(ledger).parent.rglob("answer-*.json")]
-                if not any(a.get("answer") == words and key in (a.get("question_key"), str(a.get("question_key", "")).split(":", 1)[-1]) for a in recorded):
-                    raise RunError("owner answer was not durably recorded: " + result.stderr)
-        else:
-            progress.update(retry=0, recovery=None)
         self.update(row_id, {"status": "open", "reason": row.get("reason", "") + "\nOwner: " + words})
+        progress = self.round_progress(row_id)
+        progress["cycle"] += 1  # a new retry budget, never recovery of an old record
         self.state["seats_stopped"] = False
         self.save()
 
-    def run(self, *, inspect_only=False, answer=None, answer_options=None):
+    def run(self, *, inspect_only=False, answer=None):
         if inspect_only and answer:
             return Inspection("BLOCKED", reason="inspect_unit cannot apply owner answers")
         with unit_lock(self.lock_path) as acquired:
@@ -601,7 +560,7 @@ class Runner:
             if not self.path.exists() and len([r for r in self.selected() if "origin" not in r]) != 1:
                 return Inspection("BLOCKED", reason="admission requires exactly one initial row")
             if answer:
-                self.answer(*answer, **(answer_options or {}))
+                self.answer(*answer)
             self.save()
             while True:
                 if self.state.get("guard_failure"):
@@ -637,15 +596,11 @@ def main(argv=None, *, inspect_only=False):
     parser.add_argument("--main", default="main")
     parser.add_argument("--commands", type=Path, help="JSON object mapping tool names to argv arrays")
     parser.add_argument("--answer", nargs=2, metavar=("ROW", "WORDS"))
-    parser.add_argument("--answer-ledger")
-    parser.add_argument("--answer-target")
-    parser.add_argument("--resolve-key")
     args = parser.parse_args(argv)
     try:
         runner = Runner(args.repo, args.unit, lane=args.lane, main=args.main,
                         commands=json.loads(args.commands.read_text()) if args.commands else None)
-        result = runner.run(inspect_only=inspect_only, answer=args.answer, answer_options={
-            "ledger": args.answer_ledger, "target": args.answer_target, "key": args.resolve_key})
+        result = runner.run(inspect_only=inspect_only, answer=args.answer)
         print(json.dumps(runner.report(result), ensure_ascii=False))
         return result.exit_code
     except (RunError, OSError, ValueError, KeyError) as error:

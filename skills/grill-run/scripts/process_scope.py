@@ -1,75 +1,142 @@
-"""Keep adapter-created sessions inside the controller's deadline cleanup.
-
-The outer controller owns one process group. Each adapter child gets its own
-tracked session, including legacy clients and seats sandbox replays. Close
-those groups on child completion and before watchdog termination, including
-when a client kills only its direct child. Never signal unrelated processes.
-"""
+"""The single child boundary for the controller and in-memory tool adapters."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
 import os
+from pathlib import Path
 import signal
 import subprocess
+import time
+import uuid
+
+
+class RunError(RuntimeError):
+    pass
+
+
+class StepError(RunError):
+    pass
+
+
+# Keep the actual constructor private while loaded tools' run() is redirected.
+_PROCESS = subprocess.Popen
+
+
+def invoke(argv, *, cwd=None, timeout, payload=None, env=None, shell=False,
+           phase_path=None, ledger=None, cleanup=None, text=True):
+    """Launch, wait, then close/reap the owned group and ledger in one finally.
+
+    The ledger is allocated before even the round controller starts. It names
+    only this invocation's herdr workers; audit records never select processes.
+    Each nested adapter invocation uses this same function and owns its group.
+    """
+    process = None
+    if ledger is not None:
+        ledger = Path(ledger)
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        value = dict(run_id=uuid.uuid4().hex[:8],
+                     started_at=datetime.now(timezone.utc).isoformat(),
+                     orchestrator_pane=os.environ.get("HERDR_PANE_ID"),
+                     orchestrator_tab=os.environ.get("HERDR_TAB_ID"),
+                     workspace=os.environ.get("HERDR_WORKSPACE_ID"), created=[])
+        # Never revive a previously cleaned/exhausted ledger.
+        with ledger.open("x") as handle:
+            json.dump(value, handle)
+    try:
+        process = _PROCESS(argv, cwd=cwd, stdin=subprocess.PIPE if payload is not None else subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+                           env=env, shell=shell, start_new_session=True)
+        end = time.monotonic() + timeout
+        phase = None
+        while True:
+            if phase_path and Path(phase_path).exists():
+                checkpoint = json.loads(Path(phase_path).read_text())
+                if checkpoint["phase"] != phase:
+                    phase = checkpoint["phase"]
+                    end = time.monotonic() + max(0, checkpoint["deadline"] - time.time())
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(argv, timeout)
+            try:
+                stdout, stderr = process.communicate(payload, timeout=min(remaining, .05) if phase_path else remaining)
+                return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+            except subprocess.TimeoutExpired:
+                payload = None
+                if not phase_path:
+                    raise
+    except subprocess.TimeoutExpired as error:
+        raise StepError(f"deadline exceeded ({timeout}s)") from error
+    finally:
+        try:
+            if process is not None:
+                # Only an adapter needs a graceful unwind to close its nested groups.
+                # Plain commands are killed as a group before their leader is reaped.
+                if env and env.get("GRILL_OWNED_GROUP") == "1":
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        process.communicate(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                finally:
+                    process.communicate()
+                    process.wait()
+        finally:
+            if ledger is not None:
+                if cleanup is None:
+                    raise RunError("owned herdr ledger requires a cleanup command")
+                try:
+                    closed = invoke(cleanup + ["--created-file", str(ledger)], cwd=cwd, timeout=60)
+                except (StepError, OSError, ValueError) as error:
+                    raise RunError("owned worker cleanup failed; cannot enter waiting_owner: " + str(error)) from error
+                if closed.returncode:
+                    raise RunError("owned worker cleanup failed; cannot enter waiting_owner: " + closed.stderr)
 
 
 @contextmanager
-def adapter_scope(on_terminate=lambda: None):
-    if os.environ.get("GRILL_OWNED_GROUP") != "1":
-        yield
-        return
-    original = subprocess.Popen
-    groups = set()
+def adapter_scope(timeout=None):
+    """Route legacy synchronous clients through invoke without editing them.
 
-    def close_group(pid):
-        if pid not in groups:
-            return
+    Seats' two streaming Popen sites have explicit synchronous bridges in their
+    adapter. Any other direct Popen is refused instead of escaping ownership.
+    """
+    timeout = float(timeout if timeout is not None else os.environ.get("GRILL_STEP_SECONDS", 600))
+    scope = type("Scope", (), {})()
+    scope.deadline = time.time() + timeout
+    original_run, original_popen = subprocess.run, subprocess.Popen
+
+    def run(argv, *, input=None, timeout=None, cwd=None, env=None, shell=False,
+            text=False, encoding=None, errors=None, capture_output=False, check=False,
+            stdin=None, stdout=None, stderr=None, **options):
+        if options:
+            raise ValueError("unsupported subprocess options: " + ", ".join(options))
+        remaining = max(0, scope.deadline - time.time())
         try:
-            os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        groups.discard(pid)
+            result = invoke(argv, cwd=cwd, timeout=min(timeout, remaining) if timeout is not None else remaining,
+                            payload=input, env=env, shell=shell, text=text or encoding is not None)
+        except StepError as error:
+            raise subprocess.TimeoutExpired(argv, timeout or remaining) from error
+        if check and result.returncode:
+            raise subprocess.CalledProcessError(result.returncode, argv, result.stdout, result.stderr)
+        return result
 
-    class OwnedPopen(original):
-        def __init__(self, *args, **kwargs):
-            # Give each direct child an owned group, including legacy clients
-            # using subprocess.run, so their grandchildren can be closed too.
-            kwargs["start_new_session"] = True
-            super().__init__(*args, **kwargs)
-            groups.add(self.pid)
-
-        def _internal_poll(self, *args, **kwargs):
-            code = super()._internal_poll(*args, **kwargs)
-            if code is not None:
-                close_group(self.pid)
-            return code
-
-        def communicate(self, *args, **kwargs):
-            result = super().communicate(*args, **kwargs)
-            close_group(self.pid)
-            return result
-
-        def __exit__(self, exc_type, value, traceback):
-            try:
-                return super().__exit__(exc_type, value, traceback)
-            finally:
-                close_group(self.pid)
+    def refuse_popen(*args, **kwargs):
+        raise RunError("direct Popen in loaded tool has no owned synchronous bridge")
 
     def terminate(signum, frame):
-        for pid in tuple(groups):
-            close_group(pid)
-        # Cleanup commands inherit the outer group, so the watchdog's final
-        # SIGKILL also bounds a cleanup helper that itself stalls.
-        subprocess.Popen = original
-        try:
-            on_terminate()
-        finally:
-            os.killpg(os.getpgrp(), signal.SIGKILL)
+        # Raising unwinds the active invocation, including all nested scopes.
+        raise SystemExit(128 + signum)
 
     previous = signal.signal(signal.SIGTERM, terminate)
-    subprocess.Popen = OwnedPopen
+    subprocess.run, subprocess.Popen = run, refuse_popen
     try:
-        yield
+        yield scope
     finally:
-        for pid in tuple(groups):
-            close_group(pid)
-        subprocess.Popen = original
+        subprocess.run, subprocess.Popen = original_run, original_popen
         signal.signal(signal.SIGTERM, previous)

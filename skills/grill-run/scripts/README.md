@@ -22,25 +22,25 @@ under the per-worktree git directory, `grill-run/<unit>/`, including row history
 seat start heads, links to unresolved findings, and retry state. Deadline values
 are defined in `run.py:DEADLINES` and passed to the subprocess adapters.
 
-An owner answer reopens a waiting row and preserves their exact words in
-`reason`. For a round's `needs_decision`, first supply the existing round's
-ledger, worker target and question key so `deliver.py` can record the answer:
+An owner answer reopens a waiting row and appends the exact words to `reason`:
 
 ```sh
-python3 skills/grill-run/scripts/run.py UNIT --repo LANE \
-  --answer ROW 'Exact owner words' --answer-ledger LEDGER \
-  --answer-target TARGET --resolve-key KEY
+python3 skills/grill-run/scripts/run.py UNIT --repo LANE --answer ROW 'Exact owner words'
 ```
 
-Delivery confirmation is secondary to a durable matching answer record. The
-same round resumes; a needs-decision stop and resume consume no round. Other
-owner waits need only `--answer ROW WORDS`. A returning defect is an owner stop
-at its first occurrence, including during a final sweep. Status changes, added
-rows and dependencies are applied with the queue scripts and committed by path.
-Controller queue commits refresh unfinished rounds' queue snapshots on every
-write path, including an owner answer after exhausted retries. A worker/reviewer
-queue edit (including an edit followed by a restoration in a later commit)
-refuses the round and stops as `BLOCKED`, preserving the evidence.
+The next launch uses a new round directory whose prompt includes the answer and
+all earlier findings. Stopped and exhausted records remain unchanged. Stopping,
+answering, and allocating a new directory spend no round; a completed review
+spends one. A worker failure retries one whole attempt in a fresh directory and
+spends nothing. Every attempt includes output reading, parsing and validation;
+malformed output consumes the retry like a crash.
+
+Only controller queue commits move the persisted expected hash. Before each
+queue write `Runner.check_queue_write` compares the working file with that hash.
+Owner waits and answers never establish another baseline. Separately,
+`Runner.round_touched_queue` reads every commit diff in a writer/reviewer
+attempt's range; an edit followed by restoration also refuses the round.
+A refused round stops as `BLOCKED`, preserving the evidence.
 
 `round_adapter.py` executes the existing round CLI in a subprocess, extending
 its generated task with all controller findings and the three invariant/fix
@@ -80,14 +80,21 @@ Narrow readings used where the design leaves a protocol unspecified:
 - An added row interrupts a final sweep; after work it restarts at subject.
   First-pass progress is retained across added rows and owner answers.
 - Unverified/malformed seat output is a hole, never evidence of an empty seat.
-- The round adapter publishes each writer/reviewer deadline to the outer
-  watchdog, giving each role its full sixty minutes. Administrative work before
-  or between roles has the same bounded allowance. A timeout closes only that
-  round's ledger-bound workers. `process_scope.py` tracks adapter child groups,
-  including sandbox replay sessions, and closes them on completion or watchdog
-  termination. Acceptance has a single outer watchdog; its adapter does not
-  race a second deadline. Local queue and integration scripts use a bounded
-  control call, independent of shortened agent deadlines used in tests.
+- `process_scope.invoke` is the only child-starting function. It creates a
+  process group, waits with the step deadline, and kills and reaps that group
+  in `finally`, on success and failure. For rounds it creates the owning herdr
+  ledger before launching anything and cleans only that ledger in the same
+  `finally`. Failed cleanup blocks the controller; it cannot enter an owner
+  wait with an unclosed worker. `adapter_scope` redirects loaded tools'
+  synchronous subprocess calls to this function and refuses direct Popen.
+  The seats adapter bridges its blob stream and sandbox runner through invoke.
+- The round adapter publishes separate writer and reviewer deadlines, starting
+  before spawn/delivery, to the outer watchdog. Administrative work has a
+  bounded allowance. Local queue and integration commands have a bounded
+  control deadline independent of shortened agent deadlines in tests.
+- Retry directories are fresh even after a transient worker failure because
+  ownership cleanup retires their ledgers. An old checkpoint without an
+  expected queue hash is refused; the controller cannot infer its baseline.
 - An optional prerequisite line is a request, never authority to write a row;
   the independent reviewer and queue writer still decide admission and shape.
 

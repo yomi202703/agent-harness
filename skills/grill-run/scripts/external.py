@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 from round_adapter import load_tool
-from process_scope import adapter_scope
+from process_scope import adapter_scope, invoke
 
 FINDING_FIELDS = ("claim", "evidence", "affected_scope", "proposed_action")
 
@@ -55,8 +55,8 @@ def main(argv=None):
     elif args.mode == "chatgpt-app":
         client = load_tool(root / "skills/chatgpt-app/scripts/client.py", "grill_chatgpt_client")
         with tempfile.TemporaryDirectory(prefix="grill-chatgpt-") as empty:
-            proc = subprocess.run(client.command(outside_prompt(request), Path(empty) / "meta.json", timeout),
-                                  capture_output=True, text=True, timeout=timeout)
+            proc = invoke(client.command(outside_prompt(request), Path(empty) / "meta.json", timeout),
+                          timeout=timeout)
             if proc.returncode:
                 raise RuntimeError(client.exit_hole(proc.returncode, proc.stderr))
             result = client.parse_reply(proc.stdout)
