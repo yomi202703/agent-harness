@@ -2,7 +2,7 @@
 # The adopted queue refuses row removal, so seven rows whose acceptance already passes are retired with
 # run_todo_done.py, and four whose subject is gone are recorded as a won't-do unit and retired by their reviewed status.
 lane = "todo-stale-1"
-owned_paths = ["docs/TODO.jsonl","docs/decisions/units/**"]
+owned_paths = ["docs/TODO.jsonl","docs/decisions/units/d-ah-20261008-*.md"]
 on_deviation = "stop_and_report"
 forbidden_paths = ["harness/**","contracts/**","skills/**","scripts/**","docs/TODO.policy.json"]
 
