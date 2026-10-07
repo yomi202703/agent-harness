@@ -34,23 +34,6 @@ targets = ["claude", "codex"]
 source = "skills/leak-check"
 targets = ["claude", "codex"]
 
-
-[skills.grill-plan]
-source = "skills/grill-plan"
-# claude only: the audit loop opens seats, and seats itself is claude-only.
-targets = ["claude"]
-# its audit runs seats' rounds.py. grill, whose scripts its input gate ran, was
-# deleted 2026-10-03; the gate now stops (see skills/grill-plan/SKILL.md).
-requires = ["seats"]
-
-[skills.grill-exec]
-source = "skills/grill-exec"
-# claude only, and provisional: it drives herdr-ops from a claude main session,
-# and its verification stage is a held-open slot rather than a finished design.
-targets = ["claude"]
-# it executes a grill-plan through herdr-ops' scripts.
-requires = ["grill-plan", "herdr-ops"]
-
 [skills.herdr-ops]
 source = "skills/herdr-ops"
 # grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.

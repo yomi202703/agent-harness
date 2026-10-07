@@ -414,7 +414,7 @@ def codex_callers():
         name = block.split("]", 1)[0]
         req = re.search(r"^requires\s*=\s*\[(.*?)\]", block, re.M)
         requires[name] = set(re.findall(r'"([^"]+)"', req.group(1))) if req else set()
-    # Transitive: grill-exec reaches codex through herdr-ops.
+    # Transitive: a skill that requires herdr-ops reaches codex through it.
     callers = {n for n, r in requires.items() if "codex-ops" in r}
     grew = True
     while grew:
