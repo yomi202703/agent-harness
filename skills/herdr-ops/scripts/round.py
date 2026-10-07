@@ -17,8 +17,8 @@ Exit codes: 0 ok; 10 changes-needed; 11 blocking; 12 needs_decision;
 controls recovery: only an answered needs_decision resumes; only died retries.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
-Questions preserve tabs and open questions for the caller; no answer is sent.
-Use --resume after the caller delivers the recorded question's answer with
+Questions preserve tabs for the caller; only recorded answers are replayed.
+Use --resume after the caller records the question's answer with
 --resolve-key. Use --retry once for a died round, keeping its number and commits;
 a failed retry is exhausted and goes to the owner. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
@@ -136,11 +136,11 @@ def task_text(args, previous, record):
     findings = prior_findings(previous)
     if findings:
         text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"
-    # Receipts are the only caller-authored addition to a generated assignment.
-    answers = [R.read_json(path) for path in sorted(Path(args.round_dir).expanduser().resolve().rglob("delivery-*.json"))]
+    # Durable answers are the only caller-authored addition to an assignment.
+    answers = [R.read_json(path) for path in sorted(Path(args.round_dir).expanduser().resolve().rglob("answer-*.json"))]
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     if record["answers"]:
-        text += "\nRecorded answers to needs_decision:\n" + json.dumps(record["answers"], ensure_ascii=False) + "\n"
+        text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
     return text
 
 
@@ -273,6 +273,7 @@ def run(args, previous, record, save, resume=False):
         record["verdict"] = None
         record["stop_state"] = None
         record.pop("question", None)
+        save()  # A controller lost during replay is died, never another answer wait.
     ledger = Path(record["paths"]["ledger"])
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
@@ -326,6 +327,12 @@ def run(args, previous, record, save, resume=False):
                 if exc.error["code"] == "blocked":
                     exc.error["code"] = "worker_blocked"
                 raise
+        if resume and record["stage"] == "wait_" + role:
+            saved = C.load_ledger(str(ledger))
+            for answer in R.answers(directory, saved["run_id"]):
+                if answer["attempt_id"] == record[role]["attempt_id"]:
+                    call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
+                         "--answer-id", answer["answer_id"])
         record["stage"] = "wait_" + role
         save()
         def checkpoint(seq):
@@ -357,7 +364,7 @@ def stop(record, exc):
     exc.stop_state = state
     exc.exit_code = 12 if state == "needs_decision" else 2
     next_steps = {
-        "needs_decision": "Deliver an answer for the recorded question key with --resolve-key, then use --resume.",
+        "needs_decision": "Record an answer for the question key with --resolve-key, then use --resume.",
         "died": "Retry this round once with --retry, preserving its number and commits.",
         "exhausted": "The row goes to the owner; no resume or retry is allowed.",
         "terminal": "Inspect the named cause; no resume or retry is allowed in this round directory.",
@@ -394,13 +401,12 @@ def resume_ready(record):
     directory = Path(record["paths"]["directory"])
     saved = ledger_for(record)
     with R.lock(directory / "state.lock"):
-        state, _ = R.load(directory, saved["run_id"])
-    receipts = [R.read_json(p) for p in directory.glob("delivery-*.json")]
-    answered = any(r.get("question_key") == question["question_key"]
-                   and r.get("question_event") == question["event_id"]
-                   and r.get("question_kind") == "needs_decision" and r.get("prompt_sent") is True
-                   for r in receipts)
-    if not answered or question["question_key"] in state["open_questions"]:
+        R.load(directory, saved["run_id"])
+    answered = any(a["question_key"] == question["question_key"]
+                   and a["question_event"] == question["event_id"]
+                   and a["question_kind"] == "needs_decision"
+                   for a in R.answers(directory, saved["run_id"]))
+    if not answered:
         raise Refusal(record["error"], "needs_decision")
 
 
@@ -533,7 +539,7 @@ def drive(args, directory):
             if not (args.resume or args.retry):
                 code, message = "round_incomplete", "a prior round is unfinished"
             elif args.resume and state != "needs_decision":
-                code, message = "round_resume", "only needs_decision with a delivered answer can resume"
+                code, message = "round_resume", "only needs_decision with a recorded answer can resume"
             elif args.retry and state != "died":
                 code, message = "round_retry_question", "needs_decision must be answered before --resume"
             if code:
@@ -582,7 +588,7 @@ def main(argv=None):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was delivered")
+    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
     args = parser.parse_args(argv)

@@ -37,30 +37,29 @@ are checked against that state, independently of the exit code:
 
 | State | Exit | Recovery |
 | --- | --- | --- |
-| `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a sent-answer receipt and a closed question. `--retry` is refused. |
+| `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
 | `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
 | `exhausted` | 2 | The retry failed or its controller died; the row goes to the owner. Neither flag is allowed. |
 | `terminal` | 2 | The error names a cause an answer or retry cannot fix, including missing/corrupt state, run identity mismatch or invalid delivery target. Neither flag is allowed. |
 
 Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
 the surfaced question; the script never answers it. Use `pending.py` and the
-recorded ledger to locate the question. `deliver.py --resolve-key` saves the
-answer and closes its question at the first accepted prompt, before confirmation.
-The receipt also records closure intent for that revision; recovery replays it
-and journals the closure after an interrupted publication.
-Any later delivery failure keeps the receipt (`prompt_sent: true`,
-`delivery_confirmed: false` until confirmed) and closure; the delivery command's
-error exit does not change the stopped round's `stop_state`. The receipt carries
-the caller's words into the next generated brief. A first prompt rejected before
-acceptance leaves the question open. Manually closing a key alone cannot authorize
+recorded ledger to locate the question. Before any send,
+`deliver.py --resolve-key` commits the question revision, a stable answer id and
+exact answer text to `answer-<id>.json`. This answers the question independently
+of delivery; a record-write failure sends nothing. Receipt writes are best
+effort evidence and never determine closure. Resume replays the durable answer,
+including with zero receipts. Every replay uses the same id and text and tells
+the worker to acknowledge an applied id without applying it twice. The next
+generated brief includes those records. Manually closing a key cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
 
 A retry preserves commits and completed writer work, and records `retry_count`
 and the previous attempt identities before any external action. A still-working
 attempt can finish; before a replacement is spawned, cleanup closes every tab
 recorded in the round's ledger, including attempts a dead spawn published before
-returning. Accepted input is followed by waiting rather than sending the brief
-again. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
+returning. Recovery replays recorded answers under their original ids; a replacement
+receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
 A controller lost without an outcome is recorded as `died` (or `exhausted` after
 its retry) when the next caller acquires the lock. A missing/corrupt round record
 is preserved, with a terminal `stop.json` beside it; a new round is not allocated.

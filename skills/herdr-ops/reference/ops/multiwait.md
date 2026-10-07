@@ -77,30 +77,29 @@ python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
   --text-file "$RUN/owner-answer.txt" --resolve-key <question_key>
 ```
 
-Delivery validates the open key before prompting and closes only that question
-revision at the first accepted answer prompt, before waiting for confirmation
-or sending a second prompt. The receipt is durable closure intent for that
-exact question revision; a fresh waiter or round resume replays it and journals
-the closure after an interrupted publication. Later confirmation, re-prompt,
-transport, pane or controller failures keep the accepted
-answer and its closure. Confirmation only updates the existing receipt.
-The receipt preserves the answer with `prompt_sent: true` and
-`delivery_confirmed: false` when the check was unconfirmed. A first prompt
-rejected before acceptance leaves the key open. `delivery_close_failed` carries
-`resend: false`,
-`question_key`, `question_event` and the sent-answer receipt path. Close only,
-without resending:
+Delivery validates the key and durably writes `answer-<id>.json` before any
+pane send. The record holds the exact question revision, stable answer id and
+verbatim answer text. Once it exists the question is answered, including when
+the controller dies before sending. A record-write failure sends nothing.
+Receipts are optional evidence: zero receipts, or permanently failing receipt
+writes, do not reopen the question.
+
+Every send carries the same answer id and exact text. The prompt instructs the
+worker to acknowledge an id already applied without applying it twice. Replay
+an existing answer without supplying its text again:
 
 ```bash
-python3 "$S/wait_any.py" --created-file "$RUN/ledger.json" \
-  --close-key <question_key> --question-event <question_event>
+python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
+  --answer-id <answer_id>
 ```
 
-A newer same-key revision refuses an older close. Close-only is idempotent;
-only use it for an answer with a sent-prompt receipt. Recover a pending journal
-and accepted receipt with a fresh waiter before considering close-only repair.
-If the prompt call itself was interrupted before acceptance could be recorded, inspect the pane
-before deciding to send anything.
+Repeating `--resolve-key` with the same text reuses the recorded id; changed
+text is refused. A new same-key question revision requires a new answer record.
+`round.py --resume` accepts the recorded answer even with zero receipts, then
+replays it. A died round uses its one counted `--retry`, which resends the same
+record to a surviving attempt or includes it in a replacement's brief.
+Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
+revision and cannot substitute for a durable answer when resuming a round.
 Worker reports do not resolve questions, and event ack is separate from closure.
 
 ## Settles, pause and deadlines

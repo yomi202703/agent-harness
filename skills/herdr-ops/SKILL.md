@@ -44,11 +44,18 @@ One invocation runs one writer/reviewer round; writer kind defaults to codex
 revision rounds: all earlier findings are included in both workers' task.
 The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
 queue and its decision-unit directory. There is no caller-written task file.
-Keyed needs_decision answers are saved in delivery receipts and included in the
-next generated brief, including answers whose delivery check was unconfirmed.
+Before any keyed answer is sent, `deliver.py --resolve-key` durably saves its
+question revision, stable answer id and exact text in `answer-<id>.json`.
+That record answers the question even if no send or receipt ever happens.
+If recording fails, nothing is sent. Every send and replay carries the same id
+and text and tells the worker to acknowledge an applied id without applying it
+twice. Receipts are evidence only; their failure never reopens a question.
+Recorded answers reach the next generated brief. `--answer-id <id>` replays an
+existing record; a died round's recovery replays it to its surviving worker or
+includes it in the replacement's brief.
 Recovery follows the persisted `stop_state` in the round record. Only
-`needs_decision` returns exit 12 and accepts `--resume`, after `--resolve-key`
-has delivered the recorded question's answer and closed that question.
+`needs_decision` returns exit 12 and accepts `--resume`, after the recorded
+question revision has a durable answer. Resume replays that answer.
 Recoverable delivery failures stop as `died`, exit 2, and require the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed

@@ -56,9 +56,15 @@ with open(script + ".lock", "a") as lock:
                     output = fh.read()
                 sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
                 sys.exit(0)
+            if entry.get("apply_answer"):
+                answer_id = re.search(r"Answer id: (\w+)", argv[-1])[1]
+                path = Path(script + ".answers.json")
+                applied = json.loads(path.read_text()) if path.exists() else {"applied": [], "acknowledged": []}
+                applied["acknowledged" if answer_id in applied["applied"] else "applied"].append(answer_id)
+                path.write_text(json.dumps(applied))
             if "publish_report" in entry or "append_status" in entry:
                 # Simulate the worker's brief protocol, not herdr output.
-                report = Path(re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
+                report = Path(entry["report"] if "report" in entry else re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
                 report.parent.mkdir(parents=True, exist_ok=True)
                 if "append_status" in entry:
                     with Path(str(report) + ".status").open("a") as fh:

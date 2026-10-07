@@ -462,7 +462,7 @@ os._exit(9)
         self.assertEqual([q["key"] for q in self.pending()["open_questions"]], ["two"])
         self.assertEqual(len(self.wait()["events"]), 2)  # answering is not queue ack
 
-    def test_rejected_answer_leaves_question_open_without_receipt(self):
+    def test_rejected_send_still_leaves_durable_answer(self):
         self.status("needs-decision: [key=one] choose")
         self.wait()
         answer = F.FakeHerdr([
@@ -473,7 +473,8 @@ os._exit(9)
         code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "answer",
             "--created-file", str(self.ledger_path), "--resolve-key", "one"], answer.env())
         self.assertEqual((code, out["error"]["code"]), (1, "blocked"))
-        self.assertEqual(len(self.pending()["open_questions"]), 1)
+        self.assertEqual(self.pending()["open_questions"], [])
+        self.assertEqual(len(R.answers(self.root, "r")), 1)
         self.assertEqual(list(self.root.glob("delivery-*.json")), [])
 
     def test_resolve_key_reconciles_status_before_first_wait(self):
@@ -503,191 +504,119 @@ os._exit(9)
             R.close_question(self.root, "r", first["question_key"], first["event_id"])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
-    def test_accepted_answer_survives_confirmation_refusals(self):
-        cases = []
-        timeout = {"match": ["agent", "wait"], "stdout": F.err("timeout"), "exit": 1}
-        for status in ("blocked", "starting", "done", "absent"):
-            observed = ({"stdout": F.err("agent_not_found"), "exit": 1} if status == "absent"
-                        else {"stdout": F.agent_info(status)})
-            cases.append(("get-" + status, "done" if status == "done" else "idle", [timeout,
-                          {"match": ["agent", "get"], **observed}]))
-        for code in ("agent_blocked", "agent_not_ready", "timeout", "socket_error", "invalid_target"):
-            cases.append(("reprompt-" + code, "idle", [timeout,
-                {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
-                {"match": ["agent", "prompt"], "stdout": F.err(code), "exit": 1}]))
-        cases.append(("stalled", "idle", [timeout,
-            {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": 2},
-            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")}, timeout]))
-        for name, prior, tail in cases:
-            with self.subTest(site=name):
-                self.status("needs-decision: [key=answer] choose")
-                question = self.wait()["open_questions"][0]
-                fake = F.FakeHerdr([
-                    {"match": ["agent", "get"], "stdout": F.agent_info(prior)},
-                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")}, *tail])
-                self.addCleanup(fake.close)
-                code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "  exact\n答え\n",
-                    "--created-file", str(self.ledger_path), "--resolve-key", "answer"], fake.env())
-                if out.get("detail_path"):
-                    out = R.read_json(out["detail_path"])
-                self.assertNotEqual(code, 0, out)
-                self.assertTrue(out["error"]["prompt_sent"])
-                self.assertFalse(out["error"]["resend"])
-                self.assert_accepted_answer(question, "  exact\n答え\n")
+    def answer_fake(self):
+        fake = F.FakeHerdr([
+            {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": -1},
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": -1, "apply_answer": True},
+            {"match": ["agent", "wait"], "stdout": F.agent_info("working"), "count": -1}])
+        self.addCleanup(fake.close)
+        return fake
 
-    def assert_accepted_answer(self, question, text):
-        # Recovery must finish a receipt published before question-state work.
-        state, _ = R.load(self.root, "r")
-        receipts = [R.read_json(p) for p in self.root.glob("delivery-*.json")]
-        matching = [r for r in receipts if r["question_event"] == question["event_id"]]
-        self.assertEqual(len(matching), 1)
-        self.assertEqual(matching[0]["answer"], text)
-        self.assertTrue(matching[0]["prompt_sent"])
-        self.assertFalse(matching[0]["delivery_confirmed"])
-        self.assertNotIn(question["question_key"], state["open_questions"])
+    def answer_args(self):
+        return ["--target", "w1", "--text", "  exact\n答え\n", "--created-file", str(self.ledger_path),
+                "--resolve-key", "answer"]
 
-    def test_accepted_answer_survives_confirmation_exceptions(self):
-        faults = {
-            "wait_transport": "cli.wait_working=lambda *a: (_ for _ in ()).throw(cli.C.HerdrCallError('lost wait'))",
-            "get_transport": """original=cli.C.run_herdr
-gets=0
-def get(*a):
-    global gets
-    if a[0][:2]==['agent','get']:
-        gets+=1
-        if gets==2: raise cli.C.HerdrCallError('lost get')
-    return original(*a)
-cli.C.run_herdr=get""",
-            "reprompt_transport": """original=cli.send_prompt
-prompts=0
-def send(*a):
-    global prompts
-    prompts+=1
-    if prompts==2: raise cli.C.HerdrCallError('lost second prompt')
-    return original(*a)
-cli.send_prompt=send""",
-            "evidence_read": """original=cli.C.read_status
-reads=0
-def read(*a):
-    global reads
-    reads+=1
-    if reads==2: raise OSError('lost evidence')
-    return original(*a)
-cli.C.read_status=read""",
-            "question_close": "cli.R.close_question=lambda *a: (_ for _ in ()).throw(OSError('lost close'))",
-            "question_state": """original=cli.R.load
-from pathlib import Path
-root=cli.R.run_dir(sys.argv[sys.argv.index('--created-file')+1])
-prior=set(root.glob('delivery-*.json'))
-def load(*a):
-    if set(root.glob('delivery-*.json'))-prior: raise OSError('lost state after acceptance')
-    return original(*a)
-cli.R.load=load""",
-            "confirmation_receipt": """original=cli.R.atomic_json
+    def test_record_write_failure_sends_nothing(self):
+        self.status("needs-decision: [key=answer] choose")
+        self.wait()
+        fake = self.answer_fake()
+        code, out, _ = launch_fault("deliver", self.answer_args(), fake, """original=cli.R.atomic_json
 def write(path,value):
-    if cli.os.path.basename(path).startswith('delivery-') and value.get('delivery_confirmed'):
-        raise OSError('confirmation write failed')
+    if cli.os.path.basename(path).startswith('answer-'): raise OSError('answer disk full')
     return original(path,value)
-cli.R.atomic_json=write""",
-            "result_output": "cli.C.emit_result=lambda *a: (_ for _ in ()).throw(OSError('lost stdout'))",
-            "prompt_trace": """original=cli.C.trace
-def trace(event,**fields):
-    if event=='prompt_send': raise OSError('trace failed')
-    return original(event,**fields)
-cli.C.trace=trace""",
-        }
-        for name, setup in faults.items():
-            with self.subTest(site=name):
-                self.status("needs-decision: [key=answer] choose")
-                question = self.wait()["open_questions"][0]
-                working = name in ("confirmation_receipt", "result_output")
-                fake = F.FakeHerdr([
-                    {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": -1},
-                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": -1},
-                    {"match": ["agent", "wait"], "stdout": F.agent_info("working") if working else F.err("timeout"),
-                     "exit": 0 if working else 1, "count": -1}])
-                self.addCleanup(fake.close)
-                args = ["--target", "w1", "--text", "exact answer", "--created-file", str(self.ledger_path),
-                        "--resolve-key", "answer"]
-                if name == "evidence_read":
-                    task = self.root / "answer.txt"
-                    task.write_text("exact task answer")
-                    args[2:4] = ["--task-file", str(task)]
-                code, out, _ = launch_fault("deliver", args, fake, setup)
-                self.assertNotEqual(code, 0, out)
-                self.assertTrue(out["error"]["prompt_sent"])
-                self.assertFalse(out["error"]["resend"])
-                sent = next(c[3] for c in fake.calls() if c[:2] == ["agent", "prompt"])
-                if name == "result_output":
-                    receipt = R.read_json(out["error"]["receipt"])
-                    self.assertTrue(receipt["delivery_confirmed"])
-                    self.assertEqual(receipt["answer"], sent)
-                    self.assertNotIn(question["question_key"], self.state()["open_questions"])
-                else:
-                    self.assert_accepted_answer(question, sent)
+cli.R.atomic_json=write""")
+        self.assertEqual((code, out["error"]["code"]), (2, "answer_record_failed"))
+        self.assertFalse(out["error"]["recoverable"])
+        self.assertEqual(fake.calls(), [])
+        self.assertEqual(R.answers(self.root, "r"), [])
+        self.assertEqual(len(self.pending()["open_questions"]), 1)
 
-    def test_accepted_answer_and_closure_recover_after_controller_death(self):
-        for boundary in ("journal", "receipt", "state", "wait"):
+    def test_controller_death_before_send_or_before_receipt_recovers_with_zero_receipts(self):
+        for boundary in ("record", "send"):
             with self.subTest(boundary=boundary):
-                self.status("needs-decision: [key=answer] choose")
+                self.status("needs-decision: [key=answer] choose " + boundary)
                 question = self.wait()["open_questions"][0]
-                fake = F.FakeHerdr([
-                    {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
-                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")}])
-                self.addCleanup(fake.close)
-                setup = """original=cli.R.atomic_json
-boundary=sys.argv.pop(2)
+                fake = self.answer_fake()
+                setup = ("""original=cli.R.atomic_json
 def write(path,value):
     original(path,value)
-    name=cli.os.path.basename(path)
-    if ((boundary=='journal' and name=='wait-journal.json' and not value['state']['open_questions'])
-        or (boundary=='receipt' and name.startswith('delivery-'))
-        or (boundary=='state' and name=='wait-state.json' and not value['open_questions'])):
-        os._exit(9)
-cli.R.atomic_json=write
-cli.wait_working=lambda *a: os._exit(9)
-"""
+    if cli.os.path.basename(path).startswith('answer-'): os._exit(9)
+cli.R.atomic_json=write""" if boundary == "record" else """original=cli.C.run_herdr
+def call(*a):
+    value=original(*a)
+    if a[0][:2]==['agent','prompt']: os._exit(9)
+    return value
+cli.C.run_herdr=call""")
                 launcher = "import sys,os\nsys.path.insert(0,sys.argv[1])\nimport deliver as cli\n" + setup + "\ncli.main(sys.argv[2:])"
-                proc = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), boundary,
-                    "--target", "w1", "--text", "  accepted\n答え\n", "--created-file", str(self.ledger_path),
-                    "--resolve-key", "answer"], env=fake.env(), capture_output=True, text=True)
+                proc = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), *self.answer_args()],
+                                      env=fake.env(), capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 9, proc.stderr)
-                # A fresh waiter recovers the transaction without resending.
-                self.wait()
-                self.assert_accepted_answer(question, "  accepted\n答え\n")
-                self.assertFalse((self.root / "wait-journal.json").exists())
-                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 1)
+                self.assertEqual(list(self.root.glob("delivery-*.json")), [])
+                prompts = [c for c in fake.calls() if c[:2] == ["agent", "prompt"]]
+                self.assertEqual(len(prompts), 0 if boundary == "record" else 1)
+                self.assertEqual(self.pending()["open_questions"], [])
+                value = next(a for a in R.answers(self.root, "r") if a["question_event"] == question["event_id"])
+                replay = self.run_cli("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
+                                                    "--answer-id", value["answer_id"]], fake)
+                self.assertEqual(replay["answer_id"], value["answer_id"])
+                self.assertEqual(value["answer"], "  exact\n答え\n")
+                self.assertEqual(fake.calls()[-2][-1], R.answer_prompt(value))
+                if prompts:
+                    self.assertEqual(prompts[0][-1], fake.calls()[-2][-1])
+                for path in self.root.glob("delivery-*.json"):
+                    path.unlink()
 
-    def test_accepted_answer_is_kept_when_a_new_question_revision_wins(self):
-        self.status("needs-decision: [key=one] choose")
-        question = self.wait()["open_questions"][0]
-        fake = F.FakeHerdr([
-            {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
-            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")}])
-        self.addCleanup(fake.close)
-        setup = """original=cli.send_prompt
-def send(*a):
-    result=original(*a)
-    from pathlib import Path
-    ledger=cli.C.load_ledger(sys.argv[sys.argv.index('--created-file')+1])
-    Path(ledger['created'][0]['status_file']).open('a').write('needs-decision: [key=one] newer question\\n')
-    root=cli.R.run_dir(sys.argv[sys.argv.index('--created-file')+1])
-    with cli.R.lock(root/'state.lock'):
-        state,_=cli.R.load(root,ledger['run_id'])
-        state,events=cli.A.scan(ledger,state,0,observe_panes=False)
-        cli.R.commit(root,state,events)
-    return result
-cli.send_prompt=send"""
-        code, out, _ = launch_fault("deliver", ["--target", "w1", "--text", "old answer",
-            "--created-file", str(self.ledger_path), "--resolve-key", "one"], fake, setup)
-        self.assertEqual((code, out["error"]["code"]), (1, "delivery_close_failed"))
-        receipts = list(self.root.glob("delivery-*.json"))
-        self.assertEqual(len(receipts), 1)
-        receipt = R.read_json(receipts[0])
-        self.assertEqual((receipt["answer"], receipt["question_event"]), ("old answer", question["event_id"]))
-        newer = self.pending()["open_questions"][0]
-        self.assertNotEqual(newer["event_id"], question["event_id"])
-        self.assertFalse(out["error"]["resend"])
+    def test_receipt_write_failure_once_or_forever_never_reopens_answer(self):
+        for forever in (False, True):
+            with self.subTest(forever=forever):
+                self.status("needs-decision: [key=answer] choose " + str(forever))
+                question = self.wait()["open_questions"][0]
+                fake = self.answer_fake()
+                setup = """original=cli.R.atomic_json
+failed=False
+def write(path,value):
+    global failed
+    if cli.os.path.basename(path).startswith('delivery-') and (FOREVER or not failed):
+        failed=True
+        raise OSError('receipt disk full')
+    return original(path,value)
+cli.R.atomic_json=write""".replace("FOREVER", repr(forever))
+                code, out, _ = launch_fault("deliver", self.answer_args(), fake, setup)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.pending()["open_questions"], [])
+                self.assertTrue(any(a["question_event"] == question["event_id"] for a in R.answers(self.root, "r")))
+                if forever:
+                    self.assertEqual(list(self.root.glob("delivery-*.json")), [])
+                for path in self.root.glob("delivery-*.json"):
+                    path.unlink()
+
+    def test_replay_keeps_id_and_exact_text_and_worker_acknowledges_once(self):
+        self.status("needs-decision: [key=answer] choose")
+        self.wait()
+        fake = self.answer_fake()
+        first = self.run_cli("deliver.py", self.answer_args(), fake)
+        second = self.run_cli("deliver.py", self.answer_args(), fake)
+        self.assertEqual(first["answer_id"], second["answer_id"])
+        prompts = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"]]
+        self.assertEqual(prompts[0], prompts[1])
+        self.assertTrue(prompts[0].endswith("  exact\n答え\n"))
+        applied = R.read_json(Path(fake.script + ".answers.json"))
+        self.assertEqual(applied, {"applied": [first["answer_id"]], "acknowledged": [first["answer_id"]]})
+        self.assertEqual(len(R.answers(self.root, "r")), 1)
+        changed = self.answer_args()
+        changed[changed.index("--text") + 1] = "different text"
+        code, out, _, _ = F.run("deliver.py", changed, fake.env())
+        self.assertEqual((code, out["error"]["code"]), (2, "answer_conflict"))
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 2)
+
+    def test_old_answer_does_not_close_new_question_revision(self):
+        self.status("needs-decision: [key=answer] choose")
+        first = self.wait()["open_questions"][0]
+        self.run_cli("deliver.py", self.answer_args(), self.answer_fake())
+        self.status("needs-decision: [key=answer] newer question")
+        newer = self.wait()["open_questions"][0]
+        self.assertNotEqual(first["event_id"], newer["event_id"])
+        self.assertEqual(len(self.pending()["open_questions"]), 1)
 
 
 class AllocationTests(unittest.TestCase):

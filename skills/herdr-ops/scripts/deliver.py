@@ -28,42 +28,33 @@ def wait_working(target: str, timeout_ms: int) -> dict:
 
 
 class Delivery:
-    """Acceptance survives every later confirmation or output failure."""
+    """Answer acceptance is write-ahead; receipts are best-effort evidence."""
     def __init__(self):
         self.sent = False
         self.resolution = {}
         self.receipt = None
-        self.value = None
 
     def error(self, code, message, *, recoverable=False, exit_code=1, extra=None):
-        sent = {"prompt_sent": True, "resend": False, **self.resolution} if self.sent else {}
         C.emit_error(VERB, code, message, exit_code=exit_code,
-                     extra={**(extra or {}), **sent, "recoverable": recoverable})
+                     extra={**(extra or {}), **self.resolution,
+                            "prompt_sent": self.sent, "recoverable": recoverable})
 
-    def accept(self, question, ledger, args, text):
-        self.sent = True
-        if not question or self.receipt is not None:
-            return
-        directory = R.run_dir(args.created_file)
+    def recorded(self, directory, value):
         self.receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
-        self.resolution = {"question_key": question["question_key"], "question_event": question["event_id"],
-                           "delivery_ok": False, "delivery_confirmed": False,
-                           "prompt_sent": True, "resend": False,
-                           "resolved_key": question["question_key"], "receipt": str(self.receipt)}
-        self.value = {**self.resolution, "recorded_at": C.now_iso(), "target": args.target,
-                      "question_kind": question["kind"], "question": question["line"], "answer": text}
-        try:
-            R.record_answer(directory, ledger["run_id"], self.receipt, self.value)
-        except (OSError, ValueError, KeyError) as exc:
-            self.error("delivery_close_failed", f"prompt sent, close failed: {exc}; do not resend",
-                       extra={"close_failed": True})
+        self.resolution = {"answer_id": value["answer_id"],
+                           "answer_record": str(directory / f"answer-{value['answer_id']}.json"),
+                           "resolved_key": value["question_key"], "receipt": str(self.receipt)}
+
+    def evidence(self, confirmed=False):
+        if self.receipt is not None:
+            try:
+                R.atomic_json(self.receipt, {**self.resolution, "prompt_sent": self.sent,
+                    "delivery_confirmed": confirmed, "recorded_at": C.now_iso()})
+            except OSError:
+                pass  # Evidence cannot revoke or prevent an accepted answer.
 
     def confirm(self):
-        if self.receipt is not None:
-            value = {**self.value, "delivery_ok": True, "delivery_confirmed": True}
-            R.atomic_json(self.receipt, value)
-            self.value = value
-            self.resolution.update(delivery_ok=True, delivery_confirmed=True)
+        self.evidence(confirmed=True)
         return self.resolution
 
 
@@ -88,6 +79,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     group.add_argument("--text")
     group.add_argument("--text-file")
     group.add_argument("--task-file")
+    group.add_argument("--answer-id", help="replay an existing durable answer without changing its text")
     parser.add_argument("--report")
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
@@ -105,8 +97,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     args = parser.parse_args(argv)
     if args.prompt_timeout_ms <= 0:
         parser.error("--prompt-timeout-ms must be positive")
-    if args.resolve_key and not args.created_file:
-        parser.error("--resolve-key requires --created-file")
+    if (args.resolve_key or args.answer_id) and not args.created_file:
+        parser.error("--resolve-key and --answer-id require --created-file")
+    if args.resolve_key and args.answer_id:
+        parser.error("--resolve-key and --answer-id are mutually exclusive")
     # Older callers pass only --report. Recover spawn identity from either
     # the run directory or its per-attempt child, without requiring a new flag.
     if args.task_file and args.report and not args.created_file:
@@ -173,21 +167,42 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     else:
         text = args.text
 
-    question = None
-    if args.resolve_key:
+    if args.resolve_key or args.answer_id:
+        directory = R.run_dir(args.created_file)
         try:
-            with R.lock(R.run_dir(args.created_file) / "state.lock"):
-                state, _ = R.load(R.run_dir(args.created_file), ledger["run_id"])
+            with R.lock(directory / "state.lock"):
+                state, _ = R.load(directory, ledger["run_id"])
                 state, events = A.scan(ledger, state, 0, observe_panes=False)
-                R.commit(R.run_dir(args.created_file), state, events)
-                try:
-                    question = R.question(state, ledger.get("created", []), args.target, args.resolve_key)
-                except ValueError as exc:
-                    error("question_not_found", str(exc), exit_code=2)
+                R.commit(directory, state, events)
+                recorded = R.answers(directory, ledger["run_id"])
+                if args.answer_id:
+                    matches = [a for a in recorded if a["answer_id"] == args.answer_id]
+                    if len(matches) != 1:
+                        error("answer_not_found", "answer id must identify one recorded answer", exit_code=2)
+                    value = matches[0]
+                else:
+                    eligible = {R.attempt(selected)}
+                    matches = [q for q in state["open_questions"].values()
+                               if q["attempt_id"] in eligible
+                               and args.resolve_key in (q["key"], q["question_key"])]
+                    if len(matches) == 1:
+                        value = R.record_answer(directory, ledger["run_id"], matches[0], text)
+                    else:
+                        # Repeating the same keyed answer reuses its identity;
+                        # changing an accepted answer is never a resend.
+                        matches = [a for a in recorded if a["attempt_id"] in eligible
+                                   and args.resolve_key in (a["question_key"], a["question_key"].split(":", 1)[-1])]
+                        if not matches:
+                            error("question_not_found", "key must identify a question for this target", exit_code=2)
+                        value = max(matches, key=lambda a: a["recorded_at"])
+                        if value["answer"] != text:
+                            error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
+            delivery.recorded(directory, value)
+            text = R.answer_prompt(value)
         except R.RunIdentityMismatch as exc:
             error("run_identity_mismatch", str(exc), exit_code=2)
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            error("local_state_failed", str(exc))
+            error("answer_record_failed", str(exc), exit_code=2)
 
     # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:
@@ -220,8 +235,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
     def unconfirmed(message):
-        # agent prompt succeeded. A missed working transition must not leave
-        # the answered question open or invite the caller to send it twice.
         error("delivery_unconfirmed", message,
               recoverable=True)
 
@@ -237,8 +250,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             sent = time.monotonic()
             prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
             if prompt["exit"] == 0:
-                # Persist before confirmation, another prompt, or stage tracing.
-                delivery.accept(question, ledger, args, text)
+                delivery.sent = True
+                delivery.evidence()
             measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
         if prompt["exit"] != 0:

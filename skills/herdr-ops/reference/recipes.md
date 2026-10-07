@@ -40,7 +40,7 @@ Spawn each worker into a new tab with spawn.py, one ledger file at
 <abs run dir>/ledger.json, fresh attempt report paths allocated by spawn.py under <abs run dir>/,
 and wait on the ledger with wait_any.py. Follow ops/multiwait.md: immediately
 re-arm above each batch last_seq and ack only after handling; relay owner
-questions with keys, then deliver the answer with --resolve-key to record it and close the exact key at acceptance. Run cleanup.py on your ledger
+questions with keys, then deliver the answer with --resolve-key to durably record it and close its exact revision before any send; replay keeps the same id and text. Run cleanup.py on your ledger
 before you write your own report. Never spawn a worker any other way, and
 never touch a tab your ledger does not name.
 

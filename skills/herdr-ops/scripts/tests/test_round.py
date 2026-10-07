@@ -287,85 +287,137 @@ class RoundTests(unittest.TestCase):
         if answer.get("detail_path"):
             answer = json.loads(Path(answer["detail_path"]).read_text())
         self.assertEqual((code, answer["error"]["code"]), (1, "delivery_unconfirmed"))
-        receipt = json.loads(Path(answer["error"]["receipt"]).read_text())
-        self.assertFalse(receipt["delivery_confirmed"])
-        self.assertEqual(receipt["answer"], "Use exactly the admitted scope.")
-        self.assertFalse(json.loads(Path(before["paths"]["directory"]).joinpath("wait-state.json").read_text())["open_questions"])
+        value = json.loads(Path(answer["error"]["answer_record"]).read_text())
+        self.assertEqual(value["answer"], "Use exactly the admitted scope.")
+        state, _ = Q.R.load(Path(before["paths"]["directory"]), Q.C.load_ledger(before["paths"]["ledger"])["run_id"])
+        self.assertFalse(state["open_questions"])
         Path(entry["report"]).write_text("writer done\n")
+        self.add_answer_replay(fake, entry)
         code, out = self.run_round(fake, "--resume")
         self.assertEqual(code, 0, out)
         after = self.record(1)
         self.assertEqual(after["writer"]["attempt_id"], entry["attempt_id"])
         brief = Path(after["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
         self.assertIn("Use exactly the admitted scope.", brief)
-        self.assertIn('"delivery_confirmed": false', brief)
+        self.assertIn(value["answer_id"], brief)
 
-    def test_answer_acceptance_survives_later_delivery_failure_and_resumes(self):
+    def add_answer_replay(self, fake, entry, role="writer"):
+        entries = json.loads(Path(fake.script).read_text())
+        entries[:0] = [
+            {"match": ["agent", "prompt", entry["pane_id"]], "stdout": F.agent_info("idle"),
+             "report": entry["report"], "publish_report": "writer done\n" if role == "writer" else
+                 "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n"},
+            {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("working")},
+        ]
+        Path(fake.script).write_text(json.dumps(entries))
+
+    def test_answer_record_allows_resume_with_zero_receipts_at_both_crash_boundaries(self):
+        import sys
         for role in ("writer", "reviewer"):
-            for failure in ("reprompt_rejected", "wait_transport", "controller_died"):
-                with self.subTest(role=role, failure=failure):
-                    self.run_dir = self.root / f"{role}-{failure}"
+            for boundary in ("record", "send", "receipt_failure"):
+                with self.subTest(role=role, boundary=boundary):
+                    self.run_dir = self.root / f"{role}-{boundary}"
                     option = "question" if role == "writer" else "reviewer_question"
                     fake = self.fake(**{option: "needs-decision: [key=scope] Which scope?"})
                     code, out = self.run_round(fake)
                     self.assertEqual(code, 12, out)
                     before = self.record(1)
                     entry = before[role]
-                    # The same persisted state rejects retry and an unanswered resume.
                     code, out = self.run_round(fake, "--retry")
                     self.assertEqual((code, out["error"]["code"]), (2, "round_retry_question"))
                     code, out = self.run_round(fake, "--resume")
                     self.assertEqual(code, 12, out)
                     answer_fake = F.FakeHerdr([
-                        {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": -1},
+                        {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
                         {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
-                        {"match": ["agent", "wait"], "stdout": F.err("timeout"), "exit": 1},
-                        {"match": ["agent", "prompt"], "stdout": F.err("agent_blocked"), "exit": 1}])
+                        {"match": ["agent", "wait"], "stdout": F.agent_info("working")}])
                     self.addCleanup(answer_fake.close)
                     args = ["--target", entry["pane_id"], "--created-file", before["paths"]["ledger"],
                             "--text", "  Keep this scope.\nそのまま\n", "--resolve-key", before["question"]["question_key"]]
-                    if failure == "controller_died":
-                        import sys
-                        setup = """import sys,os
-sys.path.insert(0,sys.argv[1])
-import deliver as cli
-original=cli.R.atomic_json
+                    setup = ("""original=cli.R.atomic_json
 def write(path,value):
     original(path,value)
-    if cli.os.path.basename(path)=='wait-journal.json' and not value['state']['open_questions']: os._exit(9)
-cli.R.atomic_json=write
-cli.main(sys.argv[2:])
-"""
-                        proc = subprocess.run([sys.executable, "-c", setup, str(F.SCRIPTS), *args],
-                                              env=answer_fake.env(), capture_output=True, text=True)
-                        self.assertEqual(proc.returncode, 9, proc.stderr)
-                    else:
-                        setup = ("cli.wait_working=lambda *a: (_ for _ in ()).throw(cli.C.HerdrCallError('wait lost'))"
-                                 if failure == "wait_transport" else "")
-                        code, answer, _ = launch_fault("deliver", args, answer_fake, setup)
-                        self.assertEqual(code, 1, answer)
-                        self.assertTrue(answer["error"]["prompt_sent"])
-                        self.assertFalse(answer["error"]["delivery_confirmed"])
-                    # A delivery command's error/death cannot change round recovery rights.
-                    self.assertEqual(self.record(1)["stop_state"], "needs_decision")
-                    report = Path(entry["report"])
-                    report.with_suffix(".md.tmp").write_text("writer done\n" if role == "writer" else
-                        "verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n")
-                    report.with_suffix(".md.tmp").replace(report)
+    if cli.os.path.basename(path).startswith('answer-'): os._exit(9)
+cli.R.atomic_json=write""" if boundary == "record" else """original=cli.C.run_herdr
+def call(*a):
+    result=original(*a)
+    if a[0][:2]==['agent','prompt']: os._exit(9)
+    return result
+cli.C.run_herdr=call""" if boundary == "send" else """original=cli.R.atomic_json
+def write(path,value):
+    if cli.os.path.basename(path).startswith('delivery-'): raise OSError('no receipts')
+    original(path,value)
+cli.R.atomic_json=write""")
+                    launcher = "import sys,os\nsys.path.insert(0,sys.argv[1])\nimport deliver as cli\n" + setup + "\ncli.main(sys.argv[2:])"
+                    proc = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), *args],
+                                          env=answer_fake.env(), capture_output=True, text=True)
+                    self.assertEqual(proc.returncode, 0 if boundary == "receipt_failure" else 9, proc.stderr)
+                    directory = Path(before["paths"]["directory"])
+                    self.assertEqual(list(directory.glob("delivery-*.json")), [])
+                    answer = json.loads(next(directory.glob("answer-*.json")).read_text())
+                    self.add_answer_replay(fake, entry, role)
                     code, out = self.run_round(fake, "--resume")
                     self.assertEqual(code, 0, out)
                     after = self.record(1)
                     self.assertEqual(after[role]["attempt_id"], entry["attempt_id"])
                     self.assertEqual(after["retry_count"], 0)
                     self.assertEqual(after["answers"][0]["answer"], "  Keep this scope.\nそのまま\n")
-                    self.assertFalse(after["answers"][0]["delivery_confirmed"])
+                    replay = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"]
+                              and c[-1].startswith("Answer id:")][-1]
+                    self.assertEqual(replay, Q.R.answer_prompt(answer))
                     self.assertFalse((self.run_dir / "round-2.json").exists())
-                    self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 2)
-                    self.assertEqual(len([c for c in answer_fake.calls() if c[:2] == ["agent", "prompt"]]),
-                                     2 if failure == "reprompt_rejected" else 1)
-                    task = Path(after["paths"]["task"]).read_text()
-                    self.assertIn("Keep this scope.", task)
-                    self.assertIn("そのまま", task)
+
+    def test_died_round_retry_resends_recorded_answer_same_id_without_receipts(self):
+        fake = self.fake(question="needs-decision: [key=scope] Which scope?")
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        before = self.record(1)
+        entry = before["writer"]
+        directory = Path(before["paths"]["directory"])
+        with Q.R.lock(directory / "state.lock"):
+            saved = Q.C.load_ledger(before["paths"]["ledger"])
+            answer = Q.R.record_answer(directory, saved["run_id"], before["question"], " exact answer\n")
+        # Controller dies after accepting the answer but before any delivery.
+        before.pop("exit_code")
+        (self.run_dir / "round-1.json").write_text(json.dumps(before))
+        code, out = self.run_round(fake, "--resume")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_resume"))
+        self.assertEqual(self.record(1)["stop_state"], "died")
+        self.add_answer_replay(fake, entry)
+        entries = json.loads(Path(fake.script).read_text())
+        entries.insert(0, {"match": ["agent", "get", entry["pane_id"]], "stdout": F.agent_info("working")})
+        Path(fake.script).write_text(json.dumps(entries))
+        self.assertEqual(list(directory.glob("delivery-*.json")), [])
+        code, out = self.run_round(fake, "--retry")
+        self.assertEqual(code, 0, out)
+        after = self.record(1)
+        self.assertEqual(after["retry_count"], 1)
+        self.assertEqual(after["writer"]["attempt_id"], entry["attempt_id"])
+        replay = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"] and c[-1].startswith("Answer id:")]
+        self.assertEqual(replay, [Q.R.answer_prompt(answer)])
+        self.assertEqual(after["answers"][0]["answer_id"], answer["answer_id"])
+
+    def test_replacement_retry_includes_original_answer_id_and_exact_text(self):
+        fake = self.fake(question="needs-decision: [key=scope] Which scope?")
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 12, out)
+        before = self.record(1)
+        directory = Path(before["paths"]["directory"])
+        with Q.R.lock(directory / "state.lock"):
+            ledger = Q.C.load_ledger(before["paths"]["ledger"])
+            answer = Q.R.record_answer(directory, ledger["run_id"], before["question"], "  exact replacement\n答え\n")
+        before.pop("exit_code")
+        (self.run_dir / "round-1.json").write_text(json.dumps(before))
+        recovery = self.fake()
+        self.add_retry_cleanup(recovery, "w8T:t11")
+        code, out = self.run_round(recovery, "--retry")
+        self.assertEqual(code, 0, out)
+        after = self.record(1)
+        self.assertEqual(after["retry_count"], 1)
+        self.assertNotEqual(after["writer"]["attempt_id"], before["writer"]["attempt_id"])
+        brief = Path(after["writer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertIn(Q.R.answer_prompt(answer), brief)
+        self.assertEqual(len(list(directory.glob("answer-*.json"))), 1)
 
     def test_died_writer_gets_one_fresh_attempt_on_same_round(self):
         fake = self.fake()
@@ -498,6 +550,7 @@ cli.main(sys.argv[2:])
             "--resolve-key", before["question"]["question_key"]], fake.env())
         self.assertEqual(code, 0, answer)
         Path(entry["report"]).write_text("writer done\n")
+        self.add_answer_replay(fake, entry)
         code, out = self.run_round(fake, "--resume")
         self.assertEqual((code, out["error"]["stop_state"]), (2, "died"))
         self.assertEqual(self.record(1)["retry_count"], 0)
@@ -705,6 +758,12 @@ cli.main(sys.argv[2:])
                     code, seen, _, _ = F.run("wait_any.py", ["--created-file",
                         before["paths"]["ledger"]], fake.env())
                     self.assertEqual(code, 0, seen)
+                entries = json.loads(Path(fake.script).read_text())
+                entries += [
+                    {"match": ["agent", "prompt", entry["pane_id"]], "stdout": F.agent_info("idle")},
+                    {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("working")},
+                ]
+                Path(fake.script).write_text(json.dumps(entries))
                 code, out = self.run_round(fake, "--resume")
                 self.assertEqual(code, 10, out)
                 after = self.record(1)
@@ -771,7 +830,7 @@ cli.main(sys.argv[2:])
         code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input. same_theme_as: 9:1"))
         self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
 
-    def test_needs_decision_requires_matching_delivered_answer_not_exit_code(self):
+    def test_needs_decision_requires_matching_answer_record_not_receipt_or_exit_code(self):
         fake = self.fake(question="needs-decision: [key=scope] Which scope?")
         code, out = self.run_round(fake)
         self.assertEqual(code, 12, out)
@@ -781,18 +840,21 @@ cli.main(sys.argv[2:])
         code, out = self.run_round(denied, "--retry")
         self.assertEqual((code, out["error"]["code"]), (2, "round_retry_question"))
         self.assertEqual(denied.calls(), [])
-        # A manually closed question and an answer for another event/key
-        # cannot authorize resume. Use real --resolve-key in the acceptance
-        # test above, including its unconfirmed-delivery variant.
+        # Neither manual closure nor a matching delivery receipt is an answer.
         import _run_state as R
         directory = Path(before["paths"]["directory"])
         ledger = json.loads(Path(before["paths"]["ledger"]).read_text())
         question = before["question"]
         R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
-        for changes in ({"question_key": "other"}, {"question_event": "other"}, {"prompt_sent": False}):
-            receipt = {"question_key": question["question_key"], "question_event": question["event_id"],
-                       "question_kind": "needs_decision", "prompt_sent": True, **changes}
-            (directory / "delivery-wrong.json").write_text(json.dumps(receipt))
+        (directory / "delivery-matching.json").write_text(json.dumps({
+            "question_key": question["question_key"], "question_event": question["event_id"],
+            "question_kind": "needs_decision", "prompt_sent": True}))
+        for changes in ({}, {"question_key": "other"}, {"question_event": "other"}):
+            if changes:
+                answer = {"run_id": ledger["run_id"], "answer_id": "wrong", "answer": "wrong",
+                          "question_key": question["question_key"], "question_event": question["event_id"],
+                          "question_kind": "needs_decision", "attempt_id": before["writer"]["attempt_id"], **changes}
+                R.atomic_json(directory / "answer-wrong.json", answer)
             code, out = self.run_round(denied, "--resume")
             self.assertEqual((code, out["error"]["stop_state"]), (12, "needs_decision"))
             self.assertEqual(self.record(1)["retry_count"], 0)
