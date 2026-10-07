@@ -308,8 +308,8 @@ def run(args, previous, record, save, resume=False):
             record["stage"] = "deliver_" + role
             save()
         if record["stage"] == "deliver_" + role:
-            # A blocked delivery sent no task. Resume reuses the saved attempt
-            # but must deliver its original brief before entering the wait stage.
+            # Only a counted retry can re-enter delivery after a failed send.
+            # An answered needs_decision always resumes at the wait stage.
             entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--base", args.base,
                 "--branch", args.branch]
@@ -319,8 +319,8 @@ def run(args, previous, record, save, resume=False):
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
             except Refusal as exc:
-                # Once input was accepted, resume waits on that attempt rather
-                # than delivering the brief a second time.
+                # Acceptance is independent of confirmation. A counted retry
+                # can wait on this attempt without delivering its brief again.
                 if exc.error.get("prompt_sent"):
                     record["stage"] = "wait_" + role
                 if exc.error["code"] == "blocked":

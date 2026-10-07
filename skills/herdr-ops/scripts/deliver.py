@@ -27,24 +27,61 @@ def wait_working(target: str, timeout_ms: int) -> dict:
     return C.run_herdr(["agent", "wait", target, "--until", "working", "--until", "done", "--timeout", str(timeout_ms)], timeout_ms / 1000 + 30)
 
 
-def error(code, message, *, recoverable=False, exit_code=1, extra=None):
-    """The producer declares whether retry can recover a delivery failure."""
-    C.emit_error(VERB, code, message, exit_code=exit_code,
-                 extra={**(extra or {}), "recoverable": recoverable})
+class Delivery:
+    """Acceptance survives every later confirmation or output failure."""
+    def __init__(self):
+        self.sent = False
+        self.resolution = {}
+        self.receipt = None
+        self.value = None
+
+    def error(self, code, message, *, recoverable=False, exit_code=1, extra=None):
+        sent = {"prompt_sent": True, "resend": False, **self.resolution} if self.sent else {}
+        C.emit_error(VERB, code, message, exit_code=exit_code,
+                     extra={**(extra or {}), **sent, "recoverable": recoverable})
+
+    def accept(self, question, ledger, args, text):
+        self.sent = True
+        if not question or self.receipt is not None:
+            return
+        directory = R.run_dir(args.created_file)
+        self.receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
+        self.resolution = {"question_key": question["question_key"], "question_event": question["event_id"],
+                           "delivery_ok": False, "delivery_confirmed": False,
+                           "prompt_sent": True, "resend": False,
+                           "resolved_key": question["question_key"], "receipt": str(self.receipt)}
+        self.value = {**self.resolution, "recorded_at": C.now_iso(), "target": args.target,
+                      "question_kind": question["kind"], "question": question["line"], "answer": text}
+        try:
+            R.record_answer(directory, ledger["run_id"], self.receipt, self.value)
+        except (OSError, ValueError, KeyError) as exc:
+            self.error("delivery_close_failed", f"prompt sent, close failed: {exc}; do not resend",
+                       extra={"close_failed": True})
+
+    def confirm(self):
+        if self.receipt is not None:
+            value = {**self.value, "delivery_ok": True, "delivery_confirmed": True}
+            R.atomic_json(self.receipt, value)
+            self.value = value
+            self.resolution.update(delivery_ok=True, delivery_confirmed=True)
+        return self.resolution
 
 
 def main(argv: list[str] | None = None) -> None:
+    delivery = Delivery()
     try:
-        deliver(argv)
+        deliver(argv, delivery)
     except R.RunIdentityMismatch as exc:
-        error("run_identity_mismatch", str(exc), exit_code=2)
+        delivery.error("run_identity_mismatch", str(exc), exit_code=2)
     except C.HerdrCallError as exc:
-        error("error", str(exc), recoverable=True)
+        delivery.error("error", str(exc), recoverable=True)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        error("local_state_failed", str(exc), exit_code=2)
+        delivery.error("local_state_failed", str(exc), exit_code=2)
 
 
-def deliver(argv: list[str] | None = None) -> None:
+def deliver(argv: list[str] | None = None, delivery=None) -> None:
+    delivery = delivery or Delivery()
+    error = delivery.error
     parser = argparse.ArgumentParser(prog="deliver.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--target", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -182,33 +219,15 @@ def deliver(argv: list[str] | None = None) -> None:
     measure = {"brief_bytes": len(text.encode("utf-8")), "prompt_s": 0.0,
                "prompt_timeout_ms": args.prompt_timeout_ms}
     t0 = time.monotonic()
-    def resolve(confirmed):
-        if not question:
-            return {}
-        directory = R.run_dir(args.created_file)
-        receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
-        close_info = {"question_key": question["question_key"], "question_event": question["event_id"],
-                      "delivery_ok": confirmed, "delivery_confirmed": confirmed,
-                      "prompt_sent": True, "resend": False}
-        try:
-            R.atomic_json(receipt, {**close_info, "recorded_at": C.now_iso(), "target": args.target,
-                                   "question_kind": question["kind"], "question": question["line"],
-                                   "answer": text})
-            R.close_question(directory, ledger["run_id"], question["question_key"], question["event_id"])
-        except (OSError, ValueError, KeyError) as exc:
-            error("delivery_close_failed", f"prompt sent, close failed: {exc}; do not resend",
-                         extra={**close_info, "close_failed": True, "receipt": str(receipt)})
-        return {**close_info, "resolved_key": question["question_key"], "receipt": str(receipt)}
-
     def unconfirmed(message):
         # agent prompt succeeded. A missed working transition must not leave
         # the answered question open or invite the caller to send it twice.
         error("delivery_unconfirmed", message,
-                     recoverable=True, extra={"prompt_sent": True, **resolve(False)})
+              recoverable=True)
 
     def delivered(confirmed_by=None):
         result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts,
-                  "prior_status": prior_status, **measure, **resolve(True)}
+                  "prior_status": prior_status, **measure, **delivery.confirm()}
         if confirmed_by:
             result["confirmed_by"] = confirmed_by
         C.emit_result(VERB, result)
@@ -217,12 +236,15 @@ def deliver(argv: list[str] | None = None) -> None:
         with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
             sent = time.monotonic()
             prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
+            if prompt["exit"] == 0:
+                # Persist before confirmation, another prompt, or stage tracing.
+                delivery.accept(question, ledger, args, text)
             measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
         if prompt["exit"] != 0:
             code = C.error_code(prompt)
             if code == "agent_blocked":
-                error("blocked", f"prompt rejected before any input was sent: {prompt['json']}", recoverable=True)
+                error("blocked", f"prompt {round_no} rejected: {prompt['json']}", recoverable=True)
             if code == "agent_not_ready":
                 error("agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}", recoverable=True)
             error("error", f"agent prompt failed: code={code} {prompt['json']}",
@@ -241,8 +263,7 @@ def deliver(argv: list[str] | None = None) -> None:
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
         if observed["exit"] == 0:
             if status == "blocked":
-                error("blocked", "agent get observed blocked; no re-prompt sent", recoverable=True,
-                      extra={"prompt_sent": True, **resolve(False)})
+                error("blocked", "agent get observed blocked; no re-prompt sent", recoverable=True)
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered("agent_get")
             if prior_status == "done":
@@ -260,7 +281,7 @@ def deliver(argv: list[str] | None = None) -> None:
             error(
                 "agent_prompt_stalled",
                 f"no working state within {args.timeout_ms} ms after {prompts} prompts: code={C.error_code(waited)}",
-                recoverable=True, extra={"prompt_sent": True, **resolve(False)},
+                recoverable=True,
             )
 
 

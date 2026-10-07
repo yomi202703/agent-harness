@@ -235,13 +235,29 @@ def stored_state(directory, run_id):
     return state, journal
 
 
-def snapshot(directory, run_id):
+def close_answered_questions(directory, state):
+    """A sent-answer receipt is durable intent to close exactly its revision."""
+    changed = False
+    for path in Path(directory).glob("delivery-*.json"):
+        receipt = read_json(path)
+        key = receipt.get("question_key")
+        current = state["open_questions"].get(key)
+        if (receipt.get("prompt_sent") is True and current is not None
+                and receipt.get("question_event") == current["event_id"]):
+            del state["open_questions"][key]
+            changed = True
+    return changed
+
+
+def snapshot(directory, run_id, *, reconcile_answers=True):
     """Disk-only consistent transaction view; does not repair or create files."""
     state, journal = stored_state(directory, run_id)
     events = event_log(directory)
     if journal:
         known = {e["event_id"] for e in events}
         events += [e for e in journal["events"] if e["event_id"] not in known]
+    if reconcile_answers:
+        close_answered_questions(directory, state)
     return state, events
 
 
@@ -278,9 +294,11 @@ def load(directory, run_id):
     # Validate before journal recovery: a wrong-ledger call must not mutate state.
     stored_state(directory, run_id)
     recover(directory)
-    state, events = snapshot(directory, run_id)
+    state, events = snapshot(directory, run_id, reconcile_answers=False)
     if state["last_seq"] != len(events):
         raise ValueError("state/event sequence mismatch; preserve files for inspection")
+    if close_answered_questions(directory, state):
+        commit(directory, state, [])
     return state, events
 
 
@@ -291,6 +309,12 @@ def question(state, entries, target, key):
     if len(matches) != 1:
         raise ValueError("key must identify exactly one open question for this target")
     return matches[0]
+
+
+def record_answer(directory, run_id, receipt, value):
+    """Persist acceptance before any fallible question-state work."""
+    atomic_json(receipt, value)
+    close_question(directory, run_id, value["question_key"], value["question_event"])
 
 
 def close_question(directory, run_id, key, event_id):

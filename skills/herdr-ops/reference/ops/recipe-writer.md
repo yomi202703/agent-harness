@@ -45,10 +45,14 @@ are checked against that state, independently of the exit code:
 Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
 the surfaced question; the script never answers it. Use `pending.py` and the
 recorded ledger to locate the question. `deliver.py --resolve-key` saves the
-answer and closes its question even when the accepted prompt's delivery check
-is unconfirmed (exit 1, `prompt_sent: true`, `delivery_confirmed: false`). Its
-receipt carries the caller's words into the next generated brief. A rejected
-prompt leaves the question open. Manually closing a key alone cannot authorize
+answer and closes its question at the first accepted prompt, before confirmation.
+The receipt also records closure intent for that revision; recovery replays it
+and journals the closure after an interrupted publication.
+Any later delivery failure keeps the receipt (`prompt_sent: true`,
+`delivery_confirmed: false` until confirmed) and closure; the delivery command's
+error exit does not change the stopped round's `stop_state`. The receipt carries
+the caller's words into the next generated brief. A first prompt rejected before
+acceptance leaves the question open. Manually closing a key alone cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
 
 A retry preserves commits and completed writer work, and records `retry_count`

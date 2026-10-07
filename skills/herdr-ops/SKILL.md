@@ -46,18 +46,19 @@ The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
 queue and its decision-unit directory. There is no caller-written task file.
 Keyed needs_decision answers are saved in delivery receipts and included in the
 next generated brief, including answers whose delivery check was unconfirmed.
-After clearing a delivery block or delivering a caller answer with
-`--resolve-key`, add `--resume` to continue the same exit-12 round and attempts.
-Recoverable delivery errors also return exit 12 and can use `--resume`; a round
-with no exit code must use `--retry`. Use `--retry` once for an interrupted,
-failed or timed-out round: it preserves the record, round number and commits,
-retains a completed writer's work, and closes every tab recorded in the round's
-ledger before spawning a replacement, including after an interrupted spawn.
-A second retry is refused for the caller to escalate. `--timeout-ms` defaults to 3600000
-per writer/reviewer; timeout recovery does not allocate a new round.
-Exit 0 means ok, 10 changes-needed, 11 blocking, 12 a worker question or
-recoverable delivery error, 2 an error/refusal. Follow `detail_path` for the
-complete record when stdout overflows.
+Recovery follows the persisted `stop_state` in the round record. Only
+`needs_decision` returns exit 12 and accepts `--resume`, after `--resolve-key`
+has delivered the recorded question's answer and closed that question.
+Recoverable delivery failures stop as `died`, exit 2, and require the one counted
+`--retry` on the same record and round number. A controller lost without an
+outcome follows that retry path too. Retry preserves commits and completed
+writer work, and closes every tab in the round's ledger before a replacement
+spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
+or retry cannot fix) return exit 2 and accept neither recovery flag; exhausted
+rows go to the owner. `--timeout-ms` defaults to 3600000 per writer/reviewer;
+timeout recovery does not allocate a new round.
+Exit 0 means ok, 10 changes-needed, 11 blocking, 12 needs_decision, 2 an
+error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
 batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
