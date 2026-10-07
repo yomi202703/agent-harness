@@ -1,0 +1,24 @@
+# The first real grill-run v2 run (t-ah-20261007-022124, design section 9 item 4): unit d-ah-20261008-003241, admitted
+# after the owner-visible chatgpt-app review of 2026-10-08, fixes the two bare mktemp calls of leak_scan.sh.
+# The lane's first commit adds the unit and its one initial row; run.py works the rest.
+lane = "unit-d-ah-20261008-003241"
+owned_paths = ["skills/leak-check/leak_scan.sh","skills/leak-check/tests/**","docs/TODO.jsonl","docs/decisions/units/d-ah-20261008-003241.md"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**","contracts/**","scripts/**","docs/TODO.policy.json","skills/grill-run/**","skills/herdr-ops/**","skills/seats/**"]
+
+[[acceptance]]
+name = "tmpdir-regression"
+command = ["sh","skills/leak-check/tests/ab_tmpdir.sh"]
+red_at_base = "the regression test does not exist at the base and both mktemp calls are bare"
+
+[[acceptance]]
+name = "leak-check-suite"
+command = ["sh","skills/leak-check/tests/run_all.sh"]
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3","scripts/check_todo.py","docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "decisions-valid"
+command = ["python3","scripts/check_decision_records.py"]
