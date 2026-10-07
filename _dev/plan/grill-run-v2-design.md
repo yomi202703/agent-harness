@@ -38,6 +38,8 @@ Owner's words:
   (d-ah-20261007-022108); 「lane grill-run-p0q: 取り込まずに閉じる.」
 - 2026-10-07 (6ac528c2): 「1 A」 (an `acceptance` failure after ok spends the round), and on `p` / `owned_paths`:
   「一度このsystemを作ったあとにtodoの棚卸しをやるphaseを設ける必要がありそうだ、でもそれ以降は既存状態で問題ないだろう.」
+- 2026-10-07 (6ac5fe12): 「OK」 to revising the design before phase 3 round 3: one queue baseline, one spawning
+  function, an owner answer as a new round (d-ah-20261007-171737)
 
 ## 2. Why v1 is replaced
 
@@ -56,6 +58,11 @@ the panel barrier. no-mistakes issue 683 records the same failure: 27 re-reviews
   row if the unit derives it, else `waiting_owner`. The one exception is the inventory at adoption (section 9).
 - **Changed only by `run.py`:** `status`, `reason`, `depends_on`, and new rows. A worker's or reviewer's commit that
   touches the queue fails that round: the row does not complete.
+- **The queue guard** (d-ah-20261007-171737) is two checks and nothing else. A writer or reviewer commit is refused
+  when the round's commit range touches `docs/TODO.jsonl`, read from the diff, not inferred from who wrote. And
+  before each queue write `run.py` checks the file against the hash of the queue as it last committed it; that hash
+  changes only when `run.py` commits a queue write. Nothing re-reads the current file into the baseline, an owner
+  wait and an owner answer included.
 - **`status`** is one of four:
 
   | status | meaning |
@@ -102,9 +109,19 @@ no live process is working it. It then derives one unit state, first match wins:
 Rows in `waiting_owner` do not stop the first pass in state 3: the seats run while the owner answers. A final sweep needs every row `done`. An owner answer is recorded in the
 row's `reason` with the owner's words, and `run.py` sets the row back to `open`.
 
+`run.py` enters `waiting_owner` only when no writer, reviewer or `acceptance` child of the unit is alive. Seats run
+in their own scope beside it (d-ah-20261007-171737).
+
 **Timeouts.** A writer or reviewer round, an `acceptance` command, a seat and a chatgpt-app call each have a
 deadline. A step past it is retried once; a second timeout sets the row (or, for a seat, a new row naming the seat)
 to `waiting_owner`. A timeout spends no round.
+
+**Children** (d-ah-20261007-171737). One function is the only place `run.py` and its adapters start a child. It
+starts the child in a new process group, waits with that step's own deadline, and kills and reaps the whole group in a
+`finally` before it returns. A herdr worker is owned through a ledger the same function creates before anything is
+spawned and cleans up in the same `finally`. A record of what ran is for audit, never for deciding what to kill. A
+retry wraps one whole attempt, from launch through reading, parsing and validating its output, so a malformed output
+is a retryable failure like a crash.
 
 ## 6. Working one row
 
@@ -116,7 +133,7 @@ that row. A worker that cannot tell what to build from the row and its unit answ
 loop:                                                   # no round cap (d-ah-20261007-130600)
     r = round.py(lane, unit, row, earlier findings)     # writer -> reviewer of the other model family
     worker failed, died or timed out: retry once without spending the round; then waiting_owner
-    needs_decision: waiting_owner with the question; after the answer, resume this same round
+    needs_decision: waiting_owner with the question; the answer starts a new round (below)
     reviewer ok, acceptance (if any) passes, the queue untouched: status done
     reviewer ok but acceptance fails: round not ok; the output is a finding for the next round
     a finding marked same_theme_as an earlier one: waiting_owner "repeat"
@@ -130,6 +147,9 @@ What ends the loop without a cap (d-ah-20261007-130600):
   follow-on of an earlier fix round, saying whether that fix introduced, left behind or moved the defect.
 - A fix round whose own code introduced defects beyond what the finding needed is reverted to the minimal fix.
 
+- **An owner answer starts a new round** (d-ah-20261007-171737). It never resets or reuses an exhausted or stopped
+  round: the answer is appended to the row's `reason`, and a new round directory starts whose prompt carries the
+  earlier findings and the answer. Earlier round records are not changed. This round spends nothing.
 - **Who decides done.** The worker reports; only the reviewer declares a row complete; `run.py` applies it.
 - **same_theme_as** means an earlier finding's defect is still there after a fix was made for it, not a finding in
   the same area. One recurrence sets `waiting_owner`.
@@ -185,7 +205,9 @@ Six seats, fixed, in this order, each run once on the head at its start, recordi
    unconfirmed (f-ah-20261007-015237); the two minors deferred from herdr-chain-1.
 3. **run.py and inspect_unit.** Sections 3 to 7, tested over fake round.py, seats, naked-agent and chatgpt-app
    calls: every unit state with its precedence; exit 0 only at `READY_TO_LAND`; no round cap, the loop ending only at reviewer ok or a same_theme_as recurrence; a resumed
-   round spending nothing; a worker's queue edit refused; seats running beside `waiting_owner` rows; a returning
+   round spending nothing; a worker's queue edit refused; the queue baseline moving only at `run.py`'s own commits;
+   every child started by the one spawning function and its group gone at each deadline; an owner answer leaving
+   earlier round records unchanged; seats running beside `waiting_owner` rows; a returning
    defect stopping the final sweep; the stale-main check refusing `READY_TO_LAND`.
 4. **Adoption.** One inventory of every existing row against the row contract (`body`, `p`, `owned_paths`,
    `acceptance`, `depends_on`), fixing what is ambiguous, the only edit to those fields on main; after it rows are
