@@ -1,0 +1,22 @@
+# Row t-ah-20261007-022124, design phase 2 (_dev/plan/grill-run-v2-design.md section 9 item 2): round.py takes the
+# row id, unique worker names per lane, an answer recorded when delivery is unconfirmed, a died round retried on its
+# own record, and the two minors deferred from herdr-chain-1 (d-ah-20261007-021526).
+lane = "grill-run-v2-q2"
+owned_paths = [
+  "skills/herdr-ops/**",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/**",
+  "harness/**",
+  "contracts/**",
+  "registry.toml",
+]
+
+[[acceptance]]
+name = "skillctl"
+command = ["python3", "scripts/skillctl.py", "validate", "herdr-ops"]
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/herdr-ops/scripts/tests", "-t", "skills/herdr-ops/scripts", "-q"]
