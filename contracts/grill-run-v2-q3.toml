@@ -1,0 +1,18 @@
+# Row t-ah-20261007-022124, design phase 3 (_dev/plan/grill-run-v2-design.md section 9 item 3): run.py and
+# inspect_unit over sections 3 to 7, tested over fakes, with no round cap (d-ah-20261007-130600).
+lane = "grill-run-v2-q3"
+owned_paths = [
+  "skills/grill-run/**",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "docs/**",
+  "harness/**",
+  "contracts/**",
+  "registry.toml",
+  "skills/herdr-ops/**",
+]
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
