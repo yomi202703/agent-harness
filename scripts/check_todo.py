@@ -6,6 +6,8 @@ All rows then require status and use optional acceptance instead of done.
 Legacy queues (with or without TODO.policy.json) keep their previous rules.
 The staged guard permits only an exact one-time migration, retains v2 rows,
 freezes task fields and requires script receipts for mutable fields/new rows.
+Adding the policy's inventoried decision admits one inventory of task fields;
+row identity, provenance and state stay fixed, and the marker cannot change.
 Receipts live in the worktree's git directory and bind HEAD plus queue lines,
 independent of line order (d-ah-20261007-031909).
 The receipt and supersession gates of d-ah-20261006-210203 landing 2,
@@ -29,7 +31,10 @@ KEYS = ("body", "p", "done")
 KEY_SET = frozenset(KEYS)
 # Admitted only where a policy file turns the rules on.
 POLICY_NAME = "TODO.policy.json"
-POLICY_KEYS = frozenset({"grandfathered"})
+POLICY_KEYS = frozenset({"grandfathered", "inventoried"})
+# Match check_decision_records.py: older units use a sequence suffix and
+# newer units use a clock suffix; both are decision unit ids.
+INVENTORY_ID_RE = re.compile(r"d-[a-z0-9]+-\d{8}-\d{3,}")
 POLICY_OPTIONAL_KEYS = ("id", "decision", "depends_on", "owned_paths", "kind",
                         "parent")
 POLICY_KEY_SET = frozenset(KEYS + POLICY_OPTIONAL_KEYS)
@@ -45,6 +50,7 @@ V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
                      "status", "acceptance", "depends_on", "origin", "reason"})
 STATUSES = ("open", "waiting_owner", "blocked", "done")
 V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin")
+INVENTORY_FIELDS = frozenset({"body", "p", "owned_paths", "acceptance"})
 MUTABLE = frozenset({"status", "reason", "depends_on"})
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
 # Each token here either moves the exit status away from the check itself or
@@ -108,6 +114,7 @@ def is_row_id(value: object) -> bool:
 class Policy:
     path: Path
     grandfathered: frozenset[str]
+    inventoried: str | None = None
 
 
 def load_policy(directory: Path) -> tuple[Policy | None, str | None]:
@@ -129,15 +136,21 @@ def parse_policy(path: Path, text: str) -> tuple[Policy | None, str | None]:
         data = json.loads(text)
     except json.JSONDecodeError as error:
         return None, f"{path}: invalid JSON ({error.msg} at line {error.lineno})"
-    if not isinstance(data, dict) or set(data) != POLICY_KEYS:
-        return None, (f"{path}: must be a JSON object holding exactly the key "
-                      "'grandfathered'")
+    if (not isinstance(data, dict) or "grandfathered" not in data
+            or set(data) - POLICY_KEYS):
+        return None, (f"{path}: must be a JSON object holding 'grandfathered' "
+                      "and optionally 'inventoried', with no other keys")
     listed = data["grandfathered"]
     if not isinstance(listed, list) or not all(is_row_id(item) for item in listed):
         return None, (f"{path}: 'grandfathered' must be a list of {ID_FORM} ids")
     if len(set(listed)) != len(listed):
         return None, f"{path}: 'grandfathered' lists an id twice"
-    return Policy(path=path, grandfathered=frozenset(listed)), None
+    if "inventoried" in data:
+        value = data["inventoried"]
+        if not isinstance(value, str) or not INVENTORY_ID_RE.fullmatch(value):
+            return None, f"{path}: 'inventoried' must be a decision unit id"
+    return Policy(path=path, grandfathered=frozenset(listed),
+                  inventoried=data.get("inventoried")), None
 
 
 def _is_string_list(value: object) -> bool:
@@ -181,6 +194,9 @@ def _check_policy_row(
             issues.append(_line_issue(
                 path, line_number,
                 f"key {key!r} must be a list of non-empty strings"))
+    if policy.inventoried is not None and not row.get("owned_paths"):
+        issues.append(_line_issue(
+            path, line_number, "inventoried policy requires non-empty owned_paths on every row"))
     for key in ("kind", "parent"):
         if key in row and not (isinstance(row[key], str) and row[key]):
             issues.append(_line_issue(
@@ -467,7 +483,17 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             return Result(errors=(problem,))
     if view.head_policy is not None:
         head_policy, _ = parse_policy(policy_path, view.head_policy)
+    if (head_policy is not None and head_policy.inventoried is not None
+            and (staged_policy is None
+                 or staged_policy.inventoried != head_policy.inventoried)):
+        return Result(violations=(
+            f"{policy_path}: inventoried cannot be removed or changed once committed",))
+    inventory = (staged_policy is not None
+                 and staged_policy.inventoried is not None
+                 and (head_policy is None or head_policy.inventoried is None))
     if view.staged_queue is None:
+        if inventory and view.head_queue is not None:
+            return Result(violations=(f"{path}: inventory queue must be retained",))
         if view.head_queue is not None and queue_shape(view.head_queue) == "v2":
             return Result(violations=(f"{path}: adopted v2 queue must be retained",))
         return Result()
@@ -482,6 +508,21 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             check_text(staged_label, view.staged_queue, staged_policy).violations)
     head_rows = _rows_by_id(view.head_queue or "")
     staged_rows = _rows_by_id(view.staged_queue)
+    if inventory:
+        # Marker addition is the exception's trigger, regardless of queue
+        # shape. Receipts never authorise changing its row set or state.
+        if len(head_rows) != len((view.head_queue or "").splitlines()):
+            issues.append(f"{path}: inventory requires every HEAD row to have a unique id")
+        for row_id in sorted(set(head_rows) - set(staged_rows)):
+            issues.append(f"{path}: inventory row {row_id} must be retained")
+        for row_id in sorted(set(staged_rows) - set(head_rows)):
+            issues.append(f"{path}: inventory cannot add row {row_id}")
+        for row_id in sorted(set(head_rows) & set(staged_rows)):
+            before, after = head_rows[row_id], staged_rows[row_id]
+            for field in sorted((set(before) | set(after)) - INVENTORY_FIELDS):
+                if ((field in before) != (field in after)
+                        or before.get(field) != after.get(field)):
+                    issues.append(f"{path}: inventory cannot alter {field!r} of {row_id}")
     if head_shape == "v2" or staged_shape == "v2":
         if head_shape == "v2" and staged_shape != "v2":
             issues.append(f"{path}: adopted v2 queue cannot revert to legacy")
@@ -489,7 +530,11 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             issues.append(f"{policy_path}: adopted v2 queue must retain its policy")
         for row_id, before in head_rows.items():
             after = staged_rows.get(row_id)
-            if after is None:
+            if inventory:
+                # The shape-independent inventory comparison above applies
+                # instead of ordinary immutability or adoption exceptions.
+                continue
+            elif after is None:
                 issues.append(f"{path}: v2 row {row_id} must be retained")
             elif head_shape == "legacy":
                 if after != migrated(before):
@@ -527,7 +572,7 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
         before = head_rows.get(row_id)
         if before is None:
             continue
-        for field in (() if head_shape == "v2" or staged_shape == "v2" else IMMUTABLE_FIELDS):
+        for field in (() if inventory or head_shape == "v2" or staged_shape == "v2" else IMMUTABLE_FIELDS):
             if row.get(field) != before.get(field):
                 issues.append(
                     f"{path}: staged change alters {field!r} of {row_id}, which "
