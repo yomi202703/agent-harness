@@ -56,7 +56,7 @@ class DeliverTests(unittest.TestCase):
             with self.subTest(cause=cause):
                 fake = self._fake([{"match": ["agent", "prompt"], "stdout": F.err(cause), "exit": 1}])
                 code, out, _, _ = self._deliver(fake)
-                self.assertEqual(code, 1, out)
+                self.assertEqual(code, 1 if recoverable else 2, out)
                 self.assertEqual(out["error"]["recoverable"], recoverable)
                 self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"], ["agent", "prompt"]])
 
@@ -88,7 +88,7 @@ class DeliverTests(unittest.TestCase):
         code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "hello", "--timeout-ms", "60000",
                                                "--prompt-timeout-ms", "300"], fake.env())
         self.assertEqual(code, 1, out)
-        self.assertIn("code=timeout", out["error"]["message"])
+        self.assertIn("timeout", out["error"]["message"])
         self.assertEqual(out["error"]["prompt_timeout_ms"], 300)
         self.assertLess(out["error"]["prompt_s"], 3)
         self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "wait"]], [])
@@ -200,7 +200,8 @@ class DeliverTests(unittest.TestCase):
         ])
         code, out, _, _ = self._deliver(fake)
         self.assertEqual(code, 1)
-        self.assertEqual(out["error"]["code"], "delivery_unconfirmed")
+        self.assertEqual(out["error"]["code"], "died")
+        self.assertEqual(out["error"]["failure_event"], "WORKER_GONE")
         self.assertEqual(len(fake.calls()), 4)
 
     def test_idle_or_ready_allows_one_resend(self):

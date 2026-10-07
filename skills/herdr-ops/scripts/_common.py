@@ -11,6 +11,8 @@ reads what to do from the envelope and not from a table in a reference file
 """
 from __future__ import annotations
 
+import _worker_failure as F
+
 import atexit
 from contextlib import contextmanager
 import time
@@ -115,7 +117,7 @@ NEXT = {
     "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
     "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
-    "agent_name_not_found": "The fresh-tab retry failed or the old tab could not close. Inspect the named tabs and run cleanup.py with this ledger before retrying; the writer worktree is kept.",
+    "agent_name_not_found": "The ledger-bound worker vanished during start. Keep its worktree; round.py permits one counted retry, then sends the row to the owner.",
     "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
     "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",
     "ledger_missing": "Pass --created-file naming the existing run ledger; use pending.py to locate it before waiting or acknowledging.",
@@ -412,6 +414,7 @@ def _run_herdr(argv: list[str], timeout_s: float) -> dict:
 
 class HerdrCallError(OSError):
     """A herdr transport/launch failure, distinct from local run files."""
+    failure_event = F.TRANSIENT_FAILURE
 
 
 def run_herdr(argv: list[str], timeout_s: float) -> dict:
@@ -424,6 +427,7 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
         raise HerdrCallError(f"herdr {' '.join(argv[:2])} failed: {exc}") from exc
     trace("herdr", verb=" ".join(argv[:2]), duration_ms=(time.monotonic() - started) * 1000,
           exit=call["exit"], error_code=error_code(call))
+    call["failure_event"] = F.normalize(call)
     return call
 
 

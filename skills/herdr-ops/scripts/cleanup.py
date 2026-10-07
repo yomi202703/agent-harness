@@ -24,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
+import _worker_failure as F  # noqa: E402
 
 VERB = "cleanup"
 LIST_TIMEOUT_S = 15
@@ -98,13 +99,15 @@ def main(argv: list[str] | None = None) -> None:
     workspace = ledger.get("workspace") or os.environ.get("HERDR_WORKSPACE_ID")
     live, failure = list_tabs(workspace)
     if failure is not None:
-        C.emit_error(VERB, "error", f"tab list failed: code={C.error_code(failure)} {failure['json']}")
+        C.emit_error(VERB, "error", f"tab list failed: code={C.error_code(failure)} {failure['json']}",
+                     extra=F.fields(F.observation(failure)))
 
     self_tab = os.environ.get("HERDR_TAB_ID")
     closed: list[str] = []
     already_gone: list[str] = []
     refused_self: list[str] = []
     close_errors: list[str] = []
+    failures = []
     seen: set[str] = set()
     for entry in ledger.get("created", []):
         tab_id = str(entry.get("tab_id"))
@@ -125,19 +128,22 @@ def main(argv: list[str] | None = None) -> None:
             closed.append(tab_id)
         else:
             close_errors.append(f"{tab_id}: code={C.error_code(call)}")
+            failures.append(F.observation(call) or F.TRANSIENT_FAILURE)
 
     leftover: list[str] = []
     if not args.dry_run and closed + close_errors:
         after, failure = list_tabs(workspace)
         if failure is not None:
-            C.emit_error(VERB, "error", f"tab list after close failed: {failure['json']}")
+            C.emit_error(VERB, "error", f"tab list after close failed: {failure['json']}",
+                         extra=F.fields(F.observation(failure)))
         attempted = [t for t in seen if t not in refused_self and t not in already_gone]
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
               **review(ledger)}
     if close_errors or leftover:
-        C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}")
+        C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}",
+                     extra=F.fields(F.combine(failures)))
     if not args.dry_run:
         ledger["cleaned_at"] = C.now_iso()
         C.write_ledger(args.created_file, ledger)

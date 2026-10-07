@@ -16,6 +16,7 @@ import time
 
 import _common as C
 import _run_state as R
+import _worker_failure as F
 
 VERB = "wait_any"
 DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
@@ -71,7 +72,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         report = entry.get("report")
         if not report:
             if not worker.get("missing_report"):
-                add(entry, "missing-report", "worker_error", {"message": "legacy entry has no report path"})
+                add(entry, "missing-report", "worker_error", {"message": "legacy entry has no report path", **F.fields(F.normalize(condition="worker_error"))})
                 worker["missing_report"] = True
             continue
         status_file = entry.get("status_file") or C.status_path(report)
@@ -114,7 +115,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if time.time() - began >= START_DEADLINE_S:
                 lifecycle = "failed"
         if lifecycle == "failed":
-            add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"]})
+            add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"],
+                **F.fields(F.normalize(condition="failed"))})
             worker.update(terminal="failed", paused=False)
             ingest()
             continue
@@ -132,24 +134,22 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         if lines:
             ingest()
             continue
-        if call["exit"] != 0:
-            code = C.error_code(call)
-            if code == "agent_not_found" and lifecycle == "starting":
+        failure = F.observation(call)
+        if failure is not None:
+            if F.starting_pending(call, lifecycle):
                 continue
-            if code == "agent_not_found" and lifecycle == "running":
-                add(entry, "died", "died", {"target": target})
-                worker["terminal"] = "died"
-            elif worker.get("error") != code:
-                worker["error"] = code
+            kind = F.waiter_kind(failure)
+            if kind == "died":
+                add(entry, "died", kind, {"target": target, **F.fields(failure)})
+                worker["terminal"] = kind
+            elif worker.get("error") != failure:
+                worker["error"] = failure
                 worker["error_episode"] = worker.get("error_episode", 0) + 1
-                add(entry, f"error:{worker['error_episode']}", "worker_error", {"code": code, "target": target})
+                add(entry, f"error:{worker['error_episode']}", kind,
+                    {"code": C.error_code(call), "target": target, **F.fields(failure)})
             continue
         worker.pop("error", None)
         status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
-        if status == "blocked":
-            if worker.get("pane_status") != "blocked":
-                worker["blocked_episode"] = worker.get("blocked_episode", 0) + 1
-                add(entry, f"blocked:{worker['blocked_episode']}", "blocked", {"target": target})
         if status == "working":
             worker.update(paused=False, settled_since=None, stall_sent=False)
         elif status in ("idle", "done") and not worker.get("paused"):
@@ -235,9 +235,10 @@ def main(argv=None):
     except R.RunIdentityMismatch as exc:
         C.emit_error(VERB, "run_identity_mismatch", str(exc), exit_code=2)
     except C.HerdrCallError as exc:
-        C.emit_error(VERB, "error", str(exc))
+        C.emit_error(VERB, "error", str(exc), extra=F.fields(F.exception_event(exc)))
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        C.emit_error(VERB, "local_state_failed", f"run state/scan failed: {exc}; events remain unacked")
+        C.emit_error(VERB, "local_state_failed", f"run state/scan failed: {exc}; events remain unacked",
+                     extra=F.fields(F.exception_event(exc)))
 
 
 if __name__ == "__main__":

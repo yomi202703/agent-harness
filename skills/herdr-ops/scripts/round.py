@@ -39,6 +39,7 @@ import uuid
 
 import _common as C
 import _run_state as R
+import _worker_failure as F
 import _worktree as W
 import wait_any as A
 
@@ -57,8 +58,8 @@ class RoundParser(argparse.ArgumentParser):
 class Refusal(Exception):
     def __init__(self, error, stop_state="terminal", exit_code=None):
         self.error = error
-        self.stop_state = stop_state
-        self.exit_code = exit_code if exit_code is not None else (12 if stop_state == "needs_decision" else 2)
+        self.event, self.stop_state, default_exit = F.refusal(error, stop_state)
+        self.exit_code = exit_code if exit_code is not None else default_exit
         super().__init__(error["message"])
 
 
@@ -77,15 +78,12 @@ def call(script, *args):
         if proc.returncode or "error" in out:
             error = out.get("error") or {"code": "child_failed", "message": script,
                                           "next": "Inspect the round record and ledger."}
-            # Delivery owns its recoverability contract. Unknown delivery
-            # refusals fail closed; no caller-maintained list of error codes.
-            recoverable = error.get("recoverable", proc.returncode != 2 and script != "deliver.py")
-            raise Refusal(error, "died" if recoverable else "terminal")
+            raise Refusal(error, F.child_event(error, proc.returncode, script))
         return out["result"]
     except (ValueError, KeyError, TypeError) as exc:
         refuse("child_output", f"{script}: invalid JSON envelope: {exc}",
                "Inspect the round record and child trace before retrying.",
-               "terminal" if proc.returncode == 2 else "died")
+               F.child_event({}, proc.returncode, script))
 
 
 def location(finding):
@@ -164,7 +162,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             if deadline is not None:
                 remaining = int((deadline - time.time()) * 1000)
                 if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that ask the owner.", "died")
+                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that ask the owner.", F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
@@ -174,7 +172,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             question = next((q for q in questions if q["kind"] == "needs_decision"), questions[0])
             raise Refusal({"code": question["kind"], "message": question["line"],
                            "questions": questions, "ledger": str(ledger)},
-                          "needs_decision" if question["kind"] == "needs_decision" else "died")
+                          F.normalize(condition=question["kind"]))
         for event in batch.get("events", []):
             if event["attempt_id"] != entry["attempt_id"]:
                 continue
@@ -185,15 +183,17 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
                                "next": "Retry this round once with --retry.",
-                               "event": event, "ledger": str(ledger)}, "died")
+                               "event": event, "ledger": str(ledger)},
+                              event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
-                refuse(kind, str(event["payload"]), "Inspect the round ledger and worker before retrying.", "died")
+                refuse(kind, str(event["payload"]), "Inspect the round ledger and worker before retrying.",
+                       event["payload"].get("failure_event") or F.normalize(condition=kind))
         if any(e["kind"] == "result" and e["attempt_id"] == entry["attempt_id"]
                for e in batch.get("events", [])):
             return batch["last_seq"]
         cutoff = batch["last_seq"]
         if batch.get("kind") == "run_complete":
-            refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.", "died")
+            refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.", F.TRANSIENT_FAILURE)
 
 
 def cleanup_retry(record, ledger):
@@ -233,7 +233,7 @@ def worker_evidence(ledger, entry):
 def prepare_retry(args, record, save):
     if record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
-               "The row goes to the owner; keep this round record and its commits.", "exhausted")
+               "The row goes to the owner; keep this round record and its commits.", F.TRANSIENT_FAILURE)
     ledger = record["paths"].get("ledger")
     if ledger and Path(ledger).exists():
         saved = C.load_ledger(ledger)
@@ -274,12 +274,15 @@ def prepare_retry(args, record, save):
             # its own commits. Otherwise replace the failed/missing reporter.
             observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+            failure = F.observation(observed)
             worker_evidence(ledger, entry)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
             if entry.get("report") and Path(entry["report"]).is_file():
                 record["stage"] = "wait_" + role
-            elif (observed["exit"] != 0 or (status != "working" and not (status and answered))
+            elif failure == F.TERMINAL_REFUSAL:
+                raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
+            elif (failure is not None or (status != "working" and not (status and answered))
                   or record.get("error", {}).get("code") == "timeout"):
                 cleanup_retry(record, ledger)
                 record[role] = {"kind": entry["kind"], "model": None}
@@ -372,8 +375,6 @@ def run(args, previous, record, save, resume=False):
                 # can wait on this attempt without delivering its brief again.
                 if exc.error.get("prompt_sent"):
                     record["stage"] = "wait_" + role
-                if exc.error["code"] == "blocked":
-                    exc.error["code"] = "worker_blocked"
                 raise
         record["stage"] = "wait_" + role
         save()
@@ -398,24 +399,7 @@ def run(args, previous, record, save, resume=False):
 
 
 def stop(record, exc):
-    state = exc.stop_state
-    if state == "died" and record.get("retry_count", 0) >= 1:
-        state = "exhausted"
-        exc.error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the row goes to the owner",
-                     "cause": exc.error}
-    exc.stop_state = state
-    exc.exit_code = 12 if state == "needs_decision" else 2
-    next_steps = {
-        "needs_decision": "Record an answer for the question key with --resolve-key, then use --resume.",
-        "died": "Retry this round once with --retry, preserving its number and commits.",
-        "exhausted": "The row goes to the owner; no resume or retry is allowed.",
-        "terminal": "Inspect the named cause; no resume or retry is allowed in this round directory.",
-    }
-    exc.error.update(stop_state=state, next=next_steps[state])
-    record.update(stop_state=state, error=exc.error, exit_code=exc.exit_code)
-    if state == "needs_decision":
-        record["question"] = next(q for q in exc.error["questions"] if q["kind"] == "needs_decision")
-        record["verdict"] = "needs_decision"
+    exc.stop_state, exc.error, exc.exit_code = F.persist_stop(record, exc.error, exc.event)
 
 
 def ledger_for(record):
@@ -549,15 +533,15 @@ def drive(args, directory):
                 # Holding the lock proves the previous controller is gone. A
                 # missing exit is never an answer wait, even after a retry.
                 if "exit_code" not in record:
-                    stop(record, Refusal({"code": "controller_died", "message": "the controller stopped without recording an outcome"}, "died"))
+                    stop(record, Refusal({"code": "controller_died", "message": "the controller stopped without recording an outcome"}, F.TRANSIENT_FAILURE))
                     save()
                 elif record.get("stop_state") == "died" and record.get("retry_count", 0) >= 1:
-                    stop(record, Refusal(record["error"], "died"))
+                    stop(record, Refusal(record["error"], F.child_event(record["error"])))
                     save()
                 elif record.get("stop_state") is None:
                     # Migrate old records once; recovery thereafter uses state.
                     questions = record.get("error", {}).get("questions", [])
-                    state = "needs_decision" if any(q["kind"] == "needs_decision" for q in questions) else "died"
+                    state = F.NEEDS_DECISION if any(q["kind"] == "needs_decision" for q in questions) else F.TRANSIENT_FAILURE
                     stop(record, Refusal(record.get("error") or {"code": "controller_died", "message": "legacy interrupted round"}, state))
                     save()
             except R.RunIdentityMismatch as exc:
@@ -616,7 +600,7 @@ def drive(args, directory):
             raise
         except (OSError, ValueError, KeyError, TypeError, W.WorktreeError) as exc:
             refusal = Refusal({"code": "round_error", "message": str(exc)},
-                              "died" if isinstance(exc, C.HerdrCallError) else "terminal")
+                              F.exception_event(exc))
             stop(record, refusal)
             save()
             refusal.error = {**refusal.error, "round": record}

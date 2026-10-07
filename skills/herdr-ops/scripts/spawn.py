@@ -30,9 +30,9 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
+import _worker_failure as F  # noqa: E402
 import _worktree as W  # noqa: E402
 import flags  # noqa: E402
-import cleanup  # noqa: E402
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -56,8 +56,7 @@ def split_agent_args(argv: list[str]) -> tuple[list[str], list[str] | None]:
 
 def pane_occupied(pane_id: str, kind: str) -> bool:
     call = C.run_herdr(["pane", "process-info", "--pane", pane_id], PROCESS_INFO_TIMEOUT_S)
-    if call["exit"] != 0:
-        return False
+    F.require_call(call, context="checking occupied pane")
     info = (call["json"].get("result") or {}).get("process_info") or {}
     for proc in info.get("foreground_processes") or []:
         name = str(proc.get("name") or "")
@@ -98,18 +97,20 @@ def export_environment(pane_id, environment):
     commands.append(f"printf '\\n%s%s\\n' {shlex.quote(marker[:16])} {shlex.quote(marker[16:])}")
     try:
         call = C.run_herdr(["pane", "run", pane_id, " && ".join(commands)], TAB_TIMEOUT_S)
-        if call["exit"] != 0 or "result" not in call["json"]:
+        F.require_call(call, context="worker environment export failed", code="env_unconfirmed", details=False)
+        if "result" not in call["json"]:
             return False
         deadline = time.monotonic() + ENV_TIMEOUT_S
         while time.monotonic() < deadline:
             call = C.run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", "200"], PROCESS_INFO_TIMEOUT_S)
-            if call["exit"] != 0:
-                return False
+            F.require_call(call, context="worker environment acknowledgement failed", code="env_unconfirmed", details=False)
             snapshot = (call["json"].get("result") or {}).get("read") or {}
             if marker in [line.strip() for line in snapshot.get("text", "").splitlines()]:
                 return True
             C.sleep(BUSY_INTERVAL_S)
-    except (C.HerdrCallError, OSError, ValueError, TypeError):
+    except C.HerdrCallError:
+        raise
+    except (OSError, ValueError, TypeError):
         return False
     return False
 
@@ -241,140 +242,108 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         R.admit_ledger(args.created_file, ledger, claim=True)
 
         attempts = 0
-        first_tab_id = None
-        retired_entry = None
-        for tab_attempt in range(2):
-            with C.stage("tab_create"):
-                tab = C.run_herdr(
-                    ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
-                    TAB_TIMEOUT_S,
+        with C.stage("tab_create"):
+            tab = C.run_herdr(
+                ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
+                TAB_TIMEOUT_S,
+            )
+        if F.observation(tab) is not None:
+            kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
+            C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}",
+                         extra=F.fields(F.observation(tab)))
+        result = tab["json"].get("result") or {}
+        pane_id = (result.get("root_pane") or {}).get("pane_id")
+        tab_id = (result.get("tab") or {}).get("tab_id")
+        resources.update(pane_id=pane_id, tab_id=tab_id)
+        if not pane_id or not tab_id:
+            C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}",
+                         extra=F.fields(F.TRANSIENT_FAILURE))
+
+        entry = {
+            "tab_id": tab_id,
+            "pane_id": pane_id,
+            "name": args.name,
+            "kind": args.kind,
+            "model": args.model,
+            "effort": args.effort,
+            "started": False,
+            "spawn_state": "starting",
+            "env_keys": list(environment),
+            "created_at": C.now_iso(),
+            "write": args.write,
+            "cwd": cwd,
+            "run_id": ledger["run_id"],
+            "worker_id": args.name,
+            "attempt_id": attempt_id,
+            "report": args.report,
+            "status_file": args.report + ".status",
+        }
+        if writer is not None:
+            entry["writer"] = writer
+        if status_before is not None:
+            entry["status_before"] = status_before
+        ledger.setdefault("created", []).append(entry)
+        lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
+        C.write_ledger(args.created_file, ledger)
+
+        if environment and not export_environment(pane_id, environment):
+            C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
+                         extra={"env_keys": list(environment), **F.fields(F.TRANSIENT_FAILURE)})
+
+        start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
+        if agent_args:
+            start_argv += ["--", *agent_args]
+        t0 = time.monotonic()
+        for busy_attempt in range(BUSY_ATTEMPTS):
+            if busy_attempt > 0:
+                if pane_occupied(pane_id, args.kind):
+                    C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)",
+                                 extra=F.fields(F.TRANSIENT_FAILURE))
+                C.sleep(BUSY_INTERVAL_S)
+            attempts += 1
+            with C.stage("agent_start", attempt=attempts):
+                start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
+            if start["exit"] == 0 and "result" in start["json"]:
+                entry["started"] = True
+                entry["spawn_state"] = "running"
+                C.write_ledger(args.created_file, ledger)
+                C.emit_result(
+                    VERB,
+                    {
+                        "tab_id": tab_id,
+                        "pane_id": pane_id,
+                        "name": args.name,
+                        "kind": args.kind,
+                        "model": args.model,
+                        "effort": args.effort,
+                        **({"env_keys": list(environment)} if environment else {}),
+                        "attempts": attempts,
+                        "start_s": round(time.monotonic() - t0, 3),
+                        "write": args.write,
+                        "cwd": cwd,
+                        "run_id": ledger["run_id"],
+                        "worker_id": args.name,
+                        "attempt_id": attempt_id,
+                        "report": args.report,
+                        "status_file": args.report + ".status",
+                        **({"writer": writer} if writer is not None else {}),
+                        **({"codex_update": codex_update} if codex_update is not None else {}),
+                    },
                 )
-            if tab["exit"] != 0:
-                kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
-                C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}")
-            result = tab["json"].get("result") or {}
-            pane_id = (result.get("root_pane") or {}).get("pane_id")
-            tab_id = (result.get("tab") or {}).get("tab_id")
-            resources.update(pane_id=pane_id, tab_id=tab_id)
-            if not pane_id or not tab_id:
-                C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}")
-
-            entry = {
-                "tab_id": tab_id,
-                "pane_id": pane_id,
-                "name": args.name,
-                "kind": args.kind,
-                "model": args.model,
-                "effort": args.effort,
-                "started": False,
-                "spawn_state": "starting",
-                "env_keys": list(environment),
-                "created_at": C.now_iso(),
-                "write": args.write,
-                "cwd": cwd,
-                "run_id": ledger["run_id"],
-                "worker_id": args.name,
-                "attempt_id": attempt_id,
-                "report": args.report,
-                "status_file": args.report + ".status",
-            }
-            if writer is not None:
-                entry["writer"] = writer
-            if status_before is not None:
-                entry["status_before"] = status_before
-            if retired_entry is not None:
-                retired_entry["spawn_state"] = "failed"
-                ledger["created"].remove(retired_entry)
-                ledger.setdefault("closed", []).append(retired_entry)
-            ledger.setdefault("created", []).append(entry)
-            lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
-            C.write_ledger(args.created_file, ledger)
-
-            if environment and not export_environment(pane_id, environment):
-                C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
-                             extra={"env_keys": list(environment)})
-
-            start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
-            if agent_args:
-                start_argv += ["--", *agent_args]
-            if tab_attempt == 0:
-                t0 = time.monotonic()
-            for busy_attempt in range(BUSY_ATTEMPTS):
-                if busy_attempt > 0:
-                    if pane_occupied(pane_id, args.kind):
-                        C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)")
-                    C.sleep(BUSY_INTERVAL_S)
-                attempts += 1
-                with C.stage("agent_start", attempt=attempts):
-                    start = C.run_herdr(start_argv, args.timeout_ms / 1000 + 30)
-                if start["exit"] == 0 and "result" in start["json"]:
-                    entry["started"] = True
-                    entry["spawn_state"] = "running"
-                    C.write_ledger(args.created_file, ledger)
-                    C.emit_result(
-                        VERB,
-                        {
-                            "tab_id": tab_id,
-                            "pane_id": pane_id,
-                            "name": args.name,
-                            "kind": args.kind,
-                            "model": args.model,
-                            "effort": args.effort,
-                            **({"env_keys": list(environment)} if environment else {}),
-                            "attempts": attempts,
-                            "start_s": round(time.monotonic() - t0, 3),
-                            "write": args.write,
-                            "cwd": cwd,
-                            "run_id": ledger["run_id"],
-                            "worker_id": args.name,
-                            "attempt_id": attempt_id,
-                            "report": args.report,
-                            "status_file": args.report + ".status",
-                            **({"writer": writer} if writer is not None else {}),
-                            **({"codex_update": codex_update} if codex_update is not None else {}),
-                        },
-                    )
-                code = C.error_code(start)
-                if code == "agent_name_not_found":
-                    C.trace("retry" if tab_attempt == 0 else "start_error",
-                            error_code=code, attempt=attempts, tab_id=tab_id)
-                    if tab_attempt == 1:
-                        C.emit_error(VERB, "agent_name_not_found",
-                                     f"agent start failed in both tabs {first_tab_id} and {tab_id}: {start['json']}")
-                    first_tab_id = tab_id
-                    # 0.9.0: target closed during start reproduced 3/10; fresh retry
-                    # always succeeded. 0/140 other spawns; two older sightings unexplained.
-                    try:
-                        live, failure = cleanup.list_tabs(workspace)
-                        if failure is None and tab_id == os.environ.get("HERDR_TAB_ID"):
-                            failure = {"json": "refused to close the caller tab"}
-                        if failure is None and tab_id in live:
-                            failure = cleanup.close_tab(tab_id)
-                            if failure["exit"] == 0 and (failure["json"].get("result") or {}).get("type") == "ok":
-                                remaining, failure = cleanup.list_tabs(workspace)
-                                if failure is None and tab_id in remaining:
-                                    failure = {"json": f"tab {tab_id} is still listed after close"}
-                    except C.HerdrCallError as exc:
-                        failure = {"json": str(exc)}
-                    if failure is not None:
-                        C.emit_error(VERB, "agent_name_not_found",
-                                     f"failed tab {tab_id}; retry tab not created: close failed: {failure['json']}")
-                    entry["closed_at"] = C.now_iso()
-                    # Keep the attempt visible as starting until its replacement
-                    # is published atomically, so a concurrent waiter cannot finish
-                    # the run in the gap between the two tab allocations.
-                    retired_entry = entry
-                    C.write_ledger(args.created_file, ledger)
-                    break
-                if code == "agent_pane_busy":
-                    C.trace("retry" if busy_attempt + 1 < BUSY_ATTEMPTS else "start_error",
-                            error_code=code, attempt=attempts)
-                    continue
-                if code == "timeout":
-                    C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}")
-                C.emit_error(VERB, "error", f"agent start failed: code={code} {start['json']}")
-            else:
-                C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}")
+            code = C.error_code(start)
+            if code == "agent_pane_busy":
+                C.trace("retry" if busy_attempt + 1 < BUSY_ATTEMPTS else "start_error",
+                        error_code=code, attempt=attempts)
+                continue
+            if code == "timeout":
+                C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}",
+                             extra=F.fields(F.observation(start)))
+            F.require_call(start, context="agent start failed")
+            C.emit_error(VERB, "error", f"agent start returned no result: {start['json']}",
+                         extra=F.fields(F.TRANSIENT_FAILURE))
+        else:
+            C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}",
+                         extra=F.fields(F.TRANSIENT_FAILURE))
 
 
 def load_admission_ledger(path):
@@ -397,13 +366,16 @@ def main(argv: list[str] | None = None) -> None:
             resources["writer"] = exc.writer
         allocation_error(exc.code, str(exc), resources,
                          exit_code=2 if exc.code in WRITER_USAGE_CODES else 1)
+    except F.WorkerFailure as exc:
+        allocation_error(exc.error["code"], str(exc), resources, event=exc.failure_event)
     except C.HerdrCallError as exc:
-        allocation_error("error", str(exc), resources)
+        allocation_error("error", str(exc), resources, event=F.exception_event(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        allocation_error("local_state_failed", f"local allocation/ledger failed: {exc}", resources)
+        allocation_error("local_state_failed", f"local allocation/ledger failed: {exc}", resources,
+                         event=F.exception_event(exc))
 
 
-def allocation_error(code: str, message: str, resources: dict, exit_code: int = 1) -> None:
+def allocation_error(code: str, message: str, resources: dict, exit_code: int = 1, event=F.TERMINAL_REFUSAL) -> None:
     kept = []
     if resources.get("tab_id") or resources.get("pane_id"):
         kept.append(f"tab {resources.get('tab_id')}, pane {resources.get('pane_id')}")
@@ -412,7 +384,7 @@ def allocation_error(code: str, message: str, resources: dict, exit_code: int = 
         kept.append(f"worktree {writer['worktree']} on {writer['branch']}")
     recovery = f" Kept {'; '.join(kept)}; inspect before retrying." if kept else ""
     C.emit_error(VERB, code, message + recovery, exit_code=exit_code,
-                 extra={**resources, "next": C.NEXT[code] + recovery})
+                 extra={**resources, **F.fields(event), "next": C.NEXT.get(code, C.NEXT["error"]) + recovery})
 
 
 if __name__ == "__main__":

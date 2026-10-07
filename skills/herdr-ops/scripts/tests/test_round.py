@@ -752,8 +752,7 @@ cli.R.atomic_json=write""")
                 self.assert_terminal_cannot_recover()
 
     def test_terminal_delivery_refusals_are_not_exit_twelve(self):
-        for cause, operation, error in (("invalid_target", "get", "agent_not_found"),
-                                        ("error", "prompt", "invalid_request")):
+        for cause, operation, error in (("error", "prompt", "invalid_request"),):
             with self.subTest(cause=cause):
                 self.run_dir = self.root / operation
                 fake = self.fake()

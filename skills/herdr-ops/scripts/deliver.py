@@ -11,6 +11,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
+import _worker_failure as F  # noqa: E402
 import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
 
@@ -34,10 +35,18 @@ class Delivery:
         self.resolution = {}
         self.receipt = None
 
-    def error(self, code, message, *, recoverable=False, exit_code=1, extra=None):
+    def error(self, code, message, *, event=F.TERMINAL_REFUSAL, exit_code=1, extra=None):
         C.emit_error(VERB, code, message, exit_code=exit_code,
                      extra={**(extra or {}), **self.resolution,
-                            "prompt_sent": self.sent, "recoverable": recoverable})
+                            "prompt_sent": self.sent, **F.fields(event)})
+
+    def check(self, call, context, *, bound=True, fallback="error", allow=(), extra=None):
+        event = F.observation(call, bound=bound)
+        if event is not None and event not in allow:
+            self.error(F.delivery_code(call, event, fallback),
+                       f"{context}: {call['json']}", event=event,
+                       exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=extra)
+        return event
 
     def recorded(self, directory, value):
         self.receipt = directory / f"delivery-{uuid.uuid4().hex}.json"
@@ -65,7 +74,7 @@ def main(argv: list[str] | None = None) -> None:
     except R.RunIdentityMismatch as exc:
         delivery.error("run_identity_mismatch", str(exc), exit_code=2)
     except C.HerdrCallError as exc:
-        delivery.error("error", str(exc), recoverable=True)
+        delivery.error("error", str(exc), event=F.exception_event(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         delivery.error("local_state_failed", str(exc), exit_code=2)
 
@@ -217,14 +226,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     prior = C.run_herdr(["agent", "get", args.target], 30)
     completed_replay()  # The worker may finish during a slow pane observation.
     prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-    if prior["exit"] != 0 or prior_status is None:
-        if C.error_code(prior) == "agent_not_found":
-            if replaying:
-                error("died", "recorded answer's worker no longer exists", recoverable=True)
-            error("invalid_target", "target agent does not exist; no prompt sent", exit_code=2)
-        error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent", recoverable=True)
-    if prior_status == "blocked":
-        error("blocked", "agent was blocked before delivery; no prompt sent", recoverable=True)
+    delivery.check(prior, "cannot establish prior agent status; no prompt sent",
+                   bound=selected is not None, fallback="delivery_unconfirmed")
+    if prior_status is None:
+        error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
+              event=F.TRANSIENT_FAILURE)
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
@@ -246,7 +252,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     t0 = time.monotonic()
     def unconfirmed(message):
         error("delivery_unconfirmed", message,
-              recoverable=True)
+              event=F.TRANSIENT_FAILURE)
 
     def delivered(confirmed_by=None):
         result = {"prompt_exit": 0, "wait_s": round(time.monotonic() - t0, 3), "prompts": prompts,
@@ -266,18 +272,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
         prompts += 1
         completed_replay(prompts)
-        if prompt["exit"] != 0:
-            code = C.error_code(prompt)
-            if code == "agent_blocked":
-                error("blocked", f"prompt {round_no} rejected: {prompt['json']}", recoverable=True)
-            if code == "agent_not_ready":
-                error("agent_not_ready", f"agent has not reached interactive_ready: {prompt['json']}", recoverable=True)
-            error("error", f"agent prompt failed: code={code} {prompt['json']}",
-                  recoverable=code in ("timeout", "socket_error") or (replaying and code == "agent_not_found"),
-                  extra=measure)
+        delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         completed_replay(prompts)
+        if not fresh_evidence():
+            delivery.check(waited, "delivery wait failed",
+                           allow=(F.TRANSIENT_FAILURE,))
         if waited["exit"] == 0 and "result" in waited["json"]:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
@@ -289,9 +290,9 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         observed = C.run_herdr(["agent", "get", args.target], 30)
         completed_replay(prompts)
         status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+        delivery.check(observed, "delivery observation failed",
+                       fallback="delivery_unconfirmed")
         if observed["exit"] == 0:
-            if status == "blocked":
-                error("blocked", "agent get observed blocked; no re-prompt sent", recoverable=True)
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered("agent_get")
             if prior_status == "done":
@@ -303,13 +304,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                     continue
             else:
                 unconfirmed(f"agent get observed {status!r}; no re-prompt sent")
-        else:
-            unconfirmed(f"agent get failed: code={C.error_code(observed)}; no re-prompt sent")
         if round_no == 2:
             error(
                 "agent_prompt_stalled",
                 f"no working state within {args.timeout_ms} ms after {prompts} prompts: code={C.error_code(waited)}",
-                recoverable=True,
+                event=F.TRANSIENT_FAILURE,
             )
 
 

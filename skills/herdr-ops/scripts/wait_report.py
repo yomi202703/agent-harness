@@ -36,6 +36,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _worker_failure as F  # noqa: E402
 
 VERB = "wait_report"
 DEFAULT_HOLD_MS = 3000
@@ -91,16 +92,17 @@ def main(argv: list[str] | None = None) -> None:
         report_ready()
         status_event()
         call = C.run_herdr(["agent", "get", args.target], GET_TIMEOUT_S)
-        if call["exit"] != 0:
-            code = C.error_code(call)
-            if code == "agent_not_found":
-                report_ready()
-                C.emit_error(VERB, "died", f"agent {args.target} not found (pane gone) and no report: {call['json']}")
-            C.emit_error(VERB, "error", f"agent get failed: code={code} exit={call['exit']} stderr={call['stderr'][:300]!r}")
+        report_ready()
+        status_event()
+        failure = F.observation(call)
+        if failure is not None:
+            detail = call["json"]
+            if failure == F.WORKER_BLOCKED:
+                detail = C.run_herdr(["agent", "explain", args.target, "--json"], EXPLAIN_TIMEOUT_S)["json"]
+            C.emit_error(VERB, F.diagnostic_code(failure),
+                         f"agent {args.target} observation failed and no report: {detail}",
+                         extra=F.fields(failure))
         status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
-        if status == "blocked":
-            explain = C.run_herdr(["agent", "explain", args.target, "--json"], EXPLAIN_TIMEOUT_S)
-            C.emit_error(VERB, "blocked", f"agent {args.target} is blocked; explain={explain['json']}")
         if status in SETTLED:
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
@@ -112,13 +114,15 @@ def main(argv: list[str] | None = None) -> None:
                     "protocol_violation",
                     f"agent {args.target} held {status} for {hold_ms} ms (--hold-ms) "
                     f"and wrote no report at {args.report}",
+                    extra=F.fields(F.TRANSIENT_FAILURE),
                 )
         else:
             settled_since = None
         now = time.monotonic()
         if deadline is not None and now >= deadline:
             report_ready()
-            C.emit_error(VERB, "timeout", f"no report at {args.report} within {args.timeout_ms} ms (last status {status})")
+            C.emit_error(VERB, "timeout", f"no report at {args.report} within {args.timeout_ms} ms (last status {status})",
+                         extra=F.fields(F.TRANSIENT_FAILURE))
         if now - last_beat >= HEARTBEAT_S:
             last_beat = now
             settled_s = 0 if settled_since is None else int(now - settled_since)
