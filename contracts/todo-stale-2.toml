@@ -1,0 +1,21 @@
+# Replaces lane todo-stale-1, whose commit conflicted at integration with fcaf311b (row t-ah-20261007-173245 on main).
+# The owner's word 2026-10-08 「古いtodoは全て削ってください.」 on the eleven stale rows the phase 4 inventory listed.
+# The adopted queue refuses row removal, so seven rows whose acceptance already passes are retired with
+# run_todo_done.py, and four whose subject is gone are recorded as a won't-do unit and retired by their reviewed status.
+lane = "todo-stale-2"
+owned_paths = ["docs/TODO.jsonl","docs/decisions/units/d-ah-20261008-*.md"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**","contracts/**","skills/**","scripts/**","docs/TODO.policy.json"]
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3","scripts/check_todo.py","docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "decisions-valid"
+command = ["python3","scripts/check_decision_records.py"]
+
+[[acceptance]]
+name = "stale-retired"
+command = ["python3","-c","import json,sys;s={r['id'][-6:]:r['status'] for r in map(json.loads,open('docs/TODO.jsonl'))};sys.exit(0 if all(s[k]!='open' for k in '113430 005231 005450 010905 022741 011744 162131 024224 223638 125006 135336'.split()) else 1)"]
+red_at_base = "all eleven stale rows are open at the base"
