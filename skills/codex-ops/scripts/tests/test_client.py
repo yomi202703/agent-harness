@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import tomllib
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -124,6 +125,40 @@ def test_exec_argv_resume_form_has_no_sandbox_flag_and_no_cd(tested, tmp_path):
     assert "sandbox_mode=workspace-write" in cmd
     assert "agents.enabled=false" in cmd
     assert ("mcp_servers.node_repl.enabled=false" in cmd) == client.has_node_repl()
+
+
+@pytest.mark.parametrize("resume", [None, "t-1"])
+def test_read_only_network_grants_search_and_network_without_writable_roots(tested, tmp_path, resume):
+    cmd = client.exec_argv("p", access=client.READ_ONLY_NETWORK, cwd=tmp_path, resume=resume)
+    config = {}
+    for index, word in enumerate(cmd[:-1]):
+        if word == "-c":
+            override = cmd[index + 1]
+            try:
+                config.update(tomllib.loads(override))
+            except tomllib.TOMLDecodeError:
+                key, value = override.split('=', 1)  # CLI falls back to a string
+                config[key] = value
+    name = config['default_permissions']
+    assert config['permissions'] == {name: {
+        'filesystem': {':root': 'read', ':slash_tmp': 'read', ':tmpdir': 'read'},
+        'network': {'enabled': True}}}
+    assert config['web_search'] == 'live'
+    assert config['agents']['enabled'] is False
+    assert not {'--sandbox', '--add-dir', '-p', client.BYPASS_FLAG} & set(cmd)
+    assert 'sandbox_mode' not in config
+    assert cmd[:2] == ['codex', 'exec']
+    assert ('-C' in cmd) is (resume is None)
+    assert ('resume' in cmd) is (resume is not None)
+
+
+@pytest.mark.parametrize("access", [client.READ_ONLY, client.WORKSPACE_WRITE, client.BYPASS, client.ISOLATED])
+@pytest.mark.parametrize("resume", [None, "t-1"])
+def test_other_modes_do_not_acquire_network_policy_or_search(tested, tmp_path, access, resume):
+    options = {'profile': 'seat-1'} if access == client.ISOLATED else {}
+    cmd = client.exec_argv('p', access=access, cwd=tmp_path, resume=resume, **options)
+    for value in ('web_search=', 'permissions=', 'default_permissions='):
+        assert not any(word.startswith(value) for word in cmd)
 
 
 def test_node_repl_is_switched_off_only_while_configured(tmp_path, monkeypatch):

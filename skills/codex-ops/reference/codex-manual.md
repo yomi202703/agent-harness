@@ -22,6 +22,7 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 
 - codex-cli 0.159.3, Homebrew cask, on darwin arm64. `client.TESTED_VERSION` is `"0.159.3"`, and `check_version()` refuses any other build, patch included. `remeasure.py --live` passed 38 of 38 on 0.159.3 on 2026-10-03, and 39 of 39 after `TOOL_ARGS` on 2026-10-05 (measured). Facts below dated 2026-09-30 were measured on 0.159.0; the suite re-confirmed each one it covers.
 - Builds beyond `TESTED_VERSION` are admitted by `remeasure.py --live --admit`, which records a full pass in `~/.local/state/codex-ops/admitted.json` (`CODEX_OPS_STATE` overrides); `check_version()` accepts either. `update_codex()` runs `brew outdated --cask codex`, then `brew upgrade --cask codex` when a build is pending, then the admitting suite for any installed build not yet admitted, under a lock file; a failed suite leaves the new build refused (d-ah-20261005-002700).
+- On 2026-10-08 the installed Homebrew build was 0.161.0, already admitted with 40 checks. `remeasure.py --live --json` passed 40/40 again, then 46/46 after adding the read-only network measurements below. `TESTED_VERSION` remains 0.159.3; the installed build passes the existing admission route (local and measured).
 - Another codex build on the machine (0.158.0) shares `~/.codex/` (local, 2026-09-30: it rewrote `models_cache.json`).
 - Changes from 0.156 to 0.159 that matter here (docs). 0.156 added `/usage`. 0.157 added GPT-6 Sol and Luna. 0.158 extended `.git` protection to every writable root. 0.159 protects `.aws`. None of these changed an `exec` flag this repo uses.
 
@@ -93,6 +94,45 @@ Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 - `workspace-write` kept `.git`, `.agents`, `.codex` and `.aws` read-only and network off; a plain write in the cwd landed (measured 2026-10-03, remeasure.py). Current docs list the first three and no longer `.aws`, so `.aws` rests on the measurement only. `sandbox_workspace_write.network_access=true` turns it on, and with it push. `--add-dir` adds writable roots.
 - A path outside `-C` under a sandbox fails quietly. doc-roles-3 phase 5 went `blocked` on an external validator, and a report write outside the tree read as `protocol_violation` (TODO rows 30 and 31).
 - None of the three levels restricts reads: under `workspace-write` a seat read a file under the real `$HOME`, the live repository the cwd was copied from, and a symlink leading out of the cwd (measured 2026-10-06, 0.160.1, the seats worker boundary gate). Asked, codex named the design as low-friction local development and the alternative as named permissions profiles. Measured the same day with `codex sandbox -P <name>` (no model call) and a live `codex exec -p <name>`: a `<home>/<name>.config.toml` holding `default_permissions = "<name>"`, `[permissions.<name>.filesystem]` with `":root" = "deny"`, `":minimal" = "read"`, the cwd `= "write"`, and `[permissions.<name>.network] enabled = false` denied all three reads, denied a write outside and DNS, and let the cwd be read and written. `--sandbox` must be absent: it selects the legacy level over the profile. With `:root` denied the fs sandbox helper could not exec the codex binary itself (`execvp() of '/opt/homebrew/bin/codex' failed: Operation not permitted`), so the client grants `read` on the binary's directory and its resolved target's (`binary_prefixes()`); granting the whole `/opt/homebrew` also worked. Filesystem keys must be absolute, `~/...` or a `:` token; `workspace_roots = [...]` in the profile table was refused as "expected struct WorkspaceRootsToml" and is not used. `-c permissions.<name>.filesystem.":root"="deny"` on the command line kept the quotes in the key and was refused, so the profile goes through the file. `codex sandbox` requires `-P` and `-C` (0.160.1). Under a denied `:root`, `:slash_tmp` (/tmp) stayed readable until denied by name, the per-user temp directory under /var/folders did not, and a `.git` under a path granted `write` stayed read-only (`index.lock: Operation not permitted`) until `<path>/.git` was granted `write` itself; a directory not granted is invisible to PATH lookup, so the seat fell through to the `/usr/bin/git` shim, whose xcrun cache write under the user temp directory the profile denies (measured 2026-10-06). Resume under a profile is unmeasured. `isolated_profile()` writes the file; `exec_argv(access=ISOLATED, profile=)` selects it.
+
+### Read-only investigation with network (2026-10-08, 0.161.0)
+
+`READ_ONLY_NETWORK` selects a client-owned named permissions policy with
+`default_permissions="codex_ops_read_only_network"` and a single inline
+`permissions` table. Its filesystem grants `:root`, `:slash_tmp` and `:tmpdir`
+only `read`; its network is `enabled=true`. Passing the whole table through
+`-c` requires no profile file in the owner's home. Do not add `--sandbox`:
+that selects a legacy level instead of the named policy. The mode pins
+`web_search="live"`. Root `codex --help` offers `--search`; `exec --help` does
+not list that flag (help). The config override enables native search under
+`exec` (measured). Other access modes keep their existing argv and do not
+acquire these overrides.
+
+Measured with `codex sandbox -P` using this policy: reading the tree succeeded,
+a repository create was denied with `Operation not permitted`, and direct
+Python HTTPS queries to `api.github.com/repos/python/cpython` and
+`export.arxiv.org/api/query?id_list=1706.03762` both returned HTTP 200. A fresh
+client `run_exec(access=READ_ONLY_NETWORK)` performed native web search
+(a completed `web_search` item with search results) and direct shell `curl`
+queries to both APIs (exit 0, HTTP 200). Attempts to create and overwrite cwd
+files and create a `/tmp` file were denied; the fixture stayed unchanged.
+A resumed turn also used native search, denied an `apply_patch` create and a
+shell create, and left the fixture unchanged. Its rollout recorded
+`sandbox_policy={"type":"read-only","network_access":true}`, exactly the
+three read-only filesystem entries, `approval_policy="never"`, and
+`multi_agent_version="disabled"`. CLI answer and rollout artifacts are written
+by Codex itself, outside the model-command sandbox; callers keep their outputs
+outside the inspected tree.
+
+Reproduce the release checks with `python3 skills/codex-ops/scripts/remeasure.py
+--live --json`: six new checks cover a completed investigation turn, native
+search results, HTTP 200 from each API, the exact read-only filesystem receipt
+and denied write, and network/approval/depth receipts. This uses public API
+availability as well as the installed CLI; a failed external query is reported
+as a failed measurement, never inferred successful from the model's answer.
+The original probes and full streams for this measurement are under
+`/tmp/validator-net-1-measure/` (`sandbox-*`, `live-*`, `resume-*`,
+`remeasure.txt`, `remeasure-network.txt`).
 
 ## 7. Auth and what loads
 

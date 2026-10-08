@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,7 @@ from test_run import Case, ROW, UNIT, SCRIPTS, row
 from process_scope import RunError
 from spec_contract import Contract, lint_bytes, sha256, spec_reference
 from validate_spec import QUESTIONS, check_report, validate
+from round_adapter import load_tool
 
 
 @pytest.fixture
@@ -253,21 +255,63 @@ def test_validator_fresh_read_only_exact_draft_full_report(tmp_path):
     report = validator_report(data)
     def run_exec(prompt, **options):
         captured.append((prompt, options))
-        return SimpleNamespace(payload=report, thread_id='separate-validator-thread')
-    agent = SimpleNamespace(READ_ONLY='read-only', run_exec=run_exec)
+        return SimpleNamespace(payload=report, thread_id='separate-validator-thread',
+                               stdout='unfiltered events\n', stderr='unfiltered diagnostics\n')
+    agent = SimpleNamespace(READ_ONLY_NETWORK='read-only-network', run_exec=run_exec)
     output = tmp_path / 'validation'
     result = validate(draft, SCRIPTS.parents[2], 'Owner words distinct from interpretation.', ['code.txt'],
         [dict(path='evidence.txt', text='Read-only evidence')], output, agent=agent)
     assert (output / 'draft.json').read_bytes() == data
     assert json.loads(result.read_text()) == report  # requests and unknowns survive without filtering
     prompt, options = captured[0]
-    assert options['access'] == 'read-only' and 'resume' not in options
+    assert options['access'] == 'read-only-network' and 'resume' not in options
     assert options['cwd'] == SCRIPTS.parents[2]
     assert data.decode() in prompt and all(q in prompt for q in QUESTIONS)
     assert 'NO authority' in prompt and 'GitHub and arXiv' in prompt
     assert json.loads((output / 'invocation.json').read_text())['thread_id'] == 'separate-validator-thread'
+    assert json.loads((output / 'invocation.json').read_text())['access'] == 'read-only-network'
+    assert (output / 'events.jsonl').read_text() == 'unfiltered events\n'
+    assert (output / 'stderr.txt').read_text() == 'unfiltered diagnostics\n'
     with pytest.raises(FileExistsError):
         validate(draft, SCRIPTS.parents[2], '', [], [], output, agent=agent)
+
+
+def test_validator_real_client_invocation_has_only_investigation_access(tmp_path, monkeypatch):
+    client = load_tool(SCRIPTS.parents[2] / 'skills/codex-ops/scripts/client.py',
+                       'validator_capabilities_client')
+    monkeypatch.setattr(client, 'check_version', lambda *a, **k: client.TESTED_VERSION)
+    data = json.dumps(sample()).encode()
+    draft = tmp_path / 'draft.json'
+    draft.write_bytes(data)
+    calls = []
+    def runner(argv, **options):
+        calls.append((argv, options))
+        Path(argv[argv.index('-o') + 1]).write_text(json.dumps(validator_report(data)))
+        return 0, ('{"type":"thread.started","thread_id":"fresh-validator"}\n'
+                   '{"type":"turn.completed","usage":{}}\n'), ''
+    monkeypatch.setattr(client, '_subprocess_runner', runner)
+    validate(draft, SCRIPTS.parents[2], 'words', ['code.txt'], [], tmp_path / 'output', agent=client)
+    assert len(calls) == 1
+    argv, options = calls[0]
+    config = {}
+    for index, word in enumerate(argv[:-1]):
+        if word == '-c':
+            override = argv[index + 1]
+            try:
+                config.update(tomllib.loads(override))
+            except tomllib.TOMLDecodeError:
+                key, value = override.split('=', 1)  # CLI falls back to a string
+                config[key] = value
+    name = config['default_permissions']
+    assert config['permissions'] == {name: {
+        'filesystem': {':root': 'read', ':slash_tmp': 'read', ':tmpdir': 'read'},
+        'network': {'enabled': True}}}
+    assert config['web_search'] == 'live'
+    assert config['agents']['enabled'] is False
+    assert not {'--sandbox', '--add-dir', '-p', client.BYPASS_FLAG, 'resume'} & set(argv)
+    assert 'sandbox_mode' not in config
+    assert all(flag in argv for flag in ('plugins', 'apps', 'multi_agent', 'multi_agent_v2'))
+    assert options['cwd'] == str(SCRIPTS.parents[2])
 
 
 @pytest.mark.parametrize('bad', ['hash', 'question', 'evidence', 'requests'])
