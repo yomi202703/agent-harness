@@ -79,7 +79,8 @@ def _object(pairs):
     return result
 
 
-def lint_bytes(data, repo):
+def lint_bytes(data, repo, *, existing_paths=None):
+    """Lint exact bytes; existing_paths can pin existence to an admitted git tree."""
     try:
         spec = json.loads(data.decode("utf-8"), object_pairs_hook=_object)
     except (ValueError, UnicodeError) as error:
@@ -101,7 +102,9 @@ def lint_bytes(data, repo):
     for path in scope["paths"] + scope["existing"] + scope["new"]:
         resolve_inside(repo, path)
     for path in scope["existing"]:
-        if not (Path(repo) / path).exists():
+        exists = ((Path(repo) / path).exists() if existing_paths is None
+                  else path.rstrip("/") in existing_paths)
+        if not exists:
             raise RunError(f"missing declared-existing path: {path}")
     for path in scope["existing"] + scope["new"]:
         if not contains(path.rstrip("/"), scope["paths"]):
@@ -133,7 +136,7 @@ class Contract:
     spec: dict
 
     @classmethod
-    def read(cls, repo, reference):
+    def read(cls, repo, reference, *, existing_paths=None):
         path = resolve_inside(repo, reference["path"])
         try:
             data = path.read_bytes()  # single source read; hash and lint use these exact bytes
@@ -141,7 +144,7 @@ class Contract:
             raise RunError(f"missing/unreadable spec: {path}: {error}") from error
         if sha256(data) != reference["sha256"]:
             raise RunError("spec SHA-256 mismatch; no fallback to unit text")
-        return cls(reference, data, lint_bytes(data, repo))
+        return cls(reference, data, lint_bytes(data, repo, existing_paths=existing_paths))
 
     def unchanged(self, repo):
         path = resolve_inside(repo, self.reference["path"])

@@ -128,7 +128,14 @@ class Runner:
         reference = spec_reference(self.unit_text())
         if "spec_ref" in self.state and reference != self.state["spec_ref"]:
             raise RunError("admitted spec_ref changed; preserve the stopped unit and spec")
-        self.contract = Contract.read(self.repo, reference) if reference is not None else None
+        if reference is not None:
+            # Existing scope is an admission precondition. Allowed deletions or
+            # renames must not turn it into a new precondition on the resumed tree.
+            existing = set(self.git("ls-tree", "-r", "-t", "--name-only", "-z",
+                                    self.state["base"]).stdout.split("\0"))
+            self.contract = Contract.read(self.repo, reference, existing_paths=existing)
+        else:
+            self.contract = None
         self.state["spec_ref"] = reference
         if self.contract:
             snapshot = self.directory / "admitted-spec.json"

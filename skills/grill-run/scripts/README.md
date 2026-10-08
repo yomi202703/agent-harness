@@ -147,6 +147,9 @@ JSON object, lowercase SHA-256 of the exact UTF-8 file bytes):
 The controller resolves the path against `--repo`, refuses escapes (including
 symlinks), reads the source once at entry, hashes and lints that same byte buffer,
 and snapshots it under its per-worktree git directory as `admitted-spec.json`.
+Declared-existing scope is checked against the run's recorded base commit,
+including directory entries, so permitted deletions and renames remain valid
+on resume. Standalone lint and draft validation check the current checkout.
 There is no fallback to unit text. `round_adapter.py` replaces the old assignment
 instruction for these units; both independently launched workers get the exact
 snapshot bytes and digest. The task carries a base64 encoding plus a readable

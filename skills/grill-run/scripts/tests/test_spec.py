@@ -406,3 +406,48 @@ def test_direct_derivability_review_cannot_bypass_spec_gate(case):
     with pytest.raises(RunError, match='missing/unreadable spec'):
         case.runner().derive_attempt({}, 'round-prerequisite', origin=ROW)
     assert not case.calls('derive')
+
+
+@pytest.mark.parametrize('change', ['deletion', 'rename'])
+@pytest.mark.parametrize('subtree', [False, True])
+def test_resumed_spec_checks_existing_scope_at_admitted_base(case, change, subtree):
+    spec = fixture_spec()
+    old, new = ('old/code.txt', 'new/result.py') if subtree else ('code.txt', 'new/result.py')
+    if subtree:
+        (case.repo / 'old').mkdir()
+        (case.repo / old).write_text('base')
+        spec['scope'] = dict(paths=['old/', 'new/'], existing=['old/'], new=['new/'])
+    admit(case, json.dumps(spec).encode())
+    runner = case.runner()
+    runner.prepare_contract()
+    runner.save()
+    base = runner.state['base']
+    if change == 'deletion':
+        (case.repo / old).unlink()
+        if subtree:
+            (case.repo / 'old').rmdir()
+    else:
+        (case.repo / 'new').mkdir()
+        case.git('mv', 'old' if subtree else old, 'new/renamed' if subtree else new)
+    case.git('add', '.')
+    case.git('commit', '-m', 'Permitted scope change before resume')
+    assert not (case.repo / old).exists()
+    resumed = case.runner()
+    assert resumed.state['base'] == base
+    assert resumed.run().state == 'READY_TO_LAND'
+    assert resumed.contract.data == runner.contract.data
+
+
+def test_resume_rejects_existing_path_absent_at_admitted_base(case):
+    spec = fixture_spec()
+    spec['scope']['existing'].append('new/')
+    admit(case, json.dumps(spec).encode())
+    runner = case.runner()
+    runner.save()  # Pin a base in which the declared directory does not exist.
+    (case.repo / 'new').mkdir()
+    (case.repo / 'new/result.py').write_text('added after base')
+    case.git('add', '.')
+    case.git('commit', '-m', 'Current tree cannot satisfy a false admission premise')
+    view = case.runner().run()
+    assert view.state == 'BLOCKED' and 'missing declared-existing path: new/' in view.reason
+    assert not case.calls('round')
