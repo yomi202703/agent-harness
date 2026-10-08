@@ -7,6 +7,8 @@ from pathlib import Path
 import sys
 import time
 from process_scope import adapter_scope
+from spec_contract import Contract, sha256, task_contract
+from process_scope import RunError
 
 LOOP_RULES = """Loop rules:
 - Fix the invariant at every sibling site in the changed area, not only the cited line.
@@ -36,8 +38,25 @@ def extend_prompt(text, history, reason=""):
             + "\nRow reason and owner answers:\n" + reason + "\n")
 
 
+def install_contract(tool, snapshot, reference):
+    """Replace the old build-from-unit instruction, preserving round machinery.
+
+    The controller already linted these bytes against the checkout. Do not
+    reread the source spec here or silently regenerate a different contract.
+    Both separately spawned roles receive the same generated task file.
+    """
+    data = Path(snapshot).read_bytes()
+    if sha256(data) != reference["sha256"]:
+        raise RunError("controller spec snapshot SHA-256 mismatch")
+    contract = Contract(reference, data, json.loads(data))
+    tool.assignment = lambda args: task_contract(contract, args.row, snapshot)
+
+
 def main():
+    active_record = None
     tool = load_tool(os.environ["GRILL_ROUND_TOOL"], "grill_existing_round")
+    if "GRILL_SPEC_SNAPSHOT" in os.environ:
+        install_contract(tool, os.environ["GRILL_SPEC_SNAPSHOT"], json.loads(os.environ["GRILL_SPEC_REF"]))
     original = tool.task_text
     def task(args, previous, record):
         history_path = Path(os.environ["GRILL_HISTORY"])
@@ -75,6 +94,8 @@ def main():
     if hasattr(tool, "run") and "GRILL_OWNED_LEDGER" in os.environ:
         original_run = tool.run
         def owned_run(args, previous, record, save, resume=False):
+            nonlocal active_record
+            active_record = record
             # The owning ledger precedes the subprocess. Keep it outside
             # round-* directories: round.py refuses such a directory unless
             # it has already allocated its matching round record.
@@ -109,6 +130,18 @@ def main():
                 if script == "deliver.py" and "--reviewer" in args and "--prior-findings" not in args:
                     directory = Path(sys.argv[sys.argv.index("--round-dir") + 1])
                     args = (*args, "--prior-findings", directory / "round-1/prior-findings.json")
+                if (script == "deliver.py" and "--reviewer" in args
+                        and "GRILL_SPEC_SNAPSHOT" in os.environ):
+                    report = (active_record or {}).get("writer", {}).get("report")
+                    if not report:
+                        raise RunError("spec reviewer requires the writer verification report")
+                    args = list(args)
+                    index = args.index("--task-file") + 1
+                    source = Path(args[index])
+                    reviewer_task = source.with_name("reviewer-task.txt")
+                    reviewer_task.write_text(source.read_text() + "\nWriter verification evidence (read and assess "
+                        "independently; assertions alone are not evidence):\n" + str(report) + "\n")
+                    args[index] = reviewer_task
                 return original_call(script, *args)
             tool.call = call
         if hasattr(tool, "wait"):

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "intent": {
+    "owner_words": [
+      "Show a greeting from a small command."
+    ],
+    "evidence_ids": [
+      "example-only"
+    ],
+    "problem": "Provide a deterministic greeting command."
+  },
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "statement": "Running the greeting command prints Hello followed by a newline and exits successfully."
+    }
+  ],
+  "constraints": [
+    {
+      "id": "CON-1",
+      "statement": "Use only the Python standard library."
+    }
+  ],
+  "environment": [
+    "Python 3 is installed; the checkout is writable; TMPDIR permits verification artifacts."
+  ],
+  "acceptance": [
+    {
+      "id": "ACC-1",
+      "statement": "The greeting is observable from the command.",
+      "requirements": [
+        "REQ-1"
+      ],
+      "pass_fail": "Pass iff the command prints exactly Hello followed by one newline to stdout and exits 0; otherwise fail."
+    }
+  ],
+  "freedom": [
+    "Choose the command implementation and verification procedures."
+  ],
+  "scope": {
+    "paths": [
+      "skills/grill-run/specs/example/"
+    ],
+    "existing": [],
+    "new": [
+      "skills/grill-run/specs/example/greet.py"
+    ]
+  },
+  "non_goals": [
+    "Packaging or publishing the command."
+  ]
+}

@@ -69,8 +69,16 @@ def main(argv=None):
             "owned_paths": {"type": "array", "items": {"type": "string"}},
             "acceptance": {"type": ["string", "null"]}, "same_theme_as": {"type": ["string", "null"]}},
             "required": ["derived", "body", "question", "owned_paths", "acceptance", "same_theme_as"]}
+        authority = ("Decide whether the hash-verified spec in task_contract derives the proposed fix. "
+                     "That spec is the sole source of task-specific build obligations; unit and row text "
+                     "add none. Verify the supplied exact bytes and SHA-256 before assessment. "
+                     "Assess prerequisites and repairs against its requirements, constraints, acceptance, "
+                     "freedom and scope. Implementation and verification details derivable from the spec "
+                     "are delegated; an undelegated correctness criterion requires an owner question. "
+                     if "task_contract" in request else
+                     "Decide whether the admitted unit derives the proposed fix. ")
         prompt = ("You are an independent derivability reviewer, not the finding's seat. "
-                  "Decide whether the admitted unit derives the proposed fix. If yes, give a TODO body "
+                  + authority + "If yes, give a TODO body "
                   "and owned_paths with optional acceptance. Otherwise ask the owner a precise question. "
                   "Compare against earlier rows: same_theme_as means a defect returning after its fix, "
                   "not merely the same area; identify a matching row id or null.\n" + json.dumps(request, ensure_ascii=False))

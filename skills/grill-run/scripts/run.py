@@ -24,6 +24,7 @@ import tempfile
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
 from process_scope import RunError, StepError, invoke
+from spec_contract import Contract, ScopeError, spec_reference, task_contract
 
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
 HERE = Path(__file__).resolve().parent
@@ -120,6 +121,47 @@ class Runner:
                 self.git("show", "HEAD:docs/TODO.jsonl", binary=True).stdout).hexdigest()
         if self.state["unit"] != unit or self.state["branch"] != self.branch:
             raise RunError("runtime belongs to a different unit or branch")
+        self.contract = None
+        self.contract_prepared = False
+
+    def prepare_contract(self):
+        reference = spec_reference(self.unit_text())
+        if "spec_ref" in self.state and reference != self.state["spec_ref"]:
+            raise RunError("admitted spec_ref changed; preserve the stopped unit and spec")
+        if reference is not None:
+            # Existing scope is an admission precondition. Allowed deletions or
+            # renames must not turn it into a new precondition on the resumed tree.
+            existing = set(self.git("ls-tree", "-r", "-t", "--name-only", "-z",
+                                    self.state["base"]).stdout.split("\0"))
+            self.contract = Contract.read(self.repo, reference, existing_paths=existing)
+        else:
+            self.contract = None
+        self.state["spec_ref"] = reference
+        if self.contract:
+            snapshot = self.directory / "admitted-spec.json"
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            if snapshot.exists():
+                if snapshot.read_bytes() != self.contract.data:
+                    raise RunError("admitted spec snapshot differs; refusing to replace it")
+            else:
+                snapshot.write_bytes(self.contract.data)
+        self.contract_prepared = True
+
+    def check_contract_completion(self):
+        if not self.contract_prepared:
+            self.prepare_contract()
+        if not self.contract:
+            return
+        if spec_reference(self.unit_text()) != self.contract.reference:
+            raise RunError("admitted spec_ref changed; completion refused")
+        self.contract.unchanged(self.repo)
+        # Queue changes belong to the controller's existing safety protocol;
+        # workers touching it are refused by round_touched_queue separately.
+        data = self.git("diff", "--name-only", "--no-renames", "-z", self.state["base"]).stdout
+        data += self.git("ls-files", "--others", "--exclude-standard", "-z").stdout
+        paths = [p for p in data.split("\0") if p and p != "docs/TODO.jsonl"]
+        existing = set(self.git("ls-tree", "-r", "--name-only", "-z", self.state["base"]).stdout.split("\0"))
+        self.contract.check_paths(paths, existing)
 
     def save(self):
         atomic_json(self.path, self.state)
@@ -272,6 +314,9 @@ class Runner:
         return self.state["rows"].setdefault(row, {"spent": 0, "history": [], "attempts": [], "cycle": 0})
 
     def work_row(self, row_id):
+        # Direct callers receive the same pre-dispatch contract gate as run().
+        if not self.contract_prepared:
+            self.prepare_contract()
         progress = self.round_progress(row_id)
 
         def round_attempt():
@@ -285,12 +330,16 @@ class Runner:
             history_path = directory / "controller-findings.json"
             atomic_json(history_path, progress["history"])
             reason = next(r for r in self.selected() if r["id"] == row_id).get("reason", "")
-            (directory / "loop-prompt.txt").write_text(extend_prompt("Work TODO row " + row_id, progress["history"], reason))
+            assignment = task_contract(self.contract, row_id) if self.contract else "Work TODO row " + row_id
+            (directory / "loop-prompt.txt").write_text(extend_prompt(assignment, progress["history"], reason))
             phase_path = directory / "phase.json"
             env = dict(os.environ, GRILL_ROUND_SECONDS=str(self.deadlines["round"]),
                        GRILL_PHASE_PATH=str(phase_path), GRILL_HISTORY=str(history_path), GRILL_REASON=reason,
                        GRILL_OWNED_LEDGER=str(directory / "owned/ledger.json"),
                        GRILL_ROUND_TOOL=str(ROOT / "skills/herdr-ops/scripts/round.py"))
+            if self.contract:
+                env.update(GRILL_SPEC_SNAPSHOT=str(self.directory / "admitted-spec.json"),
+                           GRILL_SPEC_REF=json.dumps(self.contract.reference))
             args = ["--lane", self.lane, "--worktree", self.repo, "--branch", self.branch,
                     "--base", self.state["base"], "--unit", self.unit, "--row", row_id,
                     "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000)]
@@ -397,6 +446,11 @@ class Runner:
 
     def complete(self, row):
         """The queue script both checks acceptance and applies reviewer ok."""
+        try:
+            self.check_contract_completion()
+        except ScopeError as error:
+            self.state["acceptance_finding"] = "spec scope verification failed after reviewer ok: " + str(error)
+            return False
         env = dict(os.environ, GRILL_DONE_TOOL=str(ROOT / "scripts/run_todo_done.py"))
         def completion_attempt():
             self.check_queue_write()
@@ -488,8 +542,15 @@ class Runner:
 
     def derive_attempt(self, finding, seat, *, origin=None):
         """Return the final row/link, including all queue and theme checks."""
-        request = dict(finding=finding, seat=seat, unit_text=self.unit_text(), rows=self.selected(),
+        if not self.contract_prepared:
+            self.prepare_contract()
+        request = dict(finding=finding, seat=seat, rows=self.selected(),
                        repo=str(self.repo), deadline=self.deadlines["seat"])
+        if self.contract:
+            request["task_contract"] = task_contract(self.contract, origin or "proposed repair",
+                                                     self.directory / "admitted-spec.json")
+        else:
+            request["unit_text"] = self.unit_text()
         result = decode(self.require_success(self.call("derive", payload=request)))
         if type(result.get("derived")) is not bool:
             raise StepError("derivability reviewer returned no boolean verdict")
@@ -590,6 +651,13 @@ class Runner:
 
     def readiness(self, *, mutate):
         """Recheck acceptance and merge against the current main, never a cached main."""
+        try:
+            self.check_contract_completion()
+        except ScopeError as error:
+            if mutate:
+                initial = next(r for r in self.selected() if "origin" not in r)
+                self.add("Restore the admitted spec scope: " + str(error), origin=initial["id"])
+            return False, str(error)
         head = self.head()
         for row in self.selected():
             if not row.get("acceptance"):
@@ -620,6 +688,7 @@ class Runner:
             return False, "main or branch moved during readiness checks"
         if self.git("status", "--porcelain").stdout.strip():
             return False, "worktree changed during readiness checks"
+        self.check_contract_completion()
         return True, ""
 
     def inspect(self, *, busy=False, proof=False):
@@ -655,6 +724,10 @@ class Runner:
                 return Inspection("BLOCKED", reason="queue validation failed: " + validation.stdout + validation.stderr)
             if not self.path.exists() and len([r for r in self.selected() if "origin" not in r]) != 1:
                 return Inspection("BLOCKED", reason="admission requires exactly one initial row")
+            try:
+                self.prepare_contract()
+            except (RunError, OSError) as error:
+                return Inspection("BLOCKED", reason=str(error))
             if answer:
                 self.answer(*answer)
             self.save()
