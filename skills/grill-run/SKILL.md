@@ -1,6 +1,6 @@
 ---
 name: grill-run
-description: Drive one admitted decision unit and its TODO rows on an existing farm lane through writer/reviewer rounds, six seats and final sweeps to READY_TO_LAND or an owner question.
+description: Drive one admitted decision unit and its TODO rows on an existing farm lane through writer/reviewer rounds and optional six seats and final sweeps to READY_TO_LAND or an owner question.
 ---
 
 # grill-run
@@ -31,6 +31,20 @@ dispatches nothing and writes no queue; it can execute acceptance and the
 check-only integration gate. Checkpoints live under the lane's per-worktree git
 directory at `grill-run/UNIT/`; preserve them for continuation and diagnosis.
 
+Choose `--no-seats` at run start to skip every seat, including the first pass
+and final sweeps:
+
+```sh
+python3 skills/grill-run/scripts/run.py UNIT --repo /path/to/lane --no-seats
+```
+
+The checkpoint fixes the choice. Resume and inspection inherit it when no mode
+flag is given; `--seats` explicitly selects the default six-seat mode. A flag
+that conflicts with the checkpoint returns `BLOCKED` (22) without changing it.
+New runs without a flag and older checkpoints without a recorded mode use
+seats. Inspection accepts the same flags; creating the first checkpoint fixes
+the mode too. No-seats retains writer/reviewer rounds and readiness checks.
+
 ## Read the result
 
 Both commands return JSON. Unit states are derived in this precedence order:
@@ -39,10 +53,10 @@ Both commands return JSON. Unit states are derived in this precedence order:
 |---|---|---|
 | `BUSY` | Another live run holds the unit lock; leave it alone. | 20 |
 | `RUNNABLE` | An open row has done dependencies and no live worker; the controller works the ranked row. | 23, inspection only |
-| `NEEDS_SEATS` | No row is operable or structurally blocked and a first pass or final sweep is due; the controller runs the next seat. | 24, inspection only |
+| `NEEDS_SEATS` | In seated mode, no row is operable or structurally blocked and a first pass or final sweep is due; the controller runs the next seat. | 24, inspection only |
 | `WAITING_OWNER` | Rows need the owner's answer; hand over every question and every blocked row. | 21 |
 | `BLOCKED` | A structural problem, refused queue edit, failed gate or state gap prevents progress; report the reason and evidence. | 22 |
-| `READY_TO_LAND` | Every row is done, the final sweep is empty on this head, every acceptance passes, and integration checks pass against current main; hand the branch to the owner. | 0 |
+| `READY_TO_LAND` | Every row is done, every acceptance passes, and integration checks pass against current main; seated mode also requires an empty final sweep on this head. Hand the branch to the owner. | 0 |
 
 Row statuses are `open` (work now or after dependencies), `waiting_owner`
 (question in `reason`), `blocked` (structural cause in `reason`) and `done`
@@ -50,9 +64,9 @@ Row statuses are `open` (work now or after dependencies), `waiting_owner`
 queue, including statuses and new rows. Workers report; reviewers declare
 completion. A worker/reviewer commit touching the queue refuses the round.
 
-The controller exhausts operable work and runs the six fixed seats in order,
-working their derived rows as they become operable. Once all rows are done it
-sweeps all six again; new rows require work and another sweep. First-pass seats
+In seated mode, the controller exhausts operable work and runs the six fixed
+seats in order, working their derived rows as they become operable. Once all
+rows are done it sweeps all six again; new rows require work and another sweep. First-pass seats
 can proceed beside owner waits. There is no round or sweep cap. Follow the
 README for seat details.
 

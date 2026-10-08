@@ -13,6 +13,27 @@ lands nothing, and requires a clean worktree at entry. Admission review and
 lane provisioning remain the caller's prerequisites; this command refuses more
 than one initial row (rows with `origin` are runtime additions).
 
+Choose `--no-seats` at run start to skip all six seats, both the first pass and
+every final sweep:
+
+```sh
+python3 skills/grill-run/scripts/run.py UNIT --repo /path/to/lane --no-seats
+```
+
+The checkpoint records `no_seats` for the unit's run. Omitting a mode flag on
+resume or inspection inherits that choice. `--seats` explicitly selects the
+default seated mode. An explicit choice that differs from the checkpoint is
+refused as `BLOCKED` (exit 22), before any work or checkpoint change. Existing
+checkpoints without the field retain seated behavior. On a new run, omission
+also selects seats. Inspection accepts the same flags and, if it creates the
+first checkpoint, fixes the mode there too.
+
+In no-seats mode, inspection never reports `NEEDS_SEATS`; owner waits and
+structural blocks retain their usual meaning. `READY_TO_LAND` requires every
+row done, every acceptance passing and integration checks passing against
+current main, without a seat sweep. Writer/reviewer rounds and their recovery
+rules remain the same.
+
 The JSON result has one state and one exit code. Only `READY_TO_LAND` returns
 0. Owner waits return 21, structural/gate errors 22, and an occupied unit lock
 20. Read-only inspection returns 23 for `RUNNABLE` and 24 for `NEEDS_SEATS`.
@@ -81,8 +102,9 @@ A check failure after reviewer ok spends the round and carries its output into
 the next task. A timeout retries once and consumes no round; a second waits.
 Final acceptance failures create a new row because done rows are final.
 
-The first four seats call the existing seats dispatch, one seat per run file,
-using the `mutation-gap` mode at each locus and the installed manifest.
+In seated mode, the first four seats call the existing seats dispatch, one seat
+per run file, using the `mutation-gap` mode at each locus and the installed
+manifest.
 `seats_adapter.py` adds the admitted unit text and each row's acceptance to the
 generated brief. All six seats receive the mechanically collected unit and row
 checks, with the starting head recorded beside that context. The manifest

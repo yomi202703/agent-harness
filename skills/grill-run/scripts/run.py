@@ -94,7 +94,7 @@ def unit_lock(path):
 
 
 class Runner:
-    def __init__(self, repo, unit, *, lane=None, main="main", commands=None, deadlines=None, executor=invoke):
+    def __init__(self, repo, unit, *, lane=None, main="main", no_seats=None, commands=None, deadlines=None, executor=invoke):
         if not re.fullmatch(r"[a-z][a-z0-9-]+", unit):
             raise RunError("invalid unit id")
         self.repo = Path(repo).resolve()
@@ -102,6 +102,7 @@ class Runner:
         self.lane = lane or "unit-" + unit
         self.branch = "lane/" + self.lane
         self.main_ref = main
+        self.requested_no_seats = no_seats
         self.executor = executor
         self.deadlines = dict(DEADLINES if deadlines is None else deadlines)
         self.commands = commands or {}
@@ -121,8 +122,21 @@ class Runner:
                 self.git("show", "HEAD:docs/TODO.jsonl", binary=True).stdout).hexdigest()
         if self.state["unit"] != unit or self.state["branch"] != self.branch:
             raise RunError("runtime belongs to a different unit or branch")
+        self.select_seat_mode()
         self.contract = None
         self.contract_prepared = False
+
+    def select_seat_mode(self):
+        """Omission inherits the checkpoint; old checkpoints always mean seats."""
+        recorded = self.state.get("no_seats", False)
+        if type(recorded) is not bool:
+            raise RunError("checkpoint no_seats must be a boolean")
+        if self.path.exists():
+            if self.requested_no_seats is not None and self.requested_no_seats != recorded:
+                raise RunError("seat mode differs from checkpoint; resume with the recorded choice")
+        else:
+            recorded = bool(self.requested_no_seats)
+        self.state["no_seats"] = recorded
 
     def prepare_contract(self):
         reference = spec_reference(self.unit_text())
@@ -595,6 +609,8 @@ class Runner:
         return True
 
     def next_seat(self):
+        if self.state["no_seats"]:
+            raise RunError("seats are disabled for this run")
         first = self.state["first_pass"] < len(SEATS)
         if first:
             sequence = "first"
@@ -694,7 +710,8 @@ class Runner:
     def inspect(self, *, busy=False, proof=False):
         return inspect_unit(self.rows(), self.unit, busy=busy, first_pass=self.state["first_pass"],
             final_head=self.state["final_head"], head=self.head(), sweep_active=self.state["sweep"] is not None,
-            seats_stopped=self.state["seats_stopped"], acceptance_ok=proof, merge_ok=proof)
+            seats_stopped=self.state["seats_stopped"], no_seats=self.state["no_seats"],
+            acceptance_ok=proof, merge_ok=proof)
 
     def answer(self, row_id, words):
         """Record the answer; subsequent work allocates a new immutable attempt."""
@@ -715,6 +732,7 @@ class Runner:
                 return Inspection("BUSY")
             if self.path.exists():
                 self.state = json.loads(self.path.read_text())
+            self.select_seat_mode()
             if self.git("branch", "--show-current").stdout.strip() != self.branch:
                 return Inspection("BLOCKED", reason="worktree must be on " + self.branch)
             if self.git("status", "--porcelain").stdout.strip():
@@ -740,7 +758,7 @@ class Runner:
                 elif view.state == "NEEDS_SEATS" and not inspect_only:
                     self.next_seat()
                 elif (self.selected() and all(r["status"] == "done" for r in self.selected())
-                      and self.state["final_head"] == self.head()):
+                      and (self.state["no_seats"] or self.state["final_head"] == self.head())):
                     before = self.head()
                     ready, reason = self.readiness(mutate=not inspect_only)
                     if self.head() != before and not inspect_only:
@@ -753,7 +771,10 @@ class Runner:
         out = view.as_dict()
         out["added_rows_by_origin"] = dict(Counter(r["origin"] for r in self.selected() if "origin" in r))
         if view.state == "READY_TO_LAND":
-            out["message"] = "全行のレビューと受け入れ確認、6席の最終確認が完了し、現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
+            if self.state["no_seats"]:
+                out["message"] = "席なしモードで全行のレビューと受け入れ確認が完了し、現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
+            else:
+                out["message"] = "全行のレビューと受け入れ確認、6席の最終確認が完了し、現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
         return out
 
 
@@ -763,11 +784,16 @@ def main(argv=None, *, inspect_only=False):
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--lane")
     parser.add_argument("--main", default="main")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--no-seats", dest="no_seats", action="store_true", default=None,
+                      help="skip every seat pass; fixed in the unit checkpoint")
+    mode.add_argument("--seats", dest="no_seats", action="store_false",
+                      help="explicitly require the default six-seat mode")
     parser.add_argument("--commands", type=Path, help="JSON object mapping tool names to argv arrays")
     parser.add_argument("--answer", nargs=2, metavar=("ROW", "WORDS"))
     args = parser.parse_args(argv)
     try:
-        runner = Runner(args.repo, args.unit, lane=args.lane, main=args.main,
+        runner = Runner(args.repo, args.unit, lane=args.lane, main=args.main, no_seats=args.no_seats,
                         commands=json.loads(args.commands.read_text()) if args.commands else None)
         result = runner.run(inspect_only=inspect_only, answer=args.answer)
         print(json.dumps(runner.report(result), ensure_ascii=False))

@@ -69,7 +69,7 @@ def ranked_operable(rows, unit, live_rows=()):
 
 def inspect_unit(rows, unit, *, busy=False, live_rows=(), first_pass=0,
                  final_head=None, head=None, sweep_active=False, seats_stopped=False,
-                 acceptance_ok=False, merge_ok=False):
+                 no_seats=False, acceptance_ok=False, merge_ok=False):
     """Table 5, in order. Readiness inputs must be fresh checks on this head."""
     selected = [r for r in rows if r.get("decision") == unit]
     questions = tuple((r["id"], r.get("reason", "")) for r in selected if r["status"] == "waiting_owner")
@@ -85,13 +85,13 @@ def inspect_unit(rows, unit, *, busy=False, live_rows=(), first_pass=0,
         return result("RUNNABLE", operable[0]["id"])
     all_done = bool(selected) and all(r["status"] == "done" for r in selected)
     due = first_pass < len(SEATS) or (all_done and (sweep_active or final_head != head))
-    if selected and not blocked and due and not seats_stopped:
+    if selected and not blocked and due and not seats_stopped and not no_seats:
         return result("NEEDS_SEATS")
     if questions:
         return result("WAITING_OWNER")
     if blocked or any(r["status"] == "open" for r in selected):
         return result("BLOCKED", reason="open dependencies cannot move" if not blocked else "structural block")
-    if all_done and final_head == head and acceptance_ok and merge_ok:
+    if all_done and (no_seats or final_head == head) and acceptance_ok and merge_ok:
         return result("READY_TO_LAND")
     return result("BLOCKED", reason="inspect_unit gap: readiness conditions are not satisfied")
 
