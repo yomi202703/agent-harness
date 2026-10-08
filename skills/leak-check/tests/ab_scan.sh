@@ -90,7 +90,7 @@ runscan "$ROOT/e_a" --staged; report "E-A repo の語は exempt で外せない"
 # global 側は skill 直下の .leak-denylist なので、scanner を写して合成の global を隣に置く。
 gtest() { # $1 名前 / $2 global に置く語 / $3 repo が exempt に書く語
   g="$ROOT/$1"; mkdir -p "$g/skill" "$g/repo"
-  cp "$SCAN" "$g/skill/leak_scan.sh"
+  cp "$SCAN" "$(dirname "$SCAN")/leak_scan.py" "$g/skill/"
   printf '%s\n' "$2" > "$g/skill/.leak-denylist"
   cd "$g/repo" || exit 1
   git init -q .; git config core.hooksPath /dev/null
