@@ -7,3 +7,4 @@ forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", 
 [[acceptance]]
 name = "tests"
 command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "under machine load (load average about 23 on 2026-10-09) two wall-clock tests fail at base: test_writer_reviewer_each_get_separate_deadline_and_timeout_cleanup[durations0-True] (1.29 s against a 1.2 s bound) and test_owner_answer_after_acceptance_exhaustion_gets_new_attempt_budget (0.4 s acceptance deadline exceeded); this lane makes them robust to load"
