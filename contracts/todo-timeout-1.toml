@@ -7,3 +7,4 @@ forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "sk
 [[acceptance]]
 name = "tests"
 command = ["python3", "-m", "pytest", "-q", "tests/test_run_todo_done.py", "tests/test_check_todo.py"]
+red_at_base = "tests/test_run_todo_done.py::RunTodoDoneTests::test_the_real_queue_is_validated_and_every_row_is_evaluable fails at base because open rows whose acceptance is a test suite (for example grill-run's, about 6 minutes) give no answer within the audit's 60 seconds; this lane makes the audit handle such rows"
