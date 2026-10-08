@@ -129,8 +129,9 @@ class RunTodoDoneTests(unittest.TestCase):
 
     def test_the_real_queue_is_validated_and_every_row_is_evaluable(self) -> None:
         """Run the actual file. Nothing is asserted about how many rows are
-        satisfied -- that moves with the work -- only that each needle gives an
-        answer, which is what makes the route entry safe to keep."""
+        satisfied -- that moves with the work. Legacy needles must answer;
+        slow v2 acceptance is deferred to reviewer completion, so neither
+        makes the bounded audit fail with UNEVALUATED."""
         real = Path(__file__).resolve().parents[1] / "docs" / "TODO.jsonl"
         out = io.StringIO()
         with redirect_stdout(out):
@@ -175,6 +176,61 @@ class V2CompletionTests(unittest.TestCase):
         with mock.patch.object(runner, 'evaluate', return_value=('unevaluated', 'timeout')):
             self.assertEqual(self.run_main('--reviewer-ok', self.RID)[0], 2)
         self.assertEqual(self.path.read_text(), before)
+
+    def test_reviewer_completion_accepts_slower_than_audit_within_deadline(self):
+        self.assertEqual(runner.TIMEOUT_S, 60)
+        self.assertEqual(runner.ACCEPTANCE_TIMEOUT_S, 600)
+        self.write(self.v2(acceptance="test -d scripts"))
+
+        def slower_than_audit(command, **kwargs):
+            if kwargs['timeout'] < 120:
+                raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+            return subprocess.CompletedProcess(command, 0)
+
+        with mock.patch.object(runner, 'subprocess', wraps=subprocess) as process:
+            process.run.side_effect = slower_than_audit
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(process.run.call_args.kwargs['timeout'], 600)
+        self.assertEqual(json.loads(self.path.read_text())['status'], 'done')
+        self.assertIn('DONE', out)
+
+    def test_reviewer_completion_past_deadline_leaves_row_open(self):
+        self.write(self.v2(acceptance="test -d scripts"))
+        before = self.path.read_text()
+        with mock.patch.object(runner, 'ACCEPTANCE_TIMEOUT_S', 0.01), mock.patch.object(
+                runner.subprocess, 'run',
+                side_effect=subprocess.TimeoutExpired(cmd='x', timeout=0.01)) as ran:
+            code, out, err = self.run_main('--reviewer-ok', self.RID)
+        self.assertEqual(code, 2)
+        self.assertEqual(ran.call_args.kwargs['timeout'], 0.01)
+        self.assertIn('no answer in 0.01s', err)
+        self.assertNotIn('DONE', out)
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_slow_v2_audit_is_named_and_does_not_fail_or_complete(self):
+        self.write(self.v2(acceptance="test -d scripts"))
+        before = self.path.read_text()
+        for arguments in ((), ('--exit-on-satisfied',)):
+            with self.subTest(arguments=arguments), mock.patch.object(
+                    runner.subprocess, 'run',
+                    side_effect=subprocess.TimeoutExpired(cmd='x', timeout=60)) as ran:
+                code, out, err = self.run_main(*arguments)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(ran.call_args.kwargs['timeout'], 60)
+                self.assertIn(f'SLOW row 1 {self.RID} p2 (no answer in 60s', out)
+                self.assertIn('reviewer completion checks acceptance', out)
+                self.assertNotIn('UNEVALUATED', out)
+                self.assertNotIn('SATISFIED', out)
+                self.assertEqual(self.path.read_text(), before)
+
+    def test_v2_audit_launch_error_remains_unevaluated(self):
+        self.write(self.v2(acceptance="test -d scripts"))
+        with mock.patch.object(runner.subprocess, 'run', side_effect=OSError('no shell')):
+            code, out, _ = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn('UNEVALUATED row 1', out)
+        self.assertNotIn('SLOW', out)
 
     def test_reviewer_completion_restores_priority_and_id_order(self):
         other = 't-ah-20261006-120001'

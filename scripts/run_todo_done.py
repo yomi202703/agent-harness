@@ -5,6 +5,8 @@ Default and --exit-on-satisfied are read-only audits. --reviewer-ok ROW
 is the reviewer's explicit declaration: run that row's optional acceptance,
 then retain the row and set status done through the queue writer. A passing
 check alone never completes a row. No red-first check is required.
+Audits allow 60 seconds per row and report timed-out v2 acceptance as SLOW;
+reviewer completion gives acceptance the full 10-minute deadline.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import new_todo
 
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_S = 60
+ACCEPTANCE_TIMEOUT_S = 600  # d-ah-20261007-022108
 
 
 def rows_of(path: Path) -> list[dict]:
@@ -34,13 +37,13 @@ def rows_of(path: Path) -> list[dict]:
 
 
 def evaluate(done: str, cwd: Path = ROOT, timeout: int = TIMEOUT_S):
-    """Return (state, detail) where state is 'satisfied', 'open' or 'unevaluated'."""
+    """Return (state, detail): satisfied, open, timed_out or unevaluated."""
     try:
         completed = subprocess.run(
             done, shell=True, cwd=cwd, capture_output=True, text=True,
             timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "unevaluated", f"no answer in {timeout}s"
+        return "timed_out", f"no answer in {timeout}s"
     except OSError as error:
         return "unevaluated", str(error)
     return ("satisfied" if completed.returncode == 0 else "open",
@@ -62,10 +65,16 @@ def report(path: Path, file=None) -> tuple[int, int]:
         if command is None:
             continue
         cwd = queue_root(path) if "status" in row else ROOT
-        state, detail = evaluate(command, cwd=cwd)
+        state, detail = evaluate(command, cwd=cwd, timeout=TIMEOUT_S)
         # The line number moves when a row above is removed; an id, where the
         # queue's policy gives rows one, does not.
         label = f"row {index} {row['id']}" if "id" in row else f"row {index}"
+        if state == "timed_out":
+            if "status" in row:
+                print(f"SLOW {label} p{row['p']} ({detail}; "
+                      f"reviewer completion checks acceptance): {command}", file=file)
+                continue
+            state = "unevaluated"
         if state == "satisfied":
             satisfied += 1
             print(f"SATISFIED {label} p{row['p']}: {command}", file=file)
@@ -95,10 +104,11 @@ def complete(path: Path, row_id: str) -> int:
         print(f"{path}: {row_id} has unfinished dependencies", file=sys.stderr)
         return 2
     if "acceptance" in row:
-        state, detail = evaluate(row["acceptance"], cwd=queue_root(path))
+        state, detail = evaluate(row["acceptance"], cwd=queue_root(path),
+                                 timeout=ACCEPTANCE_TIMEOUT_S)
         if state != "satisfied":
             print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)
-            return 2 if state == "unevaluated" else 1
+            return 2 if state in {"unevaluated", "timed_out"} else 1
     if path.read_text(encoding="utf-8") != before:
         print(f"{path}: queue changed during acceptance; reviewer ok was not applied", file=sys.stderr)
         return 2
