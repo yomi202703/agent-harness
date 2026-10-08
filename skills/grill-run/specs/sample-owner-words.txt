@@ -1,0 +1,2 @@
+Illustrative sample only; these are not an admitted owner decision:
+Show a greeting from a small command.

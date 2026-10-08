@@ -134,3 +134,115 @@ controlled integration/testing. Production defaults call the installed tree's
 tools. Tests use fake rounds, dispatch ledgers, outside agents, derivability
 calls and integration gates, alongside real temporary git repos and real queue
 writers. They never call herdr, codex, grok, claude, or ChatGPT.
+
+## Hash-pinned task specs
+
+A newly admitted unit may include this optional top-level field (one inline
+JSON object, lowercase SHA-256 of the exact UTF-8 file bytes):
+
+```text
+- spec_ref: {"path": "path/to/admitted-spec.json", "sha256": "<64 lowercase hex digits>"}
+```
+
+The controller resolves the path against `--repo`, refuses escapes (including
+symlinks), reads the source once at entry, hashes and lints that same byte buffer,
+and snapshots it under its per-worktree git directory as `admitted-spec.json`.
+There is no fallback to unit text. `round_adapter.py` replaces the old assignment
+instruction for these units; both independently launched workers get the exact
+snapshot bytes and digest. The task carries a base64 encoding plus a readable
+UTF-8 view and the snapshot path; workers must decode/read and verify the hash.
+The encoding preserves exact bytes even when the shared text-delivery tool
+normalizes CRLF line endings. The reviewer also gets the writer report path and
+assesses the branch changes and verification evidence independently. Queue/unit
+text supplies identity and governance, never additional task obligations.
+Existing controller and repository safety rules continue to apply.
+
+The format is [specs/schema.json](../specs/schema.json); the illustrative,
+unadmitted [sample.json](../specs/sample.json) is lintable in this checkout:
+
+```sh
+python3 skills/grill-run/scripts/lint_spec.py skills/grill-run/specs/sample.json --repo .
+```
+
+`spec_contract.py` enforces the schema and cross-field/path checks without an
+extra package. All fields are required; empty constraints, freedom, non_goals
+and evidence_ids are permitted. `intent.owner_words`, `intent.evidence_ids` and
+`intent.problem` keep owner words, evidence identifiers and the interpretation
+separate. REQ/CON/ACC ids are unique, ACC `requirements` references resolve,
+every REQ has coverage, and every ACC has non-empty `pass_fail` text. This text
+states the owner-set observable condition, thresholds and exceptions, not a
+verification recipe. The linter proves structure, not semantic adequacy.
+
+`scope.paths` lists exact paths or subtrees ending in `/`, without globs;
+`scope.existing` and `scope.new` separately list declared existing and permitted
+new paths/subtrees, both contained in `scope.paths`. A bounding path alone
+does not authorize an undeclared change: paths present at the run base must
+match `existing`; additions must match `new`. Existing declarations must
+exist when admitted. Every declaration must resolve inside the checkout. Scope
+limits lasting changes; it does not limit reading. Runtime effects and temporary
+verification artifacts follow requirements, constraints and environment.
+Completion rechecks the admitted hash and uses a NUL-delimited, rename-disabled
+git changed-path list against the run base (including staged, unstaged and
+untracked lasting files), so additions, deletions and both
+rename paths are checked. Controller-owned queue edits remain under the existing
+queue guard; workers cannot use that exception. The checks run before row
+completion and before/after final readiness checks. Changing/removing `spec_ref`
+on resume also refuses the run. A scope failure is a failed verification: it
+returns evidence to the existing repair-round path, or adds an open repair row
+if found after all rows are done; it does not request wider owner authority. Units without `spec_ref` retain their old task,
+review, acceptance and seat path.
+
+The spec's requirements, constraints, environment, acceptance, freedom, scope
+and non_goals are owner decisions. Implementation and verification procedures
+belong to the writer. `spec_contract.py:task_contract` supplies the workers the
+admitted authority and stopping rules: fix technical problems and inadequate
+evidence within the delegation; use existing lane question artifacts when
+continuing requires an undelegated correctness or product decision. The admitted
+spec stays immutable and an owner answer takes a new unit. No new routing or
+seat protocol is introduced here.
+
+## Before admission: one validator
+
+`validate_spec.py` starts one fresh bare agent through the shared
+[codex-ops client](../../codex-ops/SKILL.md), with read-only tree access, no
+resume/context from the drafter, no decision authority and the exact draft
+bytes, owner words, affected-file names and read-only evidence. Its prompt
+permits web search and read-only GitHub/arXiv APIs, and prohibits delegation.
+Client pins, tool availability, depth and sandboxing remain client-owned.
+For a real validation run, supply the actual owner words/evidence files and a
+new output directory:
+
+```sh
+python3 skills/grill-run/scripts/validate_spec.py path/to/draft.json \
+  --repo . --owner-words path/to/owner-words.txt \
+  --affected-files path/to/affected.py \
+  --evidence path/to/read-only-evidence.txt \
+  --output /tmp/grill-validation-unique
+```
+
+The report must name the draft SHA-256 and answer these fixed questions:
+
+- is this the right problem at the right level
+- is there a removal that makes the repair unnecessary
+- what assumption, if false, makes this decision wrong
+
+The new output directory retains `draft.json` (exact bytes), `prompt.txt`, the
+complete `report.json` (observations with evidence, unknowns and requests), and
+`invocation.json` (hash and fresh thread id). Invalid reports are retained and
+refused, never silently repaired. This is pre-admission validation, not a writer
+round or a seats run. A test stub exercises the invocation; the automated test
+suite does not spend an agent allowance.
+`specs/validator-stub-report.json` is its illustrative report fixture, not a real
+validator report or admission evidence. `specs/sample-owner-words.txt` supplies
+the explicitly illustrative sample words for an optional real invocation.
+
+The session investigates requests read-only, keeps unanswered requests explicit
+and shows the complete report to the owner without filtering. The owner decides
+materiality and records each finding as addressed in the spec, accepted by an
+explicit owner decision, or pending. Accepting a risk cannot leave an undefined
+correctness criterion to the writer/reviewer. Every draft byte change requires
+a new validation report; admission review must name the exact validated hash.
+Validation exit 0 is a structurally complete report, never admission approval.
+Admission review, owner dispositions and the hash-naming admission record remain
+caller prerequisites, as admission already is for the controller. A comparison
+ChatGPT run is optional and gates nothing. The scanner pilot is separate work.

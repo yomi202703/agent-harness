@@ -13,7 +13,10 @@ design; additional rows come only from the controller during the run.
 Read [scripts/README.md](scripts/README.md) for the landed CLI, retry and recovery
 protocols, and the repository's
 [_dev/plan/grill-run-v2-design.md](../../_dev/plan/grill-run-v2-design.md) for the
-full flow and governing decisions. Start from the harness checkout with an
+full flow and governing decisions. Units with an optional hash-pinned `spec_ref`
+use the spec as their sole task-specific build contract; see the README for
+`lint_spec.py`, the schema/sample and the fresh read-only `validate_spec.py`
+pre-admission path. Units without it retain the existing path. Start from the harness checkout with an
 already provisioned, clean lane:
 
 ```sh
