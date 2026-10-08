@@ -7,6 +7,8 @@ stdout, stderr and status, then repeat the candidate with file writes denied.
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
 stderr are inherited pipes. No file descriptor aliases receive exemptions.
+Fixtures and evidence files live in a temporary directory beside this test and
+are removed on success or failure; the evidence rows are also printed to stdout.
 """
 import argparse
 import hashlib
@@ -397,15 +399,7 @@ def large(work, baseline, evidence):
     assert outputs[0] == outputs[1] == outputs[2], outputs
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--large', action='store_true')
-    args = parser.parse_args()
-    assert sys.platform == 'darwin', 'macOS Seatbelt is required for this evidence'
-    assert hashlib.sha256((ROOT / 'docs/specs/leak-scan-no-writes.json').read_bytes()).hexdigest() == SPEC_HASH
-    output_root = ROOT / 'data/leak-no-writes'
-    output_root.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='verify-', dir=output_root))
+def verify(work, *, include_large=False):
     print(f'EVIDENCE: {work}', flush=True)
     baseline_dir = work / 'base'
     baseline_dir.mkdir()
@@ -426,11 +420,24 @@ def main():
         compatibility(work, baseline, evidence)
         submodules(work, baseline, evidence)
         missing_objects(work, evidence)
-        if args.large:
+        if include_large:
             large(work, baseline, evidence)
     finally:
         evidence.save()
-    print(f'PASS: {len(evidence.rows)} scans; evidence retained in {work}', flush=True)
+    return len(evidence.rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--large', action='store_true')
+    args = parser.parse_args()
+    assert sys.platform == 'darwin', 'macOS Seatbelt is required for this evidence'
+    assert hashlib.sha256((ROOT / 'docs/specs/leak-scan-no-writes.json').read_bytes()).hexdigest() == SPEC_HASH
+    # Keep even interrupted setup and evidence-save failures inside the cleanup
+    # boundary. No verification run leaves files outside the admitted test path.
+    with tempfile.TemporaryDirectory(prefix='verify-', dir=Path(__file__).resolve().parent) as directory:
+        count = verify(Path(directory), include_large=args.large)
+    print(f'PASS: {count} scans; temporary evidence cleaned', flush=True)
 
 
 if __name__ == '__main__':
