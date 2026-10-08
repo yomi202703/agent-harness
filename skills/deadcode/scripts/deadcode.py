@@ -10,6 +10,7 @@ text; no dynamic command, generated name, external caller or implicit hook proof
 from __future__ import annotations
 
 import argparse
+import ast
 from collections import Counter
 import json
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tokenize
 
 UNITS = {'symbol', 'unreachable', 'export', 'file', 'script', 'dependency'}
 SKIP = {'_dev', '.venv', 'venv', 'node_modules', '__pycache__', '.git'}
@@ -95,12 +97,32 @@ def parse_deadcode(output, root):
 
 def parse_ruff(output, root):
     found = []
+    imports = {}
     for row in json.loads(output):
         if row['code'] not in {'F401', 'F841'}:
             raise ValueError('unexpected Ruff rule')
         match = re.search(r'`([^`]+)`', row['message'])
-        symbol = match[1].rsplit(' as ', 1)[-1].split('.')[-1] if match else None
-        found.append(finding(relative(row['filename'], root), row['location']['row'], symbol,
+        symbol = match[1].split('.')[-1] if match else None
+        path = relative(row['filename'], root)
+        if row['code'] == 'F401':
+            if path not in imports:
+                try:
+                    with tokenize.open(root / path) as source_file:
+                        source = source_file.read()
+                    imports[path] = (source.splitlines(), [node for node in ast.walk(ast.parse(source))
+                                     if isinstance(node, ast.alias) and node.asname])
+                except (OSError, SyntaxError, UnicodeError):
+                    imports[path] = ([], [])
+            lines, aliases = imports[path]
+            line = row['location']['row']
+            if aliases and 1 <= line <= len(lines):
+                # AST columns count UTF-8 bytes; Ruff columns count characters.
+                position = (line, len(lines[line - 1][:row['location']['column'] - 1].encode('utf-8')))
+                for alias in aliases:
+                    if (alias.lineno, alias.col_offset) <= position < (alias.end_lineno, alias.end_col_offset):
+                        symbol = alias.asname
+                        break
+        found.append(finding(path, row['location']['row'], symbol,
                              'symbol', 'ruff', row['code'] + ': ' + row['message'], 'high',
                              'Ruff F401/F841 lexical unused import/local'))
     return found
