@@ -1,0 +1,31 @@
+# Row t-ah-20261008-175532 under d-ah-20261008-171106: the unit names the pre-baseline validator's required path as
+# one bare agent with web search, GitHub and arXiv APIs and a read-only tree. The shared codex client's read-only mode
+# has network off and no search option, so a real validate_spec.py run reported no web, GitHub or arXiv investigation.
+# This lane adds that access mode to the codex client and uses it in validate_spec.py. A herdr writer and an
+# independent reviewer build it.
+lane = "validator-net-1"
+owned_paths = [
+  "skills/codex-ops/**",
+  "skills/grill-run/scripts/validate_spec.py",
+  "skills/grill-run/scripts/tests/**",
+  "skills/grill-run/scripts/README.md",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "harness/**",
+  "contracts/**",
+  "scripts/**",
+  "registry.toml",
+  "docs/**",
+  "skills/herdr-ops/**",
+  "skills/seats/**",
+  "skills/leak-check/**",
+]
+
+[[acceptance]]
+name = "codex-client-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/codex-ops/scripts/tests"]
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
