@@ -1,0 +1,9 @@
+# Row t-ah-20261006-162133 (d-ah-20261006-162027): deliver.py --writer takes --prior-report PATH so a fresh writer on a revision round reads earlier attempts. Built by a herdr writer, checked by an independent reviewer.
+lane = "herdr-prior-1"
+owned_paths = ["skills/herdr-ops/scripts/deliver.py", "skills/herdr-ops/scripts/tests/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/leak-check/**", "skills/seats/**", "skills/grill-run/**", "skills/codex-ops/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]

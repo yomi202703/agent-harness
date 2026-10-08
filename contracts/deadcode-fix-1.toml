@@ -1,0 +1,9 @@
+# Rows t-ah-20261006-172958 and t-ah-20261006-172959: deadcode Ruff alias merge with per-file fixture capture, and the misnamed Knip 'nested' capture case. Built by a herdr writer, checked by an independent reviewer.
+lane = "deadcode-fix-1"
+owned_paths = ["skills/deadcode/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/leak-check/**", "skills/seats/**", "skills/grill-run/**", "skills/codex-ops/**", "skills/herdr-ops/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/deadcode/scripts/tests"]

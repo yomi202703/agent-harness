@@ -1,0 +1,9 @@
+# Rows t-ah-20261005-140330, t-ah-20261005-140331 and t-ah-20261007-145458 (d-ah-20261007-145453): chatgpt-app --show after a first turn, CDP timeouts escaping as tracebacks, and read-back scoped to the shown conversation. Built by a herdr writer, checked by an independent reviewer.
+lane = "chatgpt-fix-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/leak-check/**", "skills/seats/**", "skills/grill-run/**", "skills/codex-ops/**", "skills/herdr-ops/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
