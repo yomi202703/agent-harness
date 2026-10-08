@@ -4,6 +4,8 @@
 Run: python3 skills/leak-check/tests/no_writes.py [--large]
 The base scanner is read directly from the admitted revision. Compare complete
 stdout, stderr and status, then repeat the candidate with file writes denied.
+Both allow-default and deny-default outer profiles are exercised, as well as
+the actual seats replay profile (which allows writes inside its copy/scratch).
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
 stderr are inherited pipes. No file descriptor aliases receive exemptions.
@@ -15,6 +17,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -33,6 +36,19 @@ PROFILE = '''(version 1)
 (deny file-write*)
 (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny network*)'''
+# Deny-default reproduces seats' refusal of nested sandbox_apply, with all
+# ordinary writes denied and reads allowed to isolate that boundary condition.
+DENY_DEFAULT_PROFILE = '''(version 1)
+(deny default)
+(allow process*)
+(allow sysctl-read)
+(allow mach-lookup)
+(allow signal)
+(allow ipc-posix-shm)
+(allow file-read*)
+(allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+(deny network*)'''
+BOUNDARIES = (False, True, 'deny-default', 'seats')
 PYTHON = shutil.which('python3')
 LEAK_EMAIL = 'person@' + 'fixture-mail.org\n'
 ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
@@ -69,7 +85,11 @@ def result(p):
 def scan(repo, args, *, scanner=SCAN, denied=False, env=None):
     cmd = ['/bin/sh', scanner, *args]
     if denied:
-        cmd = ['/usr/bin/sandbox-exec', '-p', PROFILE, *cmd]
+        profile = DENY_DEFAULT_PROFILE if denied == 'deny-default' else PROFILE
+        if denied == 'seats':
+            seats = runpy.run_path(str(ROOT / 'skills/seats/scripts/sandbox.py'))
+            profile = seats['profile_text'](ROOT, repo)
+        cmd = ['/usr/bin/sandbox-exec', '-p', profile, *cmd]
     return run(cmd, repo, env=env)
 
 
@@ -113,12 +133,21 @@ def sandbox_controls(path):
         "__import__('subprocess').run(['/bin/sh','-c','touch child-created'],check=True)",
         "__import__('socket').socket().connect(('127.0.0.1',9))",
     ]
-    for code in controls:
-        p = run(['/usr/bin/sandbox-exec', '-p', PROFILE, PYTHON, '-B', '-I', '-S', '-c', code], path)
-        assert p.returncode != 0 and (b'Operation not permitted' in p.stderr or b'PermissionError' in p.stderr), result(p)
+    for label, profile in [('allow-default', PROFILE), ('deny-default', DENY_DEFAULT_PROFILE)]:
+        for code in controls:
+            p = run(['/usr/bin/sandbox-exec', '-p', profile, PYTHON, '-B', '-I', '-S', '-c', code], path)
+            assert p.returncode != 0 and (b'Operation not permitted' in p.stderr or b'PermissionError' in p.stderr), (label, code, result(p))
+        print(f'SANDBOX: {label}: {len(controls)} negative controls passed', flush=True)
+    # Prove this host actually refuses nested sandboxing under both profiles
+    # used to catch the regression; a passing scan must take the fallback.
+    seats = runpy.run_path(str(ROOT / 'skills/seats/scripts/sandbox.py'))
+    for profile in (DENY_DEFAULT_PROFILE, seats['profile_text'](ROOT, path)):
+        p = run(['/usr/bin/sandbox-exec', '-p', profile,
+                 '/usr/bin/sandbox-exec', '-p', PROFILE, '/usr/bin/true'], path)
+        assert p.returncode == 71 and b'sandbox_apply: Operation not permitted' in p.stderr, result(p)
     assert existing.read_text() == 'unchanged'
     assert not any((path / name).exists() for name in ('created', 'renamed', 'newdir', 'child-created'))
-    print(f'SANDBOX: {len(controls)} negative controls passed', flush=True)
+    print('SANDBOX: deny-default and exact seats profile refuse nested sandbox_apply', flush=True)
 
 
 def compatibility(work, baseline, evidence):
@@ -150,10 +179,10 @@ def compatibility(work, baseline, evidence):
         for i, args in enumerate(modes):
             base = scan(r, args, scanner=baseline)
             assert not base.stderr, result(base)
-            for denied in (False, True):
+            for denied in BOUNDARIES:
                 p = scan(r, args, denied=denied)
                 assert result(p) == result(base), (label, args, denied, result(base), result(p))
-                evidence.record(f'compat-{label}-{i}-{"denied" if denied else "open"}', p)
+                evidence.record(f'compat-{label}-{i}-{denied}', p)
 
     matrix('committed')  # auto fallback; staged empty
     (r / 'safe.md').write_text(LEAK_EMAIL)
@@ -180,7 +209,7 @@ def compatibility(work, baseline, evidence):
             modes.append(['safe.md'])
         for i, args in enumerate(modes):
             base = scan(clean, args, scanner=baseline)
-            for denied in (False, True):
+            for denied in BOUNDARIES:
                 p = scan(clean, args, denied=denied)
                 assert result(p) == result(base), (args, empty, result(base), result(p))
                 evidence.record(f'compat-clean-{empty}-{i}-{denied}', p)
@@ -201,7 +230,7 @@ def submodules(work, baseline, evidence):
     records.write_bytes(git(parent, 'ls-files', '-s', '-z'))
     for i, args in enumerate([[], ['--auto'], ['--tracked'], ['--records-from', str(records)]]):
         base = scan(parent, args, scanner=baseline)
-        for denied in (False, True):
+        for denied in BOUNDARIES:
             p = scan(parent, args, denied=denied)
             assert result(p) == result(base), (args, result(base), result(p))
             assert b'[SUBMODULE]' in p.stdout
@@ -212,7 +241,7 @@ def submodules(work, baseline, evidence):
     git(sub, 'commit', '-qm', 'leak fixture')
     leak_oid = git(sub, 'rev-parse', 'HEAD').strip().decode()
     git(parent, 'update-index', '--cacheinfo', f'160000,{leak_oid},sub')
-    for denied in (False, True):
+    for denied in BOUNDARIES:
         base = scan(parent, ['--staged'], scanner=baseline)
         p = scan(parent, ['--staged'], denied=denied)
         assert result(p) == result(base), (result(base), result(p))
@@ -220,7 +249,7 @@ def submodules(work, baseline, evidence):
     git(parent, 'update-index', '--cacheinfo', f'160000,{oid},sub')
 
     def expect(label, expected, rc, args=('--tracked',), env=None):
-        for denied in (False, True):
+        for denied in BOUNDARIES:
             p = scan(parent, list(args), denied=denied, env=env)
             assert (verdict(p), p.returncode) == (expected, rc), (label, result(p))
             if expected == 'error':
@@ -273,6 +302,10 @@ def submodules(work, baseline, evidence):
     shims = work / 'fault-shims'
     shims.mkdir()
     real_git = shutil.which('git')
+    if os.path.realpath(real_git) == '/usr/bin/git':
+        selected = run(['/usr/bin/xcode-select', '--print-path'], work)
+        assert selected.returncode == 0, result(selected)
+        real_git = str(Path(os.fsdecode(selected.stdout).strip()) / 'usr/bin/git')
     (shims / 'git').write_text("""#!/bin/sh
 case "$PWD" in */parent/sub)
   for arg do
@@ -344,14 +377,14 @@ def missing_objects(work, evidence):
                 sibling_oid = git(r, 'hash-object', '-w', 'safe.md').strip().decode()
                 custom.write_bytes(custom.read_bytes().split(b'\0')[0] + b'\0' +
                                    f'100644 blob {sibling_oid}\tsafe.md\0'.encode())
-                for denied in (False, True):
+                for denied in BOUNDARIES:
                     p = scan(r, ['--records-from', str(custom)], denied=denied, env=env)
                     assert (verdict(p), p.returncode) == (('fail', 1) if leak else ('error', 2)), result(p)
                     assert b'OPERATIONAL-ERROR' in p.stdout and b'FETCH-STARTED' not in p.stderr
                     evidence.record(f'missing-{ext}-{fallback}-{leak}-{denied}', p)
     (r / 'absent.md').unlink(missing_ok=True)
     # Tracked fallback needs a missing local blob, even with readable siblings.
-    for denied in (False, True):
+    for denied in BOUNDARIES:
         p = scan(r, ['--tracked'], denied=denied, env=env)
         assert (verdict(p), p.returncode) == ('fail', 1), result(p)
         assert b'OPERATIONAL-ERROR' in p.stdout and b'FETCH-STARTED' not in p.stderr
@@ -372,7 +405,7 @@ def missing_objects(work, evidence):
                      'GIT_TRACE_PERFORMANCE', 'GIT_TRACE2', 'GIT_TRACE2_EVENT',
                      'GIT_TRACE2_PERF', 'GIT_TRACE_PACK_ACCESS')})
     env['GIT_CONFIG_GLOBAL'] = str(trace_config)
-    for denied in (False, True):
+    for denied in BOUNDARIES:
         p = scan(clean, ['--tracked'], denied=denied, env=env)
         assert (verdict(p), p.returncode) == ('pass', 0), result(p)
         assert not trace.exists() and b'FSMONITOR-STARTED' not in p.stderr
@@ -388,7 +421,9 @@ def large(work, baseline, evidence):
     assert count == 50000, count
     outputs = []
     for name, scanner, denied in [('base', baseline, False), ('candidate', SCAN, False),
-                                  ('denied', SCAN, True)]:
+                                  ('denied', SCAN, True),
+                                  ('deny-default', SCAN, 'deny-default'),
+                                  ('seats', SCAN, 'seats')]:
         start = time.monotonic()
         p = scan(r, ['--tracked'], scanner=scanner, denied=denied)
         elapsed = time.monotonic() - start
@@ -396,7 +431,7 @@ def large(work, baseline, evidence):
         assert b'50000' in p.stdout and verdict(p) == 'pass', result(p)
         outputs.append(result(p))
         evidence.record(f'large-{name}', p, elapsed)
-    assert outputs[0] == outputs[1] == outputs[2], outputs
+    assert all(output == outputs[0] for output in outputs), outputs
 
 
 def verify(work, *, include_large=False):

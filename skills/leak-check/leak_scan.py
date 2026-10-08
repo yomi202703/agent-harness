@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Scan implementation; invoked with -B -I -S by the neighboring shell entry point.
-import re, sys, os, stat, subprocess, unicodedata, zipfile, io
+import re, sys, os, stat, subprocess, unicodedata, zipfile, io, shutil
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
 # 落ちうる。gate が traceback で死ぬより escape して出しきるほうが良い。
@@ -38,6 +38,19 @@ def enum_error(reason):
     print(f'GATE: error (走査対象の列挙に失敗 ── {reason})')
     print('  空の列挙を「対象なし」と読むと検査せずに pass になる。repo 外での実行か git の故障を疑う')
     sys.exit(2)
+
+
+# Apple's /usr/bin/git is an xcrun launcher, which can write a tool lookup
+# cache even for read-only Git commands. Resolve the selected tool without
+# invoking that launcher; preserve any other Git selected through PATH.
+if sys.platform == 'darwin' and os.path.realpath(shutil.which('git') or '') == '/usr/bin/git':
+    selected = subprocess.run(['/usr/bin/xcode-select', '--print-path'], capture_output=True)
+    if selected.returncode:
+        enum_error('git toolchain を解決できない')
+    binary = os.path.join(os.fsdecode(selected.stdout).strip(), 'usr/bin/git')
+    if not os.path.isfile(binary) or not os.access(binary, os.X_OK):
+        enum_error('git toolchain を読めない')
+    GIT[0] = binary
 
 
 args = sys.argv[1:]

@@ -239,11 +239,15 @@ esac
 # -B prevents bytecode writes; -I -S exclude startup hooks and user imports.
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
-# Enforce the read-only boundary on macOS for Python and every descendant.
+# Apply an additional read-only boundary where macOS permits it. An outer
+# deny-default sandbox (including seats replay) can forbid sandbox_apply;
+# probe with no scan work so refusal cannot suppress a verdict or run it twice.
 # Inherited output descriptors stay usable. The only writable path openings
 # allowed are the three shell/loader startup devices; no code redirects to them.
-if [ -x /usr/bin/sandbox-exec ]; then
-  exec /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny file-write*) (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")) (deny network*)' \
+profile='(version 1) (allow default) (deny file-write*) (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")) (deny network*)'
+if [ -x /usr/bin/sandbox-exec ] &&
+    sandbox_probe="$(/usr/bin/sandbox-exec -p "$profile" /usr/bin/true 2>&1)"; then
+  exec /usr/bin/sandbox-exec -p "$profile" \
     "$PY" -B -I -S "$here/leak_scan.py" "$@"
 fi
 exec "$PY" -B -I -S "$here/leak_scan.py" "$@"
