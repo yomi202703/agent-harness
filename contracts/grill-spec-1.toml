@@ -1,0 +1,34 @@
+# The first unit of the harness-skeleton redesign (_dev/plan/harness-skeleton-design.md): a hash-pinned spec beside
+# the decision unit, its linter, the controller's use of it, and one pre-baseline validator path. Admitted by the
+# owner after the owner-visible chatgpt-app review 6ac73f06 (「採用します.」). The lane's first commit adds the unit,
+# the design and the queue rows; a herdr writer and reviewer build the rest. The scanner pilot is a later lane.
+lane = "grill-spec-1"
+owned_paths = [
+  "skills/grill-run/**",
+  "docs/TODO.jsonl",
+  "docs/decisions/units/d-ah-20261008-*.md",
+  "_dev/plan/harness-skeleton-design.md",
+]
+on_deviation = "stop_and_report"
+forbidden_paths = [
+  "harness/**",
+  "contracts/**",
+  "scripts/**",
+  "registry.toml",
+  "docs/TODO.policy.json",
+  "skills/herdr-ops/**",
+  "skills/seats/**",
+  "skills/leak-check/**",
+]
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+
+[[acceptance]]
+name = "queue-valid"
+command = ["python3", "scripts/check_todo.py", "docs/TODO.jsonl"]
+
+[[acceptance]]
+name = "decisions-valid"
+command = ["python3", "scripts/check_decision_records.py"]
