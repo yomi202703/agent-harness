@@ -35,8 +35,8 @@ RUFF_VERSION = b'ruff 0.15.11\n'
 # captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff clean ; ruff 0.15.11 ; 2026-10-06
 RUFF_CLEAN = b'[]'
 
-# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff findings ; ruff 0.15.11 ; 2026-10-06
-RUFF_FINDINGS = b'[\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 10,\n      "row": 1\n    },\n    "filename": "-",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 2\n          },\n          "location": {\n            "column": 1,\n            "row": 1\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 8,\n      "row": 1\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 1,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  },\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 21,\n      "row": 2\n    },\n    "filename": "-",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 3\n          },\n          "location": {\n            "column": 1,\n            "row": 2\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 14,\n      "row": 2\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 2,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  }\n]'
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py ruff findings ; ruff 0.15.11 ; 2026-10-09
+RUFF_FINDINGS = b'[\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 10,\n      "row": 1\n    },\n    "filename": "/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/deadcode-capture-f8pty4iu/referenced.py",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 2\n          },\n          "location": {\n            "column": 1,\n            "row": 1\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 8,\n      "row": 1\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 1,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  },\n  {\n    "cell": null,\n    "code": "F401",\n    "end_location": {\n      "column": 21,\n      "row": 2\n    },\n    "filename": "/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/deadcode-capture-f8pty4iu/referenced.py",\n    "fix": {\n      "applicability": "safe",\n      "edits": [\n        {\n          "content": "",\n          "end_location": {\n            "column": 1,\n            "row": 3\n          },\n          "location": {\n            "column": 1,\n            "row": 2\n          }\n        }\n      ],\n      "message": "Remove unused import: `os`"\n    },\n    "location": {\n      "column": 14,\n      "row": 2\n    },\n    "message": "`os` imported but unused",\n    "noqa_row": 2,\n    "severity": "error",\n    "url": "https://docs.astral.sh/ruff/rules/unused-import"\n  }\n]'
 
 # captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip version ; knip 6.13.1 ; 2026-10-06
 KNIP_VERSION = b'6.13.1\n'
@@ -47,8 +47,8 @@ KNIP_CLEAN = b'{"issues":[]}\n'
 # captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip findings ; knip 6.13.1 ; 2026-10-06
 KNIP_FINDINGS = b'{"issues":[{"file":"orphan.js","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.js"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}\n'
 
-# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip nested ; knip 6.13.1 ; 2026-10-06
-KNIP_NESTED = b'{"issues":[{"file":"orphan.ts","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.ts"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"package.json","dependencies":[{"name":"unused-dep"}],"devDependencies":[],"exports":[],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}\n'
+# captured: python3 skills/deadcode/scripts/tests/capture_detectors.py knip dependency ; knip 6.13.1 ; 2026-10-09
+KNIP_DEPENDENCY = b'{"issues":[{"file":"orphan.ts","dependencies":[],"devDependencies":[],"exports":[],"files":[{"name":"orphan.ts"}],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"package.json","dependencies":[{"name":"unused-dep"}],"devDependencies":[],"exports":[],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"lib.js","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]},{"file":"src/lib.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"unused","line":2,"col":14,"pos":36}],"files":[],"nsExports":[],"nsTypes":[],"optionalPeerDependencies":[],"types":[]}]}\n'
 
 
 @pytest.fixture
@@ -70,6 +70,14 @@ def tree(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
     return tmp_path
+
+
+@pytest.fixture
+def ruff_findings(tree):
+    # Keep the captured bytes above intact; rebase only the temporary file path.
+    captured_root = Path(json.loads(RUFF_FINDINGS)[0]['filename']).parent
+    assert captured_root.is_absolute()
+    return RUFF_FINDINGS.decode().replace(str(captured_root), str(tree))
 
 
 @pytest.fixture
@@ -145,13 +153,13 @@ def test_deadcode_well_done_is_successful_empty_result(tree, monkeypatch):
     assert rows == []
 
 
-def test_parsers(tree):
+def test_parsers(tree, ruff_findings):
     imported, function = dc.parse_vulture(VULTURE_FINDINGS.decode(), tree)
     assert imported['symbol'] == 'renamed' and imported['confidence']['numeric'] == 90
     assert function['symbol'] == 'foo' and function['confidence']['numeric'] == 60
     imported, function = dc.parse_deadcode(DEADCODE_FINDINGS.decode(), tree)
     assert imported['symbol'] == 'renamed' and function['symbol'] == 'foo'
-    rows = dc.parse_ruff(RUFF_FINDINGS.decode(), tree)
+    rows = dc.parse_ruff(ruff_findings, tree)
     assert [(r['unit'], r['symbol'], r['line']) for r in rows] == [
         ('symbol', 'os', 1), ('symbol', 'os', 2)]
     rows = dc.parse_knip(KNIP_FINDINGS.decode(), tree)
@@ -166,6 +174,28 @@ def test_parsers(tree):
         dc.parse_knip(RUFF_CLEAN.decode(), tree)
     with pytest.raises(ValueError):
         dc.parse_deadcode(DEADCODE_CLEAN.decode().replace('Well done!', ''), tree)
+
+
+def test_ruff_alias(tree, ruff_findings, monkeypatch):
+    (tree / 'referenced.py').write_text('import os\nimport os as renamed\n\ndef foo():\n    pass\n')
+    tool = tree / 'ruff'
+    tool.write_text('#!/bin/sh\n')
+    tool.chmod(0o755)
+    monkeypatch.setitem(dc.TOOLS, 'ruff', tool)
+    responses = iter([subprocess.CompletedProcess([], 0, RUFF_VERSION.decode(), ''),
+                      subprocess.CompletedProcess([], 1, ruff_findings, '')])
+    monkeypatch.setattr(dc, 'run_command', lambda *a: next(responses))
+    status, rows = dc.run_adapter('ruff', tree, ['referenced.py'], 60)
+    assert status['status'] == 'ran'
+    assert [(r['path'], r['symbol'], r['line']) for r in rows] == [
+        ('referenced.py', 'os', 1), ('referenced.py', 'renamed', 2)]
+    merged = dc.merge(rows + dc.parse_vulture(VULTURE_FINDINGS.decode(), tree)
+                      + dc.parse_deadcode(DEADCODE_FINDINGS.decode(), tree))
+    alias, = [r for r in merged if r['line'] == 2]
+    assert alias['symbol'] == 'renamed'
+    assert alias['detectors'] == ['deadcode', 'ruff', 'vulture']
+    assert 'F401: `os` imported but unused' in alias['evidence']
+    assert len(merged) == 3  # Plain import, merged alias, and unused function.
 
 
 def test_adapter_commands_read_only(tree, monkeypatch):
@@ -268,8 +298,10 @@ def test_knip_nested_package_paths(tree, monkeypatch):
     tool.write_text('#!/bin/sh\n')
     tool.chmod(0o755)
     monkeypatch.setitem(dc.TOOLS, 'knip', tool)
+    # The flat dependency capture uses paths relative to --directory, even when
+    # the adapter selects a nested package directory.
     responses = iter([subprocess.CompletedProcess([], 0, KNIP_VERSION.decode(), ''),
-                      subprocess.CompletedProcess([], 1, KNIP_NESTED.decode(), '')])
+                      subprocess.CompletedProcess([], 1, KNIP_DEPENDENCY.decode(), '')])
     calls = []
     def run(argv, root):
         calls.append(argv)
