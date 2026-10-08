@@ -1,0 +1,9 @@
+# Row t-ah-20261009-025657: run_todo_done.py --reviewer-ok gets the 10-minute acceptance deadline of d-ah-20261007-022108; the whole-queue audit keeps 60 seconds. Built by a herdr writer, checked by an independent reviewer.
+lane = "todo-timeout-1"
+owned_paths = ["scripts/run_todo_done.py", "tests/test_run_todo_done.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_run_todo_done.py", "tests/test_check_todo.py"]
