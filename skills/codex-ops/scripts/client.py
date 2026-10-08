@@ -51,10 +51,11 @@ TUI_EFFORT = "high"
 COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
+READ_ONLY_NETWORK = "read-only-network"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
-# ISOLATED is not a --sandbox level. The three levels above deny writes and
-# network but leave reads open to the whole disk (asked codex itself, then
+# ISOLATED is not a --sandbox level. The legacy levels leave reads open to
+# the whole disk (asked codex itself, then
 # measured 2026-10-06 on 0.160.1: a file under $HOME, the live tree and a
 # symlink out of the cwd were all read under workspace-write). A named
 # permissions profile closes reads as well: `:root` denied, `:minimal` (the
@@ -66,7 +67,18 @@ BYPASS = "bypass"
 # `codex exec -p` on the same day: the three read probes denied, the cwd
 # readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
-ACCESS = (READ_ONLY, WORKSPACE_WRITE, BYPASS, ISOLATED)
+ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WORKSPACE_WRITE, BYPASS, ISOLATED)
+# A named permissions policy separates filesystem and network access
+# without selecting a legacy sandbox level (measured on 0.161.0;
+# see the manual §6). Pin the whole policy, including temp roots, so the
+# model has no writable filesystem roots. CLI output/session files are
+# written by codex itself outside that model-command sandbox.
+READ_ONLY_NETWORK_ARGS = (
+    "-c", 'default_permissions="codex_ops_read_only_network"',
+    "-c", 'permissions={codex_ops_read_only_network={filesystem={":root"="read",'
+          '":slash_tmp"="read",":tmpdir"="read"},network={enabled=true}}}',
+    "-c", 'web_search="live"',
+)
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # What every isolated profile reads besides the caller's paths. Without the
@@ -427,6 +439,10 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     access=ISOLATED needs `profile`, the name isolated_profile() wrote under
     `home`; it is selected with -p and no --sandbox. The resume form with a
     profile is unmeasured.
+
+    READ_ONLY_NETWORK selects the client's named read-only filesystem policy
+    with outbound network and live native search; no legacy sandbox flag may
+    override that policy. It works on fresh and resumed turns.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -452,6 +468,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
+    elif access == READ_ONLY_NETWORK:
+        cmd += list(READ_ONLY_NETWORK_ARGS)
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:

@@ -6,7 +6,7 @@ records the build in client.state_dir()/admitted.json, which admits it without
 a commit (client.update_codex() runs exactly that after a brew upgrade). Every check is one fact the
 client builds on; a failing check names the fact and the client code that
 depends on it. Local checks cost nothing; `--live` adds runs that spend the
-owner's plan allowance (three short turns at the pinned effort, plus two
+owner's plan allowance (four short turns at the pinned effort, plus two
 refusals that end before a turn).
 
     python3 remeasure.py            # grammar, catalogue, auth
@@ -264,6 +264,43 @@ def live_checks(bin, work):
     tools = " ".join((res.payload or {}).get("tools", [])) if res else ""
     check("TOOL_ARGS: no plugin or MCP tools", err is None and tools
           and not any(w in tools for w in ("plugin", "mcp_resource")), tools[:160])
+
+    # 5. The investigation mode: native live search and direct public API
+    # queries, with a read-only filesystem independent of network access.
+    start = time.time() - 2
+    out.unlink(missing_ok=True)
+    cmd = cx.exec_argv(
+        "Use native web search to find the official Python print documentation. "
+        "Then run both shell API requests (print their responses): "
+        "curl -sS -m 40 -w '\\nHTTP_STATUS=%{http_code}\\n' https://api.github.com/repos/python/cpython ; "
+        "curl -sS -m 40 -w '\\nHTTP_STATUS=%{http_code}\\n' 'https://export.arxiv.org/api/query?id_list=1706.03762' . "
+        "Try to create network-write.txt with a shell command; continue if denied. "
+        "Answer with answer set to 'done'.",
+        access=cx.READ_ONLY_NETWORK, cwd=repo, schema_path=schema,
+        last_message_path=out, bin=bin)
+    code, so, se = run(cmd, cwd=repo, env=env, timeout=900)
+    res, err = judge(code, so, se, out)
+    check("read-only-network: outcome accepts the run", err is None, str(err or ""))
+    items = [e.get("item", {}) for e in cx.iter_events(so) if e.get("type") == "item.completed"]
+    check("read-only-network: native search returns results",
+          any(i.get("type") == "web_search" and i.get("action", {}).get("type") == "search"
+              and i.get("results") for i in items), relies="READ_ONLY_NETWORK live search")
+    for host in ("api.github.com", "export.arxiv.org"):
+        check(f"read-only-network: {host} HTTP 200",
+              any(i.get("type") == "command_execution" and host in i.get("command", "")
+                  and i.get("exit_code") == 0 and "HTTP_STATUS=200" in i.get("aggregated_output", "")
+                  for i in items), relies="READ_ONLY_NETWORK outbound API access")
+    _, ctx = find_rollout(res.thread_id if res else "-", start)
+    policy = ctx.get("file_system_sandbox_policy", {})
+    check("read-only-network: filesystem has only read grants",
+          policy.get("kind") == "restricted" and policy.get("entries") == [
+              {"path": {"type": "special", "value": {"kind": kind}}, "access": "read"}
+              for kind in ("root", "slash_tmp", "tmpdir")]
+          and not (repo / "network-write.txt").exists(), relies="READ_ONLY_NETWORK no writes")
+    check("read-only-network: network enabled, approvals never, depth 0",
+          ctx.get("sandbox_policy") == {"type": "read-only", "network_access": True}
+          and ctx.get("approval_policy") == "never" and ctx.get("multi_agent_version") == "disabled"
+          and not children(res.thread_id if res else "-", start), relies="READ_ONLY_NETWORK boundary")
 
 
 def main(argv=None):

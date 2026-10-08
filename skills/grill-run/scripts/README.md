@@ -210,8 +210,10 @@ seat protocol is introduced here.
 ## Before admission: one validator
 
 `validate_spec.py` starts one fresh bare agent through the shared
-[codex-ops client](../../codex-ops/SKILL.md), with read-only tree access, no
-resume/context from the drafter, no decision authority and the exact draft
+[codex-ops client](../../codex-ops/SKILL.md), using its `READ_ONLY_NETWORK`
+mode for live native web search, outbound GitHub/arXiv API access and a
+read-only filesystem. The invocation starts a fresh context separate from the
+drafter, gives the validator no decision authority, and supplies the exact draft
 bytes, owner words, affected-file names and read-only evidence. Its prompt
 permits web search and read-only GitHub/arXiv APIs, and prohibits delegation.
 Client pins, tool availability, depth and sandboxing remain client-owned.
@@ -234,7 +236,9 @@ The report must name the draft SHA-256 and answer these fixed questions:
 
 The new output directory retains `draft.json` (exact bytes), `prompt.txt`, the
 complete `report.json` (observations with evidence, unknowns and requests), and
-`invocation.json` (hash and fresh thread id). Invalid reports are retained and
+`invocation.json` (hash, access mode and fresh thread id), plus `events.jsonl`
+and `stderr.txt` (the complete client stream and diagnostics, for evidence of
+the investigation actually performed). Invalid reports are retained and
 refused, never silently repaired. This is pre-admission validation, not a writer
 round or a seats run. A test stub exercises the invocation; the automated test
 suite does not spend an agent allowance.

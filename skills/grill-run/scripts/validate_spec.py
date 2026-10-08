@@ -78,12 +78,14 @@ def validate(spec_path, repo, owner_words, affected_files, evidence, output, *, 
     (output / "draft.json").write_bytes(data)
     prompt = validator_prompt(data, owner_words, affected_files, evidence, output / "draft.json")
     (output / "prompt.txt").write_text(prompt, encoding="utf-8")
-    run = agent.run_exec(prompt, access=agent.READ_ONLY, cwd=repo, schema=report_schema(), timeout=timeout)
+    run = agent.run_exec(prompt, access=agent.READ_ONLY_NETWORK, cwd=repo, schema=report_schema(), timeout=timeout)
     # Save the whole payload before checking. An invalid report remains evidence,
     # and is never converted into a passing report or silently filtered.
     (output / "report.json").write_text(json.dumps(run.payload, ensure_ascii=False, indent=2) + "\n")
+    (output / "events.jsonl").write_text(run.stdout, encoding="utf-8")
+    (output / "stderr.txt").write_text(run.stderr, encoding="utf-8")
     (output / "invocation.json").write_text(json.dumps(dict(sha256=digest,
-        thread_id=run.thread_id, fresh_context=True, authority="none", access="read-only"), indent=2) + "\n")
+        thread_id=run.thread_id, fresh_context=True, authority="none", access=agent.READ_ONLY_NETWORK), indent=2) + "\n")
     check_report(run.payload, digest)
     return output / "report.json"
 
