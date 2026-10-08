@@ -1,0 +1,9 @@
+# Unit d-ah-20261009-015721, row t-ah-20261009-015746: the leak scanner stops writing files at run time, per the admitted spec docs/specs/leak-scan-no-writes.json. Run by grill-run without seats (d-ah-20261009-020313).
+lane = "unit-d-ah-20261009-015721"
+owned_paths = ["skills/leak-check/leak_scan.sh", "skills/leak-check/leak_scan.py", "skills/leak-check/tests/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/seats/**", "skills/grill-run/**", "skills/codex-ops/**", "skills/herdr-ops/**"]
+
+[[acceptance]]
+name = "leak-check"
+command = ["sh", "skills/leak-check/tests/run_all.sh"]
