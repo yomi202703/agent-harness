@@ -103,6 +103,19 @@ def test_stale_final_head_needs_a_new_sweep():
     assert inspect([row(status="done")], first_pass=6, final_head="old", acceptance_ok=True, merge_ok=True).state == "NEEDS_SEATS"
 
 
+@pytest.mark.parametrize("rows,proof,expected", [
+    ([row()], {}, "RUNNABLE"),
+    ([row(status="waiting_owner", reason="question")], {}, "WAITING_OWNER"),
+    ([row(status="blocked", reason="blocked")], {}, "BLOCKED"),
+    ([row(status="done")], {}, "BLOCKED"),
+    ([row(status="done")], dict(acceptance_ok=True), "BLOCKED"),
+    ([row(status="done")], dict(merge_ok=True), "BLOCKED"),
+    ([row(status="done")], dict(acceptance_ok=True, merge_ok=True), "READY_TO_LAND"),
+])
+def test_no_seats_inspection_preserves_state_and_readiness_proofs(rows, proof, expected):
+    assert inspect(rows, no_seats=True, **proof).state == expected
+
+
 FAKE = r'''
 import json
 from pathlib import Path
@@ -426,6 +439,103 @@ def test_cli_exit_zero_only_at_ready_and_inspector_runnable_nonzero(case, capsys
     assert json.loads(capsys.readouterr().out)["state"] == "RUNNABLE"
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out)["state"] == "READY_TO_LAND"
+
+
+def test_no_seats_cli_reaches_ready_without_dispatch_and_inspects_recorded_choice(case, capsys, tmp_path):
+    commands = tmp_path / "commands.json"
+    commands.write_text(json.dumps(case.commands))
+    args = [UNIT, "--repo", str(case.repo), "--commands", str(commands)]
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    assert main(args + ["--no-seats"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == "READY_TO_LAND"
+    assert "6席" not in result["message"]
+    runner = case.runner()
+    assert json.loads(runner.path.read_text())["no_seats"] is True
+    assert runner.state["first_pass"] == 0
+    assert runner.state["final_head"] is None
+    assert runner.state["seat_records"] == []
+    assert runner.selected()[0]["status"] == "done"
+    assert len(case.calls("round")) == 1
+    assert main(args, inspect_only=True) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "READY_TO_LAND"
+    assert len(case.calls("integrate")) == 2
+    assert all("--check-only" in call["args"] for call in case.calls("integrate"))
+    assert not any(case.calls(name) for name in ("seats", "naked-agent", "chatgpt-app", "derive"))
+
+
+def test_no_seats_resume_keeps_choice_through_owner_wait_and_answer(case):
+    case.setup(round=[dict(exit=12, result=dict(stop_state="needs_decision", question="Choose meaning")), {}])
+    runner = case.runner(no_seats=True)
+    assert runner.run().exit_code == 21
+    assert runner.state["seat_records"] == []
+    assert case.runner().run(inspect_only=True).state == "WAITING_OWNER"
+    resumed = case.runner()
+    assert resumed.run(answer=(ROW, "Use the admitted invariant.")).state == "READY_TO_LAND"
+    assert resumed.state["no_seats"] is True
+    assert resumed.state["seat_records"] == []
+    assert len(case.calls("round")) == 2
+    assert not any(case.calls(name) for name in ("seats", "naked-agent", "chatgpt-app"))
+
+
+@pytest.mark.parametrize("no_seats", [False, True])
+def test_resume_refuses_explicit_seat_mode_change_without_mutation(case, no_seats):
+    case.seed([row(status="waiting_owner", reason="question")])
+    runner = case.runner(no_seats=no_seats)
+    assert runner.run().exit_code == 21
+    checkpoint = runner.path.read_bytes()
+    calls = case.calls()
+    with pytest.raises(RunError, match="seat mode differs from checkpoint"):
+        case.runner(no_seats=not no_seats)
+    assert runner.path.read_bytes() == checkpoint
+    assert case.calls() == calls
+
+
+@pytest.mark.parametrize("choice", [None, False])
+def test_seated_run_retains_both_six_seat_passes(case, choice):
+    runner = case.runner(no_seats=choice)
+    assert runner.run().state == "READY_TO_LAND"
+    assert runner.state["no_seats"] is False
+    assert [(r["sequence"], r["seat"]) for r in runner.state["seat_records"]] == [
+        (sequence, seat) for sequence in ("first", "sweep-1") for seat in SEATS]
+    assert len(case.calls("seats")) == 8
+    assert len(case.calls("naked-agent")) == len(case.calls("chatgpt-app")) == 2
+    assert case.runner().run(inspect_only=True).state == "READY_TO_LAND"
+
+
+def test_legacy_checkpoint_keeps_seats_and_refuses_no_seats(case):
+    runner = case.runner()
+    assert runner.run(inspect_only=True).state == "RUNNABLE"
+    runner.state.pop("no_seats")
+    runner.save()
+    with pytest.raises(RunError, match="seat mode differs from checkpoint"):
+        case.runner(no_seats=True)
+    resumed = case.runner()
+    assert resumed.run().state == "READY_TO_LAND"
+    assert resumed.state["no_seats"] is False
+    assert [r["seat"] for r in resumed.state["seat_records"]] == list(SEATS) * 2
+
+
+@pytest.mark.parametrize("failure", ["acceptance", "integration", "merge-conflict"])
+def test_no_seats_still_requires_acceptance_and_current_main_integration(case, failure):
+    if failure == "acceptance":
+        case.seed([row(status="done", acceptance="python3 -c 'raise SystemExit(1)'")])
+        result = case.runner(no_seats=True).run(inspect_only=True)
+        assert "acceptance failed" in result.reason
+        assert not case.calls("integrate")
+    else:
+        if failure == "integration":
+            case.setup(integrate=[dict(exit=1)])
+        else:
+            case.git("checkout", "main")
+            (case.repo / "code.txt").write_text("main changed")
+            case.git("commit", "-am", "Concurrent main change")
+            case.git("checkout", "lane/unit-" + UNIT)
+            case.setup(round=[dict(commit="lane changed")])
+        result = case.runner(no_seats=True).run()
+        assert "current-main" in result.reason
+    assert result.state == "BLOCKED"
+    assert not any(case.calls(name) for name in ("seats", "naked-agent", "chatgpt-app"))
 
 
 def test_invalid_queue_and_multiple_initial_rows_refused(case):
@@ -767,7 +877,7 @@ def main():
     assert ROW in result.stdout and "python3 unique_unit_check.py" in result.stdout
 
 
-def fake_role_round(tmp_path, durations):
+def fake_role_round(tmp_path, durations, late_delay=1.3):
     """A round tool with the real per-role wait API and no live workers."""
     tool = tmp_path / "role_round.py"
     tool.write_text('''import json, time, os, subprocess, sys
@@ -784,7 +894,7 @@ def call(*args):
 def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
     duration = entry["duration"]
     # A child would leak if only its direct parent were killed.
-    subprocess.run([sys.executable, "-c", "import subprocess, sys; subprocess.Popen([sys.executable, '-c', " + repr("import time; from pathlib import Path; time.sleep(1.3); Path(" + repr(os.environ["LATE_MARKER"]) + ").write_text('late')") + "], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"])
+    subprocess.run([sys.executable, "-c", "import subprocess, sys; subprocess.Popen([sys.executable, '-c', " + repr("import time; from pathlib import Path; time.sleep(''' + repr(late_delay) + '''); Path(" + repr(os.environ["LATE_MARKER"]) + ").write_text('late')") + "], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"])
     until = time.time() + duration
     while time.time() < until:
         if time.time() >= deadline:
@@ -809,30 +919,34 @@ def main():
     return tool
 
 
-@pytest.mark.parametrize("durations,success", [([.38, .38], True), ([.8, 0], False), ([.1, .8], False)])
+@pytest.mark.parametrize("durations,success", [([1.8, 1.8], True), ([6, 0], False), ([.1, 6], False)])
 def test_writer_reviewer_each_get_separate_deadline_and_timeout_cleanup(tmp_path, durations, success):
-    tool = fake_role_round(tmp_path, durations)
+    # Each successful role fits its own budget, but their sum exceeds one.
+    # Leave scheduling room for Python startup and owned cleanup under load.
+    deadline = 3
+    late_delay = 2 * deadline + 1
+    tool = fake_role_round(tmp_path, durations, late_delay=late_delay)
     history = tmp_path / "history.json"
     history.write_text("[]")
     phase = tmp_path / "phase.json"
     late = tmp_path / "late"
     cleanup = tmp_path / "cleanup"
     env = dict(os.environ, GRILL_ROUND_TOOL=str(tool), GRILL_HISTORY=str(history),
-               GRILL_PHASE_PATH=str(phase), GRILL_ROUND_SECONDS=".6", GRILL_OWNED_GROUP="1",
+               GRILL_PHASE_PATH=str(phase), GRILL_ROUND_SECONDS=str(deadline), GRILL_OWNED_GROUP="1",
                LATE_MARKER=str(late), CLEANUP_MARKER=str(cleanup))
     started = time.monotonic()
     try:
         result = invoke([sys.executable, str(SCRIPTS / "round_adapter.py")], cwd=tmp_path,
-                        timeout=.6, env=env, phase_path=phase, ledger=tmp_path / "owned/ledger.json",
+                        timeout=deadline, env=env, phase_path=phase, ledger=tmp_path / "owned/ledger.json",
                         cleanup=[sys.executable, "-c", "from pathlib import Path; Path(" + repr(str(cleanup)) + ").write_text('closed')"])
     except StepError:
         assert not success
     else:
         assert (result.returncode == 0) == success
-    assert time.monotonic() - started < 1.2
+    assert time.monotonic() - started < 3 * deadline
     if not success:
         assert cleanup.exists()
-    time.sleep(1.4)
+    time.sleep(late_delay + .1)
     assert not late.exists()
 
 
@@ -1191,17 +1305,19 @@ def test_seats_blob_and_sandbox_bridges_share_owned_invocation(case, tmp_path):
 
 
 def test_owner_answer_after_acceptance_exhaustion_gets_new_attempt_budget(case):
-    (case.repo / 'check.py').write_text("import time\nfrom pathlib import Path\nif Path('code.txt').read_text() == 'base': time.sleep(2)\n")
+    # The initial check must time out; the repaired check should have ample
+    # startup/queue-validation time because that timing is not under test.
+    (case.repo / 'check.py').write_text("import time\nfrom pathlib import Path\nif Path('code.txt').read_text() == 'base': time.sleep(30)\n")
     case.git('add', 'check.py')
     case.git('commit', '-m', 'Acceptance can be fixed by worker')
     case.seed([row(acceptance='python3 check.py')])
     case.setup(round=[{}, dict(commit='fixed')])
-    runner = case.runner(deadlines=dict(DEADLINES, acceptance=.4))
+    runner = case.runner(deadlines=dict(DEADLINES, acceptance=3))
     assert runner.run().exit_code == 21
     assert runner.round_progress(ROW)['spent'] == 0
     stopped = runner.round_progress(ROW)['attempts'][0]
     old = {str(p): p.read_bytes() for p in Path(stopped['directory']).rglob('*') if p.is_file()}
-    resumed = case.runner(deadlines=dict(DEADLINES, acceptance=.4))
+    resumed = case.runner(deadlines=dict(DEADLINES, acceptance=3))
     assert resumed.run(answer=(ROW, 'Fix the acceptance invariant.')).exit_code == 0
     assert resumed.round_progress(ROW)['spent'] == 1
     assert {str(p): p.read_bytes() for p in Path(stopped['directory']).rglob('*') if p.is_file()} == old
