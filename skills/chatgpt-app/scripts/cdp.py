@@ -35,9 +35,17 @@ PORT = int(os.environ.get("CHATGPT_APP_CDP_PORT", "9334"))
 MAIN_URL = "app://-/index.html"
 
 
+class CDPError(OSError):
+    """An endpoint failed, with the port and route retained for the caller."""
+
+
 def http_json(path, port=PORT):
-    return json.load(urllib.request.urlopen(
-        f"http://127.0.0.1:{port}{path}", timeout=5))
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+            return json.load(response)
+    except (OSError, ValueError) as exc:
+        raise CDPError(f"CDP port {port} endpoint {path}: {exc}") from exc
 
 
 def port_alive(port=PORT):
