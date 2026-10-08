@@ -1,9 +1,0 @@
-# Row t-ah-20261009-015746 (unit d-ah-20261009-015721): carries the reviewed leak-scanner commits of lane unit-d-ah-20261009-015721 (ddb74af7, 5a21b632, 6334d688) onto current main without that lane's queue commits, which conflict with main. The queue is updated on main after landing.
-lane = "leak-nowrites-1"
-owned_paths = ["skills/leak-check/leak_scan.sh", "skills/leak-check/leak_scan.py", "skills/leak-check/tests/**"]
-on_deviation = "stop_and_report"
-forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/seats/**", "skills/grill-run/**", "skills/codex-ops/**", "skills/herdr-ops/**"]
-
-[[acceptance]]
-name = "leak-check"
-command = ["sh", "skills/leak-check/tests/run_all.sh"]
