@@ -156,6 +156,9 @@ normalizes CRLF line endings. The reviewer also gets the writer report path and
 assesses the branch changes and verification evidence independently. Queue/unit
 text supplies identity and governance, never additional task obligations.
 Existing controller and repository safety rules continue to apply.
+Independent derivability review receives the same exact spec contract for
+prerequisites and seat repairs, and derives their obligations from that spec.
+Units without a spec retain unit-based derivability review.
 
 The format is [specs/schema.json](../specs/schema.json); the illustrative,
 unadmitted [sample.json](../specs/sample.json) is lintable in this checkout:

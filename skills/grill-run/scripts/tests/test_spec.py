@@ -361,3 +361,48 @@ def test_direct_completion_cannot_bypass_spec_gate(case):
     with pytest.raises(RunError, match='SHA-256 mismatch'):
         runner.complete(runner.selected()[0])
     assert runner.selected()[0]['status'] == 'open'
+
+
+@pytest.mark.parametrize('source', ['round-prerequisite', 'naked-agent'])
+def test_derivability_reviewer_uses_exact_spec_instead_of_conflicting_unit(case, tmp_path, source):
+    ref, data = admit(case)
+    captured = tmp_path / 'derivability-input.json'
+    wrapper = tmp_path / 'derivability-agent.py'
+    wrapper.write_text('''import json, sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, ''' + repr(str(SCRIPTS)) + ''')
+import external
+def run_exec(prompt, **options):
+    Path(''' + repr(str(captured)) + ''').write_text(json.dumps(dict(prompt=prompt, options=options)))
+    return SimpleNamespace(payload=dict(derived=True, body='Implement the REQ-1 prerequisite',
+        owned_paths=['code.txt'], question='', acceptance=None, same_theme_as=None))
+external.load_tool = lambda *args: SimpleNamespace(READ_ONLY='read-only', run_exec=run_exec)
+raise SystemExit(external.main(['derive', '--tools-root', ''' + repr(str(SCRIPTS.parents[2])) + ''']))
+''')
+    case.commands['derive'] = [sys.executable, str(wrapper)]
+    runner = case.runner()
+    finding = dict(claim='Implement the REQ-1 prerequisite', evidence='REQ-1 is not implemented',
+        affected_scope=['code.txt'], proposed_action='Implement REQ-1 before the dependent repair')
+    result = runner.derive_attempt(finding, source, origin=ROW if source == 'round-prerequisite' else None)
+    assert result.derived
+    invocation = json.loads(captured.read_text())
+    prompt = invocation['prompt']
+    # The JSON request contains the exact same contract used for work/review.
+    request = json.loads(prompt.split('\n', 1)[1])
+    contract = request['task_contract']
+    exact = base64.b64decode(contract.split('BEGIN EXACT SPEC BYTES (BASE64)\n')[1].split('\nEND EXACT SPEC BYTES')[0])
+    assert exact == data and sha256(exact) == ref['sha256']
+    assert 'sole source of task-specific build obligations' in prompt
+    assert 'CONFLICTING-UNIT-OBLIGATION' not in prompt
+    assert 'Decide whether the admitted unit derives' not in prompt
+    assert invocation['options']['access'] == 'read-only'
+    assert 'resume' not in invocation['options']
+
+
+def test_direct_derivability_review_cannot_bypass_spec_gate(case):
+    admit(case)
+    (case.repo / 'spec.json').unlink()
+    with pytest.raises(RunError, match='missing/unreadable spec'):
+        case.runner().derive_attempt({}, 'round-prerequisite', origin=ROW)
+    assert not case.calls('derive')

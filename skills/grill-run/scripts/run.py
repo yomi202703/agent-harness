@@ -535,8 +535,15 @@ class Runner:
 
     def derive_attempt(self, finding, seat, *, origin=None):
         """Return the final row/link, including all queue and theme checks."""
-        request = dict(finding=finding, seat=seat, unit_text=self.unit_text(), rows=self.selected(),
+        if not self.contract_prepared:
+            self.prepare_contract()
+        request = dict(finding=finding, seat=seat, rows=self.selected(),
                        repo=str(self.repo), deadline=self.deadlines["seat"])
+        if self.contract:
+            request["task_contract"] = task_contract(self.contract, origin or "proposed repair",
+                                                     self.directory / "admitted-spec.json")
+        else:
+            request["unit_text"] = self.unit_text()
         result = decode(self.require_success(self.call("derive", payload=request)))
         if type(result.get("derived")) is not bool:
             raise StepError("derivability reviewer returned no boolean verdict")
