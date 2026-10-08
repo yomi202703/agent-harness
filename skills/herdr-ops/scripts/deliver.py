@@ -96,6 +96,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
+    parser.add_argument("--prior-report", action="append", default=[], metavar="PATH",
+                        help="earlier attempt report to read in the writer brief (repeatable)")
     parser.add_argument("--prior-findings")
     parser.add_argument("--base")
     parser.add_argument("--branch")
@@ -105,6 +107,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         help="bound on the `agent prompt` call that carries the brief (default 30000)")
     args = parser.parse_args(argv)
     replaying = bool(args.answer_id)
+    if args.prior_report and not (args.writer and args.task_file):
+        parser.error("--prior-report requires --writer and --task-file")
     if args.prompt_timeout_ms <= 0:
         parser.error("--prompt-timeout-ms must be positive")
     if (args.resolve_key or args.answer_id) and not args.created_file:
@@ -165,6 +169,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     if args.task_file is not None:
         with open(args.task_file, "r", encoding="utf-8") as fh:
             task = fh.read()
+            if args.prior_report:
+                task = ("## Prior attempt reports\n"
+                        "Read these reports before choosing an approach; they record what earlier "
+                        "attempts tried and reverted.\n" +
+                        "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
             text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
         directory = os.path.dirname(args.report)

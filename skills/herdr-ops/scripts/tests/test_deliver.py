@@ -148,10 +148,50 @@ class DeliverTests(unittest.TestCase):
                           "needs-decision: <question>", "blocked: <why>", "do not push, merge or rebase"):
                 self.assertIn(token, brief)
             self.assertTrue(brief.endswith(task.read_text()))
+            self.assertNotIn("## Prior attempt reports", brief)
             self.assertTrue((root / "trace.jsonl").exists())
             code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text-file", str(task)], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual(fake.calls()[4][-1], task.read_text())
+
+    def test_writer_prior_reports_are_saved_and_sent_in_order(self):
+        for count in (1, 2):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                task = root / "task.txt"
+                task.write_text("Revise the assigned task.\n")
+                report = root / "report.md"
+                paths = [str(root / "first attempt.md"), str(root / "second-attempt.md")][:count]
+                flags = [arg for path in paths for arg in ("--prior-report", path)]
+                fake = self._fake([
+                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+                    {"match": ["agent", "wait"], "stdout": WORKING},
+                ])
+                code, out, _, stderr = F.run("deliver.py", ["--target", "w1", "--writer",
+                    "--task-file", str(task), "--report", str(report), *flags], fake.env())
+                self.assertEqual(code, 0, (out, stderr))
+                brief = (root / "brief.txt").read_text()
+                self.assertEqual(fake.calls()[1][-1], brief)
+                section = ("## Prior attempt reports\n"
+                           "Read these reports before choosing an approach; they record what earlier "
+                           "attempts tried and reverted.\n" +
+                           "\n".join(f"- {path}" for path in paths) + "\n\n")
+                self.assertIn(section, brief)
+                self.assertTrue(brief.endswith(section + task.read_text()))
+                self.assertIn("Commit your work before writing the report", brief)
+
+    def test_prior_reports_require_writer_task_before_any_herdr_call(self):
+        for flags in (["--text", "hello"], ["--writer", "--text", "hello"],
+                      ["--task-file", "missing", "--report", "/tmp/report.md"],
+                      ["--reviewer", "--task-file", "missing", "--report", "/tmp/report.md",
+                       "--base", "abc123", "--branch", "lane/example"]):
+            with self.subTest(flags=flags):
+                fake = self._fake([])
+                code, _, _, stderr = F.run("deliver.py", ["--target", "w1", *flags,
+                    "--prior-report", "/tmp/prior.md"], fake.env())
+                self.assertEqual(code, 2)
+                self.assertIn("--prior-report requires --writer and --task-file", stderr)
+                self.assertEqual(fake.calls(), [])
 
     def test_task_requires_absolute_report_before_prompt(self):
         for flags in ([], ["--report", "relative.md"]):
