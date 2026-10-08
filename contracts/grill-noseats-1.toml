@@ -1,0 +1,9 @@
+# Row t-ah-20261009-020320 (decision d-ah-20261009-020313): grill-run gains an explicit no-seats mode. Built by a herdr writer, checked by an independent reviewer.
+lane = "grill-noseats-1"
+owned_paths = ["skills/grill-run/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "scripts/**", "registry.toml", "docs/**", "skills/leak-check/**", "skills/seats/**", "skills/codex-ops/**", "skills/herdr-ops/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
