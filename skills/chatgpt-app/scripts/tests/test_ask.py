@@ -1,8 +1,4 @@
-"""ask.py's pure parts: target selection, launch shape, argument parsing.
-
-Everything that touches the app is measured live (SKILL.md), not here; these
-pin the decisions a reader could get wrong by reading the code alone.
-"""
+"""Pure logic and app workflows exercised with fakes, never the real app."""
 import json
 import os
 import sys
@@ -13,6 +9,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import ask  # noqa: E402
 import cdp  # noqa: E402
+
+_real_quit_if_free = ask.quit_if_free
+_real_saved_conversation_id = ask.saved_conversation_id
+
+
+@pytest.fixture(autouse=True)
+def _offline_app_world(monkeypatch, tmp_path):
+    """A unit test must never reach the owner's app or the shared reaper."""
+    def unmocked(*args, **kwargs):
+        pytest.fail("unmocked network or subprocess call in an app unit test")
+
+    monkeypatch.setattr(cdp.urllib.request, "urlopen", unmocked)
+    monkeypatch.setattr(cdp.socket, "create_connection", unmocked)
+    monkeypatch.setattr(ask.subprocess, "run", unmocked)
+    monkeypatch.setattr(ask.subprocess, "Popen", unmocked)
+    monkeypatch.setattr(ask, "LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(ask, "start_reaper", lambda: None)
+    monkeypatch.setattr(ask, "quit_if_free", lambda port: False)
 
 
 def test_only_the_bare_index_page_is_the_chat_window():
@@ -512,12 +527,15 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
     lock = _FakeLock(9336, "AAAA1111")
     monkeypatch.setattr(ask, "claim", lambda *a, **k: (
         "ws", {"id": "AAAA1111", "port": 9336}, lock))
-    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: 5)
+    def prompt(ws, target, *args, **kwargs):
+        target["conversation_id"] = "saved-id"
+        return 5
+    monkeypatch.setattr(ask, "run_prompt", prompt)
     shown = []
-    monkeypatch.setattr(ask, "show", lambda port, window=None, conv=None: (
-        shown.append((port, window, lock.released)), (None, "not saved"))[1])
+    monkeypatch.setattr(ask, "show", lambda **kwargs: (
+        shown.append((kwargs, lock.released)), (None, "not saved"))[1])
     assert ask.main(["--show", "x"]) == 5
-    assert shown == [(9336, "AAAA1111", True)]   # after the lock, on that window
+    assert shown == [({"conv": "saved-id"}, True)]
     assert "could not show" in capsys.readouterr().err
 
 
@@ -603,11 +621,11 @@ def test_show_flag_shows_the_recorded_conversation_in_the_viewer(monkeypatch, ca
         return 0
     monkeypatch.setattr(ask, "run_prompt", _run)
     shown = []
-    monkeypatch.setattr(ask, "show", lambda port, window=None, conv=None: (
+    monkeypatch.setattr(ask, "show", lambda port=ask.PORT, window=None, conv=None: (
         shown.append((port, window, conv)),
         ({"shown": "conversation", "conversation_id": conv}, None))[1])
     assert ask.main(["--show", "x"]) == 0
-    assert shown == [(9334, "AAAA1111", "6ac0-answered")]
+    assert shown == [(ask.PORT, None, "6ac0-answered")]
     assert "6ac0-answered" in capsys.readouterr().err
 
 
@@ -712,7 +730,7 @@ def _stub_read_world(monkeypatch, shown, generating=False):
     monkeypatch.setattr(ask, "read_state", lambda ws: {"generating": generating})
     monkeypatch.setattr(ask, "last_assistant_text", lambda ws: f"reply of {view['conv']}")
 
-    def _open(ws, conv):
+    def _open(ws, conv, refresh=False):
         view["navigated"].append(conv)
         view["conv"] = conv
         return True
@@ -733,10 +751,11 @@ def test_read_by_id_never_navigates_away_from_a_reply_being_written(monkeypatch)
     assert text is None and "writing" in err and view["navigated"] == []
 
 
-def test_read_without_an_id_reads_what_is_shown_and_navigates_nothing(monkeypatch):
+def test_read_scoped_to_shown_refuses_an_idless_read(monkeypatch):
     view = _stub_read_world(monkeypatch, shown="owner-conv")
     text, state, err = ask.read_conversation()
-    assert text == "reply of owner-conv" and view["navigated"] == []
+    assert text is None and state is None and "requires a conversation id" in err
+    assert view["navigated"] == []
 
 
 def test_a_reply_in_a_long_conversation_is_found_although_the_count_stays_put():
@@ -863,6 +882,7 @@ def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
 
 def _stub_reap_world(monkeypatch, idle, busy):
     stopped = []
+    monkeypatch.setattr(ask, "quit_if_free", _real_quit_if_free)
     monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [9336])
     monkeypatch.setattr(ask, "is_managed", lambda p: True)
     monkeypatch.setattr(ask, "idle_seconds", lambda p: idle)
@@ -940,4 +960,235 @@ def test_the_owners_app_is_never_quit_after_a_reply(monkeypatch):
 
 def test_an_instance_with_another_run_on_it_is_not_quit(monkeypatch):
     stopped = _stub_reap_world(monkeypatch, idle=0, busy=("W2",))
-    assert ask.quit_if_free(9336) is False and stopped == []
+    assert _real_quit_if_free(9336) is False and stopped == []
+
+
+def test_show_after_first_turn_waits_for_the_saved_id(monkeypatch, capsys):
+    _stub_send_world(monkeypatch, None)
+    monkeypatch.setattr(ask, "saved_conversation_id", _real_saved_conversation_id)
+    ids = iter([None, None, "first-turn-id"])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: next(ids))
+    target = {"id": "AAAA1111", "port": 9336}
+    lock = _FakeLock(9336, target["id"])
+    monkeypatch.setattr(ask, "claim", lambda *args, **kwargs: ("ws", target, lock))
+    seen = []
+
+    def show(**kwargs):
+        seen.append((kwargs, lock.released))
+        return {"conversation_id": kwargs["conv"]}, None
+
+    monkeypatch.setattr(ask, "show", show)
+    assert ask.main(["--show", "--effort", "keep", "prompt"]) == 0
+    assert seen == [({"conv": "first-turn-id"}, True)]
+    assert "the answer" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("rc", [0, 5])
+def test_show_after_first_turn_missing_id_has_error_and_next(monkeypatch, capsys, rc):
+    _stub_run_world(monkeypatch, [rc])
+    monkeypatch.setattr(ask, "show", lambda *a, **k: pytest.fail("looked up a reused window"))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--show", "prompt"])
+    assert ask.run() == rc
+    err = capsys.readouterr().err
+    assert "ERROR: could not show" in err
+    assert "no saved conversation id" in err
+    nexts = [line for line in err.splitlines() if line.startswith("NEXT:")]
+    assert len(nexts) == 1 and "ask.py show CONVERSATION_ID" in nexts[0]
+    assert _stub_run_world.quit == []
+
+
+def test_claim_cdp_timeout_uses_another_instance(monkeypatch):
+    windows = [{"id": "healthy-window"}]
+    states = {"healthy-window": {"composer": True, "picker": "max"}}
+    _stub_claim_world(monkeypatch, windows, states)
+    monkeypatch.setattr(ask, "managed_ports", lambda: [9336])
+
+    def targets(port):
+        if port == ask.PORT:
+            raise TimeoutError("timed out")
+        return windows
+
+    monkeypatch.setattr(ask, "chat_targets", targets)
+    ws, target, lock = ask.claim(wait=0)
+    assert ws == "healthy-window" and target["port"] == 9336
+    lock.release()
+
+
+def test_claim_cdp_timeout_prints_error_and_next(monkeypatch, capsys):
+    monkeypatch.setattr(ask, "port_alive", lambda port: True)
+    monkeypatch.setattr(ask, "managed_ports", lambda: [])
+
+    def timeout(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(cdp.urllib.request, "urlopen", timeout)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--port", "9336", "--wait", "0",
+                                      "--continue", "--window", "W1", "prompt"])
+    assert ask.run() == 1
+    err = capsys.readouterr().err
+    assert "ERROR:" in err and "port 9336 endpoint /json/list" in err
+    assert err.strip().splitlines()[-1].startswith("NEXT:")
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("command", [["windows"], ["instances"], ["status"],
+                                    ["show", "--window", "W1"],
+                                    ["read", "shown-id"]])
+def test_cdp_timeout_in_subcommands_has_error_and_next(monkeypatch, capsys, command):
+    monkeypatch.setattr(ask, "port_alive", lambda port: True)
+
+    def timeout(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(cdp.urllib.request, "urlopen", timeout)
+    monkeypatch.setattr(sys, "argv", ["ask.py"] + command)
+    assert ask.run() == 1
+    err = capsys.readouterr().err
+    assert "ERROR:" in err and "/json/list" in err
+    assert err.strip().splitlines()[-1].startswith("NEXT:")
+    assert "Traceback" not in err
+
+
+def test_show_refuses_a_window_locked_by_another_run(monkeypatch):
+    calls = _stub_show_world(monkeypatch, headless=True)
+    held = ask.WindowLock(9336, "AAAA1111")
+    assert held.acquire()
+    try:
+        monkeypatch.setattr(ask, "connect", lambda target: pytest.fail("read a busy window"))
+        out, err = ask.show(window="AAAA")
+        assert out is None and "busy with another run" in err
+        assert calls["opened"] == calls["raised"] == []
+    finally:
+        held.release()
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_read_scoped_to_shown_refuses_no_id_before_touching_app(monkeypatch, capsys, whole):
+    monkeypatch.setattr(ask, "port_alive", lambda *args: pytest.fail("touched the app"))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "read"] + (["--all"] if whole else []))
+    assert ask.run() == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "ERROR:" in captured.err and "NEXT:" in captured.err
+    assert "ask.py read CONVERSATION_ID" in captured.err
+
+
+def test_read_scoped_to_shown_all_excludes_the_owners_other_conversation(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="owner-conv")
+    monkeypatch.setattr(ask, "conversation_turns", lambda ws: [
+        {"user": f"question in {view['conv']}", "assistant": f"reply in {view['conv']}"}])
+    text, state, err = ask.read_conversation(conv="shown-conv", whole=True)
+    assert err is None and state["conversation_id"] == "shown-conv"
+    assert "shown-conv" in text and "owner-conv" not in text
+    assert view["conv"] == "owner-conv"
+
+
+def test_read_scoped_to_shown_reloads_a_viewer_already_on_the_id(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="shown-conv")
+    text, state, err = ask.read_conversation(conv="shown-conv")
+    assert err is None and text == "reply of shown-conv"
+    assert view["navigated"] == ["shown-conv", "shown-conv"]
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_read_scoped_to_shown_discards_text_if_owner_switches_during_capture(monkeypatch, whole):
+    view = _stub_read_world(monkeypatch, shown="owner-conv")
+
+    def switched(ws):
+        view["conv"] = "unrelated-conv"
+        return [{"assistant": "private unrelated text"}] if whole else "private unrelated text"
+
+    monkeypatch.setattr(ask, "conversation_turns" if whole else "last_assistant_text", switched)
+    text, state, err = ask.read_conversation(conv="shown-conv", whole=whole)
+    assert text is state is None and "changed conversation" in err
+    assert view["conv"] == "owner-conv"
+
+
+def test_read_scoped_to_shown_refuses_a_locked_viewer(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="owner-conv")
+    held = ask.WindowLock(ask.VIEWER_PORT, "VVVV0000")
+    assert held.acquire()
+    try:
+        text, state, err = ask.read_conversation(conv="shown-conv")
+        assert text is state is None and "busy" in err
+        assert view["navigated"] == []
+    finally:
+        held.release()
+
+
+def test_show_after_first_turn_id_lookup_timeout_keeps_the_reply(monkeypatch, capsys):
+    _stub_send_world(monkeypatch, None)
+    target = {"id": "AAAA1111", "port": 9336}
+    monkeypatch.setattr(ask, "claim", lambda *args, **kwargs: (
+        "ws", target, _FakeLock(9336, target["id"])))
+
+    def timeout(ws):
+        raise TimeoutError("saved id lookup timed out")
+
+    monkeypatch.setattr(ask, "saved_conversation_id", timeout)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--show", "--effort", "keep", "prompt"])
+    assert ask.run() == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "the answer"
+    assert "ERROR: could not show" in captured.err
+    assert "saved id lookup timed out" in captured.err
+    assert "NEXT:" in captured.err and "ask.py show CONVERSATION_ID" in captured.err
+
+
+def test_read_scoped_to_shown_rejects_a_mismatched_named_window(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="unrelated-conv")
+    monkeypatch.setattr(ask, "find_window", lambda w: (9336, {"id": "W1"}))
+    text, state, err = ask.read_conversation(window="W1", conv="shown-conv")
+    assert text is state is None and "drop --window" in err
+    assert view["navigated"] == []
+
+
+def test_read_scoped_to_shown_keeps_its_own_generating_reply(monkeypatch):
+    view = _stub_read_world(monkeypatch, shown="shown-conv", generating=True)
+    text, state, err = ask.read_conversation(conv="shown-conv")
+    assert err is None and text == "reply of shown-conv"
+    assert state["generating"] is True and view["navigated"] == []
+
+
+def test_read_scoped_to_shown_navigation_checks_rendered_identity(monkeypatch):
+    navigated = []
+
+    class WS:
+        def cmd(self, method, params):
+            navigated.append((method, params))
+
+        def evaluate(self, expr):
+            return False
+
+    monkeypatch.setattr(ask.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ask, "read_state", lambda ws: {
+        "composer": True, "picker": "max", "user_turns": 2})
+    ids = iter(["unrelated-conv", "shown-conv"])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: next(ids))
+    assert ask.open_conversation(WS(), "shown-conv", wait_s=1, refresh=True)
+    assert navigated == [("Page.navigate", {"url": cdp.CONVERSATION_URL + "shown-conv"})]
+
+
+def test_read_scoped_to_shown_waits_for_the_previous_document_to_leave(monkeypatch):
+    checks = iter([True, False])
+
+    class WS:
+        def cmd(self, *args):
+            pass
+
+        def evaluate(self, expr):
+            return next(checks) if "=== true" in expr else None
+
+    monkeypatch.setattr(ask.time, "sleep", lambda s: None)
+    reads = []
+    monkeypatch.setattr(ask, "read_state", lambda ws: (
+        reads.append(ws), {"composer": True, "picker": "max", "user_turns": 2})[1])
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: "shown-conv")
+    assert ask.open_conversation(WS(), "shown-conv", wait_s=1, refresh=True)
+    assert len(reads) == 1, "old document turns are never treated as the reloaded conversation"
+
+
+def test_show_after_first_turn_keeps_an_already_open_generating_viewer(monkeypatch):
+    monkeypatch.setattr(ask, "conversation_id", lambda ws: "shown-conv")
+    monkeypatch.setattr(ask, "read_state", lambda ws: {"user_turns": 1, "generating": True})
+    assert ask.open_conversation(object(), "shown-conv")

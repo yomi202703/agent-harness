@@ -9,7 +9,7 @@ Usage:
     python3 ask.py close-window ID           # close one window
     python3 ask.py show [--window ID] [CONV]  # put a conversation on the owner's screen
     python3 ask.py --show "prompt"           # ask, then show the conversation
-    python3 ask.py read [--all] [--window ID] [CONV]  # print what the owner sees
+    python3 ask.py read [--all] [--window ID] CONV  # read only this conversation
     python3 ask.py "prompt"                  # ask in a new chat (always; --new is accepted)
     python3 ask.py --continue --window ID "prompt"   # carry on that window's conversation
     python3 ask.py --temporary "prompt"      # in a temporary chat (not kept in history)
@@ -64,7 +64,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cdp import (CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
+from cdp import (CDPError, CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
                  activate_target, chat_targets, close_target, main_target,
                  port_alive)
 
@@ -554,7 +554,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         for scan in ports:
             if not port_alive(scan):
                 continue
-            windows = chat_targets(scan)
+            try:
+                windows = chat_targets(scan)
+            except OSError as exc:
+                reason = f"could not list chat windows on port {scan}: {exc}"
+                continue
             if window:
                 windows = [t for t in windows
                            if t["id"].lower().startswith(window.lower())]
@@ -866,7 +870,7 @@ def saved_conversation_id(ws, wait_s=10):
     return None
 
 
-def open_conversation(ws, conv, wait_s=20):
+def open_conversation(ws, conv, wait_s=20, refresh=False):
     """Open conversation `conv` in this window. True once its turns render.
 
     A navigation, not a sidebar click: clicking a row from inside another
@@ -874,16 +878,23 @@ def open_conversation(ws, conv, wait_s=20):
     a reloaded viewer drew rows with no id to click (both measured 2026-10-03).
     Takes about 10s. False when the account does not hold `conv`.
     """
-    if conversation_id(ws) == conv and read_state(ws).get("user_turns"):
+    if not refresh and conversation_id(ws) == conv and read_state(ws).get("user_turns"):
         return True
+    # Reads refresh even a matching route, which can still hold stale turns.
+    # The marker must disappear before turns count as loaded, so an early
+    # poll after Page.navigate cannot accept the previous document's DOM.
+    ws.evaluate("globalThis.__chatgptAppPreviousDocument = true")
     ws.cmd("Page.navigate", {"url": CONVERSATION_URL + conv})
     failed = r"""new RegExp(%s).test(document.body.innerText)""" % json.dumps(
         CONVERSATION_FAILED)
     for _ in range(wait_s * 2):
         time.sleep(0.5)
         try:
+            if ws.evaluate("globalThis.__chatgptAppPreviousDocument === true") is not False:
+                continue
             st = read_state(ws)
-            if window_live(st) and st.get("user_turns"):
+            if (window_live(st) and st.get("user_turns")
+                    and conversation_id(ws) == conv):
                 return True
             if ws.evaluate(failed) is True:
                 return False
@@ -990,29 +1001,39 @@ def show(port=PORT, window=None, conv=None):
                 return None, (f"no chat window on port {scan}: name the window "
                               f"(--window ID, from `ask.py windows --port N`) "
                               f"or the conversation id")
-        conv = conversation_id(connect(target))
-        if not conv and not instance_headless(scan):
-            # A raise lands on the process's first window, so with more than
-            # one it may be another conversation than this one: refused.
-            count = screen_window_count(scan)
-            if count != 1:
-                show.next_move = (
-                    "rerun `ask.py show --window ID` once the first turn is "
-                    "saved, or `ask.py show CONVERSATION_ID` with the id from "
-                    "the run's `chatgpt-app: conversation` line; either opens "
-                    "it by id in the viewer")
-                return None, (f"window {target['id'][:8]} has no saved "
-                              f"conversation open yet, and its instance on "
-                              f"port {scan} has {count} windows, so a raise "
-                              f"could show the owner another one")
-            raise_window(scan, target["id"])
-            return {"shown": "window", "port": scan,
-                    "target_id": target["id"]}, None
-        if not conv:
-            return None, (f"window {target['id'][:8]} is headless and has no "
-                          f"saved conversation open (a clean chat, a temporary "
-                          f"chat, or a first turn not saved yet), so there is "
-                          f"nothing the viewer can open")
+        lock = WindowLock(scan, target["id"])
+        if not lock.acquire():
+            show.next_move = ("retry after the window's current run finishes, "
+                              "or use `ask.py show CONVERSATION_ID` with your run's id")
+            return None, f"window {target['id'][:8]} is busy with another run"
+        try:
+            conv = conversation_id(connect(target))
+            if not conv and not instance_headless(scan):
+                # A raise lands on the process's first window, so with more than
+                # one it may be another conversation than this one: refused.
+                count = screen_window_count(scan)
+                if count != 1:
+                    show.next_move = (
+                        "rerun `ask.py show --window ID` once the first turn is "
+                        "saved, or `ask.py show CONVERSATION_ID` with the id from "
+                        "the run's `chatgpt-app: conversation` line; either opens "
+                        "it by id in the viewer")
+                    return None, (f"window {target['id'][:8]} has no saved "
+                                  f"conversation open yet, and its instance on "
+                                  f"port {scan} has {count} windows, so a raise "
+                                  f"could show the owner another one")
+                raise_window(scan, target["id"])
+                return {"shown": "window", "port": scan,
+                        "target_id": target["id"]}, None
+            if not conv:
+                show.next_move = ("use `ask.py show CONVERSATION_ID` with the id "
+                                  "from the run's conversation line once saved")
+                return None, (f"window {target['id'][:8]} is headless and has no "
+                              f"saved conversation open (a clean chat, a temporary "
+                              f"chat, or a first turn not saved yet), so there is "
+                              f"nothing the viewer can open")
+        finally:
+            lock.release()
     if not port_alive(VIEWER_PORT):
         ok, msg = launch(VIEWER_PORT, profile=managed_profile(VIEWER_PORT))
         if not ok:
@@ -1020,15 +1041,23 @@ def show(port=PORT, window=None, conv=None):
     viewer = main_target(VIEWER_PORT)
     if not viewer:
         return None, f"the viewer on port {VIEWER_PORT} has no chat window"
-    ws = connect(viewer)
-    wait_signed_in(ws)
-    if not open_conversation(ws, conv):
-        return None, (f"conversation {conv} did not open in the viewer (the "
-                      f"account does not hold it, or it did not load within "
-                      f"20s)")
-    raise_window(VIEWER_PORT, viewer["id"])
-    return {"shown": "conversation", "conversation_id": conv,
-            "port": VIEWER_PORT, "target_id": viewer["id"]}, None
+    lock = WindowLock(VIEWER_PORT, viewer["id"])
+    if not lock.acquire():
+        show.next_move = ("retry `ask.py show CONVERSATION_ID` after the "
+                          "viewer's current operation finishes")
+        return None, "the viewer is busy with another operation"
+    try:
+        ws = connect(viewer)
+        wait_signed_in(ws)
+        if not open_conversation(ws, conv):
+            return None, (f"conversation {conv} did not open in the viewer (the "
+                          f"account does not hold it, or it did not load within "
+                          f"20s)")
+        raise_window(VIEWER_PORT, viewer["id"])
+        return {"shown": "conversation", "conversation_id": conv,
+                "port": VIEWER_PORT, "target_id": viewer["id"]}, None
+    finally:
+        lock.release()
 
 
 show.next_move = None
@@ -1054,14 +1083,10 @@ def conversation_turns(ws):
 
 
 def read_conversation(window=None, conv=None, whole=False):
-    """(text, state, error) for the conversation the owner is looking at.
-
-    The default window is the viewer's, because that is where `show` put the
-    conversation and where the owner goes on typing into it. The owner's own
-    app has no debug port and cannot be read. `conv` opens that conversation
-    in the viewer without raising it, reads it, and puts back what the viewer
-    showed before: reading never takes the screen or the owner's place.
-    """
+    """Read only the named conversation, restoring the viewer afterwards."""
+    if not conv:
+        return None, None, ("read requires a conversation id; use `ask.py read "
+                            "CONVERSATION_ID` with the id your run showed")
     if window:
         scan, target = find_window(window)
         if not target:
@@ -1077,27 +1102,44 @@ def read_conversation(window=None, conv=None, whole=False):
             return None, None, (f"the viewer (port {VIEWER_PORT}) is not up: "
                                 f"`ask.py show` it first, pass a conversation "
                                 f"id, or name a window with --window")
-    ws = connect(target)
+    lock = WindowLock(scan, target["id"])
+    if not lock.acquire():
+        return None, None, "the read window is busy with another operation; retry later"
+    try:
+        return _read_conversation_locked(connect(target), scan, target, conv, whole)
+    finally:
+        lock.release()
+
+
+def _read_conversation_locked(ws, scan, target, conv, whole):
     back = None
-    if conv and conversation_id(ws) != conv:
-        if scan != VIEWER_PORT:
+    current = conversation_id(ws)
+    if scan != VIEWER_PORT:
+        if current != conv:
             return None, None, ("a conversation id is opened in the viewer only; "
                                 "drop --window to read it there")
+    else:
         # The owner may be reading the viewer: whatever it showed is put back
         # once the text is taken, and a reply still being written there is
         # not navigated away from at all.
         if read_state(ws).get("generating"):
-            return None, None, ("the viewer is writing a reply in the owner's "
-                                "conversation; read that one with no id, or "
-                                "retry once it has finished")
-        back = conversation_id(ws) or ""
-        if not open_conversation(ws, conv):
-            _restore_view(ws, back)
-            return None, None, (f"conversation {conv} did not open in the "
-                                f"viewer (the account does not hold it, or it "
-                                f"did not load within 20s)")
+            if current != conv:
+                return None, None, ("the viewer is writing a reply in the owner's "
+                                    "conversation; retry once it has finished")
+        else:
+            back = current or ""
+            try:
+                opened = open_conversation(ws, conv, refresh=True)
+            except OSError:
+                _restore_view(ws, back)
+                raise
+            if not opened:
+                _restore_view(ws, back)
+                return None, None, (f"conversation {conv} did not open in the "
+                                    f"viewer (the account does not hold it, or it "
+                                    f"did not load within 20s)")
     try:
-        return _read_open(ws, scan, target, whole)
+        return _read_open(ws, scan, target, whole, conv)
     finally:
         if back is not None:
             _restore_view(ws, back)
@@ -1111,20 +1153,26 @@ def _restore_view(ws, conv):
             return
 
 
-def _read_open(ws, scan, target, whole):
+def _read_open(ws, scan, target, whole, conv):
     state = read_state(ws)
     state["conversation_id"] = conversation_id(ws)
     state["port"], state["target_id"] = scan, target["id"]
+    if state["conversation_id"] != conv:
+        return None, None, "the read window changed conversation; retry by conversation id"
     if not whole:
-        return last_assistant_text(ws).strip(), state, None
-    # Delimiters a heading inside a prompt or a reply cannot be mistaken for.
-    parts = []
-    for n, turn in enumerate(conversation_turns(ws), 1):
-        if turn.get("user"):
-            parts.append(f"===== turn {n}: user =====\n" + turn["user"])
-        if turn.get("assistant"):
-            parts.append(f"===== turn {n}: assistant =====\n" + turn["assistant"])
-    return "\n\n".join(parts), state, None
+        text = last_assistant_text(ws).strip()
+    else:
+        # Delimiters a heading inside a prompt or a reply cannot be mistaken for.
+        parts = []
+        for n, turn in enumerate(conversation_turns(ws), 1):
+            if turn.get("user"):
+                parts.append(f"===== turn {n}: user =====\n" + turn["user"])
+            if turn.get("assistant"):
+                parts.append(f"===== turn {n}: assistant =====\n" + turn["assistant"])
+        text = "\n\n".join(parts)
+    if conversation_id(ws) != conv:
+        return None, None, "the read window changed conversation; retry by conversation id"
+    return text, state, None
 
 
 def wait_signed_in(ws, tries=40):
@@ -1426,6 +1474,8 @@ def main(argv=None):
             window, args[1] if len(args) > 1 else None, whole)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = ("use `ask.py read CONVERSATION_ID` with the id your "
+                              "run showed; retry after any active viewer operation finishes")
             return 1
         if meta_path:
             with open(meta_path, "w", encoding="utf-8") as handle:
@@ -1546,7 +1596,7 @@ def main(argv=None):
     if not args:
         print('usage: ask.py up | status | windows | instances | '
               'new-window | close-window ID | show [--window ID] [CONV] | '
-              'read [--all] [--window ID] [CONV] | '
+              'read [--all] [--window ID] CONV | '
               'down | [--continue --window ID] [--temporary] [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
@@ -1603,28 +1653,35 @@ def main(argv=None):
               + ("; a fresh instance hit it too" if attempt == 2 else ""),
               file=sys.stderr)
         return 1
-    # After the reply, not during it: a first turn has no conversation id
-    # until the server saves it. A failed show does not change the exit code,
-    # because the reply it would have shown is already printed.
-    # By the id run_prompt recorded, not by the window: the window may be the
-    # owner's, among others that a raise cannot tell apart (see show()).
     if show_after and rc in (0, 5):
-        out, err = show(target.get("port", port), target["id"],
-                        target.get("conversation_id"))
-        print(f"chatgpt-app: {'shown ' + json.dumps(out) if out else 'could not show: ' + err}",
-              file=sys.stderr)
-        if err and getattr(show, "next_move", None):
-            # run() prints exactly one NEXT line. The exit code stays: on 0
-            # the way back to the screen is the whole of it; on 5 it joins
-            # the timeout's own advice rather than following it.
-            main.next_move = (show.next_move if rc == 0 else
-                              f"{NEXT_MOVE[rc]}; to show it, {show.next_move}")
+        # Never rediscover a conversation through a reusable window.
+        conv = target.get("conversation_id")
+        if conv:
+            try:
+                out, err = show(conv=conv)
+            except OSError as exc:
+                out, err = None, str(exc)
+            next_show = (getattr(show, "next_move", None)
+                         or f"retry `ask.py show {conv}`")
+        else:
+            out, err = None, "the reply has no saved conversation id yet"
+            if target.get("conversation_error"):
+                err += f": {target['conversation_error']}"
+            next_show = ("use `ask.py show CONVERSATION_ID` with this "
+                         "conversation's id once it is saved")
+        if err:
+            print(f"ERROR: could not show: {err}", file=sys.stderr)
+            main.next_move = (next_show if rc == 0 else
+                              f"{NEXT_MOVE[rc]}; to show it, {next_show}")
+        else:
+            print(f"chatgpt-app: shown {json.dumps(out)}", file=sys.stderr)
     # The reply is delivered, and the conversation is saved on the account,
     # so the instance has nothing left to hold: `show ID` and `read ID` open
     # it from the viewer. A named place stays up because its caller means to
     # come back to it; a timed-out reply may still be arriving there.
     done_port = target.get("port", port)
-    if (rc == 0 and done_port in MANAGED_PORTS and not (pinned or window)
+    if (rc == 0 and (not show_after or target.get("conversation_id"))
+            and done_port in MANAGED_PORTS and not (pinned or window)
             and quit_if_free(done_port)):
         print(f"chatgpt-app: reply delivered; quit the instance on port "
               f"{done_port}", file=sys.stderr)
@@ -1708,7 +1765,15 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
     if in_temporary or before.get("temporary"):
         conv = None
     elif settled and (want_id or meta_path):
-        conv = saved_conversation_id(ws)
+        try:
+            conv = saved_conversation_id(ws)
+        except OSError as exc:
+            if not want_id:
+                raise
+            # The reply has already settled: an id lookup failure must not
+            # discard it. --show reports this as a show failure with NEXT.
+            conv = None
+            target["conversation_error"] = str(exc)
     else:
         conv = conversation_id(ws)
     target["conversation_id"] = conv
@@ -1766,6 +1831,11 @@ def run():
     """main() plus the next-move line; wait_signed_in exits from deep inside."""
     try:
         rc = main()
+    except (CDPError, TimeoutError, ConnectionError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        main.next_move = ("retry later; the CDP endpoint did not answer reliably; "
+                          "do not resend a prompt that already registered")
+        rc = 1
     except SystemExit as stop:
         rc = stop.code if isinstance(stop.code, int) else 1
     if getattr(main, "next_move", None):
