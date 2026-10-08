@@ -8,7 +8,7 @@ SRC="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="${TMPDIR:-/tmp}/ab-$(basename "$0" .sh)"
 TERM_A='ゼツエイ商事株式会社'
 rm -rf "$ROOT"; mkdir -p "$ROOT/skill/hooks"
-cp "$SRC/leak_scan.sh" "$SRC/.leak-denylist.example" "$ROOT/skill/"; cp "$SRC/hooks/pre-commit" "$SRC/hooks/pre-push" "$ROOT/skill/hooks/"
+cp "$SRC/leak_scan.sh" "$SRC/leak_scan.py" "$SRC/.leak-denylist.example" "$ROOT/skill/"; cp "$SRC/hooks/pre-commit" "$SRC/hooks/pre-push" "$ROOT/skill/hooks/"
 SKILL="$(cd "$ROOT/skill" && pwd -P)"; SCAN="$SKILL/leak_scan.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 pass=0; fail=0

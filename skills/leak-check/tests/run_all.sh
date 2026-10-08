@@ -13,4 +13,19 @@ for s in ab_detectors ab_scan ab_prepush ab_dataok ab_dumpgrep ab_doctor; do
     printf '%s\n' "$out" | grep -E '^(MISS|CLOSED)' | sed 's/^/    /'
   fi
 done
+# The write boundary is a macOS contract; other hosts retain the six suites.
+if [ "$(uname -s)" = Darwin ]; then
+  out="$(python3 -B "$here/test_no_writes_cleanup.py" 2>&1)"; r=$?
+  printf '%-13s %s\n' cleanup "$(printf '%s\n' "$out" | tail -1)"
+  if [ "$r" != 0 ]; then
+    rc=1
+    printf '%s\n' "$out"
+  fi
+  out="$(python3 "$here/no_writes.py" 2>&1)"; r=$?
+  printf '%-13s %s\n' no_writes "$(printf '%s\n' "$out" | tail -1)"
+  if [ "$r" != 0 ]; then
+    rc=1
+    printf '%s\n' "$out"
+  fi
+fi
 exit $rc
