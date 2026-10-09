@@ -14,14 +14,38 @@ import _run_state as R  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
+import _start as S  # noqa: E402
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_PROMPT_TIMEOUT_MS = 30000
 
 
-def send_prompt(target: str, text: str, timeout_ms: int) -> dict:
+def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
+    """A later prompt: the kind's own route when it has one, else typed keys."""
+    if entry and entry.get("kind") == "codex" and entry.get("codex_thread"):
+        call = S.queue(entry["codex_thread"], text, timeout_ms)
+        if call["failure_event"] == F.TRANSIENT_FAILURE:
+            # A failed queue takes the pane's own verdict, gone or blocked, as
+            # herdr would give it of a typed prompt; anything else stays transient.
+            observed = C.run_herdr(["agent", "get", target], 30)
+            event = F.observation(observed)
+            if event in (F.WORKER_GONE, F.WORKER_BLOCKED):
+                call["json"] = {"error": {"code": F.diagnostic_code(event),
+                                          "message": f"{call['json']['error']['message']}; agent get: {observed['json']}"}}
+                call["failure_event"] = event
+        return call
     return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
+
+
+def record_start(created_file: str, attempt_id: str, **fields) -> None:
+    """Persist what the deferred start changed on this attempt's ledger entry."""
+    with R.lock(R.run_dir(created_file) / "ledger.lock"):
+        ledger = C.load_ledger(created_file)
+        for entry in ledger.get("created", []):
+            if R.attempt(entry) == attempt_id:
+                entry.update(fields)
+        C.write_ledger(created_file, ledger)
 
 
 def wait_working(target: str, timeout_ms: int) -> dict:
@@ -73,6 +97,9 @@ def main(argv: list[str] | None = None) -> None:
         deliver(argv, delivery)
     except R.RunIdentityMismatch as exc:
         delivery.error("run_identity_mismatch", str(exc), exit_code=2)
+    except F.WorkerFailure as exc:
+        # A deferred start's busy-pane check reads the pane (_start.pane_occupied).
+        delivery.error(exc.error["code"], str(exc), event=exc.failure_event)
     except C.HerdrCallError as exc:
         delivery.error("error", str(exc), event=F.exception_event(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -232,14 +259,20 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             C.emit_result(VERB, {"prompts": prompts, "confirmed_by": "worker_report", **delivery.resolution})
 
     completed_replay()
-    prior = C.run_herdr(["agent", "get", args.target], 30)
-    completed_replay()  # The worker may finish during a slow pane observation.
-    prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-    delivery.check(prior, "cannot establish prior agent status; no prompt sent",
-                   bound=selected is not None, fallback="delivery_unconfirmed")
-    if prior_status is None:
-        error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
-              event=F.TRANSIENT_FAILURE)
+    deferred = bool(selected) and selected.get("spawn_state") == "deferred"
+    if deferred:
+        # The first prompt starts the agent with the brief on its command line
+        # (d-ah-20261009-120938): no pane state precedes it.
+        prior_status = "idle"
+    else:
+        prior = C.run_herdr(["agent", "get", args.target], 30)
+        completed_replay()  # The worker may finish during a slow pane observation.
+        prior_status = (((prior["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+        delivery.check(prior, "cannot establish prior agent status; no prompt sent",
+                       bound=selected is not None, fallback="delivery_unconfirmed")
+        if prior_status is None:
+            error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
+                  event=F.TRANSIENT_FAILURE)
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
@@ -270,18 +303,50 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             result["confirmed_by"] = confirmed_by
         C.emit_result(VERB, result)
 
+    if deferred:
+        since = time.time() - 2
+        with C.stage("agent_start_prompt"):
+            sent = time.monotonic()
+            start, attempts, refusal = S.start(selected["name"], selected["kind"], args.target,
+                                               [*selected.get("agent_argv", []), text],
+                                               int(selected.get("start_timeout_ms", 120000)))
+            measure["prompt_s"] = round(time.monotonic() - sent, 3)
+        if refusal or not S.started(start):
+            # The start carries the brief, so herdr's verdict on it is the
+            # delivery's: a refused start is as terminal as a refused prompt.
+            event = (None if refusal else F.observation(start)) or F.TRANSIENT_FAILURE
+            error(F.delivery_code(start, event, "agent_start_failed"),
+                  f"agent start with the brief failed after {attempts} attempt(s) ({refusal or 'error'}): "
+                  f"{start['json']}; the entry stays deferred, so deliver can be rerun",
+                  event=event, exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=measure)
+        delivery.sent = True
+        delivery.evidence()
+        # Recorded before the thread lookup, so an interrupted or failed lookup
+        # still leaves a started entry: wait_any watches it and no rerun starts it again.
+        fields = {"spawn_state": "running", "started": True}
+        record_start(args.created_file, args.attempt_id, **fields)
+        selected.update(fields)
+        if selected["kind"] == "codex":
+            with C.stage("codex_thread"):
+                thread = S.find_codex_thread(args.report or text[:500], since)
+            record_start(args.created_file, args.attempt_id, codex_thread=thread)
+            selected["codex_thread"] = thread
+            measure["codex_thread"] = thread
+        prompts += 1
+
     for round_no in (1, 2):
         completed_replay(prompts)
-        with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
-            sent = time.monotonic()
-            prompt = send_prompt(args.target, text, args.prompt_timeout_ms)
-            if prompt["exit"] == 0:
-                delivery.sent = True
-                delivery.evidence()
-            measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
-        prompts += 1
-        completed_replay(prompts)
-        delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
+        if not (deferred and round_no == 1):
+            with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
+                sent = time.monotonic()
+                prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
+                if prompt["exit"] == 0:
+                    delivery.sent = True
+                    delivery.evidence()
+                measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
+            prompts += 1
+            completed_replay(prompts)
+            delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         completed_replay(prompts)

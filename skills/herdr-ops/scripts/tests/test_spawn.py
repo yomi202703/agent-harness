@@ -25,7 +25,8 @@ class SpawnTests(unittest.TestCase):
     def _spawn(self, fake, extra=()):
         return F.run(
             "spawn.py",
-            ["--kind", "claude", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger, *extra],
+            ["--kind", "claude", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger,
+             "--start-now", *extra],
             fake.env(),
         )
 
@@ -263,7 +264,7 @@ class SpawnTests(unittest.TestCase):
             fh.write("#!/bin/sh\n" + script)
         os.chmod(path, 0o755)
 
-    def _spawn_codex(self, fake, extra=()):
+    def _spawn_codex(self, fake, extra=("--start-now",)):
         return F.run(
             "spawn.py",
             ["--kind", "codex", "--name", "w1", "--created-file", self.ledger, *extra],
@@ -288,6 +289,32 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(agent[-1], codex_client.BYPASS_FLAG)
         self.assertNotIn("--deny", agent)
 
+    def test_argv_prompt_kinds_defer_the_start_to_deliver(self):
+        # d-ah-20261009-120938: nothing is typed into the pane; the first
+        # deliver starts the agent with the brief as its last argument.
+        for kind, extra in (("claude", ["--model", "caller-model"]), ("codex", [])):
+            with self.subTest(kind=kind):
+                ledger = os.path.join(self.dir, kind, "ledger.json")
+                os.makedirs(os.path.dirname(ledger))
+                fake = self._fake([{"match": ["tab", "create"], "stdout": F.tab_create()}])
+                self._fake_codex(fake, f"echo 'codex-cli {codex_client.TESTED_VERSION}'\n")
+                code, out, raw, err = F.run(
+                    "spawn.py", ["--kind", kind, *extra, "--name", "w1", "--created-file", ledger],
+                    fake.env(TMPDIR=self.dir, CODEX_OPS_STATE=os.path.join(self.dir, "codex-ops")))
+                self.assertEqual(code, 0, (raw, err))
+                self.assertTrue(out["result"]["deferred"])
+                self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "start"]], [])
+                with open(ledger, encoding="utf-8") as fh:
+                    entry = json.load(fh)["created"][0]
+                self.assertEqual(entry["spawn_state"], "deferred")
+                self.assertFalse(entry["started"])
+                if kind == "codex":
+                    self.assertEqual(entry["agent_argv"][entry["agent_argv"].index("-m") + 1], codex_client.MODEL)
+                    self.assertEqual(entry["agent_argv"][-1], codex_client.BYPASS_FLAG)
+                else:
+                    self.assertEqual(entry["agent_argv"], ["--model", "caller-model"])
+                self.assertEqual(entry["start_timeout_ms"], 120000)
+
     def test_spawn_codex_refusal_is_clean(self):
         fake = self._fake([{"match": ["tab", "create"], "stdout": F.tab_create()}])
         self._fake_codex(fake, "echo 'codex-cli 0.158.0'\n")
@@ -307,7 +334,7 @@ class SpawnTests(unittest.TestCase):
                     {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
                 ])
                 code, out, _, _ = F.run("spawn.py", ["--kind", kind, "--name", "w1",
-                    "--created-file", self.ledger, "--", "--custom-flag", "literal"], fake.env())
+                    "--created-file", self.ledger, "--start-now", "--", "--custom-flag", "literal"], fake.env())
                 self.assertEqual(code, 0, out)
                 start = fake.calls()[-1]
                 self.assertEqual(start[start.index("--") + 1:], ["--custom-flag", "literal"])

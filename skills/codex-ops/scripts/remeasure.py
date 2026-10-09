@@ -249,8 +249,11 @@ def live_checks(bin, work):
         check(f"refused: {name}", err is not None and err.kind == "schema-refused",
               str(err)[:120], relies="outcome reads the pretty-printed refusal; UNSUPPORTED")
 
-    # 4. TOOL_ARGS removes the plugin and MCP surface (measured by the
-    # model's own listing, so a trend, not a proof).
+    # 4. TOOL_ARGS removes the plugin and MCP surface. Plugins are judged by
+    # the model's own listing (a trend, not a proof); MCP by the configured
+    # servers under the same arguments, because 0.162.0 lists the generic
+    # list/read MCP-resource tools even with every server disabled, and with
+    # none enabled they reach nothing (d-ah-20261009-120938).
     tools_schema = work / "tools.json"
     tools_schema.write_text(json.dumps(cx.strict_schema(
         {"type": "object", "properties": {"tools": {"type": "array", "items": {"type": "string"}}},
@@ -262,8 +265,14 @@ def live_checks(bin, work):
     code, so, se = run(cmd, cwd=repo, env=env, timeout=600)
     res, err = judge(code, so, se, out)
     tools = " ".join((res.payload or {}).get("tools", [])) if res else ""
-    check("TOOL_ARGS: no plugin or MCP tools", err is None and tools
-          and not any(w in tools for w in ("plugin", "mcp_resource")), tools[:160])
+    check("TOOL_ARGS: no plugin tools", err is None and tools and "plugin" not in tools, tools[:160])
+    code, so, se = run([bin, "mcp", "list", "--json", *cx.tool_args()], cwd=repo, env=env, timeout=120)
+    try:
+        enabled = [s["name"] for s in json.loads(so) if s.get("enabled")]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        enabled = None
+    check("TOOL_ARGS: no enabled MCP server", code == 0 and enabled == [],
+          f"exit {code}; enabled {enabled}; {se[-120:]}", relies="client.tool_args")
 
     # 5. The investigation mode: native live search and direct public API
     # queries, with a read-only filesystem independent of network access.

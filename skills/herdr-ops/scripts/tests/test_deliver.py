@@ -1,9 +1,11 @@
+import os
 import unittest
 from pathlib import Path
 import tempfile
 import json
 
 from tests import fake_herdr as F
+import codex_client
 
 WORKING = F.agent_info("working", cmd_id="cli:agent:wait")
 WAIT_TIMEOUT = F.err("timeout", "timed out", "cli:agent:wait")
@@ -164,7 +166,8 @@ class DeliverTests(unittest.TestCase):
                 paths = [str(root / "first attempt.md"), str(root / "second-attempt.md")][:count]
                 flags = [arg for path in paths for arg in ("--prior-report", path)]
                 fake = self._fake([
-                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+                    # the start consumes one prompt entry as its brief delivery
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
                     {"match": ["agent", "wait"], "stdout": WORKING},
                 ])
                 code, out, _, stderr = F.run("deliver.py", ["--target", "w1", "--writer",
@@ -203,7 +206,8 @@ class DeliverTests(unittest.TestCase):
 
     def test_wait_done_confirms_delivery(self):
         fake = self._fake([
-            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            # the start consumes one prompt entry as its brief delivery
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
             {"match": ["agent", "wait", "w1", "--until", "working", "--until", "done"],
              "stdout": F.agent_info("done")},
         ])
@@ -216,7 +220,8 @@ class DeliverTests(unittest.TestCase):
         for status in ("working", "done", "blocked", "starting", None):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
                 fake = self._fake([
-                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+                    # the start consumes one prompt entry as its brief delivery
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
                     {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1},
                     {"match": ["agent", "get"], "stdout": F.agent_info(status)},
                 ])
@@ -234,7 +239,8 @@ class DeliverTests(unittest.TestCase):
 
     def test_get_failure_does_not_resend(self):
         fake = self._fake([
-            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            # the start consumes one prompt entry as its brief delivery
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
             {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1},
             {"match": ["agent", "get"], "stderr": F.err("agent_not_found"), "exit": 1},
         ])
@@ -392,3 +398,192 @@ class ReviewerDeliveryTests(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertEqual((Path(directory) / 'brief.txt').read_text(), brief)
             self.assertEqual(fake.calls()[1][3], brief)
+
+class DeferredStartTests(unittest.TestCase):
+    """d-ah-20261009-120938: the first prompt starts the agent on its command line."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="ho-deferred-"))
+        self.ledger = self.dir / "ledger.json"
+        self.home = self.dir / "codex-home"
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def _ledger(self, kind):
+        entry = {"name": "w1", "pane_id": "w8T:pV", "tab_id": "w8T:tR", "kind": kind,
+                 "spawn_state": "deferred", "started": False, "agent_argv": ["--flag", "v"],
+                 "start_timeout_ms": 1000, "attempt_id": "a1",
+                 "report": str(self.dir / "w1-a1" / "report.md")}
+        self.ledger.write_text(json.dumps({"run_id": "r1", "created": [entry]}))
+
+    def _fake(self, entries, queue_exit=0):
+        fake = F.FakeHerdr(entries)
+        self.addCleanup(fake.close)
+        log = self.dir / "codex.log"
+        path = os.path.join(fake.dir, "codex")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\n"
+                     f"if [ \"$1\" = --version ]; then echo 'codex-cli {codex_client.TESTED_VERSION}'; exit 0; fi\n"
+                     f"printf '%s\\n' \"$@\" >> {log}\n"
+                     + (f"echo 'queue: connection refused' >&2; exit {queue_exit}\n" if queue_exit else "echo queued\n"))
+        os.chmod(path, 0o755)
+        return fake, log
+
+    def _env(self, fake):
+        return fake.env(CODEX_HOME=str(self.home), CODEX_OPS_STATE=str(self.dir / "codex-ops"))
+
+    def _entry(self):
+        return json.loads(self.ledger.read_text())["created"][0]
+
+    def test_first_prompt_starts_the_agent_with_the_text_as_last_argument(self):
+        self._ledger("claude")
+        fake, _ = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+            {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
+        ])
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "hello brief"], self._env(fake))
+        self.assertEqual(code, 0, (raw, err))
+        starts = [c for c in fake.calls() if c[:2] == ["agent", "start"]]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(starts[0][starts[0].index("--") + 1:], ["--flag", "v", "hello brief"])
+        self.assertEqual([c for c in fake.calls() if c[:2] in (["agent", "prompt"], ["agent", "get"])], [])
+        entry = self._entry()
+        self.assertEqual((entry["spawn_state"], entry["started"]), ("running", True))
+        self.assertNotIn("codex_thread", entry)
+
+    def test_failed_start_keeps_the_entry_deferred(self):
+        self._ledger("claude")
+        fake, _ = self._fake([{"match": ["agent", "start", "w1"], "stdout": F.err("start_failed"), "exit": 1}])
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "hello"], self._env(fake))
+        self.assertEqual(code, 1, (raw, err))
+        self.assertEqual(out["error"]["code"], "agent_start_failed")
+        self.assertTrue(out["error"]["recoverable"])
+        self.assertEqual(self._entry()["spawn_state"], "deferred")
+
+    def test_refused_start_keeps_herdrs_verdict_on_the_brief(self):
+        # The start carries the brief: a refusal is terminal and a named cause
+        # survives, as they would for a typed prompt.
+        for error, code, exit_code, recoverable in (("invalid_request", "agent_start_failed", 2, False),
+                                                    ("agent_not_ready", "agent_not_ready", 1, True)):
+            with self.subTest(error=error):
+                self._ledger("claude")
+                fake, _ = self._fake([{"match": ["agent", "start", "w1"], "stdout": F.err(error), "exit": 1}])
+                code_, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                            "--text", "hello"], self._env(fake))
+                self.assertEqual(code_, exit_code, (raw, err))
+                self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), (code, recoverable))
+                self.assertFalse(out["error"]["prompt_sent"])
+                self.assertEqual(self._entry()["spawn_state"], "deferred")
+
+    def test_busy_start_whose_pane_is_gone_reports_the_worker_gone(self):
+        self._ledger("claude")
+        fake, _ = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.err("agent_pane_busy"), "exit": 1},
+            {"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1},
+        ])
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "hello"], self._env(fake))
+        self.assertIsNotNone(out, (raw, err))
+        self.assertEqual(code, 1, (raw, err))
+        self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"]), ("WORKER_GONE", True))
+        self.assertFalse(out["error"]["prompt_sent"])
+        self.assertEqual(self._entry()["spawn_state"], "deferred")
+
+    def test_codex_thread_is_recorded_and_later_prompts_are_queued_not_typed(self):
+        self._ledger("codex")
+        day = self.home / "sessions" / "2026" / "10" / "09"
+        day.mkdir(parents=True)
+        thread = "01a11e96-71c6-73b0-9c74-59d8cb290244"
+        (day / f"rollout-2026-10-09T11-55-38-{thread}.jsonl").write_text(
+            json.dumps({"type": "response_item", "text": "unique codex brief"}) + "\n")
+        fake, log = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+            {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING, "count": -1},
+            {"match": ["agent", "get"], "stdout": F.agent_info("done"), "count": 1},
+        ])
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "unique codex brief"], self._env(fake))
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual(out["result"]["codex_thread"], thread)
+        self.assertEqual(self._entry()["codex_thread"], thread)
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "second prompt"], self._env(fake))
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual(log.read_text().split("\n")[:5],
+                         ["queue", "--thread", thread, "--message", "second prompt"])
+        self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "prompt"]], [])
+
+
+    def _running_codex(self):
+        self._ledger("codex")
+        ledger = json.loads(self.ledger.read_text())
+        ledger["created"][0].update(spawn_state="running", started=True,
+                                    codex_thread="01a11e96-71c6-73b0-9c74-59d8cb290244")
+        self.ledger.write_text(json.dumps(ledger))
+
+    def test_failed_codex_queue_keeps_the_counted_recovery_path(self):
+        # A queue failure that cannot be told apart is recoverable; one whose
+        # pane is gone or blocked is classified as a refused `agent prompt` would be.
+        for observed, event, code in ((F.agent_info("idle"), "TRANSIENT_FAILURE", "error"),
+                                      (F.err("pane_not_found"), "WORKER_GONE", "died"),
+                                      (F.agent_info("blocked"), "WORKER_BLOCKED", "blocked")):
+            with self.subTest(event=event):
+                self._running_codex()
+                fake, _ = self._fake([
+                    {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
+                    {"match": ["agent", "get"], "stdout": observed, "exit": 0 if "result" in observed else 1},
+                ], queue_exit=3)
+                code_, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                            "--text", "second prompt"], self._env(fake))
+                self.assertEqual(code_, 1, (raw, err))
+                self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"], out["error"]["code"]),
+                                 (event, True, code), raw)
+                self.assertFalse(out["error"]["prompt_sent"])
+                self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "prompt"]], [])
+
+    def test_codex_queue_launch_oserror_is_transient(self):
+        import _start as S
+        from unittest import mock
+        with mock.patch.object(codex_client, "queue_argv", return_value=["codex", "queue"]), \
+                mock.patch.object(S.subprocess, "run", side_effect=FileNotFoundError("codex")):
+            call = S.queue("t1", "hello", 1000)
+        self.assertEqual(call["failure_event"], "TRANSIENT_FAILURE")
+        self.assertIsNone(call["exit"])
+
+    def test_codex_start_is_recorded_before_the_thread_lookup(self):
+        # An interrupted lookup must leave the started entry for wait_any to
+        # watch, and a rerun must not start the worker a second time.
+        import signal
+        import subprocess
+        import sys
+        import time
+        self._ledger("codex")
+        fake, _ = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+            {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": 1},
+            # the start consumes one prompt entry as its brief delivery
+            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
+            {"match": ["agent", "wait"], "stdout": WORKING, "count": -1},
+        ])
+        env = self._env(fake)
+        env["HERDR_OPS_CODEX_THREAD_DEADLINE_S"] = "60"
+        proc = subprocess.Popen([sys.executable, str(F.SCRIPTS / "deliver.py"), "--target", "w1",
+                                 "--created-file", str(self.ledger), "--text", "brief no rollout"],
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        end = time.monotonic() + 15
+        while time.monotonic() < end and self._entry()["spawn_state"] == "deferred":
+            time.sleep(0.1)
+        self.assertIsNone(proc.poll(), "deliver left the thread lookup early")
+        proc.send_signal(signal.SIGINT)
+        proc.wait(10)
+        entry = self._entry()
+        self.assertEqual((entry["spawn_state"], entry["started"]), ("running", True))
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "second prompt"], self._env(fake))
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)

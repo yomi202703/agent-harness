@@ -302,13 +302,16 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.assertFalse((self.base / ".local").exists())
 
     def test_writer_startup_blocks_report_trust_and_clean_up(self):
-        for stage in ("spawn", "deliver"):
+        # spawn.py leaves the agent unstarted and deliver starts it with the
+        # brief (d-ah-20261009-120938): startup blocks either on that start or
+        # in the pane right after it.
+        for stage in ("start", "after_start"):
             with self.subTest(stage=stage):
                 entries = [{"match": ["status", "--json"], "stdout": json.dumps(F.STATUS_OK)}]
-                entries += self.setup_entries(blocked=stage == "spawn")
-                if stage == "deliver":
+                entries += self.setup_entries(blocked=stage == "start")
+                if stage == "after_start":
                     entries += [
-                        {"match": ["agent", "get"], "stdout": F.agent_info("blocked")},
+                        {"match": ["agent", "wait"], "stdout": F.agent_info("blocked")},
                         {"match": ["agent", "explain"], "stdout": F.ok({})},
                         {"match": ["agent", "read"], "stdout": "trust dialog", "count": 2},
                     ]
