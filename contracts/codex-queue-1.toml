@@ -1,4 +1,4 @@
-# Row for d-ah-20261009-120443: codex workers receive prompts through `codex queue` instead of typed keys, and the codex admission check judges enabled MCP servers instead of tool names. Built by the session on the owner's word.
+# Row t-ah-20261009-120452, decision d-ah-20261009-120938 (supersedes 120443): codex workers receive prompts through `codex queue` instead of typed keys, and the codex admission check judges enabled MCP servers instead of tool names. Built by the session on the owner's word.
 lane = "codex-queue-1"
 owned_paths = ["skills/herdr-ops/**", "skills/codex-ops/**"]
 on_deviation = "stop_and_report"
@@ -7,3 +7,4 @@ forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "sc
 [[acceptance]]
 name = "tests"
 command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests", "skills/codex-ops/scripts/tests"]
+red_at_base = "skills/codex-ops/scripts/tests/test_client.py::test_live_codex_is_admitted fails at base because the installed codex 0.162.0 fails the old plugin-and-MCP tool-name check; this lane changes that check and admits the build"
