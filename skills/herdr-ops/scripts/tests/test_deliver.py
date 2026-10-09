@@ -6,6 +6,7 @@ import json
 
 from tests import fake_herdr as F
 import codex_client
+import _start as S
 
 WORKING = F.agent_info("working", cmd_id="cli:agent:wait")
 WAIT_TIMEOUT = F.err("timeout", "timed out", "cli:agent:wait")
@@ -437,7 +438,7 @@ class DeferredStartTests(unittest.TestCase):
     def _entry(self):
         return json.loads(self.ledger.read_text())["created"][0]
 
-    def test_first_prompt_starts_the_agent_with_the_text_as_last_argument(self):
+    def test_first_prompt_starts_the_agent_with_a_line_naming_the_brief_as_last_argument(self):
         self._ledger("claude")
         fake, _ = self._fake([
             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
@@ -448,11 +449,102 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(code, 0, (raw, err))
         starts = [c for c in fake.calls() if c[:2] == ["agent", "start"]]
         self.assertEqual(len(starts), 1)
-        self.assertEqual(starts[0][starts[0].index("--") + 1:], ["--flag", "v", "hello brief"])
+        brief = self.dir / "w1-a1" / "start-brief-a1.txt"
+        self.assertEqual(starts[0][starts[0].index("--") + 1:], ["--flag", "v", S.bootstrap(str(brief))])
+        self.assertEqual(brief.read_text(), "hello brief")
+        self.assertEqual(out["result"]["brief_file"], str(brief))
         self.assertEqual([c for c in fake.calls() if c[:2] in (["agent", "prompt"], ["agent", "get"])], [])
         entry = self._entry()
         self.assertEqual((entry["spawn_state"], entry["started"]), ("running", True))
         self.assertNotIn("codex_thread", entry)
+
+    def test_multiline_brief_reaches_the_worker_through_a_start_herdr_accepts(self):
+        # f-ah-20261009-161132: herdr 0.9.0 refused a 5270-byte multi-line brief
+        # as the last argument with invalid_agent_argument; fake_herdr refuses it too.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                self._ledger(kind)
+                report = self.dir / "w1-a1" / "report.md"
+                brief = ("Worker attempt: a1.\nWrite your report to " + str(report) + " by writing it.\n"
+                         "\tStep one; say \"it's done\" with `ls` and $HOME.\n" + "line\n" * 900)
+                task = self.dir / "brief-in.txt"
+                task.write_text(brief)
+                fake, _ = self._fake([
+                    {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+                    # the start consumes one prompt entry as its brief delivery
+                    {"match": ["agent", "prompt", "w8T:pV"], "stdout": F.agent_info("idle"),
+                     "publish_report": "done\n"},
+                    {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
+                ])
+                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                           "--text-file", str(task)], self._env(fake))
+                self.assertEqual(code, 0, (raw, err))
+                start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
+                self.assertTrue(all(S.argv_safe(arg) for arg in start), start)
+                self.assertEqual((self.dir / "w1-a1" / "start-brief-a1.txt").read_text(), brief)
+                self.assertEqual(report.read_text(), "done\n")
+                self.assertEqual(self._entry()["spawn_state"], "running")
+                report.unlink()
+
+    def test_fake_herdr_refuses_what_herdr_refuses(self):
+        # Probed on herdr 0.9.0 (f-ah-20261009-161132): any control character in
+        # an agent argument is invalid_agent_argument, checked before the pane.
+        fake, _ = self._fake([{"match": ["agent", "start"], "stdout": F.agent_start(), "count": -1}])
+        for arg, refused in (("a\nb", True), ("a\tb", True), ("a\x1bb", True), ("a\x7fb", True),
+                             ("a\x85b", True), ("say \"it's\" `ls` $HOME ; 日本語 \u2028", False),
+                             ("x" * 200000, False)):
+            with self.subTest(arg=arg[:20]):
+                code, out, raw, _ = F.run_herdr_cli(["agent", "start", "w1", "--kind", "codex", "--pane", "w8T:pV",
+                                                     "--", "--flag", arg], fake.env())
+                self.assertEqual(S.argv_safe(arg), not refused)
+                if refused:
+                    self.assertEqual((code, out["error"]["code"]), (1, "invalid_agent_argument"), raw)
+                else:
+                    self.assertEqual(code, 0, raw)
+
+    def test_started_agent_already_idle_is_never_prompted_again(self):
+        # Live claude smoke 2026-10-09: herdr returned from the start after the
+        # whole turn, the wait saw idle, and the brief was typed a second time.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                self._ledger(kind)
+                fake, _ = self._fake([
+                    {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+                    {"match": ["agent", "wait"], "stderr": WAIT_TIMEOUT, "exit": 1, "count": -1},
+                    {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": -1},
+                    {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": -1},
+                ])
+                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                           "--text", "hello"], self._env(fake))
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual((out["result"]["prompts"], out["result"]["confirmed_by"]), (1, "agent_start"))
+                self.assertEqual(len(F.deliveries(fake.calls(), "w8T:pV")), 1, fake.calls())
+
+    def test_start_that_times_out_with_the_agent_working_is_a_started_delivery(self):
+        # herdr waits for idle readiness; a brief's turn outlasts it and the start
+        # ends in `timeout` while the agent works. herdr's view of the pane decides.
+        for observed, started in ((F.agent_info("working"), True), (F.agent_info("done"), True),
+                                  (F.agent_info("blocked"), False), (F.err("agent_not_found"), False)):
+            with self.subTest(observed=observed[:60]):
+                self._ledger("claude")
+                fake, _ = self._fake([
+                    {"match": ["agent", "start", "w1"], "stdout": F.err("timeout", "timed out waiting for agent startup"),
+                     "exit": 1},
+                    {"match": ["agent", "get", "w8T:pV"], "stdout": observed, "exit": 0 if "result" in observed else 1},
+                    {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
+                ])
+                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                           "--text", "hello"], self._env(fake))
+                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)
+                if started:
+                    self.assertEqual(code, 0, (raw, err))
+                    self.assertTrue(out["result"]["start_timed_out"])
+                    self.assertEqual(self._entry()["spawn_state"], "running")
+                else:
+                    self.assertEqual(code, 1, (raw, err))
+                    self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), ("agent_start_failed", True))
+                    self.assertFalse(out["error"]["prompt_sent"])
+                    self.assertEqual(self._entry()["spawn_state"], "deferred")
 
     def test_failed_start_keeps_the_entry_deferred(self):
         self._ledger("claude")
@@ -499,7 +591,7 @@ class DeferredStartTests(unittest.TestCase):
         day.mkdir(parents=True)
         thread = "01a11e96-71c6-73b0-9c74-59d8cb290244"
         (day / f"rollout-2026-10-09T11-55-38-{thread}.jsonl").write_text(
-            json.dumps({"type": "response_item", "text": "unique codex brief"}) + "\n")
+            json.dumps({"type": "response_item", "text": S.bootstrap(str(self.dir / "w1-a1" / "start-brief-a1.txt"))}) + "\n")
         fake, log = self._fake([
             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
             {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING, "count": -1},

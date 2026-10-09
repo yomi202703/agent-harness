@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import _run_state as R
+import _start as S
 import wait_any as A
 from tests import fake_herdr as F
 
@@ -976,7 +977,10 @@ W.subprocess.run = fail
             "--attempt-id", one["attempt_id"], "--task-file", str(task)], fake.env())
         self.assertEqual(code, 0, out)
         brief = Path(one["report"]).parent.joinpath("brief.txt").read_text()
-        self.assertEqual([c[-1] for c in F.deliveries(fake.calls())], [brief])
+        # The start names the file holding the brief (f-ah-20261009-161132).
+        started = Path(one["report"]).parent / f"start-brief-{one['attempt_id']}.txt"
+        self.assertEqual([c[-1] for c in F.deliveries(fake.calls())], [S.bootstrap(str(started))])
+        self.assertEqual(started.read_text(), brief)
         self.assertIn(one["attempt_id"], brief)
         self.assertIn("paused: <job> until <condition>", brief)
 

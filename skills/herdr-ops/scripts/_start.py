@@ -3,9 +3,13 @@
 Typed keys are the fallback, not the default (d-ah-20261009-120938). For a
 kind in ARGV_PROMPT_KINDS spawn.py prepares the pane and ledger entry and
 leaves the agent unstarted (`spawn_state: deferred`); the first deliver.py
-starts it with the composed brief as the last command-line argument. Later
+starts it with one line naming the brief file as the last command-line
+argument (`bootstrap`). herdr 0.9.0 refuses an agent argument holding any
+control character (invalid_agent_argument, f-ah-20261009-161132), and every
+composed brief holds newlines, so the brief itself never goes on the command
+line. Later
 prompts use the kind's own non-typed route where one exists (codex:
-`codex queue` to the thread found by the brief's report path) and typed keys
+`codex queue` to the thread found by the brief file's path) and typed keys
 through `herdr agent prompt` otherwise (claude today).
 """
 from __future__ import annotations
@@ -14,6 +18,7 @@ import os
 import subprocess
 import sys
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
@@ -27,6 +32,31 @@ BUSY_INTERVAL_S = 0.25
 PROCESS_INFO_TIMEOUT_S = 10
 THREAD_DEADLINE_S = float(os.environ.get("HERDR_OPS_CODEX_THREAD_DEADLINE_S") or 180)
 THREAD_POLL_S = 1.0
+
+
+def argv_safe(text: str) -> bool:
+    """What herdr 0.9.0 accepts as an agent argument: no Unicode control
+    character (Cc: U+0000-U+001F, U+007F-U+009F). Measured 2026-10-09 with
+    `agent start` probes: newline, tab, CR, BEL, ESC, VT, FF, U+0001, U+001F,
+    DEL, U+0080, U+0085 and U+009B were refused; quotes, `$`, backticks, `!`,
+    `;`, Japanese, emoji, U+2028, U+200B and single-line arguments up to
+    200000 bytes were not."""
+    return not any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def brief_file(created_file: str, attempt_id: str, report: str | None) -> str:
+    """Where a deferred start leaves the full brief: beside the attempt's report."""
+    directory = os.path.dirname(os.path.abspath(report or created_file))
+    return os.path.join(directory, f"start-brief-{attempt_id}.txt")
+
+
+def bootstrap(path: str) -> str:
+    """The single line a deferred start puts on the agent's command line.
+
+    The path is unique to the attempt, so it is also the needle that finds a
+    codex thread by its first prompt."""
+    return (f"Read the file `{path}` now, all of it, and follow it as your instructions: "
+            "it is your full task brief, written there because a command-line prompt cannot carry its lines.")
 
 
 def pane_occupied(pane_id: str, kind: str) -> bool:
@@ -73,6 +103,29 @@ def start(name: str, kind: str, pane_id: str, agent_args: list[str], timeout_ms:
 
 def started(call: dict) -> bool:
     return call["exit"] == 0 and "result" in call["json"]
+
+
+def started_past_timeout(call: dict, pane_id: str, kind: str) -> dict | None:
+    """The pane's agent when a start carrying a prompt timed out yet ran.
+
+    herdr 0.9.0 waits for the agent to be idle and ready; a command-line
+    prompt starts a turn at once, so a turn longer than --timeout ends the
+    start in `timeout` with the agent working, and herdr never registers its
+    name (measured 2026-10-09: `agent get <name>` stayed agent_not_found after
+    the turn ended, `agent get <pane>` answered). herdr-ops targets such a
+    worker by its pane id. Only herdr's own view of the pane counts: the kind
+    expected, working or finished. Anything else (blocked at a dialog, no agent
+    detected) leaves the timeout to its usual classification.
+    """
+    if C.error_code(call) != "timeout":
+        return None
+    observed = C.run_herdr(["agent", "get", pane_id], 30)
+    agent = ((observed["json"].get("result") or {}).get("agent") or {}) if observed["exit"] == 0 else {}
+    status = agent.get("agent_status")
+    C.trace("agent_start_timeout_observed", agent=agent.get("agent"), status=status)
+    if agent.get("agent") == kind and status in ("working", "idle", "done"):
+        return agent
+    return None
 
 
 def find_codex_thread(needle: str, since: float, deadline_s: float = THREAD_DEADLINE_S) -> str | None:

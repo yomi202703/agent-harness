@@ -29,6 +29,18 @@ log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
 with open(log, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(argv) + "\n")
+# herdr 0.9.0 refuses an agent argument holding a control character before it
+# looks at the pane (f-ah-20261009-161132; probes in _start.argv_safe).
+if argv[:2] == ["agent", "start"] and "--" in argv and any(
+        ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for arg in argv[argv.index("--") + 1:] for ch in arg):
+    sys.stdout.write(json.dumps({"error": {"code": "invalid_agent_argument",
+        "message": "agent arguments cannot be encoded safely for the target shell"}, "id": "cli:agent:start"}) + "\n")
+    sys.exit(1)
+# The text a call puts in front of the agent: a deferred start names its brief file.
+text = argv[-1] if argv else ""
+named = re.match(r"Read the file `([^`]+)` now", text) if argv[:2] == ["agent", "start"] else None
+if named and os.path.isfile(named[1]):
+    text = Path(named[1]).read_text(encoding="utf-8")
 # A killed waiter's CLI child can briefly overlap its successor. Serialize
 # the scripted responses so the double cannot fabricate torn-state errors.
 with open(script + ".lock", "a") as lock:
@@ -45,7 +57,7 @@ with open(script + ".lock", "a") as lock:
                 return entry
         return None
     entry = take(argv)
-    # A deferred start carries the brief as its last argument: the first
+    # A deferred start carries the brief (by its file) as its last argument: the first
     # delivery to that pane. Scripts describe deliveries as `agent prompt
     # <pane>` entries, so that entry answers for the brief too.
     delivery = None
@@ -72,7 +84,7 @@ with open(script + ".lock", "a") as lock:
                 sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
                 sys.exit(0)
             if item.get("apply_answer"):
-                answer_id = re.search(r"Answer id: (\w+)", argv[-1])[1]
+                answer_id = re.search(r"Answer id: (\w+)", text)[1]
                 path = Path(script + ".answers.json")
                 applied = json.loads(path.read_text()) if path.exists() else {"applied": [], "acknowledged": []}
                 applied["acknowledged" if answer_id in applied["applied"] else "applied"].append(answer_id)
@@ -84,7 +96,7 @@ with open(script + ".lock", "a") as lock:
                 sys.exit(item["exit"])
             if "publish_report" in item or "append_status" in item:
                 # Simulate the worker's brief protocol, not herdr output.
-                report = Path(item["report"] if "report" in item else re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
+                report = Path(item["report"] if "report" in item else re.search(r"Write your report to (\S+) by writing", text)[1])
                 report.parent.mkdir(parents=True, exist_ok=True)
                 if "append_status" in item:
                     with Path(str(report) + ".status").open("a") as fh:
@@ -211,6 +223,17 @@ class FakeHerdr:
 
 def run(script: str, args: list[str], env: dict, timeout: float = 60) -> tuple[int, dict | None, str, str]:
     proc = subprocess.run([sys.executable, str(SCRIPTS / script), *args], capture_output=True, text=True,
+                          env=env, timeout=timeout, check=False)
+    try:
+        parsed = json.loads(proc.stdout)
+    except ValueError:
+        parsed = None
+    return proc.returncode, parsed, proc.stdout, proc.stderr
+
+
+def run_herdr_cli(args: list[str], env: dict, timeout: float = 60) -> tuple[int, dict | None, str, str]:
+    """Call the fake `herdr` binary itself, as a script would."""
+    proc = subprocess.run([env["HERDR_BIN_PATH"], *args], capture_output=True, text=True,
                           env=env, timeout=timeout, check=False)
     try:
         parsed = json.loads(proc.stdout)

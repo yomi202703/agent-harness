@@ -261,8 +261,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     completed_replay()
     deferred = bool(selected) and selected.get("spawn_state") == "deferred"
     if deferred:
-        # The first prompt starts the agent with the brief on its command line
-        # (d-ah-20261009-120938): no pane state precedes it.
+        # The first prompt starts the agent with a line naming the brief on its
+        # command line (d-ah-20261009-120938): no pane state precedes it.
         prior_status = "idle"
     else:
         prior = C.run_herdr(["agent", "get", args.target], 30)
@@ -304,13 +304,30 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         C.emit_result(VERB, result)
 
     if deferred:
+        # herdr refuses a multi-line agent argument (f-ah-20261009-161132): the
+        # brief goes to a file and the command line carries one line naming it.
+        brief_path = S.brief_file(args.created_file, args.attempt_id, selected.get("report"))
+        line = S.bootstrap(brief_path)
+        if not S.argv_safe(line):
+            error("agent_start_failed", f"brief path {brief_path!r} cannot go on herdr's command line; no prompt sent",
+                  exit_code=2, extra=measure)
+        os.makedirs(os.path.dirname(brief_path), exist_ok=True)
+        with open(brief_path + ".tmp", "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(brief_path + ".tmp", brief_path)
+        measure["brief_file"] = brief_path
         since = time.time() - 2
         with C.stage("agent_start_prompt"):
             sent = time.monotonic()
             start, attempts, refusal = S.start(selected["name"], selected["kind"], args.target,
-                                               [*selected.get("agent_argv", []), text],
+                                               [*selected.get("agent_argv", []), line],
                                                int(selected.get("start_timeout_ms", 120000)))
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
+        if not refusal and not S.started(start) \
+                and S.started_past_timeout(start, args.target, selected["kind"]) is not None:
+            # The brief's turn outlasted herdr's readiness wait: the start took.
+            start = {**start, "exit": 0, "json": {"result": {"started_past_timeout": True}}}
+            measure["start_timed_out"] = True
         if refusal or not S.started(start):
             # The start carries the brief, so herdr's verdict on it is the
             # delivery's: a refused start is as terminal as a refused prompt.
@@ -328,25 +345,44 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         selected.update(fields)
         if selected["kind"] == "codex":
             with C.stage("codex_thread"):
-                thread = S.find_codex_thread(args.report or text[:500], since)
+                thread = S.find_codex_thread(brief_path, since)
             record_start(args.created_file, args.attempt_id, codex_thread=thread)
             selected["codex_thread"] = thread
             measure["codex_thread"] = thread
         prompts += 1
+        # herdr returns from a start only once the agent is up with the brief on
+        # its command line, often after the whole turn: an idle agent has done
+        # it, not missed it. A command-line prompt cannot sit unsent the way
+        # typed keys can, so it is never re-sent; one wait and one observation
+        # still report a pane that blocked, went away or shows no known state.
+        with C.stage("wait_working", round=1):
+            waited = wait_working(args.target, args.timeout_ms)
+        completed_replay(prompts)
+        if fresh_evidence():
+            delivered("attempt_files")
+        delivery.check(waited, "delivery wait failed", allow=(F.TRANSIENT_FAILURE,))
+        observed = waited
+        if not (waited["exit"] == 0 and "result" in waited["json"]):
+            observed = C.run_herdr(["agent", "get", args.target], 30)
+            completed_replay(prompts)
+            delivery.check(observed, "delivery observation failed", fallback="delivery_unconfirmed")
+        status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
+        if status in ("working", "done", "idle", "ready"):
+            delivered("agent_start")
+        unconfirmed(f"agent observed {status!r} after its start; the brief is not re-sent")
 
     for round_no in (1, 2):
         completed_replay(prompts)
-        if not (deferred and round_no == 1):
-            with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
-                sent = time.monotonic()
-                prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
-                if prompt["exit"] == 0:
-                    delivery.sent = True
-                    delivery.evidence()
-                measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
-            prompts += 1
-            completed_replay(prompts)
-            delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
+        with C.stage("reprompt" if round_no > 1 else "prompt_send", round=round_no):
+            sent = time.monotonic()
+            prompt = send_prompt(args.target, text, args.prompt_timeout_ms, selected)
+            if prompt["exit"] == 0:
+                delivery.sent = True
+                delivery.evidence()
+            measure["prompt_s"] = max(measure["prompt_s"], round(time.monotonic() - sent, 3))
+        prompts += 1
+        completed_replay(prompts)
+        delivery.check(prompt, f"agent prompt {round_no} failed", extra=measure)
         with C.stage("wait_working", round=round_no):
             waited = wait_working(args.target, args.timeout_ms)
         completed_replay(prompts)
