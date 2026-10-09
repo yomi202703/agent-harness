@@ -522,88 +522,143 @@ class DeferredStartTests(unittest.TestCase):
                 self.assertEqual(len(F.deliveries(fake.calls(), "w8T:pV")), 1, fake.calls())
 
     SESSION = "c6c4fa65-7ee4-4012-b813-45e33e690e30"
+    PANE = "w8T:pV"
 
-    def _seen(self, status, kind="claude"):
-        """`agent get <pane>` showing a `kind` agent whose session is SESSION."""
+    def _seen(self, status, kind="claude", pane="w8T:pV", name=None):
+        """`agent get` showing a `kind` agent in `pane`, as herdr 0.9.0 does after a timed-out start."""
         return json.dumps({"id": "cli:agent:get", "result": {"type": "agent_info", "agent": {
-            "agent": kind, "agent_status": status, "pane_id": "w8T:pV", "tab_id": "w8T:tR", "workspace_id": "w8T",
+            "agent": kind, "agent_status": status, "pane_id": pane, "tab_id": "w8T:tR", "workspace_id": "w8T",
+            **({"name": name} if name else {}),
             "agent_session": {"agent": kind, "kind": "id", "source": f"herdr:{kind}", "value": self.SESSION}}}})
 
-    def _transcript(self, fake, text, age_s=0):
-        path = Path(fake.dir) / "claude-home" / "projects" / "-tmp-w" / f"{self.SESSION}.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"type": "user", "message": {"content": text}}) + "\n")
-        if age_s:
-            os.utime(path, (time.time() - age_s, time.time() - age_s))
-        return path
+    def _line(self):
+        return S.bootstrap(str(self.dir / "w1-a1" / "start-brief-a1.txt"))
 
-    def _timed_out_start(self, kind, observed, setup=lambda fake: None, publish=None):
+    def _plant_launch_files(self, fake):
+        """What round 1 took as launch evidence: a fresh transcript and a rollout
+        naming this attempt's start line. Neither says which process holds the pane."""
+        transcript = self.dir / "claude-home" / "projects" / "-tmp-w" / f"{self.SESSION}.jsonl"
+        transcript.parent.mkdir(parents=True, exist_ok=True)
+        transcript.write_text(json.dumps({"type": "user", "message": {"content": self._line()}}) + "\n")
+        day = self.home / "sessions" / "2026" / "10" / "09"
+        day.mkdir(parents=True, exist_ok=True)
+        (day / "rollout-2026-10-09T11-55-38-01a11e96-71c6-73b0-9c74-59d8cb290244.jsonl").write_text(
+            json.dumps({"type": "response_item", "text": self._line()}) + "\n")
+
+    def _timed_out_start(self, kind, entries, plant=False, publish=None):
         self._ledger(kind)
-        get = {"match": ["agent", "get", "w8T:pV"], "stdout": observed, "exit": 0 if "result" in observed else 1}
-        if publish:
-            get.update(publish_report=publish, report=str(self.dir / "w1-a1" / "report.md"))
+        begin = {"match": ["agent", "start", "w1"], "stdout": F.err("timeout", "timed out waiting for agent startup"),
+                 "exit": 1}
+        if publish is not None:
+            begin.update(publish_report=publish, report=str(self.dir / "w1-a1" / "report.md"))
         fake, _ = self._fake([
-            {"match": ["agent", "start", "w1"], "stdout": F.err("timeout", "timed out waiting for agent startup"),
-             "exit": 1},
-            get,
-            {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
+            begin, *entries,
+            {"match": ["agent", "wait", self.PANE, "--until", "working"], "stdout": WORKING},
         ])
-        setup(fake)
+        if plant:
+            self._plant_launch_files(fake)
+        env = self._env(fake)
+        env["CLAUDE_CONFIG_DIR"] = str(self.dir / "claude-home")
         code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                   "--text", "hello"], self._env(fake))
+                                                   "--text", "hello"], env)
         self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)
+        self.calls = fake.calls()
         return code, out, raw, err
+
+    def _identity(self, kind, status="working", pid_after=41, rename=None, named=None):
+        """The scripted herdr answers to a timed-out start whose process holds the line."""
+        return [
+            {"match": ["pane", "process-info", "--pane", self.PANE], "launched": 41},
+            {"match": ["agent", "get", self.PANE], "stdout": self._seen(status, kind)},
+            {"match": ["agent", "rename", self.PANE, "w1"],
+             **({"stdout": rename, "exit": 1} if rename else {"stdout": F.ok({"type": "ok"}, "cli:agent:rename")})},
+            {"match": ["agent", "get", "w1"], "stdout": named or self._seen(status, kind, name="w1")},
+            {"match": ["pane", "process-info", "--pane", self.PANE], "launched": pid_after},
+        ]
 
     def _assert_start_failed(self, code, out, raw, err):
         self.assertEqual(code, 1, (raw, err))
         self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), ("agent_start_failed", True))
         self.assertFalse(out["error"]["prompt_sent"])
         self.assertEqual(self._entry()["spawn_state"], "deferred")
+        self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
 
-    def test_start_that_times_out_with_the_agent_working_is_a_started_delivery(self):
-        # herdr waits for idle readiness; a brief's turn outlasts it and the start
-        # ends in `timeout` while the agent works. herdr's view of the pane decides,
-        # with this launch's transcript tying the agent to the start.
-        brief = str(self.dir / "w1-a1" / "start-brief-a1.txt")
-        for observed, started in ((self._seen("working"), True), (self._seen("done"), True),
-                                  (self._seen("blocked"), False), (F.err("agent_not_found"), False)):
-            with self.subTest(observed=observed[:60]):
-                code, out, raw, err = self._timed_out_start(
-                    "claude", observed, lambda fake: self._transcript(fake, S.bootstrap(brief)))
-                if started:
+    def test_timed_out_start_whose_process_holds_the_start_line_is_a_started_delivery(self):
+        # d-ah-20261009-183731: herdr waits for idle readiness, so a brief's turn
+        # outlasts it and the start ends in `timeout`. The pane's foreground
+        # process holding this attempt's start line, renamed and re-checked, is the launch.
+        for kind in ("claude", "codex"):
+            for status in ("working", "done"):
+                with self.subTest(kind=kind, status=status):
+                    code, out, raw, err = self._timed_out_start(kind, self._identity(kind, status))
                     self.assertEqual(code, 0, (raw, err))
                     self.assertTrue(out["result"]["start_timed_out"])
-                    self.assertEqual(out["result"]["start_tied_by"], "claude_transcript")
+                    self.assertEqual((out["result"]["start_tied_by"], out["result"]["start_pid"]),
+                                     ("process_argv", 41))
                     self.assertEqual(self._entry()["spawn_state"], "running")
-                else:
-                    self._assert_start_failed(code, out, raw, err)
+                    self.assertIn(["agent", "rename", self.PANE, "w1"], self.calls)
+                    self.assertEqual(len(F.deliveries(self.calls, self.PANE)), 1)
 
-    def test_timed_out_start_with_an_unrelated_same_kind_agent_in_the_pane_is_not_delivered(self):
-        # Review of fbb17261: a same-kind idle agent from an older session in the
-        # pane is not this launch, so the timeout stays a recoverable failure.
-        brief = str(self.dir / "w1-a1" / "start-brief-a1.txt")
+    def test_timed_out_start_in_a_blocked_or_empty_pane_view_is_not_delivered(self):
+        for observed in (self._seen("blocked"), F.err("agent_not_found")):
+            with self.subTest(observed=observed[:60]):
+                entries = [{"match": ["pane", "process-info"], "launched": 41},
+                           {"match": ["agent", "get", self.PANE], "stdout": observed,
+                            "exit": 0 if "result" in observed else 1}]
+                self._assert_start_failed(*self._timed_out_start("claude", entries))
+                self.assertNotIn("rename", [c[1] for c in self.calls])
+
+    def test_timed_out_start_with_an_older_same_kind_agent_in_the_pane_is_not_delivered(self):
+        # Reviews of fbb17261 and 383805e2: an older agent of the same kind in
+        # the pane is not this launch, whatever transcripts or rollouts name the
+        # start line; only its own argv can say so.
+        other = "Read the file `/x/w1-a0/start-brief-a0.txt` now, all of it."
         for kind in ("claude", "codex"):
-            for label, setup in (("no transcript", lambda fake: None),
-                                 ("older session", lambda fake: self._transcript(fake, S.bootstrap(brief), 3600)),
-                                 ("other brief", lambda fake: self._transcript(fake, "Read the file `/x/start-brief-a0.txt`"))):
+            for label, argv in (("another attempt's line", [kind, "--flag", "v", other]),
+                                ("no argument", [kind]),
+                                ("line as a substring only", [kind, self._line() + " "])):
                 with self.subTest(kind=kind, case=label):
-                    self._assert_start_failed(*self._timed_out_start(kind, self._seen("idle", kind), setup))
+                    proc = {"argv": argv, "argv0": kind, "cmdline": " ".join(argv), "cwd": "/tmp",
+                            "name": kind, "pid": 7}
+                    entries = [{"match": ["pane", "process-info"], "stdout": F.process_info([proc]), "count": -1},
+                               {"match": ["agent", "get", self.PANE], "stdout": self._seen("idle", kind), "count": -1},
+                               {"match": ["agent", "rename"], "stdout": F.ok({"type": "ok"}), "count": -1},
+                               {"match": ["agent", "get", "w1"], "stdout": self._seen("idle", kind, name="w1")}]
+                    self._assert_start_failed(*self._timed_out_start(kind, entries, plant=True))
+                    self.assertNotIn("rename", [c[1] for c in self.calls])
 
-    def test_timed_out_start_is_tied_by_attempt_files_or_the_codex_thread(self):
-        code, out, raw, err = self._timed_out_start("claude", self._seen("idle"), publish="done\n")
-        self.assertEqual(code, 0, (raw, err))
-        self.assertEqual(out["result"]["start_tied_by"], "attempt_files")
+    def test_timed_out_start_whose_identity_changes_across_the_rename_is_not_delivered(self):
+        # The pid must survive the rename, the name must not collide, and the
+        # name must resolve to this pane and kind.
+        for kind in ("claude", "codex"):
+            for label, identity in (
+                    ("pid differs", self._identity(kind, pid_after=42)),
+                    ("name collision", self._identity(kind, rename=F.err("agent_name_taken", "w1 is in use"))),
+                    ("name on another pane", self._identity(kind, named=self._seen("working", kind, "w8T:pX", "w1"))),
+                    ("name of another kind", self._identity(kind, named=self._seen(
+                        "working", "codex" if kind == "claude" else "claude", name="w1")))):
+                with self.subTest(kind=kind, case=label):
+                    self._assert_start_failed(*self._timed_out_start(kind, identity, plant=True))
 
-        def rollout(fake):
-            day = self.home / "sessions" / "2026" / "10" / "09"
-            day.mkdir(parents=True, exist_ok=True)
-            (day / "rollout-2026-10-09T11-55-38-01a11e96-71c6-73b0-9c74-59d8cb290244.jsonl").write_text(
-                json.dumps({"type": "response_item",
-                            "text": S.bootstrap(str(self.dir / "w1-a1" / "start-brief-a1.txt"))}) + "\n")
-        code, out, raw, err = self._timed_out_start("codex", self._seen("working", "codex"), rollout)
-        self.assertEqual(code, 0, (raw, err))
-        self.assertEqual(out["result"]["start_tied_by"], "codex_thread")
-        self.assertEqual(self._entry()["codex_thread"], "01a11e96-71c6-73b0-9c74-59d8cb290244")
+    def test_timed_out_start_whose_worker_already_reported_is_confirmed_by_the_report(self):
+        # The worker finished and left before the check: no process holds the
+        # line, and its report is this attempt's completion.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                entries = [{"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH])},
+                           {"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1, "count": -1}]
+                code, out, raw, err = self._timed_out_start(kind, entries, publish="done\n")
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual(out["result"]["confirmed_by"], "attempt_files")
+                self.assertNotIn("start_tied_by", out["result"])
+                entry = self._entry()
+                self.assertEqual(entry["spawn_state"], "running")
+                self.assertNotIn("codex_thread", entry)
+                (self.dir / "w1-a1" / "report.md").unlink()
+        # An empty report is not one.
+        entries = [{"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH])},
+                   {"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1, "count": -1}]
+        self._assert_start_failed(*self._timed_out_start("claude", entries, publish=""))
 
     def test_failed_start_keeps_the_entry_deferred(self):
         self._ledger("claude")

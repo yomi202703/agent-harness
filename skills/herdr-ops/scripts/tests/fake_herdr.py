@@ -2,7 +2,8 @@
 
 `FakeHerdr(entries)` writes an executable named `herdr` into a temp dir and
 points `HERDR_BIN_PATH` and `PATH` at it. Each entry is
-`{"match": [argv prefix], "stdout": str, "stderr": str, "exit": int, "count": n, "sleep": s}`;
+`{"match": [argv prefix], "stdout": str, "stderr": str, "exit": int, "count": n, "sleep": s}`
+(`"launched": pid` answers `pane process-info` with the last `agent start` as that pid);
 the first unconsumed entry whose `match` is a prefix of the call's argv is
 consumed (`count` -1 means unlimited). Every call's argv is appended to the log.
 The live herdr is never touched: `HERDR_ENV=1` is set by the tests themselves.
@@ -105,6 +106,19 @@ with open(script + ".lock", "a") as lock:
                     tmp = Path(str(report) + ".tmp")
                     tmp.write_text(item["publish_report"])
                     tmp.replace(report)
+        if "launched" in entry:
+            # process-info as herdr 0.9.0 lists a started agent (measured
+            # 2026-10-09): its kind as name and argv0, then the start's
+            # arguments after `--` as separate argv elements.
+            with open(log, encoding="utf-8") as fh:
+                begun = [json.loads(l) for l in fh if json.loads(l)[:2] == ["agent", "start"]]
+            kind = begun[-1][begun[-1].index("--kind") + 1]
+            args = begun[-1][begun[-1].index("--") + 1:] if "--" in begun[-1] else []
+            proc = {"argv": [kind, *args], "argv0": kind, "cmdline": " ".join([kind, *args]), "cwd": "/tmp",
+                    "name": kind, "pid": entry["launched"]}
+            entry["stdout"] = json.dumps({"id": "cli:pane:process_info", "result": {"type": "pane_process_info",
+                "process_info": {"foreground_process_group_id": 1, "foreground_processes": [proc],
+                                 "pane_id": argv[argv.index("--pane") + 1], "shell_pid": 1}}}) + "\n"
         sys.stdout.write(entry.get("stdout", ""))
         sys.stderr.write(entry.get("stderr", ""))
         sys.exit(entry.get("exit", 0))
@@ -209,8 +223,6 @@ class FakeHerdr:
         # A codex deliver polls for its thread; keep it off the real sessions and short.
         env["CODEX_HOME"] = os.path.join(self.dir, "codex-home")
         env["HERDR_OPS_CODEX_THREAD_DEADLINE_S"] = "0"
-        # A timed-out claude start looks for its transcript; keep it off the real ones.
-        env["CLAUDE_CONFIG_DIR"] = os.path.join(self.dir, "claude-home")
         for key, value in extra.items():
             if value is None:
                 env.pop(key, None)

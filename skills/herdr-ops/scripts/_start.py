@@ -14,8 +14,6 @@ through `herdr agent prompt` otherwise (claude today).
 """
 from __future__ import annotations
 
-import glob
-import json
 import os
 import subprocess
 import sys
@@ -107,68 +105,54 @@ def started(call: dict) -> bool:
     return call["exit"] == 0 and "result" in call["json"]
 
 
-def holds(path: str, needle: str, lines: int = 400) -> bool:
-    """Whether the opening `lines` lines of a transcript hold `needle`, raw or JSON-escaped."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            head = "".join(line for _, line in zip(range(lines), handle))
-    except OSError:
-        return False
-    return needle in head or json.dumps(needle)[1:-1] in head
+def launched_process(pane_id: str, kind: str, line: str) -> tuple[dict | None, bool]:
+    """The pane's foreground `kind` process holding `line` as one exact argv
+    element, and whether process-info answered at all.
+
+    The kind matches by name or argv0 as `pane_occupied` does, never by a
+    cmdline substring; the argument matches as a whole element, so an older
+    agent started with another attempt's line, or with none, is not this one."""
+    call = C.run_herdr(["pane", "process-info", "--pane", pane_id], PROCESS_INFO_TIMEOUT_S)
+    if not (call["exit"] == 0 and "result" in call["json"]):
+        return None, False
+    info = call["json"]["result"].get("process_info") or {}
+    for proc in info.get("foreground_processes") or []:
+        name = str(proc.get("name") or "")
+        argv0 = str(proc.get("argv0") or "")
+        argv = proc.get("argv") or []
+        if (name.startswith(kind) or argv0 == kind) and isinstance(argv, list) and line in argv[1:] \
+                and proc.get("pid") is not None:
+            return proc, True
+    return None, True
 
 
-def claude_transcripts(session: dict) -> list[str]:
-    """The transcript files a claude `agent_session` names (0.7.5 layout, model.md §1.4)."""
-    value = str(session.get("value") or "")
-    if not value:
-        return []
-    if session.get("kind") == "path":
-        return [value]
-    if not all(ch.isalnum() or ch == "-" for ch in value):
-        return []
-    root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    return glob.glob(os.path.join(root, "projects", "*", f"{value}.jsonl"))
-
-
-def launched_here(agent: dict, kind: str, brief_path: str, since: float) -> str | None:
-    """What ties the pane's agent to this launch: a transcript written since
-    the launch whose opening names this attempt's brief file. Only this start
-    put that path on a command line."""
-    if kind == "codex":
-        try:
-            return "codex_thread" if codex_client.find_thread(brief_path, since=since) else None
-        except codex_client.CodexOpsError as exc:
-            C.trace("codex_thread_ambiguous", error=str(exc))
-            return None
-    if kind == "claude":
-        for path in claude_transcripts(agent.get("agent_session") or {}):
-            try:
-                fresh = os.stat(path).st_mtime >= since
-            except OSError:
-                continue
-            if fresh and holds(path, brief_path):
-                return "claude_transcript"
-    return None
-
-
-def started_past_timeout(call: dict, pane_id: str, kind: str, brief_path: str, since: float,
-                         attempt_files) -> str | None:
+def started_past_timeout(call: dict, pane_id: str, kind: str, name: str, line: str,
+                         report_written) -> dict | None:
     """What shows that a start carrying a prompt timed out yet ran, or None.
 
     herdr 0.9.0 waits for the agent to be idle and ready; a command-line
     prompt starts a turn at once, so a turn longer than --timeout ends the
     start in `timeout` with the agent working, and herdr never registers its
-    name (measured 2026-10-09: `agent get <name>` stayed agent_not_found after
-    the turn ended, `agent get <pane>` answered). herdr-ops targets such a
-    worker by its pane id. herdr's view of the pane must show the kind
-    expected, working or finished; anything else (blocked at a dialog, no
-    agent detected) leaves the timeout to its usual classification. That view
-    alone does not say the agent is this launch's: an unrelated agent of the
-    same kind may sit in the pane. So the start counts only with evidence only
-    this launch produces: the attempt's report or status file changed
-    (`attempt_files()`), or a transcript holding the brief path.
+    name (measured 2026-10-09). The pane's foreground process decides
+    (d-ah-20261009-183731): a live `kind` process holding this attempt's
+    start line as one exact argv element, which only this start put on a
+    command line. herdr's view of the pane must still show the kind expected,
+    working or finished (a pane blocked at a dialog keeps the timeout's usual
+    classification); then the name is given with `agent rename`, `agent get
+    <name>` must resolve to the pane and kind, and process-info again must
+    show the same pid with the same line. Any mismatch or failed call: None.
+
+    With no such process, a report the worker already wrote
+    (`report_written()`) is this attempt's completion: the worker finished
+    before the check. Returns the result fields to record.
     """
     if C.error_code(call) != "timeout":
+        return None
+    proc, answered = launched_process(pane_id, kind, line)
+    C.trace("agent_start_timeout_process", process_pid=(proc or {}).get("pid"), answered=answered)
+    if proc is None:
+        if answered and report_written():
+            return {"confirmed_by": "attempt_files"}
         return None
     observed = C.run_herdr(["agent", "get", pane_id], 30)
     agent = ((observed["json"].get("result") or {}).get("agent") or {}) if observed["exit"] == 0 else {}
@@ -176,9 +160,20 @@ def started_past_timeout(call: dict, pane_id: str, kind: str, brief_path: str, s
     C.trace("agent_start_timeout_observed", agent=agent.get("agent"), status=status)
     if agent.get("agent") != kind or status not in ("working", "idle", "done"):
         return None
-    tied = "attempt_files" if attempt_files() else launched_here(agent, kind, brief_path, since)
-    C.trace("agent_start_timeout_tied", evidence=tied)
-    return tied
+    renamed = C.run_herdr(["agent", "rename", pane_id, name], 30)
+    if not (renamed["exit"] == 0 and "result" in renamed["json"]):
+        C.trace("agent_start_timeout_rename", error=C.error_code(renamed))
+        return None
+    named = C.run_herdr(["agent", "get", name], 30)
+    agent = ((named["json"].get("result") or {}).get("agent") or {}) if named["exit"] == 0 else {}
+    if agent.get("pane_id") != pane_id or agent.get("agent") != kind:
+        C.trace("agent_start_timeout_name", pane=agent.get("pane_id"), agent=agent.get("agent"))
+        return None
+    again, _ = launched_process(pane_id, kind, line)
+    if (again or {}).get("pid") != proc["pid"]:
+        C.trace("agent_start_timeout_pid", before=proc["pid"], after=(again or {}).get("pid"))
+        return None
+    return {"start_tied_by": "process_argv", "start_pid": proc["pid"]}
 
 
 def find_codex_thread(needle: str, since: float, deadline_s: float = THREAD_DEADLINE_S) -> str | None:

@@ -284,8 +284,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 os.stat(report).st_mtime_ns if os.path.isfile(report) else None)
 
     before = evidence()
-    def fresh_evidence(before=before, report=None):
-        after = evidence(report)
+    def fresh_evidence():
+        after = evidence()
         return after is not None and after != before and (after[0] or after[1] is not None)
 
     prompts = 0
@@ -318,9 +318,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         os.replace(brief_path + ".tmp", brief_path)
         measure["brief_file"] = brief_path
         since = time.time() - 2
-        # The ledger's report is this attempt's own, so its files can tie a timed-out start to it.
+        # The ledger's report is this attempt's own: written since this start,
+        # it is the worker's completion even when its process is gone.
         own_report = args.report or selected.get("report")
         own_before = evidence(own_report)
+        def report_written():
+            return bool(own_report) and os.path.isfile(own_report) and os.path.getsize(own_report) > 0 \
+                and evidence(own_report) != own_before
         with C.stage("agent_start_prompt"):
             sent = time.monotonic()
             start, attempts, refusal = S.start(selected["name"], selected["kind"], args.target,
@@ -328,13 +332,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                                                int(selected.get("start_timeout_ms", 120000)))
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
         tied = None if refusal or S.started(start) else \
-            S.started_past_timeout(start, args.target, selected["kind"], brief_path, since,
-                                   lambda: fresh_evidence(own_before, own_report))
+            S.started_past_timeout(start, args.target, selected["kind"], selected["name"], line, report_written)
         if tied:
             # The brief's turn outlasted herdr's readiness wait: the start took.
             start = {**start, "exit": 0, "json": {"result": {"started_past_timeout": True}}}
             measure["start_timed_out"] = True
-            measure["start_tied_by"] = tied
+            measure.update({k: v for k, v in tied.items() if k != "confirmed_by"})
         if refusal or not S.started(start):
             # The start carries the brief, so herdr's verdict on it is the
             # delivery's: a refused start is as terminal as a refused prompt.
@@ -350,6 +353,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         fields = {"spawn_state": "running", "started": True}
         record_start(args.created_file, args.attempt_id, **fields)
         selected.update(fields)
+        if tied and tied.get("confirmed_by"):
+            # No process holds the start line, but the worker's report is
+            # written: it finished before the check. Its pane is not tied to
+            # this launch, so no codex thread is looked up.
+            prompts += 1
+            delivered(tied["confirmed_by"])
         if selected["kind"] == "codex":
             with C.stage("codex_thread"):
                 thread = S.find_codex_thread(brief_path, since)
