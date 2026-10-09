@@ -313,10 +313,10 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.dir = Path(self.temporary.name)
 
-    def grandchild_pid(self) -> int:
+    def recorded_pids(self) -> list[int]:
         pid_file = self.dir / "pid"
-        self.assertTrue(pid_file.exists(), "the grandchild never started")
-        return int(pid_file.read_text().split()[0])
+        self.assertTrue(pid_file.exists(), "the descendants never started")
+        return [int(pid) for pid in pid_file.read_text().split()]
 
     def assert_gone(self, pid: int) -> None:
         # Reparented and reaped by init, which may take a moment under load.
@@ -328,7 +328,11 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
                 return
             time.sleep(0.05)
         os.kill(pid, 9)
-        self.fail(f"grandchild {pid} outlived the deadline")
+        self.fail(f"descendant {pid} outlived the deadline")
+
+    def assert_all_gone(self) -> None:
+        for pid in self.recorded_pids():
+            self.assert_gone(pid)
 
     def evaluate_bounded(self, command: str, grace: float) -> tuple[str, str, float]:
         with mock.patch.object(runner, "KILL_GRACE_S", grace):
@@ -339,27 +343,53 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
 
     def test_a_grandchild_past_the_deadline_is_killed_and_does_not_hold_the_call(self):
         # The outer shell waits on an inner sh, which forks sleep: three
-        # generations, the last of which writes to the inherited output.
-        command = (f"sh -c 'echo $$ > pid; echo out; sleep {self.OUTLIVES}; "
-                   f"touch marker'; true")
+        # generations. Both pids are recorded, the sleeping one included, so
+        # the check covers the deepest descendant and not only its shell.
+        command = (f"sh -c 'echo out; sleep {self.OUTLIVES} & "
+                   f"echo $$ $! > pid; wait'; true")
         state, detail, elapsed = self.evaluate_bounded(command, grace=5)
         self.assertEqual(state, "timed_out")
         self.assertEqual(detail, f"no answer in {self.DEADLINE}s")
         self.assertLess(elapsed, self.DEADLINE + 5 + 20)
         self.assertLess(elapsed, self.OUTLIVES / 2)
-        self.assert_gone(self.grandchild_pid())
-        self.assertFalse((self.dir / "marker").exists())
+        self.assertEqual(len(self.recorded_pids()), 2)
+        self.assert_all_gone()
 
     def test_a_group_that_ignores_sigterm_is_killed_after_the_grace(self):
-        # An ignored signal stays ignored across exec, so sleep ignores it too.
-        command = (f"sh -c 'trap \"\" TERM; echo $$ > pid; "
-                   f"sleep {self.OUTLIVES}; touch marker'; true")
+        # An ignored signal stays ignored across fork and exec, so the
+        # background sleep ignores it too and only SIGKILL ends it.
+        command = (f"sh -c 'trap \"\" TERM; sleep {self.OUTLIVES} & "
+                   f"echo $$ $! > pid; wait'; true")
         state, _, elapsed = self.evaluate_bounded(command, grace=0.5)
         self.assertEqual(state, "timed_out")
         self.assertLess(elapsed, self.DEADLINE + 0.5 + 20)
         self.assertLess(elapsed, self.OUTLIVES / 2)
-        self.assert_gone(self.grandchild_pid())
-        self.assertFalse((self.dir / "marker").exists())
+        self.assertEqual(len(self.recorded_pids()), 2)
+        self.assert_all_gone()
+
+    def test_a_child_holding_the_output_past_the_deadline_is_timed_out(self):
+        """The check is finished only when every holder of its output has
+        exited: a parent that exits 0 at once while its child keeps the
+        inherited output open has not answered, as under capture_output."""
+        command = ("python3 -c \"import subprocess, sys; "
+                   "child = subprocess.Popen([sys.executable, '-c', "
+                   f"'import time; time.sleep({self.OUTLIVES})']); "
+                   "open('pid', 'w').write(str(child.pid))\"")
+        state, detail, elapsed = self.evaluate_bounded(command, grace=5)
+        self.assertEqual(state, "timed_out")
+        self.assertEqual(detail, f"no answer in {self.DEADLINE}s")
+        self.assertLess(elapsed, self.OUTLIVES / 2)
+        self.assert_all_gone()
+
+    def test_a_child_holding_the_output_briefly_is_waited_for(self):
+        """Within the deadline the call returns only after the output's last
+        holder has exited, so the child's final write is already done."""
+        command = ("python3 -c \"import subprocess, sys; "
+                   "subprocess.Popen([sys.executable, '-c', "
+                   "'import time; time.sleep(0.5); open(\\'marker\\', \\'w\\')'])\"")
+        state, detail = runner.evaluate(command, cwd=self.dir, timeout=30)
+        self.assertEqual((state, detail), ("satisfied", "exit 0"))
+        self.assertTrue((self.dir / "marker").exists())
 
     def test_a_command_within_its_deadline_keeps_its_exit_status(self):
         self.assertEqual(runner.evaluate("exit 0", cwd=self.dir, timeout=30),
@@ -378,7 +408,8 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
             json.dumps({"grandfathered": [rid]}))
         path.write_text(json.dumps({
             "id": rid, "body": "Work", "p": 2, "status": "open",
-            "acceptance": f"sh -c 'echo $$ > pid; sleep {self.OUTLIVES}'; true",
+            "acceptance": (f"sh -c 'sleep {self.OUTLIVES} & echo $$ $! > pid; "
+                           f"wait'; true"),
         }) + "\n")
         out = io.StringIO()
         with mock.patch.object(runner, "TIMEOUT_S", self.DEADLINE), \
@@ -388,7 +419,7 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
             elapsed = time.monotonic() - started
         self.assertIn(f"SLOW row 1 {rid} p2 (no answer in {self.DEADLINE}s", out.getvalue())
         self.assertLess(elapsed, self.OUTLIVES / 2)
-        self.assert_gone(self.grandchild_pid())
+        self.assert_all_gone()
 
 
 if __name__ == "__main__":

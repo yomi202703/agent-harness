@@ -70,19 +70,24 @@ def end_group(process: subprocess.Popen, grace: float) -> None:
 def run_in_group(command: str, *, cwd: Path, timeout: float):
     """Run command through the shell in a new session, bounded by timeout.
 
-    Output goes to /dev/null: nothing reads it, and a pipe held open by a
-    descendant would make the wait outlast the deadline. Raises
+    Output is captured as subprocess.run(capture_output=True) captures it,
+    so the command has answered only when every holder of its output has
+    closed it and the shell has exited. Past the deadline the group is
+    ended and the pipes are closed unread rather than drained, since a
+    holder outside the group could keep them open forever. Raises
     subprocess.TimeoutExpired once the group has been ended.
     """
     process = subprocess.Popen(
-        command, shell=True, cwd=cwd, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, start_new_session=True)
+        command, shell=True, cwd=cwd, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
-        returncode = process.wait(timeout=timeout)
+        stdout, stderr = process.communicate(timeout=timeout)
     except BaseException:
         end_group(process, KILL_GRACE_S)
+        process.stdout.close()
+        process.stderr.close()
         raise
-    return subprocess.CompletedProcess(command, returncode)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 def evaluate(done: str, cwd: Path = ROOT, timeout: float = TIMEOUT_S):
