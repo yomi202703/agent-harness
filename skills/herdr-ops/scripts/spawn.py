@@ -13,6 +13,12 @@ outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
 
+A kind whose CLI takes a first prompt on its command line (claude, codex) is
+not started here: the entry is left `spawn_state: deferred` with its argv, and
+the first deliver.py starts it with the brief as the last argument, so no
+prompt is typed into the pane (d-ah-20261009-120938, `_start.py`).
+`--start-now` keeps the immediate start for those kinds.
+
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
 Report/status channels cannot overlap another live entry or an existing report.
 """
@@ -32,6 +38,7 @@ import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import _worktree as W  # noqa: E402
+import _start as S  # noqa: E402
 import flags  # noqa: E402
 
 VERB = "spawn"
@@ -145,6 +152,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--label", default=None)
     parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--start-now", action="store_true",
+                        help="start the agent here even for a kind whose first prompt goes on its command line")
     args = parser.parse_args(own)
     C.set_trace_path(args.created_file)
     C.begin()
@@ -289,6 +298,37 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if environment and not export_environment(pane_id, environment):
             C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
                          extra={"env_keys": list(environment), **F.fields(F.TRANSIENT_FAILURE)})
+
+        if args.kind in S.ARGV_PROMPT_KINDS and not args.start_now:
+            # The first deliver.py starts it with the brief on its command line
+            # (d-ah-20261009-120938); nothing is typed into the pane.
+            entry.update(spawn_state="deferred", agent_argv=list(agent_args or []),
+                         start_timeout_ms=args.timeout_ms)
+            C.write_ledger(args.created_file, ledger)
+            C.emit_result(
+                VERB,
+                {
+                    "tab_id": tab_id,
+                    "pane_id": pane_id,
+                    "name": args.name,
+                    "kind": args.kind,
+                    "model": args.model,
+                    "effort": args.effort,
+                    **({"env_keys": list(environment)} if environment else {}),
+                    "attempts": 0,
+                    "start_s": 0.0,
+                    "deferred": True,
+                    "write": args.write,
+                    "cwd": cwd,
+                    "run_id": ledger["run_id"],
+                    "worker_id": args.name,
+                    "attempt_id": attempt_id,
+                    "report": args.report,
+                    "status_file": args.report + ".status",
+                    **({"writer": writer} if writer is not None else {}),
+                    **({"codex_update": codex_update} if codex_update is not None else {}),
+                },
+            )
 
         start_argv = ["agent", "start", args.name, "--kind", args.kind, "--pane", pane_id, "--timeout", str(args.timeout_ms)]
         if agent_args:

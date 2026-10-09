@@ -19,6 +19,7 @@ schema, the argv, how the stream is read and what counts as a failure.
     isolated_profile()          the permissions profile that closes reads too;
                                 exec_argv(access=ISOLATED, profile=) selects it
     tui_args()                  argv after `codex` for a herdr pane worker
+    find_thread(), queue_argv() find a pane worker's thread and queue to it
     update_codex()              bring a Homebrew codex up to date and admit it
 
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
@@ -176,6 +177,8 @@ NEXT = {
                 "codex writes, so run scripts/remeasure.py --live",
     "payload": "the turn completed but wrote no usable answer file; keep "
                "stdout and run scripts/remeasure.py --live",
+    "thread": "more than one rollout holds that first prompt; make the prompt "
+              "unique (a per-attempt path) before naming its thread",
 }
 
 
@@ -499,6 +502,57 @@ def tui_args(bin="codex"):
     """
     check_version(bin)
     return _pins(TUI_EFFORT) + list(DEPTH0_ARGS) + list(UPDATE_ARGS) + [BYPASS_FLAG]
+
+
+# A pane worker takes no typed prompt: codex 0.162.0's TUI leaves a typed
+# line in the composer when Enter arrives (measured 2026-10-09 in a pty, the
+# line typed at once or key by key, Enter as CR or CSI 13u), while a prompt
+# on the command line and `codex queue` both start a turn
+# (d-ah-20261009-120938). So the first prompt is the last argument after
+# tui_args(), the thread is found by a string unique to that prompt in its
+# rollout, and every later prompt is queued to that thread. A TUI writes no
+# rollout before its first turn.
+ROLLOUT_HEAD_LINES = 40
+QUEUE_TIMEOUT = 60
+_ROLLOUT_ID = re.compile(
+    r"rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$")
+
+
+def find_thread(needle, *, since, home=None):
+    """The id of the one thread whose rollout opening holds `needle`, or None.
+
+    Reads only rollouts modified at or after `since` (epoch seconds), and only
+    their first ROLLOUT_HEAD_LINES lines, where the first user message is.
+    More than one match is a CodexOpsError: the needle was not unique.
+    """
+    if not needle:
+        raise CodexOpsError("argument", "find_thread needs a non-empty needle")
+    root = Path(home or codex_home()) / "sessions"
+    found = []
+    for path in root.glob("*/*/*/rollout-*.jsonl"):
+        match = _ROLLOUT_ID.search(path.name)
+        if not match:
+            continue
+        try:
+            if path.stat().st_mtime < since:
+                continue
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                head = "".join(line for _, line in zip(range(ROLLOUT_HEAD_LINES), handle))
+        except OSError:
+            continue
+        if needle in head or json.dumps(needle)[1:-1] in head:
+            found.append(match.group(1))
+    if len(found) > 1:
+        raise CodexOpsError("thread", f"{len(found)} rollouts hold the same first prompt: {sorted(found)}")
+    return found[0] if found else None
+
+
+def queue_argv(thread, message, bin="codex"):
+    """argv that queues `message` to a pane worker's thread. Checks the version."""
+    if not thread:
+        raise CodexOpsError("argument", "queue_argv needs a thread id")
+    check_version(bin)
+    return [bin, "queue", "--thread", thread, "--message", message]
 
 
 def _subprocess_runner(argv, *, cwd, env, timeout):

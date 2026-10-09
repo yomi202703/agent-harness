@@ -35,47 +35,67 @@ with open(script + ".lock", "a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     with open(script, "r", encoding="utf-8") as fh:
         entries = json.load(fh)
-    for entry in entries:
-        prefix = entry["match"]
-        count = entry.get("count", 1)
-        if argv[: len(prefix)] == prefix and count != 0:
-            if count > 0:
-                entry["count"] = count - 1
-            with open(script, "w", encoding="utf-8") as fh:
-                json.dump(entries, fh)
-            lock.close()
-            time.sleep(entry.get("sleep", 0))
-            if entry.get("shell"):
-                capture = "import os,json; print(json.dumps({k:os.environ.get(k) for k in " + repr(entry["shell"]) + "}))"
+    def take(call):
+        for entry in entries:
+            prefix = entry["match"]
+            count = entry.get("count", 1)
+            if call[: len(prefix)] == prefix and count != 0:
+                if count > 0:
+                    entry["count"] = count - 1
+                return entry
+        return None
+    entry = take(argv)
+    # A deferred start carries the brief as its last argument: the first
+    # delivery to that pane. Scripts describe deliveries as `agent prompt
+    # <pane>` entries, so that entry answers for the brief too.
+    delivery = None
+    if entry is not None and argv[:2] == ["agent", "start"] and "--" in argv and "--pane" in argv \
+            and entry.get("exit", 0) == 0:
+        delivery = take(["agent", "prompt", argv[argv.index("--pane") + 1]])
+    if entry is not None:
+        with open(script, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh)
+        lock.close()
+        for item in (entry, delivery):
+            if item is None:
+                continue
+            time.sleep(item.get("sleep", 0))
+            if item.get("shell"):
+                capture = "import os,json; print(json.dumps({k:os.environ.get(k) for k in " + repr(item["shell"]) + "}))"
                 command = argv[3] + "; " + shlex.quote(sys.executable) + " -c " + shlex.quote(capture)
                 proc = subprocess.run(["/bin/zsh", "-c", command], capture_output=True, text=True)
                 with open(script + ".shell-output", "w") as fh:
                     fh.write(proc.stdout)
-            if entry.get("pane_output"):
+            if item.get("pane_output"):
                 with open(script + ".shell-output") as fh:
                     output = fh.read()
                 sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
                 sys.exit(0)
-            if entry.get("apply_answer"):
+            if item.get("apply_answer"):
                 answer_id = re.search(r"Answer id: (\w+)", argv[-1])[1]
                 path = Path(script + ".answers.json")
                 applied = json.loads(path.read_text()) if path.exists() else {"applied": [], "acknowledged": []}
                 applied["acknowledged" if answer_id in applied["applied"] else "applied"].append(answer_id)
                 path.write_text(json.dumps(applied))
-            if "publish_report" in entry or "append_status" in entry:
+            if item is delivery and item.get("exit", 0) != 0:
+                # The brief was refused: the start fails the way the prompt would have.
+                sys.stdout.write(item.get("stdout", ""))
+                sys.stderr.write(item.get("stderr", ""))
+                sys.exit(item["exit"])
+            if "publish_report" in item or "append_status" in item:
                 # Simulate the worker's brief protocol, not herdr output.
-                report = Path(entry["report"] if "report" in entry else re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
+                report = Path(item["report"] if "report" in item else re.search(r"Write your report to (\S+) by writing", argv[-1])[1])
                 report.parent.mkdir(parents=True, exist_ok=True)
-                if "append_status" in entry:
+                if "append_status" in item:
                     with Path(str(report) + ".status").open("a") as fh:
-                        fh.write(entry["append_status"] + "\n")
-                if "publish_report" in entry:
+                        fh.write(item["append_status"] + "\n")
+                if "publish_report" in item:
                     tmp = Path(str(report) + ".tmp")
-                    tmp.write_text(entry["publish_report"])
+                    tmp.write_text(item["publish_report"])
                     tmp.replace(report)
-            sys.stdout.write(entry.get("stdout", ""))
-            sys.stderr.write(entry.get("stderr", ""))
-            sys.exit(entry.get("exit", 0))
+        sys.stdout.write(entry.get("stdout", ""))
+        sys.stderr.write(entry.get("stderr", ""))
+        sys.exit(entry.get("exit", 0))
     sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
     sys.exit(1)
 '''
@@ -174,6 +194,9 @@ class FakeHerdr:
         env["HERDR_BIN_PATH"] = self.bin
         env["FAKE_HERDR_SCRIPT"] = self.script
         env["FAKE_HERDR_LOG"] = self.log
+        # A codex deliver polls for its thread; keep it off the real sessions and short.
+        env["CODEX_HOME"] = os.path.join(self.dir, "codex-home")
+        env["HERDR_OPS_CODEX_THREAD_DEADLINE_S"] = "0"
         for key, value in extra.items():
             if value is None:
                 env.pop(key, None)

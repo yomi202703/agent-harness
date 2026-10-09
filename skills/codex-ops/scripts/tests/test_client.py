@@ -688,3 +688,42 @@ def test_exec_argv_isolated_selects_the_profile_and_no_sandbox_level(tested, tmp
         client.exec_argv("p", access=client.READ_ONLY, profile="seat-1", cwd=tmp_path)
     with pytest.raises(client.CodexOpsError, match="ISOLATED"):
         client.run_exec("p", access=client.ISOLATED, cwd=tmp_path, runner=lambda *a, **k: (0, "", ""))
+
+
+# d-ah-20261009-120938: a pane worker's later prompts go through `codex queue`
+# to the thread found by its first prompt.
+def _rollout(home, thread, text, day=("2026", "10", "09")):
+    folder = home.joinpath("sessions", *day)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"rollout-2026-10-09T11-55-38-{thread}.jsonl"
+    path.write_text(json.dumps({"type": "session_meta"}) + "\n"
+                    + json.dumps({"type": "response_item", "text": text}) + "\n")
+    return path
+
+
+def test_find_thread_names_the_rollout_holding_the_first_prompt(tmp_path):
+    a = "01a11e96-71c6-73b0-9c74-59d8cb290244"
+    b = "01a11e91-c438-7210-824a-2de3bbfea86b"
+    _rollout(tmp_path, a, "report to /runs/w1-a1/report.md")
+    _rollout(tmp_path, b, "report to /runs/w2-b2/report.md")
+    assert client.find_thread("/runs/w1-a1/report.md", since=0, home=tmp_path) == a
+    assert client.find_thread("/runs/w9/report.md", since=0, home=tmp_path) is None
+
+
+def test_find_thread_ignores_rollouts_older_than_since(tmp_path):
+    path = _rollout(tmp_path, "01a11e96-71c6-73b0-9c74-59d8cb290244", "needle")
+    os.utime(path, (1000, 1000))
+    assert client.find_thread("needle", since=2000, home=tmp_path) is None
+
+
+def test_find_thread_refuses_an_ambiguous_needle(tmp_path):
+    _rollout(tmp_path, "01a11e96-71c6-73b0-9c74-59d8cb290244", "same")
+    _rollout(tmp_path, "01a11e91-c438-7210-824a-2de3bbfea86b", "same")
+    with pytest.raises(client.CodexOpsError):
+        client.find_thread("same", since=0, home=tmp_path)
+
+
+def test_queue_argv_targets_the_thread(tested):
+    assert client.queue_argv("t-1", "next step") == ["codex", "queue", "--thread", "t-1", "--message", "next step"]
+    with pytest.raises(client.CodexOpsError):
+        client.queue_argv("", "x")

@@ -108,6 +108,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         # Pre-lifecycle ledgers observed panes even when started was false.
         lifecycle = entry.get("spawn_state", "running")
+        if lifecycle == "deferred":
+            continue  # no agent until the first deliver starts it (d-ah-20261009-120938)
         if lifecycle == "starting":
             created = entry.get("created_at")
             began = (datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
