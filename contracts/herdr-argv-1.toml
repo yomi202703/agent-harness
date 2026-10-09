@@ -1,0 +1,9 @@
+# Failure f-ah-20261009-161132, decision d-ah-20261009-120938: herdr refuses the composed brief as the last argv of `agent start` (invalid_agent_argument), so every deferred start fails live. The deferred start must deliver a brief herdr accepts, proved against the real herdr as well as fake_herdr. Fix decided by the session.
+lane = "herdr-argv-1"
+owned_paths = ["skills/herdr-ops/**", "skills/codex-ops/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests", "skills/codex-ops/scripts/tests"]
