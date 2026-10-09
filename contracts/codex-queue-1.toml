@@ -1,0 +1,9 @@
+# Row for d-ah-20261009-120443: codex workers receive prompts through `codex queue` instead of typed keys, and the codex admission check judges enabled MCP servers instead of tool names. Built by the session on the owner's word.
+lane = "codex-queue-1"
+owned_paths = ["skills/herdr-ops/**", "skills/codex-ops/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests", "skills/codex-ops/scripts/tests"]
