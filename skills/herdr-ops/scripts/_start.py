@@ -105,12 +105,17 @@ def queue(thread: str, text: str, timeout_ms: int) -> dict:
     except subprocess.TimeoutExpired:
         call = {"exit": None, "json": {"error": {"code": "timeout", "message": "codex queue timed out"}},
                 "stdout": "", "stderr": ""}
+    except OSError as exc:
+        call = {"exit": None, "json": {"error": {"code": "oserror", "message": f"codex queue: {exc}"}},
+                "stdout": "", "stderr": ""}
     else:
         if proc.returncode == 0:
             call = {"exit": 0, "json": {"result": {"queued": thread}}, "stdout": proc.stdout, "stderr": proc.stderr}
         else:
+            # codex queue names no cause a caller can tell apart, so a refusal
+            # is recoverable; deliver.py asks herdr whether the worker is gone.
             call = {"exit": proc.returncode,
-                    "json": {"error": {"code": "codex_queue_failed",
+                    "json": {"error": {"code": "error",
                                        "message": (proc.stderr or proc.stdout).strip()[-400:]}},
                     "stdout": proc.stdout, "stderr": proc.stderr}
     C.trace("codex_queue", duration_ms=(time.monotonic() - started_at) * 1000, exit=call["exit"])

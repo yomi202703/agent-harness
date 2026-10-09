@@ -24,7 +24,17 @@ DEFAULT_PROMPT_TIMEOUT_MS = 30000
 def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
     """A later prompt: the kind's own route when it has one, else typed keys."""
     if entry and entry.get("kind") == "codex" and entry.get("codex_thread"):
-        return S.queue(entry["codex_thread"], text, timeout_ms)
+        call = S.queue(entry["codex_thread"], text, timeout_ms)
+        if call["failure_event"] == F.TRANSIENT_FAILURE:
+            # A failed queue to a pane whose agent is gone is the worker gone,
+            # as herdr would say of a typed prompt.
+            observed = C.run_herdr(["agent", "get", target], 30)
+            if F.observation(observed) == F.WORKER_GONE:
+                code = C.error_code(observed)
+                call["json"] = {"error": {"code": code if code in F.GONE_CODES else "agent_not_running",
+                                          "message": f"{call['json']['error']['message']}; agent get: {observed['json']}"}}
+                call["failure_event"] = F.WORKER_GONE
+        return call
     return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
 
 
@@ -311,14 +321,17 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                   event=event, exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=measure)
         delivery.sent = True
         delivery.evidence()
+        # Recorded before the thread lookup, so an interrupted or failed lookup
+        # still leaves a started entry: wait_any watches it and no rerun starts it again.
         fields = {"spawn_state": "running", "started": True}
+        record_start(args.created_file, args.attempt_id, **fields)
+        selected.update(fields)
         if selected["kind"] == "codex":
             with C.stage("codex_thread"):
                 thread = S.find_codex_thread(args.report or text[:500], since)
-            fields["codex_thread"] = thread
+            record_start(args.created_file, args.attempt_id, codex_thread=thread)
+            selected["codex_thread"] = thread
             measure["codex_thread"] = thread
-        record_start(args.created_file, args.attempt_id, **fields)
-        selected.update(fields)
         prompts += 1
 
     for round_no in (1, 2):
