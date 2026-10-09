@@ -1,3 +1,4 @@
+import time
 import os
 import unittest
 from pathlib import Path
@@ -520,31 +521,89 @@ class DeferredStartTests(unittest.TestCase):
                 self.assertEqual((out["result"]["prompts"], out["result"]["confirmed_by"]), (1, "agent_start"))
                 self.assertEqual(len(F.deliveries(fake.calls(), "w8T:pV")), 1, fake.calls())
 
+    SESSION = "c6c4fa65-7ee4-4012-b813-45e33e690e30"
+
+    def _seen(self, status, kind="claude"):
+        """`agent get <pane>` showing a `kind` agent whose session is SESSION."""
+        return json.dumps({"id": "cli:agent:get", "result": {"type": "agent_info", "agent": {
+            "agent": kind, "agent_status": status, "pane_id": "w8T:pV", "tab_id": "w8T:tR", "workspace_id": "w8T",
+            "agent_session": {"agent": kind, "kind": "id", "source": f"herdr:{kind}", "value": self.SESSION}}}})
+
+    def _transcript(self, fake, text, age_s=0):
+        path = Path(fake.dir) / "claude-home" / "projects" / "-tmp-w" / f"{self.SESSION}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"type": "user", "message": {"content": text}}) + "\n")
+        if age_s:
+            os.utime(path, (time.time() - age_s, time.time() - age_s))
+        return path
+
+    def _timed_out_start(self, kind, observed, setup=lambda fake: None, publish=None):
+        self._ledger(kind)
+        get = {"match": ["agent", "get", "w8T:pV"], "stdout": observed, "exit": 0 if "result" in observed else 1}
+        if publish:
+            get.update(publish_report=publish, report=str(self.dir / "w1-a1" / "report.md"))
+        fake, _ = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.err("timeout", "timed out waiting for agent startup"),
+             "exit": 1},
+            get,
+            {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
+        ])
+        setup(fake)
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "hello"], self._env(fake))
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)
+        return code, out, raw, err
+
+    def _assert_start_failed(self, code, out, raw, err):
+        self.assertEqual(code, 1, (raw, err))
+        self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), ("agent_start_failed", True))
+        self.assertFalse(out["error"]["prompt_sent"])
+        self.assertEqual(self._entry()["spawn_state"], "deferred")
+
     def test_start_that_times_out_with_the_agent_working_is_a_started_delivery(self):
         # herdr waits for idle readiness; a brief's turn outlasts it and the start
-        # ends in `timeout` while the agent works. herdr's view of the pane decides.
-        for observed, started in ((F.agent_info("working"), True), (F.agent_info("done"), True),
-                                  (F.agent_info("blocked"), False), (F.err("agent_not_found"), False)):
+        # ends in `timeout` while the agent works. herdr's view of the pane decides,
+        # with this launch's transcript tying the agent to the start.
+        brief = str(self.dir / "w1-a1" / "start-brief-a1.txt")
+        for observed, started in ((self._seen("working"), True), (self._seen("done"), True),
+                                  (self._seen("blocked"), False), (F.err("agent_not_found"), False)):
             with self.subTest(observed=observed[:60]):
-                self._ledger("claude")
-                fake, _ = self._fake([
-                    {"match": ["agent", "start", "w1"], "stdout": F.err("timeout", "timed out waiting for agent startup"),
-                     "exit": 1},
-                    {"match": ["agent", "get", "w8T:pV"], "stdout": observed, "exit": 0 if "result" in observed else 1},
-                    {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
-                ])
-                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                           "--text", "hello"], self._env(fake))
-                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)
+                code, out, raw, err = self._timed_out_start(
+                    "claude", observed, lambda fake: self._transcript(fake, S.bootstrap(brief)))
                 if started:
                     self.assertEqual(code, 0, (raw, err))
                     self.assertTrue(out["result"]["start_timed_out"])
+                    self.assertEqual(out["result"]["start_tied_by"], "claude_transcript")
                     self.assertEqual(self._entry()["spawn_state"], "running")
                 else:
-                    self.assertEqual(code, 1, (raw, err))
-                    self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), ("agent_start_failed", True))
-                    self.assertFalse(out["error"]["prompt_sent"])
-                    self.assertEqual(self._entry()["spawn_state"], "deferred")
+                    self._assert_start_failed(code, out, raw, err)
+
+    def test_timed_out_start_with_an_unrelated_same_kind_agent_in_the_pane_is_not_delivered(self):
+        # Review of fbb17261: a same-kind idle agent from an older session in the
+        # pane is not this launch, so the timeout stays a recoverable failure.
+        brief = str(self.dir / "w1-a1" / "start-brief-a1.txt")
+        for kind in ("claude", "codex"):
+            for label, setup in (("no transcript", lambda fake: None),
+                                 ("older session", lambda fake: self._transcript(fake, S.bootstrap(brief), 3600)),
+                                 ("other brief", lambda fake: self._transcript(fake, "Read the file `/x/start-brief-a0.txt`"))):
+                with self.subTest(kind=kind, case=label):
+                    self._assert_start_failed(*self._timed_out_start(kind, self._seen("idle", kind), setup))
+
+    def test_timed_out_start_is_tied_by_attempt_files_or_the_codex_thread(self):
+        code, out, raw, err = self._timed_out_start("claude", self._seen("idle"), publish="done\n")
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual(out["result"]["start_tied_by"], "attempt_files")
+
+        def rollout(fake):
+            day = self.home / "sessions" / "2026" / "10" / "09"
+            day.mkdir(parents=True, exist_ok=True)
+            (day / "rollout-2026-10-09T11-55-38-01a11e96-71c6-73b0-9c74-59d8cb290244.jsonl").write_text(
+                json.dumps({"type": "response_item",
+                            "text": S.bootstrap(str(self.dir / "w1-a1" / "start-brief-a1.txt"))}) + "\n")
+        code, out, raw, err = self._timed_out_start("codex", self._seen("working", "codex"), rollout)
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual(out["result"]["start_tied_by"], "codex_thread")
+        self.assertEqual(self._entry()["codex_thread"], "01a11e96-71c6-73b0-9c74-59d8cb290244")
 
     def test_failed_start_keeps_the_entry_deferred(self):
         self._ledger("claude")

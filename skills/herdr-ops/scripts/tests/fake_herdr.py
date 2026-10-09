@@ -209,6 +209,8 @@ class FakeHerdr:
         # A codex deliver polls for its thread; keep it off the real sessions and short.
         env["CODEX_HOME"] = os.path.join(self.dir, "codex-home")
         env["HERDR_OPS_CODEX_THREAD_DEADLINE_S"] = "0"
+        # A timed-out claude start looks for its transcript; keep it off the real ones.
+        env["CLAUDE_CONFIG_DIR"] = os.path.join(self.dir, "claude-home")
         for key, value in extra.items():
             if value is None:
                 env.pop(key, None)

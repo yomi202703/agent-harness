@@ -14,6 +14,8 @@ through `herdr agent prompt` otherwise (claude today).
 """
 from __future__ import annotations
 
+import glob
+import json
 import os
 import subprocess
 import sys
@@ -105,17 +107,66 @@ def started(call: dict) -> bool:
     return call["exit"] == 0 and "result" in call["json"]
 
 
-def started_past_timeout(call: dict, pane_id: str, kind: str) -> dict | None:
-    """The pane's agent when a start carrying a prompt timed out yet ran.
+def holds(path: str, needle: str, lines: int = 400) -> bool:
+    """Whether the opening `lines` lines of a transcript hold `needle`, raw or JSON-escaped."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            head = "".join(line for _, line in zip(range(lines), handle))
+    except OSError:
+        return False
+    return needle in head or json.dumps(needle)[1:-1] in head
+
+
+def claude_transcripts(session: dict) -> list[str]:
+    """The transcript files a claude `agent_session` names (0.7.5 layout, model.md §1.4)."""
+    value = str(session.get("value") or "")
+    if not value:
+        return []
+    if session.get("kind") == "path":
+        return [value]
+    if not all(ch.isalnum() or ch == "-" for ch in value):
+        return []
+    root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    return glob.glob(os.path.join(root, "projects", "*", f"{value}.jsonl"))
+
+
+def launched_here(agent: dict, kind: str, brief_path: str, since: float) -> str | None:
+    """What ties the pane's agent to this launch: a transcript written since
+    the launch whose opening names this attempt's brief file. Only this start
+    put that path on a command line."""
+    if kind == "codex":
+        try:
+            return "codex_thread" if codex_client.find_thread(brief_path, since=since) else None
+        except codex_client.CodexOpsError as exc:
+            C.trace("codex_thread_ambiguous", error=str(exc))
+            return None
+    if kind == "claude":
+        for path in claude_transcripts(agent.get("agent_session") or {}):
+            try:
+                fresh = os.stat(path).st_mtime >= since
+            except OSError:
+                continue
+            if fresh and holds(path, brief_path):
+                return "claude_transcript"
+    return None
+
+
+def started_past_timeout(call: dict, pane_id: str, kind: str, brief_path: str, since: float,
+                         attempt_files) -> str | None:
+    """What shows that a start carrying a prompt timed out yet ran, or None.
 
     herdr 0.9.0 waits for the agent to be idle and ready; a command-line
     prompt starts a turn at once, so a turn longer than --timeout ends the
     start in `timeout` with the agent working, and herdr never registers its
     name (measured 2026-10-09: `agent get <name>` stayed agent_not_found after
     the turn ended, `agent get <pane>` answered). herdr-ops targets such a
-    worker by its pane id. Only herdr's own view of the pane counts: the kind
-    expected, working or finished. Anything else (blocked at a dialog, no agent
-    detected) leaves the timeout to its usual classification.
+    worker by its pane id. herdr's view of the pane must show the kind
+    expected, working or finished; anything else (blocked at a dialog, no
+    agent detected) leaves the timeout to its usual classification. That view
+    alone does not say the agent is this launch's: an unrelated agent of the
+    same kind may sit in the pane. So the start counts only with evidence only
+    this launch produces: the attempt's report or status file changed
+    (`attempt_files()`), or a transcript holding the brief path.
     """
     if C.error_code(call) != "timeout":
         return None
@@ -123,9 +174,11 @@ def started_past_timeout(call: dict, pane_id: str, kind: str) -> dict | None:
     agent = ((observed["json"].get("result") or {}).get("agent") or {}) if observed["exit"] == 0 else {}
     status = agent.get("agent_status")
     C.trace("agent_start_timeout_observed", agent=agent.get("agent"), status=status)
-    if agent.get("agent") == kind and status in ("working", "idle", "done"):
-        return agent
-    return None
+    if agent.get("agent") != kind or status not in ("working", "idle", "done"):
+        return None
+    tied = "attempt_files" if attempt_files() else launched_here(agent, kind, brief_path, since)
+    C.trace("agent_start_timeout_tied", evidence=tied)
+    return tied
 
 
 def find_codex_thread(needle: str, since: float, deadline_s: float = THREAD_DEADLINE_S) -> str | None:

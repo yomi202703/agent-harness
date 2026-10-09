@@ -276,15 +276,16 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
-    def evidence():
-        if not args.report:
+    def evidence(report=None):
+        report = report or args.report
+        if not report:
             return None
-        return (C.read_status(args.report),
-                os.stat(args.report).st_mtime_ns if os.path.isfile(args.report) else None)
+        return (C.read_status(report),
+                os.stat(report).st_mtime_ns if os.path.isfile(report) else None)
 
     before = evidence()
-    def fresh_evidence():
-        after = evidence()
+    def fresh_evidence(before=before, report=None):
+        after = evidence(report)
         return after is not None and after != before and (after[0] or after[1] is not None)
 
     prompts = 0
@@ -317,17 +318,23 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         os.replace(brief_path + ".tmp", brief_path)
         measure["brief_file"] = brief_path
         since = time.time() - 2
+        # The ledger's report is this attempt's own, so its files can tie a timed-out start to it.
+        own_report = args.report or selected.get("report")
+        own_before = evidence(own_report)
         with C.stage("agent_start_prompt"):
             sent = time.monotonic()
             start, attempts, refusal = S.start(selected["name"], selected["kind"], args.target,
                                                [*selected.get("agent_argv", []), line],
                                                int(selected.get("start_timeout_ms", 120000)))
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
-        if not refusal and not S.started(start) \
-                and S.started_past_timeout(start, args.target, selected["kind"]) is not None:
+        tied = None if refusal or S.started(start) else \
+            S.started_past_timeout(start, args.target, selected["kind"], brief_path, since,
+                                   lambda: fresh_evidence(own_before, own_report))
+        if tied:
             # The brief's turn outlasted herdr's readiness wait: the start took.
             start = {**start, "exit": 0, "json": {"result": {"started_past_timeout": True}}}
             measure["start_timed_out"] = True
+            measure["start_tied_by"] = tied
         if refusal or not S.started(start):
             # The start carries the brief, so herdr's verdict on it is the
             # delivery's: a refused start is as terminal as a refused prompt.
