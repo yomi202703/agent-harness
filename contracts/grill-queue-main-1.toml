@@ -1,0 +1,14 @@
+# Row t-ah-20261009-123547, decision d-ah-20261009-123500 (S9): grill-run stops writing docs/TODO.jsonl on its lane; queue changes are applied on main by the controller after landing.
+lane = "grill-queue-main-1"
+owned_paths = ["skills/grill-run/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**"]
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+
+[[acceptance]]
+name = "queue-on-main"
+command = ["python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests", "-k", "queue_on_main"]
+red_at_base = "no test named queue_on_main exists before this lane adds it"
