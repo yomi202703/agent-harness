@@ -527,9 +527,10 @@ class DeferredStartTests(unittest.TestCase):
 
     def test_failed_codex_queue_keeps_the_counted_recovery_path(self):
         # A queue failure that cannot be told apart is recoverable; one whose
-        # pane is gone is the worker gone, as a refused `agent prompt` would be.
+        # pane is gone or blocked is classified as a refused `agent prompt` would be.
         for observed, event, code in ((F.agent_info("idle"), "TRANSIENT_FAILURE", "error"),
-                                      (F.err("pane_not_found"), "WORKER_GONE", "died")):
+                                      (F.err("pane_not_found"), "WORKER_GONE", "died"),
+                                      (F.agent_info("blocked"), "WORKER_BLOCKED", "blocked")):
             with self.subTest(event=event):
                 self._running_codex()
                 fake, _ = self._fake([

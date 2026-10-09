@@ -26,14 +26,14 @@ def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = No
     if entry and entry.get("kind") == "codex" and entry.get("codex_thread"):
         call = S.queue(entry["codex_thread"], text, timeout_ms)
         if call["failure_event"] == F.TRANSIENT_FAILURE:
-            # A failed queue to a pane whose agent is gone is the worker gone,
-            # as herdr would say of a typed prompt.
+            # A failed queue takes the pane's own verdict, gone or blocked, as
+            # herdr would give it of a typed prompt; anything else stays transient.
             observed = C.run_herdr(["agent", "get", target], 30)
-            if F.observation(observed) == F.WORKER_GONE:
-                code = C.error_code(observed)
-                call["json"] = {"error": {"code": code if code in F.GONE_CODES else "agent_not_running",
+            event = F.observation(observed)
+            if event in (F.WORKER_GONE, F.WORKER_BLOCKED):
+                call["json"] = {"error": {"code": F.diagnostic_code(event),
                                           "message": f"{call['json']['error']['message']}; agent get: {observed['json']}"}}
-                call["failure_event"] = F.WORKER_GONE
+                call["failure_event"] = event
         return call
     return C.run_herdr(["agent", "prompt", target, text], timeout_ms / 1000)
 
