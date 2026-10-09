@@ -7,14 +7,20 @@ then retain the row and set status done through the queue writer. A passing
 check alone never completes a row. No red-first check is required.
 Audits allow 60 seconds per row and report timed-out v2 acceptance as SLOW;
 reviewer completion gives acceptance the full 10-minute deadline.
+A command runs in its own session; past its deadline the whole process
+group is terminated, then killed, so the deadline holds and no descendant
+outlives it.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,6 +31,7 @@ import new_todo
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_S = 60
 ACCEPTANCE_TIMEOUT_S = 600  # d-ah-20261007-022108
+KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
 
 
 def rows_of(path: Path) -> list[dict]:
@@ -36,12 +43,52 @@ def rows_of(path: Path) -> list[dict]:
     return out
 
 
-def evaluate(done: str, cwd: Path = ROOT, timeout: int = TIMEOUT_S):
+def end_group(process: subprocess.Popen, grace: float) -> None:
+    """Terminate the process group led by process, then kill what remains."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        process.poll()  # reap the leader so it no longer counts as a member
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            break
+        except PermissionError:  # a member we may not signal; still present
+            pass
+        time.sleep(0.05)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    process.wait()
+
+
+def run_in_group(command: str, *, cwd: Path, timeout: float):
+    """Run command through the shell in a new session, bounded by timeout.
+
+    Output goes to /dev/null: nothing reads it, and a pipe held open by a
+    descendant would make the wait outlast the deadline. Raises
+    subprocess.TimeoutExpired once the group has been ended.
+    """
+    process = subprocess.Popen(
+        command, shell=True, cwd=cwd, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        returncode = process.wait(timeout=timeout)
+    except BaseException:
+        end_group(process, KILL_GRACE_S)
+        raise
+    return subprocess.CompletedProcess(command, returncode)
+
+
+def evaluate(done: str, cwd: Path = ROOT, timeout: float = TIMEOUT_S):
     """Return (state, detail): satisfied, open, timed_out or unevaluated."""
     try:
-        completed = subprocess.run(
-            done, shell=True, cwd=cwd, capture_output=True, text=True,
-            timeout=timeout)
+        completed = run_in_group(done, cwd=cwd, timeout=timeout)
     except subprocess.TimeoutExpired:
         return "timed_out", f"no answer in {timeout}s"
     except OSError as error:

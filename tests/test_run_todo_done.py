@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -79,7 +81,7 @@ class RunTodoDoneTests(unittest.TestCase):
         they were written to close."""
         self.write(json.dumps({"body": "b" * 40, "p": 2,
                                "done": "rm -rf /tmp/whatever"}))
-        with mock.patch.object(runner.subprocess, "run") as ran:
+        with mock.patch.object(runner, "run_in_group") as ran:
             code, _, err = self.run_main()
         self.assertEqual(code, 2)
         ran.assert_not_called()
@@ -90,7 +92,7 @@ class RunTodoDoneTests(unittest.TestCase):
         would be the same error as scoring a dead seat an empty finding."""
         self.write(row("test -d scripts"))
         with mock.patch.object(
-                runner.subprocess, "run",
+                runner, "run_in_group",
                 side_effect=subprocess.TimeoutExpired(cmd="x", timeout=60)):
             code, out, _ = self.run_main()
         self.assertEqual(code, 2)
@@ -99,7 +101,7 @@ class RunTodoDoneTests(unittest.TestCase):
 
     def test_an_oserror_is_unevaluated_too(self) -> None:
         self.write(row("test -d scripts"))
-        with mock.patch.object(runner.subprocess, "run",
+        with mock.patch.object(runner, "run_in_group",
                                side_effect=OSError("no shell")):
             code, out, _ = self.run_main()
         self.assertEqual(code, 2)
@@ -187,11 +189,11 @@ class V2CompletionTests(unittest.TestCase):
                 raise subprocess.TimeoutExpired(command, kwargs['timeout'])
             return subprocess.CompletedProcess(command, 0)
 
-        with mock.patch.object(runner, 'subprocess', wraps=subprocess) as process:
-            process.run.side_effect = slower_than_audit
+        with mock.patch.object(runner, 'run_in_group',
+                               side_effect=slower_than_audit) as ran:
             code, out, err = self.run_main('--reviewer-ok', self.RID)
         self.assertEqual(code, 0, err)
-        self.assertEqual(process.run.call_args.kwargs['timeout'], 600)
+        self.assertEqual(ran.call_args.kwargs['timeout'], 600)
         self.assertEqual(json.loads(self.path.read_text())['status'], 'done')
         self.assertIn('DONE', out)
 
@@ -199,7 +201,7 @@ class V2CompletionTests(unittest.TestCase):
         self.write(self.v2(acceptance="test -d scripts"))
         before = self.path.read_text()
         with mock.patch.object(runner, 'ACCEPTANCE_TIMEOUT_S', 0.01), mock.patch.object(
-                runner.subprocess, 'run',
+                runner, 'run_in_group',
                 side_effect=subprocess.TimeoutExpired(cmd='x', timeout=0.01)) as ran:
             code, out, err = self.run_main('--reviewer-ok', self.RID)
         self.assertEqual(code, 2)
@@ -213,7 +215,7 @@ class V2CompletionTests(unittest.TestCase):
         before = self.path.read_text()
         for arguments in ((), ('--exit-on-satisfied',)):
             with self.subTest(arguments=arguments), mock.patch.object(
-                    runner.subprocess, 'run',
+                    runner, 'run_in_group',
                     side_effect=subprocess.TimeoutExpired(cmd='x', timeout=60)) as ran:
                 code, out, err = self.run_main(*arguments)
                 self.assertEqual(code, 0, err)
@@ -226,7 +228,7 @@ class V2CompletionTests(unittest.TestCase):
 
     def test_v2_audit_launch_error_remains_unevaluated(self):
         self.write(self.v2(acceptance="test -d scripts"))
-        with mock.patch.object(runner.subprocess, 'run', side_effect=OSError('no shell')):
+        with mock.patch.object(runner, 'run_in_group', side_effect=OSError('no shell')):
             code, out, _ = self.run_main()
         self.assertEqual(code, 2)
         self.assertIn('UNEVALUATED row 1', out)
@@ -295,6 +297,98 @@ class V2CompletionTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('queue changed during acceptance', err)
         self.assertEqual(json.loads(self.path.read_text())['status'], 'open')
+
+
+class ProcessGroupTimeoutTests(unittest.TestCase):
+    """The deadline holds for the whole tree the acceptance starts: a
+    grandchild that keeps running must neither hold evaluate past its
+    deadline nor survive it. Margins are generous and measured against the
+    injected deadline, because a loaded machine stretches every step."""
+
+    DEADLINE = 1.5  # long enough for the grandchild to start under load
+    OUTLIVES = 60  # seconds the grandchild would run; far past any margin
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.dir = Path(self.temporary.name)
+
+    def grandchild_pid(self) -> int:
+        pid_file = self.dir / "pid"
+        self.assertTrue(pid_file.exists(), "the grandchild never started")
+        return int(pid_file.read_text().split()[0])
+
+    def assert_gone(self, pid: int) -> None:
+        # Reparented and reaped by init, which may take a moment under load.
+        give_up = time.monotonic() + 15
+        while time.monotonic() < give_up:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        os.kill(pid, 9)
+        self.fail(f"grandchild {pid} outlived the deadline")
+
+    def evaluate_bounded(self, command: str, grace: float) -> tuple[str, str, float]:
+        with mock.patch.object(runner, "KILL_GRACE_S", grace):
+            started = time.monotonic()
+            state, detail = runner.evaluate(
+                command, cwd=self.dir, timeout=self.DEADLINE)
+            return state, detail, time.monotonic() - started
+
+    def test_a_grandchild_past_the_deadline_is_killed_and_does_not_hold_the_call(self):
+        # The outer shell waits on an inner sh, which forks sleep: three
+        # generations, the last of which writes to the inherited output.
+        command = (f"sh -c 'echo $$ > pid; echo out; sleep {self.OUTLIVES}; "
+                   f"touch marker'; true")
+        state, detail, elapsed = self.evaluate_bounded(command, grace=5)
+        self.assertEqual(state, "timed_out")
+        self.assertEqual(detail, f"no answer in {self.DEADLINE}s")
+        self.assertLess(elapsed, self.DEADLINE + 5 + 20)
+        self.assertLess(elapsed, self.OUTLIVES / 2)
+        self.assert_gone(self.grandchild_pid())
+        self.assertFalse((self.dir / "marker").exists())
+
+    def test_a_group_that_ignores_sigterm_is_killed_after_the_grace(self):
+        # An ignored signal stays ignored across exec, so sleep ignores it too.
+        command = (f"sh -c 'trap \"\" TERM; echo $$ > pid; "
+                   f"sleep {self.OUTLIVES}; touch marker'; true")
+        state, _, elapsed = self.evaluate_bounded(command, grace=0.5)
+        self.assertEqual(state, "timed_out")
+        self.assertLess(elapsed, self.DEADLINE + 0.5 + 20)
+        self.assertLess(elapsed, self.OUTLIVES / 2)
+        self.assert_gone(self.grandchild_pid())
+        self.assertFalse((self.dir / "marker").exists())
+
+    def test_a_command_within_its_deadline_keeps_its_exit_status(self):
+        self.assertEqual(runner.evaluate("exit 0", cwd=self.dir, timeout=30),
+                         ("satisfied", "exit 0"))
+        self.assertEqual(runner.evaluate("exit 3", cwd=self.dir, timeout=30),
+                         ("open", "exit 3"))
+
+    def test_the_audit_path_reports_a_real_runaway_as_slow(self):
+        """End to end through report(): the audit returns within its deadline
+        and labels the row SLOW, as it did when only the shell was killed."""
+        rid = "t-ah-20261006-120000"
+        docs = self.dir / "docs"  # so the acceptance runs from self.dir
+        docs.mkdir()
+        path = docs / "TODO.jsonl"
+        (docs / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": [rid]}))
+        path.write_text(json.dumps({
+            "id": rid, "body": "Work", "p": 2, "status": "open",
+            "acceptance": f"sh -c 'echo $$ > pid; sleep {self.OUTLIVES}'; true",
+        }) + "\n")
+        out = io.StringIO()
+        with mock.patch.object(runner, "TIMEOUT_S", self.DEADLINE), \
+                mock.patch.object(runner, "KILL_GRACE_S", 5):
+            started = time.monotonic()
+            runner.report(path, file=out)
+            elapsed = time.monotonic() - started
+        self.assertIn(f"SLOW row 1 {rid} p2 (no answer in {self.DEADLINE}s", out.getvalue())
+        self.assertLess(elapsed, self.OUTLIVES / 2)
+        self.assert_gone(self.grandchild_pid())
 
 
 if __name__ == "__main__":
