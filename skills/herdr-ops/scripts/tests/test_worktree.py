@@ -100,7 +100,8 @@ class SpawnWriteTests(Base):
         from tests.test_spawn import SpawnTests
         repo = make_repo(self.tmp)
         fake = self._fake(SpawnTests()._name_retry_entries())
-        code, out, _, _ = self.spawn(fake, repo, ["--write"])
+        # spawn.py's own start loop runs only with --start-now (d-ah-20261009-120938).
+        code, out, _, _ = self.spawn(fake, repo, ["--write", "--start-now"])
         self.assertEqual(code, 1, out)
         ledger = self.led()
         entry, = ledger["created"]

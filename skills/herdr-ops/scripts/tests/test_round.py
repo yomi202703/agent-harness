@@ -91,12 +91,20 @@ class RoundTests(unittest.TestCase):
             {"match": ["tab", "list"], "stdout": F.tab_list([*tabs, "w8T:tOther", "w8T:t1"])},
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther", "w8T:t1"])}, *entries]))
 
+    def block(self, fake, pane):
+        """The agent starts with its brief, then its pane blocks before any report."""
+        entries = json.loads(Path(fake.script).read_text())
+        for item in entries:
+            if item["match"] == ["agent", "prompt", pane]:
+                item.pop("publish_report", None)
+                item.pop("append_status", None)
+            if item["match"] == ["agent", "wait", pane]:
+                item["stdout"] = F.agent_info("blocked")
+        Path(fake.script).write_text(json.dumps(entries))
+
     def blocked_delivery(self, role="writer"):
         fake = self.fake()
-        pane = "w8T:p11" if role == "writer" else "w8T:p12"
-        entries = json.loads(Path(fake.script).read_text())
-        entries.insert(0, {"match": ["agent", "get", pane], "stdout": F.agent_info("blocked")})
-        Path(fake.script).write_text(json.dumps(entries))
+        self.block(fake, "w8T:p11" if role == "writer" else "w8T:p12")
         code, out = self.run_round(fake)
         self.assertEqual((code, out["error"]["stop_state"]), (2, "died"))
         return fake
@@ -143,9 +151,7 @@ class RoundTests(unittest.TestCase):
             with self.subTest(role=role):
                 self.run_dir = self.root / role
                 fake = self.fake()
-                entries = json.loads(Path(fake.script).read_text())
-                entries.insert(0, {"match": ["agent", "get", pane], "stdout": F.agent_info("blocked")})
-                Path(fake.script).write_text(json.dumps(entries))
+                self.block(fake, pane)
                 code, out = self.run_round(fake)
                 self.assertEqual(code, 2, out)
                 before = self.record(1)
@@ -630,9 +636,10 @@ cli.R.atomic_json=write""")
     def test_unconfirmed_brief_uses_counted_retry_without_resending(self):
         fake = self.fake()
         entries = json.loads(Path(fake.script).read_text())
+        # The agent starts with its brief but never shows a state that confirms it.
         for item in entries:
             if item["match"] in (["agent", "get", "w8T:p11"], ["agent", "wait", "w8T:p11"]):
-                item["stdout"] = F.agent_info("done")
+                item["stdout"] = F.agent_info("unknown")
             if item["match"] == ["agent", "prompt", "w8T:p11"]:
                 item.pop("publish_report")
         Path(fake.script).write_text(json.dumps(entries))
@@ -646,7 +653,7 @@ cli.R.atomic_json=write""")
         Path(before["writer"]["report"]).write_text("writer done\n")
         code, out = self.run_round(fake, "--retry")
         self.assertEqual(code, 0, out)
-        self.assertEqual(len([c for c in fake.calls() if c[:3] == ["agent", "prompt", "w8T:p11"]]), 1)
+        self.assertEqual(len(F.deliveries(fake.calls(), "w8T:p11")), 1)
         self.assertEqual(self.record(1)["retry_count"], 1)
         self.assertEqual(self.record(1)["writer"]["attempt_id"], before["writer"]["attempt_id"])
 
@@ -752,12 +759,13 @@ cli.R.atomic_json=write""")
                 self.assert_terminal_cannot_recover()
 
     def test_terminal_delivery_refusals_are_not_exit_twelve(self):
-        for cause, operation, error in (("error", "prompt", "invalid_request"),):
+        # The brief rides on the start (d-ah-20261009-120938): its refusal is the delivery's.
+        for cause, operation, error in (("agent_start_failed", "start", "invalid_request"),):
             with self.subTest(cause=cause):
                 self.run_dir = self.root / operation
                 fake = self.fake()
                 entries = json.loads(Path(fake.script).read_text())
-                entries.insert(0, {"match": ["agent", operation, "w8T:p11"],
+                entries.insert(0, {"match": ["agent", operation],
                                    "stdout": F.err(error), "exit": 1})
                 Path(fake.script).write_text(json.dumps(entries))
                 code, out = self.run_round(fake)
@@ -829,7 +837,7 @@ cli.R.atomic_json=write""")
                 self.assertEqual(code, expected, out)
                 self.assertEqual(out["error"]["code"], "needs_decision" if question.startswith("needs") else "worker_blocked")
                 self.assertEqual(self.record(1)["exit_code"], expected)
-                self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 1)
+                self.assertEqual(len(F.deliveries(fake.calls())), 1)
                 self.assertFalse(any(c[:2] == ["tab", "close"] for c in fake.calls()))
                 code, out = self.run_round(fake)
                 self.assertEqual((code, out["error"]["code"]), (2, "round_incomplete"))

@@ -219,6 +219,19 @@ def run(script: str, args: list[str], env: dict, timeout: float = 60) -> tuple[i
     return proc.returncode, parsed, proc.stdout, proc.stderr
 
 
+def deliveries(calls: list[list[str]], pane: str | None = None) -> list[list[str]]:
+    """Calls that put text in front of an agent: a typed `agent prompt` or a
+    deferred `agent start ... -- <brief>` (d-ah-20261009-120938). A `--start-now`
+    start with agent arguments also carries `--`; count those apart."""
+    def target(call):
+        if call[:2] == ["agent", "prompt"]:
+            return call[2]
+        if call[:2] == ["agent", "start"] and "--" in call and "--pane" in call:
+            return call[call.index("--pane") + 1]
+        return None
+    return [c for c in calls if target(c) is not None and pane in (None, target(c))]
+
+
 class PingServer:
     """A one-method AF_UNIX server answering `ping` with a scripted response."""
 

@@ -113,8 +113,11 @@ class RunTests(unittest.TestCase):
         ])
         self.addCleanup(fake.close)
         report = self.root / "new-report.md"
+        # The starting lifecycle belongs to an immediate start; a deferred
+        # entry has no agent until deliver starts it (d-ah-20261009-120938).
         proc = subprocess.Popen([sys.executable, str(F.SCRIPTS / "spawn.py"), "--name", "w2",
-            "--created-file", str(self.ledger_path), "--cwd", str(self.root), "--report", str(report)],
+            "--created-file", str(self.ledger_path), "--cwd", str(self.root), "--report", str(report),
+            "--start-now"],
             env=fake.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             deadline = time.monotonic() + 10
@@ -741,8 +744,9 @@ def fail_start(argv, timeout):
     return call
 C._run_herdr = fail_start
 '''
+        # Only an immediate start launches herdr from spawn.py.
         code, out, stderr = launch_fault("spawn", ["--created-file", self.ledger, "--name", "w1",
-            "--cwd", self.root, "--write"], self.fake, setup)
+            "--cwd", self.root, "--write", "--start-now"], self.fake, setup)
         self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
         entry = json.loads(self.ledger.read_text())["created"][0]
         error = out["error"]
@@ -825,7 +829,9 @@ W.prepare_writer = lambda *a: writer
         (self.root / "quoted.json").write_text('["run_id", "created"]')
         code, out, _, stderr = self.spawn()
         self.assertEqual(code, 0, (out, stderr))
-        self.assertEqual(len(self.fake.calls()), 2)
+        # A whole default spawn: its tab, and the entry left for deliver to start.
+        self.assertEqual([c[:2] for c in self.fake.calls()], [["tab", "create"]])
+        self.assertEqual(json.loads(self.ledger.read_text())["created"][0]["spawn_state"], "deferred")
 
     def test_marker_only_full_read_failure_is_skipped(self):
         brief = self.root / "task.txt"
@@ -963,14 +969,14 @@ W.subprocess.run = fail
         task = self.root / "task.txt"
         task.write_text("Task")
         fake = F.FakeHerdr([
-            {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
-            {"match": ["agent", "prompt"], "stdout": F.agent_info("idle")},
+            {"match": ["agent", "start"], "stdout": F.agent_start()},
             {"match": ["agent", "wait"], "stdout": F.agent_info("working")}])
         self.addCleanup(fake.close)
         code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
             "--attempt-id", one["attempt_id"], "--task-file", str(task)], fake.env())
         self.assertEqual(code, 0, out)
         brief = Path(one["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertEqual([c[-1] for c in F.deliveries(fake.calls())], [brief])
         self.assertIn(one["attempt_id"], brief)
         self.assertIn("paused: <job> until <condition>", brief)
 

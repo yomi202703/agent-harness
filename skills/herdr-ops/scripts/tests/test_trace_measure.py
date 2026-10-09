@@ -42,8 +42,9 @@ class TraceTests(unittest.TestCase):
             {'match': ['agent', 'get'], 'stdout': F.agent_info('idle')},
             {'match': ['agent', 'wait'], 'stdout': F.agent_info('working')},
         ])
+        # The typed brief and its reprompt follow an immediate start (d-ah-20261009-120938).
         spawn = self.run_fixed('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
-                               '--created-file', str(self.root / 'created.json')], fake)
+                               '--created-file', str(self.root / 'created.json'), '--start-now'], fake)
         deliver = self.run_fixed('deliver.py', ['--target', 'w1', '--text', 'hello'], fake, str(self.trace))
         self.assertEqual((spawn.returncode, deliver.returncode), (0, 0))
         rows = measure.read_trace(self.root)
@@ -119,8 +120,9 @@ class TraceTests(unittest.TestCase):
             fake = self.fake(entries)
             trace = self.root / code
             trace.mkdir()
+            # spawn.py's own start loop runs only with --start-now.
             proc = self.run_fixed('spawn.py', ['--kind', 'claude', '--model', 'caller-model', '--name', 'w1',
-                                  '--created-file', str(trace / 'created.json')], fake)
+                                  '--created-file', str(trace / 'created.json'), '--start-now'], fake)
             rows = measure.read_trace(trace)
             result = measure.aggregate([rows])
             if code == 'agent_pane_busy':

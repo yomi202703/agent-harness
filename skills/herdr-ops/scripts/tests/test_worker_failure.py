@@ -29,16 +29,21 @@ class FailureRoundTests(unittest.TestCase):
         get = next(e for e in entries if e["match"] == ["agent", "get", pane])
         prompt = next(e for e in entries if e["match"] == ["agent", "prompt", pane])
         wait = next(e for e in entries if e["match"] == ["agent", "wait", pane])
+        start = [e for e in entries if e["match"] == ["agent", "start"]][role_index]
+        # The first deliver starts the agent with its brief and reads no pane
+        # before it (d-ah-20261009-120938): the start is the pane's first
+        # contact, and every `agent get` comes after it.
         if site == "prior_get":
-            get.update(missing)
+            start.update(missing)
         elif site == "blocked":
-            get.update(stdout=F.agent_info("blocked"))
+            prompt.pop("publish_report", None)
+            wait.update(stdout=F.agent_info("blocked"))
         elif site == "prompt":
             prompt.pop("publish_report", None)
             prompt.update(missing)
         elif site in ("wait", "confirm_get", "wait_any_get", "wait_any_dead", "deadline"):
             prompt.pop("publish_report", None)
-            get["count"] = 1
+            get["count"] = 0
             if site == "wait":
                 wait.update(stdout=F.err("agent_not_running"), exit=1)
             elif site == "deadline":
@@ -51,9 +56,8 @@ class FailureRoundTests(unittest.TestCase):
                     observed.update(stdout=F.agent_info("dead"), exit=0)
                 entries.insert(entries.index(get) + 1, observed)
         elif site in ("start", "busy_process", "tab_create"):
-            verb = "tab" if site == "tab_create" else "agent"
-            action = "create" if site == "tab_create" else "start"
-            entry = [e for e in entries if e["match"] == [verb, action]][role_index]
+            entry = [e for e in entries if e["match"] == ["tab", "create"]][role_index] \
+                if site == "tab_create" else start
             entry.update(missing)
             if site == "start":
                 entry.update(stdout=F.err("agent_name_not_found"), exit=1)
