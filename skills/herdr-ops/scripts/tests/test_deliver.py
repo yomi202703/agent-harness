@@ -460,6 +460,35 @@ class DeferredStartTests(unittest.TestCase):
         self.assertTrue(out["error"]["recoverable"])
         self.assertEqual(self._entry()["spawn_state"], "deferred")
 
+    def test_refused_start_keeps_herdrs_verdict_on_the_brief(self):
+        # The start carries the brief: a refusal is terminal and a named cause
+        # survives, as they would for a typed prompt.
+        for error, code, exit_code, recoverable in (("invalid_request", "agent_start_failed", 2, False),
+                                                    ("agent_not_ready", "agent_not_ready", 1, True)):
+            with self.subTest(error=error):
+                self._ledger("claude")
+                fake, _ = self._fake([{"match": ["agent", "start", "w1"], "stdout": F.err(error), "exit": 1}])
+                code_, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                            "--text", "hello"], self._env(fake))
+                self.assertEqual(code_, exit_code, (raw, err))
+                self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), (code, recoverable))
+                self.assertFalse(out["error"]["prompt_sent"])
+                self.assertEqual(self._entry()["spawn_state"], "deferred")
+
+    def test_busy_start_whose_pane_is_gone_reports_the_worker_gone(self):
+        self._ledger("claude")
+        fake, _ = self._fake([
+            {"match": ["agent", "start", "w1"], "stdout": F.err("agent_pane_busy"), "exit": 1},
+            {"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1},
+        ])
+        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                   "--text", "hello"], self._env(fake))
+        self.assertIsNotNone(out, (raw, err))
+        self.assertEqual(code, 1, (raw, err))
+        self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"]), ("WORKER_GONE", True))
+        self.assertFalse(out["error"]["prompt_sent"])
+        self.assertEqual(self._entry()["spawn_state"], "deferred")
+
     def test_codex_thread_is_recorded_and_later_prompts_are_queued_not_typed(self):
         self._ledger("codex")
         day = self.home / "sessions" / "2026" / "10" / "09"

@@ -151,7 +151,9 @@ def trust_setup(out: str, repo: str, args: argparse.Namespace) -> None:
     directory = tempfile.mkdtemp(prefix="trust-setup-", dir=out)
     ledger = os.path.join(directory, "ledger.json")
     name = "hotrust" + os.urandom(12).hex()
-    spawn_args = ["--kind", args.kind, "--name", name, "--cwd", repo, "--created-file", ledger]
+    # No brief follows, so the agent starts now; a deferred spawn would leave
+    # no dialog for the owner to answer (d-ah-20261009-120938).
+    spawn_args = ["--kind", args.kind, "--name", name, "--cwd", repo, "--created-file", ledger, "--start-now"]
     if args.model:
         spawn_args += ["--model", args.model]
     if args.effort:
@@ -342,7 +344,9 @@ def main(argv: list[str] | None = None) -> None:
         summary["spawn_ok"] += 1
         summary["attempts"].append(result_of(sp).get("attempts"))
 
-        dl = step(run_dir, "deliver", ["--target", name, "--text-file", brief])
+        # The ledger tells deliver the entry is deferred: it starts the agent
+        # with the brief rather than typing into an empty pane.
+        dl = step(run_dir, "deliver", ["--target", name, "--created-file", ledger, "--text-file", brief])
         if repo and startup_blocked(dl):
             summary["trust_needed"] = {"repo": repo, "kind": args.kind}
         if dl["exit"] == 0:

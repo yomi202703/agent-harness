@@ -87,6 +87,9 @@ def main(argv: list[str] | None = None) -> None:
         deliver(argv, delivery)
     except R.RunIdentityMismatch as exc:
         delivery.error("run_identity_mismatch", str(exc), exit_code=2)
+    except F.WorkerFailure as exc:
+        # A deferred start's busy-pane check reads the pane (_start.pane_occupied).
+        delivery.error(exc.error["code"], str(exc), event=exc.failure_event)
     except C.HerdrCallError as exc:
         delivery.error("error", str(exc), event=F.exception_event(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -299,10 +302,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                                                int(selected.get("start_timeout_ms", 120000)))
             measure["prompt_s"] = round(time.monotonic() - sent, 3)
         if refusal or not S.started(start):
-            error("agent_start_failed",
+            # The start carries the brief, so herdr's verdict on it is the
+            # delivery's: a refused start is as terminal as a refused prompt.
+            event = (None if refusal else F.observation(start)) or F.TRANSIENT_FAILURE
+            error(F.delivery_code(start, event, "agent_start_failed"),
                   f"agent start with the brief failed after {attempts} attempt(s) ({refusal or 'error'}): "
                   f"{start['json']}; the entry stays deferred, so deliver can be rerun",
-                  event=F.TRANSIENT_FAILURE, extra=measure)
+                  event=event, exit_code=2 if event == F.TERMINAL_REFUSAL else 1, extra=measure)
         delivery.sent = True
         delivery.evidence()
         fields = {"spawn_state": "running", "started": True}
