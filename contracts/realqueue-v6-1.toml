@@ -1,0 +1,11 @@
+# TODO row t-ah-20261009-144318 rollout step R3, decision d-ah-20261009-144302 V6: the real-queue unit test in tests/test_run_todo_done.py checks the real queue's structure only; executing the queue's commands stays with scripts/run_todo_done.py. The read-only audit of 2026-10-10 (herdr-ops run 20261010T204054-graudit) measured that test at 786 s of the 1098 s grill-run plus run_todo_done suite.
+lane = "realqueue-v6-1"
+owned_paths = ["tests/test_run_todo_done.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "skills/**"]
+
+[[acceptance]]
+name = "run-todo-done"
+# perl's alarm is V2's 600 s bound for new contracts.
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_run_todo_done.py"]
+red_at_base = "the real-queue test executes every open acceptance in docs/TODO.jsonl and took 786 s at 2f1562c6, so the 600 s alarm kills the suite"
