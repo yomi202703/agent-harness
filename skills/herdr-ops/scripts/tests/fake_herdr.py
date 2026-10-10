@@ -252,8 +252,11 @@ def script_modules() -> dict:
 
 
 def _containers(names=None) -> dict:
-    modules = script_modules()
-    return {(name, attr): value for name, module in modules.items() if names is None or name in names
+    if names is None:
+        modules = script_modules()
+    else:  # by name: resolving every module's path per call would cost a direct call ~40 ms
+        modules = {name: sys.modules[name] for name in names if name in sys.modules}
+    return {(name, attr): value for name, module in modules.items()
             for attr, value in list(vars(module).items())
             if isinstance(value, CONTAINER_TYPES) and not attr.startswith("__")}
 
