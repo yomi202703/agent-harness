@@ -9,6 +9,7 @@ import shlex
 from tests import fake_herdr as F
 import codex_client
 import _start as S
+from tests.inproc import process_level, virtual_time
 
 WORKING = F.agent_info("working", cmd_id="cli:agent:wait")
 WAIT_TIMEOUT = F.err("timeout", "timed out", "cli:agent:wait")
@@ -65,6 +66,7 @@ class DeliverTests(unittest.TestCase):
                 self.assertEqual(out["error"]["recoverable"], recoverable)
                 self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"], ["agent", "prompt"]])
 
+    @process_level
     def test_deliver_ok_single_prompt(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1", "hello"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt")},
@@ -86,6 +88,7 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(out["result"]["brief_bytes"], len("hello"))
         self.assertGreaterEqual(out["result"]["prompt_s"], 0)
 
+    @process_level
     def test_prompt_timeout_bounds_the_prompt_call_only(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "sleep": 3},
@@ -402,6 +405,7 @@ class ReviewerDeliveryTests(unittest.TestCase):
             self.assertEqual((Path(directory) / 'brief.txt').read_text(), brief)
             self.assertEqual(fake.calls()[1][3], brief)
 
+@virtual_time
 class DeferredStartTests(unittest.TestCase):
     """d-ah-20261009-120938: the first prompt starts the agent on its command line."""
 
@@ -487,6 +491,7 @@ class DeferredStartTests(unittest.TestCase):
         self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
         self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
 
+    @process_level
     def test_launch_runs_a_private_script_and_is_confirmed_by_its_process(self):
         # d-ah-20261009-190153: no `agent start`; a 0600 script execs the pinned
         # argv with the line naming the brief last, run by /bin/sh in the pane.
@@ -568,6 +573,7 @@ class DeferredStartTests(unittest.TestCase):
                 else:
                     self.assertEqual(code, 0, raw)
 
+    @process_level
     def test_script_quotes_every_element_and_refuses_nul(self):
         import subprocess
         import sys
@@ -976,6 +982,7 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(self._entry()["spawn_state"], "deferred")
         self.assertEqual(self._runs(), [])
 
+    @process_level
     def test_codex_thread_is_recorded_and_later_prompts_are_queued_not_typed(self):
         self._ledger("codex")
         day = self.home / "sessions" / "2026" / "10" / "09"
@@ -1035,6 +1042,7 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(call["failure_event"], "TRANSIENT_FAILURE")
         self.assertIsNone(call["exit"])
 
+    @process_level
     def test_codex_start_is_recorded_before_the_thread_lookup(self):
         # An interrupted lookup must leave the started entry for wait_any to
         # watch, and a rerun must not start the worker a second time.

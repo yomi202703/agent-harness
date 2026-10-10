@@ -10,6 +10,7 @@ from unittest.mock import patch
 import _common as C
 import measure
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 
 class TraceTests(unittest.TestCase):
@@ -32,6 +33,7 @@ class TraceTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-c', launcher, str(F.SCRIPTS / name), *args],
                               env=fake.env(HERDR_OPS_TRACE=trace), capture_output=True, check=False)
 
+    @process_level
     def test_spawn_deliver_round_trace(self):
         fake = self.fake([
             {'match': ['tab', 'create'], 'stdout': F.tab_create()},
@@ -144,6 +146,7 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(measure.percentile([30, 0, 20, 10], 95), 28.5)
         self.assertEqual(measure.stats([1, 2, 3])['max'], 3)
 
+    @process_level
     def test_large_trace_cap_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -8,11 +8,13 @@ their commits.
 import json
 import os
 import subprocess
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@users.noreply.github.com",
@@ -49,6 +51,7 @@ def make_repo(base: Path, gitignore="data/\n.env\n.venv/\n", farm=False, marker=
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="ho-wt-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
         self.wtroot = self.tmp / "wt"
         self.ledger = str(self.tmp / "ledger.json")
 
@@ -76,6 +79,7 @@ class Base(unittest.TestCase):
 
 
 class SpawnWriteTests(Base):
+    @process_level
     def test_write_cuts_worktree_and_links_inputs(self):
         repo = make_repo(self.tmp)
         fake = self.ok_fake()
@@ -99,7 +103,7 @@ class SpawnWriteTests(Base):
     def test_vanished_start_keeps_writer_worktree_without_hidden_replacement(self):
         from tests.test_spawn import SpawnTests
         repo = make_repo(self.tmp)
-        fake = self._fake(SpawnTests()._name_retry_entries())
+        fake = self._fake(SpawnTests()._gone_start_entries())
         # spawn.py's own start loop runs only with --start-now (d-ah-20261009-120938).
         code, out, _, _ = self.spawn(fake, repo, ["--write", "--start-now"])
         self.assertEqual(code, 1, out)
@@ -250,6 +254,7 @@ cli.describe = lambda *a: {'worktree': '/kept/worktree', 'merged': True, 'ahead'
                 self.assertIn("git", out["error"]["message"])
                 self.assertEqual(fake.calls(), [])
 
+    @process_level
     def test_list_and_unmerged_refused(self):
         repo = make_repo(self.tmp)
         w = self._writer(repo)

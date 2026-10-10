@@ -18,6 +18,8 @@ pid` answers process-info with the launch as that pid, and is not consumed
 before the pane has one; an `agent get <pane>` entry with `"as_launched":
 true` shows its agent as the kind that pane's launch execs.
 The live herdr is never touched: `HERDR_ENV=1` is set by the tests themselves.
+Under pytest the same source runs in the test process unless a test is
+marked `@process_level` (tests/inproc.py, tests/conftest.py).
 """
 from __future__ import annotations
 
@@ -31,11 +33,15 @@ import tempfile
 import threading
 from pathlib import Path
 
+from tests import inproc
+
 SCRIPTS = Path(__file__).resolve().parent.parent
 
 FAKE_SRC = r'''#!/usr/bin/env python3
 import json, os, sys, fcntl, time, subprocess, shlex, re
 from pathlib import Path
+# In process (tests/inproc.py) a sleep past the caller's timeout is the kill.
+_sleep = globals().get("_fake_sleep", time.sleep)
 script = os.environ["FAKE_HERDR_SCRIPT"]
 log = os.environ["FAKE_HERDR_LOG"]
 argv = sys.argv[1:]
@@ -138,7 +144,7 @@ with open(script + ".lock", "a") as lock:
         for item in (entry, delivery):
             if item is None:
                 continue
-            time.sleep(item.get("sleep", 0))
+            _sleep(item.get("sleep", 0))
             if item.get("shell"):
                 capture = "import os,json; print(json.dumps({k:os.environ.get(k) for k in " + repr(item["shell"]) + "}))"
                 command = argv[3] + "; " + shlex.quote(sys.executable) + " -c " + shlex.quote(capture)
@@ -267,6 +273,7 @@ class FakeHerdr:
         with open(self.bin, "w", encoding="utf-8") as fh:
             fh.write(FAKE_SRC)
         os.chmod(self.bin, 0o755)
+        inproc.FAKE_BINS.add(self.bin)
         self.script = os.path.join(self.dir, "script.json")
         with open(self.script, "w", encoding="utf-8") as fh:
             json.dump(entries, fh)
@@ -274,6 +281,7 @@ class FakeHerdr:
         open(self.log, "w").close()
 
     def close(self) -> None:
+        inproc.FAKE_BINS.discard(self.bin)
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def env(self, **extra: str | None) -> dict:

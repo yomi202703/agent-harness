@@ -1,11 +1,13 @@
 import json
 import os
 import subprocess
+import shutil
 import tempfile
 import threading
 import unittest
 
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 NOT_FOUND = F.err("agent_not_found", "agent target w1 not found", "cli:agent:get")
 
@@ -13,6 +15,7 @@ NOT_FOUND = F.err("agent_not_found", "agent target w1 not found", "cli:agent:get
 class WaitReportTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ho-wait-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
         self.report = os.path.join(self.dir, "report.md")
 
     def _fake(self, entries):
@@ -92,6 +95,7 @@ class WaitReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "timeout")
 
+    @process_level
     def test_wait_report_file_appears(self):
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
         self._write_later(0.4)
@@ -130,12 +134,6 @@ class WaitReportTests(unittest.TestCase):
         code, out, _, _ = self._wait(fake)
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "died")
-
-    def test_wait_report_done_held_is_protocol_violation(self):
-        fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("done"), "count": -1}])
-        code, out, _, _ = self._wait(fake, timeout_ms="5000")
-        self.assertEqual(code, 1)
-        self.assertEqual(out["error"]["code"], "protocol_violation")
 
     def test_wait_report_protocol_violation_names_the_hold(self):
         """There is one hold and the message names it; no ledger flag selects a longer one."""

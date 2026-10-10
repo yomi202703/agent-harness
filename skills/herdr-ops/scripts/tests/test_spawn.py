@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -8,6 +9,7 @@ import flags
 import measure
 from pathlib import Path
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 BUSY = F.err("agent_pane_busy", "pane is busy", "cli:agent:start")
 
@@ -15,6 +17,7 @@ BUSY = F.err("agent_pane_busy", "pane is busy", "cli:agent:start")
 class SpawnTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ho-spawn-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
         self.ledger = os.path.join(self.dir, "ledger.json")
 
     def _fake(self, entries):
@@ -34,22 +37,14 @@ class SpawnTests(unittest.TestCase):
         with open(self.ledger, "r", encoding="utf-8") as fh:
             return json.load(fh)
 
-    def _name_retry_entries(self, second=None, close=None, live=True):
-        entries = [
+    def _gone_start_entries(self):
+        """The agent name vanishes during start; any hidden retry would show in the call log."""
+        return [
             {"match": ["tab", "create"], "stdout": F.tab_create()},
             {"match": ["agent", "start", "w1"], "stderr": F.err("agent_name_not_found"), "exit": 1},
-            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR"] if live else [])},
         ]
-        if live:
-            entries.append(close or {"match": ["tab", "close", "w8T:tR"], "stdout": F.TAB_CLOSE_OK})
-            entries.append({"match": ["tab", "list"], "stdout": F.tab_list([])})
-        entries.extend([
-            {"match": ["tab", "create"], "stdout": F.tab_create("w8T:tS", "w8T:pW")},
-            second or {"match": ["agent", "start", "w1"],
-                       "stdout": F.agent_start("w1", "w8T:tS", "w8T:pW")},
-        ])
-        return entries
 
+    @process_level
     def test_environment_confirmed_before_start_and_values_never_recorded(self):
         injected = Path(self.dir) / "injected"
         value = f"odd ' quotes $(touch {injected}) `false` ; \n\x03日本語\n"
@@ -108,6 +103,7 @@ class SpawnTests(unittest.TestCase):
         self.assertFalse(any(c[:2] == ["agent", "start"] for c in fake.calls()))
         self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
 
+    @process_level
     def test_start_failure_marks_failed_for_waiter(self):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},
@@ -122,7 +118,7 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual([e["kind"] for e in out["result"]["events"]], ["failed"])
 
     def test_name_not_found_is_normalized_without_hidden_tab_retry(self):
-        fake = self._fake(self._name_retry_entries())
+        fake = self._fake(self._gone_start_entries())
         code, out, _, _ = self._spawn(fake)
         self.assertEqual((code, out["error"]["code"]), (1, "agent_name_not_found"))
         self.assertEqual(out["error"]["failure_event"], "WORKER_GONE")
@@ -231,6 +227,7 @@ class SpawnTests(unittest.TestCase):
         self.assertIsNone(out["result"]["model"])
         self.assertNotIn("--", fake.calls()[-1])
 
+    @process_level
     def test_spawn_creates_ledger(self):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},

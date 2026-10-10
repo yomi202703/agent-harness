@@ -1,13 +1,23 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
 from tests import fake_herdr as F
 
 
+_scratch: list[str] = []
+
+
+def tearDownModule():
+    for d in _scratch:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def ledger(tab_ids: list[str]) -> str:
     d = tempfile.mkdtemp(prefix="ho-cleanup-")
+    _scratch.append(d)
     path = os.path.join(d, "ledger.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump({"run_id": "r", "started_at": "2026-09-09T00:00:00+00:00", "orchestrator_pane": "w8T:p1",

@@ -2,10 +2,12 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 
 def write_ledger(root, run, entries, **extra):
@@ -28,6 +30,7 @@ def entry(tab, name, report=None):
 class PendingTests(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="ho-runs-")
+        self.addCleanup(shutil.rmtree, self.root, True)
 
     def _fake(self, entries):
         fake = F.FakeHerdr(entries)
@@ -86,7 +89,9 @@ class PendingTests(unittest.TestCase):
 
 class SpawnReportTests(unittest.TestCase):
     def setUp(self):
-        self.ledger = os.path.join(tempfile.mkdtemp(prefix="ho-spawn-"), "ledger.json")
+        scratch = tempfile.mkdtemp(prefix="ho-spawn-")
+        self.addCleanup(shutil.rmtree, scratch, True)
+        self.ledger = os.path.join(scratch, "ledger.json")
 
     def _spawn(self, report):
         fake = F.FakeHerdr([{"match": ["tab", "create"], "stdout": F.tab_create()},
@@ -108,6 +113,7 @@ class SpawnReportTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.ledger))
 
 
+@process_level
 class DenyDelegationTests(unittest.TestCase):
     def _hook(self, stdin):
         proc = subprocess.run([sys.executable, str(F.SCRIPTS / "deny_delegation.py")], input=stdin,

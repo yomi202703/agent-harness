@@ -8,6 +8,7 @@ from unittest.mock import patch
 import _common as C
 
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 CLI = {
     "pin_check.py": [],
@@ -90,6 +91,7 @@ class OutputCapTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(out["detail_path"]).read_text()), envelope)
 
 
+    @process_level
     def test_hook_self_contained_and_bounded(self):
         import subprocess
         import sys

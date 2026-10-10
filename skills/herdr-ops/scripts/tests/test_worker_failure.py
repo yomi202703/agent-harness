@@ -41,7 +41,7 @@ class FailureRoundTests(unittest.TestCase):
         elif site == "prompt":
             prompt.pop("publish_report", None)
             prompt.update(missing)
-        elif site in ("wait", "confirm_get", "wait_any_get", "wait_any_dead", "deadline"):
+        elif site in ("wait", "confirm_get", "wait_any_dead", "deadline"):
             prompt.pop("publish_report", None)
             get["count"] = 0
             if site == "wait":
@@ -56,8 +56,6 @@ class FailureRoundTests(unittest.TestCase):
                 if site == "wait_any_dead":
                     observed.update(stdout=F.agent_info("dead"), exit=0)
                 entries.insert(entries.index(get) + 1, observed)
-        elif site == "start":
-            entries.insert(0, {"match": ["pane", "run", pane], **missing})
         elif site == "busy_process":
             entries[:0] = [{"match": info, "stdout": F.process_info([F.PROC_CLAUDE], pane)},
                            {"match": info, **missing}]
@@ -66,8 +64,12 @@ class FailureRoundTests(unittest.TestCase):
         Path(fake.script).write_text(json.dumps(entries))
 
     def test_disappearance_at_every_round_pane_entry_and_replacement(self):
-        for site in ("prior_get", "prompt", "wait", "confirm_get", "wait_any_get", "wait_any_dead",
-                     "start", "busy_process", "tab_create", "deadline", "blocked"):
+        # "start" and "wait_any_get" are gone: "start" refused the same `pane run`
+        # submission that "prompt" refuses, and "wait_any_get" injected the same
+        # launch-confirmation `agent get` as "confirm_get" (audit of 2026-10-10;
+        # tests/SCENARIOS.md). Waiter loss itself is the "wait" site.
+        for site in ("prior_get", "prompt", "wait", "confirm_get", "wait_any_dead",
+                     "busy_process", "tab_create", "deadline", "blocked"):
             for role in ("writer", "reviewer"):
                 with self.subTest(site=site, role=role):
                     self.run_dir = self.root / f"{site}-{role}"

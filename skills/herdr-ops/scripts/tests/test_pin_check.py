@@ -3,6 +3,7 @@ import json
 import unittest
 
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 
 class PinCheckTests(unittest.TestCase):
@@ -14,6 +15,7 @@ class PinCheckTests(unittest.TestCase):
         self.addCleanup(server.close)
         return F.run("pin_check.py", [], fake.env(HERDR_SOCKET_PATH=server.path))
 
+    @process_level
     def test_pin_check_match(self):
         code, out, _, _ = self._run(F.STATUS_OK, F.PING_OK)
         self.assertEqual(code, 0, out)

@@ -5,6 +5,7 @@ import unittest
 
 import _common as C
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 VALID = ('verdict: changes-needed\nchecks: unit=pass lint=fail\n'
          'diffstat: 2 files, +10 -3\n- [blocking] src/a.py:12 Handle empty input.\n'
@@ -20,6 +21,7 @@ class ReviewSummaryTests(unittest.TestCase):
             self.addCleanup(fake.close)
             return F.run('review_summary.py', ['--report', str(path)], fake.env())
 
+    @process_level
     def test_valid(self):
         code, out, stdout, _ = self.run_report(VALID)
         self.assertEqual(code, 0, out)
@@ -74,6 +76,7 @@ class ReviewSummaryTests(unittest.TestCase):
         self.assertNotIn('BODY-MUST-NOT-LEAK', stdout)
         self.assertNotIn('Handle empty input', stdout)
 
+    @process_level
     def test_byte_boundary_and_complete_large_envelope(self):
         prefix = 'verdict: ok\nchecks: none named\ndiffstat: 1 files, +1 -0\n- [minor] a:1 '
         body = prefix + '"' * (1500 - len(prefix.encode()))
@@ -188,6 +191,7 @@ class ThemeTests(unittest.TestCase):
         with self.assertRaises(V.Malformed):
             V.parse_report((HEADERS + FINDING.rstrip() + " same_theme_as: 1:2").encode())
 
+    @process_level
     def test_cli_validates_against_registry(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

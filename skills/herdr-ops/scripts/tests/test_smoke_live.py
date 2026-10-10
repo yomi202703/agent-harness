@@ -5,12 +5,14 @@ from unittest.mock import patch
 from tests import fake_herdr as F
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import smoke_live as S  # noqa: E402
 from spawn import NAME_RE  # noqa: E402
+from tests.inproc import process_level  # noqa: E402
 
 
 def git(cwd, *argv):
@@ -21,10 +23,13 @@ class CheckWriterTests(unittest.TestCase):
     """The writer stage's verdict over a real scratch repository, no herdr."""
 
     def setUp(self):
-        self.repo = S.make_repo(os.path.join(tempfile.mkdtemp(prefix="ho-smoke-"), "repo"))
+        scratch = tempfile.mkdtemp(prefix="ho-smoke-")
+        self.addCleanup(shutil.rmtree, scratch, True)
+        self.repo = S.make_repo(os.path.join(scratch, "repo"))
         self.head = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "branch", "deleg/w-1")
         self.wt = tempfile.mkdtemp(prefix="ho-wt-") + "/wt"
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.wt), True)
         git(self.repo, "worktree", "add", "-q", self.wt, "deleg/w-1")
         self.spawned = {"writer": {"linked": ["data/input.txt"], "branch": "deleg/w-1"}}
 
@@ -88,6 +93,7 @@ class SmokeDiagnosticsTests(unittest.TestCase):
             names.append(name)
         self.assertNotEqual(*names)
 
+    @process_level
     def test_blocked_diagnostics_include_visible_when_recent_refused(self):
         fake = F.FakeHerdr([
             {"match": ["agent", "explain"], "stdout": F.ok({"reason": "approval"})},
@@ -271,6 +277,7 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertEqual(fake.calls(), [])
 
+    @process_level
     def test_trust_setup_leaves_one_reader_and_never_sends_keys(self):
         for blocked in (False, True):
             with self.subTest(blocked=blocked):

@@ -14,6 +14,7 @@ import _run_state as R
 import _start as S
 import wait_any as A
 from tests import fake_herdr as F
+from tests.inproc import process_level
 
 
 def launch_fault(script, args, fake, setup):
@@ -104,6 +105,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(out["active_workers"], [])
         self.assertEqual(self.fake.calls(), [])
 
+    @process_level
     def test_starting_not_found_then_running_report(self):
         self.entries = []
         self.save_ledger()
@@ -210,6 +212,7 @@ class RunTests(unittest.TestCase):
             self.assertNotIn("herdr call failed", out["error"]["next"])
         self.assertEqual(self.fake.calls(), [])
 
+    @process_level
     def test_pane_observation_oserror_is_herdr_error(self):
         # A non-executable fake binary raises PermissionError in subprocess.run.
         os.chmod(self.fake.bin, 0)
@@ -244,6 +247,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([e["seq"] for e in self.wait()["events"]], [2])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
+    @process_level
     def test_compaction_fresh_process_replays_questions_after_ack_and_report(self):
         self.status("needs-decision: [key=choice] choose")
         first = self.wait()
@@ -348,6 +352,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.wait()["events"][0]["kind"], "worker_blocked")
         self.assertEqual(len(self.pending()["open_questions"]), 3)
 
+    @process_level
     def test_singleton_kill_reclaims_and_keeps_unacked_event(self):
         self.status("needs-decision: [key=choice] choose")
         self.wait()
@@ -368,6 +373,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([e["seq"] for e in replay["events"]], [1])
         self.assertEqual(len(replay["open_questions"]), 1)
 
+    @process_level
     def test_journal_crash_recovery_at_each_publication_boundary(self):
         # Real subprocess dies after journal publication, partial append, complete
         # append, and state replacement. Fresh waiter must replay exactly one id.
@@ -536,6 +542,7 @@ cli.R.atomic_json=write""")
         self.assertEqual(R.answers(self.root, "r"), [])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
+    @process_level
     def test_controller_death_before_send_or_before_receipt_recovers_with_zero_receipts(self):
         for boundary in ("record", "send"):
             with self.subTest(boundary=boundary):

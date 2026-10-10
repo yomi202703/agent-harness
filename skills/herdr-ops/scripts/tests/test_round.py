@@ -11,7 +11,7 @@ import round as Q
 
 import codex_client
 from tests import fake_herdr as F
-from tests.test_wait_any import launch_fault
+from tests.inproc import process_level
 
 
 
@@ -789,6 +789,7 @@ cli.R.atomic_json=write""")
                 self.assert_terminal_cannot_recover(cause)
                 self.assertEqual(self.record(1)["retry_count"], 0)
 
+    @process_level
     def test_ok_round_and_opposite_reviewer(self):
         fake = self.fake()
         code, out = self.run_round(fake)
