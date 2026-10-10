@@ -15,15 +15,38 @@ defect, which is how a gate becomes something people work around.
      object id
   f  every fix commit carries a test     the reproduction ships with the fix
 
-Only after all six does it mint the attestation the reference-transaction hook
-consumes, and only then does it merge.
+Passing all six makes a lane ready against the main it was cut from, and only
+that main (d-ah-20261006-162028). Once main has moved, the lane tree is no
+longer what would land, so --check-only reports stale-ready instead of ready.
+
+Landing never merges the lane tree on trust. Under an integration lock (one
+landing at a time) it builds the merge of current main and the lane head as a
+candidate commit, checks it out in a temporary worktree (never the main one),
+re-runs the contract's acceptance there, and writes a candidate receipt naming
+main, the lane head and the candidate tree. Only a green candidate gets the
+attestation the reference-transaction hook consumes, and main is then moved to
+that exact commit, so the tree that lands is the tree that passed. The lane's
+own commits are never rebased or rewritten.
+
+Exit codes:
+  0  ready (--check-only), or landed
+  1  refused by the six checks, or the landing could not be verified
+  3  stale-ready (--check-only): ready against an older main
+  4  another landing holds the integration lock
+  5  the candidate conflicts or fails acceptance; main is unchanged
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import datetime
+import fcntl
 import importlib.util
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -156,8 +179,221 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     return issues, head
 
 
+EXIT_READY = 0
+EXIT_REFUSED = 1
+EXIT_STALE = 3
+EXIT_BUSY = 4
+EXIT_CANDIDATE = 5
+
+LOCK_NAME = "farm-integrate.lock"
+
+
+def _now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+
+
+def main_head(repo: Path) -> str:
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def is_stale(repo: Path, main: str, head: str) -> bool:
+    """Is the lane's ready taken against a main older than `main`?
+
+    The lane receipts certify the lane tree. That tree is the tree that would
+    land exactly when main is already in the lane's history; otherwise the
+    merge brings in commits the receipts never saw.
+    """
+    result = subprocess.run(
+        ("git", "-C", str(repo), "merge-base", "--is-ancestor", main, head),
+        capture_output=True, text=True)
+    return result.returncode != 0
+
+
+@contextlib.contextmanager
+def integration_lock(repo: Path):
+    """Hold the one integration lock, or yield None when another landing has it.
+
+    Kept in the common git dir so every worktree of the repository shares it,
+    and released by the kernel if this process dies, so a crash cannot wedge
+    the next landing.
+    """
+    common = Path(git(repo, "rev-parse", "--git-common-dir").strip())
+    if not common.is_absolute():
+        common = (repo / common).resolve()
+    with open(common / LOCK_NAME, "a+", encoding="utf-8") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.seek(0)
+            yield fh.read().strip() or "unknown"
+            return
+        fh.seek(0)
+        fh.truncate()
+        fh.write(f"pid {os.getpid()} since {_now()}\n")
+        fh.flush()
+        try:
+            yield None
+        finally:
+            fh.seek(0)
+            fh.truncate()
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def build_candidate(repo: Path, lane: str, main: str, head: str
+                    ) -> tuple[str, str] | str:
+    """(tree, commit) for the merge of main and the lane head, or why not.
+
+    `git merge-tree --write-tree` merges in the object store alone: no index
+    and no worktree is touched, so a conflict leaves nothing to clean up.
+    """
+    result = subprocess.run(
+        ("git", "-C", str(repo), "merge-tree", "--write-tree", "--no-messages",
+         main, head), capture_output=True, text=True)
+    if result.returncode != 0:
+        lines = result.stdout.strip().splitlines()
+        detail = "; ".join(lines[1:]) or result.stderr.strip()
+        return f"main {main[:12]} and {head[:12]} do not merge cleanly: {detail}"
+    tree = result.stdout.split()[0]
+    commit = git(repo, "commit-tree", tree, "-p", main, "-p", head,
+                 "-m", f"Merge lane {lane}").strip()
+    return tree, commit
+
+
+def run_acceptance(repo: Path, commit: str, acceptance) -> list[dict]:
+    """Run every acceptance entry on `commit` in a temporary worktree."""
+    scratch = Path(tempfile.mkdtemp(prefix="farm-candidate-"))
+    tree_dir = scratch / "candidate"
+    git(repo, "worktree", "add", "--quiet", "--detach", str(tree_dir), commit)
+    results: list[dict] = []
+    try:
+        for entry in acceptance:
+            print(f"integrate: acceptance {entry.name} on the candidate: "
+                  f"{' '.join(entry.command)}", flush=True)
+            started = _now()
+            try:
+                code = subprocess.run(entry.command, cwd=str(tree_dir)).returncode
+            except OSError as exc:
+                print(f"integrate: acceptance {entry.name} could not start: {exc}",
+                      file=sys.stderr)
+                code = 127
+            results.append({"name": entry.name, "argv": list(entry.command),
+                            "exit": code, "started_at": started,
+                            "finished_at": _now(), "cwd": str(tree_dir)})
+            print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
+    finally:
+        subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force",
+                        str(tree_dir)), capture_output=True, text=True)
+        shutil.rmtree(scratch, ignore_errors=True)
+        subprocess.run(("git", "-C", str(repo), "worktree", "prune"),
+                       capture_output=True, text=True)
+    return results
+
+
+def candidate_receipt_path(repo: Path, lane: str) -> Path:
+    return repo / "_dev" / "farm" / "candidates" / f"{lane}.json"
+
+
+def report_stale(repo: Path, landed: str, main: str) -> None:
+    """Name every other open lane whose ready this landing has made stale."""
+    registry_mod = _load("registry")
+    try:
+        entries = registry_mod.open_lanes(repo / "harness" / "farm" / "lanes.jsonl")
+    except registry_mod.RegistryError:
+        return
+    for entry in entries:
+        if entry.lane == landed:
+            continue
+        worktree = registry_mod.worktree_path(entry)
+        result = subprocess.run(("git", "-C", str(worktree), "rev-parse", "HEAD"),
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            continue
+        if is_stale(repo, main, result.stdout.strip()):
+            print(f"integrate: {entry.lane} is now stale-ready against "
+                  f"{main[:12]}; its landing will revalidate it")
+
+
+def refuse(lane: str, issues: list[str]) -> int:
+    print(f"integrate: refusing {lane} ── {len(issues)} check(s) failed:",
+          file=sys.stderr)
+    for line in issues:
+        print(f"  {line}", file=sys.stderr)
+    return EXIT_REFUSED
+
+
+def land(repo: Path, lane: str) -> int:
+    with integration_lock(repo) as holder:
+        if holder is not None:
+            print(f"integrate: another landing holds the integration lock "
+                  f"({holder}); {lane} was not landed", file=sys.stderr)
+            return EXIT_BUSY
+        issues, head = gather_issues(repo, lane)
+        if issues:
+            return refuse(lane, issues)
+        assert head is not None
+        main = main_head(repo)
+        stale = is_stale(repo, main, head)
+        print(f"integrate: {lane} passes every check at {head[:12]}"
+              + (f"; ready against an older main, revalidating on {main[:12]}"
+                 if stale else ""))
+
+        built = build_candidate(repo, lane, main, head)
+        if isinstance(built, str):
+            print(f"integrate: candidate refused ── {built}; main is unchanged "
+                  f"at {main[:12]}", file=sys.stderr)
+            return EXIT_CANDIDATE
+        tree, commit = built
+        print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
+              f"{main[:12]} + {lane} {head[:12]}", flush=True)
+
+        contract = _load("contract").load(
+            repo / _load("registry").find(
+                repo / "harness" / "farm" / "lanes.jsonl", lane).contract)
+        receipts_mod = _load("receipts")
+        results = run_acceptance(repo, commit, contract.acceptance)
+        path = candidate_receipt_path(repo, lane)
+        receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
+            lane, main, head, tree, commit, results))
+        failed = [r["name"] for r in results if r["exit"] != 0]
+        if failed:
+            print(f"integrate: candidate refused ── acceptance failed on the "
+                  f"merge of main and {lane}: {', '.join(failed)}; main is "
+                  f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
+            return EXIT_CANDIDATE
+
+        # Re-read what was written and compare it with what is about to land,
+        # so the attestation is minted from the receipt and not from memory.
+        expected = [(a.name, a.command) for a in contract.acceptance]
+        problems = receipts_mod.check_candidate(
+            path, expected, main_head(repo), head,
+            git(repo, "rev-parse", f"{commit}^{{tree}}").strip())
+        if problems:
+            return refuse(lane, [f"(g) {p}" for p in problems])
+
+        attest = _load("attest")
+        attest.mint(repo / "_dev" / "farm" / "attest", head, now=time.time())
+        # --ff-only onto the candidate commit: main becomes exactly the commit
+        # whose tree passed, and if main moved under us git refuses instead of
+        # merging something nobody ran.
+        result = subprocess.run(
+            ("git", "-C", str(repo), "merge", "--ff-only", commit))
+        if result.returncode != 0:
+            return result.returncode
+        landed = git(repo, "rev-parse", "HEAD^{tree}").strip()
+        if landed != tree:
+            print(f"integrate: main's tree {landed[:12]} is not the candidate "
+                  f"tree {tree[:12]} that passed", file=sys.stderr)
+            return EXIT_REFUSED
+        new_main = main_head(repo)
+        print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
+        report_stale(repo, lane, new_main)
+        return EXIT_READY
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("lane")
     parser.add_argument("--repo", default=".")
     parser.add_argument("--check-only", action="store_true",
@@ -165,24 +401,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
 
+    if not args.check_only:
+        return land(repo, args.lane)
+
     issues, head = gather_issues(repo, args.lane)
     if issues:
-        print(f"integrate: refusing {args.lane} ── {len(issues)} check(s) failed:",
-              file=sys.stderr)
-        for line in issues:
-            print(f"  {line}", file=sys.stderr)
-        return 1
+        return refuse(args.lane, issues)
     assert head is not None
+    main = main_head(repo)
+    if is_stale(repo, main, head):
+        base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
+                              capture_output=True, text=True).stdout.strip()
+        print(f"integrate: {args.lane} is stale-ready at {head[:12]}: its "
+              f"receipts were taken against main {base[:12] or '?'}, and main is "
+              f"now {main[:12]}; landing will re-run acceptance on the merge")
+        return EXIT_STALE
     print(f"integrate: {args.lane} passes every check at {head[:12]}")
-    if args.check_only:
-        return 0
-
-    attest = _load("attest")
-    attest.mint(repo / "_dev" / "farm" / "attest", head, now=time.time())
-    result = subprocess.run(
-        ("git", "-C", str(repo), "merge", "--no-ff", head,
-         "-m", f"Merge lane {args.lane}"))
-    return result.returncode
+    return EXIT_READY
 
 
 if __name__ == "__main__":

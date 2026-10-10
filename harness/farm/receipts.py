@@ -49,3 +49,70 @@ def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
             issues.append(
                 f"{name}: receipt tree {got!r} does not certify {tree!r}")
     return issues
+
+
+# --- the candidate receipt ------------------------------------------------
+#
+# A lane receipt certifies the lane tree, and the lane tree is not what lands
+# once main has moved since the lane was cut: what lands is the merge of main
+# and the lane head (d-ah-20261006-162028). So landing writes one more receipt,
+# for that merge, naming all three things it depends on. A candidate receipt
+# whose main is not the main being landed on authorises nothing, which is what
+# makes a ready taken against an older main stale rather than ready.
+
+CANDIDATE_FIELDS = ("lane", "main", "lane_head", "tree", "commit", "acceptance",
+                    "verdict")
+
+
+def candidate_receipt(lane: str, main: str, lane_head: str, tree: str,
+                      commit: str, results: list[dict]) -> dict:
+    """The receipt for one candidate. `results` holds one dict per acceptance
+    entry with at least name, argv and exit; the verdict is derived, never
+    passed in, so a caller cannot certify a run it did not make green."""
+    passed = bool(results) and all(r.get("exit") == 0 for r in results)
+    return {"lane": lane, "main": main, "lane_head": lane_head, "tree": tree,
+            "commit": commit, "acceptance": results,
+            "verdict": "pass" if passed else "fail"}
+
+
+def write_candidate(path: Path, receipt: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
+                   encoding="utf-8")
+    tmp.replace(path)
+
+
+def check_candidate(path: Path, expected: list[tuple[str, list[str]]],
+                    main: str, lane_head: str, tree: str) -> list[str]:
+    """Does the candidate receipt at `path` authorise landing `tree` on `main`?
+
+    Every field is compared against what is about to happen, not against what
+    the receipt says about itself: main as it is now, the lane head as it is
+    now, and the tree of the commit that will become main.
+    """
+    data = _load(path)
+    if isinstance(data, str):
+        return [f"candidate receipt {data}"]
+    missing = [k for k in CANDIDATE_FIELDS if k not in data]
+    if missing:
+        return [f"candidate receipt lacks {', '.join(missing)}"]
+    issues: list[str] = []
+    for key, want in (("main", main), ("lane_head", lane_head), ("tree", tree)):
+        got = data.get(key)
+        if not want or got != want:
+            issues.append(f"candidate receipt {key} {got!r} is not {want!r}")
+    ran = {r.get("name"): r for r in data.get("acceptance") or []
+           if isinstance(r, dict)}
+    for name, argv in expected:
+        run = ran.get(name)
+        if run is None:
+            issues.append(f"candidate receipt has no run of {name}")
+        elif run.get("argv") != argv:
+            issues.append(f"candidate receipt ran {name} as {run.get('argv')!r}, "
+                          f"not the contract's {argv!r}")
+        elif run.get("exit") != 0:
+            issues.append(f"candidate receipt records {name} exit {run.get('exit')}")
+    if data.get("verdict") != "pass":
+        issues.append(f"candidate receipt verdict is {data.get('verdict')!r}")
+    return issues
