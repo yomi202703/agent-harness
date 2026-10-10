@@ -175,7 +175,7 @@ The owner's plan is ChatGPT Pro $100, a usage level of 5x Plus in Codex (docs, O
 
 ## 11. Workers in a herdr pane
 
-herdr-ops spawns codex as the interactive TUI, not `exec`, with `tui_args` after `agent start --`.
+herdr-ops spawns codex as the interactive TUI, not `exec`, with `tui_args` after `codex` in the launch script deliver.py runs in the pane (herdr-ops `_start.py`).
 
 2026-09-10, codex-cli 0.153.4, argv `-m gpt-5.6-sol -c model_reasoning_effort=high`, default sandbox and approval policy, cwd the orchestrator's, n=3 (measured, herdr 0.9.0 / protocol 22):
 

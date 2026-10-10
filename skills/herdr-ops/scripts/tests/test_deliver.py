@@ -1,11 +1,14 @@
+import time
 import os
 import unittest
 from pathlib import Path
 import tempfile
 import json
+import shlex
 
 from tests import fake_herdr as F
 import codex_client
+import _start as S
 
 WORKING = F.agent_info("working", cmd_id="cli:agent:wait")
 WAIT_TIMEOUT = F.err("timeout", "timed out", "cli:agent:wait")
@@ -431,67 +434,547 @@ class DeferredStartTests(unittest.TestCase):
         os.chmod(path, 0o755)
         return fake, log
 
-    def _env(self, fake):
-        return fake.env(CODEX_HOME=str(self.home), CODEX_OPS_STATE=str(self.dir / "codex-ops"))
+    def _env(self, fake, **extra):
+        # A launch with no process is watched for 2 s, not the live 60.
+        return fake.env(CODEX_HOME=str(self.home), CODEX_OPS_STATE=str(self.dir / "codex-ops"),
+                        HERDR_OPS_LAUNCH_OBSERVE_S="2", **extra)
 
     def _entry(self):
         return json.loads(self.ledger.read_text())["created"][0]
 
-    def test_first_prompt_starts_the_agent_with_the_text_as_last_argument(self):
-        self._ledger("claude")
-        fake, _ = self._fake([
-            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
-            {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING},
-        ])
+    SESSION = "c6c4fa65-7ee4-4012-b813-45e33e690e30"
+    PANE = "w8T:pV"
+
+    def _brief(self):
+        return self.dir / "w1-a1" / "start-brief-a1.txt"
+
+    def _script(self):
+        return self.dir / "w1-a1" / "start-a1.sh"
+
+    def _line(self):
+        return S.bootstrap(str(self._brief()))
+
+    def _seen(self, status, kind="claude", pane="w8T:pV", name=None):
+        """`agent get` showing a `kind` agent in `pane`, as herdr 0.9.0 does for a launched agent."""
+        return json.dumps({"id": "cli:agent:get", "result": {"type": "agent_info", "agent": {
+            "agent": kind, "agent_status": status, "pane_id": pane, "tab_id": "w8T:tR", "workspace_id": "w8T",
+            **({"name": name} if name else {}),
+            "agent_session": {"agent": kind, "kind": "id", "source": f"herdr:{kind}", "value": self.SESSION}}}})
+
+    def _launch(self, kind, entries=(), text="hello", **env):
+        """One deliver of a fresh deferred entry; returns its outcome."""
+        self._ledger(kind)
+        fake, _ = self._fake(list(entries))
+        self.fake = fake
+        return self._again(text=text, **env)
+
+    def _again(self, text="hello", **env):
         code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                   "--text", "hello brief"], self._env(fake))
-        self.assertEqual(code, 0, (raw, err))
-        starts = [c for c in fake.calls() if c[:2] == ["agent", "start"]]
-        self.assertEqual(len(starts), 1)
-        self.assertEqual(starts[0][starts[0].index("--") + 1:], ["--flag", "v", "hello brief"])
-        self.assertEqual([c for c in fake.calls() if c[:2] in (["agent", "prompt"], ["agent", "get"])], [])
+                                                   "--text", text], self._env(self.fake, **env))
+        self.calls = self.fake.calls()
+        return code, out, raw, err
+
+    def _runs(self):
+        return [c for c in self.calls if c[:2] == ["pane", "run"]]
+
+    def _assert_not_confirmed(self, out, raw, err, code, state):
+        self.assertIsNotNone(out, (raw, err))
+        self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), (code, True), raw)
         entry = self._entry()
-        self.assertEqual((entry["spawn_state"], entry["started"]), ("running", True))
-        self.assertNotIn("codex_thread", entry)
+        self.assertEqual((entry["spawn_state"], entry["launch_state"]), ("submitted", state))
+        self.assertFalse(entry["started"])
+        self.assertEqual(len(self._runs()), 1, self.calls)
+        self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
+        self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
 
-    def test_failed_start_keeps_the_entry_deferred(self):
+    def test_launch_runs_a_private_script_and_is_confirmed_by_its_process(self):
+        # d-ah-20261009-190153: no `agent start`; a 0600 script execs the pinned
+        # argv with the line naming the brief last, run by /bin/sh in the pane.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, text="hello brief")
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual(self._brief().read_text(), "hello brief")
+                self.assertEqual(self._script().read_text(), "#!/bin/sh\nexec " + " ".join(
+                    shlex.quote(a) for a in [kind, "--flag", "v", self._line()]) + "\n")
+                self.assertEqual(self._script().stat().st_mode & 0o777, 0o600)
+                self.assertEqual(self._runs(), [["pane", "run", self.PANE, "/bin/sh " + shlex.quote(str(self._script()))]])
+                self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
+                self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
+                result = out["result"]
+                self.assertEqual((result["confirmed_by"], result["start_pid"], result["prompts"]),
+                                 ("process_argv", 4242, 1))
+                self.assertEqual(result["brief_file"], str(self._brief()))
+                self.assertIn(["agent", "rename", self.PANE, "w1"], self.calls)
+                entry = self._entry()
+                self.assertEqual((entry["spawn_state"], entry["started"], entry["launch_state"]),
+                                 ("running", True, "confirmed"))
+                self.assertEqual((entry["launch_script"], entry["launch_line"]), (str(self._script()), self._line()))
+                self.assertEqual(entry.get("codex_thread", "absent"), None if kind == "codex" else "absent")
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_intent_is_recorded_before_the_launch_is_typed(self):
         self._ledger("claude")
-        fake, _ = self._fake([{"match": ["agent", "start", "w1"], "stdout": F.err("start_failed"), "exit": 1}])
-        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                   "--text", "hello"], self._env(fake))
+        fake, _ = self._fake([{"match": ["pane", "run"], "stdout": "", "exit": 3}])
+        self.fake = fake
+        code, out, raw, err = self._again()
         self.assertEqual(code, 1, (raw, err))
-        self.assertEqual(out["error"]["code"], "agent_start_failed")
-        self.assertTrue(out["error"]["recoverable"])
+        entry = self._entry()
+        self.assertEqual((entry["spawn_state"], entry["launch_state"]), ("submitted", "launch_unconfirmed"))
+        self.assertEqual(entry["launch_script"], str(self._script()))
+        self.assertTrue(self._script().exists())
+
+    def test_multiline_brief_reaches_the_worker_through_a_launch_line_herdr_accepts(self):
+        # f-ah-20261009-161132: herdr 0.9.0 refused a 5270-byte multi-line brief
+        # as the last argument with invalid_agent_argument.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                report = self.dir / "w1-a1" / "report.md"
+                brief = ("Worker attempt: a1.\nWrite your report to " + str(report) + " by writing it.\n"
+                         "\tStep one; say \"it's done\" with `ls` and $HOME.\n" + "line\n" * 900)
+                task = self.dir / "brief-in.txt"
+                task.write_text(brief)
+                self._ledger(kind)
+                fake, _ = self._fake([
+                    # the launch consumes one prompt entry as its brief delivery
+                    {"match": ["agent", "prompt", "w8T:pV"], "stdout": F.agent_info("idle"),
+                     "publish_report": "done\n"},
+                ])
+                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                           "--text-file", str(task)], self._env(fake))
+                self.assertEqual(code, 0, (raw, err))
+                run = [c for c in fake.calls() if c[:2] == ["pane", "run"]][0]
+                self.assertTrue(all(S.argv_safe(arg) for arg in run), run)
+                self.assertEqual(self._brief().read_text(), brief)
+                self.assertEqual(report.read_text(), "done\n")
+                self.assertEqual(self._entry()["spawn_state"], "running")
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_fake_herdr_refuses_what_herdr_refuses(self):
+        # Probed on herdr 0.9.0 (f-ah-20261009-161132): any control character in
+        # an agent argument is invalid_agent_argument, checked before the pane.
+        fake, _ = self._fake([{"match": ["agent", "start"], "stdout": F.agent_start(), "count": -1}])
+        for arg, refused in (("a\nb", True), ("a\tb", True), ("a\x1bb", True), ("a\x7fb", True),
+                             ("a\x85b", True), ("say \"it's\" `ls` $HOME ; 日本語 \u2028", False),
+                             ("x" * 200000, False)):
+            with self.subTest(arg=arg[:20]):
+                code, out, raw, _ = F.run_herdr_cli(["agent", "start", "w1", "--kind", "codex", "--pane", "w8T:pV",
+                                                     "--", "--flag", arg], fake.env())
+                self.assertEqual(S.argv_safe(arg), not refused)
+                if refused:
+                    self.assertEqual((code, out["error"]["code"]), (1, "invalid_agent_argument"), raw)
+                else:
+                    self.assertEqual(code, 0, raw)
+
+    def test_script_quotes_every_element_and_refuses_nul(self):
+        import subprocess
+        import sys
+        argv = [sys.executable, "-c", "import sys, json; print(json.dumps(sys.argv[1:]))",
+                "it's", "$HOME `ls` ; a", "two\nlines", "*", self._line()]
+        path = self.dir / "start-x.sh"
+        S.write_script(str(path), argv)
+        out = subprocess.run(["/bin/sh", str(path)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), argv[3:])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            S.write_script(str(path), ["claude"])
+        with self.assertRaises(ValueError):
+            S.write_script(str(self.dir / "start-y.sh"), ["claude", "a\0b"])
+        self.assertFalse((self.dir / "start-y.sh").exists())
+        self.assertEqual(S.launch_command("/tmp/a b/s.sh"), "/bin/sh '/tmp/a b/s.sh'")
+
+    def test_launched_agent_already_idle_is_never_prompted_again(self):
+        # Live claude smoke 2026-10-09: an agent idle after its first turn has
+        # done it, not missed it.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, [
+                    {"match": ["agent", "get", self.PANE], "stdout": self._seen("idle", kind), "count": -1}])
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual((out["result"]["prompts"], out["result"]["confirmed_by"]), (1, "process_argv"))
+                self.assertEqual(len(F.deliveries(self.calls, self.PANE)), 1, self.calls)
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_blocked_launch_is_reported_blocked_and_not_renamed(self):
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, [
+                    {"match": ["agent", "get", self.PANE], "stdout": self._seen("blocked", kind), "count": -1}])
+                self.assertEqual(code, 1, (raw, err))
+                self.assertEqual((out["error"]["code"], out["error"]["failure_event"]), ("blocked", "WORKER_BLOCKED"))
+                self.assertTrue(out["error"]["prompt_sent"])
+                self.assertEqual(self._entry()["launch_state"], "blocked")
+                self.assertNotIn("rename", [c[1] for c in self.calls])
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_launch_herdr_does_not_recognise_is_launched_unregistered(self):
+        for kind in ("claude", "codex"):
+            for label, entries in (
+                    ("unknown status", [{"match": ["agent", "get", self.PANE], "stdout": self._seen("unknown", kind),
+                                         "count": -1}]),
+                    ("another kind", [{"match": ["agent", "get", self.PANE], "count": -1, "stdout": self._seen(
+                        "working", "codex" if kind == "claude" else "claude")}]),
+                    ("not found", [{"match": ["agent", "get", self.PANE], "stdout": F.err("agent_not_found"),
+                                    "exit": 1, "count": -1}])):
+                with self.subTest(kind=kind, case=label):
+                    code, out, raw, err = self._launch(kind, entries)
+                    self.assertEqual(code, 1, (raw, err))
+                    self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+                    self.assertTrue(out["error"]["prompt_sent"])
+                    self.assertEqual(out["error"]["start_pid"], 4242)
+                    self.assertNotIn("rename", [c[1] for c in self.calls])
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+
+    def _identity(self, kind, pid_after=41, rename=None, named=None):
+        """herdr's answers to a launch whose process holds the line, renamed and checked again."""
+        return [
+            {"match": ["pane", "process-info", "--pane", self.PANE], "launched": 41},
+            {"match": ["agent", "get", self.PANE], "stdout": self._seen("working", kind)},
+            {"match": ["agent", "rename", self.PANE, "w1"],
+             **({"stdout": rename, "exit": 1} if rename else {"stdout": F.ok({"type": "ok"}, "cli:agent:rename")})},
+            {"match": ["agent", "get", "w1"], "stdout": named or self._seen("working", kind, name="w1")},
+            {"match": ["pane", "process-info", "--pane", self.PANE], "launched": pid_after},
+        ]
+
+    def test_launch_whose_identity_changes_across_the_rename_is_launched_unregistered(self):
+        # The pid must survive the rename, the name must not collide, and the
+        # name must resolve to this pane and kind.
+        for kind in ("claude", "codex"):
+            for label, identity in (
+                    ("pid differs", self._identity(kind, pid_after=42)),
+                    ("name collision", self._identity(kind, rename=F.err("agent_name_taken", "w1 is in use"))),
+                    ("name on another pane", self._identity(kind, named=self._seen("working", kind, "w8T:pX", "w1"))),
+                    ("name of another kind", self._identity(kind, named=self._seen(
+                        "working", "codex" if kind == "claude" else "claude", name="w1")))):
+                with self.subTest(kind=kind, case=label):
+                    code, out, raw, err = self._launch(kind, identity)
+                    self.assertEqual(code, 1, (raw, err))
+                    self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+                    self.assertNotIn("codex_thread", self._entry())
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+        # The same answers with the pid kept confirm it.
+        code, out, raw, err = self._launch("claude", self._identity("claude"))
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual((out["result"]["confirmed_by"], out["result"]["start_pid"]), ("process_argv", 41))
+
+    def test_rerun_after_a_rejected_identity_never_launches_again(self):
+        # Review of a85b7ed4: a rejected identity left the attempt deferred, so a
+        # rerun started a second worker. A submitted launch is only observed again.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, self._identity(kind, pid_after=42))
+                self.assertEqual(out["error"]["code"], "launched_unregistered", raw)
+                code, out, raw, err = self._again()
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual((out["result"]["confirmed_by"], out["result"]["prompts"]), ("process_argv", 0))
+                self.assertFalse(out["result"]["resubmitted"])
+                self.assertEqual(len(self._runs()), 1, self.calls)
+                self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
+                self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
+                self.assertEqual(self._entry()["spawn_state"], "running")
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_rerun_after_submitted_never_runs_the_launch_again(self):
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, [{"match": ["pane", "run"], "launch": False}])
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                for _ in range(2):
+                    code, out, raw, err = self._again(text="a different text")
+                    self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                    self.assertFalse(out["error"]["prompt_sent"])
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_older_same_kind_agent_is_not_this_launch(self):
+        # Reviews of fbb17261 and 383805e2: an older agent of the same kind is
+        # not this launch; only its own argv can say so.
+        other = "Read the file `/x/w1-a0/start-brief-a0.txt` now, all of it."
+        for kind in ("claude", "codex"):
+            for label, argv in (("another attempt's line", [kind, "--flag", "v", other]),
+                                ("no argument", [kind]),
+                                ("line as a substring only", [kind, self._line() + " "])):
+                with self.subTest(kind=kind, case=label):
+                    proc = {"argv": argv, "argv0": kind, "cmdline": " ".join(argv), "cwd": "/tmp",
+                            "name": kind, "pid": 7}
+                    code, out, raw, err = self._launch(kind, [
+                        {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH])},
+                        {"match": ["pane", "run"], "launch": False},
+                        {"match": ["pane", "process-info"], "stdout": F.process_info([proc]), "count": -1},
+                        {"match": ["agent", "get"], "stdout": self._seen("idle", kind), "count": -1}])
+                    self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                    self.assertNotIn("rename", [c[1] for c in self.calls])
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+        # An agent already in the pane at the idle check: nothing is submitted.
+        proc = {"argv": ["claude"], "argv0": "claude", "cmdline": "claude", "cwd": "/tmp", "name": "2.1.295", "pid": 7}
+        code, out, raw, err = self._launch("claude", [
+            {"match": ["pane", "process-info"], "stdout": F.process_info([proc]), "count": -1}])
+        self.assertEqual((code, out["error"]["code"], out["error"]["recoverable"]), (1, "occupied", True), raw)
         self.assertEqual(self._entry()["spawn_state"], "deferred")
+        self.assertEqual(self._runs(), [])
 
-    def test_refused_start_keeps_herdrs_verdict_on_the_brief(self):
-        # The start carries the brief: a refusal is terminal and a named cause
-        # survives, as they would for a typed prompt.
-        for error, code, exit_code, recoverable in (("invalid_request", "agent_start_failed", 2, False),
-                                                    ("agent_not_ready", "agent_not_ready", 1, True)):
-            with self.subTest(error=error):
-                self._ledger("claude")
-                fake, _ = self._fake([{"match": ["agent", "start", "w1"], "stdout": F.err(error), "exit": 1}])
-                code_, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                            "--text", "hello"], self._env(fake))
-                self.assertEqual(code_, exit_code, (raw, err))
-                self.assertEqual((out["error"]["code"], out["error"]["recoverable"]), (code, recoverable))
-                self.assertFalse(out["error"]["prompt_sent"])
-                self.assertEqual(self._entry()["spawn_state"], "deferred")
+    def _old_report(self, body="old report\n"):
+        report = self.dir / "w1-a1" / "report.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(body)
+        os.utime(report, ns=(1_000_000_000, 1_000_000_000))
+        return report
 
-    def test_busy_start_whose_pane_is_gone_reports_the_worker_gone(self):
+    def test_status_only_change_with_an_old_report_is_refused(self):
+        # Review of a85b7ed4: a status-only append changed evidence(), so an
+        # unchanged old non-empty report was accepted as completion.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                self._ledger(kind)
+                report = self._old_report()
+                fake, _ = self._fake([
+                    {"match": ["pane", "run"], "launch": False},
+                    {"match": ["agent", "prompt", self.PANE], "append_status": "activity: reading",
+                     "report": str(report)}])
+                self.fake = fake
+                code, out, raw, err = self._again()
+                self.assertEqual(code, 1, (raw, err))
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                self.assertTrue(Path(str(report) + ".status").read_text())
+                self.assertEqual(report.read_text(), "old report\n")
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_report_written_since_the_launch_confirms_it_without_a_process(self):
+        # The worker finished and left before the check: no process holds the
+        # line, and its own report, changed since the launch, is the completion.
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                self._ledger(kind)
+                report = self._old_report()
+                fake, _ = self._fake([
+                    {"match": ["pane", "run"], "launch": False},
+                    {"match": ["agent", "prompt", self.PANE], "publish_report": "done\n", "report": str(report)}])
+                self.fake = fake
+                code, out, raw, err = self._again()
+                self.assertEqual(code, 0, (raw, err))
+                self.assertEqual(out["result"]["confirmed_by"], "attempt_files")
+                self.assertNotIn("start_pid", out["result"])
+                entry = self._entry()
+                self.assertEqual((entry["spawn_state"], entry["confirmed_by"]), ("running", "attempt_files"))
+                self.assertNotIn("codex_thread", entry)
+                self.assertNotIn("rename", [c[1] for c in self.calls])
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+        # An empty report is not one.
         self._ledger("claude")
+        report = self.dir / "w1-a1" / "report.md"
         fake, _ = self._fake([
-            {"match": ["agent", "start", "w1"], "stdout": F.err("agent_pane_busy"), "exit": 1},
-            {"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1},
-        ])
-        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                   "--text", "hello"], self._env(fake))
+            {"match": ["pane", "run"], "launch": False},
+            {"match": ["agent", "prompt", self.PANE], "publish_report": "", "report": str(report)}])
+        self.fake = fake
+        code, out, raw, err = self._again()
+        self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+
+    def _report_cases(self):
+        """A report written by the launched worker (fresh), one left by an
+        earlier run (stale), and none at all: only the fresh one confirms."""
+        report = self.dir / "w1-a1" / "report.md"
+        return (("fresh", [{"match": ["agent", "prompt", self.PANE], "publish_report": "done\n",
+                            "report": str(report)}], None),
+                ("stale", [], self._old_report),
+                ("empty", [{"match": ["agent", "prompt", self.PANE], "publish_report": "",
+                            "report": str(report)}], None))
+
+    def _assert_reported(self, out, raw, err, code):
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual((out["result"]["confirmed_by"], out["result"]["launch_state"]),
+                         ("attempt_files", "confirmed"), raw)
+        entry = self._entry()
+        self.assertEqual((entry["spawn_state"], entry["started"], entry["confirmed_by"]),
+                         ("running", True, "attempt_files"))
+        self.assertNotIn("codex_thread", entry)
+        self.assertEqual(len(self._runs()), 1, self.calls)
+        self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
+        self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
+
+    def _case(self, kind, report_entries, old_report, entries):
+        import shutil
+        shutil.rmtree(self.dir / "w1-a1", ignore_errors=True)  # a failed subtest leaves its attempt behind
+        self._ledger(kind)
+        if old_report:
+            old_report()
+        fake, _ = self._fake([*entries, *report_entries])
+        self.fake = fake
+        return self._again()
+
+    GONE_PANE = {"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1, "count": -1}
+    IDLE_SHELL = {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH])}
+
+    def test_gone_pane_with_a_fresh_report_confirms_the_launch_by_its_report(self):
+        # Review round 4 of 2863decd: a pane gone after the launch made
+        # process-info fail, and a failed process-info refused the fresh report.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        self.IDLE_SHELL, {"match": ["pane", "run"], "launch": False}, self.GONE_PANE])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+
+    def test_rerun_on_a_submitted_entry_in_a_gone_pane_is_confirmed_by_a_fresh_report(self):
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, [
+                    self.IDLE_SHELL, {"match": ["pane", "run"], "launch": False}, self.GONE_PANE])
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                code, out, raw, err = self._again()
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                report = self.dir / "w1-a1" / "report.md"
+                report.write_text("done\n")
+                code, out, raw, err = self._again()
+                self._assert_reported(out, raw, err, code)
+                self.assertFalse(out["result"]["resubmitted"])
+                self.assertEqual(out["result"]["prompts"], 0)
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_launch_whose_pane_goes_away_is_confirmed_by_a_fresh_report_and_died_without_one(self):
+        # The process held the line, then `agent get` found the pane gone.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        {"match": ["agent", "get", self.PANE], "stdout": F.err("pane_not_found"), "exit": 1,
+                         "count": -1}])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self.assertEqual(code, 1, (raw, err))
+                        self.assertEqual((out["error"]["code"], out["error"]["failure_event"]),
+                                         ("died", "WORKER_GONE"), raw)
+                        self.assertEqual(self._entry()["launch_state"], "gone")
+                        self.assertEqual(len(self._runs()), 1, self.calls)
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+
+    def test_unregistered_launch_whose_process_is_gone_is_confirmed_by_a_fresh_report(self):
+        # herdr never named the agent, and by the end of the watch the pane
+        # was gone; with its process still holding the line it stays unregistered.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        self.IDLE_SHELL,
+                        {"match": ["pane", "process-info", "--pane", self.PANE], "launched": 41},
+                        {"match": ["agent", "get", self.PANE], "stdout": F.err("agent_not_found"), "exit": 1,
+                         "count": -1},
+                        self.GONE_PANE])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+        # The process still there: a fresh report does not override what herdr shows.
+        code, out, raw, err = self._case("claude", self._report_cases()[0][1], None, [
+            {"match": ["agent", "get", self.PANE], "stdout": F.err("agent_not_found"), "exit": 1, "count": -1}])
+        self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+
+    def test_identity_lost_across_the_rename_is_confirmed_by_a_fresh_report(self):
+        for kind in ("claude", "codex"):
+            for case, identity in (("pid differs", self._identity(kind, pid_after=42)),
+                                   ("pane gone at rename", [self.IDLE_SHELL, *self._identity(
+                                       kind, rename=F.err("pane_not_found"))[:3], self.GONE_PANE])):
+                for label, report_entries, old_report in self._report_cases():
+                    with self.subTest(kind=kind, case=case, report=label):
+                        code, out, raw, err = self._case(kind, report_entries, old_report,
+                                                         identity)
+                        if label == "fresh":
+                            self._assert_reported(out, raw, err, code)
+                            self.assertIn("rename", [c[1] for c in self.calls])
+                        else:
+                            self._assert_not_confirmed(out, raw, err, "launched_unregistered",
+                                                       "launched_unregistered")
+                        import shutil
+                        shutil.rmtree(self.dir / "w1-a1")
+
+    def test_blocked_launch_stays_blocked_with_a_fresh_report(self):
+        code, out, raw, err = self._case("claude", self._report_cases()[0][1], None, [
+            {"match": ["agent", "get", self.PANE], "stdout": self._seen("blocked"), "count": -1}])
+        self.assertEqual((code, out["error"]["code"]), (1, "blocked"), raw)
+        self.assertEqual(self._entry()["launch_state"], "blocked")
+
+    def test_herdr_transport_failure_after_the_launch_yields_to_a_fresh_report(self):
+        # process-info, agent get or rename raising (herdr unreachable) is a
+        # failed observation, not a crash past the report.
+        from unittest import mock
+        line = "the line"
+        proc = {"argv": ["claude", line], "argv0": "claude", "name": "claude", "pid": 9}
+        def herdr(answers):
+            def run(argv, timeout):
+                answer = answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return run
+        found = {"exit": 0, "json": {"result": {"process_info": {"foreground_processes": [proc]}}}}
+        broken = S.C.HerdrCallError("herdr pane failed: socket")
+        for fresh in (True, False):
+            for label, answers in (("process-info", [broken] * 2),
+                                   ("agent get", [found, broken, broken])):
+                with self.subTest(fresh=fresh, failing=label), \
+                        mock.patch.object(S.C, "run_herdr", side_effect=herdr(list(answers))), \
+                        mock.patch.object(S.C, "sleep"):
+                    seen = S.observe("p", "claude", "w1", line, lambda: fresh, bound_s=0)
+                    if fresh:
+                        self.assertEqual(seen, {"state": "confirmed", "confirmed_by": "attempt_files"})
+                    elif label == "process-info":
+                        self.assertEqual(seen, {"state": "launch_unconfirmed"})
+                    else:
+                        self.assertEqual((seen["state"], seen["start_pid"]), ("launched_unregistered", 9))
+
+    def test_refused_pane_run_keeps_herdrs_verdict_and_is_never_sent_again(self):
+        self._ledger("claude")
+        fake, _ = self._fake([{"match": ["pane", "run"], "stdout": F.err("pane_not_found"), "exit": 1}])
+        self.fake = fake
+        code, out, raw, err = self._again()
+        self.assertEqual(code, 1, (raw, err))
+        self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"]), ("WORKER_GONE", True))
+        self.assertEqual(self._entry()["spawn_state"], "submitted")
+        self._again()
+        self.assertEqual(len(self._runs()), 1)
+
+    def test_launch_into_a_gone_pane_reports_the_worker_gone(self):
+        self._ledger("claude")
+        fake, _ = self._fake([{"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1}])
+        self.fake = fake
+        code, out, raw, err = self._again()
         self.assertIsNotNone(out, (raw, err))
         self.assertEqual(code, 1, (raw, err))
         self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"]), ("WORKER_GONE", True))
         self.assertFalse(out["error"]["prompt_sent"])
         self.assertEqual(self._entry()["spawn_state"], "deferred")
+        self.assertEqual(self._runs(), [])
+
+    def test_an_existing_launch_script_is_never_overwritten(self):
+        self._ledger("claude")
+        self._script().parent.mkdir(parents=True)
+        self._script().write_text("#!/bin/sh\nexit 0\n")
+        fake, _ = self._fake([])
+        self.fake = fake
+        code, out, raw, err = self._again()
+        self.assertEqual((code, out["error"]["code"]), (2, "launch_script_exists"), raw)
+        self.assertEqual(self._script().read_text(), "#!/bin/sh\nexit 0\n")
+        self.assertEqual(self._entry()["spawn_state"], "deferred")
+        self.assertEqual(self._runs(), [])
 
     def test_codex_thread_is_recorded_and_later_prompts_are_queued_not_typed(self):
         self._ledger("codex")
@@ -499,11 +982,9 @@ class DeferredStartTests(unittest.TestCase):
         day.mkdir(parents=True)
         thread = "01a11e96-71c6-73b0-9c74-59d8cb290244"
         (day / f"rollout-2026-10-09T11-55-38-{thread}.jsonl").write_text(
-            json.dumps({"type": "response_item", "text": "unique codex brief"}) + "\n")
+            json.dumps({"type": "response_item", "text": S.bootstrap(str(self.dir / "w1-a1" / "start-brief-a1.txt"))}) + "\n")
         fake, log = self._fake([
-            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
             {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING, "count": -1},
-            {"match": ["agent", "get"], "stdout": F.agent_info("done"), "count": 1},
         ])
         code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                    "--text", "unique codex brief"], self._env(fake))
@@ -563,9 +1044,7 @@ class DeferredStartTests(unittest.TestCase):
         import time
         self._ledger("codex")
         fake, _ = self._fake([
-            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
-            {"match": ["agent", "get"], "stdout": F.agent_info("idle"), "count": 1},
-            # the start consumes one prompt entry as its brief delivery
+            # the launch consumes one prompt entry as its brief delivery
             {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
             {"match": ["agent", "wait"], "stdout": WORKING, "count": -1},
         ])
@@ -576,7 +1055,7 @@ class DeferredStartTests(unittest.TestCase):
                                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: proc.poll() is None and proc.kill())
         end = time.monotonic() + 15
-        while time.monotonic() < end and self._entry()["spawn_state"] == "deferred":
+        while time.monotonic() < end and self._entry()["spawn_state"] != "running":
             time.sleep(0.1)
         self.assertIsNone(proc.poll(), "deliver left the thread lookup early")
         proc.send_signal(signal.SIGINT)
@@ -586,4 +1065,5 @@ class DeferredStartTests(unittest.TestCase):
         code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                    "--text", "second prompt"], self._env(fake))
         self.assertEqual(code, 0, (raw, err))
-        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 1)
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["pane", "run"]]), 1)
+        self.assertEqual([c for c in fake.calls() if c[:2] == ["agent", "start"]], [])

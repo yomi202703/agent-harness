@@ -1,5 +1,6 @@
 """Run waiter recovery and interleavings, using fake herdr only."""
 import json
+import shlex
 import os
 from pathlib import Path
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import _run_state as R
+import _start as S
 import wait_any as A
 from tests import fake_herdr as F
 
@@ -968,15 +970,19 @@ W.subprocess.run = fail
         self.assertEqual(one["run_id"], ledger["run_id"])
         task = self.root / "task.txt"
         task.write_text("Task")
-        fake = F.FakeHerdr([
-            {"match": ["agent", "start"], "stdout": F.agent_start()},
-            {"match": ["agent", "wait"], "stdout": F.agent_info("working")}])
+        fake = F.FakeHerdr([])
         self.addCleanup(fake.close)
         code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
             "--attempt-id", one["attempt_id"], "--task-file", str(task)], fake.env())
         self.assertEqual(code, 0, out)
         brief = Path(one["report"]).parent.joinpath("brief.txt").read_text()
-        self.assertEqual([c[-1] for c in F.deliveries(fake.calls())], [brief])
+        # The launch names the file holding the brief (f-ah-20261009-161132),
+        # from a script beside it (d-ah-20261009-190153).
+        started = Path(one["report"]).parent / f"start-brief-{one['attempt_id']}.txt"
+        script = Path(one["report"]).parent / f"start-{one['attempt_id']}.sh"
+        self.assertEqual([c[-1] for c in F.deliveries(fake.calls())], [S.launch_command(str(script))])
+        self.assertTrue(script.read_text().rstrip("\n").endswith(shlex.quote(S.bootstrap(str(started)))))
+        self.assertEqual(started.read_text(), brief)
         self.assertIn(one["attempt_id"], brief)
         self.assertIn("paused: <job> until <condition>", brief)
 

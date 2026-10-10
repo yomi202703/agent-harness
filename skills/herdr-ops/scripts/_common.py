@@ -161,6 +161,12 @@ NEXT = {
     "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
     "agent_prompt_stalled": "One re-prompt already went; do not send a third. Show the owner herdr agent read "
                             "<target> --source visible.",
+    "launched_unregistered": "The worker runs this launch but herdr has not named it: wait on its report by "
+                             "pane id; rerunning deliver only observes it again, never relaunches.",
+    "launch_unconfirmed": "The launch was submitted and is never re-sent: wait on its report, inspect the pane "
+                          "with herdr agent read <pane> --source visible, and rerun deliver to observe it again.",
+    "launch_script_exists": "A deferred entry already has its launch script: inspect it and the pane; deliver "
+                            "never overwrites it.",
     "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
     "needs_decision": "The owner's turn: show them the line, send their answer in the worker's pane, then resume "
                       "wait_report with --status-from <status_lines>.",

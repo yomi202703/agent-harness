@@ -302,19 +302,20 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.assertFalse((self.base / ".local").exists())
 
     def test_writer_startup_blocks_report_trust_and_clean_up(self):
-        # spawn.py leaves the agent unstarted and deliver starts it with the
-        # brief (d-ah-20261009-120938): startup blocks either on that start or
-        # in the pane right after it.
-        for stage in ("start", "after_start"):
+        # spawn.py leaves the agent unstarted and deliver launches it with the
+        # brief (d-ah-20261009-190153): a startup block shows as herdr's view
+        # of the launched agent, before the brief's turn or right after it.
+        for stage in ("launch", "after_launch"):
             with self.subTest(stage=stage):
-                entries = [{"match": ["status", "--json"], "stdout": json.dumps(F.STATUS_OK)}]
-                entries += self.setup_entries(blocked=stage == "start")
-                if stage == "after_start":
-                    entries += [
-                        {"match": ["agent", "wait"], "stdout": F.agent_info("blocked")},
-                        {"match": ["agent", "explain"], "stdout": F.ok({})},
-                        {"match": ["agent", "read"], "stdout": "trust dialog", "count": 2},
-                    ]
+                entries = [{"match": ["status", "--json"], "stdout": json.dumps(F.STATUS_OK)},
+                           {"match": ["tab", "create"], "stdout": F.tab_create()}]
+                if stage == "after_launch":
+                    entries.append({"match": ["agent", "get", "w8T:pV"], "stdout": F.agent_info("unknown")})
+                entries += [
+                    {"match": ["agent", "get", "w8T:pV"], "stdout": F.agent_info("blocked")},
+                    {"match": ["agent", "explain"], "stdout": F.ok({})},
+                    {"match": ["agent", "read"], "stdout": "trust dialog", "count": 2},
+                ]
                 entries += [
                     {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tR"])},
                     {"match": ["tab", "close", "w8T:tR"], "stdout": F.TAB_CLOSE_OK},

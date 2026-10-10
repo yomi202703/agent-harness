@@ -15,7 +15,7 @@ EVENTS = {WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, NEEDS_DECISION, TERMIN
 GONE_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running", "pane_not_found", "tab_not_found", "target_not_found"}
 DEAD_STATUSES = {"dead", "died", "exited", "failed", "stopped", "terminated"}
 TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "unparseable", "oserror",
-                   "agent_not_ready", "agent_pane_busy", "agent_name_taken", "start_failed", "agent_start_failed", "delivery_unconfirmed", "agent_prompt_stalled",
+                   "agent_not_ready", "agent_pane_busy", "agent_name_taken", "start_failed", "agent_start_failed", "launched_unregistered", "launch_unconfirmed", "delivery_unconfirmed", "agent_prompt_stalled",
                    "env_unconfirmed", "occupied", "close_failed", "error", "worker_error", "failed",
                    "missing_result", "controller_died", "controller_failed", "deadline"}
 

@@ -29,15 +29,15 @@ class FailureRoundTests(unittest.TestCase):
         get = next(e for e in entries if e["match"] == ["agent", "get", pane])
         prompt = next(e for e in entries if e["match"] == ["agent", "prompt", pane])
         wait = next(e for e in entries if e["match"] == ["agent", "wait", pane])
-        start = [e for e in entries if e["match"] == ["agent", "start"]][role_index]
-        # The first deliver starts the agent with its brief and reads no pane
-        # before it (d-ah-20261009-120938): the start is the pane's first
-        # contact, and every `agent get` comes after it.
+        info = ["pane", "process-info", "--pane", pane]
+        # The first deliver launches the agent with its brief (d-ah-20261009-190153):
+        # the idle-shell check is the pane's first contact, then `pane run`,
+        # whose brief the prompt entry stands for, then `agent get`.
         if site == "prior_get":
-            start.update(missing)
+            entries.insert(0, {"match": info, **missing})
         elif site == "blocked":
             prompt.pop("publish_report", None)
-            wait.update(stdout=F.agent_info("blocked"))
+            get.update(stdout=F.agent_info("blocked"))
         elif site == "prompt":
             prompt.pop("publish_report", None)
             prompt.update(missing)
@@ -45,26 +45,24 @@ class FailureRoundTests(unittest.TestCase):
             prompt.pop("publish_report", None)
             get["count"] = 0
             if site == "wait":
-                wait.update(stdout=F.err("agent_not_running"), exit=1)
+                # Gone once the launch is confirmed, while the round waits.
+                entries.insert(entries.index(get) + 1, {"match": ["agent", "get", pane], **missing, "count": -1})
+                entries.insert(entries.index(get) + 1, {"match": ["agent", "get", pane],
+                                                        "stdout": F.agent_info("idle"), "as_launched": True})
             elif site == "deadline":
                 get.update(stdout=F.agent_info("working"), count=-1)
             else:
-                if site == "confirm_get":
-                    wait.update(stdout=F.err("timeout"), exit=1)
                 observed = {"match": ["agent", "get", pane], **missing}
                 if site == "wait_any_dead":
                     observed.update(stdout=F.agent_info("dead"), exit=0)
                 entries.insert(entries.index(get) + 1, observed)
-        elif site in ("start", "busy_process", "tab_create"):
-            entry = [e for e in entries if e["match"] == ["tab", "create"]][role_index] \
-                if site == "tab_create" else start
-            entry.update(missing)
-            if site == "start":
-                entry.update(stdout=F.err("agent_name_not_found"), exit=1)
-            if site == "busy_process":
-                entry.update(stdout=F.err("agent_pane_busy"), exit=1)
-                entries.insert(entries.index(entry) + 1,
-                    {"match": ["pane", "process-info"], **missing})
+        elif site == "start":
+            entries.insert(0, {"match": ["pane", "run", pane], **missing})
+        elif site == "busy_process":
+            entries[:0] = [{"match": info, "stdout": F.process_info([F.PROC_CLAUDE], pane)},
+                           {"match": info, **missing}]
+        elif site == "tab_create":
+            [e for e in entries if e["match"] == ["tab", "create"]][role_index].update(missing)
         Path(fake.script).write_text(json.dumps(entries))
 
     def test_disappearance_at_every_round_pane_entry_and_replacement(self):

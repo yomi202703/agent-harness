@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> None:
         summary["spawn_ok"] += 1
         summary["attempts"].append(result_of(sp).get("attempts"))
 
-        # The ledger tells deliver the entry is deferred: it starts the agent
+        # The ledger tells deliver the entry is deferred: it launches the agent
         # with the brief rather than typing into an empty pane.
         dl = step(run_dir, "deliver", ["--target", name, "--created-file", ledger, "--text-file", brief])
         if repo and startup_blocked(dl):
@@ -353,16 +353,19 @@ def main(argv: list[str] | None = None) -> None:
             summary["deliver_ok"] += 1
             summary["prompts"].append(result_of(dl).get("prompts"))
             summary["deliver_wait_s"].append(result_of(dl).get("wait_s"))
-            wr = step(run_dir, "wait_report", ["--target", name, "--report", report, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
+            # By pane, as round.py does: a launch herdr has not named is still
+            # watched by its pane (_start.py).
+            target = result_of(sp).get("pane_id") or name
+            wr = step(run_dir, "wait_report", ["--target", target, "--report", report, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
             if wr["exit"] == 0:
                 summary["report_ok"] += 1
                 summary["report_wait_s"].append(round(result_of(wr).get("waited_ms", 0) / 1000, 3))
             else:
-                save_diagnostics(run_dir, name, f"{code_of(wr) or 'wait_report-failed'}.txt")
+                save_diagnostics(run_dir, target, f"{code_of(wr) or 'wait_report-failed'}.txt")
         else:
             summary["prompts"].append(None)
             summary["deliver_wait_s"].append(None)
-            save_diagnostics(run_dir, name, f"{code_of(dl) or 'deliver-failed'}.txt")
+            save_diagnostics(run_dir, result_of(sp).get("pane_id") or name, f"{code_of(dl) or 'deliver-failed'}.txt")
             with open(os.path.join(run_dir, "wait_report.json"), "w", encoding="utf-8") as fh:
                 json.dump({"exit": None, "stdout": None, "elapsed_s": 0.0, "skipped": "deliver failed"}, fh)
 
