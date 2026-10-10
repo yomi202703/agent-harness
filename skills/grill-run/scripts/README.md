@@ -66,8 +66,10 @@ final value; callers apply that value without further validation:
   writer prerequisite normalisation.
 - `complete.completion_attempt` returns `Acceptance` after checking both the
   child's exit and the queue's resulting `done` status. A failed machine check
-  is an accepted negative outcome, carried into the next round; malformed
-  completion or a deadline consumes the retry instead.
+  is an accepted negative outcome, carried into the next round; an acceptance
+  deadline or unevaluated check consumes the retry instead. Any other result,
+  including exit 0 without `done`, is a completion machinery error (below) and
+  is not retried.
 - `readiness.final_acceptance_attempt` returns `Acceptance` only after checking
   that the command left the head and worktree unchanged.
 - Each of the six seats, including every chatgpt-app call, uses
@@ -97,9 +99,43 @@ review must approve it before the controller adds a priority-1 row with the
 origin row id and updates `depends_on`. An underived request waits for the owner.
 
 `complete_adapter.py` uses the existing reviewer's queue completion gate and
-receipts with a ten-minute acceptance evaluator that captures stdout/stderr.
-A check failure after reviewer ok spends the round and carries its output into
-the next task. A timeout retries once and consumes no round; a second waits.
+receipts with an acceptance evaluator that captures stdout/stderr. Its
+evaluator takes the queue script's `timeout` as an explicit keyword, so a
+signature change fails loudly, and bounds the check by the smaller of that and
+the controller's step deadline. The adapter reports an acceptance outcome only
+by a dedicated exit, and it has one exit point: 71 for a failed check, 72 for a
+timed-out or unevaluated one, produced only when its own evaluator recorded
+exactly one call with that state and the queue script then returned normally
+with the matching status (1 or 2). The queue script's own exit status is never
+passed through: a `SystemExit` of any code, any other exception it lets escape
+before or after the check, no evaluation, several evaluations, a failed evaluation, or a return
+that contradicts the recorded state all exit 70. A call to the evaluator that
+fails at argument binding (an unknown or missing keyword) is not recorded: its
+`TypeError`, unswallowed, exits 70. One that raises from its body, at any point
+up to its return and even after the check's state is recorded, is recorded as
+an error and exits 70 even when the queue script swallows it. The adapter
+classifies only what the queue script lets it see. Out of reach are a queue
+script that ends the process itself (`os._exit`), and one that swallows an
+exception and then returns a status consistent with the recorded evaluations,
+whatever raised it: a binding `TypeError`, an interpreter hook it installed
+(`sys.settrace`, `sys.setprofile`, `sys.monitoring`), or a signal that arrives
+after the evaluator returned. What the adapter observes then is identical to a
+genuine outcome, so no adapter-side mechanism can tell them apart. The shipped
+`scripts/run_todo_done.py` catches no `BaseException` around or after the
+evaluator; its one catch there, `(SystemExit, OSError, ValueError)` around the
+status write, is reached on two paths and returns 2 on either: after a
+recorded `satisfied`, which the 2 contradicts, and for a row without
+acceptance, with no evaluation recorded, where only 0 is permitted. Each exits
+70. SIGTERM during the run unwinds
+the owned groups and exits 143. run.py never searches the output to classify.
+A check failure (71) spends the round and carries its output into the next
+task. A timeout (72, or the controller's own deadline) retries once and
+consumes no round; a second waits. Every other result is an error inside the
+completion machinery itself: exit 70 (or any exit other than 0, 71 and 72), or
+exit 0 with the row not `done` or the queue
+unparseable. It stops the unit as `BLOCKED` after one attempt, with the error in
+the row's `blocked` reason; it spends no round and starts none
+(d-ah-20261010-113044).
 Final acceptance failures create a new row because done rows are final.
 
 In seated mode, the first four seats call the existing seats dispatch, one seat

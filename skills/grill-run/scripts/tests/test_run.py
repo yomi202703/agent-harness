@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -610,6 +611,48 @@ def test_subprocess_deadline_kills_its_child_group(tmp_path):
         invoke([sys.executable, str(script)], cwd=tmp_path, timeout=0.1)
     time.sleep(0.8)
     assert not marker.exists()
+
+
+def eperm_killpg(monkeypatch):
+    # Darwin under load: every kill of the owned group fails with EPERM; the
+    # existence probe (signal 0) still answers truthfully.
+    groups = []
+    real = os.killpg
+    def refuse(pgid, signum):
+        groups.append(pgid)
+        if signum == 0:
+            return real(pgid, 0)
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(os, "killpg", refuse)
+    return groups
+
+
+def test_final_kill_eperm_on_a_dead_group_is_confirmed_bounded(tmp_path, monkeypatch):
+    groups = eperm_killpg(monkeypatch)
+    start = time.monotonic()
+    result = invoke([sys.executable, "-c", "print('done')"], cwd=tmp_path, timeout=10)
+    assert (result.returncode, result.stdout) == (0, "done\n")
+    assert groups and time.monotonic() - start < 10
+
+
+def test_final_kill_eperm_on_a_live_group_is_a_machinery_error_bounded(tmp_path, monkeypatch):
+    real = os.killpg
+    groups = eperm_killpg(monkeypatch)
+    start = time.monotonic()
+    try:
+        with pytest.raises(RunError, match="refused SIGKILL"):
+            invoke([sys.executable, "-c", "import time; time.sleep(30)"], cwd=tmp_path, timeout=0.2)
+        assert time.monotonic() - start < 10
+    finally:
+        for pgid in set(groups):
+            try:
+                real(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                os.waitpid(pgid, 0)
+            except ChildProcessError:
+                pass
 
 
 def test_loop_prompt_carries_all_findings_without_loss():
@@ -1424,16 +1467,18 @@ def test_seat_attempt_last_theme_check_retries_whole_call(case, seat):
     assert "same_theme_as" in waiting["reason"]
 
 
-def test_completion_attempt_last_done_check_retries_whole_acceptance(case):
-    # A fake completion child says success but leaves the row open. Its exit
-    # code parses correctly; only the final queue/status cross-check fails.
+def test_completion_attempt_last_done_check_blocks_after_one_attempt(case):
+    # A fake completion child says success but leaves the row open. A missing
+    # result is a completion machinery error (d-ah-20261010-113044): one
+    # attempt, row blocked, no round spent.
     case.commands["complete"] = [sys.executable, str(case.fake), "complete", str(case.config), str(case.log)]
     case.seed([row(acceptance="python3 -c 'pass'")])
     runner = case.runner()
-    assert runner.run().exit_code == 21
-    assert len(case.calls("complete")) == 2
+    assert runner.run().exit_code == EXITS["BLOCKED"]
+    assert len(case.calls("complete")) == 1
     assert len(case.calls("round")) == 1
     assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.selected()[0]["status"] == "blocked"
     assert "without setting done" in runner.selected()[0]["reason"]
 
 
@@ -1452,3 +1497,361 @@ def test_final_acceptance_attempt_last_worktree_check_retries_whole_command(case
     waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
     assert "head/worktree changed" in waiting["reason"]
     assert case.calls("integrate") == []
+
+
+# f-ah-20261010-113020: an adapter TypeError once spent a round per attempt,
+# without end. Each test below runs the controller in a child with its own
+# bound, so a regression fails instead of hanging the suite.
+BOUND_S = 120
+
+
+def bounded_cli(case, tmp_path, *extra):
+    commands = tmp_path / "commands.json"
+    commands.write_text(json.dumps(case.commands))
+    try:
+        proc = subprocess.run([sys.executable, str(SCRIPTS / "run.py"), UNIT, "--repo", str(case.repo),
+                               "--commands", str(commands), *extra],
+                              text=True, capture_output=True, timeout=BOUND_S)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"controller did not stop within {BOUND_S}s; rounds: {len(case.calls('round'))}")
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def test_real_queue_completion_through_adapter_reaches_ready_bounded(case, tmp_path):
+    assert "complete" not in case.commands  # complete_adapter.py over scripts/run_todo_done.py
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (0, "READY_TO_LAND"), result
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "done"
+    assert runner.round_progress(ROW)["spent"] == 1
+    assert len(case.calls("round")) == 1
+
+
+@pytest.mark.parametrize("fault", ["queue-script-raises", "adapter-process-traceback"])
+def test_completion_machinery_error_blocks_after_one_attempt_bounded(case, tmp_path, fault):
+    attempts = tmp_path / "complete-attempts.txt"
+    tool = tmp_path / "broken_done.py"
+    tool.write_text("from pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n    raise RuntimeError('injected completion fault')\n")
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"p = Path({str(attempts)!r})\np.write_text((p.read_text() if p.exists() else '') + 'attempt\\n')\n"
+        + ("raise RuntimeError('injected completion fault')\n" if fault == "adapter-process-traceback" else "")
+        + f"os.environ['GRILL_DONE_TOOL'] = {str(tool)!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv[0] = {str(SCRIPTS / 'complete_adapter.py')!r}\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    case.commands["complete"] = [sys.executable, str(wrapper)]
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert "injected completion fault" in result["reason"]
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    blocked = runner.selected()[0]
+    assert blocked["status"] == "blocked"
+    assert "injected completion fault" in blocked["reason"]
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.round_progress(ROW)["history"] == []
+    # The blocked row stays blocked on the next invocation; no round starts.
+    code, result = bounded_cli(case, tmp_path)
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED")
+    assert len(case.calls("round")) == 1
+
+
+def test_acceptance_exit_one_through_real_queue_script_still_spends_round_bounded(case, tmp_path):
+    check = case.repo / "check.py"
+    check.write_text("from pathlib import Path\nraise SystemExit(0 if Path('code.txt').read_text() != 'base' else 1)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Add machine check")
+    case.seed([row(acceptance="python3 check.py")])
+    case.setup(round=[{}, dict(commit="fixed")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (0, "READY_TO_LAND"), result
+    assert case.runner().round_progress(ROW)["spent"] == 2
+    rounds = case.calls("round")
+    assert len(rounds) == 2
+    assert "acceptance failed after reviewer ok" in rounds[1]["prompt"]
+
+
+def adapter_wrapper(tmp_path, attempts, tool_main, before=""):
+    """complete_adapter.py over a stand-in queue script; counts its attempts."""
+    tool = tmp_path / "stand_in_done.py"
+    tool.write_text("import sys\nfrom pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n" + tool_main)
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"p = Path({str(attempts)!r})\np.write_text((p.read_text() if p.exists() else '') + 'attempt\\n')\n"
+        + before
+        + f"os.environ['GRILL_DONE_TOOL'] = {str(tool)!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv[0] = {str(SCRIPTS / 'complete_adapter.py')!r}\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    return [sys.executable, str(wrapper)]
+
+
+# Review round 1, defect 1: a missing completion result (exit 0, row not
+# done) and a queue-script refusal (exit 2, no acceptance evaluated, even
+# when its text reads like an unevaluated check) are machinery errors.
+@pytest.mark.parametrize("fault,tool_main", [
+    ("exit-zero-not-done", "    print('DONE claimed')\n    return 0\n"),
+    ("queue-script-refusal", f"    print('q: {ROW} acceptance unevaluated: no answer in 1s', file=sys.stderr)\n"
+                             "    return 2\n"),
+], ids=["exit-zero-not-done", "queue-script-refusal"])
+def test_missing_result_or_queue_refusal_blocks_once_bounded(case, tmp_path, fault, tool_main):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, tool_main)
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "blocked"
+    assert runner.round_progress(ROW)["spent"] == 0
+
+
+# Review round 1, defect 2: an exit-1 traceback whose message reads like the
+# queue script's acceptance report is still a machinery error. The second
+# round stops for the owner, so the old misclassification fails fast.
+def test_traceback_quoting_acceptance_open_blocks_once_bounded(case, tmp_path):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, "    return 0\n",
+        before=f"raise RuntimeError('q: {ROW} acceptance open: spoofed by a traceback')\n")
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    case.setup(round=[{}, dict(exit=12, result=dict(stop_state="needs_decision", question="stop"))])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert "spoofed by a traceback" in result["reason"]
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "blocked"
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.round_progress(ROW)["history"] == []
+
+
+# Review round 2: a queue-script exit is never an acceptance outcome. The
+# stand-in queue scripts below call the adapter's evaluate with a check that
+# really fails (OPEN), really times out (UNEVALUATED) or passes (SATISFIED),
+# then fail or return in every way the adapter must not pass through.
+OPEN = "    evaluate(\"python3 -c 'raise SystemExit(1)'\", timeout=5)\n"
+UNEVALUATED = "    evaluate('sleep 5', timeout=0.05)\n"
+SATISFIED = "    evaluate(\"python3 -c 'pass'\", timeout=5)\n"
+# A call that fails at binding is never recorded (review round 4); one that
+# fails inside the evaluator's body stays recorded as an error.
+SWALLOWED = "    try:\n        evaluate('true', timeout=5, bogus=1)\n    except TypeError:\n        pass\n"
+BODY_ERROR = ("    try:\n        evaluate('true', cwd='/nonexistent-grill-cwd', timeout=5)\n"
+              "    except OSError:\n        pass\n")
+MACHINERY = {
+    "raise-before-evaluate": "    raise RuntimeError('injected')\n",
+    "raise-after-open": OPEN + "    raise RuntimeError('injected')\n",
+    "raise-after-unevaluated": UNEVALUATED + "    raise RuntimeError('injected')\n",
+    "no-evaluation-return-1": "    return 1\n",
+    "no-evaluation-return-2": "    return 2\n",
+    "two-evaluations-open": OPEN + OPEN + "    return 1\n",
+    "two-evaluations-unevaluated": UNEVALUATED + UNEVALUATED + "    return 2\n",
+    "open-then-unevaluated": OPEN + UNEVALUATED + "    return 2\n",
+    "evaluate-binding-error": "    evaluate('true', timeout=5, bogus=1)\n    return 0\n",
+    "swallowed-evaluate-body-error-return-0": BODY_ERROR + "    return 0\n",
+    "swallowed-evaluate-body-error-then-open": BODY_ERROR + OPEN + "    return 1\n",
+    "open-return-2": OPEN + "    return 2\n",
+    "open-return-0": OPEN + "    return 0\n",
+    "open-return-true": OPEN + "    return True\n",
+    "unevaluated-return-1": UNEVALUATED + "    return 1\n",
+    "unevaluated-return-0": UNEVALUATED + "    return 0\n",
+    "unevaluated-return-float": UNEVALUATED + "    return 2.0\n",
+    "satisfied-return-1": SATISFIED + "    return 1\n",
+    "satisfied-return-2": SATISFIED + "    return 2\n",
+    **{f"{label}-system-exit-{name}": prefix + f"    raise SystemExit({code})\n"
+       for label, prefix in (("no-evaluation", ""), ("open", OPEN), ("unevaluated", UNEVALUATED))
+       for name, code in (("0", 0), ("1", 1), ("2", 2), ("70", 70), ("71", 71), ("72", 72), ("str", "'spoof'"))},
+}
+
+
+def run_adapter(tmp_path, tool_main, env=None):
+    tool = tmp_path / "stand_in_done.py"
+    tool.write_text("import sys\nfrom pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n" + tool_main)
+    return subprocess.run([sys.executable, str(SCRIPTS / "complete_adapter.py")], cwd=tmp_path,
+                          env=dict(os.environ, GRILL_DONE_TOOL=str(tool), GRILL_STEP_SECONDS="5", **(env or {})),
+                          text=True, capture_output=True, timeout=30)
+
+
+@pytest.mark.parametrize("tool_main", MACHINERY.values(), ids=MACHINERY.keys())
+def test_adapter_exits_internal_on_every_machinery_failure(tmp_path, tool_main):
+    proc = run_adapter(tmp_path, tool_main)
+    assert proc.returncode == 70, proc.stderr
+
+
+@pytest.mark.parametrize("tool_main,expected", [
+    (OPEN + "    return 1\n", 71), (UNEVALUATED + "    return 2\n", 72),
+    (SATISFIED + "    return 0\n", 0), ("    return 0\n", 0),
+    # Out of reach by decision: the swallowed binding error was never
+    # recorded, so the later evaluation decides the exit.
+    (SWALLOWED + OPEN + "    return 1\n", 71),
+], ids=["open", "unevaluated", "satisfied", "no-acceptance", "swallowed-binding-error-then-open"])
+def test_adapter_reports_only_recorded_outcomes(tmp_path, tool_main, expected):
+    assert run_adapter(tmp_path, tool_main).returncode == expected
+
+
+def test_adapter_installs_evaluator_with_explicit_signature(tmp_path):
+    # d-ah-20261010-113044: the installed evaluator itself takes the timeout
+    # as an explicit keyword, with no *args or **kwargs.
+    seen = tmp_path / "signature.json"
+    proc = run_adapter(tmp_path, "    import inspect, json\n"
+                       "    params = inspect.signature(evaluate).parameters.values()\n"
+                       f"    Path({str(seen)!r}).write_text(json.dumps("
+                       "[(p.name, p.kind.name, p.default is not p.empty) for p in params]))\n"
+                       "    return 0\n")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(seen.read_text()) == [
+        ["command", "POSITIONAL_OR_KEYWORD", False], ["cwd", "POSITIONAL_OR_KEYWORD", True],
+        ["timeout", "KEYWORD_ONLY", False]]
+
+
+@pytest.mark.parametrize("call", ["evaluate('true', timeout=5, bogus=1)", "evaluate('true')"],
+                         ids=["extra-keyword", "missing-timeout"])
+def test_adapter_bad_evaluator_keyword_exits_internal(tmp_path, call):
+    proc = run_adapter(tmp_path, f"    {call}\n    return 0\n")
+    assert proc.returncode == 70, proc.stderr
+    assert "TypeError" in proc.stderr
+
+
+# Review round 5: a BaseException escaping the evaluator after it recorded the
+# check's state (here a KeyboardInterrupt raised by a trace function on the
+# first line event after the record, i.e. the return line), swallowed by the
+# queue script, is an error, never the recorded "open".
+def test_adapter_interrupt_after_recorded_state_exits_internal(tmp_path):
+    fired = tmp_path / "fired"
+    proc = run_adapter(tmp_path, "    fired = []\n"
+        "    def local(frame, event, arg):\n"
+        "        if event == 'line' and not fired and 'slot' in frame.f_locals:\n"
+        "            if frame.f_locals['outcomes'][frame.f_locals['slot']] == 'open':\n"
+        f"                fired.append(1)\n                Path({str(fired)!r}).write_text('')\n"
+        "                raise KeyboardInterrupt('injected after record')\n"
+        "        return local\n"
+        "    sys.settrace(lambda frame, event, arg:\n"
+        "                 local if frame.f_code is evaluate.__code__ else None)\n"
+        "    try:\n"
+        "        evaluate(\"python3 -c 'raise SystemExit(1)'\", timeout=5)\n"
+        "    except KeyboardInterrupt:\n        pass\n"
+        "    finally:\n        sys.settrace(None)\n"
+        "    return 1\n")
+    assert fired.exists(), proc.stderr
+    assert proc.returncode == 70, proc.stderr
+
+
+# Review round 6 pins the shipped boundary against the real queue script: an
+# interrupt it does not swallow, raised at the status write after evaluate
+# recorded "satisfied", exits 70. complete() also reaches the status write for
+# a row without acceptance, with no evaluation recorded; this case covers the
+# satisfied path. Its one narrow catch there takes SystemExit, OSError and
+# ValueError, never an interrupt, and its 2 exits 70 on either path.
+def test_real_queue_script_interrupt_after_recorded_outcome_exits_internal_bounded(case, tmp_path):
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    reached = tmp_path / "reached"
+    real = SCRIPTS.parents[2] / "scripts"
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"sys.path.insert(0, {str(real)!r})\nimport new_todo\n"
+        "def update(*args, **kwargs):\n"
+        f"    Path({str(reached)!r}).write_text('')\n"
+        "    raise KeyboardInterrupt('injected at the status write')\n"
+        "new_todo.update = update\n"
+        f"os.environ['GRILL_DONE_TOOL'] = {str(real / 'run_todo_done.py')!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv = [{str(SCRIPTS / 'complete_adapter.py')!r}, {str(case.queue)!r}, '--reviewer-ok', {ROW!r}]\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    proc = subprocess.run([sys.executable, str(wrapper)], cwd=case.repo, text=True, capture_output=True,
+                          env=dict(os.environ, GRILL_STEP_SECONDS="30"), timeout=60)
+    assert reached.exists(), proc.stderr
+    assert proc.returncode == 70, proc.stderr
+    assert "KeyboardInterrupt" in proc.stderr and "grill-complete-internal-error" in proc.stderr
+    assert json.loads(case.queue.read_text().splitlines()[0])["status"] == "open"
+
+
+def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
+    # The queue script swallows the unwind and returns the open status; the
+    # adapter still reports the termination and leaves no check behind.
+    started, late = tmp_path / "started", tmp_path / "late"
+    tool = tmp_path / "stand_in_done.py"
+    tool.write_text("from pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n" + OPEN
+                    + f"    Path({str(started)!r}).write_text('')\n"
+                    + "    try:\n"
+                    + f"        evaluate('sleep 2; touch {late}', timeout=10)\n"
+                    + "    except BaseException:\n        pass\n    return 1\n")
+    proc = subprocess.Popen([sys.executable, str(SCRIPTS / "complete_adapter.py")], cwd=tmp_path,
+                            env=dict(os.environ, GRILL_DONE_TOOL=str(tool), GRILL_STEP_SECONDS="10"),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        end = time.monotonic() + 20
+        while not started.exists():
+            assert time.monotonic() < end and proc.poll() is None
+            time.sleep(.02)
+        time.sleep(.2)
+        proc.terminate()
+        proc.communicate(timeout=10)
+    finally:
+        proc.kill()
+    assert proc.returncode == 143
+    time.sleep(2.5)
+    assert not late.exists()
+
+
+# Every MACHINERY case exits 70 above, and run.py blocks on every exit but 0,
+# 71 and 72. Through the controller, one case per kind of failure keeps the
+# suite inside its bound on a loaded machine.
+CONTROLLER = ["raise-before-evaluate", "raise-after-unevaluated", "two-evaluations-open",
+              "swallowed-evaluate-body-error-then-open", "open-return-true", "unevaluated-return-float",
+              "no-evaluation-system-exit-71", "open-system-exit-71", "unevaluated-system-exit-72",
+              "open-system-exit-str"]
+
+
+@pytest.mark.parametrize("tool_main", [MACHINERY[key] for key in CONTROLLER], ids=CONTROLLER)
+def test_completion_machinery_failure_blocks_once_without_round_bounded(case, tmp_path, tool_main):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, tool_main)
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    # A wrongly spent round stops at the second round instead of looping.
+    case.setup(round=[{}, dict(exit=12, result=dict(stop_state="needs_decision", question="stop"))])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "blocked"
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.round_progress(ROW)["history"] == []
+
+
+def test_recorded_open_spends_one_round_bounded(case, tmp_path):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, OPEN + "    return 1\n")
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    case.setup(round=[{}, dict(exit=12, result=dict(stop_state="needs_decision", question="stop"))])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert result["state"] == "WAITING_OWNER", result
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 2
+    assert "acceptance failed after reviewer ok" in case.calls("round")[1]["prompt"]
+
+
+def test_recorded_unevaluated_retries_once_then_waits_bounded(case, tmp_path):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, UNEVALUATED + "    return 2\n")
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert result["state"] == "WAITING_OWNER", result
+    assert attempts.read_text().splitlines() == ["attempt", "attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert "acceptance deadline/failure after retry" in runner.selected()[0]["reason"]

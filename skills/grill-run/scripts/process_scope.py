@@ -18,6 +18,10 @@ class StepError(RunError):
     pass
 
 
+class Terminated(SystemExit):
+    """The SIGTERM unwind adapter_scope raises; nothing else raises it."""
+
+
 # Keep the actual constructor private while loaded tools' run() is redirected.
 _PROCESS = subprocess.Popen
 
@@ -76,17 +80,17 @@ def invoke(argv, *, cwd=None, timeout, payload=None, env=None, shell=False,
                         os.killpg(process.pid, signal.SIGTERM)
                     except ProcessLookupError:
                         pass
+                    except PermissionError:
+                        pass  # the final kill below verifies the group
                     try:
                         process.communicate(timeout=1)
                     except subprocess.TimeoutExpired:
                         pass
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                finally:
-                    process.communicate()
-                    process.wait()
+                # A group that still refuses the kill raises RunError here,
+                # before the unbounded communicate() below.
+                kill_group(process)
+                process.communicate()
+                process.wait()
         finally:
             if ledger is not None:
                 if cleanup is None:
@@ -99,6 +103,44 @@ def invoke(argv, *, cwd=None, timeout, payload=None, env=None, shell=False,
                     raise RunError("owned worker cleanup failed; cannot enter waiting_owner: " + closed.stderr)
 
 
+# Darwin may refuse killpg with EPERM while a group's members are exiting, but
+# EPERM can also be a UID or MAC denial, so it is never taken alone as death.
+KILL_ATTEMPTS = 20
+KILL_RETRY_SECONDS = .1
+
+
+def kill_group(process):
+    """SIGKILL the group process leads; return only once the group is gone."""
+    for _ in range(KILL_ATTEMPTS):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            if group_gone(process):
+                return
+        time.sleep(KILL_RETRY_SECONDS)
+    raise RunError(f"process group {process.pid} refused SIGKILL with EPERM and was not confirmed gone")
+
+
+def group_gone(process):
+    """Confirmed only by ESRCH once the leader is reaped; anything else is alive.
+
+    Reaping the leader first leaves its exited members, orphaned zombies
+    included, to be reaped by init, after which the group no longer exists.
+    """
+    if process.poll() is None:
+        return False
+    try:
+        os.killpg(process.pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
 @contextmanager
 def adapter_scope(timeout=None):
     """Route legacy synchronous clients through invoke without editing them.
@@ -109,6 +151,9 @@ def adapter_scope(timeout=None):
     timeout = float(timeout if timeout is not None else os.environ.get("GRILL_STEP_SECONDS", 600))
     scope = type("Scope", (), {})()
     scope.deadline = time.time() + timeout
+    # Set when SIGTERM arrived, so a caller can tell the unwind apart from a
+    # loaded tool's own SystemExit even if the tool swallowed it.
+    scope.terminated = None
     original_run, original_popen = subprocess.run, subprocess.Popen
 
     def run(argv, *, input=None, timeout=None, cwd=None, env=None, shell=False,
@@ -131,7 +176,8 @@ def adapter_scope(timeout=None):
 
     def terminate(signum, frame):
         # Raising unwinds the active invocation, including all nested scopes.
-        raise SystemExit(128 + signum)
+        scope.terminated = 128 + signum
+        raise Terminated(scope.terminated)
 
     previous = signal.signal(signal.SIGTERM, terminate)
     subprocess.run, subprocess.Popen = run, refuse_popen
