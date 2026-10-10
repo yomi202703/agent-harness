@@ -14,11 +14,11 @@ Every reachable window holds a conversation and none could be made clean. A mana
 
 ## Exit 8, the page was not an empty new chat
 
-Nothing was sent. The window the run claimed had a conversation id, turns or a temporary chat on it when the prompt was about to be typed: something opened a conversation there after the claim, or the owner typed into it. The claim only takes windows with no turns, so a repeat means the page reports turns or an id the claim did not see; `ask.py windows` shows what each window holds.
+Nothing was sent. The window the run claimed had a conversation id, turns or a temporary chat on it when the prompt was about to be typed: something opened a conversation there after the claim, or the owner typed into it. The check fails closed: "could not be read", "has no ... field" or "field ... is" means a query of the page failed or came back without a field, so the page was not seen to be empty and nothing was typed. The claim only takes windows with no turns, so a repeat means the page reports turns or an id the claim did not see; `ask.py windows` shows what each window holds.
 
 ## Exit 9, the sent conversation failed its check
 
-The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE), could not be proven finished, held more than one prompt on its selected branch, or held a prompt other than the one typed. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. If every send fails on the prompt comparison, the app renders the user bubble differently from the typed text (`_same_text` compares with whitespace collapsed): probe it as `ui-contract.md` says.
+The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE), could not be proven finished or whole (one tree, see the fetch entry below), held more than one prompt on its selected branch, or held a prompt other than the one typed. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. The prompt is compared exactly, whitespace included, with the text the graph stores (finding 4:3); no normalisation was measured. If every send fails on the prompt comparison, the app stores typed text differently (a trimmed trailing newline, say): measure that one difference, name it in `issue()` with a test, and refuse every other.
 
 ## A send exits 5 and prints no id
 
@@ -30,9 +30,10 @@ A fetch (and `read --all`) returns one finished snapshot or nothing (d-ah-202610
 
 - "stream status is 'IS_STREAMING'" or "a message ... is in_progress": a reply is still being written, by this run's send or by the owner. Fetch again later.
 - "changed while it was read": the owner edited, regenerated or added a turn during the read. Fetch again.
+- "roots, not exactly one", "does not name it as parent", "parent the mapping does not hold", "loop", "not a leaf", "message whose id is not", "no turn_exchange_id": the graph is not one whole tree with current_node a leaf of it, or a turn lacks its exchange id. The branch would not be proven to be the whole conversation, so nothing is returned.
 - "missing a field or reshaped", "no numeric update_time", "the app request module was found 0 times", "no Request.safeGet", "HTTP 404": the app changed its request service or the graph's shape. Every fetch fails until it is repaired in `ask.py` as `ui-contract.md` (Request service) says. There is no DOM fallback by design.
 
-A turn's `assistant` is the final answer as the model wrote it (markdown source), not the rendered text; `user_id`, `assistant_id` and `update_time` are the graph's message ids and the answer's server time.
+A turn's `assistant` is the final answer as the model wrote it (markdown source), not the rendered text; `user_id`, `assistant_id` and `update_time` are the graph's message ids and the answer's server time; `turn_exchange_id` is the `metadata.turn_exchange_id` the prompt and its answer share.
 
 ## Exit 10, the id was not issued by this script
 

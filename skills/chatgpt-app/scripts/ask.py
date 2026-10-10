@@ -466,15 +466,65 @@ def start_reaper():
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def _processes():
+    """{pid: (start time, command)} of every process, from one `ps`."""
+    out = subprocess.run(["ps", "-axo", "pid=,lstart=,command="],
+                         capture_output=True, text=True).stdout
+    rows = {}
+    for line in out.splitlines():
+        parts = line.split(None, 6)
+        if len(parts) < 7 or not parts[0].isdigit():
+            continue
+        try:
+            started = time.mktime(time.strptime(" ".join(parts[1:6]),
+                                                "%a %b %d %H:%M:%S %Y"))
+        except ValueError:
+            continue
+        rows[int(parts[0])] = (started, parts[6])
+    return rows
+
+
+def instance_helpers(port, pid):
+    """The crash helpers of the managed instance `pid` on `port`. {pid: command}.
+
+    The app's crashpad handlers are reparented to launchd at once, so they
+    are not its children; they are told apart by the instance's own profile
+    (`--database=<profile>/Crashpad`) and by starting no earlier than the
+    instance did, which leaves out the orphans of an earlier instance on
+    that profile and every other profile, the viewer's included.
+    """
+    rows = _processes()
+    if pid not in rows:
+        return {}
+    since = rows[pid][0]
+    database = f"--database={os.path.join(managed_profile(port), 'Crashpad')}"
+    return {hp: cmd for hp, (started, cmd) in rows.items()
+            if hp != pid and started >= since and "crashpad" in cmd
+            and database in cmd.split()}
+
+
 def stop_instance(port, wipe=False, wait_s=15):
-    """Quit one managed instance; with `wipe`, delete its profile too."""
+    """Quit one managed instance; with `wipe`, delete its profile too.
+
+    Its crash helpers, which outlive it (finding 4:5), are listed while it
+    still runs and stopped once it is down: only those pids, and only while
+    each still runs the command it was listed with.
+    """
+    if port not in MANAGED_PORTS:
+        return
     pid = instance_pid(port)
+    helpers = instance_helpers(port, pid) if pid else {}
     if pid:
         subprocess.run(["kill", "-TERM", str(pid)], check=False)
     for _ in range(wait_s * 2):
         if not port_alive(port):
             break
         time.sleep(0.5)
+    if helpers and not port_alive(port):
+        now = _processes()
+        for hp, cmd in helpers.items():
+            if hp in now and now[hp][1] == cmd:
+                subprocess.run(["kill", "-TERM", str(hp)], check=False)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
 
@@ -1126,29 +1176,83 @@ def _bracket(ws, conv):
     return head + (stream["status"],), None
 
 
+def _tree_error(mapping):
+    """Why `mapping` is not one whole tree, or None when it is.
+
+    The whole mapping is checked, not only the selected branch, so that a
+    branch that merely looks complete cannot pass (finding 4:1): every node
+    is shaped as measured ({id, message, parent, children}) under its own id,
+    a message carries that same id, exactly one node has a null parent and
+    no message (the root, measured as `client-created-root`), every parent
+    exists and lists its child, every listed child exists and names that
+    parent, and every node reaches the root without a loop.
+    """
+    roots = []
+    for key, node in mapping.items():
+        if (not isinstance(node, dict) or node.get("id") != key
+                or "parent" not in node or "message" not in node
+                or not isinstance(node.get("children"), list)
+                or not all(isinstance(c, str) for c in node["children"])
+                or len(set(node["children"])) != len(node["children"])):
+            return f"node {key} of the mapping is missing or reshaped"
+        msg = node["message"]
+        if msg is not None and (not isinstance(msg, dict)
+                                or msg.get("id") != key):
+            return f"node {key} holds a message whose id is not {key}"
+        parent = node["parent"]
+        if parent is None:
+            roots.append(key)
+            continue
+        if not isinstance(parent, str) or parent not in mapping:
+            return f"node {key} names a parent the mapping does not hold"
+        if key not in (mapping[parent].get("children") or ()):
+            return f"node {parent} does not list {key} among its children"
+        for child in node["children"]:
+            if not isinstance(mapping.get(child), dict) \
+                    or mapping[child].get("parent") != key:
+                return f"node {key} lists {child}, which does not name it as parent"
+    if len(roots) != 1:
+        return f"the mapping has {len(roots)} roots, not exactly one"
+    root = mapping[roots[0]]
+    if root["message"] is not None:
+        return f"the root {roots[0]} carries a message"
+    for child in root["children"]:
+        if not isinstance(mapping.get(child), dict) \
+                or mapping[child].get("parent") != roots[0]:
+            return f"node {roots[0]} lists {child}, which does not name it as parent"
+    reached = {roots[0]}
+    for key in mapping:
+        trail, node_id = [], key
+        while node_id not in reached:
+            if node_id in trail:
+                return f"node {key}'s parents loop"
+            trail.append(node_id)
+            node_id = mapping[node_id]["parent"]
+        reached.update(trail)
+    return None
+
+
 def selected_path(graph):
     """The selected branch's nodes, root first. (nodes, error).
 
-    Parent links are followed from current_node to the root and reversed;
-    neither the mapping's order nor create_time is branch order. Every node
-    must be shaped as measured ({id, message, parent, children}), list the
-    node after it among its children, and appear once.
+    The mapping must be one whole tree (_tree_error). The branch is then
+    parent links from current_node, which must be a leaf of that tree, to
+    its single root, reversed: it starts at the root, every step's parent
+    lists the child, and every ancestor of current_node is on it. Neither
+    the mapping's order nor create_time is branch order.
     """
     mapping, node_id = graph["mapping"], graph["current_node"]
-    path, seen, child = [], set(), None
+    err = _tree_error(mapping)
+    if err:
+        return None, err
+    if node_id not in mapping:
+        return None, f"current_node {node_id} is not in the mapping"
+    if mapping[node_id]["children"]:
+        return None, f"current_node {node_id} is not a leaf of the mapping"
+    path = []
     while node_id is not None:
-        if not isinstance(node_id, str) or node_id in seen:
-            return None, "the selected path loops or names a node that is not a string"
-        seen.add(node_id)
-        node = mapping.get(node_id)
-        if (not isinstance(node, dict) or node.get("id") != node_id
-                or "parent" not in node or "message" not in node
-                or not isinstance(node.get("children"), list)):
-            return None, f"node {node_id} on the selected path is missing or reshaped"
-        if child is not None and child not in node["children"]:
-            return None, f"node {node_id} does not list {child} among its children"
-        path.append(node)
-        child, node_id = node_id, node["parent"]
+        path.append(mapping[node_id])
+        node_id = mapping[node_id]["parent"]
     path.reverse()
     return path, None
 
@@ -1184,6 +1288,17 @@ def _text(msg):
     return "".join(parts)
 
 
+def _exchange(msg):
+    """A message's metadata.turn_exchange_id, or None when it has none.
+
+    Measured on 26.1007.21159: a prompt and its final answer carry the same
+    turn_exchange_id, and each exchange its own (gp-x2, 2026-10-11).
+    """
+    meta = msg.get("metadata")
+    tid = meta.get("turn_exchange_id") if isinstance(meta, dict) else None
+    return tid if isinstance(tid, str) and tid else None
+
+
 def _final_answer(msg):
     # The answer the owner reads: the assistant message that ends the turn
     # and is addressed to everyone. Reasoning, commentary and tool calls end
@@ -1197,8 +1312,10 @@ def selected_turns(graph):
 
     A turn is a user message with its final assistant answer. Every message
     on the branch must be finished_successfully, every turn must have
-    exactly one final answer, and nothing but a system message may come
-    before the first prompt; anything else is an error, never a part.
+    exactly one final answer, its prompt and answer must carry one
+    turn_exchange_id that no other turn carries, and nothing but a system
+    message may come before the first prompt; anything else is an error,
+    never a part.
     """
     path, err = selected_path(graph)
     if err:
@@ -1222,9 +1339,15 @@ def selected_turns(graph):
             text = _text(msg)
             if text is None:
                 return None, f"prompt {msg['id']} is not plain text"
+            exchange = _exchange(msg)
+            if exchange is None:
+                return None, f"prompt {msg['id']} has no turn_exchange_id"
+            if any(t["turn_exchange_id"] == exchange for t in turns):
+                return None, (f"prompt {msg['id']} repeats an earlier turn's "
+                              f"turn_exchange_id")
             turns.append({"user": text, "assistant": None,
                           "user_id": msg["id"], "assistant_id": None,
-                          "update_time": None})
+                          "turn_exchange_id": exchange, "update_time": None})
             continue
         if role not in ("assistant", "tool"):
             return None, (f"message {msg['id']} on the selected path has "
@@ -1238,6 +1361,9 @@ def selected_turns(graph):
         text = _text(msg)
         if text is None:
             return None, f"answer {msg['id']} is not plain text"
+        if _exchange(msg) != turns[-1]["turn_exchange_id"]:
+            return None, (f"answer {msg['id']} does not carry its prompt's "
+                          f"turn_exchange_id")
         turns[-1].update(assistant=text, assistant_id=msg["id"],
                          update_time=msg["update_time"])
     for n, turn in enumerate(turns, 1):
@@ -1317,35 +1443,78 @@ def unissued(conv):
             f"and show take only an id a send printed on stdout")
 
 
+# What the new-chat check must read, each field with the one value an empty
+# new chat shows. A field the query does not return, or returns with another
+# type, refuses the send like a wrong value: the proof is these values seen,
+# never an error or a gap read as "nothing there" (finding 4:2).
+NEW_CHAT_STATE = {"composer": True, "temporary": False, "user_turns": 0,
+                  "assistant_turns": 0, "last_turn": None, "generating": False}
+
+
+def _new_chat_evidence(ws):
+    """The sidebar's current row and the URL, read in one query. (dict, error)."""
+    raw = ws.evaluate(r"""(() => {
+      const c = document.querySelector('[%s] [aria-current="page"]');
+      const row = c && c.closest('[%s]');
+      return JSON.stringify({new_chat_check: true, href: location.href,
+                             row: row ? row.getAttribute('%s') : null});
+    })()""" % (CONVERSATION_ROW, CONVERSATION_ROW, CONVERSATION_ROW))
+    try:
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        got = None
+    if (not isinstance(got, dict) or got.get("new_chat_check") is not True
+            or not isinstance(got.get("href"), str) or "row" not in got
+            or not (got["row"] is None or isinstance(got["row"], str))):
+        return None, "the page's sidebar and route could not be read"
+    return got, None
+
+
 def not_a_new_chat(ws):
     """Why this page may not take a send, or None when it is an empty new chat.
 
     Asked right before every insertion of the prompt, a retry's included,
     so nothing that happened to the window since the claim or since a first
-    click that did not register can carry a prompt into a conversation: no
-    conversation id in the sidebar, no conversation route in the URL (a
-    route opens before its turns render, so an empty page on one is still
-    an existing conversation), no turns, and not a temporary chat, which
-    would never get an id.
+    click that did not register can carry a prompt into a conversation.
+    Fail closed: the page must be seen to be an empty new chat, every query
+    answered and every field present (NEW_CHAT_STATE): no conversation row
+    highlighted in the sidebar, the route exactly the new-chat page (a
+    conversation route opens before its turns render, so an empty page on
+    one is still an existing conversation), a composer, no turns, nothing
+    generating, and not a temporary chat, which would never get an id.
     """
-    conv = conversation_id(ws)
-    if conv:
+    seen, err = _new_chat_evidence(ws)
+    if err:
+        return err
+    if seen["row"] is not None:
+        conv = (seen["row"][len(CONVERSATION_PREFIX):]
+                if seen["row"].startswith(CONVERSATION_PREFIX) else seen["row"])
         return f"the page has conversation {conv} open"
-    href = ws.evaluate("location.href")
-    if not isinstance(href, str) or href.startswith(CONVERSATION_URL) \
-            or "%2Fc%2F" in href or "/c/" in href:
-        return f"the page's route {href!r} is not an empty new chat"
-    st = read_state(ws)
-    if st.get("user_turns") or st.get("assistant_turns") or st.get("last_turn"):
-        return (f"the page carries turns (user {st.get('user_turns', 0)}, "
-                f"assistant {st.get('assistant_turns', 0)})")
-    if st.get("temporary"):
+    if seen["href"] != MAIN_URL:
+        return f"the page's route {seen['href']!r} is not an empty new chat"
+    raw = ws.evaluate(_js_state())
+    try:
+        st = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        st = None
+    if not isinstance(st, dict):
+        return "the page's state could not be read"
+    for key, want in NEW_CHAT_STATE.items():
+        if key not in st:
+            return f"the page's state has no {key} field"
+        if type(st[key]) is not type(want):
+            if key == "last_turn":
+                return f"the page carries turns (last turn {st[key]!r})"
+            return f"the page's state field {key} is {st[key]!r}"
+    if st["temporary"]:
         return "the page is a temporary chat, which never gets a conversation id"
+    if st["user_turns"] or st["assistant_turns"]:
+        return (f"the page carries turns (user {st['user_turns']}, "
+                f"assistant {st['assistant_turns']})")
+    for key, want in NEW_CHAT_STATE.items():
+        if st[key] != want:
+            return f"the page's state field {key} is {st[key]!r}, not {want!r}"
     return None
-
-
-def _same_text(a, b):
-    return " ".join((a or "").split()) == " ".join((b or "").split())
 
 
 def settled_snapshot(ws, conv, tries=30, every_s=2):
@@ -1371,8 +1540,11 @@ def issue(ws, conv, prompt, port, target_id):
     The proof is the conversation's own graph, not the rendered page, which
     holds only a few turns (finding 3:2): read as one finished snapshot
     (conversation_snapshot), its selected branch must hold exactly one user
-    message, whose text is the prompt this send typed, with a finished
-    final answer, and the id must be one this script never issued. The
+    message, whose text is exactly the prompt this send typed, with a
+    finished final answer, and the id must be one this script never issued.
+    No normalisation is applied (finding 4:3): the app was never measured to
+    change a typed prompt, so any difference, whitespace included, refuses.
+    The
     record's lock is held across the issued check and the write, so two
     sends cannot both issue one id.
     """
@@ -1385,7 +1557,7 @@ def issue(ws, conv, prompt, port, target_id):
     if len(turns) != 1:
         return (f"conversation {conv} holds {len(turns)} prompts on its "
                 f"selected branch, not exactly the one prompt this send typed")
-    if not _same_text(turns[0]["user"], prompt):
+    if turns[0]["user"] != prompt:
         return (f"conversation {conv}'s one prompt is not the prompt this "
                 f"send typed")
     with issued_lock():

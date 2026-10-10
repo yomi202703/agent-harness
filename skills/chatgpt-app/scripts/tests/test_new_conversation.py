@@ -23,6 +23,8 @@ import cdp  # noqa: E402
 
 WORKER = 9336
 FINISHED = "finished_successfully"
+REAL_QUIT_IF_FREE = ask.quit_if_free
+UNSET = object()
 
 
 def _message(mid, role, text, end_turn=None, channel=None, status=FINISHED,
@@ -146,6 +148,8 @@ class StandInPage:
         self.on_drop = None
         self.on_model_read = None
         self.after_send = None
+        self.evidence_fails = UNSET  # what the sidebar/route query returns instead
+        self.state_fails = None      # page -> what the state query returns instead
         if conv:
             # The route is open but its turns have not rendered yet.
             self.conv = conv
@@ -186,7 +190,16 @@ class StandInPage:
             assert args["module"] == ask.REQUEST_MODULE
             return json.dumps(self.account.request(args["route"],
                                                    args["conversation_id"]))
+        if "new_chat_check: true" in js:
+            if self.evidence_fails is not UNSET:
+                return self.evidence_fails
+            return json.dumps({"new_chat_check": True, "href": self.href,
+                               "row": (ask.CONVERSATION_PREFIX + self.conv
+                                       if self.conv and self.highlighted
+                                       else None)})
         if "last_turn:" in js:
+            if self.state_fails is not None:
+                return self.state_fails(self)
             return json.dumps(self.state())
         if 'aria-current="page"' in js:
             return (ask.CONVERSATION_PREFIX + self.conv
@@ -535,7 +548,8 @@ def test_a_reply_still_streaming_at_the_timeout_issues_nothing(app, capsys,
 
 def _turn(key, user, assistant, update_time):
     return {"user": user, "assistant": assistant, "user_id": f"{key}-u",
-            "assistant_id": f"{key}-a", "update_time": update_time}
+            "assistant_id": f"{key}-a", "turn_exchange_id": key,
+            "update_time": update_time}
 
 
 def test_fetch_returns_the_conversation_under_its_issued_id(app, capsys):
@@ -786,3 +800,359 @@ def test_a_named_window_holding_a_conversation_is_not_typed_into(app, capsys,
     assert ask.main(["--window", "OWN1", PROMPT]) == 1
     assert "never typed into" in capsys.readouterr().err
     assert app.page.typed == [] and app.page.navigations == []
+
+
+# --- round 4: the whole tree, a positive empty chat, the exact prompt --------
+
+def _detach(key):
+    """The node `key` becomes a second root: its parent is null."""
+    def edit(graph):
+        mapping = graph["mapping"]
+        mapping[mapping[key]["parent"]]["children"].remove(key)
+        mapping[key]["parent"] = None
+    return edit
+
+
+def _set(key, field, value):
+    def edit(graph):
+        graph["mapping"][key][field] = value
+    return edit
+
+
+def _rekey(old, new):
+    """The node stored under `old` moves to mapping key `new`, and every link
+    names `new`: only the node's own id still says `old`."""
+    def edit(graph):
+        mapping = graph["mapping"]
+        node = mapping[new] = mapping.pop(old)
+        siblings = mapping[node["parent"]]["children"]
+        siblings[siblings.index(old)] = new
+        for child in node["children"]:
+            mapping[child]["parent"] = new
+    return edit
+
+
+def _reparent(key, parent):
+    """The node `key` names `parent`, and its old parent no longer lists it."""
+    def edit(graph):
+        mapping = graph["mapping"]
+        mapping[mapping[key]["parent"]]["children"].remove(key)
+        mapping[key]["parent"] = parent
+    return edit
+
+
+def _loop(graph):
+    # Two nodes that are each other's parent, off the root.
+    graph["mapping"]["x1"] = {"id": "x1", "message": None, "parent": "x2",
+                              "children": ["x2"]}
+    graph["mapping"]["x2"] = {"id": "x2", "message": None, "parent": "x1",
+                              "children": ["x1"]}
+
+
+def _meta(key, **fields):
+    def edit(graph):
+        graph["mapping"][key]["message"]["metadata"] = fields
+    return edit
+
+
+@pytest.mark.parametrize("edit, why", [
+    # Finding 4:1: the last prompt's parent is null, so the path from
+    # current_node stops at it and five earlier turns are left out.
+    (_detach("k6-u"), "2 roots"),
+    # The same, with the old parent still listing it.
+    (_set("k6-u", "parent", None), "does not name it as parent"),
+    (_set("root", "message", _message("root", "system", "")), "carries a message"),
+    (lambda g: g["mapping"]["k3-a"]["children"].append("k9-x"),
+     "does not name it as parent"),
+    (_reparent("k4-c", "k9-missing"), "parent the mapping does not hold"),
+    (_loop, "loop"),
+    (lambda g: g.update(current_node="k5-a"), "not a leaf"),
+    (lambda g: g.update(current_node="k9-missing"), "not in the mapping"),
+    # Finding 4:4: a mapping key that is not its node's or message's id.
+    (_rekey("k2-c", "k2-other"), "missing or reshaped"),
+    (lambda g: g["mapping"]["k2-c"]["message"].update(id="k2-other"),
+     "message whose id is not k2-c"),
+], ids=["second-root", "null-parent-still-listed", "root-message",
+        "child-without-parent", "missing-parent", "loop", "inner-current",
+        "unknown-current", "key-not-node-id", "key-not-message-id"])
+def test_a_graph_that_is_not_one_whole_tree_returns_nothing(app, capsys, edit, why):
+    _long_conversation(app)
+    app.account.edit = edit
+    assert why in _fails_closed(app, capsys)
+
+
+def test_read_all_refuses_a_last_prompt_with_a_null_parent(app, capsys):
+    _long_conversation(app)
+    app.account.edit = _detach("k6-u")
+    assert "2 roots" in _fails_closed(app, capsys, ("read", "--all"))
+
+
+def test_a_sent_prompt_detached_from_earlier_turns_is_refused(app, capsys):
+    # Finding 4:1 at the send: the conversation holds an earlier turn, and
+    # the prompt this send typed has a null parent, so the path from
+    # current_node holds one prompt. The graph is two trees: refused.
+    def detached_after_earlier_turn(page):
+        page.account.conversations[page.conv].insert(0, {
+            "key": "k0", "user": "an earlier prompt",
+            "assistant": "an earlier reply"})
+        page.account.touch(page.conv)
+        page.account.edit = _detach("k1-u")
+    app.page.after_send = detached_after_earlier_turn
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "2 roots" in captured.err
+    assert app.issued() == []
+
+
+@pytest.mark.parametrize("edit, why", [
+    (_meta("k3-u"), "prompt k3-u has no turn_exchange_id"),
+    (_meta("k3-u", turn_exchange_id=""), "prompt k3-u has no turn_exchange_id"),
+    (_meta("k3-a"), "answer k3-a does not carry its prompt's turn_exchange_id"),
+    (_meta("k3-a", turn_exchange_id="k4"),
+     "answer k3-a does not carry its prompt's turn_exchange_id"),
+    (_meta("k4-u", turn_exchange_id="k3"), "repeats an earlier turn's"),
+], ids=["prompt-missing", "prompt-empty", "answer-missing", "answer-other",
+        "prompt-repeated"])
+def test_a_turn_without_one_exchange_id_returns_nothing(app, capsys, edit, why):
+    _long_conversation(app)
+    app.account.edit = edit
+    assert why in _fails_closed(app, capsys)
+
+
+def _owner_conversation_unkeyed(page):
+    """The owner opened a conversation in this window by clicking its row:
+    the URL kept the new-chat route and the sidebar row carries no key, so
+    only the rendered turns say it is not an empty chat."""
+    page.account.conversations["c-owner"] = [
+        {"key": "k1", "user": "the owner's question", "assistant": "x"}]
+    page.conv, page.href, page.highlighted = "c-owner", cdp.MAIN_URL, False
+    page.turns = [dict(t) for t in page.account.conversations["c-owner"]]
+
+
+def _state_without(field):
+    def fails(page):
+        st = page.state()
+        del st[field]
+        return json.dumps(st)
+    return fails
+
+
+def _state_with(field, value):
+    def fails(page):
+        st = page.state()
+        st[field] = value
+        return json.dumps(st)
+    return fails
+
+
+def test_an_existing_conversation_with_no_visible_id_is_refused_by_its_turns(
+        app, capsys, monkeypatch):
+    # The control for the next test: with the state read, the turns refuse.
+    _owner_conversation_unkeyed(app.page)
+    monkeypatch.setattr(ask, "_claim_from", _clean_claim(app))
+    assert ask.main([PROMPT]) == 8
+    assert "carries turns" in capsys.readouterr().err
+    assert app.page.typed == [] and app.issued() == []
+
+
+@pytest.mark.parametrize("fails", [
+    lambda page: {"error": "TypeError: reading 'getAttribute'"},
+    lambda page: None,
+    lambda page: "not json",
+    lambda page: json.dumps([]),
+], ids=["exception", "no-value", "not-json", "not-object"])
+def test_a_failed_page_state_query_refuses_before_typing(app, capsys, monkeypatch,
+                                                         fails):
+    # Finding 4:2: the state query fails right before typing, on a window
+    # holding the owner's conversation that neither URL nor sidebar names.
+    # The claim and the run's own reads see the page as it is; only the
+    # new-chat check's read fails, and it refuses: absence is not evidence.
+    _owner_conversation_unkeyed(app.page)
+    real = ask.not_a_new_chat
+
+    def failing_check(ws):
+        ws.state_fails = fails
+        try:
+            return real(ws)
+        finally:
+            ws.state_fails = None
+    monkeypatch.setattr(ask, "not_a_new_chat", failing_check)
+    monkeypatch.setattr(ask, "_claim_from", _clean_claim(app))
+    assert ask.main([PROMPT]) == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and "nothing was sent" in captured.err
+    assert app.page.typed == [] and app.issued() == []
+
+
+@pytest.mark.parametrize("fails", [
+    _state_without("user_turns"),
+    _state_without("assistant_turns"),
+    _state_without("last_turn"),
+    _state_without("temporary"),
+    _state_without("composer"),
+    _state_without("generating"),
+    _state_with("user_turns", False),
+    _state_with("user_turns", None),
+    _state_with("temporary", None),
+    _state_with("generating", 0),
+], ids=["no-user_turns", "no-assistant_turns", "no-last_turn", "no-temporary",
+        "no-composer", "no-generating", "user_turns-false", "user_turns-null",
+        "temporary-null", "generating-zero"])
+def test_a_page_state_missing_a_field_refuses_before_typing(app, capsys,
+                                                            monkeypatch, fails):
+    # An empty new chat whose state comes back without one field, or with it
+    # of another type: the field is not seen, so the page is not proven empty.
+    real = ask.not_a_new_chat
+
+    def failing_check(ws):
+        ws.state_fails = fails
+        try:
+            return real(ws)
+        finally:
+            ws.state_fails = None
+    monkeypatch.setattr(ask, "not_a_new_chat", failing_check)
+    assert ask.main([PROMPT]) == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and "nothing was sent" in captured.err
+    assert app.page.typed == [] and app.issued() == []
+
+
+def _clean_claim(app):
+    # The claim's own cleanliness test is not under test here: it hands over
+    # the window as it stands, so the new-chat check is the only guard.
+    def claim_from(port, windows, window):
+        lock = ask.WindowLock(port, "W1")
+        assert lock.acquire()
+        target = {"id": "W1", "url": app.page.href, "port": port}
+        return app.page, target, lock
+    return claim_from
+
+
+@pytest.mark.parametrize("evidence", [
+    {"error": "TypeError"}, None, "{}",
+    json.dumps({"new_chat_check": True, "row": None}),
+    json.dumps({"new_chat_check": True, "href": cdp.MAIN_URL}),
+    json.dumps({"new_chat_check": True, "href": cdp.MAIN_URL, "row": 7}),
+], ids=["exception", "no-value", "empty", "no-href", "no-row", "row-number"])
+def test_a_failed_sidebar_or_route_query_refuses_before_typing(app, capsys,
+                                                               evidence):
+    app.page.evidence_fails = evidence
+    assert ask.main([PROMPT]) == 8
+    assert "sidebar and route could not be read" in capsys.readouterr().err
+    assert app.page.typed == [] and app.issued() == []
+
+
+def test_a_route_other_than_the_new_chat_page_is_refused(app, capsys):
+    app.page.href = cdp.MAIN_URL + "?initialRoute=%2Fsomewhere"
+    assert ask.main([PROMPT]) == 8
+    assert "is not an empty new chat" in capsys.readouterr().err
+    assert app.page.typed == []
+
+
+INDENTED = "Steps:\n    1. first\n    2. second\n"
+
+
+@pytest.mark.parametrize("stored", [
+    "Steps:\n1. first\n2. second\n",          # finding 4:3: indentation removed
+    "Steps:\n    1. first\n    2. second",    # the trailing newline dropped
+    "Steps:\n    1. first\n    2. second\n\n",
+    "Steps: 1. first 2. second",
+], ids=["dedented", "no-trailing-newline", "extra-newline", "collapsed"])
+def test_a_stored_prompt_that_differs_in_whitespace_is_refused(app, capsys,
+                                                               stored):
+    def stored_as(page):
+        page.account.conversations[page.conv][-1]["user"] = stored
+    app.page.after_send = stored_as
+    assert ask.main([INDENTED]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "not the prompt this send typed" in captured.err
+    assert app.issued() == []
+
+
+def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
+    assert ask.main([INDENTED]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [INDENTED] and app.issued() == ["c-0001"]
+
+
+# --- round 4: the fetch's cleanup reaps its own instance's crash helpers ------
+
+class ProcessTable:
+    """`ps`, `lsof` and `kill` over a table of processes, for stop_instance."""
+
+    def __init__(self, cache, t0):
+        def at(t):
+            return ask.time.strftime("%a %b %d %H:%M:%S %Y", ask.time.localtime(t))
+        profile = os.path.join(cache, "instance-9336")
+        helper = ("/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework"
+                  ".framework/Helpers/browser_crashpad_handler --monitor-self "
+                  "--database={}/Crashpad --handshake-fd=5")
+        self.rows = {
+            500: (at(t0), "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT "
+                          f"--user-data-dir={profile} --remote-debugging-port=9336 "
+                          "--headless=new"),
+            501: (at(t0), helper.format(profile)),
+            502: (at(t0 + 1), helper.format(profile)),
+            # An orphan of an earlier instance on the same profile.
+            400: (at(t0 - 3600), helper.format(profile)),
+            # The viewer's helper and another instance's.
+            600: (at(t0 + 5), helper.format(os.path.join(cache, "instance-9340"))),
+            700: (at(t0 + 5), helper.format(os.path.join(cache, "instance-9337"))),
+            # A prefix of the profile path is not the profile.
+            800: (at(t0 + 5), helper.format(profile + "0")),
+        }
+        self.killed = []
+
+    def run(self, argv, **kwargs):
+        if argv[0] == "lsof":
+            out = "500\n" if 500 in self.rows else ""
+        elif argv[:2] == ["ps", "-p"]:
+            out = self.rows.get(int(argv[2]), ("", ""))[1] + "\n"
+        elif argv[:2] == ["ps", "-axo"]:
+            out = "".join(f"{pid:>6} {start} {cmd}\n"
+                          for pid, (start, cmd) in self.rows.items())
+        elif argv[:2] == ["kill", "-TERM"]:
+            self.killed.append(int(argv[2]))
+            self.rows.pop(int(argv[2]), None)
+            out = ""
+        else:
+            pytest.fail(f"unexpected subprocess {argv}")
+        return SimpleNamespace(stdout=out, returncode=0)
+
+
+def test_the_fetch_cleanup_stops_its_instance_and_only_its_crash_helpers(
+        app, capsys, monkeypatch):
+    _long_conversation(app, 2)
+    table = ProcessTable(ask.CACHE_DIR, 1_790_000_000)
+    monkeypatch.setattr(ask.subprocess, "run", table.run)
+    monkeypatch.setattr(ask, "quit_if_free", REAL_QUIT_IF_FREE)
+    monkeypatch.setattr(ask, "port_alive",
+                        lambda port=None: port == WORKER and 500 in table.rows)
+    assert ask.main(["fetch", "c-long"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["turns"]) == 2
+    assert table.killed == [500, 501, 502]
+    assert set(table.rows) == {400, 600, 700, 800}
+
+
+def test_a_helper_whose_pid_was_reused_is_not_stopped(monkeypatch, tmp_path):
+    monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    table = ProcessTable(ask.CACHE_DIR, 1_790_000_000)
+    real_run = table.run
+
+    def run(argv, **kwargs):
+        got = real_run(argv, **kwargs)
+        if argv[:3] == ["kill", "-TERM", "500"]:
+            table.rows[502] = (table.rows[501][0], "/usr/bin/someone-else")
+        return got
+    monkeypatch.setattr(ask.subprocess, "run", run)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: 500 in table.rows)
+    ask.stop_instance(WORKER)
+    assert table.killed == [500, 501]
+    assert 502 in table.rows
+
+
+def test_stop_instance_never_touches_the_viewer(monkeypatch):
+    monkeypatch.setattr(ask.subprocess, "run",
+                        lambda *a, **k: pytest.fail("touched the viewer"))
+    ask.stop_instance(ask.VIEWER_PORT)
