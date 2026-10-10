@@ -1452,3 +1452,81 @@ def test_final_acceptance_attempt_last_worktree_check_retries_whole_command(case
     waiting = next(r for r in runner.selected() if r["status"] == "waiting_owner")
     assert "head/worktree changed" in waiting["reason"]
     assert case.calls("integrate") == []
+
+
+# f-ah-20261010-113020: an adapter TypeError once spent a round per attempt,
+# without end. Each test below runs the controller in a child with its own
+# bound, so a regression fails instead of hanging the suite.
+BOUND_S = 120
+
+
+def bounded_cli(case, tmp_path, *extra):
+    commands = tmp_path / "commands.json"
+    commands.write_text(json.dumps(case.commands))
+    try:
+        proc = subprocess.run([sys.executable, str(SCRIPTS / "run.py"), UNIT, "--repo", str(case.repo),
+                               "--commands", str(commands), *extra],
+                              text=True, capture_output=True, timeout=BOUND_S)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"controller did not stop within {BOUND_S}s; rounds: {len(case.calls('round'))}")
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def test_real_queue_completion_through_adapter_reaches_ready_bounded(case, tmp_path):
+    assert "complete" not in case.commands  # complete_adapter.py over scripts/run_todo_done.py
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (0, "READY_TO_LAND"), result
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "done"
+    assert runner.round_progress(ROW)["spent"] == 1
+    assert len(case.calls("round")) == 1
+
+
+@pytest.mark.parametrize("fault", ["queue-script-raises", "adapter-process-traceback"])
+def test_completion_machinery_error_blocks_after_one_attempt_bounded(case, tmp_path, fault):
+    attempts = tmp_path / "complete-attempts.txt"
+    tool = tmp_path / "broken_done.py"
+    tool.write_text("from pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n    raise RuntimeError('injected completion fault')\n")
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"p = Path({str(attempts)!r})\np.write_text((p.read_text() if p.exists() else '') + 'attempt\\n')\n"
+        + ("raise RuntimeError('injected completion fault')\n" if fault == "adapter-process-traceback" else "")
+        + f"os.environ['GRILL_DONE_TOOL'] = {str(tool)!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv[0] = {str(SCRIPTS / 'complete_adapter.py')!r}\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    case.commands["complete"] = [sys.executable, str(wrapper)]
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert "injected completion fault" in result["reason"]
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    blocked = runner.selected()[0]
+    assert blocked["status"] == "blocked"
+    assert "injected completion fault" in blocked["reason"]
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.round_progress(ROW)["history"] == []
+    # The blocked row stays blocked on the next invocation; no round starts.
+    code, result = bounded_cli(case, tmp_path)
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED")
+    assert len(case.calls("round")) == 1
+
+
+def test_acceptance_exit_one_through_real_queue_script_still_spends_round_bounded(case, tmp_path):
+    check = case.repo / "check.py"
+    check.write_text("from pathlib import Path\nraise SystemExit(0 if Path('code.txt').read_text() != 'base' else 1)\n")
+    case.git("add", "check.py")
+    case.git("commit", "-m", "Add machine check")
+    case.seed([row(acceptance="python3 check.py")])
+    case.setup(round=[{}, dict(commit="fixed")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (0, "READY_TO_LAND"), result
+    assert case.runner().round_progress(ROW)["spent"] == 2
+    rounds = case.calls("round")
+    assert len(rounds) == 2
+    assert "acceptance failed after reviewer ok" in rounds[1]["prompt"]

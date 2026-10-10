@@ -24,6 +24,7 @@ import tempfile
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
 from process_scope import RunError, StepError, invoke
+from complete_adapter import INTERNAL_EXIT
 from spec_contract import Contract, ScopeError, spec_reference, task_contract
 
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
@@ -53,6 +54,13 @@ class Derivation:
     row: dict
     linked_row: str | None = None
     returning: bool = False
+
+
+class CompletionError(RunError):
+    """The completion machinery itself failed; not an acceptance outcome.
+
+    A RunError, so retry_step lets it through after one attempt.
+    """
 
 
 def atomic_json(path, value):
@@ -125,6 +133,7 @@ class Runner:
         self.select_seat_mode()
         self.contract = None
         self.contract_prepared = False
+        self.completion_failure = None
 
     def select_seat_mode(self):
         """Omission inherits the checkpoint; old checkpoints always mean seats."""
@@ -447,7 +456,9 @@ class Runner:
         if result.verdict == "ok":
             row = next(r for r in self.rows() if r["id"] == row_id)
             check = self.complete(row)
-            if check is None:  # second acceptance timeout => waiting_owner, no round spent
+            # A second acceptance timeout waits for the owner; a completion
+            # machinery error blocks the row. Neither spends a round.
+            if check is None:
                 progress["spent"] -= 1
                 self.save()
                 return
@@ -477,11 +488,23 @@ class Runner:
                 if current is None or current.get("status") != "done":
                     raise StepError("queue completion returned success without setting done")
                 return Acceptance(True)
+            # Only the queue script's own report of a failed check is an
+            # acceptance outcome; any other exit 1 is an uncaught traceback.
+            # The check's output can hold any text, so never search it for
+            # the adapter's marker.
+            if result.returncode == INTERNAL_EXIT or (
+                    result.returncode == 1 and f"{row['id']} acceptance open: " not in result.stderr):
+                raise CompletionError(f"completion machinery error (exit {result.returncode}): "
+                                      + result.stderr[-4000:] + result.stdout[-2000:])
             if result.returncode != 1:
                 raise StepError("queue completion refused: " + result.stderr)
             return Acceptance(False, "acceptance failed after reviewer ok: " + result.stdout + result.stderr)
         try:
             result = self.retry_step("acceptance:" + row["id"] + ":" + str(self.round_progress(row["id"])["cycle"]), completion_attempt)
+        except CompletionError as error:
+            self.completion_failure = str(error)
+            self.update(row["id"], {"status": "blocked", "reason": self.completion_failure})
+            return None
         except StepError as error:
             self.wait(row["id"], "acceptance deadline/failure after retry: " + str(error))
             return None
@@ -755,6 +778,10 @@ class Runner:
                 view = self.inspect()
                 if view.state == "RUNNABLE" and not inspect_only:
                     self.work_row(view.row)
+                    if self.completion_failure:
+                        view = self.inspect()
+                        return Inspection("BLOCKED", reason=self.completion_failure,
+                                          questions=view.questions, blocked=view.blocked)
                 elif view.state == "NEEDS_SEATS" and not inspect_only:
                     self.next_seat()
                 elif (self.selected() and all(r["status"] == "done" for r in self.selected())

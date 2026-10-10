@@ -67,7 +67,8 @@ final value; callers apply that value without further validation:
 - `complete.completion_attempt` returns `Acceptance` after checking both the
   child's exit and the queue's resulting `done` status. A failed machine check
   is an accepted negative outcome, carried into the next round; malformed
-  completion or a deadline consumes the retry instead.
+  completion or a deadline consumes the retry instead. An error inside the
+  completion machinery (below) is neither and is not retried.
 - `readiness.final_acceptance_attempt` returns `Acceptance` only after checking
   that the command left the head and worktree unchanged.
 - Each of the six seats, including every chatgpt-app call, uses
@@ -97,9 +98,16 @@ review must approve it before the controller adds a priority-1 row with the
 origin row id and updates `depends_on`. An underived request waits for the owner.
 
 `complete_adapter.py` uses the existing reviewer's queue completion gate and
-receipts with a ten-minute acceptance evaluator that captures stdout/stderr.
-A check failure after reviewer ok spends the round and carries its output into
-the next task. A timeout retries once and consumes no round; a second waits.
+receipts with an acceptance evaluator that captures stdout/stderr. Its
+evaluator takes the queue script's `timeout` as an explicit keyword, so a
+signature change fails loudly, and bounds the check by the smaller of that and
+the controller's step deadline. A check failure after reviewer ok (the queue
+script's own `acceptance open` report) spends the round and carries its output
+into the next task. A timeout retries once and consumes no round; a second waits.
+An error inside the completion machinery itself (the adapter or queue script
+raising, exit 70, or any other exit 1) stops the unit as `BLOCKED` after one
+attempt, with the error in the row's `blocked` reason; it spends no round and
+starts none (d-ah-20261010-113044).
 Final acceptance failures create a new row because done rows are final.
 
 In seated mode, the first four seats call the existing seats dispatch, one seat

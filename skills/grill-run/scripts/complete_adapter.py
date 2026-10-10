@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Apply reviewer completion through the existing queue script with v2 deadlines."""
 import os
+import sys
+import traceback
 from process_scope import invoke, StepError
 from process_scope import adapter_scope
 from round_adapter import load_tool
 
-if __name__ == "__main__":
+# An error inside this adapter or the queue script, as opposed to an acceptance
+# outcome the queue script reports (d-ah-20261010-113044). run.py stops the unit
+# on it instead of spending a round.
+INTERNAL_EXIT = 70
+INTERNAL_MARKER = "grill-complete-internal-error"
+
+
+def main():
     tool = load_tool(os.environ["GRILL_DONE_TOOL"], "grill_existing_done")
-    def evaluate(command, cwd=tool.ROOT):
+    def evaluate(command, cwd=tool.ROOT, *, timeout):
         # The controller is the sole acceptance watchdog. adapter_scope owns
         # the shell's group and closes it before watchdog termination completes.
+        # An unknown keyword is a TypeError here, never silently accepted.
+        bound = min(float(timeout), float(os.environ["GRILL_STEP_SECONDS"]))
         try:
-            result = invoke(command, cwd=cwd, shell=True, timeout=float(os.environ["GRILL_STEP_SECONDS"]))
+            result = invoke(command, cwd=cwd, shell=True, timeout=bound)
         except StepError as error:
             return "unevaluated", str(error)
         detail = f"exit {result.returncode}\n" + result.stdout + result.stderr
@@ -20,4 +31,14 @@ if __name__ == "__main__":
     # script's reviewer gate and receipts, but capture the check's full output.
     tool.evaluate = evaluate
     with adapter_scope():
-        raise SystemExit(tool.main())
+        return tool.main()
+
+
+if __name__ == "__main__":
+    try:
+        code = main()
+    except Exception:
+        traceback.print_exc()
+        print(INTERNAL_MARKER, file=sys.stderr)
+        raise SystemExit(INTERNAL_EXIT)
+    raise SystemExit(code)
