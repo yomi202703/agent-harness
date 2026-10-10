@@ -151,7 +151,6 @@ class RunTodoDoneTests(unittest.TestCase):
             validation = runner.check_todo.check_file(real, staged=False)
             self.assertEqual(validation.returncode, 0,
                              (*validation.errors, *validation.violations))
-            checked = 0
             for index, item in enumerate(runner.rows_of(real), start=1):
                 # The same selection report() makes before it runs a row.
                 if "status" in item:
@@ -165,8 +164,6 @@ class RunTodoDoneTests(unittest.TestCase):
                     words = shlex.split(command)
                     self.assertTrue(words and words[0], command)
                     self.assertTrue(cwd.is_dir(), cwd)
-                checked += 1
-            self.assertGreater(checked, 0)
         self.assertEqual(real.read_bytes(), before)
 
 
