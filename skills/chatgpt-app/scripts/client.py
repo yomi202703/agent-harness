@@ -39,7 +39,7 @@ EXIT_MEANING = {
     1: "no ChatGPT instance could be reached or started",
     2: "usage error",
     3: "not signed in",
-    5: "reply had not settled",
+    5: "reply had not settled (no id was issued)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
     8: "the page was not an empty new chat (nothing was sent)",

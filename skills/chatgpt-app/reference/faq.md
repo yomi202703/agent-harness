@@ -18,7 +18,15 @@ Nothing was sent. The window the run claimed had a conversation id, turns or a t
 
 ## Exit 9, the sent conversation failed its check
 
-The prompt was sent, and no id was issued, so nothing can fetch it. After the reply settled the conversation had no saved id, had an id this script issued before, held more than one turn, or held a prompt other than the one typed. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. If every send fails on the prompt comparison, the app renders the user bubble differently from the typed text (`_same_text` compares with whitespace collapsed): probe it as `ui-contract.md` says.
+The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; or, after the reply settled, the conversation had no saved id, had an id this script issued before, held more than one turn, or held a prompt other than the one typed. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. If every send fails on the prompt comparison, the app renders the user bubble differently from the typed text (`_same_text` compares with whitespace collapsed): probe it as `ui-contract.md` says.
+
+## A send exits 5 and prints no id
+
+The reply had not settled by `--timeout`. An id is issued only after the reply settles and the conversation passes its check, so a reply still arriving issues nothing: the conversation stays on the account, unissued, and no fetch reaches it. Rerun the send with a longer `--timeout`.
+
+## A fetch says it could not prove every turn was read
+
+The app renders only the last few turns of a long conversation and draws earlier ones as it scrolls up, so `whole_conversation` scrolls the turns' scroller toward the start half a screen at a time. It returns the turns only when each newly rendered window overlapped the turns already held and the scroller sat at the top twice with nothing earlier appearing; otherwise the fetch exits 1 with nothing on stdout rather than return part of the conversation. A repeat on every long conversation means the scroller or `[data-turn-key]` moved: probe it as `ui-contract.md` says.
 
 ## Exit 10, the id was not issued by this script
 
@@ -36,7 +44,7 @@ Read the `alive_elsewhere` field before you believe the `reason`. `status` answe
 
 The window is showing a login prompt. Sign in once in the app by hand; the app keeps the session, and a second instance inherits it.
 
-## A send exits 5 with no id, although it registered
+## A send exits 5 and nothing ever generated, although it registered
 
 The window was closed with Cmd+W. Its page target outlives the native window and still answers CDP - the composer is in the DOM, the prompt lands, the send registers - but nothing ever generates. `ask.py windows` marks such a page `live: false` because its header renders no model, a claim skips it, and `close-window` removes it.
 

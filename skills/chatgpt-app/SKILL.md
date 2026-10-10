@@ -15,7 +15,7 @@ python3 ~/.claude/skills/chatgpt-app/scripts/ask.py fetch <id>      # stdout: th
 Every send opens a new conversation, waits for the reply, checks it, and prints its id. The fetch returns the conversation under that id as it stands, as `{"conversation_id", "turns": [{"user", "assistant"}], "settled"}`; the reply is the last turn's `assistant`. `fetch`, `read` and `show` take only an id a send printed. You choose only what the run means:
 
 - The prompt: English, whatever the conversation's language, with the owner's own words quoted as they wrote them. Ask for one JSON object only when a program parses the reply; otherwise ask for no format.
-- `--timeout N` (seconds, default 300) when the task needs longer thought.
+- `--timeout N` (seconds, default 300) when the task needs longer thought. A reply that has not settled by then issues no id, so the conversation cannot be fetched.
 - `--show` only when the owner asked to see the conversation; never on your own. Anything else on the owner's screen: `reference/owner-view.md`.
 
 On a non-zero exit, stderr says what happened and ends with a `NEXT:` line; do that. Do not pick a port or window, inspect the app, or ask the owner to quit it, unless you are repairing this skill.

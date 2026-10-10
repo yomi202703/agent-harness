@@ -507,12 +507,12 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
         "ws", {"id": "AAAA1111", "port": 9336}, lock))
     def prompt(ws, target, *args, **kwargs):
         target["conversation_id"] = "saved-id"
-        return 5
+        return 0
     monkeypatch.setattr(ask, "run_prompt", prompt)
     shown = []
     monkeypatch.setattr(ask, "show", lambda conv: (
         shown.append((conv, lock.released)), (None, "not saved"))[1])
-    assert ask.main(["--show", "x"]) == 5
+    assert ask.main(["--show", "x"]) == 0
     assert shown == [("saved-id", True)]
     assert "could not show" in capsys.readouterr().err
 
@@ -523,28 +523,19 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
 # chat, because every window of the app is titled "ChatGPT". The id was
 # printed nowhere, so the conversation could not be reopened.
 
-def test_a_refused_show_on_a_timed_out_run_says_one_next_line(monkeypatch, capsys):
-    # A timed-out send whose id was issued is still shown; when the show fails
-    # the timeout has its own advice too, and both go in one line.
+def test_a_timed_out_send_is_not_shown(monkeypatch, capsys):
+    # A send whose reply had not settled issued nothing, so there is no id
+    # to show; the one NEXT line is the timeout's own.
     lock = _FakeLock(9334, "AAAA1111")
     monkeypatch.setattr(ask, "claim", lambda *a, **k: (
         "ws", {"id": "AAAA1111", "port": 9334}, lock))
-
-    def _run(ws, tgt, *a, **k):
-        tgt["conversation_id"] = "6ac0-late"
-        return 5
-    monkeypatch.setattr(ask, "run_prompt", _run)
-
-    def _show(conv):
-        ask.show.next_move = "retry `ask.py show CONVERSATION_ID` later"
-        return None, "the viewer is busy with another operation"
-    monkeypatch.setattr(ask, "show", _show)
+    monkeypatch.setattr(ask, "run_prompt", lambda ws, tgt, *a, **k: 5)
+    monkeypatch.setattr(ask, "show", lambda conv: pytest.fail("showed an unissued run"))
     monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
     assert ask.run() == 5
     nexts = [l for l in capsys.readouterr().err.splitlines()
              if l.startswith("NEXT:")]
-    assert len(nexts) == 1
-    assert ask.NEXT_MOVE[5] in nexts[0] and "show CONVERSATION_ID" in nexts[0]
+    assert nexts == [f"NEXT: {ask.NEXT_MOVE[5]}"]
 
 
 def test_show_flag_shows_the_recorded_conversation_in_the_viewer(monkeypatch, capsys):
@@ -724,6 +715,7 @@ def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
     # No turns (a clean chat) and generating, so the send registers at once.
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "generating": True})
     monkeypatch.setattr(ask, "conversation_id", lambda ws: None)
+    monkeypatch.setattr(ask, "not_a_new_chat", lambda ws: None)
     assert ask.run_prompt("ws", {"id": "A"}, "hello") == ask.RETRY_FRESH
 
 
@@ -888,7 +880,7 @@ def test_read_scoped_to_shown_refuses_no_id_before_touching_app(monkeypatch, cap
 
 def test_read_scoped_to_shown_all_excludes_the_owners_other_conversation(monkeypatch):
     view = _stub_read_world(monkeypatch, shown="owner-conv")
-    monkeypatch.setattr(ask, "conversation_turns", lambda ws: [
+    monkeypatch.setattr(ask, "whole_conversation", lambda ws: [
         {"user": f"question in {view['conv']}", "assistant": f"reply in {view['conv']}"}])
     text, state, err = ask.read_conversation(conv="shown-conv", whole=True)
     assert err is None and state["conversation_id"] == "shown-conv"
@@ -911,7 +903,7 @@ def test_read_scoped_to_shown_discards_text_if_owner_switches_during_capture(mon
         view["conv"] = "unrelated-conv"
         return [{"assistant": "private unrelated text"}] if whole else "private unrelated text"
 
-    monkeypatch.setattr(ask, "conversation_turns" if whole else "last_assistant_text", switched)
+    monkeypatch.setattr(ask, "whole_conversation" if whole else "last_assistant_text", switched)
     text, state, err = ask.read_conversation(conv="shown-conv", whole=whole)
     assert text is state is None and "changed conversation" in err
     assert view["conv"] == "owner-conv"

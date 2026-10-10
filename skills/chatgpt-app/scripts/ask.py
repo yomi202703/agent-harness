@@ -1020,23 +1020,103 @@ def show(conv):
 show.next_move = None
 
 
-def conversation_turns(ws):
-    """Every turn of the open conversation as [{"user": ..., "assistant": ...}].
+def _js_scroller():
+    # The element the turns scroll in: the nearest scrolling ancestor of the
+    # first turn, else the document's own scroller.
+    return r"""const turns = [...document.querySelectorAll('%s')];
+      let s = turns[0] && turns[0].parentElement;
+      while (s && !(s.scrollHeight > s.clientHeight
+                    && /(auto|scroll)/.test(getComputedStyle(s).overflowY)))
+        s = s.parentElement;
+      s = s || document.scrollingElement;""" % TURN
 
-    The assistant side drops the step labels the way last_assistant_text
-    does, so a finished turn reads as its answer alone.
+
+def rendered_turns(ws):
+    """The turns the page renders now, keyed, and whether its scroller is at the top.
+
+    ([{"key", "user", "assistant"}], at_top). The assistant side drops the
+    step labels the way last_assistant_text does, so a finished turn reads as
+    its answer alone. The app keeps only some turns of a long conversation in
+    the DOM, so this is a window onto the conversation, not all of it.
     """
-    raw = ws.evaluate(r"""(() => JSON.stringify(
-      [...document.querySelectorAll('%s')].map(t => ({
+    raw = ws.evaluate(r"""(() => { %s
+      return JSON.stringify({top: !s || s.scrollTop <= 0, turns: turns.map(t => ({
+        key: t.getAttribute('data-turn-key'),
         user: ((t.querySelector('%s') || {}).innerText || '').trim(),
         assistant: [...t.querySelectorAll('%s')]
           .filter(b => b.getAttribute('data-markdown-text-tone') !== '%s')
           .map(b => b.innerText.trim()).filter(Boolean).join('\n\n'),
-      }))))()""" % (TURN, USER_TURN, ASSISTANT_BLOCK, PROGRESS_TONE))
+      }))}); })()""" % (_js_scroller(), USER_TURN, ASSISTANT_BLOCK,
+                        PROGRESS_TONE))
     try:
-        return json.loads(raw) if isinstance(raw, str) else []
+        got = json.loads(raw) if isinstance(raw, str) else {}
     except ValueError:
-        return []
+        got = {}
+    turns = got.get("turns") if isinstance(got, dict) else None
+    return (turns if isinstance(turns, list) else []), bool(
+        isinstance(got, dict) and got.get("top"))
+
+
+def conversation_turns(ws):
+    """The rendered turns as [{"user": ..., "assistant": ...}]."""
+    return [{"user": t.get("user", ""), "assistant": t.get("assistant", "")}
+            for t in rendered_turns(ws)[0]]
+
+
+def whole_conversation(ws, tries=400, settle_s=0.4):
+    """Every turn of the open conversation, or None when that is not proven.
+
+    The app keeps only the last few turns of a long conversation in the DOM
+    and renders earlier ones as the conversation scrolls up, so the turns are
+    gathered by scrolling toward the start half a screen at a time. Proven
+    whole means: each new window of turns overlapped the turns already held
+    (no gap between them), and the scroller sat at the top on two reads in a
+    row with no earlier turn appearing. Anything else -- a turn without a
+    key, a window that jumped past the held turns, the top never reached --
+    is None, so a caller never gets a part presented as the whole.
+    """
+    def keyed(turns):
+        keys = [t.get("key") for t in turns]
+        if not turns or not all(isinstance(k, str) and k for k in keys) \
+                or len(set(keys)) != len(keys):
+            return None
+        return keys
+
+    held, top = rendered_turns(ws)
+    held_keys = keyed(held)
+    if held_keys is None:
+        return None
+    quiet = 0
+    for _ in range(tries):
+        ws.evaluate(r"""(() => { %s
+          if (!s) return false;
+          s.scrollTop = Math.max(0, s.scrollTop - s.clientHeight / 2);
+          return true; })()""" % _js_scroller())
+        time.sleep(settle_s)
+        page, top = rendered_turns(ws)
+        keys = keyed(page)
+        if keys is None:
+            return None
+        fresh = [k for k in keys if k not in held_keys]
+        if fresh:
+            # Scrolling up adds turns before the held ones: the window must
+            # be the new turns followed by a prefix of what is held.
+            n = len(fresh)
+            overlap = keys[n:]
+            if keys[:n] != fresh or not overlap or overlap != held_keys[:len(overlap)]:
+                return None
+            held = page[:n] + held
+            held_keys = keys[:n] + held_keys
+            quiet = 0
+            continue
+        if top and keys[0] == held_keys[0]:
+            quiet += 1
+            if quiet >= 2:
+                return [{"user": t.get("user", ""),
+                         "assistant": t.get("assistant", "")} for t in held]
+        else:
+            quiet = 0
+    return None
 
 
 @contextlib.contextmanager
@@ -1080,14 +1160,21 @@ def unissued(conv):
 def not_a_new_chat(ws):
     """Why this page may not take a send, or None when it is an empty new chat.
 
-    Asked right before the prompt is typed, after the claim, the effort and
-    the model reads, so nothing that happened to the window since the claim
-    can carry a prompt into a conversation: no conversation id (sidebar or
-    route), no turns, and not a temporary chat, which would never get an id.
+    Asked right before every insertion of the prompt, a retry's included,
+    so nothing that happened to the window since the claim or since a first
+    click that did not register can carry a prompt into a conversation: no
+    conversation id in the sidebar, no conversation route in the URL (a
+    route opens before its turns render, so an empty page on one is still
+    an existing conversation), no turns, and not a temporary chat, which
+    would never get an id.
     """
     conv = conversation_id(ws)
     if conv:
         return f"the page has conversation {conv} open"
+    href = ws.evaluate("location.href")
+    if not isinstance(href, str) or href.startswith(CONVERSATION_URL) \
+            or "%2Fc%2F" in href or "/c/" in href:
+        return f"the page's route {href!r} is not an empty new chat"
     st = read_state(ws)
     if st.get("user_turns") or st.get("assistant_turns") or st.get("last_turn"):
         return (f"the page carries turns (user {st.get('user_turns', 0)}, "
@@ -1139,9 +1226,11 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     """An issued conversation as it stands. (result, error, port).
 
     Opened by its id in a worker window, never the viewer, so a caller's
-    fetch takes nothing off the owner's screen. Every turn the page renders
-    is returned, the owner's later ones included (d-ah-20261010-160723); the
-    app keeps only the last four turns of a long conversation in the DOM.
+    fetch takes nothing off the owner's screen. Every turn under the id is
+    returned, the owner's later ones included (d-ah-20261010-160723). The app
+    keeps only the last few turns of a long conversation in the DOM, so they
+    are gathered by whole_conversation(), and a fetch that cannot prove it
+    holds them all is an error, never a part at exit 0.
     """
     ws, target, lock = claim(port, None, wait, max_instances, pinned,
                              workers_only=True)
@@ -1153,13 +1242,21 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
         if not open_conversation(ws, conv, refresh=True):
             return None, (f"conversation {conv} did not open (the account does "
                           f"not hold it, or it did not load within 20s)"), scan
+        # Settled on both sides of the gathering: the last turn's text is
+        # read first, so a reply that finished during the scroll was taken
+        # while it was still arriving.
+        before = read_state(ws)
+        turns = whole_conversation(ws)
         state = read_state(ws)
-        turns = conversation_turns(ws)
         if conversation_id(ws) != conv:
             return None, ("the fetch window changed conversation; retry"), scan
+        if turns is None:
+            return None, (f"could not prove every turn of conversation {conv} "
+                          f"was read (the app renders a long conversation a "
+                          f"few turns at a time), so nothing is returned"), scan
         return {"conversation_id": conv, "turns": turns,
-                "settled": not (state.get("generating")
-                                or state.get("streaming"))}, None, scan
+                "settled": not any(st.get("generating") or st.get("streaming")
+                                   for st in (before, state))}, None, scan
     finally:
         # A managed window is reset by the next claim; anything else was a
         # clean chat when claimed and is put back to one.
@@ -1235,8 +1332,12 @@ def _read_open(ws, scan, target, whole, conv):
         text = last_assistant_text(ws).strip()
     else:
         # Delimiters a heading inside a prompt or a reply cannot be mistaken for.
+        turns = whole_conversation(ws)
+        if turns is None:
+            return None, None, (f"could not prove every turn of conversation "
+                                f"{conv} was read, so nothing is returned")
         parts = []
-        for n, turn in enumerate(conversation_turns(ws), 1):
+        for n, turn in enumerate(turns, 1):
             if turn.get("user"):
                 parts.append(f"===== turn {n}: user =====\n" + turn["user"])
             if turn.get("assistant"):
@@ -1699,7 +1800,7 @@ def main(argv=None):
               file=sys.stderr)
         return 1
     conv = target.get("conversation_id")
-    if show_after and rc in (0, 5) and conv:
+    if show_after and rc == 0 and conv:
         # Only the issued id is shown; a window is never rediscovered.
         try:
             out, err = show(conv)
@@ -1709,14 +1810,12 @@ def main(argv=None):
                      or f"retry `ask.py show {conv}`")
         if err:
             print(f"ERROR: could not show: {err}", file=sys.stderr)
-            main.next_move = (next_show if rc == 0 else
-                              f"{NEXT_MOVE[rc]}; to show it, {next_show}")
+            main.next_move = next_show
         else:
             print(f"chatgpt-app: shown {json.dumps(out)}", file=sys.stderr)
     # The reply has settled and the id is issued, so the instance has nothing
     # left to hold: `fetch ID` opens it again. A named place stays up because
-    # its caller means to come back to it; a timed-out reply may still be
-    # arriving there.
+    # its caller means to come back to it.
     done_port = target.get("port", port)
     if (rc == 0 and done_port in MANAGED_PORTS and not (pinned or window)
             and quit_if_free(done_port)):
@@ -1729,12 +1828,12 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
                meta_path=None, effort=DEFAULT_EFFORT):
     """Send one prompt in an already claimed window; print its issued id.
 
-    The page is checked to be an empty new chat right before the prompt is
-    typed, and once the reply settles the conversation is checked and its id
-    issued (issue()). Only the id goes to stdout; `fetch ID` returns the
-    conversation. The send waits for the reply so that the check sees the
-    whole exchange; a timed-out send still issues the id when the checks
-    pass, so the rest can be fetched without sending again.
+    The page is checked to be an empty new chat right before every insertion
+    of the prompt, and once the reply settles the conversation is checked and
+    its id issued (issue()). Only the id goes to stdout; `fetch ID` returns
+    the conversation. The send waits for the reply so that the check sees the
+    whole exchange; a send whose reply has not settled by --timeout issues
+    nothing and prints nothing on stdout.
     """
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
@@ -1752,11 +1851,6 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
               file=sys.stderr)
         return 7
     model = read_model(ws) if meta_path else None
-    refusal = not_a_new_chat(ws)
-    if refusal:
-        print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
-              f"so nothing was sent.", file=sys.stderr)
-        return 8
     before = read_state(ws)
 
     def send_registered():
@@ -1764,29 +1858,47 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
         return (st.get("user_turns", 0) >= 1 or st.get("last_turn")
                 or st.get("assistant_turns", 0) >= 1 or st.get("generating"))
 
-    if not insert_prompt(ws, prompt):
-        print("ERROR: prompt did not land in the composer.", file=sys.stderr)
-        return 1
-    click_send(ws)
-    time.sleep(2)
-    if not send_registered():
-        insert_prompt(ws, prompt)
+    # Every insertion, a retry's included, is preceded by the new-chat check:
+    # a first click that did not register leaves the window free to move,
+    # and a retry typed blind would land wherever it moved to.
+    for attempt in (1, 2):
+        refusal = not_a_new_chat(ws)
+        if refusal and attempt == 1:
+            print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
+                  f"so nothing was sent.", file=sys.stderr)
+            return 8
+        if refusal:
+            print(f"ERROR: {refusal} after the first click did not register; "
+                  f"the prompt was not typed again, but the first click may "
+                  f"still have sent it, and no id was issued.", file=sys.stderr)
+            return 9
+        if not insert_prompt(ws, prompt):
+            print("ERROR: prompt did not land in the composer.", file=sys.stderr)
+            return 1
         click_send(ws)
         time.sleep(2)
-        if not send_registered():
-            print("ERROR: send did not register (no new user turn).",
-                  file=sys.stderr)
-            return 1
+        if send_registered():
+            break
+    else:
+        print("ERROR: send did not register (no new user turn).",
+              file=sys.stderr)
+        return 1
 
     text, settled = poll_reply(ws, 0, timeout)
     if ATTESTATION_TEXT in text:
         return RETRY_FRESH
     after = read_state(ws)
-    conv = saved_conversation_id(ws)
-    if not conv and not settled:
-        print(f"TIMEOUT after {timeout}s, and the conversation has no saved "
-              f"id yet, so none was issued.", file=sys.stderr)
+    if not settled:
+        # Issued only once the reply settled and the check passed: a reply
+        # still arriving could still turn into something the check refuses.
+        conv = conversation_id(ws)
+        where = (f"conversation {conv} exists on the account" if conv else
+                 "the conversation may exist on the account")
+        print(f"TIMEOUT after {timeout}s; the reply had not settled, so "
+              f"{where} unissued: no id was printed and it cannot be fetched.",
+              file=sys.stderr)
         return 5
+    conv = saved_conversation_id(ws)
     refusal = issue(ws, conv, prompt, target.get("port", port), target.get("id"))
     if refusal:
         print(f"ERROR: {refusal}; the prompt was sent, but no id was issued.",
@@ -1808,12 +1920,6 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
                 "conversation_id": conv,
             }, handle, ensure_ascii=False)
     print(conv)
-    if not settled:
-        # The reply goes on arriving on the server; the issued id is how the
-        # caller gets it without sending the prompt a second time.
-        print(f"TIMEOUT after {timeout}s; the reply had not settled.",
-              file=sys.stderr)
-        return 5
     return 0
 
 
@@ -1835,9 +1941,9 @@ NEXT_MOVE = {
        "line above to the owner",
     2: "the command line was wrong; the line above says what to change",
     3: "ask the owner to sign in once in the ChatGPT app, then rerun",
-    5: "the reply had not settled; when stdout holds an id, `ask.py fetch ID` "
-       "returns the conversation later without sending again. Rerun with a "
-       "longer --timeout only when no id was printed",
+    5: "the reply had not settled. After a send no id was issued, so the "
+       "conversation cannot be fetched: rerun the send with a longer "
+       "--timeout. After a read, read again once it settles",
     6: "every window stayed busy; rerun later",
     7: "rerun once; if it repeats, --effort keep sends at whatever effort "
        "the picker holds",

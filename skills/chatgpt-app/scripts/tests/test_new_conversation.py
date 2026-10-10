@@ -38,12 +38,22 @@ class StandInPage:
 
     It knows each query ask.py makes by a fragment of its text, and fails the
     test on any other, so a new query cannot slip past it unanswered.
+
+    The DOM is virtualised as the app's is: of a conversation's turns only a
+    window of at most DOM_TURNS is rendered, the last ones when it opens, and
+    scrolling up renders earlier ones and drops later ones.
     """
+
+    DOM_TURNS = 4
+    SCROLL_TURNS = 2
 
     def __init__(self, account, conv=None, temporary=False):
         self.account = account
         self.conv = None
-        self.turns = []
+        self.turns = []        # every turn of the open conversation
+        self.start = 0         # the first rendered turn
+        self.hidden = []       # stored turns of a route whose turns never rendered
+        self.highlighted = True
         self.href = cdp.MAIN_URL
         self.temporary = temporary
         self.composer = ""
@@ -51,6 +61,9 @@ class StandInPage:
         self.navigations = []
         self.marker = False
         self.failed = False
+        self.streaming = False
+        self.drop_clicks = 0
+        self.on_drop = None
         self.on_model_read = None
         self.after_send = None
         if conv:
@@ -68,6 +81,8 @@ class StandInPage:
         self.failed = False
         self.composer = ""
         self.temporary = False
+        self.streaming = False
+        self.hidden, self.highlighted = [], True
         if url == cdp.MAIN_URL:
             self.conv, self.turns, self.href = None, [], url
             return {}
@@ -77,6 +92,7 @@ class StandInPage:
             self.turns = [dict(t) for t in self.account.conversations[conv]]
         else:
             self.conv, self.turns, self.failed = None, [], True
+        self.to_end()
         return {}
 
     def insert_text(self, text):
@@ -89,7 +105,8 @@ class StandInPage:
         if "last_turn:" in js:
             return json.dumps(self.state())
         if 'aria-current="page"' in js:
-            return ask.CONVERSATION_PREFIX + self.conv if self.conv else None
+            return (ask.CONVERSATION_PREFIX + self.conv
+                    if self.conv and self.highlighted else None)
         if js == "location.href":
             return self.href
         if "__chatgptAppPreviousDocument = true" in js:
@@ -97,11 +114,15 @@ class StandInPage:
             return None
         if "__chatgptAppPreviousDocument === true" in js:
             return self.marker
+        if "s.scrollTop = Math.max" in js:
+            self.start = max(0, self.start - self.SCROLL_TURNS)
+            return True
         if "user: ((t.querySelector" in js:
-            return json.dumps([{"user": t["user"], "assistant": t["assistant"]}
-                               for t in self.turns])
+            return json.dumps({"top": self.start == 0, "turns": [
+                {"key": t["key"], "user": t["user"],
+                 "assistant": t["assistant"]} for t in self.rendered()]})
         if "const turns = [...document.querySelectorAll" in js:
-            answered = [t for t in self.turns if t["assistant"]]
+            answered = [t for t in self.rendered() if t["assistant"]]
             return answered[-1]["assistant"] if answered else ""
         if "document.body.innerText" in js:
             return self.failed
@@ -110,7 +131,14 @@ class StandInPage:
         if ".innerText.length" in js:
             return len(self.composer)
         if "b.disabled" in js:
+            if self.drop_clicks:
+                self.drop_clicks -= 1
+                if self.on_drop:
+                    self.on_drop(self)
+                return False
             return self.send()
+        if "{focus(){}}).focus()" in js:
+            return None
         if "PointerEvent" in js:
             return True
         if "menuitemradio" in js:
@@ -120,24 +148,40 @@ class StandInPage:
         raise AssertionError(f"the stand-in page does not know {js[:90]!r}")
 
     # --- what the app does -----------------------------------------------
+    def rendered(self):
+        return self.turns[self.start:self.start + self.DOM_TURNS]
+
+    def to_end(self):
+        self.start = max(0, len(self.turns) - self.DOM_TURNS)
+
     def state(self):
-        last = self.turns[-1] if self.turns else None
+        shown = self.rendered()
+        last = shown[-1] if shown else None
         return {
             "last_turn": last["key"] if last else None,
             "last_answered": bool(last and last["assistant"]),
             "composer": True, "login": False, "temporary": self.temporary,
             "picker": "極高", "effort": "max",
-            "user_turns": sum(1 for t in self.turns if t["user"]),
-            "assistant_turns": sum(1 for t in self.turns if t["assistant"]),
-            "generating": False, "streaming": 0, "policy": False,
+            "user_turns": sum(1 for t in shown if t["user"]),
+            "assistant_turns": sum(1 for t in shown if t["assistant"]),
+            "generating": self.streaming, "streaming": int(self.streaming),
+            "policy": False,
         }
 
     def add_turn(self, user, assistant="ok"):
-        turn = {"key": f"k{len(self.turns) + 1}", "user": user,
-                "assistant": assistant}
-        self.turns.append(turn)
+        n = len(self.hidden) + len(self.turns) + 1
+        self.turns.append({"key": f"k{n}", "user": user, "assistant": assistant})
+        self.to_end()
         if self.conv:
-            self.account.conversations[self.conv] = [dict(t) for t in self.turns]
+            self.account.conversations[self.conv] = (
+                [dict(t) for t in self.hidden + self.turns])
+
+    def route_to(self, conv):
+        """The window moves to `conv`'s route; its turns have not rendered."""
+        self.conv, self.href = conv, cdp.CONVERSATION_URL + conv
+        self.highlighted = False
+        self.turns, self.start = [], 0
+        self.hidden = [dict(t) for t in self.account.conversations[conv]]
 
     def send(self):
         if not self.composer:
@@ -147,6 +191,7 @@ class StandInPage:
         if not self.conv:
             self.conv = self.account.next_id()
             self.href = cdp.CONVERSATION_URL + self.conv
+        self.highlighted = True
         self.add_turn(text, f"reply to: {text}")
         if self.after_send:
             self.after_send(self)
@@ -242,6 +287,41 @@ def test_a_page_with_a_conversation_open_is_refused_before_typing(app, capsys):
     assert app.page.typed == [] and app.issued() == []
 
 
+def test_a_route_to_a_conversation_is_refused_before_its_turns_render(app, capsys):
+    # The URL carries the id; the sidebar has not highlighted it and no turn
+    # has rendered, so only the route says this is an existing conversation.
+    app.account.conversations["c-owner"] = [
+        {"key": "k1", "user": "the owner's question", "assistant": "x"}]
+    app.page.route_to("c-owner")
+    assert ask.main([PROMPT]) == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and "c-owner" in captured.err
+    assert app.page.typed == [] and app.issued() == []
+
+
+def test_a_dropped_click_is_retried_into_the_same_empty_chat(app, capsys):
+    app.page.drop_clicks = 1
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [PROMPT] and app.issued() == ["c-0001"]
+
+
+def test_a_retry_is_checked_again_and_never_types_into_a_conversation(app, capsys):
+    # The first click is dropped and the window moves to the owner's
+    # conversation, whose turns have not rendered yet. The retry is checked
+    # like the first insertion and refused; nothing is typed there.
+    stored = [{"key": "k1", "user": "the owner's question", "assistant": "x"}]
+    app.account.conversations["c-owner"] = [dict(t) for t in stored]
+    app.page.drop_clicks = 1
+    app.page.on_drop = lambda page: page.route_to("c-owner")
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 9 and captured.out == ""
+    assert "after the first click did not register" in captured.err
+    assert app.page.typed == [] and app.issued() == []
+    assert app.account.conversations["c-owner"] == stored
+
+
 def test_a_turn_that_appears_after_the_claim_is_refused_before_typing(app, capsys,
                                                                       tmp_path):
     # Clean when claimed; the owner types into the window while the run reads
@@ -306,6 +386,24 @@ def test_a_conversation_with_no_id_issues_nothing(app, capsys):
     assert app.issued() == []
 
 
+def test_a_reply_still_streaming_at_the_timeout_issues_nothing(app, capsys,
+                                                              monkeypatch, tmp_path):
+    def streaming(page):
+        page.streaming = True
+    app.page.after_send = streaming
+    meta = tmp_path / "meta.json"
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--timeout", "0", "--meta",
+                                          str(meta), PROMPT])
+    assert ask.run() == 5
+    captured = capsys.readouterr()
+    assert captured.out == "", "no id is printed before the reply settles"
+    assert app.issued() == [] and not meta.exists()
+    assert "c-0001 exists on the account unissued" in captured.err
+    assert captured.err.splitlines()[-1] == f"NEXT: {ask.NEXT_MOVE[5]}"
+    # Unissued means unfetchable.
+    assert ask.main(["fetch", "c-0001"]) == 10
+
+
 # --- fetch: the conversation as it stands, by issued id only -----------------
 
 def test_fetch_returns_the_conversation_under_its_issued_id(app, capsys):
@@ -321,6 +419,63 @@ def test_fetch_returns_the_conversation_under_its_issued_id(app, capsys):
     assert got["turns"] == [
         {"user": PROMPT, "assistant": f"reply to: {PROMPT}"},
         {"user": "owner follow-up", "assistant": "owner reply"}]
+
+
+def _long_conversation(app, count=6):
+    app.issue("c-long")
+    turns = [{"key": f"k{n}", "user": f"question {n}", "assistant": f"answer {n}"}
+             for n in range(1, count + 1)]
+    app.account.conversations["c-long"] = turns
+    return [{"user": t["user"], "assistant": t["assistant"]} for t in turns]
+
+
+def test_fetch_returns_every_turn_of_a_virtualised_conversation(app, capsys):
+    # Six stored turns; the page renders only the last four until scrolled.
+    whole = _long_conversation(app)
+    assert ask.main(["fetch", "c-long"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["turns"] == whole
+
+
+def test_a_reply_that_finishes_during_the_fetch_is_not_called_settled(app, capsys,
+                                                                     monkeypatch):
+    # The last turn is read while still streaming; it settles before the
+    # fetch ends. What was read is not the settled reply.
+    _long_conversation(app)
+    real = StandInPage.cmd
+
+    def opened_streaming(page, method, params=None):
+        out = real(page, method, params)
+        if method == "Page.navigate" and page.conv:
+            page.streaming = True
+        return out
+
+    monkeypatch.setattr(StandInPage, "cmd", opened_streaming)
+    real_eval = StandInPage.evaluate
+
+    def settle_on_scroll(page, js):
+        if "s.scrollTop = Math.max" in js:
+            page.streaming = False
+        return real_eval(page, js)
+
+    monkeypatch.setattr(StandInPage, "evaluate", settle_on_scroll)
+    assert ask.main(["fetch", "c-long"]) == 5
+    assert json.loads(capsys.readouterr().out)["settled"] is False
+
+
+@pytest.mark.parametrize("scroll, why", [
+    (0, "scrolling never reaches the start"),
+    (StandInPage.DOM_TURNS + 1, "scrolling jumps past the held turns"),
+])
+def test_a_fetch_that_cannot_prove_it_is_whole_returns_nothing(app, capsys,
+                                                               monkeypatch,
+                                                               scroll, why):
+    _long_conversation(app, 12)
+    monkeypatch.setattr(StandInPage, "SCROLL_TURNS", scroll)
+    assert ask.main(["fetch", "c-long"]) != 0, why
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "could not prove every turn" in captured.err
 
 
 @pytest.mark.parametrize("command", [["fetch"], ["read"], ["read", "--all"],
