@@ -1723,6 +1723,30 @@ def test_adapter_bad_evaluator_keyword_exits_internal(tmp_path, call):
     assert "TypeError" in proc.stderr
 
 
+# Review round 5: a BaseException escaping the evaluator after it recorded the
+# check's state (here a KeyboardInterrupt raised by a trace function on the
+# first line event after the record, i.e. the return line), swallowed by the
+# queue script, is an error, never the recorded "open".
+def test_adapter_interrupt_after_recorded_state_exits_internal(tmp_path):
+    fired = tmp_path / "fired"
+    proc = run_adapter(tmp_path, "    fired = []\n"
+        "    def local(frame, event, arg):\n"
+        "        if event == 'line' and not fired and 'slot' in frame.f_locals:\n"
+        "            if frame.f_locals['outcomes'][frame.f_locals['slot']] == 'open':\n"
+        f"                fired.append(1)\n                Path({str(fired)!r}).write_text('')\n"
+        "                raise KeyboardInterrupt('injected after record')\n"
+        "        return local\n"
+        "    sys.settrace(lambda frame, event, arg:\n"
+        "                 local if frame.f_code is evaluate.__code__ else None)\n"
+        "    try:\n"
+        "        evaluate(\"python3 -c 'raise SystemExit(1)'\", timeout=5)\n"
+        "    except KeyboardInterrupt:\n        pass\n"
+        "    finally:\n        sys.settrace(None)\n"
+        "    return 1\n")
+    assert fired.exists(), proc.stderr
+    assert proc.returncode == 70, proc.stderr
+
+
 def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
     # The queue script swallows the unwind and returns the open status; the
     # adapter still reports the termination and leaves no check behind.

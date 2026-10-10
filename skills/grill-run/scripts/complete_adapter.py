@@ -71,12 +71,18 @@ def main():
         # unknown or missing keyword is a TypeError raised before this body
         # runs, so that call is never recorded; unswallowed, it reaches
         # internal_error. The body latches "error" first and replaces it with
-        # the state only when the check returns.
+        # the state only when the check returns; any BaseException escaping
+        # the body after that, even a KeyboardInterrupt on the return line,
+        # restores "error". Only a normal return leaves the recorded state.
         outcomes.append("error")
         slot = len(outcomes) - 1
-        state, detail = check(command, cwd, timeout)
-        outcomes[slot] = state
-        return state, detail
+        try:
+            state, detail = check(command, cwd, timeout)
+            outcomes[slot] = state
+            return state, detail
+        except BaseException:
+            outcomes[slot] = "error"
+            raise
     # evaluate's original default was bound at definition; retain the queue
     # script's reviewer gate and receipts, but capture the check's full output.
     tool.evaluate = evaluate

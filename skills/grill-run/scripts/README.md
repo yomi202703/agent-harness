@@ -111,7 +111,9 @@ passed through: a `SystemExit` of any code, any other exception before or after
 the check, no evaluation, several evaluations, a failed evaluation, or a return
 that contradicts the recorded state all exit 70. A call to the evaluator that
 fails at argument binding (an unknown or missing keyword) is not recorded: its
-`TypeError`, unswallowed, exits 70. Out of reach, as `os._exit` is: a queue
+`TypeError`, unswallowed, exits 70. One that raises from its body, at any point
+up to its return and even after the check's state is recorded, is recorded as
+an error and exits 70 even when the queue script swallows it. Out of reach, as `os._exit` is: a queue
 script that swallows that `TypeError` and then evaluates successfully; the exit
 follows that later evaluation. SIGTERM during the run unwinds
 the owned groups and exits 143. run.py never searches the output to classify.
