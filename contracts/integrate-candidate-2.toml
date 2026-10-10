@@ -1,0 +1,11 @@
+# TODO row t-ah-20261006-162132, decision d-ah-20261006-162028: integrate.py lands only an ephemeral merge candidate of current main and the lane head, re-runs the contract's acceptance on that candidate under an integration lock, writes a receipt naming main sha, lane sha and candidate tree, and marks ready receipts taken against an older main stale; --check-only reports stale-ready. Replaces integrate-candidate-1 (abandoned; its commit f60862c2 is kept as tag keep/integrate-candidate-1), whose change broke two farm simulator tests outside its owned paths.
+lane = "integrate-candidate-2"
+owned_paths = ["harness/farm/integrate.py", "harness/farm/integrate.sh", "harness/farm/receipts.py", "harness/farm/sim/**", "tests/test_integrate_candidate.py", "tests/test_farm_integrate.py", "tests/test_farm_receipts.py", "tests/test_farm_sim_differential.py", "tests/test_farm_sim_invariants.py", "tests/test_farm_sim_model.py", "tests/test_farm_sim_runner.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/farm/lanes.jsonl", "harness/config/**", "harness/hooks/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "skills/**"]
+
+[[acceptance]]
+name = "integrate-candidate"
+# perl's alarm is V2's 600 s bound for new contracts.
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_integrate_candidate.py", "tests/test_farm_integrate.py", "tests/test_farm_receipts.py", "tests/test_farm_sim_differential.py", "tests/test_farm_sim_invariants.py", "tests/test_farm_sim_model.py", "tests/test_farm_sim_runner.py"]
+red_at_base = "tests/test_integrate_candidate.py does not exist at base"
