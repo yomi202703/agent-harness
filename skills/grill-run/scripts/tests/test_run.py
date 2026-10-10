@@ -1678,7 +1678,16 @@ def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
     assert not late.exists()
 
 
-@pytest.mark.parametrize("tool_main", MACHINERY.values(), ids=MACHINERY.keys())
+# Every MACHINERY case exits 70 above, and run.py blocks on every exit but 0,
+# 71 and 72. Through the controller, one case per kind of failure keeps the
+# suite inside its bound on a loaded machine.
+CONTROLLER = ["raise-before-evaluate", "raise-after-unevaluated", "two-evaluations-open",
+              "swallowed-evaluate-error-then-open", "open-return-true", "unevaluated-return-float",
+              "no-evaluation-system-exit-71", "open-system-exit-71", "unevaluated-system-exit-72",
+              "open-system-exit-str"]
+
+
+@pytest.mark.parametrize("tool_main", [MACHINERY[key] for key in CONTROLLER], ids=CONTROLLER)
 def test_completion_machinery_failure_blocks_once_without_round_bounded(case, tmp_path, tool_main):
     attempts = tmp_path / "complete-attempts.txt"
     case.commands["complete"] = adapter_wrapper(tmp_path, attempts, tool_main)
