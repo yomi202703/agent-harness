@@ -14,12 +14,33 @@ def test_ask_is_the_sibling_ask_py_even_through_a_link(tmp_path):
     assert os.path.isfile(client.ASK)
 
 
-def test_command_is_a_new_chat_with_meta_and_default_effort():
-    cmd = client.command("p", "/m.json", 42, ask="/x/ask.py", python="python3")
-    assert cmd == ["python3", "/x/ask.py", "--new", "--timeout", "42",
-                   "--meta", "/m.json", "p"]
-    assert "--effort" in client.command("p", "/m", 1, effort="high")
-    assert "--temporary" not in cmd
+def test_send_is_a_new_chat_with_meta_and_default_effort():
+    cmd = client.send_command("p", "/m.json", 42, ask="/x/ask.py", python="python3")
+    assert cmd == ["python3", "/x/ask.py", "--timeout", "42", "--meta", "/m.json", "p"]
+    assert "--effort" in client.send_command("p", "/m", 1, effort="high")
+    for gone in ("--new", "--continue", "--temporary", "--window"):
+        assert gone not in cmd
+
+
+def test_fetch_takes_the_id_alone():
+    assert client.fetch_command("c-1", ask="/x/ask.py", python="python3") == [
+        "python3", "/x/ask.py", "fetch", "c-1"]
+
+
+def test_a_send_yields_one_id_or_none():
+    assert client.conversation_id("c-1\n") == "c-1"
+    assert client.conversation_id("") is None
+    assert client.conversation_id("c-1\nc-2\n") is None
+    assert client.conversation_id("the reply text") is None
+
+
+def test_the_latest_reply_is_the_conversations_last_answer():
+    fetched = client.read_fetch(json.dumps({"conversation_id": "c-1", "turns": [
+        {"user": "q", "assistant": '{"findings": []}'},
+        {"user": "owner", "assistant": ""}], "settled": True}))
+    assert client.latest_reply(fetched) == '{"findings": []}'
+    assert client.read_fetch("not json") is None
+    assert client.latest_reply(None) == ""
 
 
 def test_model_label_splits_model_and_effort():

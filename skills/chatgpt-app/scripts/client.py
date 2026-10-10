@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """The one place a caller in another skill learns how to use ask.py.
 
-seats (the `outside` seat) runs ask.py as a subprocess and reads its reply as
-JSON. It and exsource (retired 2026-10-03) each used to carry their own copy of the argv, the --meta reading and the reply repair, and the copies
-drifted: the raw-newline bug was fixed twice, separately, and an app update
+grill-run's external.py runs ask.py as a subprocess and reads its reply as
+JSON. The seats `outside` seat and exsource (retired 2026-10-03) each used to
+carry their own copy of the argv, the --meta reading and the reply repair, and
+the copies drifted: the raw-newline bug was fixed twice, separately, and an app update
 left both repeating facts about ask.py that were no longer true
 (d-ah-20260930-015443). They now reach this file through a relative symlink,
 `<skill>/scripts/chatgpt_client.py -> ../../chatgpt-app/scripts/client.py`,
 and declare `requires = ["chatgpt-app"]` in registry.toml, which
 `skillctl validate` checks (d-ah-20260930-020741).
 
-Running the process stays with the caller: seats injects a runner for its
-tests. What lives here is
-what ask.py decides: how it is invoked, what --meta holds, what its exit codes
-mean, and what the app does to a JSON reply on the way out.
+A caller sends, then fetches (d-ah-20261010-155932). The send opens a new
+conversation, waits for the reply and prints only that conversation's id; the
+fetch takes the id and prints the conversation as it stands, as JSON, turns
+the owner added later included (d-ah-20261010-160723). The reply a caller
+parses is the conversation's latest one (latest_reply).
+
+Running the process stays with the caller, so a test can inject a runner.
+What lives here is what ask.py decides: how it is invoked, what --meta and
+the fetch hold, what its exit codes mean, and what the app does to a JSON
+reply on the way out.
 """
 import json
 import os
@@ -32,33 +39,61 @@ EXIT_MEANING = {
     1: "no ChatGPT instance could be reached or started",
     2: "usage error",
     3: "not signed in",
-    4: "temporary chat could not be entered",
-    5: "reply timed out (partial text printed)",
+    5: "reply had not settled",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
+    8: "the page was not an empty new chat (nothing was sent)",
+    9: "the sent conversation failed its new-conversation check (no id issued)",
+    10: "the conversation id was not issued by ask.py",
 }
 
 
-def command(prompt, meta_path, timeout, new=True, effort=None, ask=None,
-            python=None):
-    """argv for one ask.py run: a fresh chat, the reply on stdout, --meta.
+def send_command(prompt, meta_path, timeout, effort=None, ask=None,
+                 python=None):
+    """argv for one send: a new conversation, its id on stdout, --meta.
 
-    `effort` None leaves ask.py's default, which is 極高 (`max`). Every ask.py
-    prompt is a fresh chat since 2026-10-03; `--new` stays in the argv
-    because it is accepted and callers' tests pin it. Continuing a
-    conversation needs a named window, which no caller has, so `new=False`
-    is refused rather than quietly turned into a fresh chat.
+    `effort` None leaves ask.py's default, which is 極高 (`max`). There is no
+    way to name a window or a conversation: ask.py opens a new one every time.
     """
-    if not new:
-        raise ValueError("ask.py continues a conversation only with "
-                         "--continue --window ID; client callers run fresh")
     cmd = [python or sys.executable, str(ask or ASK)]
-    cmd.append("--new")
     cmd += ["--timeout", str(int(timeout)), "--meta", str(meta_path)]
     if effort:
         cmd += ["--effort", effort]
     cmd.append(prompt)
     return cmd
+
+
+def fetch_command(conversation_id, ask=None, python=None):
+    """argv for fetching the conversation a send issued, by its id alone."""
+    return [python or sys.executable, str(ask or ASK), "fetch",
+            str(conversation_id)]
+
+
+def conversation_id(stdout):
+    """The id a send printed, or None when stdout is not exactly one id."""
+    lines = [line.strip() for line in (stdout or "").splitlines() if line.strip()]
+    if len(lines) != 1 or any(ch.isspace() for ch in lines[0]):
+        return None
+    return lines[0]
+
+
+def read_fetch(stdout):
+    """The conversation a fetch printed, or None if it is not one."""
+    try:
+        got = json.loads(stdout or "")
+    except ValueError:
+        return None
+    if not isinstance(got, dict) or not isinstance(got.get("turns"), list):
+        return None
+    return got
+
+
+def latest_reply(conversation):
+    """The conversation's latest assistant text, whoever asked for it."""
+    for turn in reversed((conversation or {}).get("turns") or []):
+        if isinstance(turn, dict) and (turn.get("assistant") or "").strip():
+            return turn["assistant"]
+    return ""
 
 
 def read_meta(path):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a prompt to the ChatGPT desktop app and print the reply.
+"""Send a prompt to the ChatGPT desktop app in a new conversation; print its id.
 
 Usage:
     python3 ask.py up                        # launch the app with a debug port
@@ -7,18 +7,29 @@ Usage:
     python3 ask.py windows                   # JSON: every chat window, busy or free
     python3 ask.py new-window                # open one more window, print its id
     python3 ask.py close-window ID           # close one window
-    python3 ask.py show [--window ID] [CONV]  # put a conversation on the owner's screen
-    python3 ask.py --show "prompt"           # ask, then show the conversation
-    python3 ask.py read [--all] [--window ID] CONV  # read only this conversation
-    python3 ask.py "prompt"                  # ask in a new chat (always; --new is accepted)
-    python3 ask.py --continue --window ID "prompt"   # carry on that window's conversation
-    python3 ask.py --temporary "prompt"      # in a temporary chat (not kept in history)
+    python3 ask.py "prompt"                  # send in a new chat; stdout is its id
+    python3 ask.py fetch CONV                # JSON: that conversation as it stands
+    python3 ask.py show CONV                 # put that conversation on the owner's screen
+    python3 ask.py --show "prompt"           # send, then show the conversation
+    python3 ask.py read [--all] CONV         # its latest reply (every turn with --all)
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
     python3 ask.py --effort high "prompt"    # none|medium|high|max (default max) or keep
-    python3 ask.py --meta PATH "prompt"      # also write {model, effort, temporary, ...} to PATH
+    python3 ask.py --meta PATH "prompt"      # also write {model, effort, ...} to PATH
     python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
     python3 ask.py --port 9340 ...           # talk to ONE named instance
     python3 ask.py up --port 9340 --profile DIR   # start that second instance
+
+Every send opens a new conversation, and the script proves it rather than
+trusting the caller (d-ah-20261010-155932). Before typing, the page must be an
+empty new chat: no conversation id, no turns, not a temporary chat. After the
+reply settles, the conversation's id must be one this script never issued and
+the conversation must hold exactly the one prompt it sent. Only then is the id
+written to the issued record (ISSUED_PATH) and printed, alone, on stdout; the
+reply is not. `fetch`, `read` and `show` take an id from that record and
+refuse every other one, and nothing types into an existing conversation: the
+old `--continue` and `--temporary` (a temporary chat has no id to issue) are
+gone. A fetch returns the conversation as it stands under that id, turns the
+owner typed into it afterwards included (d-ah-20261010-160723).
 
 `--port` names one instance. It is not how you reach ChatGPT: a prompt with no
 --port claims a window on whatever instance is live, including the managed ones
@@ -44,16 +55,18 @@ one that names a busy window waits for it.
 Nothing takes the owner's screen except `show` and `--show`, which exist
 because the owner asked to be shown a conversation sometimes. `show` opens the
 conversation by its id in the viewer: one visible instance on VIEWER_PORT that
-prompts never claim and `down` leaves alone unless that port is named. It does
-so whichever instance answered, the owner's own included, because a raise
-reaches a process and not one of its windows (see show()).
+prompts never claim and `down` leaves alone unless that port is named.
 
-Exit codes: 0 reply printed | 1 app or window not reachable | 2 usage |
-3 not signed in | 4 temporary chat could not be entered | 5 timed out (partial
-text, if any, is still printed) | 6 every window was busy within --wait |
-7 the reasoning effort could not be set (nothing was sent). A non-zero exit
-ends stderr with a `NEXT:` line saying what the caller does about it.
+Exit codes: 0 id printed (fetch/read: conversation printed) | 1 app or window
+not reachable | 2 usage | 3 not signed in | 5 timed out (a send prints the id
+when the conversation passed its checks; fetch/read print what had arrived) |
+6 every window was busy within --wait | 7 the reasoning effort could not be
+set (nothing was sent) | 8 the page was not an empty new chat (nothing was
+sent) | 9 the sent conversation failed its check (no id issued) | 10 the id
+was not issued by this script. A non-zero exit ends stderr with a `NEXT:`
+line saying what the caller does about it.
 """
+import contextlib
 import fcntl
 import json
 import os
@@ -85,6 +98,10 @@ VIEWER_PORT = 9340
 # A managed instance nobody has used for this long is quit by the reaper
 # that grow() leaves running; the owner's app and the viewer are never reaped.
 IDLE_SECONDS = 1800
+# Every conversation id a send opened and checked, one JSON object per line.
+# fetch, read and show take an id only from here; outside the cache, because
+# wiping a managed profile must not forget which conversations are ours.
+ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
 # The app's device attestation sometimes meets a Cloudflare challenge, and the
 # turn then holds the challenge page instead of an answer, with this string in
 # it. The request never reached a model, so a retry on a fresh instance
@@ -111,11 +128,9 @@ TURN = "[data-turn-key]"
 ASSISTANT_BLOCK = '[data-markdown-text-style="assistant-message"]'
 PROGRESS_TONE = "tertiary"
 STREAMING = "[data-markdown-animated]"       # set on a turn while it streams
+# Shown while a window is in a temporary chat, which never gets an id: a
+# window showing it is not a page a send may use.
 TEMP_ON_LABEL = r"一時チャットをオフ|Turn off temporary"
-TEMP_MENU_ITEM = r"一時チャット|[Tt]emporary chat"
-# 26.911 has a composer-bar button for it. 26.908 did not, which is why the
-# File menu route is still here as the fallback.
-TEMP_BUTTON_LABEL = r"^(一時チャット|Temporary chat)$"
 # 26.924's picker button shows the reasoning effort (極高), not the model; the
 # model is the checked radio inside the menu it opens, and the effort is also
 # on the composer as an attribute.
@@ -456,7 +471,7 @@ def stop_instance(port, wipe=False, wait_s=15):
 def reap_once(idle_s=IDLE_SECONDS):
     """Quit each managed instance idle for `idle_s`. Returns the ports quit.
 
-    The backstop, not the ordinary route: a run that delivers its reply quits
+    The backstop, not the ordinary route: a send whose id is issued quits
     its own instance (see main). What is left for this is an instance whose
     run failed, timed out, or was named by its caller.
     """
@@ -513,8 +528,9 @@ def retire(port):
 
 
 def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
-          max_instances=DEFAULT_MAX_INSTANCES, pinned=False, fresh=False):
-    """Take a free chat window and return (ws, target, lock).
+          max_instances=DEFAULT_MAX_INSTANCES, pinned=False,
+          workers_only=False):
+    """Take a free, clean chat window and return (ws, target, lock).
 
     Without --window it walks every window it can reach - the owner's app and
     any managed instance - and takes the first one it can lock, so callers
@@ -524,9 +540,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     queueing behind one composer. A pinned --port or --window turns both off:
     that caller asked for one window and waits for it.
 
-    `fresh` is for --new: take only a window that carries no turns, reset a
-    managed window that holds a finished conversation, and open one when
-    neither is to be had. The sidebar's New chat button is not a route --
+    Only a window that carries no turns is taken: a managed window that holds
+    a finished conversation is reset, and one is opened when neither is to be
+    had. The sidebar's New chat button is not a route --
     measured 2026-09-30 on the owner's app and again on 26.928 (2026-10-01),
     the selector finds exactly one visible button and neither a bare .click()
     nor a full pointerdown / mousedown / pointerup / mouseup / click sequence
@@ -537,8 +553,10 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     which is how a brief reached the owner's own thread in the first place.
     A named `--window` goes through the same check: a managed window with a
     finished conversation is reset, and any other window that carries one is
-    refused at once rather than typed into or waited for. Only `--continue`
-    turns `fresh` off, and it needs a named window.
+    refused at once rather than typed into or waited for. Nothing turns this
+    off: no send types into an existing conversation (d-ah-20261010-155932).
+    `workers_only` (fetch) leaves out the owner's port unless it was pinned,
+    since a fetch navigates the window it takes.
 
     The reset is for the managed instances only (see reset_chat): they are
     headless, so File > New Window has nothing to open on them since 26.928,
@@ -550,7 +568,12 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     grown = False
     opened = False
     while True:
-        ports = [port] if (pinned or window) else [port] + managed_ports()
+        if pinned or window:
+            ports = [port]
+        elif workers_only:
+            ports = managed_ports()
+        else:
+            ports = [port] + managed_ports()
         for scan in ports:
             if not port_alive(scan):
                 continue
@@ -565,20 +588,20 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if not windows:
                     return None, (f"no chat window whose id starts with "
                                   f"{window!r}"), None
-            claimed = _claim_from(scan, windows, window, fresh=fresh)
+            claimed = _claim_from(scan, windows, window)
             if claimed:
                 mark_used(scan)
                 return claimed
             if _claim_from.refused:
                 return None, _claim_from.refused, None
             reason = _claim_from.reason or reason
-        if fresh and not window and not opened:
+        if not window and not opened:
             live = [q for q in ports if port_alive(q)]
             if live:
                 # Every reachable instance, not just `port`. The owner launches
                 # their app from the Dock, so PORT is normally dead and the
                 # windows that exist are on the managed instances -- gating this
-                # on port_alive(port) left --new with no route at all once each
+                # on port_alive(port) left a send with no route at all once each
                 # managed window had been used once, which is a deadlock and not
                 # a busy app. File > New Window reaches a --headless=new
                 # instance too (measured 2026-09-30 on port 9336).
@@ -599,7 +622,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
-        if not port_alive(port) and not managed_ports():
+        if workers_only and not pinned:
+            reachable = bool(managed_ports())
+        else:
+            reachable = port_alive(port) or bool(managed_ports())
+        if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
         if time.time() >= deadline:
@@ -607,11 +634,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         time.sleep(2)
 
 
-def _claim_from(port, windows, window, fresh=False):
+def _claim_from(port, windows, window):
     """Lock the first usable window of `windows`, or None. Reason on .reason.
 
-    With `fresh`, a window that already carries turns is somebody's
-    conversation and is skipped rather than typed into. When that window was
+    A window that already carries turns is somebody's conversation and is
+    skipped rather than typed into. When that window was
     named, waiting cannot change it, so the refusal goes on .refused and the
     claim ends.
     """
@@ -637,7 +664,7 @@ def _claim_from(port, windows, window, fresh=False):
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
                                   "window's leftover page")
             continue
-        if fresh and (state.get("user_turns") or state.get("assistant_turns")):
+        if state.get("user_turns") or state.get("assistant_turns"):
             if port in MANAGED_PORTS and not state.get("generating"):
                 if reset_chat(ws):
                     target["port"] = port
@@ -653,9 +680,8 @@ def _claim_from(port, windows, window, fresh=False):
                 if window and not state.get("generating"):
                     _claim_from.refused = (
                         f"window {target['id'][:8]} carries a conversation "
-                        f"and is not a managed worker, so it is never reset; "
-                        f"pass --continue to join that conversation, or drop "
-                        f"--window")
+                        f"and is not a managed worker, so it is never reset "
+                        f"and never typed into; drop --window")
             lock.release()
             continue
         # Which instance answered travels with the target: a claim may
@@ -718,8 +744,8 @@ def menu_click(pid, menu_index, names, keep_focus=True):
     by substring because the app ships a localised menu. Raising it takes the
     owner's screen, so unless the caller wants the app in front, whatever was
     frontmost - and the AeroSpace room it was on - is put back afterwards.
-    This is the only route left that needs the screen at all; temporary chat
-    and every send go through the DOM.
+    This is the only route left that needs the screen at all; every send
+    goes through the DOM.
     """
     before = _focus_now() if keep_focus else (None, None)
     tests = " or ".join(f'n contains "{n}"' for n in names)
@@ -859,8 +885,8 @@ def saved_conversation_id(ws, wait_s=10):
     """conversation_id(), given a first turn a few seconds to be saved.
 
     A reply can settle before the server has saved a first turn, and until
-    then the window has no id to give; every run records one (stderr, --meta)
-    and --show carries it to the viewer, so it is asked for more than once.
+    then the window has no id to give; the id is what a send prints, so it
+    is asked for more than once.
     """
     for _ in range(max(int(wait_s * 2), 1)):
         conv = conversation_id(ws)
@@ -903,15 +929,6 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
     return False
 
 
-def instance_headless(port):
-    pid = instance_pid(port)
-    if not pid:
-        return False
-    cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
-                         capture_output=True, text=True).stdout
-    return "--headless" in cmd
-
-
 def raise_window(port, target_id):
     """Put one window in front and leave it there. Only show() calls this.
 
@@ -948,16 +965,6 @@ def aerospace_windows(pid):
             if len(r.split()) == 2 and r.split()[1] == str(pid)]
 
 
-def screen_window_count(port):
-    """How many windows a raise of this instance could land on.
-
-    AeroSpace's count when it runs; otherwise every chat page target, which
-    over-counts a closed window's leftover page and so errs toward refusing.
-    """
-    ids = aerospace_windows(instance_pid(port))
-    return len(ids) if ids is not None else len(chat_targets(port))
-
-
 def find_window(window):
     """(port, target) for the window whose id starts with `window`, any instance."""
     for scan in [PORT] + list(MANAGED_PORTS) + [VIEWER_PORT]:
@@ -969,71 +976,21 @@ def find_window(window):
     return None, None
 
 
-def show(port=PORT, window=None, conv=None):
-    """Put a conversation on the owner's screen. (result dict, error or None).
+def show(conv):
+    """Put an issued conversation on the owner's screen. (result dict, error).
 
-    A window's conversation is opened by its id in the viewer (VIEWER_PORT,
-    started here when it is down) and the viewer is raised, whichever
-    instance the window is on. Raising the window itself is only the fallback
-    for a window with no id (a temporary chat, or a first turn not saved yet)
-    on an instance with a screen: raise_window reaches the process and then
-    its first AeroSpace window, and every window of the app is titled
-    "ChatGPT", so on an instance with two windows the owner was once shown
-    the other one, a clean chat (2026-10-06, port 9334). The viewer has one
-    window. With `conv` the viewer opens it directly.
-
-    A window with no id on an instance with several windows is refused rather
-    than raised; show.next_move then says how to reopen it by id.
+    The conversation is opened by its id in the viewer (VIEWER_PORT, started
+    here when it is down) and the viewer is raised. Only an id this script
+    issued is shown; main() refuses any other before anything is touched. The
+    viewer has one window, so the raise cannot land on another conversation:
+    every window of the app is titled "ChatGPT", and raising the process of an
+    instance with two windows once showed the owner the other one, a clean
+    chat (2026-10-06, port 9334).
 
     Unlike menu_click, the previous frontmost app is NOT put back: taking the
     screen is what the owner asked for.
     """
     show.next_move = None
-    if not conv:
-        if window:
-            scan, target = find_window(window)
-            if not target:
-                return None, f"no chat window whose id starts with {window!r}"
-        else:
-            scan = port
-            target = port_alive(scan) and main_target(scan)
-            if not target:
-                return None, (f"no chat window on port {scan}: name the window "
-                              f"(--window ID, from `ask.py windows --port N`) "
-                              f"or the conversation id")
-        lock = WindowLock(scan, target["id"])
-        if not lock.acquire():
-            show.next_move = ("retry after the window's current run finishes, "
-                              "or use `ask.py show CONVERSATION_ID` with your run's id")
-            return None, f"window {target['id'][:8]} is busy with another run"
-        try:
-            conv = conversation_id(connect(target))
-            if not conv and not instance_headless(scan):
-                # A raise lands on the process's first window, so with more than
-                # one it may be another conversation than this one: refused.
-                count = screen_window_count(scan)
-                if count != 1:
-                    show.next_move = (
-                        "rerun `ask.py show --window ID` once the first turn is "
-                        "saved, or `ask.py show CONVERSATION_ID` with the id from "
-                        "the run's `chatgpt-app: conversation` line; either opens "
-                        "it by id in the viewer")
-                    return None, (f"window {target['id'][:8]} has no saved "
-                                  f"conversation open yet, and its instance on "
-                                  f"port {scan} has {count} windows, so a raise "
-                                  f"could show the owner another one")
-                raise_window(scan, target["id"])
-                return {"shown": "window", "port": scan,
-                        "target_id": target["id"]}, None
-            if not conv:
-                show.next_move = ("use `ask.py show CONVERSATION_ID` with the id "
-                                  "from the run's conversation line once saved")
-                return None, (f"window {target['id'][:8]} is headless and has no "
-                              f"saved conversation open (a clean chat, a temporary "
-                              f"chat, or a first turn not saved yet), so there is "
-                              f"nothing the viewer can open")
-        finally:
-            lock.release()
     if not port_alive(VIEWER_PORT):
         ok, msg = launch(VIEWER_PORT, profile=managed_profile(VIEWER_PORT))
         if not ok:
@@ -1082,26 +1039,146 @@ def conversation_turns(ws):
         return []
 
 
-def read_conversation(window=None, conv=None, whole=False):
-    """Read only the named conversation, restoring the viewer afterwards."""
+@contextlib.contextmanager
+def issued_lock():
+    """Hold the issued record's lock: a check and its write are one step."""
+    os.makedirs(os.path.dirname(ISSUED_PATH), exist_ok=True)
+    with open(ISSUED_PATH + ".lock", "a+") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def issued_ids():
+    """Every conversation id this script has issued."""
+    try:
+        with open(ISSUED_PATH, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return set()
+    ids = set()
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("conversation_id"), str):
+            ids.add(row["conversation_id"])
+    return ids
+
+
+def unissued(conv):
+    """Why `conv` may not be fetched, read or shown, or None when it may."""
+    if conv in issued_ids():
+        return None
+    return (f"conversation {conv} was not issued by this script; fetch, read "
+            f"and show take only an id a send printed on stdout")
+
+
+def not_a_new_chat(ws):
+    """Why this page may not take a send, or None when it is an empty new chat.
+
+    Asked right before the prompt is typed, after the claim, the effort and
+    the model reads, so nothing that happened to the window since the claim
+    can carry a prompt into a conversation: no conversation id (sidebar or
+    route), no turns, and not a temporary chat, which would never get an id.
+    """
+    conv = conversation_id(ws)
+    if conv:
+        return f"the page has conversation {conv} open"
+    st = read_state(ws)
+    if st.get("user_turns") or st.get("assistant_turns") or st.get("last_turn"):
+        return (f"the page carries turns (user {st.get('user_turns', 0)}, "
+                f"assistant {st.get('assistant_turns', 0)})")
+    if st.get("temporary"):
+        return "the page is a temporary chat, which never gets a conversation id"
+    return None
+
+
+def _same_text(a, b):
+    return " ".join((a or "").split()) == " ".join((b or "").split())
+
+
+def issue(ws, conv, prompt, port, target_id):
+    """Check what a send produced and record its id. A refusal, or None.
+
+    The conversation must have an id this script never issued and hold
+    exactly one turn, whose prompt is the one this send typed. The record's
+    lock is held across the check and the write, so two sends cannot both
+    issue one id.
+    """
     if not conv:
-        return None, None, ("read requires a conversation id; use `ask.py read "
-                            "CONVERSATION_ID` with the id your run showed")
-    if window:
-        scan, target = find_window(window)
-        if not target:
-            return None, None, f"no chat window whose id starts with {window!r}"
-    else:
-        scan = VIEWER_PORT
-        if not port_alive(scan) and conv:
-            ok, msg = launch(scan, profile=managed_profile(scan))
-            if not ok:
-                return None, None, f"the viewer could not start: {msg}"
-        target = port_alive(scan) and main_target(scan)
-        if not target:
-            return None, None, (f"the viewer (port {VIEWER_PORT}) is not up: "
-                                f"`ask.py show` it first, pass a conversation "
-                                f"id, or name a window with --window")
+        return "the conversation has no saved id, so there is nothing to issue"
+    with issued_lock():
+        if conv in issued_ids():
+            return (f"conversation {conv} was issued before, so this send "
+                    f"landed in an existing conversation")
+        st = read_state(ws)
+        turns = conversation_turns(ws)
+        if st.get("user_turns") != 1 or len(turns) != 1:
+            return (f"conversation {conv} holds {len(turns)} turns "
+                    f"({st.get('user_turns', 0)} user), not exactly the one "
+                    f"prompt this send typed")
+        if not _same_text(turns[0].get("user"), prompt):
+            return (f"conversation {conv}'s one prompt is not the prompt this "
+                    f"send typed")
+        if conversation_id(ws) != conv:
+            return "the window changed conversation during the check"
+        with open(ISSUED_PATH, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "conversation_id": conv,
+                "issued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "port": port, "target_id": target_id}) + "\n")
+    return None
+
+
+def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
+                       max_instances=DEFAULT_MAX_INSTANCES):
+    """An issued conversation as it stands. (result, error, port).
+
+    Opened by its id in a worker window, never the viewer, so a caller's
+    fetch takes nothing off the owner's screen. Every turn the page renders
+    is returned, the owner's later ones included (d-ah-20261010-160723); the
+    app keeps only the last four turns of a long conversation in the DOM.
+    """
+    ws, target, lock = claim(port, None, wait, max_instances, pinned,
+                             workers_only=True)
+    if not ws:
+        return None, target, port
+    scan = target.get("port", port)
+    try:
+        wait_signed_in(ws)
+        if not open_conversation(ws, conv, refresh=True):
+            return None, (f"conversation {conv} did not open (the account does "
+                          f"not hold it, or it did not load within 20s)"), scan
+        state = read_state(ws)
+        turns = conversation_turns(ws)
+        if conversation_id(ws) != conv:
+            return None, ("the fetch window changed conversation; retry"), scan
+        return {"conversation_id": conv, "turns": turns,
+                "settled": not (state.get("generating")
+                                or state.get("streaming"))}, None, scan
+    finally:
+        # A managed window is reset by the next claim; anything else was a
+        # clean chat when claimed and is put back to one.
+        if scan not in MANAGED_PORTS:
+            reset_chat(ws)
+        lock.release()
+        mark_used(scan)
+
+
+def read_conversation(conv, whole=False):
+    """Read an issued conversation in the viewer, restoring the viewer afterwards."""
+    scan = VIEWER_PORT
+    if not port_alive(scan):
+        ok, msg = launch(scan, profile=managed_profile(scan))
+        if not ok:
+            return None, None, f"the viewer could not start: {msg}"
+    target = port_alive(scan) and main_target(scan)
+    if not target:
+        return None, None, f"the viewer (port {VIEWER_PORT}) has no chat window"
     lock = WindowLock(scan, target["id"])
     if not lock.acquire():
         return None, None, "the read window is busy with another operation; retry later"
@@ -1112,32 +1189,27 @@ def read_conversation(window=None, conv=None, whole=False):
 
 
 def _read_conversation_locked(ws, scan, target, conv, whole):
+    # The owner may be reading the viewer: whatever it showed is put back
+    # once the text is taken, and a reply still being written there is not
+    # navigated away from at all.
     back = None
     current = conversation_id(ws)
-    if scan != VIEWER_PORT:
+    if read_state(ws).get("generating"):
         if current != conv:
-            return None, None, ("a conversation id is opened in the viewer only; "
-                                "drop --window to read it there")
+            return None, None, ("the viewer is writing a reply in the owner's "
+                                "conversation; retry once it has finished")
     else:
-        # The owner may be reading the viewer: whatever it showed is put back
-        # once the text is taken, and a reply still being written there is
-        # not navigated away from at all.
-        if read_state(ws).get("generating"):
-            if current != conv:
-                return None, None, ("the viewer is writing a reply in the owner's "
-                                    "conversation; retry once it has finished")
-        else:
-            back = current or ""
-            try:
-                opened = open_conversation(ws, conv, refresh=True)
-            except OSError:
-                _restore_view(ws, back)
-                raise
-            if not opened:
-                _restore_view(ws, back)
-                return None, None, (f"conversation {conv} did not open in the "
-                                    f"viewer (the account does not hold it, or it "
-                                    f"did not load within 20s)")
+        back = current or ""
+        try:
+            opened = open_conversation(ws, conv, refresh=True)
+        except OSError:
+            _restore_view(ws, back)
+            raise
+        if not opened:
+            _restore_view(ws, back)
+            return None, None, (f"conversation {conv} did not open in the "
+                                f"viewer (the account does not hold it, or it "
+                                f"did not load within 20s)")
     try:
         return _read_open(ws, scan, target, whole, conv)
     finally:
@@ -1189,44 +1261,6 @@ def wait_signed_in(ws, tries=40):
     print("ERROR: ChatGPT composer not found (not signed in, or the UI "
           "changed; re-probe the selectors in ask.py).", file=sys.stderr)
     sys.exit(1)
-
-
-def ensure_temporary(ws, port=PORT, target=None):
-    """Turn temporary chat on for one window. DOM first, menu second.
-
-    26.911 puts a button labelled 一時チャット / Temporary chat in the composer
-    bar, and clicking it over CDP needs no Accessibility permission, steals no
-    focus and works in a headless instance, which has no menu bar at all.
-    26.908 had no such control, so the File menu route stays as the fallback:
-    System Events acts on the app's frontmost window, so the claimed window is
-    raised first and the click is addressed to the pid holding this port rather
-    than to the name "ChatGPT", which a second instance answers to as well.
-    Verified by the DOM indicator (the "turn off temporary chat" button),
-    never by the click.
-    """
-    if read_state(ws).get("temporary"):
-        return True
-    clicked = ws.evaluate(r"""(() => {
-      const b = [...document.querySelectorAll('button')]
-        .find(e => new RegExp(%s).test(e.getAttribute('aria-label') || ''));
-      if (!b) return false; b.click(); return true; })()""" % json.dumps(TEMP_BUTTON_LABEL))
-    if clicked:
-        for _ in range(10):
-            time.sleep(0.5)
-            if read_state(ws).get("temporary"):
-                return True
-    pid = instance_pid(port)
-    if not pid:
-        return False
-    if target:
-        activate_target(target["id"], port)
-        time.sleep(0.6)
-    menu_click(pid, 3, ["一時チャット", "emporary chat"])
-    for _ in range(10):
-        time.sleep(0.5)
-        if read_state(ws).get("temporary"):
-            return True
-    return False
 
 
 def insert_prompt(ws, prompt):
@@ -1392,8 +1426,7 @@ def poll_reply(ws, base_assistant, timeout, base_turn=None):
 def main(argv=None):
     main.next_move = None
     args = list(sys.argv[1:] if argv is None else argv)
-    new = True
-    temporary = show_after = whole = cont = False
+    show_after = whole = False
     timeout = DEFAULT_TIMEOUT
     effort = DEFAULT_EFFORT
     wait = DEFAULT_WAIT
@@ -1412,14 +1445,10 @@ def main(argv=None):
         if not flag.startswith("--"):
             rest.append(flag)
             continue
-        if flag == "--new":
-            new = True
-        elif flag == "--continue":
-            cont = True
-            new = False
-        elif flag == "--temporary":
-            temporary = True
-        elif flag == "--show":
+        if flag in REMOVED_FLAGS:
+            print(f"{flag} is removed: {REMOVED_FLAGS[flag]}", file=sys.stderr)
+            return 2
+        if flag == "--show":
             show_after = True
         elif flag == "--all":
             whole = True
@@ -1452,17 +1481,39 @@ def main(argv=None):
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
     args = rest
-    if show_after and temporary:
-        # --show opens the answered conversation by id in the viewer, and a
-        # temporary chat has no id, so this pair could only ever fail late.
-        print("--show cannot carry a --temporary chat to the screen: it is "
-              "shown by its conversation id, and a temporary chat has none",
-              file=sys.stderr)
-        return 2
     if args and args[0] == "reap":
         return reap()
+    if args and args[0] in ("fetch", "read", "show"):
+        # The id is the only selector: no window, and for fetch no --all.
+        if len(args) != 2 or window or (whole and args[0] != "read"):
+            print(f"usage: ask.py {args[0]} "
+                  f"{'[--all] ' if args[0] == 'read' else ''}CONVERSATION_ID "
+                  f"(the id a send printed; nothing else selects it)",
+                  file=sys.stderr)
+            return 2
+        refusal = unissued(args[1])
+        if refusal:
+            print(f"ERROR: {refusal}", file=sys.stderr)
+            return 10
+    if args and args[0] == "fetch":
+        out, err, done_port = fetch_conversation(args[1], port, pinned, wait,
+                                                 max_instances)
+        if err:
+            print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = ("retry `ask.py fetch ID` later; never resend the "
+                              "prompt to get its reply")
+            return 6 if "busy" in str(err) else 1
+        print(json.dumps(out, ensure_ascii=False))
+        if done_port in MANAGED_PORTS and not pinned:
+            quit_if_free(done_port)
+        if not out["settled"]:
+            print("chatgpt-app: the reply is still being written; this is "
+                  "what had arrived.", file=sys.stderr)
+            main.next_move = "`ask.py fetch ID` again later for the rest"
+            return 5
+        return 0
     if args and args[0] == "show":
-        out, err = show(port, window, args[1] if len(args) > 1 else None)
+        out, err = show(args[1])
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             main.next_move = getattr(show, "next_move", None)
@@ -1470,12 +1521,11 @@ def main(argv=None):
         print(json.dumps(out, ensure_ascii=False))
         return 0
     if args and args[0] == "read":
-        text, state, err = read_conversation(
-            window, args[1] if len(args) > 1 else None, whole)
+        text, state, err = read_conversation(args[1], whole)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
-            main.next_move = ("use `ask.py read CONVERSATION_ID` with the id your "
-                              "run showed; retry after any active viewer operation finishes")
+            main.next_move = ("retry after any active viewer operation "
+                              "finishes")
             return 1
         if meta_path:
             with open(meta_path, "w", encoding="utf-8") as handle:
@@ -1595,43 +1645,38 @@ def main(argv=None):
         return 1
     if not args:
         print('usage: ask.py up | status | windows | instances | '
-              'new-window | close-window ID | show [--window ID] [CONV] | '
-              'read [--all] [--window ID] CONV | '
-              'down | [--continue --window ID] [--temporary] [--show] '
+              'new-window | close-window ID | fetch CONV | show CONV | '
+              'read [--all] CONV | '
+              'down | [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
               '[--max-instances N] [--no-grow] [--meta PATH] "prompt"',
               file=sys.stderr)
         return 2
-    prompt = args[0]
-    if cont and not window:
-        print("--continue needs --window ID: a continuation names the "
-              "conversation it joins", file=sys.stderr)
+    if len(args) != 1:
+        print("one prompt per send, as a single argument", file=sys.stderr)
         return 2
+    prompt = args[0]
     if window and not pinned:
         # The window id says which instance it is on; the caller need not.
         found, _target = find_window(window)
         if found:
             port = found
-    if port == VIEWER_PORT and not cont:
-        print(f"port {VIEWER_PORT} is the viewer, not a worker: a new chat "
-              f"never runs there. Continue the conversation it shows with "
-              f"--continue --window ID", file=sys.stderr)
+    if port == VIEWER_PORT:
+        print(f"port {VIEWER_PORT} is the viewer, not a worker: a send never "
+              f"runs there", file=sys.stderr)
         return 2
 
-    # --new is answered at the claim, not by a click: see claim()'s
+    # The new chat is taken at the claim, not made by a click: see claim()'s
     # docstring for what was measured on the sidebar button.
     for attempt in (1, 2):
-        ws, target, lock = claim(port, window, wait, max_instances, pinned,
-                                 fresh=new)
+        ws, target, lock = claim(port, window, wait, max_instances, pinned)
         if not ws:
             print(f"ERROR: {target}", file=sys.stderr)
             return 6 if "busy" in str(target) else 1
         try:
-            rc = run_prompt(ws, target, prompt, port=port, new=new,
-                            temporary=temporary, timeout=timeout,
-                            meta_path=meta_path, effort=effort,
-                            want_id=show_after)
+            rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
+                            meta_path=meta_path, effort=effort)
         finally:
             lock.release()
             mark_used(target.get("port", port))
@@ -1653,67 +1698,47 @@ def main(argv=None):
               + ("; a fresh instance hit it too" if attempt == 2 else ""),
               file=sys.stderr)
         return 1
-    if show_after and rc in (0, 5):
-        # Never rediscover a conversation through a reusable window.
-        conv = target.get("conversation_id")
-        if conv:
-            try:
-                out, err = show(conv=conv)
-            except OSError as exc:
-                out, err = None, str(exc)
-            next_show = (getattr(show, "next_move", None)
-                         or f"retry `ask.py show {conv}`")
-        else:
-            out, err = None, "the reply has no saved conversation id yet"
-            if target.get("conversation_error"):
-                err += f": {target['conversation_error']}"
-            next_show = ("use `ask.py show CONVERSATION_ID` with this "
-                         "conversation's id once it is saved")
+    conv = target.get("conversation_id")
+    if show_after and rc in (0, 5) and conv:
+        # Only the issued id is shown; a window is never rediscovered.
+        try:
+            out, err = show(conv)
+        except OSError as exc:
+            out, err = None, str(exc)
+        next_show = (getattr(show, "next_move", None)
+                     or f"retry `ask.py show {conv}`")
         if err:
             print(f"ERROR: could not show: {err}", file=sys.stderr)
             main.next_move = (next_show if rc == 0 else
                               f"{NEXT_MOVE[rc]}; to show it, {next_show}")
         else:
             print(f"chatgpt-app: shown {json.dumps(out)}", file=sys.stderr)
-    # The reply is delivered, and the conversation is saved on the account,
-    # so the instance has nothing left to hold: `show ID` and `read ID` open
-    # it from the viewer. A named place stays up because its caller means to
-    # come back to it; a timed-out reply may still be arriving there.
+    # The reply has settled and the id is issued, so the instance has nothing
+    # left to hold: `fetch ID` opens it again. A named place stays up because
+    # its caller means to come back to it; a timed-out reply may still be
+    # arriving there.
     done_port = target.get("port", port)
-    if (rc == 0 and (not show_after or target.get("conversation_id"))
-            and done_port in MANAGED_PORTS and not (pinned or window)
+    if (rc == 0 and done_port in MANAGED_PORTS and not (pinned or window)
             and quit_if_free(done_port)):
-        print(f"chatgpt-app: reply delivered; quit the instance on port "
+        print(f"chatgpt-app: reply settled; quit the instance on port "
               f"{done_port}", file=sys.stderr)
     return rc
 
 
-def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
-               timeout=DEFAULT_TIMEOUT, meta_path=None, effort=DEFAULT_EFFORT,
-               want_id=False):
-    """Send one prompt in an already claimed window and print the reply.
+def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
+               meta_path=None, effort=DEFAULT_EFFORT):
+    """Send one prompt in an already claimed window; print its issued id.
 
-    `want_id` (--show) or a --meta path makes a settled run wait for its
-    first turn to be saved; every other run takes the id only if it is there.
+    The page is checked to be an empty new chat right before the prompt is
+    typed, and once the reply settles the conversation is checked and its id
+    issued (issue()). Only the id goes to stdout; `fetch ID` returns the
+    conversation. The send waits for the reply so that the check sees the
+    whole exchange; a timed-out send still issues the id when the checks
+    pass, so the rest can be fetched without sending again.
     """
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws)
-    # The claim made the window clean; this only refuses to send if
-    # something put a conversation back into it since.
-    st = read_state(ws)
-    if new and (st.get("user_turns") or st.get("assistant_turns")):
-        print("ERROR: the claimed window carries a conversation, and sending "
-              "here would put this prompt into it.", file=sys.stderr)
-        return 1
-    in_temporary = False
-    if temporary:
-        in_temporary = ensure_temporary(ws, target.get("port", port), target)
-        if not in_temporary:
-            print("ERROR: could not enter a temporary chat (no toggle in the "
-                  "composer bar, and the File menu route needs the "
-                  "Accessibility permission).", file=sys.stderr)
-            return 4
     # Set per run, not trusted from the last one: the slider is the owner's
     # too, and they may have moved it since.
     # Enforced, not attempted: a run at an effort nobody asked for is a
@@ -1727,17 +1752,17 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
               file=sys.stderr)
         return 7
     model = read_model(ws) if meta_path else None
+    refusal = not_a_new_chat(ws)
+    if refusal:
+        print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
+              f"so nothing was sent.", file=sys.stderr)
+        return 8
     before = read_state(ws)
-    base_user = before.get("user_turns", 0)
-    base_assistant = before.get("assistant_turns", 0)
-    base_turn = before.get("last_turn")
 
     def send_registered():
         st = read_state(ws)
-        return (st.get("user_turns", 0) >= base_user + 1
-                or (base_turn and st.get("last_turn") not in (None, base_turn))
-                or st.get("assistant_turns", 0) >= base_assistant + 1
-                or st.get("generating"))
+        return (st.get("user_turns", 0) >= 1 or st.get("last_turn")
+                or st.get("assistant_turns", 0) >= 1 or st.get("generating"))
 
     if not insert_prompt(ws, prompt):
         print("ERROR: prompt did not land in the composer.", file=sys.stderr)
@@ -1753,32 +1778,21 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
                   file=sys.stderr)
             return 1
 
-    text, settled = poll_reply(ws, base_assistant, timeout, base_turn)
+    text, settled = poll_reply(ws, 0, timeout)
     if ATTESTATION_TEXT in text:
         return RETRY_FRESH
     after = read_state(ws)
-    # What `ask.py show ID` and `read ID` take; None for a temporary chat.
-    # Printed on every run, because the window it came from may be quit,
-    # reset or taken over by the owner before anyone asks for it again.
-    # The wait is for a caller that uses the id now (--show, --meta); a
-    # timed-out reply prints its TIMEOUT line without one.
-    if in_temporary or before.get("temporary"):
-        conv = None
-    elif settled and (want_id or meta_path):
-        try:
-            conv = saved_conversation_id(ws)
-        except OSError as exc:
-            if not want_id:
-                raise
-            # The reply has already settled: an id lookup failure must not
-            # discard it. --show reports this as a show failure with NEXT.
-            conv = None
-            target["conversation_error"] = str(exc)
-    else:
-        conv = conversation_id(ws)
+    conv = saved_conversation_id(ws)
+    if not conv and not settled:
+        print(f"TIMEOUT after {timeout}s, and the conversation has no saved "
+              f"id yet, so none was issued.", file=sys.stderr)
+        return 5
+    refusal = issue(ws, conv, prompt, target.get("port", port), target.get("id"))
+    if refusal:
+        print(f"ERROR: {refusal}; the prompt was sent, but no id was issued.",
+              file=sys.stderr)
+        return 9
     target["conversation_id"] = conv
-    if conv:
-        print(f"chatgpt-app: conversation {conv}", file=sys.stderr)
     if meta_path:
         with open(meta_path, "w", encoding="utf-8") as handle:
             json.dump({
@@ -1786,11 +1800,6 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
                 # (latest) is the app's own auto choice, not a pinned model.
                 "model": model,
                 "effort": after.get("effort") or before.get("effort"),
-                # Verified before the send, not after: the app drops the
-                # "turn off temporary chat" control the moment a turn exists,
-                # so reading it afterwards records every temporary run as a
-                # normal one (measured 2026-09-20).
-                "temporary": bool(in_temporary or before.get("temporary")),
                 "settled": settled,
                 # Which instance answered, not which one was asked for:
                 # a claim may land on a managed instance nobody named.
@@ -1798,14 +1807,25 @@ def run_prompt(ws, target, prompt, port=PORT, new=False, temporary=False,
                 "target_id": target.get("id"),
                 "conversation_id": conv,
             }, handle, ensure_ascii=False)
-    print(text)
+    print(conv)
     if not settled:
-        # The reply goes on arriving on the server, so the id is how the
-        # caller gets the rest without sending the prompt a second time.
-        print(f"TIMEOUT after {timeout}s; printed what had arrived."
-              + (f" conversation {conv}" if conv else ""), file=sys.stderr)
+        # The reply goes on arriving on the server; the issued id is how the
+        # caller gets it without sending the prompt a second time.
+        print(f"TIMEOUT after {timeout}s; the reply had not settled.",
+              file=sys.stderr)
         return 5
     return 0
+
+
+# The flags that used to put a prompt where no new id could be proved.
+REMOVED_FLAGS = {
+    "--continue": "every send opens a new conversation (d-ah-20261010-155932); "
+                  "the owner types follow-ups into a shown conversation "
+                  "themselves",
+    "--temporary": "a temporary chat has no conversation id, so it can never "
+                   "be issued or fetched",
+    "--new": "every send is a new conversation; drop the flag",
+}
 
 
 # What the caller does about each failure, printed as the last stderr line so
@@ -1815,15 +1835,17 @@ NEXT_MOVE = {
        "line above to the owner",
     2: "the command line was wrong; the line above says what to change",
     3: "ask the owner to sign in once in the ChatGPT app, then rerun",
-    4: "rerun without --temporary only if the chat may stay in the "
-       "account's history",
-    5: "the partial reply is on stdout and the rest is still arriving; "
-       "`ask.py read CONVERSATION_ID` with the id on the TIMEOUT line reads "
-       "it later without sending again. Rerun with a longer --timeout only "
-       "when no id was printed",
+    5: "the reply had not settled; when stdout holds an id, `ask.py fetch ID` "
+       "returns the conversation later without sending again. Rerun with a "
+       "longer --timeout only when no id was printed",
     6: "every window stayed busy; rerun later",
     7: "rerun once; if it repeats, --effort keep sends at whatever effort "
        "the picker holds",
+    8: "nothing was sent; rerun once, and report the ERROR line to the owner "
+       "if it repeats",
+    9: "the prompt was sent but no id was issued, so there is nothing to "
+       "fetch; report the ERROR line to the owner before sending it again",
+    10: "use only an id a send of this script printed on stdout",
 }
 
 

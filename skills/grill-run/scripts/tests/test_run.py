@@ -777,25 +777,44 @@ def test_outside_bridge_naked_has_web_only_no_tree(monkeypatch, tmp_path, capsys
     assert json.loads(capsys.readouterr().out) == {"findings": []}
 
 
-def test_outside_bridge_chatgpt_uses_client_fresh_chat_and_deadline(monkeypatch, tmp_path, capsys):
+def test_outside_bridge_chatgpt_sends_then_fetches_by_the_issued_id(monkeypatch, tmp_path, capsys):
     import io
-    from types import SimpleNamespace
     import external
-    observed = {}
-    def command(prompt, meta, timeout):
-        observed.update(prompt=prompt, timeout=timeout)
-        return ["fake-chatgpt-client"]
-    client = SimpleNamespace(command=command, parse_reply=json.loads)
+    from round_adapter import load_tool
+    # The real client's argv and parsing; only the processes are faked.
+    client = load_tool(SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py", "test_chatgpt_client")
     monkeypatch.setattr(external, "load_tool", lambda *a: client)
+    calls = []
     def run_process(argv, **kwargs):
-        assert argv == ["fake-chatgpt-client"]
-        assert kwargs["timeout"] == 1200
-        return subprocess.CompletedProcess(argv, 0, '{"findings": []}', '')
+        calls.append((argv, kwargs["timeout"]))
+        if argv[2:] == ["fetch", "c-issued"]:
+            conversation = dict(conversation_id="c-issued", settled=True, turns=[
+                dict(user="the prompt", assistant='{"findings": []}')])
+            return subprocess.CompletedProcess(argv, 0, json.dumps(conversation), '')
+        return subprocess.CompletedProcess(argv, 0, "c-issued\n", '')
     monkeypatch.setattr(external, "invoke", run_process)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(dict(unit_text="unit", change_description="diff", deadline=1200))))
     assert external.main(["chatgpt-app", "--tools-root", str(tmp_path)]) == 0
-    assert observed["timeout"] == 1200
+    (send, send_timeout), (fetch, fetch_timeout) = calls
+    assert send[send.index("--timeout") + 1] == "1200" and send_timeout == 1200
+    assert not {"--new", "--continue", "--temporary", "--window"} & set(send)
+    assert fetch[2:] == ["fetch", "c-issued"] and 0 < fetch_timeout <= 1200
     assert json.loads(capsys.readouterr().out) == {"findings": []}
+
+
+def test_outside_bridge_chatgpt_without_an_issued_id_never_fetches(monkeypatch, tmp_path):
+    import io
+    import external
+    from round_adapter import load_tool
+    client = load_tool(SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py", "test_chatgpt_client")
+    monkeypatch.setattr(external, "load_tool", lambda *a: client)
+    calls = []
+    monkeypatch.setattr(external, "invoke", lambda argv, **kw: (
+        calls.append(argv), subprocess.CompletedProcess(argv, 9, "", "ERROR: no id issued"))[1])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(dict(unit_text="unit", change_description="diff", deadline=1200))))
+    with pytest.raises(RuntimeError, match="no id issued"):
+        external.main(["chatgpt-app", "--tools-root", str(tmp_path)])
+    assert len(calls) == 1
 
 
 def test_inspector_cannot_write_an_owner_answer(case):
@@ -1023,7 +1042,7 @@ def main():
 run_single = work
 run_exec = work
 READ_ONLY = "read"
-def command(*args):
+def send_command(*args):
     return [sys.executable, ''' + repr(str(child)) + ''']
 ''')
         if boundary == "seats":
@@ -1091,7 +1110,7 @@ def test_chatgpt_inner_deadline_also_closes_cli_grandchildren(tmp_path):
     cli.write_text("import subprocess, sys, time\nsubprocess.Popen([sys.executable, " + repr(str(child)) + "])\ntime.sleep(3)\n")
     client = tmp_path / "tools/skills/chatgpt-app/scripts/client.py"
     client.parent.mkdir(parents=True)
-    client.write_text("def command(*args):\n    return " + repr([sys.executable, str(cli)]) + "\n")
+    client.write_text("def send_command(*args):\n    return " + repr([sys.executable, str(cli)]) + "\n")
     request = dict(unit_text="unit", change_description="diff", rows=[], deadline=.2)
     result = invoke([sys.executable, str(SCRIPTS / "external.py"), "chatgpt-app", "--tools-root", str(tmp_path / "tools")],
         cwd=tmp_path, timeout=1.2, env=dict(os.environ, GRILL_OWNED_GROUP="1"), payload=json.dumps(request))
