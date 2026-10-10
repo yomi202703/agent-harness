@@ -669,6 +669,7 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(code, 0, (raw, err))
         self.assertEqual((out["result"]["confirmed_by"], out["result"]["start_pid"]), ("process_argv", 41))
 
+    @process_level
     def test_rerun_after_a_rejected_identity_never_launches_again(self):
         # Review of a85b7ed4: a rejected identity left the attempt deferred, so a
         # rerun started a second worker. A submitted launch is only observed again.
@@ -687,6 +688,7 @@ class DeferredStartTests(unittest.TestCase):
                 import shutil
                 shutil.rmtree(self.dir / "w1-a1")
 
+    @process_level
     def test_rerun_after_submitted_never_runs_the_launch_again(self):
         for kind in ("claude", "codex"):
             with self.subTest(kind=kind):

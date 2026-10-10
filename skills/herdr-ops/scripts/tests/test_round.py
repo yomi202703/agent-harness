@@ -552,6 +552,7 @@ cli.R.atomic_json=write""")
         self.assertEqual(replay, [Q.R.answer_prompt(answer)])
         self.assertEqual(after["answers"][0]["answer_id"], answer["answer_id"])
 
+    @process_level
     def test_replacement_retry_includes_original_answer_id_and_exact_text(self):
         fake = self.fake(question="needs-decision: [key=scope] Which scope?")
         code, out = self.run_round(fake)
@@ -578,6 +579,7 @@ cli.R.atomic_json=write""")
         self.assertIn(Q.R.answer_prompt(answer), brief)
         self.assertEqual(len(list(directory.glob("answer-*.json"))), 1)
 
+    @process_level
     def test_died_writer_gets_one_fresh_attempt_on_same_round(self):
         fake = self.fake()
         entries = json.loads(Path(fake.script).read_text())

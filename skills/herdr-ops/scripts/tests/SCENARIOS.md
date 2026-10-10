@@ -8,17 +8,22 @@ Destinations:
 
 - **spine (process)**: the one complete fake-backed writer/reviewer round kept as a process integration test.
 - **kept process test**: marked `@process_level`; its scripts and the fake herdr run as real processes
-  (restart, abrupt exit, lock contention, shell quoting, real timeouts, signals, standalone hooks, CLI envelopes).
+  (restart, submitted-launch rerun, round replacement and retry, abrupt exit, lock contention, shell quoting,
+  real timeouts, signals, standalone hooks, CLI envelopes).
 - **in-process unit**: the unchanged test body; `tests/inproc.py` runs each script `main` and the fake
-  herdr in the test process with a fresh copy of every skill module per call, so each scenario keeps its
-  whole prefix and every assertion. `HERDR_OPS_TESTS_PROCESS=1` runs these as processes again.
+  herdr in the test process with a fresh interpreter's import state per call (every module outside a fresh
+  interpreter's own, the standard extensions and a few pinned standard packages is imported anew; shared
+  modules' and classes' attributes are restored after the call), stdio encoded as the environment says, and
+  a caller's timeout enforced at any blocking wait, so each scenario keeps its whole prefix and every
+  assertion. `tests/test_inproc.py` compares the router with a real process on each of
+  those points. `HERDR_OPS_TESTS_PROCESS=1` runs these as processes again.
   "virtual monotonic clock" marks `@virtual_time` cases, whose scripts' sleeps only pace polls of the
   fake: a sleep advances `time.monotonic` instead of waiting; the wall clock and file mtimes stay real.
 - **fixture branch**: none. Generated checkpoint fixtures were not needed; see the departure note below.
 - **removed: exact duplicate**: the case named in the note asserts a superset on the same fixture.
 - **unchanged (codex-ops)**: codex-ops client tests, untouched; they were already in process.
 
-Counts: in-process unit 267, kept process test 32, removed: exact duplicate 1, spine (process) 1, unchanged (codex-ops) 69; total 370.
+Counts: in-process unit 263, kept process test 36, removed: exact duplicate 1, spine (process) 1, unchanged (codex-ops) 69; total 370.
 
 Subtest cells removed as exact duplicates (no case id changed): in
 `test_worker_failure.py::FailureRoundTests::test_disappearance_at_every_round_pane_entry_and_replacement`
@@ -93,8 +98,8 @@ real boundary keep it.
 | `test_deliver.py::DeferredStartTests::test_older_same_kind_agent_is_not_this_launch` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
 | `test_deliver.py::DeferredStartTests::test_refused_pane_run_keeps_herdrs_verdict_and_is_never_sent_again` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
 | `test_deliver.py::DeferredStartTests::test_report_written_since_the_launch_confirms_it_without_a_process` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
-| `test_deliver.py::DeferredStartTests::test_rerun_after_a_rejected_identity_never_launches_again` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
-| `test_deliver.py::DeferredStartTests::test_rerun_after_submitted_never_runs_the_launch_again` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
+| `test_deliver.py::DeferredStartTests::test_rerun_after_a_rejected_identity_never_launches_again` | kept process test | real process boundary: a submitted launch rerun after its identity was rejected |
+| `test_deliver.py::DeferredStartTests::test_rerun_after_submitted_never_runs_the_launch_again` | kept process test | real process boundary: a submitted launch restarted twice |
 | `test_deliver.py::DeferredStartTests::test_rerun_on_a_submitted_entry_in_a_gone_pane_is_confirmed_by_a_fresh_report` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
 | `test_deliver.py::DeferredStartTests::test_script_quotes_every_element_and_refuses_nul` | kept process test | real process boundary: scripts and fake herdr run as processes |
 | `test_deliver.py::DeferredStartTests::test_status_only_change_with_an_old_report_is_refused` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py); virtual monotonic clock |
@@ -154,7 +159,7 @@ real boundary keep it.
 | `test_round.py::RoundTests::test_controller_lost_after_send_waits_without_redelivery` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_died_round_retry_resends_recorded_answer_same_id_without_receipts` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_died_state_refuses_resume_even_with_exit_twelve_and_counts_retry` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
-| `test_round.py::RoundTests::test_died_writer_gets_one_fresh_attempt_on_same_round` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
+| `test_round.py::RoundTests::test_died_writer_gets_one_fresh_attempt_on_same_round` | kept process test | real process boundary: a died writer replaced by a counted retry |
 | `test_round.py::RoundTests::test_failed_retry_is_exhausted_and_accepts_neither_recovery_flag` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_failure_after_answered_resume_has_the_counted_retry_path` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_gone_unfinished_worker_dies_on_resume_then_gets_counted_replacement` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
@@ -168,7 +173,7 @@ real boundary keep it.
 | `test_round.py::RoundTests::test_process_died_at_reviewer_retries_same_record_and_retains_writer` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_question_surfaces_without_reviewer_or_cleanup_or_answer` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_recovery_reads_new_question_revision_before_replaying_old_answer` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
-| `test_round.py::RoundTests::test_replacement_retry_includes_original_answer_id_and_exact_text` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
+| `test_round.py::RoundTests::test_replacement_retry_includes_original_answer_id_and_exact_text` | kept process test | real process boundary: a replacement retry carrying a recorded answer |
 | `test_round.py::RoundTests::test_resume_question_reuses_attempt_and_retains_chain` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_retry_allocated_round_before_ledger_exists` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
 | `test_round.py::RoundTests::test_retry_from_spawn_closes_all_recorded_tabs_before_respawn` | in-process unit | same body; scripts and fake herdr in process (tests/inproc.py) |
