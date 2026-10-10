@@ -45,6 +45,8 @@ RECOGNISED = ("working", "idle", "done")
 UNREGISTERED_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running"}
 THREAD_DEADLINE_S = float(os.environ.get("HERDR_OPS_CODEX_THREAD_DEADLINE_S") or 180)
 THREAD_POLL_S = 1.0
+# A launch confirmed by its own fresh report, with no process tied to it.
+REPORTED = {"state": "confirmed", "confirmed_by": "attempt_files"}
 
 
 def argv_safe(text: str) -> bool:
@@ -169,7 +171,10 @@ def launched_process(pane_id: str, kind: str, line: str) -> tuple[dict | None, b
     0.9.0 names a claude process by its version, `2.1.295`, with argv0
     `claude`); the argument matches as a whole element, so an older agent
     started with another attempt's line, or with none, is not this one."""
-    call = process_info(pane_id)
+    try:
+        call = process_info(pane_id)
+    except C.HerdrCallError:
+        return None, False
     if not (call["exit"] == 0 and "result" in call["json"]):
         return None, False
     info = call["json"]["result"].get("process_info") or {}
@@ -192,8 +197,10 @@ def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound
     herdr's view of the pane then decides: blocked is blocked; the kind seen
     working, idle or done is renamed to `name`, which must resolve to this
     pane and kind with process-info again showing the same pid and line.
-    Without such a process, only the attempt's own report, non-empty and
-    changed since the launch was submitted (`report_written()`), confirms it.
+    Wherever the observation ends with no such process, whether none
+    appeared, it went away, or process-info, `agent get` or the pane itself
+    failed, only the attempt's own report, non-empty and changed since the
+    launch was submitted (`report_written()`), confirms it.
     """
     end = time.monotonic() + bound_s
     proc = None
@@ -201,13 +208,33 @@ def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound
         proc, answered = launched_process(pane_id, kind, line)
         if proc is not None:
             break
-        if answered and report_written():
-            return {"state": "confirmed", "confirmed_by": "attempt_files"}
+        if report_written():
+            return dict(REPORTED)
         if time.monotonic() >= end:
             C.trace("launch_unconfirmed", answered=answered)
             return {"state": "launch_unconfirmed"}
         C.sleep(LAUNCH_POLL_S)
     C.trace("launch_process", pid=proc["pid"])
+
+    def unless_reported(result: dict) -> dict:
+        return dict(REPORTED) if report_written() else result
+
+    def unless_held(result: dict) -> dict:
+        # The launch's process still holding its line keeps `result`; once it
+        # is gone, or cannot be seen, only a fresh report confirms the launch.
+        again, _ = launched_process(pane_id, kind, line)
+        return result if (again or {}).get("pid") == proc["pid"] else unless_reported(result)
+
+    try:
+        return identify(pane_id, kind, name, line, proc, end, unless_reported, unless_held)
+    except C.HerdrCallError as exc:
+        return unless_held({"state": "launched_unregistered", "start_pid": proc["pid"],
+                            "reason": f"herdr failed: {exc}"})
+
+
+def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: float,
+             unless_reported, unless_held) -> dict:
+    """herdr's view of the launched process `proc`, then the rename (`observe`)."""
     agent: dict = {}
     while True:
         observed = C.run_herdr(["agent", "get", pane_id], 30)
@@ -219,27 +246,27 @@ def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound
         if event == F.WORKER_GONE and C.error_code(observed) not in UNREGISTERED_CODES:
             # The pane or its process went away; an agent herdr has not named
             # yet is not gone.
-            return {"state": "gone", "call": observed, "start_pid": proc["pid"]}
+            return unless_reported({"state": "gone", "call": observed, "start_pid": proc["pid"]})
         if agent.get("agent") == kind and status in RECOGNISED:
             break
         if time.monotonic() >= end:
             C.trace("launch_unregistered", agent=agent.get("agent"), status=status)
-            return {"state": "launched_unregistered", "start_pid": proc["pid"],
-                    "reason": f"herdr shows {agent.get('agent')!r} {status!r} in the pane"}
+            return unless_held({"state": "launched_unregistered", "start_pid": proc["pid"],
+                                "reason": f"herdr shows {agent.get('agent')!r} {status!r} in the pane"})
         C.sleep(LAUNCH_POLL_S)
     renamed = C.run_herdr(["agent", "rename", pane_id, name], 30)
     if not (renamed["exit"] == 0 and "result" in renamed["json"]):
-        return {"state": "launched_unregistered", "start_pid": proc["pid"],
-                "reason": f"agent rename failed: {C.error_code(renamed)}"}
+        return unless_held({"state": "launched_unregistered", "start_pid": proc["pid"],
+                            "reason": f"agent rename failed: {C.error_code(renamed)}"})
     named = C.run_herdr(["agent", "get", name], 30)
     agent = ((named["json"].get("result") or {}).get("agent") or {}) if named["exit"] == 0 else {}
     if agent.get("pane_id") != pane_id or agent.get("agent") != kind:
-        return {"state": "launched_unregistered", "start_pid": proc["pid"],
-                "reason": f"{name} resolves to {agent.get('agent')!r} in {agent.get('pane_id')!r}"}
+        return unless_held({"state": "launched_unregistered", "start_pid": proc["pid"],
+                            "reason": f"{name} resolves to {agent.get('agent')!r} in {agent.get('pane_id')!r}"})
     again, _ = launched_process(pane_id, kind, line)
     if (again or {}).get("pid") != proc["pid"]:
-        return {"state": "launched_unregistered", "start_pid": proc["pid"],
-                "reason": f"pid {proc['pid']} became {(again or {}).get('pid')} across the rename"}
+        return unless_reported({"state": "launched_unregistered", "start_pid": proc["pid"],
+                                "reason": f"pid {proc['pid']} became {(again or {}).get('pid')} across the rename"})
     return {"state": "confirmed", "confirmed_by": "process_argv", "start_pid": proc["pid"]}
 
 

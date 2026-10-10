@@ -779,6 +779,168 @@ class DeferredStartTests(unittest.TestCase):
         code, out, raw, err = self._again()
         self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
 
+    def _report_cases(self):
+        """A report written by the launched worker (fresh), one left by an
+        earlier run (stale), and none at all: only the fresh one confirms."""
+        report = self.dir / "w1-a1" / "report.md"
+        return (("fresh", [{"match": ["agent", "prompt", self.PANE], "publish_report": "done\n",
+                            "report": str(report)}], None),
+                ("stale", [], self._old_report),
+                ("empty", [{"match": ["agent", "prompt", self.PANE], "publish_report": "",
+                            "report": str(report)}], None))
+
+    def _assert_reported(self, out, raw, err, code):
+        self.assertEqual(code, 0, (raw, err))
+        self.assertEqual((out["result"]["confirmed_by"], out["result"]["launch_state"]),
+                         ("attempt_files", "confirmed"), raw)
+        entry = self._entry()
+        self.assertEqual((entry["spawn_state"], entry["started"], entry["confirmed_by"]),
+                         ("running", True, "attempt_files"))
+        self.assertNotIn("codex_thread", entry)
+        self.assertEqual(len(self._runs()), 1, self.calls)
+        self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
+        self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
+
+    def _case(self, kind, report_entries, old_report, entries):
+        import shutil
+        shutil.rmtree(self.dir / "w1-a1", ignore_errors=True)  # a failed subtest leaves its attempt behind
+        self._ledger(kind)
+        if old_report:
+            old_report()
+        fake, _ = self._fake([*entries, *report_entries])
+        self.fake = fake
+        return self._again()
+
+    GONE_PANE = {"match": ["pane", "process-info"], "stdout": F.err("pane_not_found"), "exit": 1, "count": -1}
+    IDLE_SHELL = {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH])}
+
+    def test_gone_pane_with_a_fresh_report_confirms_the_launch_by_its_report(self):
+        # Review round 4 of 2863decd: a pane gone after the launch made
+        # process-info fail, and a failed process-info refused the fresh report.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        self.IDLE_SHELL, {"match": ["pane", "run"], "launch": False}, self.GONE_PANE])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+
+    def test_rerun_on_a_submitted_entry_in_a_gone_pane_is_confirmed_by_a_fresh_report(self):
+        for kind in ("claude", "codex"):
+            with self.subTest(kind=kind):
+                code, out, raw, err = self._launch(kind, [
+                    self.IDLE_SHELL, {"match": ["pane", "run"], "launch": False}, self.GONE_PANE])
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                code, out, raw, err = self._again()
+                self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
+                report = self.dir / "w1-a1" / "report.md"
+                report.write_text("done\n")
+                code, out, raw, err = self._again()
+                self._assert_reported(out, raw, err, code)
+                self.assertFalse(out["result"]["resubmitted"])
+                self.assertEqual(out["result"]["prompts"], 0)
+                import shutil
+                shutil.rmtree(self.dir / "w1-a1")
+
+    def test_launch_whose_pane_goes_away_is_confirmed_by_a_fresh_report_and_died_without_one(self):
+        # The process held the line, then `agent get` found the pane gone.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        {"match": ["agent", "get", self.PANE], "stdout": F.err("pane_not_found"), "exit": 1,
+                         "count": -1}])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self.assertEqual(code, 1, (raw, err))
+                        self.assertEqual((out["error"]["code"], out["error"]["failure_event"]),
+                                         ("died", "WORKER_GONE"), raw)
+                        self.assertEqual(self._entry()["launch_state"], "gone")
+                        self.assertEqual(len(self._runs()), 1, self.calls)
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+
+    def test_unregistered_launch_whose_process_is_gone_is_confirmed_by_a_fresh_report(self):
+        # herdr never named the agent, and by the end of the watch the pane
+        # was gone; with its process still holding the line it stays unregistered.
+        for kind in ("claude", "codex"):
+            for label, report_entries, old_report in self._report_cases():
+                with self.subTest(kind=kind, report=label):
+                    code, out, raw, err = self._case(kind, report_entries, old_report, [
+                        self.IDLE_SHELL,
+                        {"match": ["pane", "process-info", "--pane", self.PANE], "launched": 41},
+                        {"match": ["agent", "get", self.PANE], "stdout": F.err("agent_not_found"), "exit": 1,
+                         "count": -1},
+                        self.GONE_PANE])
+                    if label == "fresh":
+                        self._assert_reported(out, raw, err, code)
+                    else:
+                        self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+                    import shutil
+                    shutil.rmtree(self.dir / "w1-a1")
+        # The process still there: a fresh report does not override what herdr shows.
+        code, out, raw, err = self._case("claude", self._report_cases()[0][1], None, [
+            {"match": ["agent", "get", self.PANE], "stdout": F.err("agent_not_found"), "exit": 1, "count": -1}])
+        self._assert_not_confirmed(out, raw, err, "launched_unregistered", "launched_unregistered")
+
+    def test_identity_lost_across_the_rename_is_confirmed_by_a_fresh_report(self):
+        for kind in ("claude", "codex"):
+            for case, identity in (("pid differs", self._identity(kind, pid_after=42)),
+                                   ("pane gone at rename", [self.IDLE_SHELL, *self._identity(
+                                       kind, rename=F.err("pane_not_found"))[:3], self.GONE_PANE])):
+                for label, report_entries, old_report in self._report_cases():
+                    with self.subTest(kind=kind, case=case, report=label):
+                        code, out, raw, err = self._case(kind, report_entries, old_report,
+                                                         identity)
+                        if label == "fresh":
+                            self._assert_reported(out, raw, err, code)
+                            self.assertIn("rename", [c[1] for c in self.calls])
+                        else:
+                            self._assert_not_confirmed(out, raw, err, "launched_unregistered",
+                                                       "launched_unregistered")
+                        import shutil
+                        shutil.rmtree(self.dir / "w1-a1")
+
+    def test_blocked_launch_stays_blocked_with_a_fresh_report(self):
+        code, out, raw, err = self._case("claude", self._report_cases()[0][1], None, [
+            {"match": ["agent", "get", self.PANE], "stdout": self._seen("blocked"), "count": -1}])
+        self.assertEqual((code, out["error"]["code"]), (1, "blocked"), raw)
+        self.assertEqual(self._entry()["launch_state"], "blocked")
+
+    def test_herdr_transport_failure_after_the_launch_yields_to_a_fresh_report(self):
+        # process-info, agent get or rename raising (herdr unreachable) is a
+        # failed observation, not a crash past the report.
+        from unittest import mock
+        line = "the line"
+        proc = {"argv": ["claude", line], "argv0": "claude", "name": "claude", "pid": 9}
+        def herdr(answers):
+            def run(argv, timeout):
+                answer = answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return run
+        found = {"exit": 0, "json": {"result": {"process_info": {"foreground_processes": [proc]}}}}
+        broken = S.C.HerdrCallError("herdr pane failed: socket")
+        for fresh in (True, False):
+            for label, answers in (("process-info", [broken] * 2),
+                                   ("agent get", [found, broken, broken])):
+                with self.subTest(fresh=fresh, failing=label), \
+                        mock.patch.object(S.C, "run_herdr", side_effect=herdr(list(answers))), \
+                        mock.patch.object(S.C, "sleep"):
+                    seen = S.observe("p", "claude", "w1", line, lambda: fresh, bound_s=0)
+                    if fresh:
+                        self.assertEqual(seen, {"state": "confirmed", "confirmed_by": "attempt_files"})
+                    elif label == "process-info":
+                        self.assertEqual(seen, {"state": "launch_unconfirmed"})
+                    else:
+                        self.assertEqual((seen["state"], seen["start_pid"]), ("launched_unregistered", 9))
+
     def test_refused_pane_run_keeps_herdrs_verdict_and_is_never_sent_again(self):
         self._ledger("claude")
         fake, _ = self._fake([{"match": ["pane", "run"], "stdout": F.err("pane_not_found"), "exit": 1}])
