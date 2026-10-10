@@ -309,6 +309,117 @@ class CandidateTest(unittest.TestCase):
             capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    # --- acceptance runs on exactly the candidate tree ------------------
+
+    def hook(self, body: str) -> None:
+        """A post-checkout hook in the shared hooks directory, installed after
+        the lanes are cut so only the candidate checkout runs it."""
+        hooks = Path(self.git(self.repo, "rev-parse", "--git-path", "hooks")
+                     .strip())
+        if not hooks.is_absolute():
+            hooks = self.repo / hooks
+        hooks.mkdir(parents=True, exist_ok=True)
+        path = hooks / "post-checkout"
+        path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def scratch_tmpdir(self) -> Path:
+        """Point tempfile at a directory of our own, so anything left behind
+        under it is visible."""
+        scratch = self.root / "tmp"
+        scratch.mkdir()
+        old = tempfile.tempdir
+        tempfile.tempdir = str(scratch)
+        self.addCleanup(setattr, tempfile, "tempdir", old)
+        return scratch
+
+    def assert_refused_unchanged(self, lane: str, main: str, code: int,
+                                 out: str, err: str) -> None:
+        self.assertEqual(code, self.mod.EXIT_CANDIDATE, out + err)
+        self.assertIn("main is unchanged", err)
+        self.assertEqual(self.head(self.repo), main)
+        head = self.head(self.worktrees[lane])
+        attest = self.repo / "_dev" / "farm" / "attest" / f"{head}.json"
+        self.assertFalse(attest.exists())
+
+    def test_a_hook_that_rewrites_the_candidate_cannot_make_it_pass(self):
+        """b's merge is red; a post-checkout hook that rewrites src/b.txt in
+        the checkout would make acceptance pass on files that never land."""
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        main = self.head(self.repo)
+        self.hook("printf 'safe\\n' > src/b.txt")
+        code, out, err = self.run_integrate("b")
+        self.assert_refused_unchanged("b", main, code, out, err)
+        self.assertIn("src/b.txt", err)
+        self.assertNotEqual(self.candidate_receipt("b")["verdict"], "pass")
+
+    def test_a_hook_that_adds_a_file_to_the_candidate_is_refused(self):
+        main = self.head(self.repo)
+        self.hook("printf 'x\\n' > planted.txt")
+        code, out, err = self.run_integrate("a")
+        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assertIn("planted.txt", err)
+        self.assertNotEqual(self.candidate_receipt("a")["verdict"], "pass")
+
+    def test_a_hook_that_stages_a_new_file_is_refused(self):
+        main = self.head(self.repo)
+        self.hook("printf 'x\\n' > staged.txt && git add staged.txt")
+        code, out, err = self.run_integrate("a")
+        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assertIn("staged.txt", err)
+
+    def test_a_hook_that_hides_its_rewrite_from_git_status_is_refused(self):
+        """assume-unchanged hides a change from `git status`; the content is
+        what is compared, so the rewrite is still seen."""
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        main = self.head(self.repo)
+        self.hook("printf 'safe\\n' > src/b.txt && "
+                  "git update-index --assume-unchanged src/b.txt")
+        code, out, err = self.run_integrate("b")
+        self.assert_refused_unchanged("b", main, code, out, err)
+        self.assertIn("src/b.txt", err)
+
+    def test_acceptance_that_rewrites_a_tracked_file_is_refused(self):
+        """The receipt would describe a tree that acceptance changed while it
+        ran, so the run does not attest the candidate."""
+        main = self.head(self.repo)
+        built = self.mod.build_candidate(self.repo, "a", main,
+                                         self.head(self.worktrees["a"]))
+        _, commit = built
+        rewrite = [sys.executable, "-c",
+                   "import pathlib; pathlib.Path('src/base.txt')"
+                   ".write_text('rewritten\\n')"]
+        entry = type("Entry", (), {"name": "rewrite", "command": rewrite})()
+        err = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(err):
+            results, problems = self.mod.run_acceptance(self.repo, commit,
+                                                        [entry])
+        self.assertEqual(results[0]["exit"], 0)
+        self.assertTrue(any("src/base.txt" in p for p in problems), problems)
+        receipt = self.mod._load("receipts").candidate_receipt(
+            "a", main, "x", "t", commit, results, problems)
+        self.assertEqual(receipt["verdict"], "fail")
+
+    def test_a_failing_checkout_hook_refuses_and_leaves_nothing_behind(self):
+        scratch = self.scratch_tmpdir()
+        main = self.head(self.repo)
+        before = self.git(self.repo, "worktree", "list", "--porcelain")
+        self.hook("exit 1")
+        try:
+            code, out, err = self.run_integrate("a")
+        except SystemExit as exc:
+            self.fail(f"integrate died instead of refusing: {exc}")
+        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(self.git(self.repo, "worktree", "list", "--porcelain"),
+                         before)
+        self.assertNotEqual(self.candidate_receipt("a")["verdict"], "pass")
+
+    def test_a_clean_candidate_leaves_no_temporary_directory(self):
+        scratch = self.scratch_tmpdir()
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        self.assertEqual(list(scratch.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

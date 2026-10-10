@@ -27,7 +27,10 @@ Landing never merges the lane tree on trust. Under an integration lock (one
 landing at a time) it builds the merge of current main and the lane head as a
 candidate commit, checks it out in a temporary worktree (never the main one),
 re-runs the contract's acceptance there, and writes a candidate receipt naming
-main, the lane head and the candidate tree. Only a green candidate gets the
+main, the lane head and the candidate tree. The checkout is compared with the
+candidate tree by content after checkout and after every acceptance entry, so
+neither a checkout hook nor acceptance itself can make a run count for files
+that will not land. Only a green candidate gets the
 attestation the reference-transaction hook consumes, and main is then moved to
 that exact commit, so the tree that lands is the tree that passed. The lane's
 own commits are never rebased or rewritten.
@@ -37,7 +40,8 @@ Exit codes:
   1  refused by the six checks, or the landing could not be verified
   3  stale-ready (--check-only): ready against an older main
   4  another landing holds the integration lock
-  5  the candidate conflicts or fails acceptance; main is unchanged
+  5  the candidate conflicts, fails acceptance, or its checkout is not exactly
+     the candidate tree; main is unchanged
 """
 from __future__ import annotations
 
@@ -272,13 +276,100 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     return tree, commit
 
 
-def run_acceptance(repo: Path, commit: str, acceptance) -> list[dict]:
-    """Run every acceptance entry on `commit` in a temporary worktree."""
+# Checks on the candidate checkout must see the files as they are, so nothing
+# git could have cached about them, or been told to skip, is consulted.
+_FRESH = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+          "-c", "core.splitIndex=false")
+
+
+def checkout_problems(tree_dir: Path, commit: str, tree: str, index: Path,
+                      *, untracked: bool) -> list[str]:
+    """How the checkout at `tree_dir` differs from `commit` and its `tree`.
+
+    A post-checkout hook runs inside `git worktree add` and can rewrite,
+    delete or add files, or hide a rewrite from `git status` with
+    assume-unchanged; acceptance itself can do the same. So the working
+    files are rehashed into a fresh index of our own (`index`, outside the
+    checkout) read from the candidate tree, and that is compared with the
+    tree. The checkout's own index and HEAD are checked too. With
+    `untracked`, any file the tree does not hold, ignored or not, is a
+    difference as well: right after checkout there should be none.
+    """
+    def run(*args: str, env: dict | None = None):
+        return subprocess.run(("git", "-C", str(tree_dir)) + _FRESH + args,
+                              capture_output=True, text=True, env=env)
+
+    problems: list[str] = []
+    head = run("rev-parse", "--verify", "HEAD")
+    if head.returncode != 0:
+        return [f"the checkout has no HEAD: {head.stderr.strip()}"]
+    if head.stdout.strip() != commit:
+        problems.append(f"the checkout's HEAD is {head.stdout.strip()[:12]}, "
+                        f"not the candidate {commit[:12]}")
+    staged = run("diff-index", "--cached", "--no-renames", "--name-status",
+                 commit)
+    if staged.returncode != 0:
+        problems.append(f"the checkout's index cannot be read: "
+                        f"{staged.stderr.strip()}")
+    else:
+        problems.extend(f"the checkout's index differs from the candidate: "
+                        f"{line}" for line in staged.stdout.splitlines())
+
+    index.unlink(missing_ok=True)
+    env = dict(os.environ, GIT_INDEX_FILE=str(index))
+    for args in (("read-tree", tree), ("add", "--update", "--", ".")):
+        step = run(*args, env=env)
+        if step.returncode != 0:
+            return problems + [f"the checkout's files cannot be compared with "
+                               f"the candidate: git {args[0]}: "
+                               f"{step.stderr.strip()}"]
+    changed = run("diff-index", "--cached", "--no-renames", "--name-status",
+                  tree, env=env)
+    if changed.returncode != 0:
+        problems.append(f"the checkout's files cannot be compared with the "
+                        f"candidate: {changed.stderr.strip()}")
+    else:
+        problems.extend(f"the checkout's files differ from the candidate: "
+                        f"{line}" for line in changed.stdout.splitlines())
+    if untracked:
+        others = run("ls-files", "--others", env=env)
+        if others.returncode != 0:
+            problems.append(f"the checkout's files cannot be listed: "
+                            f"{others.stderr.strip()}")
+        else:
+            problems.extend(f"the checkout holds a file the candidate does "
+                            f"not: {line}" for line in others.stdout.splitlines())
+    return problems
+
+
+def run_acceptance(repo: Path, commit: str, acceptance
+                   ) -> tuple[list[dict], list[str]]:
+    """Run every acceptance entry on `commit` in a temporary worktree.
+
+    Returns the runs and every way the checkout was not exactly the
+    candidate: checked once the checkout exists and again after each entry,
+    so a run is only reported on files that are the candidate's from before
+    it starts until after it ends. An acceptance command that rewrites a
+    tracked file is refused as well: what it went on to check, and what any
+    later entry checks, is not the tree that would land. On the first
+    difference no further entry runs.
+    """
     scratch = Path(tempfile.mkdtemp(prefix="farm-candidate-"))
     tree_dir = scratch / "candidate"
-    git(repo, "worktree", "add", "--quiet", "--detach", str(tree_dir), commit)
+    index = scratch / "verify.index"
     results: list[dict] = []
     try:
+        tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+        added = subprocess.run(
+            ("git", "-C", str(repo), "worktree", "add", "--quiet", "--detach",
+             str(tree_dir), commit), capture_output=True, text=True)
+        if added.returncode != 0:
+            return results, [f"the candidate could not be checked out: "
+                             f"{added.stderr.strip() or f'exit {added.returncode}'}"]
+        problems = checkout_problems(tree_dir, commit, tree, index,
+                                     untracked=True)
+        if problems:
+            return results, [f"after checkout: {p}" for p in problems]
         for entry in acceptance:
             print(f"integrate: acceptance {entry.name} on the candidate: "
                   f"{' '.join(entry.command)}", flush=True)
@@ -293,13 +384,21 @@ def run_acceptance(repo: Path, commit: str, acceptance) -> list[dict]:
                             "exit": code, "started_at": started,
                             "finished_at": _now(), "cwd": str(tree_dir)})
             print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
+            problems = checkout_problems(tree_dir, commit, tree, index,
+                                         untracked=False)
+            if problems:
+                return results, [f"after acceptance {entry.name}: {p}"
+                                 for p in problems]
+        return results, []
     finally:
+        # Every path after the directory is reserved ends here, including a
+        # `worktree add` that failed after registering the checkout (a failing
+        # post-checkout hook does exactly that).
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force",
                         str(tree_dir)), capture_output=True, text=True)
         shutil.rmtree(scratch, ignore_errors=True)
         subprocess.run(("git", "-C", str(repo), "worktree", "prune"),
                        capture_output=True, text=True)
-    return results
 
 
 def candidate_receipt_path(repo: Path, lane: str) -> Path:
@@ -380,10 +479,18 @@ def land(repo: Path, lane: str) -> int:
             repo / _load("registry").find(
                 repo / "harness" / "farm" / "lanes.jsonl", lane).contract)
         receipts_mod = _load("receipts")
-        results = run_acceptance(repo, commit, contract.acceptance)
+        results, integrity = run_acceptance(repo, commit, contract.acceptance)
         path = candidate_receipt_path(repo, lane)
         receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
-            lane, main, head, tree, commit, results))
+            lane, main, head, tree, commit, results, integrity))
+        if integrity:
+            print(f"integrate: candidate refused ── acceptance did not run on "
+                  f"exactly the candidate tree {tree[:12]}:", file=sys.stderr)
+            for line in integrity:
+                print(f"  {line}", file=sys.stderr)
+            print(f"integrate: main is unchanged at {main[:12]}; receipt "
+                  f"{path}", file=sys.stderr)
+            return EXIT_CANDIDATE
         failed = [r["name"] for r in results if r["exit"] != 0]
         if failed:
             print(f"integrate: candidate refused ── acceptance failed on the "

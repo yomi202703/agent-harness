@@ -61,17 +61,22 @@ def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
 # makes a ready taken against an older main stale rather than ready.
 
 CANDIDATE_FIELDS = ("lane", "main", "lane_head", "tree", "commit", "acceptance",
-                    "verdict")
+                    "integrity", "verdict")
 
 
 def candidate_receipt(lane: str, main: str, lane_head: str, tree: str,
-                      commit: str, results: list[dict]) -> dict:
+                      commit: str, results: list[dict],
+                      integrity: list[str] | tuple[str, ...] = ()) -> dict:
     """The receipt for one candidate. `results` holds one dict per acceptance
-    entry with at least name, argv and exit; the verdict is derived, never
-    passed in, so a caller cannot certify a run it did not make green."""
-    passed = bool(results) and all(r.get("exit") == 0 for r in results)
+    entry with at least name, argv and exit; `integrity` names every way the
+    checkout acceptance ran in differed from the candidate tree. The verdict
+    is derived, never passed in, so a caller cannot certify a run it did not
+    make green, nor a green run on files that are not the candidate's."""
+    passed = (bool(results) and all(r.get("exit") == 0 for r in results)
+              and not integrity)
     return {"lane": lane, "main": main, "lane_head": lane_head, "tree": tree,
             "commit": commit, "acceptance": results,
+            "integrity": list(integrity),
             "verdict": "pass" if passed else "fail"}
 
 
@@ -113,6 +118,9 @@ def check_candidate(path: Path, expected: list[tuple[str, list[str]]],
                           f"not the contract's {argv!r}")
         elif run.get("exit") != 0:
             issues.append(f"candidate receipt records {name} exit {run.get('exit')}")
+    for problem in data.get("integrity") or []:
+        issues.append(f"candidate receipt records a checkout that is not the "
+                      f"candidate: {problem}")
     if data.get("verdict") != "pass":
         issues.append(f"candidate receipt verdict is {data.get('verdict')!r}")
     return issues
