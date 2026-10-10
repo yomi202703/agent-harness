@@ -109,7 +109,11 @@ exactly one call with that state and the queue script then returned normally
 with the matching status (1 or 2). The queue script's own exit status is never
 passed through: a `SystemExit` of any code, any other exception before or after
 the check, no evaluation, several evaluations, a failed evaluation, or a return
-that contradicts the recorded state all exit 70. SIGTERM during the run unwinds
+that contradicts the recorded state all exit 70. A call to the evaluator that
+fails at argument binding (an unknown or missing keyword) is not recorded: its
+`TypeError`, unswallowed, exits 70. Out of reach, as `os._exit` is: a queue
+script that swallows that `TypeError` and then evaluates successfully; the exit
+follows that later evaluation. SIGTERM during the run unwinds
 the owned groups and exits 143. run.py never searches the output to classify.
 A check failure (71) spends the round and carries its output into the next
 task. A timeout (72, or the controller's own deadline) retries once and

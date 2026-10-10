@@ -26,8 +26,6 @@ TERMINATED_EXIT = 128 + signal.SIGTERM
 # adapter then exits with.
 OUTCOMES = {"satisfied": (0, 0), "open": (1, ACCEPTANCE_OPEN_EXIT),
             "unevaluated": (2, ACCEPTANCE_UNEVALUATED_EXIT)}
-# A sys.monitoring tool id none of the predefined tools claims.
-MONITOR_ID = 3
 EXITS = {0, INTERNAL_EXIT, ACCEPTANCE_OPEN_EXIT, ACCEPTANCE_UNEVALUATED_EXIT, TERMINATED_EXIT}
 
 
@@ -68,56 +66,39 @@ def main():
             return "unevaluated", str(error)
         detail = f"exit {result.returncode}\n" + result.stdout + result.stderr
         return "satisfied" if result.returncode == 0 else "open", detail
-    # The call site that just called evaluate, and the outcome slot it opened.
-    site = []
     def evaluate(command, cwd=tool.ROOT, *, timeout):
         # The explicit signature is the interface (d-ah-20261010-113044): an
         # unknown or missing keyword is a TypeError raised before this body
-        # runs. Its slot, opened at the call site, therefore stays "error", so
-        # a queue script that swallows it never presents a single outcome.
-        caller = sys._getframe(1)
-        if site and site[0][:2] == (caller.f_code, caller.f_lasti):
-            slot = site.pop()[2]
-        else:  # called without a monitored call site (from C)
-            site.clear()
-            outcomes.append("error")
-            slot = len(outcomes) - 1
+        # runs, so that call is never recorded; unswallowed, it reaches
+        # internal_error. The body latches "error" first and replaces it with
+        # the state only when the check returns.
+        outcomes.append("error")
+        slot = len(outcomes) - 1
         state, detail = check(command, cwd, timeout)
         outcomes[slot] = state
         return state, detail
-    def on_call(code, offset, target, arg0):
-        # Every call to evaluate opens one outcome slot before binding.
-        if target is evaluate:
-            outcomes.append("error")
-            site[:] = [(code, offset, len(outcomes) - 1)]
     # evaluate's original default was bound at definition; retain the queue
     # script's reviewer gate and receipts, but capture the check's full output.
     tool.evaluate = evaluate
-    monitoring = sys.monitoring
-    monitoring.use_tool_id(MONITOR_ID, "grill-complete-adapter")
-    try:
-        monitoring.register_callback(MONITOR_ID, monitoring.events.CALL, on_call)
-        monitoring.set_events(MONITOR_ID, monitoring.events.CALL)
-        with adapter_scope() as scope:
-            try:
-                code = tool.main()
-            except BaseException as error:
-                # SystemExit of any code is the queue script's own exit, never an
-                # outcome; only adapter_scope's SIGTERM unwind is reported as such.
-                if scope.terminated is not None:
-                    return TERMINATED_EXIT
-                return internal_error(f"queue script raised {type(error).__name__}: {error!r}")
-    finally:
-        monitoring.set_events(MONITOR_ID, 0)
-        monitoring.register_callback(MONITOR_ID, monitoring.events.CALL, None)
-        monitoring.free_tool_id(MONITOR_ID)
+    with adapter_scope() as scope:
+        try:
+            code = tool.main()
+        except BaseException as error:
+            # SystemExit of any code is the queue script's own exit, never an
+            # outcome; only adapter_scope's SIGTERM unwind is reported as such.
+            if scope.terminated is not None:
+                return TERMINATED_EXIT
+            return internal_error(f"queue script raised {type(error).__name__}: {error!r}")
     if scope.terminated is not None:
         return TERMINATED_EXIT
     return classify(outcomes, code)
 
 
 if __name__ == "__main__":
-    # The adapter's one exit point; see EXITS.
+    # The adapter's one exit point; see EXITS. Out of reach, as os._exit is: a
+    # queue script that swallows the TypeError of a call that failed at binding
+    # and then evaluates successfully. That call was never recorded, so the
+    # exit follows the later evaluation's outcome.
     try:
         code = main()
     except BaseException as error:

@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -610,6 +611,48 @@ def test_subprocess_deadline_kills_its_child_group(tmp_path):
         invoke([sys.executable, str(script)], cwd=tmp_path, timeout=0.1)
     time.sleep(0.8)
     assert not marker.exists()
+
+
+def eperm_killpg(monkeypatch):
+    # Darwin under load: every kill of the owned group fails with EPERM; the
+    # existence probe (signal 0) still answers truthfully.
+    groups = []
+    real = os.killpg
+    def refuse(pgid, signum):
+        groups.append(pgid)
+        if signum == 0:
+            return real(pgid, 0)
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(os, "killpg", refuse)
+    return groups
+
+
+def test_final_kill_eperm_on_a_dead_group_is_confirmed_bounded(tmp_path, monkeypatch):
+    groups = eperm_killpg(monkeypatch)
+    start = time.monotonic()
+    result = invoke([sys.executable, "-c", "print('done')"], cwd=tmp_path, timeout=10)
+    assert (result.returncode, result.stdout) == (0, "done\n")
+    assert groups and time.monotonic() - start < 10
+
+
+def test_final_kill_eperm_on_a_live_group_is_a_machinery_error_bounded(tmp_path, monkeypatch):
+    real = os.killpg
+    groups = eperm_killpg(monkeypatch)
+    start = time.monotonic()
+    try:
+        with pytest.raises(RunError, match="refused SIGKILL"):
+            invoke([sys.executable, "-c", "import time; time.sleep(30)"], cwd=tmp_path, timeout=0.2)
+        assert time.monotonic() - start < 10
+    finally:
+        for pgid in set(groups):
+            try:
+                real(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                os.waitpid(pgid, 0)
+            except ChildProcessError:
+                pass
 
 
 def test_loop_prompt_carries_all_findings_without_loss():
@@ -1599,7 +1642,11 @@ def test_traceback_quoting_acceptance_open_blocks_once_bounded(case, tmp_path):
 OPEN = "    evaluate(\"python3 -c 'raise SystemExit(1)'\", timeout=5)\n"
 UNEVALUATED = "    evaluate('sleep 5', timeout=0.05)\n"
 SATISFIED = "    evaluate(\"python3 -c 'pass'\", timeout=5)\n"
+# A call that fails at binding is never recorded (review round 4); one that
+# fails inside the evaluator's body stays recorded as an error.
 SWALLOWED = "    try:\n        evaluate('true', timeout=5, bogus=1)\n    except TypeError:\n        pass\n"
+BODY_ERROR = ("    try:\n        evaluate('true', cwd='/nonexistent-grill-cwd', timeout=5)\n"
+              "    except OSError:\n        pass\n")
 MACHINERY = {
     "raise-before-evaluate": "    raise RuntimeError('injected')\n",
     "raise-after-open": OPEN + "    raise RuntimeError('injected')\n",
@@ -1609,7 +1656,9 @@ MACHINERY = {
     "two-evaluations-open": OPEN + OPEN + "    return 1\n",
     "two-evaluations-unevaluated": UNEVALUATED + UNEVALUATED + "    return 2\n",
     "open-then-unevaluated": OPEN + UNEVALUATED + "    return 2\n",
-    "swallowed-evaluate-error-then-open": SWALLOWED + OPEN + "    return 1\n",
+    "evaluate-binding-error": "    evaluate('true', timeout=5, bogus=1)\n    return 0\n",
+    "swallowed-evaluate-body-error-return-0": BODY_ERROR + "    return 0\n",
+    "swallowed-evaluate-body-error-then-open": BODY_ERROR + OPEN + "    return 1\n",
     "open-return-2": OPEN + "    return 2\n",
     "open-return-0": OPEN + "    return 0\n",
     "open-return-true": OPEN + "    return True\n",
@@ -1643,7 +1692,10 @@ def test_adapter_exits_internal_on_every_machinery_failure(tmp_path, tool_main):
 @pytest.mark.parametrize("tool_main,expected", [
     (OPEN + "    return 1\n", 71), (UNEVALUATED + "    return 2\n", 72),
     (SATISFIED + "    return 0\n", 0), ("    return 0\n", 0),
-], ids=["open", "unevaluated", "satisfied", "no-acceptance"])
+    # Out of reach by decision: the swallowed binding error was never
+    # recorded, so the later evaluation decides the exit.
+    (SWALLOWED + OPEN + "    return 1\n", 71),
+], ids=["open", "unevaluated", "satisfied", "no-acceptance", "swallowed-binding-error-then-open"])
 def test_adapter_reports_only_recorded_outcomes(tmp_path, tool_main, expected):
     assert run_adapter(tmp_path, tool_main).returncode == expected
 
@@ -1705,7 +1757,7 @@ def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
 # 71 and 72. Through the controller, one case per kind of failure keeps the
 # suite inside its bound on a loaded machine.
 CONTROLLER = ["raise-before-evaluate", "raise-after-unevaluated", "two-evaluations-open",
-              "swallowed-evaluate-error-then-open", "open-return-true", "unevaluated-return-float",
+              "swallowed-evaluate-body-error-then-open", "open-return-true", "unevaluated-return-float",
               "no-evaluation-system-exit-71", "open-system-exit-71", "unevaluated-system-exit-72",
               "open-system-exit-str"]
 
