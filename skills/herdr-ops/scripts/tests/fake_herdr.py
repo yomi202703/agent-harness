@@ -194,6 +194,7 @@ with open(script + ".lock", "a") as lock:
     sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
     sys.exit(1)
 '''
+inproc.FAKE_SRC = FAKE_SRC
 
 BASE_ENV = {
     "HERDR_ENV": "1",
