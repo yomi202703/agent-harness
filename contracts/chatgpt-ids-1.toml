@@ -1,0 +1,15 @@
+# TODO row t-ah-20261010-155942, decisions d-ah-20261010-155932 and d-ah-20261010-160723: chatgpt-app sends only into a new conversation (checked before and after sending), returns only the conversation id, fetches by issued id only, and refuses read and show for any other id; --continue is removed; client.py and grill-run's external.py move to send-then-fetch.
+lane = "chatgpt-ids-1"
+owned_paths = ["skills/chatgpt-app/**", "skills/grill-run/scripts/external.py", "skills/grill-run/scripts/tests/test_spec.py", "skills/grill-run/scripts/tests/test_run.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "the new-conversation, id-only send, issued-id fetch and refusal tests do not exist at base"
+
+[[acceptance]]
+name = "grill-run"
+# grill-run's external.py and its tests move to send-then-fetch; the suite took 806 s at d9770703.
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
