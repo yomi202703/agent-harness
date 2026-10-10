@@ -1747,6 +1747,33 @@ def test_adapter_interrupt_after_recorded_state_exits_internal(tmp_path):
     assert proc.returncode == 70, proc.stderr
 
 
+# Review round 6 pins the shipped boundary against the real queue script: an
+# interrupt it does not swallow, raised after evaluate recorded "satisfied"
+# (complete() reaches the status write only then), exits 70. Its one narrow
+# catch there takes SystemExit, OSError and ValueError, never an interrupt.
+def test_real_queue_script_interrupt_after_recorded_outcome_exits_internal_bounded(case, tmp_path):
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    reached = tmp_path / "reached"
+    real = SCRIPTS.parents[2] / "scripts"
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"sys.path.insert(0, {str(real)!r})\nimport new_todo\n"
+        "def update(*args, **kwargs):\n"
+        f"    Path({str(reached)!r}).write_text('')\n"
+        "    raise KeyboardInterrupt('injected at the status write')\n"
+        "new_todo.update = update\n"
+        f"os.environ['GRILL_DONE_TOOL'] = {str(real / 'run_todo_done.py')!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv = [{str(SCRIPTS / 'complete_adapter.py')!r}, {str(case.queue)!r}, '--reviewer-ok', {ROW!r}]\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    proc = subprocess.run([sys.executable, str(wrapper)], cwd=case.repo, text=True, capture_output=True,
+                          env=dict(os.environ, GRILL_STEP_SECONDS="30"), timeout=60)
+    assert reached.exists(), proc.stderr
+    assert proc.returncode == 70, proc.stderr
+    assert "KeyboardInterrupt" in proc.stderr and "grill-complete-internal-error" in proc.stderr
+    assert json.loads(case.queue.read_text().splitlines()[0])["status"] == "open"
+
+
 def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
     # The queue script swallows the unwind and returns the open status; the
     # adapter still reports the termination and leaves no check behind.

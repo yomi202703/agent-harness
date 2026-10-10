@@ -101,10 +101,17 @@ def main():
 
 
 if __name__ == "__main__":
-    # The adapter's one exit point; see EXITS. Out of reach, as os._exit is: a
-    # queue script that swallows the TypeError of a call that failed at binding
-    # and then evaluates successfully. That call was never recorded, so the
-    # exit follows the later evaluation's outcome.
+    # The adapter's one exit point; see EXITS. It classifies only what the
+    # queue script lets it see. Out of reach: a queue script that ends the
+    # process itself (os._exit), and one that swallows an exception and then
+    # returns a status consistent with the recorded evaluations, whatever
+    # raised it: a binding TypeError, an interpreter hook it installed
+    # (settrace, setprofile, sys.monitoring), or a signal after evaluate
+    # returned. What the adapter observes then is identical to a genuine
+    # outcome. The shipped scripts/run_todo_done.py catches no BaseException
+    # around or after evaluate; its one catch there, (SystemExit, OSError,
+    # ValueError) around the status write, follows only a "satisfied" record
+    # and returns 2, which contradicts it and exits 70 (d-ah-20261010-113044).
     try:
         code = main()
     except BaseException as error:

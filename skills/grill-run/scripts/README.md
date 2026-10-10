@@ -107,15 +107,24 @@ by a dedicated exit, and it has one exit point: 71 for a failed check, 72 for a
 timed-out or unevaluated one, produced only when its own evaluator recorded
 exactly one call with that state and the queue script then returned normally
 with the matching status (1 or 2). The queue script's own exit status is never
-passed through: a `SystemExit` of any code, any other exception before or after
-the check, no evaluation, several evaluations, a failed evaluation, or a return
+passed through: a `SystemExit` of any code, any other exception it lets escape
+before or after the check, no evaluation, several evaluations, a failed evaluation, or a return
 that contradicts the recorded state all exit 70. A call to the evaluator that
 fails at argument binding (an unknown or missing keyword) is not recorded: its
 `TypeError`, unswallowed, exits 70. One that raises from its body, at any point
 up to its return and even after the check's state is recorded, is recorded as
-an error and exits 70 even when the queue script swallows it. Out of reach, as `os._exit` is: a queue
-script that swallows that `TypeError` and then evaluates successfully; the exit
-follows that later evaluation. SIGTERM during the run unwinds
+an error and exits 70 even when the queue script swallows it. The adapter
+classifies only what the queue script lets it see. Out of reach are a queue
+script that ends the process itself (`os._exit`), and one that swallows an
+exception and then returns a status consistent with the recorded evaluations,
+whatever raised it: a binding `TypeError`, an interpreter hook it installed
+(`sys.settrace`, `sys.setprofile`, `sys.monitoring`), or a signal that arrives
+after the evaluator returned. What the adapter observes then is identical to a
+genuine outcome, so no adapter-side mechanism can tell them apart. The shipped
+`scripts/run_todo_done.py` catches no `BaseException` around or after the
+evaluator; its one catch there, `(SystemExit, OSError, ValueError)` around the
+status write, runs only after a recorded `satisfied` and returns 2, which
+contradicts that record and exits 70. SIGTERM during the run unwinds
 the owned groups and exits 143. run.py never searches the output to classify.
 A check failure (71) spends the round and carries its output into the next
 task. A timeout (72, or the controller's own deadline) retries once and
