@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -130,16 +131,43 @@ class RunTodoDoneTests(unittest.TestCase):
                 self.assertIn('SATISFIED', out)
 
     def test_the_real_queue_is_validated_and_every_row_is_evaluable(self) -> None:
-        """Run the actual file. Nothing is asserted about how many rows are
-        satisfied -- that moves with the work. Legacy needles must answer;
-        slow v2 acceptance is deferred to reviewer completion, so neither
-        makes the bounded audit fail with UNEVALUATED."""
+        """Check the actual file's structure without running any of it
+        (d-ah-20261009-144302 V6). Nothing is asserted about how many rows
+        are satisfied -- that moves with the work, and executing the queue's
+        commands stays with scripts/run_todo_done.py; the synthetic-queue
+        tests above and below cover execution."""
         real = Path(__file__).resolve().parents[1] / "docs" / "TODO.jsonl"
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = runner.main([str(real)])
-        self.assertIn(code, (0, 1))
-        self.assertNotIn("UNEVALUATED", out.getvalue())
+        before = real.read_bytes()
+
+        def no_run(*args, **kwargs):
+            raise AssertionError(f"the real-queue test started a command: {args!r}")
+
+        with mock.patch.object(subprocess, "Popen", side_effect=no_run), \
+             mock.patch.object(subprocess, "run", side_effect=no_run), \
+             mock.patch.object(runner, "run_in_group", side_effect=no_run), \
+             mock.patch.object(runner, "evaluate", side_effect=no_run), \
+             mock.patch.object(os, "system", side_effect=no_run):
+            # The working file with the real policy beside it, as main() validates it.
+            validation = runner.check_todo.check_file(real, staged=False)
+            self.assertEqual(validation.returncode, 0,
+                             (*validation.errors, *validation.violations))
+            checked = 0
+            for index, item in enumerate(runner.rows_of(real), start=1):
+                # The same selection report() makes before it runs a row.
+                if "status" in item:
+                    if item["status"] != "open" or item.get("acceptance") is None:
+                        continue
+                    command, cwd = item["acceptance"], runner.queue_root(real)
+                else:
+                    command, cwd = item["done"], runner.ROOT
+                with self.subTest(row=index, id=item.get("id")):
+                    self.assertIsInstance(command, str)
+                    words = shlex.split(command)
+                    self.assertTrue(words and words[0], command)
+                    self.assertTrue(cwd.is_dir(), cwd)
+                checked += 1
+            self.assertGreater(checked, 0)
+        self.assertEqual(real.read_bytes(), before)
 
 
 class V2CompletionTests(unittest.TestCase):
