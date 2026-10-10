@@ -123,8 +123,10 @@ after the evaluator returned. What the adapter observes then is identical to a
 genuine outcome, so no adapter-side mechanism can tell them apart. The shipped
 `scripts/run_todo_done.py` catches no `BaseException` around or after the
 evaluator; its one catch there, `(SystemExit, OSError, ValueError)` around the
-status write, runs only after a recorded `satisfied` and returns 2, which
-contradicts that record and exits 70. SIGTERM during the run unwinds
+status write, is reached on two paths and returns 2 on either: after a
+recorded `satisfied`, which the 2 contradicts, and for a row without
+acceptance, with no evaluation recorded, where only 0 is permitted. Each exits
+70. SIGTERM during the run unwinds
 the owned groups and exits 143. run.py never searches the output to classify.
 A check failure (71) spends the round and carries its output into the next
 task. A timeout (72, or the controller's own deadline) retries once and

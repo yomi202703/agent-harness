@@ -110,8 +110,10 @@ if __name__ == "__main__":
     # returned. What the adapter observes then is identical to a genuine
     # outcome. The shipped scripts/run_todo_done.py catches no BaseException
     # around or after evaluate; its one catch there, (SystemExit, OSError,
-    # ValueError) around the status write, follows only a "satisfied" record
-    # and returns 2, which contradicts it and exits 70 (d-ah-20261010-113044).
+    # ValueError) around the status write, returns 2 on either path that
+    # reaches it: after a "satisfied" record, which 2 contradicts, and for a
+    # row without acceptance, with no evaluation recorded, where only 0 is
+    # permitted. Each exits 70 (d-ah-20261010-113044).
     try:
         code = main()
     except BaseException as error:

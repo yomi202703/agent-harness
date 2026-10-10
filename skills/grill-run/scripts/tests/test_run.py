@@ -1748,9 +1748,11 @@ def test_adapter_interrupt_after_recorded_state_exits_internal(tmp_path):
 
 
 # Review round 6 pins the shipped boundary against the real queue script: an
-# interrupt it does not swallow, raised after evaluate recorded "satisfied"
-# (complete() reaches the status write only then), exits 70. Its one narrow
-# catch there takes SystemExit, OSError and ValueError, never an interrupt.
+# interrupt it does not swallow, raised at the status write after evaluate
+# recorded "satisfied", exits 70. complete() also reaches the status write for
+# a row without acceptance, with no evaluation recorded; this case covers the
+# satisfied path. Its one narrow catch there takes SystemExit, OSError and
+# ValueError, never an interrupt, and its 2 exits 70 on either path.
 def test_real_queue_script_interrupt_after_recorded_outcome_exits_internal_bounded(case, tmp_path):
     case.seed([row(acceptance="python3 -c 'pass'")])
     reached = tmp_path / "reached"
