@@ -8,10 +8,21 @@ finds nothing, and finding is the whole job of `harness/farm/sim/`.
 
 What is copied, and from where:
 
-  gather_issues        integrate.py:78   six checks, evaluated in the order the
+  gather_issues        integrate.py:105  six checks, evaluated in the order the
                                          code evaluates them (a, b, e, c, d, f),
                                          with (e) short-circuiting the rest just
-                                         as integrate.py:125 returns early
+                                         as integrate.py:164 returns early
+  land                 integrate.py:352  a head main carries lands nothing;
+                                         otherwise the merge of current main and
+                                         the head is built (a conflict refuses),
+                                         acceptance runs on it (red refuses),
+                                         and only then is a token minted and
+                                         main moved to that exact merge
+  check_only           integrate.py:423  refused 1, already landed 0, stale-
+                                         ready 3 when main is not in the head's
+                                         history, ready 0
+  report_stale         integrate.py:309  after a landing, every other lane that
+                                         passes the six checks and is stale
   check_receipts       receipts.py:26    missing -> unreadable -> argv -> exit
                                          -> tree, one reason per acceptance
   check_scope          scope.py:45       forbidden beats owned; `**` crosses `/`
@@ -35,7 +46,7 @@ dataclasses carry no field for them. Each is a narrowing, never a widening ─�
 the model never refuses something the real gate would pass:
 
   Lane.dirty is a bool, so integrate.py's exemption for paths under `_dev/farm/`
-  (integrate.py:60) cannot be modelled. Read `dirty=True` as "dirty with
+  (integrate.py:87) cannot be modelled. Read `dirty=True` as "dirty with
   something that is not a receipt".
 
   Lane has no forbidden_paths, so (c) runs with an empty forbidden list. Only
@@ -47,6 +58,32 @@ the model never refuses something the real gate would pass:
   fix commit (see `synthetic_commit` and `is_fix_commit`). fixgate judges from
   the subject's type and nothing else, so one bit is the whole of what it reads.
 
+Main is a version counter and a tree. `World.main` counts the commits main has
+taken: the contract commit that opens a lane, a contract rewrite, and every
+merge that went through. A lane records the version it was cut from in
+`Lane.base`, and since its one tip commit sits directly on that base, "main is
+an ancestor of the lane head" is exactly `World.main == Lane.base`. That is the
+whole of stale-ready. `World.main_tree` holds each path main carries with the
+id of the commit that wrote it, and a lane's commit writes every path it
+touched with its own head as the content. The merge is then the three-way
+merge `git merge-tree` does over those contents: a path the lane touched that
+main has changed since the lane's base conflicts, and every other path merges
+cleanly. Paths the model never writes (the contracts, the farm modules) are
+not in the tree, so a lane that touches one of them can merge cleanly in the
+model and conflict on disk; the differential replay reports that as the
+divergence it is.
+
+Acceptance on a candidate is a pure function of the candidate's paths, because
+the model has no file contents to run anything on: `acceptance_exit` is red
+for entry `<name>` on a tree holding two or more paths under `breaks-<name>/`.
+One lane adding one such path is green on its own tree and red once merged
+with another lane that added a second, which is the case d-ah-20261006-162028
+names: disjoint paths, dependent behaviour. The replay installs a `run`
+command that computes the same thing from the candidate checkout.
+
+The integration lock (exit 4) is not modelled: every model step is one
+process that runs to completion, so two landings never overlap.
+
 The journal is also the model's record of history, and three invariants read it
 (I2, I3, I4, I7) because a snapshot cannot answer "was this merge covered at the
 time it happened" after a restart has dropped the worktree state. Lines that
@@ -56,6 +93,10 @@ invariants parse carry only `key=value` tokens, no free text:
   consume commit=<sha> minted=<float> now=<float> ok=<yes|no>
   merge commit=<sha> lane=<name|-> via=<integrate|bare> first=<yes|no>
        gated=<yes|no> consumed=<yes|no> receipts=<ok|absent|->
+  candidate lane=<name> commit=<sha> main=<int> stale=<yes|no>
+       result=<green|red|conflict>
+  landed lane=<name> commit=<sha> main=<int>      (nothing to land)
+  stale lane=<name> main=<int>
 
 `lane=` on a merge line is ground truth (the lane whose head this commit is),
 not the hook's opinion; `gated=` is the hook's opinion. They differ exactly
@@ -142,6 +183,8 @@ class Lane:
     owned: tuple[str, ...]  # owned_paths globs
     touched: tuple[str, ...]  # paths this lane actually changed
     dirty: bool             # worktree carries uncommitted work
+    base: int = 0           # World.main when the lane was cut
+    base_tree: tuple[tuple[str, str], ...] = ()   # World.main_tree then
 
 
 @dataclass(frozen=True)
@@ -156,6 +199,9 @@ class World:
     journal: tuple[str, ...]
     in_flight: str | None           # None, or "minted" for a run that died
                                     # between minting and merging
+    main: int = 0                   # commits main has taken; see the header
+    main_tree: tuple[tuple[str, str], ...] = ()   # path -> writing commit
+    written: tuple[tuple[str, tuple[str, ...]], ...] = ()  # head -> its paths
 
 
 # -------------------------------------------------------------------- events
@@ -251,6 +297,16 @@ def acceptance_argv(name: str) -> tuple[str, ...]:
     return ("run", name)
 
 
+def acceptance_exit(name: str, paths) -> int:
+    """What acceptance entry `name` exits with on a tree holding `paths`.
+
+    Red on two or more paths under `breaks-<name>/`, green otherwise; see the
+    header. differential.py's `run` stub is the same rule over a checkout.
+    """
+    prefix = f"breaks-{name}/"
+    return 1 if sum(1 for path in paths if path.startswith(prefix)) >= 2 else 0
+
+
 # ---------------------------------------------------------------- the checks
 
 def check_receipts(receipts: tuple[Receipt, ...],
@@ -309,7 +365,7 @@ def receipts_cover(lane: Lane) -> bool:
 
 
 def gather_issues(lane: Lane) -> list[str]:
-    """integrate.py:78. Every failing check, in the order the code runs them.
+    """integrate.py:105. Every failing check, in the order the code runs them.
 
     The lettering is integrate.py's own. Note the order: the docstring at the
     top of integrate.py lists a-b-c-d-e-f, but the function evaluates (e) third
@@ -328,7 +384,7 @@ def gather_issues(lane: Lane) -> list[str]:
             f"(b) contract hashes to {lane.contract_sha[:12]} but the registry "
             f"anchored {lane.anchor_sha[:12]} when the lane opened")
 
-    # (e) the target is a commit object id ── integrate.py:125 returns here
+    # (e) the target is a commit object id ── integrate.py:164 returns here
     if len(lane.head) != 40:
         return issues + [f"(e) head {lane.head!r} is not a commit object id"]
 
@@ -345,6 +401,41 @@ def gather_issues(lane: Lane) -> list[str]:
     issues.extend(f"(f) {line}" for line in
                   check_fix_commits(lane.head, lane.touched))
     return issues
+
+
+def is_landed(world: World, lane: Lane) -> bool:
+    """integrate.py's is_landed: main already carries the lane head.
+
+    A lane with no Work is its base commit, which main carries as well.
+    """
+    return not lane.head or lane.head in world.merged
+
+
+def is_stale(world: World, lane: Lane) -> bool:
+    """integrate.py's is_stale: main is not in the lane head's history."""
+    return world.main != lane.base
+
+
+def check_only(world: World, name: str) -> int:
+    """`integrate.py --check-only`'s exit for lane `name` in this World."""
+    lane = world.lanes.get(name)
+    if lane is None or gather_issues(lane):
+        return 1
+    if is_landed(world, lane):
+        return 0
+    return 3 if is_stale(world, lane) else 0
+
+
+def candidate(world: World, lane: Lane) -> tuple[dict[str, str], str | None]:
+    """The merge of main and the lane head: (tree, None), or ({}, conflict)."""
+    main = dict(world.main_tree)
+    base = dict(lane.base_tree)
+    clashing = [path for path in lane.touched if main.get(path) != base.get(path)]
+    if clashing:
+        return {}, (f"main and {lane.head[:12]} do not merge cleanly: "
+                    + ", ".join(clashing))
+    main.update({path: lane.head for path in lane.touched})
+    return main, None
 
 
 # ------------------------------------------------------------------ plumbing
@@ -439,7 +530,10 @@ def _hook_and_merge(world: World, commit: str, via: str) -> World:
     else:
         evidence = "absent"
     if first:
-        world = replace(world, merged=world.merged + (commit,))
+        tree = dict(world.main_tree)
+        tree.update({path: commit for path in dict(world.written).get(commit, ())})
+        world = replace(world, merged=world.merged + (commit,),
+                        main=world.main + 1, main_tree=tuple(sorted(tree.items())))
     if lane is not None:
         world = _put(world, replace(lane, phase="merged"))
     return _log(world, f"merge commit={commit} lane={lane.name if lane else '-'} "
@@ -457,14 +551,16 @@ def initial() -> World:
 
 def _open_lane(world: World, event: OpenLane) -> World:
     if event.name in world.lanes or LANE_REF_PREFIX + event.name in world.refs:
-        # registry.py:64 ── append refuses a second registration of one name,
+        # registry.py:139 ── append refuses a second registration of one name,
         # because a new hash would quietly replace the anchor.
         return _log(world, f"reject event=OpenLane lane={event.name} "
                            f"reason=already registered")
+    # The contract is committed to main before the lane is cut from it.
+    world = replace(world, main=world.main + 1)
     lane = Lane(name=event.name, phase="open", anchor_sha=event.contract_sha,
                 contract_sha=event.contract_sha, acceptance=event.acceptance,
                 tree="", head="", receipts=(), owned=event.owned, touched=(),
-                dirty=False)
+                dirty=False, base=world.main, base_tree=world.main_tree)
     world = _put(world, lane)
     world = replace(world, refs=world.refs | {LANE_REF_PREFIX + event.name})
     return _log(world, f"open lane={event.name} anchor={event.contract_sha}")
@@ -479,6 +575,9 @@ def _work(world: World, event: Work) -> World:
     lane = replace(lane, phase="worked", tree=event.tree, head=event.head,
                    touched=touched, dirty=event.dirty)
     world = _put(world, lane)
+    written = dict(world.written)
+    written[event.head] = touched
+    world = replace(world, written=tuple(sorted(written.items())))
     return _log(world, f"work lane={event.name} head={event.head} "
                        f"dirty={'yes' if event.dirty else 'no'}")
 
@@ -504,14 +603,16 @@ def _rewrite_contract(world: World, event: RewriteContract) -> World:
     if lane is None:
         return _log(world, f"reject event=RewriteContract lane={event.name} "
                            f"reason=no such lane")
+    # The rewrite is a commit on main, so it moves main as well.
     world = _put(world, replace(lane, contract_sha=event.new_sha))
+    world = replace(world, main=world.main + 1)
     return _log(world, f"rewrite lane={event.name} sha={event.new_sha}")
 
 
 def _integrate(world: World, event: Integrate) -> World:
     lane = world.lanes.get(event.name)
     if lane is None:
-        # integrate.py:89 ── registry.find raises and gather_issues returns.
+        # integrate.py:116 ── registry.find raises and gather_issues returns.
         return _log(world,
                     f"integrate lane={event.name} issue=registry: lane "
                     f"{event.name!r} is not in the registry; open it before "
@@ -522,6 +623,21 @@ def _integrate(world: World, event: Integrate) -> World:
         lines = [f"integrate lane={event.name} issue={line}" for line in issues]
         lines.append(f"integrate lane={event.name} refused={len(issues)}")
         return _log(world, *lines)
+    if is_landed(world, lane):
+        # The run ends here, before any mint, so no run is in flight after it.
+        world = replace(world, in_flight=None)
+        return _log(world, f"landed lane={event.name} commit={lane.head} "
+                           f"main={world.main}")
+    tree, conflict = candidate(world, lane)
+    stale = "yes" if is_stale(world, lane) else "no"
+    head = (f"candidate lane={event.name} commit={lane.head} main={world.main} "
+            f"stale={stale}")
+    if conflict is not None:
+        return _log(world, f"{head} result=conflict reason={conflict}")
+    red = [name for name in lane.acceptance if acceptance_exit(name, tree)]
+    if red:
+        return _log(world, f"{head} result=red failed={','.join(red)}")
+    world = _log(world, f"{head} result=green")
     if receipts_cover(lane):
         # An observation, written where the evidence still exists. Deliberately
         # recomputed from the receipts rather than inferred from "the checks
@@ -537,8 +653,23 @@ def _integrate(world: World, event: Integrate) -> World:
         world = replace(world, in_flight="minted")
         return _log(world, f"crash-after-mint lane={event.name} "
                            f"commit={lane.head}")
+    before = world.main
     world = _hook_and_merge(world, lane.head, "integrate")
-    return replace(world, in_flight=None)
+    world = replace(world, in_flight=None)
+    if world.main == before:
+        return world           # the hook refused; main did not move
+    return _report_stale(world, event.name)
+
+
+def _report_stale(world: World, landed: str) -> World:
+    """integrate.py's report_stale: ready lanes the landing left behind."""
+    lines = [f"stale lane={name} main={world.main}"
+             for name in sorted(world.lanes)
+             if name != landed
+             and not is_landed(world, world.lanes[name])
+             and is_stale(world, world.lanes[name])
+             and not gather_issues(world.lanes[name])]
+    return _log(world, *lines) if lines else world
 
 
 def _crash(world: World) -> World:
@@ -558,7 +689,7 @@ def _restart(world: World) -> World:
         lane = world.lanes.get(name)
         if lane is None:
             # A branch in the lane namespace with no registry entry. lane_refs
-            # returns a superset of the registry on purpose (hookcheck.py:50).
+            # returns a superset of the registry on purpose (hookcheck.py:53).
             lanes[name] = Lane(name=name, phase="open", anchor_sha="",
                                contract_sha="", acceptance=(), tree="", head="",
                                receipts=(), owned=(), touched=(), dirty=False)

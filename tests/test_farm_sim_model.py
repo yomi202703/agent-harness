@@ -240,7 +240,7 @@ class ChecksTest(unittest.TestCase):
         self.assertIn("not a commit object id", issues[0])
 
     def test_e_returns_early_and_hides_the_later_checks(self):
-        # integrate.py:125 returns instead of appending, so (c), (d) and (f)
+        # integrate.py:164 returns instead of appending, so (c), (d) and (f)
         # are never evaluated for a head that is not a commit id. The model
         # copies that, including the part that looks like a bug.
         world = model.initial()
@@ -399,12 +399,101 @@ class TransitionTest(unittest.TestCase):
         self.assertEqual(after.merged, (head,))
         self.assertTrue(any("first=no" in line for line in after.journal))
 
+    def test_re_integrating_a_landed_head_lands_and_mints_nothing(self):
+        world = healthy()
+        world = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(after.main, world.main)
+        self.assertEqual(dict(after.attest), {})
+        self.assertTrue(after.journal[-1].startswith("landed lane=alpha"))
+        self.assertEqual(model.check_only(after, "alpha"), 0)
+
     def test_clocks_move_independently(self):
         world = model.step(model.initial(),
                            model.AdvanceClock(mint_delta=7.0,
                                               consume_delta=2.0))
         self.assertEqual(world.mint_clock, 7.0)
         self.assertEqual(world.consume_clock, 2.0)
+
+
+def two_ready_lanes(alpha=("breaks-unit/alpha.txt",),
+                    beta=("breaks-unit/beta.txt",)) -> model.World:
+    """Two lanes cut from one main, each ready on its own tree."""
+    owned = OWNED + ("breaks-unit/**",)
+    world = model.initial()
+    for name in ("alpha", "beta"):
+        world = model.step(world, model.OpenLane(
+            name=name, acceptance=("unit",), contract_sha=f"c-{name}",
+            owned=owned))
+    for index, (name, touched) in enumerate((("alpha", alpha),
+                                             ("beta", beta)), start=1):
+        world = model.step(world, model.Work(
+            name=name, tree=f"t{index:04d}", head=model.synthetic_commit(index),
+            touched=touched, dirty=False))
+        world = model.step(world, model.WriteReceipt(
+            name=name, acceptance_name="unit", exit=0, tree=f"t{index:04d}",
+            complete=True))
+    return world
+
+
+class LandingTest(unittest.TestCase):
+    """Ready is relative to a main sha (d-ah-20261006-162028)."""
+
+    def test_opening_a_second_lane_moves_main_under_the_first(self):
+        world = two_ready_lanes()
+        self.assertEqual(model.check_only(world, "alpha"), 3)
+        self.assertEqual(model.check_only(world, "beta"), 0)
+
+    def test_landing_names_the_ready_lane_it_left_stale(self):
+        world = two_ready_lanes(beta=("harness/farm/beta.py",))
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        self.assertEqual(world.merged, (lane_of(world, "beta").head,))
+        self.assertIn(f"stale lane=alpha main={world.main}", world.journal)
+        self.assertEqual(model.check_only(world, "alpha"), 3)
+
+    def test_a_stale_lane_whose_candidate_is_red_is_refused(self):
+        """Each lane is green on its own tree; the merge of the two is red."""
+        world = two_ready_lanes()
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        main = world.main
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(after.main, main)
+        self.assertEqual(dict(after.attest), {})
+        self.assertIn("stale=yes result=red failed=unit", after.journal[-1])
+
+    def test_a_stale_lane_whose_candidate_is_green_lands(self):
+        world = two_ready_lanes(alpha=("harness/farm/alpha.py",))
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        alpha = lane_of(after, "alpha").head
+        self.assertEqual(after.merged[-1], alpha)
+        self.assertEqual(after.main, world.main + 1)
+        self.assertTrue(any("stale=yes result=green" in line
+                            for line in after.journal))
+        self.assertEqual(dict(after.main_tree)["harness/farm/alpha.py"], alpha)
+
+    def test_a_conflicting_candidate_is_refused_and_mints_nothing(self):
+        both = ("harness/farm/alpha.py",)
+        world = two_ready_lanes(alpha=both, beta=both)
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(dict(after.attest), {})
+        self.assertIn("result=conflict", after.journal[-1])
+
+    def test_one_breaking_path_alone_is_green(self):
+        self.assertEqual(model.acceptance_exit("unit", ["breaks-unit/a"]), 0)
+        self.assertEqual(model.acceptance_exit(
+            "unit", ["breaks-unit/a", "breaks-unit/b"]), 1)
+        self.assertEqual(model.acceptance_exit(
+            "lint", ["breaks-unit/a", "breaks-unit/b"]), 0)
 
 
 if __name__ == "__main__":

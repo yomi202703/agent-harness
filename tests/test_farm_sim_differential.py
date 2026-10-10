@@ -8,9 +8,9 @@ that was never created, and a machine with no git at all must each come back as
 `cannot-replay` naming the step ── never as a skipped test, and never quietly
 approximated into `reproduced`.
 
-The two tests that build a real repository drive the real `integrate.py`,
+The tests that build a real repository drive the real `integrate.py`,
 `attest.py`, `receipts.py` and the real `reference-transaction` hook, in a fresh
-repository under the system temp directory. They cost about two seconds each.
+repository under the system temp directory. They cost a few seconds each.
 That is the whole point: they are the only thing here that is evidence about the
 code rather than about the copy of it in `model.py`.
 """
@@ -155,6 +155,54 @@ class RealRepositoryTest(unittest.TestCase):
         # it, so the real repository has to still be holding one.
         self.assertIn("live attestations=[", verdict)
         self.assertNotIn("live attestations=[]", verdict)
+
+
+def two_lanes(alpha=("breaks-unit/alpha.txt",),
+              beta=("breaks-unit/beta.txt",)) -> list:
+    """Two lanes cut from one main, each ready on its own tree; beta lands."""
+    owned = OWNED + ("breaks-unit/**",)
+    events = [model.OpenLane(name=name, acceptance=("unit",),
+                             contract_sha=f"c-{name}", owned=owned)
+              for name in ("alpha", "beta")]
+    for index, (name, touched) in enumerate((("alpha", alpha),
+                                             ("beta", beta)), start=1):
+        events += [
+            model.Work(name=name, tree=f"t{index:04d}",
+                       head=model.synthetic_commit(index), touched=touched,
+                       dirty=False),
+            model.WriteReceipt(name=name, acceptance_name="unit", exit=0,
+                               tree=f"t{index:04d}", complete=True)]
+    return events + [model.Integrate(name="beta", crash_after=None)]
+
+
+class LandingReplayTest(unittest.TestCase):
+    """The candidate landing, model and real code side by side.
+
+    "not-reproduced ... no invariant is violated" is the agreement verdict: the
+    merged list, the live tokens and every lane's --check-only exit matched.
+    """
+
+    def assert_agrees(self, events):
+        verdict = differential.replay(events, REPO)
+        self.assertTrue(verdict.startswith("not-reproduced: "), verdict)
+        self.assertIn("no invariant is violated", verdict)
+
+    def test_a_stale_lane_with_a_red_candidate_is_refused_by_both(self):
+        self.assert_agrees(two_lanes() + [
+            model.Integrate(name="alpha", crash_after=None)])
+
+    def test_a_stale_lane_with_a_green_candidate_lands_in_both(self):
+        self.assert_agrees(two_lanes(alpha=("harness/farm/alpha.py",)) + [
+            model.Integrate(name="alpha", crash_after=None)])
+
+    def test_a_conflicting_candidate_is_refused_by_both(self):
+        both = ("harness/farm/alpha.py",)
+        self.assert_agrees(two_lanes(alpha=both, beta=both) + [
+            model.Integrate(name="alpha", crash_after=None)])
+
+    def test_re_landing_a_landed_lane_lands_nothing_in_both(self):
+        self.assert_agrees(two_lanes() + [
+            model.Integrate(name="beta", crash_after=None)])
 
 
 if __name__ == "__main__":
