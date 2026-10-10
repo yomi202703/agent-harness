@@ -40,12 +40,16 @@ class StandInPage:
     test on any other, so a new query cannot slip past it unanswered.
 
     The DOM is virtualised as the app's is: of a conversation's turns only a
-    window of at most DOM_TURNS is rendered, the last ones when it opens, and
-    scrolling up renders earlier ones and drops later ones.
+    window of at most DOM_TURNS is rendered, and scrolling renders the turns
+    it moves toward and drops the ones it leaves. A conversation opens at
+    OPEN_AT: its last turns ("bottom", as the app does), its first ("top"),
+    or mid-way ("middle"). on_scroll, when set, runs after every scroll, so a
+    test can move turns or render an answer while ask.py reads.
     """
 
     DOM_TURNS = 4
     SCROLL_TURNS = 2
+    OPEN_AT = "bottom"
 
     def __init__(self, account, conv=None, temporary=False):
         self.account = account
@@ -66,6 +70,8 @@ class StandInPage:
         self.on_drop = None
         self.on_model_read = None
         self.after_send = None
+        self.on_scroll = None
+        self.scrolls = 0
         if conv:
             # The route is open but its turns have not rendered yet.
             self.conv = conv
@@ -93,6 +99,10 @@ class StandInPage:
         else:
             self.conv, self.turns, self.failed = None, [], True
         self.to_end()
+        if self.OPEN_AT == "top":
+            self.start = 0
+        elif self.OPEN_AT == "middle":
+            self.start //= 2
         return {}
 
     def insert_text(self, text):
@@ -116,9 +126,16 @@ class StandInPage:
             return self.marker
         if "s.scrollTop = Math.max" in js:
             self.start = max(0, self.start - self.SCROLL_TURNS)
-            return True
+            return self.scrolled()
+        if "s.scrollTop = Math.min" in js:
+            self.start = min(self.start + self.SCROLL_TURNS,
+                             max(0, len(self.turns) - self.DOM_TURNS))
+            return self.scrolled()
         if "user: ((t.querySelector" in js:
-            return json.dumps({"top": self.start == 0, "turns": [
+            return json.dumps({
+                "top": self.start == 0,
+                "bottom": self.start + self.DOM_TURNS >= len(self.turns),
+                "turns": [
                 {"key": t["key"], "user": t["user"],
                  "assistant": t["assistant"]} for t in self.rendered()]})
         if "const turns = [...document.querySelectorAll" in js:
@@ -153,6 +170,12 @@ class StandInPage:
 
     def to_end(self):
         self.start = max(0, len(self.turns) - self.DOM_TURNS)
+
+    def scrolled(self):
+        self.scrolls += 1
+        if self.on_scroll:
+            self.on_scroll(self)
+        return True
 
     def state(self):
         shown = self.rendered()
@@ -461,6 +484,83 @@ def test_a_reply_that_finishes_during_the_fetch_is_not_called_settled(app, capsy
     monkeypatch.setattr(StandInPage, "evaluate", settle_on_scroll)
     assert ask.main(["fetch", "c-long"]) == 5
     assert json.loads(capsys.readouterr().out)["settled"] is False
+
+
+@pytest.mark.parametrize("open_at", ["bottom", "top", "middle"])
+def test_fetch_returns_every_turn_wherever_the_page_opens(app, capsys,
+                                                          monkeypatch, open_at):
+    # Eight stored turns, four rendered: the page may open on the last
+    # four, the first four or the middle ones; each end is reached and proven.
+    whole = _long_conversation(app, 8)
+    monkeypatch.setattr(StandInPage, "OPEN_AT", open_at)
+    assert ask.main(["fetch", "c-long"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["turns"] == whole and got["settled"] is True
+
+
+def _swap(first, second):
+    def swap(page):
+        keys = [t["key"] for t in page.turns]
+        i, j = keys.index(first), keys.index(second)
+        page.turns[i], page.turns[j] = page.turns[j], page.turns[i]
+    return swap
+
+
+@pytest.mark.parametrize("count, swapped, at_scroll", [
+    (4, ("k2", "k3"), 1), (4, ("k2", "k3"), 2), (4, ("k2", "k3"), 3),
+    (8, ("k2", "k3"), 5), (8, ("k6", "k7"), 4),
+])
+def test_turns_that_move_during_the_fetch_return_nothing(app, capsys,
+                                                         count, swapped,
+                                                         at_scroll):
+    # 1,2,3,4 becomes 1,3,2,4 after the fetch has read those turns: neither
+    # order is proven to be the conversation's, so nothing is returned.
+    _long_conversation(app, count)
+    swap = _swap(*swapped)
+    app.page.on_scroll = lambda page: page.scrolls == at_scroll and swap(page)
+    assert ask.main(["fetch", "c-long"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "could not prove every turn" in captured.err
+
+
+def _late_answer(app, count, key):
+    whole = _long_conversation(app, count)
+    for turn in app.account.conversations["c-long"]:
+        if turn["key"] == key:
+            turn["assistant"] = ""
+    return whole
+
+
+def _render(key, text, at_scroll):
+    def render(page):
+        if page.scrolls == at_scroll:
+            for turn in page.turns:
+                if turn["key"] == key:
+                    turn["assistant"] = text
+    return render
+
+
+@pytest.mark.parametrize("count, key, at_scroll", [
+    (4, "k4", 1), (8, "k6", 2), (8, "k2", 3),
+])
+def test_an_answer_that_renders_during_the_fetch_is_returned_as_rendered(
+        app, capsys, count, key, at_scroll):
+    whole = _late_answer(app, count, key)
+    n = int(key[1:])
+    app.page.on_scroll = _render(key, f"answer {n}", at_scroll)
+    assert ask.main(["fetch", "c-long"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["turns"] == whole and got["settled"] is True
+
+
+@pytest.mark.parametrize("count, key", [(4, "k4"), (8, "k3")])
+def test_a_settled_turn_with_no_answer_returns_nothing(app, capsys, count, key):
+    _late_answer(app, count, key)
+    assert ask.main(["fetch", "c-long"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "has no answer text" in captured.err
 
 
 @pytest.mark.parametrize("scroll, why", [

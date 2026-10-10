@@ -26,7 +26,7 @@ The reply had not settled by `--timeout`. An id is issued only after the reply s
 
 ## A fetch says it could not prove every turn was read
 
-The app renders only the last few turns of a long conversation and draws earlier ones as it scrolls up, so `whole_conversation` scrolls the turns' scroller toward the start half a screen at a time. It returns the turns only when each newly rendered window overlapped the turns already held and the scroller sat at the top twice with nothing earlier appearing; otherwise the fetch exits 1 with nothing on stdout rather than return part of the conversation. A repeat on every long conversation means the scroller or `[data-turn-key]` moved: probe it as `ui-contract.md` says.
+The app renders only a window of a long conversation's turns and draws the rest as it scrolls, and a conversation may open at its end, its start or mid-way. So `whole_conversation` establishes both ends: it scrolls the turns' scroller down half a screen at a time until the bottom holds twice with nothing later appearing, then up until the top holds twice with nothing earlier, which gathers every turn's order, then down once more re-reading every turn by key. It returns the turns only when every new window joined the turns already held, the last pass read exactly the gathered order end to end (no turn missing, repeated or moved), and every turn has its content as that last pass read it (an answer may be empty only on a last turn still being written); otherwise the fetch, or `read --all`, exits 1 with nothing on stdout rather than return part of the conversation or a stale order. A repeat on every long conversation means the scroller or `[data-turn-key]` moved: probe it as `ui-contract.md` says.
 
 ## Exit 10, the id was not issued by this script
 

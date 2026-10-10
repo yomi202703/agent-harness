@@ -1032,15 +1032,18 @@ def _js_scroller():
 
 
 def rendered_turns(ws):
-    """The turns the page renders now, keyed, and whether its scroller is at the top.
+    """The turns the page renders now, keyed, and where its scroller sits.
 
-    ([{"key", "user", "assistant"}], at_top). The assistant side drops the
-    step labels the way last_assistant_text does, so a finished turn reads as
-    its answer alone. The app keeps only some turns of a long conversation in
-    the DOM, so this is a window onto the conversation, not all of it.
+    ([{"key", "user", "assistant"}], at_top, at_bottom). The assistant side
+    drops the step labels the way last_assistant_text does, so a finished
+    turn reads as its answer alone. The app keeps only some turns of a long
+    conversation in the DOM, so this is a window onto the conversation, not
+    all of it.
     """
     raw = ws.evaluate(r"""(() => { %s
-      return JSON.stringify({top: !s || s.scrollTop <= 0, turns: turns.map(t => ({
+      return JSON.stringify({top: !s || s.scrollTop <= 0,
+        bottom: !s || s.scrollTop + s.clientHeight >= s.scrollHeight - 1,
+        turns: turns.map(t => ({
         key: t.getAttribute('data-turn-key'),
         user: ((t.querySelector('%s') || {}).innerText || '').trim(),
         assistant: [...t.querySelectorAll('%s')]
@@ -1052,9 +1055,11 @@ def rendered_turns(ws):
         got = json.loads(raw) if isinstance(raw, str) else {}
     except ValueError:
         got = {}
-    turns = got.get("turns") if isinstance(got, dict) else None
-    return (turns if isinstance(turns, list) else []), bool(
-        isinstance(got, dict) and got.get("top"))
+    if not isinstance(got, dict):
+        got = {}
+    turns = got.get("turns")
+    return ((turns if isinstance(turns, list) else []),
+            bool(got.get("top")), bool(got.get("bottom")))
 
 
 def conversation_turns(ws):
@@ -1063,59 +1068,121 @@ def conversation_turns(ws):
             for t in rendered_turns(ws)[0]]
 
 
+def _scroll(ws, down):
+    # Half a screen toward the end (down) or the start of the conversation.
+    step = ("s.scrollTop = Math.min(s.scrollHeight, s.scrollTop + s.clientHeight / 2);"
+            if down else
+            "s.scrollTop = Math.max(0, s.scrollTop - s.clientHeight / 2);")
+    ws.evaluate(r"""(() => { %s
+      if (!s) return false;
+      %s
+      return true; })()""" % (_js_scroller(), step))
+
+
+def _keys(turns):
+    keys = [t.get("key") for t in turns]
+    if not turns or not all(isinstance(k, str) and k for k in keys) \
+            or len(set(keys)) != len(keys):
+        return None
+    return keys
+
+
+def _walk(ws, down, tries, settle_s):
+    """Scroll to one end, joining every window seen. (keys, {key: turn}) or None.
+
+    Each window must continue the turns already held without a gap: new
+    turns only past the held end it scrolls toward, joined to a run of held
+    ones, and a window with nothing new must be a run of the held order as
+    it stands, so a turn that moved is caught. The end is proven by the
+    scroller sitting there on two reads in a row with nothing new and the
+    held end rendered. Each turn's content is its latest read.
+    """
+    page, top, bottom = rendered_turns(ws)
+    held = _keys(page)
+    if held is None:
+        return None
+    content = {t["key"]: t for t in page}
+    quiet = 0
+    for _ in range(tries):
+        at_end = bottom if down else top
+        edge = held[-1] if down else held[0]
+        if at_end and (page[-1] if down else page[0])["key"] == edge:
+            quiet += 1
+            if quiet >= 2:
+                return held, content
+        else:
+            quiet = 0
+        _scroll(ws, down)
+        time.sleep(settle_s)
+        page, top, bottom = rendered_turns(ws)
+        keys = _keys(page)
+        if keys is None:
+            return None
+        fresh = [k for k in keys if k not in held]
+        if fresh:
+            n = len(fresh)
+            if down:
+                joined, new = keys[:-n], keys[-n:]
+                if new != fresh or not joined or joined != held[-len(joined):]:
+                    return None
+                held = held + fresh
+            else:
+                joined, new = keys[n:], keys[:n]
+                if new != fresh or not joined or joined != held[:len(joined)]:
+                    return None
+                held = fresh + held
+            quiet = 0
+        else:
+            i = held.index(keys[0])
+            if held[i:i + len(keys)] != keys:
+                return None
+        content.update({t["key"]: t for t in page})
+    return None
+
+
 def whole_conversation(ws, tries=400, settle_s=0.4):
     """Every turn of the open conversation, or None when that is not proven.
 
-    The app keeps only the last few turns of a long conversation in the DOM
-    and renders earlier ones as the conversation scrolls up, so the turns are
-    gathered by scrolling toward the start half a screen at a time. Proven
-    whole means: each new window of turns overlapped the turns already held
-    (no gap between them), and the scroller sat at the top on two reads in a
-    row with no earlier turn appearing. Anything else -- a turn without a
-    key, a window that jumped past the held turns, the top never reached --
-    is None, so a caller never gets a part presented as the whole.
+    The app keeps only a window of a long conversation's turns in the DOM
+    and renders the rest as the conversation scrolls, and the page may open
+    at its end, its start or anywhere between. So both ends are established:
+    the scroller goes down until the bottom is proven, then up until the
+    top is, which gathers the order of every turn; a last pass goes down
+    again and re-reads every turn by key. Proven whole means each pass saw
+    no gap (each window joined the turns already held), each end held on
+    two reads in a row with nothing new, the last pass read exactly the
+    gathered order end to end (no turn missing, repeated, added or moved),
+    and each turn's content is what that last pass read, so an answer that
+    rendered late is taken as it stands. Anything else is None, so a caller
+    never gets a part, or a stale order, presented as the whole.
     """
-    def keyed(turns):
-        keys = [t.get("key") for t in turns]
-        if not turns or not all(isinstance(k, str) and k for k in keys) \
-                or len(set(keys)) != len(keys):
-            return None
-        return keys
-
-    held, top = rendered_turns(ws)
-    held_keys = keyed(held)
-    if held_keys is None:
+    down = _walk(ws, True, tries, settle_s)
+    if down is None:
         return None
-    quiet = 0
-    for _ in range(tries):
-        ws.evaluate(r"""(() => { %s
-          if (!s) return false;
-          s.scrollTop = Math.max(0, s.scrollTop - s.clientHeight / 2);
-          return true; })()""" % _js_scroller())
-        time.sleep(settle_s)
-        page, top = rendered_turns(ws)
-        keys = keyed(page)
-        if keys is None:
-            return None
-        fresh = [k for k in keys if k not in held_keys]
-        if fresh:
-            # Scrolling up adds turns before the held ones: the window must
-            # be the new turns followed by a prefix of what is held.
-            n = len(fresh)
-            overlap = keys[n:]
-            if keys[:n] != fresh or not overlap or overlap != held_keys[:len(overlap)]:
-                return None
-            held = page[:n] + held
-            held_keys = keys[:n] + held_keys
-            quiet = 0
-            continue
-        if top and keys[0] == held_keys[0]:
-            quiet += 1
-            if quiet >= 2:
-                return [{"user": t.get("user", ""),
-                         "assistant": t.get("assistant", "")} for t in held]
-        else:
-            quiet = 0
+    up = _walk(ws, False, tries, settle_s)
+    if up is None or up[0][-1] != down[0][-1]:
+        return None
+    final = _walk(ws, True, tries, settle_s)
+    if final is None or final[0] != up[0]:
+        return None
+    keys, content = final
+    return [{"user": content[k].get("user", ""),
+             "assistant": content[k].get("assistant", "")} for k in keys]
+
+
+def missing_content(turns, settled):
+    """Why `turns` cannot be returned as read, or None when every turn has content.
+
+    Every prompt has text, and so does every answer but a last one still
+    being written; a settled conversation with an empty answer was read
+    before that answer rendered.
+    """
+    for n, turn in enumerate(turns, 1):
+        if not (turn.get("user") or "").strip():
+            return f"turn {n} has no prompt text"
+        if not (turn.get("assistant") or "").strip() \
+                and (settled or n < len(turns)):
+            return f"turn {n} has no answer text"
     return None
 
 
@@ -1254,9 +1321,15 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
             return None, (f"could not prove every turn of conversation {conv} "
                           f"was read (the app renders a long conversation a "
                           f"few turns at a time), so nothing is returned"), scan
+        settled = not any(st.get("generating") or st.get("streaming")
+                          for st in (before, state))
+        empty = missing_content(turns, settled)
+        if empty:
+            return None, (f"could not prove every turn of conversation {conv} "
+                          f"was read whole ({empty}), so nothing is "
+                          f"returned"), scan
         return {"conversation_id": conv, "turns": turns,
-                "settled": not any(st.get("generating") or st.get("streaming")
-                                   for st in (before, state))}, None, scan
+                "settled": settled}, None, scan
     finally:
         # A managed window is reset by the next claim; anything else was a
         # clean chat when claimed and is put back to one.
@@ -1333,9 +1406,17 @@ def _read_open(ws, scan, target, whole, conv):
     else:
         # Delimiters a heading inside a prompt or a reply cannot be mistaken for.
         turns = whole_conversation(ws)
-        if turns is None:
+        after = read_state(ws)
+        if conversation_id(ws) != conv:
+            return None, None, "the read window changed conversation; retry by conversation id"
+        empty = turns is not None and missing_content(
+            turns, not any(st.get("generating") or st.get("streaming")
+                           for st in (state, after)))
+        if turns is None or empty:
             return None, None, (f"could not prove every turn of conversation "
-                                f"{conv} was read, so nothing is returned")
+                                f"{conv} was read" + (f" whole ({empty})" if empty
+                                                      else "") +
+                                ", so nothing is returned")
         parts = []
         for n, turn in enumerate(turns, 1):
             if turn.get("user"):
