@@ -46,7 +46,7 @@
 
 ## Authority
 
-- During delegated work, the owner decides landing on main (merge, farm integrate, fast-forward), irreversible acts (deleting data, force-pushing, publishing outside this machine, non-refundable spending), and findings that repeat a theme an earlier fix round addressed. The session decides and reports everything else: next steps, fixes, further rounds, and workers' `needs_decision`. Reviewer labels such as "security" or "required" do not widen scope. Specific owner-only rules remain in force until superseded by a decision unit; starting a seats run requires the owner. (d-ah-20261006-150646)
+- During delegated work, the owner decides landing on main (merge, farm integrate, fast-forward), irreversible acts (deleting data, force-pushing, publishing outside this machine, non-refundable spending), and a recurrence: a finding whose defect an earlier fix round was meant to close and left behind, marked `left_behind` on its `same_theme_as` and decided by `review_summary.py`. A defect a fix introduced or moved, and any other finding in the same area, is the session's. The session decides and reports everything else: next steps, fixes, further rounds, and workers' `needs_decision`. Reviewer labels such as "security" or "required" do not widen scope. Specific owner-only rules remain in force until superseded by a decision unit; starting a seats run requires the owner. (d-ah-20261006-150646, d-ah-20261010-130955)
 
 ## When the always-loaded layer is full
 
