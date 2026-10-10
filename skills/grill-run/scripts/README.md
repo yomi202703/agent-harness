@@ -103,14 +103,19 @@ receipts with an acceptance evaluator that captures stdout/stderr. Its
 evaluator takes the queue script's `timeout` as an explicit keyword, so a
 signature change fails loudly, and bounds the check by the smaller of that and
 the controller's step deadline. The adapter reports an acceptance outcome only
-by a dedicated exit, emitted when its own evaluator returned that state and the
-queue script then reported it: 71 for a failed check, 72 for a timed-out or
-unevaluated one. run.py never searches the output to classify. A check failure
-(71) spends the round and carries its output into the next task. A timeout (72,
-or the controller's own deadline) retries once and consumes no round; a second
-waits. Every other result is an error inside the completion machinery itself:
-the adapter or queue script raising (exit 70, or exit 1 from a traceback), a
-queue-script refusal, or exit 0 with the row not `done` or the queue
+by a dedicated exit, and it has one exit point: 71 for a failed check, 72 for a
+timed-out or unevaluated one, produced only when its own evaluator recorded
+exactly one call with that state and the queue script then returned normally
+with the matching status (1 or 2). The queue script's own exit status is never
+passed through: a `SystemExit` of any code, any other exception before or after
+the check, no evaluation, several evaluations, a failed evaluation, or a return
+that contradicts the recorded state all exit 70. SIGTERM during the run unwinds
+the owned groups and exits 143. run.py never searches the output to classify.
+A check failure (71) spends the round and carries its output into the next
+task. A timeout (72, or the controller's own deadline) retries once and
+consumes no round; a second waits. Every other result is an error inside the
+completion machinery itself: exit 70 (or any exit other than 0, 71 and 72), or
+exit 0 with the row not `done` or the queue
 unparseable. It stops the unit as `BLOCKED` after one attempt, with the error in
 the row's `blocked` reason; it spends no round and starts none
 (d-ah-20261010-113044).

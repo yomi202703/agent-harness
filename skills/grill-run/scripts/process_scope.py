@@ -18,6 +18,10 @@ class StepError(RunError):
     pass
 
 
+class Terminated(SystemExit):
+    """The SIGTERM unwind adapter_scope raises; nothing else raises it."""
+
+
 # Keep the actual constructor private while loaded tools' run() is redirected.
 _PROCESS = subprocess.Popen
 
@@ -109,6 +113,9 @@ def adapter_scope(timeout=None):
     timeout = float(timeout if timeout is not None else os.environ.get("GRILL_STEP_SECONDS", 600))
     scope = type("Scope", (), {})()
     scope.deadline = time.time() + timeout
+    # Set when SIGTERM arrived, so a caller can tell the unwind apart from a
+    # loaded tool's own SystemExit even if the tool swallowed it.
+    scope.terminated = None
     original_run, original_popen = subprocess.run, subprocess.Popen
 
     def run(argv, *, input=None, timeout=None, cwd=None, env=None, shell=False,
@@ -131,7 +138,8 @@ def adapter_scope(timeout=None):
 
     def terminate(signum, frame):
         # Raising unwinds the active invocation, including all nested scopes.
-        raise SystemExit(128 + signum)
+        scope.terminated = 128 + signum
+        raise Terminated(scope.terminated)
 
     previous = signal.signal(signal.SIGTERM, terminate)
     subprocess.run, subprocess.Popen = run, refuse_popen
