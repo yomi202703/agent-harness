@@ -524,7 +524,11 @@ def stop_instance(port, wipe=False, wait_s=15):
         now = _processes()
         for hp, cmd in helpers.items():
             if hp in now and now[hp][1] == cmd:
-                subprocess.run(["kill", "-TERM", str(hp)], check=False)
+                # A helper can exit on its own between the listing and the
+                # kill; that is the outcome wanted, so kill's complaint is
+                # not printed.
+                subprocess.run(["kill", "-TERM", str(hp)], check=False,
+                               capture_output=True)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
 
