@@ -230,6 +230,40 @@ class CandidateTest(unittest.TestCase):
         self.assertTrue((self.repo / "src" / "a.txt").exists())
         self.assertTrue((self.repo / "src" / "b.txt").exists())
 
+    def test_a_lane_that_is_not_ready_is_not_named_stale_ready(self):
+        (self.worktrees["b"] / "stray.txt").write_text("x\n", encoding="utf-8")
+        _, out, _ = self.run_integrate("a")
+        self.assertNotIn("b is now stale-ready", out)
+
+    def test_a_landed_lane_is_not_named_stale_ready(self):
+        self.work("b", "safe\n")
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        self.assertEqual(self.run_integrate("b")[0], self.mod.EXIT_READY)
+        self.work("a", "a again\n")
+        _, out, _ = self.run_integrate("a")
+        self.assertNotIn("b is now stale-ready", out)
+
+    # --- a head main already carries ------------------------------------
+
+    def test_landing_a_head_main_already_carries_lands_nothing(self):
+        """The plain merge this replaced said "Already up to date" and made no
+        commit; an empty merge and a token nobody spends would be worse."""
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        main = self.head(self.repo)
+        a_head = self.head(self.worktrees["a"])
+        # No hook is installed here to spend the first landing's token, so it
+        # is removed by hand: what matters is that the second run mints none.
+        attest = self.repo / "_dev" / "farm" / "attest" / f"{a_head}.json"
+        attest.unlink(missing_ok=True)
+        code, out, err = self.run_integrate("a")
+        self.assertEqual(code, self.mod.EXIT_READY, out + err)
+        self.assertIn("nothing to land", out)
+        self.assertEqual(self.head(self.repo), main)
+        self.assertFalse(attest.exists())
+        code, out, _ = self.run_integrate("a", "--check-only")
+        self.assertEqual(code, self.mod.EXIT_READY)
+        self.assertNotIn("stale", out)
+
     # --- failure leaves main alone --------------------------------------
 
     def test_a_conflicting_candidate_is_not_landed(self):

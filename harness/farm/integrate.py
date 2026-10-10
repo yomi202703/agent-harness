@@ -18,6 +18,10 @@ defect, which is how a gate becomes something people work around.
 Passing all six makes a lane ready against the main it was cut from, and only
 that main (d-ah-20261006-162028). Once main has moved, the lane tree is no
 longer what would land, so --check-only reports stale-ready instead of ready.
+A lane whose head main already carries has nothing left to land: both modes
+say so and exit 0, as the plain merge this replaced did ("Already up to
+date"), rather than minting a token nothing will spend and landing an empty
+merge.
 
 Landing never merges the lane tree on trust. Under an integration lock (one
 landing at a time) it builds the merge of current main and the lane head as a
@@ -197,6 +201,17 @@ def main_head(repo: Path) -> str:
     return git(repo, "rev-parse", "HEAD").strip()
 
 
+def _is_ancestor(repo: Path, older: str, newer: str) -> bool:
+    return subprocess.run(
+        ("git", "-C", str(repo), "merge-base", "--is-ancestor", older, newer),
+        capture_output=True, text=True).returncode == 0
+
+
+def is_landed(repo: Path, main: str, head: str) -> bool:
+    """Does main already carry the lane head?"""
+    return _is_ancestor(repo, head, main)
+
+
 def is_stale(repo: Path, main: str, head: str) -> bool:
     """Is the lane's ready taken against a main older than `main`?
 
@@ -204,10 +219,7 @@ def is_stale(repo: Path, main: str, head: str) -> bool:
     land exactly when main is already in the lane's history; otherwise the
     merge brings in commits the receipts never saw.
     """
-    result = subprocess.run(
-        ("git", "-C", str(repo), "merge-base", "--is-ancestor", main, head),
-        capture_output=True, text=True)
-    return result.returncode != 0
+    return not _is_ancestor(repo, main, head)
 
 
 @contextlib.contextmanager
@@ -295,7 +307,12 @@ def candidate_receipt_path(repo: Path, lane: str) -> Path:
 
 
 def report_stale(repo: Path, landed: str, main: str) -> None:
-    """Name every other open lane whose ready this landing has made stale."""
+    """Name every other open lane whose ready this landing has made stale.
+
+    Only a lane that is ready, by the same six checks, can be stale-ready: a
+    lane still failing them is not ready against any main, and a lane main
+    already carries has nothing to land.
+    """
     registry_mod = _load("registry")
     try:
         entries = registry_mod.open_lanes(repo / "harness" / "farm" / "lanes.jsonl")
@@ -309,7 +326,11 @@ def report_stale(repo: Path, landed: str, main: str) -> None:
                                 capture_output=True, text=True)
         if result.returncode != 0:
             continue
-        if is_stale(repo, main, result.stdout.strip()):
+        head = result.stdout.strip()
+        if is_landed(repo, main, head) or not is_stale(repo, main, head):
+            continue
+        issues, _ = gather_issues(repo, entry.lane)
+        if not issues:
             print(f"integrate: {entry.lane} is now stale-ready against "
                   f"{main[:12]}; its landing will revalidate it")
 
@@ -320,6 +341,12 @@ def refuse(lane: str, issues: list[str]) -> int:
     for line in issues:
         print(f"  {line}", file=sys.stderr)
     return EXIT_REFUSED
+
+
+def already_landed(lane: str, head: str, main: str) -> int:
+    print(f"integrate: {lane} passes every check at {head[:12]}, which main "
+          f"{main[:12]} already carries; nothing to land")
+    return EXIT_READY
 
 
 def land(repo: Path, lane: str) -> int:
@@ -333,6 +360,8 @@ def land(repo: Path, lane: str) -> int:
             return refuse(lane, issues)
         assert head is not None
         main = main_head(repo)
+        if is_landed(repo, main, head):
+            return already_landed(lane, head, main)
         stale = is_stale(repo, main, head)
         print(f"integrate: {lane} passes every check at {head[:12]}"
               + (f"; ready against an older main, revalidating on {main[:12]}"
@@ -409,6 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         return refuse(args.lane, issues)
     assert head is not None
     main = main_head(repo)
+    if is_landed(repo, main, head):
+        return already_landed(args.lane, head, main)
     if is_stale(repo, main, head):
         base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
                               capture_output=True, text=True).stdout.strip()
