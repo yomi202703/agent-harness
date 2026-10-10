@@ -40,7 +40,7 @@ class CleanupTests(unittest.TestCase):
             {"match": ["tab", "close", "w8T:tA"], "stdout": F.TAB_CLOSE_OK},
             {"match": ["tab", "list", "--workspace", "w8T"], "stdout": F.tab_list(["w8T:t1"])},
         ])
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", ledger(["w8T:tA", "w8T:tB"])], fake.env())
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", ledger(["w8T:tA", "w8T:tB"])], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"], {"closed": ["w8T:tA"], "already_gone": ["w8T:tB"], "refused_self": [], "leftover": [], "writers": [], "reader_wrote": []})
 
@@ -48,7 +48,7 @@ class CleanupTests(unittest.TestCase):
         fake = self._fake([
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t1"]), "count": -1},
         ])
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", ledger(["w8T:t1"])], fake.env(HERDR_TAB_ID="w8T:t1"))
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", ledger(["w8T:t1"])], fake.env(HERDR_TAB_ID="w8T:t1"))
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["refused_self"], ["w8T:t1"])
         self.assertEqual(out["result"]["leftover"], [])
@@ -58,7 +58,7 @@ class CleanupTests(unittest.TestCase):
         fake = self._fake([
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t1", "w8T:tA"]), "count": -1},
         ])
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", ledger(["w8T:tA"]), "--dry-run"], fake.env())
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", ledger(["w8T:tA"]), "--dry-run"], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["closed"], ["w8T:tA"])
         self.assertEqual([c for c in fake.calls() if c[:2] == ["tab", "close"]], [])
@@ -68,7 +68,7 @@ class CleanupTests(unittest.TestCase):
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t1", "w8T:tA"]), "count": -1},
             {"match": ["tab", "close", "w8T:tA"], "stdout": "", "stderr": F.err("tab_not_found", "", "cli:tab:close"), "exit": 1},
         ])
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", ledger(["w8T:tA"])], fake.env())
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", ledger(["w8T:tA"])], fake.env())
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "close_failed")
         self.assertIn("w8T:tA", out["error"]["message"])

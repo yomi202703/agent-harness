@@ -18,11 +18,27 @@ pid` answers process-info with the launch as that pid, and is not consumed
 before the pane has one; an `agent get <pane>` entry with `"as_launched":
 true` shows its agent as the kind that pane's launch execs.
 The live herdr is never touched: `HERDR_ENV=1` is set by the tests themselves.
-Under pytest the same source runs in the test process unless a test is
-marked `@process_level` (tests/inproc.py, tests/conftest.py).
+
+Two ways to run a script against it (d-ah-20261011-020316):
+
+- `run(script, args, env)` starts the script as a real process, and the script
+  starts the fake as a real process for every herdr call. Use it where the
+  assertion depends on the process boundary: startup, argv and environment,
+  stdout bytes and encoding, signals, timeouts, exit status, crash and restart,
+  atexit, descriptors, or the fake as an external binary.
+- `call(script, args, env)` calls the script's `main(args)` in the test
+  process: the fake answers through `runner`, installed as the one herdr seam
+  `_common._herdr_process`, and round.py's children are called the same way
+  through its seam `round.run_child`. It is a test of logic: it shows what
+  `main` decides (the envelope it writes, the code it exits with, the files it
+  leaves), never how a process carries that.
 """
 from __future__ import annotations
 
+import contextlib
+import importlib
+import inspect
+import io
 import json
 import os
 import shutil
@@ -31,170 +47,21 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
-from tests import inproc
+from tests import fake_core
 
-SCRIPTS = Path(__file__).resolve().parent.parent
+TESTS = Path(__file__).resolve().parent
+SCRIPTS = TESTS.parent
 
-FAKE_SRC = r'''#!/usr/bin/env python3
-import json, os, sys, fcntl, time, subprocess, shlex, re
-from pathlib import Path
-# In process (tests/inproc.py) a sleep past the caller's timeout is the kill.
-_sleep = globals().get("_fake_sleep", time.sleep)
-script = os.environ["FAKE_HERDR_SCRIPT"]
-log = os.environ["FAKE_HERDR_LOG"]
-argv = sys.argv[1:]
-with open(log, "a", encoding="utf-8") as fh:
-    fh.write(json.dumps(argv) + "\n")
-# herdr 0.9.0 refuses an agent argument holding a control character before it
-# looks at the pane (f-ah-20261009-161132; probes in _start.argv_safe).
-if argv[:2] == ["agent", "start"] and "--" in argv and any(
-        ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for arg in argv[argv.index("--") + 1:] for ch in arg):
-    sys.stdout.write(json.dumps({"error": {"code": "invalid_agent_argument",
-        "message": "agent arguments cannot be encoded safely for the target shell"}, "id": "cli:agent:start"}) + "\n")
-    sys.exit(1)
-# A launch: `pane run <pane> /bin/sh <script>` whose script execs the agent.
-launch_argv = None
-if argv[:2] == ["pane", "run"] and len(argv) == 4 and argv[3].startswith("/bin/sh "):
-    words = shlex.split(argv[3])
-    if len(words) == 2 and os.path.isfile(words[1]):
-        body = Path(words[1]).read_text(encoding="utf-8")
-        if body.startswith("#!/bin/sh\nexec "):
-            launch_argv = shlex.split(body[len("#!/bin/sh\nexec "):])
-launches_path = script + ".launches.json"
-def launches():
-    return json.loads(Path(launches_path).read_text()) if os.path.exists(launches_path) else {}
-def save_launches(value):
-    Path(launches_path).write_text(json.dumps(value))
-# The text a call puts in front of the agent: a launch names its brief file.
-text = (launch_argv or argv or [""])[-1]
-named = re.match(r"Read the file `([^`]+)` now", text) if launch_argv else None
-if named and os.path.isfile(named[1]):
-    text = Path(named[1]).read_text(encoding="utf-8")
-def pane_of(call):
-    return call[call.index("--pane") + 1] if "--pane" in call else None
-def process_answer(pane, launch, pid=None):
-    if launch:
-        proc = {"argv": launch["argv"], "argv0": launch["argv"][0], "cmdline": " ".join(launch["argv"]),
-                "cwd": "/tmp", "name": launch["argv"][0], "pid": pid if pid is not None else launch["pid"]}
-        procs, group = [proc], proc["pid"]
-    else:
-        procs, group = [{"argv": ["-zsh"], "argv0": "zsh", "cmdline": "-zsh", "cwd": "/tmp", "name": "zsh",
-                         "pid": 1}], 1
-    return json.dumps({"id": "cli:pane:process_info", "result": {"type": "pane_process_info",
-        "process_info": {"foreground_process_group_id": group, "foreground_processes": procs,
-                         "pane_id": pane, "shell_pid": 1}}}) + "\n"
-def agent_answer(pane, launch, name=None, cmd_id="cli:agent:get"):
-    agent = {"agent": launch["argv"][0], "agent_status": "working", "pane_id": pane, "tab_id": "w8T:tR",
-             "workspace_id": "w8T", **({"name": name} if name else {})}
-    return json.dumps({"id": cmd_id, "result": {"type": "agent_info", "agent": agent}}) + "\n"
-def default(call):
-    """What the double answers unscripted for a launched (or idle) pane."""
-    known = {p: l for p, l in launches().items() if l.get("visible", True)}
-    if launch_argv is not None:
-        return {}
-    if call[:2] == ["pane", "process-info"]:
-        return {"stdout": process_answer(pane_of(call), known.get(pane_of(call)))}
-    if call[:2] == ["agent", "rename"] and len(call) == 4 and call[2] in known:
-        state = launches()
-        state[call[2]]["name"] = call[3]
-        save_launches(state)
-        return {"stdout": agent_answer(call[2], known[call[2]], call[3], "cli:agent:rename")}
-    if call[:2] == ["agent", "get"] and len(call) == 3:
-        for pane, launch in known.items():
-            if call[2] in (pane, launch.get("name")):
-                return {"stdout": agent_answer(pane, launch, launch.get("name"))}
-    return None
-# A killed waiter's CLI child can briefly overlap its successor. Serialize
-# the scripted responses so the double cannot fabricate torn-state errors.
-with open(script + ".lock", "a") as lock:
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    with open(script, "r", encoding="utf-8") as fh:
-        entries = json.load(fh)
-    def take(call):
-        for entry in entries:
-            prefix = entry["match"]
-            count = entry.get("count", 1)
-            if "launched" in entry and pane_of(call) not in launches():
-                continue
-            if call[: len(prefix)] == prefix and count != 0:
-                if count > 0:
-                    entry["count"] = count - 1
-                return entry
-        return None
-    entry = take(argv)
-    if entry is None:
-        entry = default(argv)
-    # A launch carries the brief (by its file) as its last argument: the first
-    # delivery to that pane. Scripts describe deliveries as `agent prompt
-    # <pane>` entries, so that entry answers for the brief too.
-    delivery = None
-    if entry is not None and launch_argv is not None and entry.get("exit", 0) == 0:
-        delivery = take(["agent", "prompt", argv[2]])
-        if delivery is None or delivery.get("exit", 0) == 0:
-            state = launches()
-            state[argv[2]] = {"argv": launch_argv, "pid": entry.get("pid", 4242),
-                              "visible": entry.get("launch", True)}
-            save_launches(state)
-    if entry is not None:
-        with open(script, "w", encoding="utf-8") as fh:
-            json.dump(entries, fh)
-        lock.close()
-        for item in (entry, delivery):
-            if item is None:
-                continue
-            _sleep(item.get("sleep", 0))
-            if item.get("shell"):
-                capture = "import os,json; print(json.dumps({k:os.environ.get(k) for k in " + repr(item["shell"]) + "}))"
-                command = argv[3] + "; " + shlex.quote(sys.executable) + " -c " + shlex.quote(capture)
-                proc = subprocess.run(["/bin/zsh", "-c", command], capture_output=True, text=True)
-                with open(script + ".shell-output", "w") as fh:
-                    fh.write(proc.stdout)
-            if item.get("pane_output"):
-                with open(script + ".shell-output") as fh:
-                    output = fh.read()
-                sys.stdout.write(json.dumps({"result": {"type": "pane_read", "read": {"text": output}}}) + "\n")
-                sys.exit(0)
-            if item.get("apply_answer"):
-                answer_id = re.search(r"Answer id: (\w+)", text)[1]
-                path = Path(script + ".answers.json")
-                applied = json.loads(path.read_text()) if path.exists() else {"applied": [], "acknowledged": []}
-                applied["acknowledged" if answer_id in applied["applied"] else "applied"].append(answer_id)
-                path.write_text(json.dumps(applied))
-            if item is delivery and item.get("exit", 0) != 0:
-                # The brief was refused: the start fails the way the prompt would have.
-                sys.stdout.write(item.get("stdout", ""))
-                sys.stderr.write(item.get("stderr", ""))
-                sys.exit(item["exit"])
-            if "publish_report" in item or "append_status" in item:
-                # Simulate the worker's brief protocol, not herdr output.
-                report = Path(item["report"] if "report" in item else re.search(r"Write your report to (\S+) by writing", text)[1])
-                report.parent.mkdir(parents=True, exist_ok=True)
-                if "append_status" in item:
-                    with Path(str(report) + ".status").open("a") as fh:
-                        fh.write(item["append_status"] + "\n")
-                if "publish_report" in item:
-                    tmp = Path(str(report) + ".tmp")
-                    tmp.write_text(item["publish_report"])
-                    tmp.replace(report)
-        if entry.get("as_launched") and argv[:2] == ["agent", "get"] and argv[2] in launches():
-            # The scripted view, with the kind the pane's launch execs.
-            shown = json.loads(entry["stdout"])
-            shown["result"]["agent"]["agent"] = launches()[argv[2]]["argv"][0]
-            entry["stdout"] = json.dumps(shown) + "\n"
-        if "launched" in entry:
-            # process-info as herdr 0.9.0 lists a launched agent (measured
-            # 2026-10-09): argv0 the kind, the script's arguments as separate
-            # argv elements, its pid the foreground group.
-            entry["stdout"] = process_answer(pane_of(argv), launches()[pane_of(argv)], entry["launched"])
-        sys.stdout.write(entry.get("stdout", ""))
-        sys.stderr.write(entry.get("stderr", ""))
-        sys.exit(entry.get("exit", 0))
-    sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
-    sys.exit(1)
-'''
-inproc.FAKE_SRC = FAKE_SRC
+# The executable: the fake's behaviour (tests/fake_core.py) as a real process.
+FAKE_SRC = f"""#!/usr/bin/env python3
+import os, sys
+sys.path.insert(0, {str(TESTS)!r})
+import fake_core
+sys.exit(fake_core.main(sys.argv[1:], os.environ, sys.stdout, sys.stderr))
+"""
 
 BASE_ENV = {
     "HERDR_ENV": "1",
@@ -274,7 +141,6 @@ class FakeHerdr:
         with open(self.bin, "w", encoding="utf-8") as fh:
             fh.write(FAKE_SRC)
         os.chmod(self.bin, 0o755)
-        inproc.FAKE_BINS.add(self.bin)
         self.script = os.path.join(self.dir, "script.json")
         with open(self.script, "w", encoding="utf-8") as fh:
             json.dump(entries, fh)
@@ -282,7 +148,6 @@ class FakeHerdr:
         open(self.log, "w").close()
 
     def close(self) -> None:
-        inproc.FAKE_BINS.discard(self.bin)
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def env(self, **extra: str | None) -> dict:
@@ -319,15 +184,137 @@ def run(script: str, args: list[str], env: dict, timeout: float = 60) -> tuple[i
     return proc.returncode, parsed, proc.stdout, proc.stderr
 
 
-def run_herdr_cli(args: list[str], env: dict, timeout: float = 60) -> tuple[int, dict | None, str, str]:
-    """Call the fake `herdr` binary itself, as a script would."""
-    proc = subprocess.run([env["HERDR_BIN_PATH"], *args], capture_output=True, text=True,
-                          env=env, timeout=timeout, check=False)
+def call_herdr(args: list[str], env: dict) -> tuple[int, dict | None, str, str]:
+    """The fake's own answer to `herdr <args>` under `env`, called directly; same return as `run`."""
+    out, err = io.StringIO(), io.StringIO()
+    code = fake_core.main(list(args), dict(env), out, err)
     try:
-        parsed = json.loads(proc.stdout)
+        parsed = json.loads(out.getvalue())
     except ValueError:
         parsed = None
-    return proc.returncode, parsed, proc.stdout, proc.stderr
+    return code, parsed, out.getvalue(), err.getvalue()
+
+
+def runner(argv: list[str], timeout_s: float) -> subprocess.CompletedProcess:
+    """`_common._herdr_process` for a test of logic: the fake's answer, no process.
+
+    The fake is the one named by the environment the script runs under. A
+    scripted `sleep` that reaches `timeout_s` raises `TimeoutExpired` without
+    waiting; that is the fake answering "timed out", which is what the logic
+    under test consumes. Whether a real call is killed at its timeout is a
+    process property, tested with `run`.
+    """
+    spent = 0.0
+
+    def sleep(seconds: float) -> None:
+        nonlocal spent
+        if spent + seconds >= timeout_s:
+            raise subprocess.TimeoutExpired([os.environ.get("HERDR_BIN_PATH", "herdr"), *argv], timeout_s)
+        spent += seconds
+        time.sleep(seconds)
+
+    out, err = io.StringIO(), io.StringIO()
+    code = fake_core.main(list(argv), dict(os.environ), out, err, sleep)
+    return subprocess.CompletedProcess([os.environ.get("HERDR_BIN_PATH", "herdr"), *argv], code,
+                                       out.getvalue(), err.getvalue())
+
+
+# _common's module state as a fresh process starts it. A direct call starts
+# from these and gives the caller's values back afterwards, so a nested call
+# (round.py's children) cannot change its parent's. test_common.py checks that
+# this names every `global` any script assigns.
+FRESH_COMMON = {"_trace_path": None, "_run_started": None, "_sleep_count": 0, "_sleep_ms": 0.0,
+                "_socket_seq": 0}
+# Settings _start reads from the environment once, at import.
+_START_ENV = {"LAUNCH_OBSERVE_S": ("HERDR_OPS_LAUNCH_OBSERVE_S", 60), "THREAD_DEADLINE_S":
+              ("HERDR_OPS_CODEX_THREAD_DEADLINE_S", 180)}
+
+
+def call(script: str, args: list[str], env: dict) -> tuple[int, dict | None, str, str]:
+    """`main(args)` of `script` in this process, under `env`; same return as `run`.
+
+    The exit code is the one `main` raises (`SystemExit`); an exception `main`
+    does not catch propagates to the test rather than becoming an exit status.
+    """
+    import _common as C
+    import _start as S
+    import round as Q
+    module = importlib.import_module(script.removesuffix(".py"))
+    saved = {name: getattr(C, name) for name in FRESH_COMMON}
+    settings = {name: getattr(S, name) for name in _START_ENV}
+    argv0 = sys.argv
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = 0
+    try:
+        for name, value in FRESH_COMMON.items():
+            setattr(C, name, value)
+        for name, (key, default) in _START_ENV.items():
+            setattr(S, name, float(env.get(key) or default))
+        sys.argv = [str(SCRIPTS / script), *args]
+        with _environ(env), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), \
+                _patched(C, "_herdr_process", runner), _patched(Q, "run_child", _child):
+            try:
+                # A main without parameters reads sys.argv, as measure.py's does.
+                module.main(list(args)) if inspect.signature(module.main).parameters else module.main()
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+    finally:
+        sys.argv = argv0
+        for name, value in saved.items():
+            setattr(C, name, value)
+        for name, value in settings.items():
+            setattr(S, name, value)
+    try:
+        parsed = json.loads(stdout.getvalue())
+    except ValueError:
+        parsed = None
+    return code, parsed, stdout.getvalue(), stderr.getvalue()
+
+
+def _child(script: str, args) -> tuple[int, str]:
+    """round.run_child for a test of logic: the child's main under the same environment."""
+    code, _, stdout, _ = call(script, [str(a) for a in args], dict(os.environ))
+    return code, stdout
+
+
+@contextlib.contextmanager
+def _environ(env: dict):
+    saved = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(env)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+@contextlib.contextmanager
+def _patched(owner, name: str, value):
+    saved = getattr(owner, name)
+    setattr(owner, name, value)
+    try:
+        yield
+    finally:
+        setattr(owner, name, saved)
+
+
+@contextlib.contextmanager
+def virtual_clock():
+    """An injected clock for launch observation: `_common.sleep` advances `_start`'s
+    monotonic clock instead of waiting. Only for tests whose scripts wait on
+    nothing but the fake they call themselves; the wall clock stays real."""
+    import _common as C
+    import _start as S
+    offset = [0.0]
+    clock = type("VirtualTime", (), {"monotonic": staticmethod(lambda: time.monotonic() + offset[0]),
+                                     "time": staticmethod(time.time)})
+
+    def sleep(seconds: float) -> None:
+        offset[0] += seconds
+
+    with _patched(S, "time", clock), _patched(C, "sleep", sleep):
+        yield
 
 
 def deliveries(calls: list[list[str]], pane: str | None = None) -> list[list[str]]:
@@ -364,6 +351,8 @@ class PingServer:
             except socket.timeout:
                 continue
             with conn:
+                if self._stop:
+                    break
                 data = b""
                 while not data.endswith(b"\n"):
                     chunk = conn.recv(4096)
@@ -375,6 +364,11 @@ class PingServer:
 
     def close(self) -> None:
         self._stop = True
+        try:  # wake the accept now rather than at its next timeout
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as wake:
+                wake.connect(self.path)
+        except OSError:
+            pass
         self.thread.join(timeout=2)
         self.sock.close()
         shutil.rmtree(self.dir, ignore_errors=True)

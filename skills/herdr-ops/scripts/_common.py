@@ -375,6 +375,11 @@ def require_herdr_env() -> None:
 # ---------------------------------------------------------------- herdr CLI
 
 
+def _herdr_process(argv: list[str], timeout_s: float) -> subprocess.CompletedProcess:
+    """The herdr CLI as a process. Tests of logic replace this one function."""
+    return subprocess.run([HERDR_BIN, *argv], capture_output=True, text=True, timeout=timeout_s, check=False)
+
+
 def _run_herdr(argv: list[str], timeout_s: float) -> dict:
     """Run the herdr CLI and parse one JSON object from stdout, else stderr.
 
@@ -384,9 +389,7 @@ def _run_herdr(argv: list[str], timeout_s: float) -> dict:
     stdout is read whole; it is never piped through a pager or `head`.
     """
     try:
-        proc = subprocess.run(
-            [HERDR_BIN, *argv], capture_output=True, text=True, timeout=timeout_s, check=False
-        )
+        proc = _herdr_process(argv, timeout_s)
     except subprocess.TimeoutExpired:
         return {
             "exit": None,

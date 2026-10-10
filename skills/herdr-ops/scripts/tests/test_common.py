@@ -8,7 +8,6 @@ from unittest.mock import patch
 import _common as C
 
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 CLI = {
     "pin_check.py": [],
@@ -25,6 +24,7 @@ class CommonTests(unittest.TestCase):
         self.addCleanup(self.fake.close)
 
     def test_common_not_in_herdr(self):
+        # Process: each CLI's exit status and its one stdout line, read from outside.
         env = self.fake.env(HERDR_ENV=None)
         for script, args in CLI.items():
             code, out, _, _ = F.run(script, args, env)
@@ -32,10 +32,23 @@ class CommonTests(unittest.TestCase):
             self.assertEqual(out["error"]["code"], "not_in_herdr", script)
         self.assertEqual(self.fake.calls(), [])
 
+    def test_entry_points_outside_herdr_checks(self):
+        # Process: pending.py and worktrees.py, which need no herdr, start as scripts
+        # and answer with their exit status and one stdout JSON line.
+        with tempfile.TemporaryDirectory(prefix="ho-") as root:
+            env = self.fake.env(HERDR_ENV=None)
+            code, out, stdout, _ = F.run("pending.py", ["--root", root], env)
+            self.assertEqual((code, out["id"], out["result"]["runs"]), (0, "herdr-ops:pending", []))
+            self.assertEqual(stdout.count("\n"), 1)
+            code, out, stdout, _ = F.run("worktrees.py", ["list", "--repo", root], env)
+            self.assertEqual((code, out["error"]["code"]), (2, "not_git"))
+            self.assertEqual(stdout.count("\n"), 1)
+        self.assertEqual(self.fake.calls(), [])
+
     def test_common_help_without_env(self):
         env = self.fake.env(HERDR_ENV=None)
         for script in CLI:
-            code, _, stdout, _ = F.run(script, ["--help"], env)
+            code, _, stdout, _ = F.call(script, ["--help"], env)
             self.assertEqual(code, 0, script)
             self.assertIn("usage:", stdout, script)
 
@@ -91,7 +104,6 @@ class OutputCapTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(out["detail_path"]).read_text()), envelope)
 
 
-    @process_level
     def test_hook_self_contained_and_bounded(self):
         import subprocess
         import sys
@@ -127,3 +139,24 @@ class OutputCapTests(unittest.TestCase):
                     self.assertLessEqual(len(out["detail_error"]), 100)
                     if exit_code:
                         self.assertEqual(out["error"]["code"], "blocked")
+
+
+class DirectCallStateTests(unittest.TestCase):
+    """`F.call` runs many mains in one interpreter, so every piece of module state a
+    process would start fresh must be reset by it; a new one has to be named there."""
+
+    def test_call_resets_every_global_and_import_time_setting(self):
+        import ast
+        globals_, settings = set(), set()
+        for path in sorted(F.SCRIPTS.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Global):
+                    globals_.update((path.stem, name) for name in node.names)
+            for node in tree.body:
+                if isinstance(node, (ast.Assign, ast.AnnAssign)) and "environ" in ast.unparse(node):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    settings.update((path.stem, t.id) for t in targets)
+        self.assertEqual(globals_, {("_common", name) for name in F.FRESH_COMMON})
+        # HERDR_BIN is only read by _herdr_process, which F.call replaces.
+        self.assertEqual(settings, {("_common", "HERDR_BIN")} | {("_start", name) for name in F._START_ENV})

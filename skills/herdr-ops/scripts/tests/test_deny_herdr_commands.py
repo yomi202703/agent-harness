@@ -8,7 +8,6 @@ import unittest
 HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deny_herdr_commands.py")
 sys.path.insert(0, os.path.dirname(HOOK))
 import deny_herdr_commands as D  # noqa: E402
-from tests.inproc import process_level  # noqa: E402
 
 REFUSED = [
     "herdr server stop",
@@ -72,7 +71,6 @@ class DenyHerdrCommandsTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(D.decide(command), command)
 
-    @process_level
     def test_the_hook_output_is_a_deny_decision_with_the_move(self):
         code, out = hook("herdr server stop")
         self.assertEqual(code, 0)
@@ -83,7 +81,6 @@ class DenyHerdrCommandsTests(unittest.TestCase):
         code, out = hook("herdr agent explain w1")
         self.assertEqual((code, out), (0, ""))
 
-    @process_level
     def test_malformed_input_passes(self):
         done = subprocess.run([sys.executable, HOOK], input="not json", capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stdout), (0, ""))

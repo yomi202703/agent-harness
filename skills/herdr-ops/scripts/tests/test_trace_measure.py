@@ -10,7 +10,6 @@ from unittest.mock import patch
 import _common as C
 import measure
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 
 class TraceTests(unittest.TestCase):
@@ -33,7 +32,6 @@ class TraceTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-c', launcher, str(F.SCRIPTS / name), *args],
                               env=fake.env(HERDR_OPS_TRACE=trace), capture_output=True, check=False)
 
-    @process_level
     def test_spawn_deliver_round_trace(self):
         fake = self.fake([
             {'match': ['tab', 'create'], 'stdout': F.tab_create()},
@@ -146,7 +144,6 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(measure.percentile([30, 0, 20, 10], 95), 28.5)
         self.assertEqual(measure.stats([1, 2, 3])['max'], 3)
 
-    @process_level
     def test_large_trace_cap_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -187,11 +184,8 @@ class MeasureTests(unittest.TestCase):
                     't': date + 'T00:00:00+00:00', 'event': 'emit_result',
                     'script': 'spawn', 'stdout_bytes': size}) + '\n')
             env = dict(os.environ, HERDR_OPS_RUNS_ROOT=directory)
-            proc = subprocess.run([sys.executable, str(F.SCRIPTS / 'measure.py'), 'runs',
-                                   '--since', '2026-10-03T00:00:00Z'],
-                                  env=env, capture_output=True, check=False)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            result = json.loads(proc.stdout)
+            code, result, _, stderr = F.call('measure.py', ['runs', '--since', '2026-10-03T00:00:00Z'], env)
+            self.assertEqual(code, 0, stderr)
             self.assertEqual(result['n'], 1)
             self.assertEqual(result['stdout_bytes']['spawn']['total'], 30)
 

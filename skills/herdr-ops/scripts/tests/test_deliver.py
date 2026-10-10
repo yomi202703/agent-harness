@@ -9,7 +9,6 @@ import shlex
 from tests import fake_herdr as F
 import codex_client
 import _start as S
-from tests.inproc import process_level, virtual_time
 
 WORKING = F.agent_info("working", cmd_id="cli:agent:wait")
 WAIT_TIMEOUT = F.err("timeout", "timed out", "cli:agent:wait")
@@ -22,7 +21,7 @@ class DeliverTests(unittest.TestCase):
         return fake
 
     def _deliver(self, fake, timeout_ms="500"):
-        return F.run("deliver.py", ["--target", "w1", "--text", "hello", "--timeout-ms", timeout_ms], fake.env())
+        return F.call("deliver.py", ["--target", "w1", "--text", "hello", "--timeout-ms", timeout_ms], fake.env())
 
     def test_deliver_blocked(self):
         fake = self._fake([
@@ -48,7 +47,7 @@ class DeliverTests(unittest.TestCase):
                     ledger.write_text(json.dumps({"run_id": "test", "created": []}))
                     (root / "wait-state.json").write_text(json.dumps({"version": 1, "run_id": "other"}))
                 fake = self._fake([])
-                code, out, _, stderr = F.run("deliver.py", ["--target", "w1", "--created-file", str(ledger),
+                code, out, _, stderr = F.call("deliver.py", ["--target", "w1", "--created-file", str(ledger),
                     "--text", "hello"], fake.env())
                 self.assertEqual(code, 2, (out, stderr))
                 self.assertFalse(out["error"]["recoverable"])
@@ -66,7 +65,6 @@ class DeliverTests(unittest.TestCase):
                 self.assertEqual(out["error"]["recoverable"], recoverable)
                 self.assertEqual([c[:2] for c in fake.calls()], [["agent", "get"], ["agent", "prompt"]])
 
-    @process_level
     def test_deliver_ok_single_prompt(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1", "hello"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt")},
@@ -88,11 +86,11 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(out["result"]["brief_bytes"], len("hello"))
         self.assertGreaterEqual(out["result"]["prompt_s"], 0)
 
-    @process_level
     def test_prompt_timeout_bounds_the_prompt_call_only(self):
         fake = self._fake([
             {"match": ["agent", "prompt", "w1"], "stdout": F.agent_info("idle", cmd_id="cli:agent:prompt"), "sleep": 3},
         ])
+        # Process: the herdr call is a real process, killed at the prompt timeout.
         code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "hello", "--timeout-ms", "60000",
                                                "--prompt-timeout-ms", "300"], fake.env())
         self.assertEqual(code, 1, out)
@@ -106,7 +104,7 @@ class DeliverTests(unittest.TestCase):
         self.addCleanup(fake.close)
         for value in ("0", "-5"):
             with self.subTest(value=value):
-                code, _, _, stderr = F.run("deliver.py", ["--target", "w1", "--text", "hello",
+                code, _, _, stderr = F.call("deliver.py", ["--target", "w1", "--text", "hello",
                                                           "--prompt-timeout-ms", value], fake.env())
                 self.assertEqual(code, 2)
                 self.assertIn("--prompt-timeout-ms must be positive", stderr)
@@ -145,7 +143,7 @@ class DeliverTests(unittest.TestCase):
                 {"match": ["agent", "wait"], "stdout": F.agent_info("done"), "count": -1},
                 {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
             ])
-            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+            code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--task-file", str(task),
                          "--report", str(report), "--writer"], fake.env())
             self.assertEqual(code, 0, out)
             brief = (root / "brief.txt").read_text()
@@ -158,7 +156,7 @@ class DeliverTests(unittest.TestCase):
             self.assertTrue(brief.endswith(task.read_text()))
             self.assertNotIn("## Prior attempt reports", brief)
             self.assertTrue((root / "trace.jsonl").exists())
-            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text-file", str(task)], fake.env())
+            code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--text-file", str(task)], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual(fake.calls()[4][-1], task.read_text())
 
@@ -176,7 +174,7 @@ class DeliverTests(unittest.TestCase):
             {"match": ["agent", "prompt"], "stdout": F.agent_info("idle"), "count": 2},
                     {"match": ["agent", "wait"], "stdout": WORKING},
                 ])
-                code, out, _, stderr = F.run("deliver.py", ["--target", "w1", "--writer",
+                code, out, _, stderr = F.call("deliver.py", ["--target", "w1", "--writer",
                     "--task-file", str(task), "--report", str(report), *flags], fake.env())
                 self.assertEqual(code, 0, (out, stderr))
                 brief = (root / "brief.txt").read_text()
@@ -196,7 +194,7 @@ class DeliverTests(unittest.TestCase):
                        "--base", "abc123", "--branch", "lane/example"]):
             with self.subTest(flags=flags):
                 fake = self._fake([])
-                code, _, _, stderr = F.run("deliver.py", ["--target", "w1", *flags,
+                code, _, _, stderr = F.call("deliver.py", ["--target", "w1", *flags,
                     "--prior-report", "/tmp/prior.md"], fake.env())
                 self.assertEqual(code, 2)
                 self.assertIn("--prior-report requires --writer and --task-file", stderr)
@@ -205,7 +203,7 @@ class DeliverTests(unittest.TestCase):
     def test_task_requires_absolute_report_before_prompt(self):
         for flags in ([], ["--report", "relative.md"]):
             fake = self._fake([])
-            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", "missing", *flags], fake.env())
+            code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--task-file", "missing", *flags], fake.env())
             self.assertEqual(code, 2)
             self.assertEqual(out["error"]["code"], "report_not_absolute")
             self.assertEqual(fake.calls(), [])
@@ -232,7 +230,7 @@ class DeliverTests(unittest.TestCase):
                     {"match": ["agent", "get"], "stdout": F.agent_info(status)},
                 ])
                 trace = Path(directory) / "trace.jsonl"
-                code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "hi"],
+                code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--text", "hi"],
                                        fake.env(HERDR_OPS_TRACE=str(trace)))
                 if status in ("working", "done"):
                     self.assertEqual(code, 0, out)
@@ -328,7 +326,7 @@ class DeliverTests(unittest.TestCase):
                  "append_status": "activity: started new attempt"},
                 {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
             ], prior_status="done")
-            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+            code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--task-file", str(task),
                 "--report", str(report), "--attempt-id", "fresh-attempt"], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual(out["result"]["confirmed_by"], "attempt_files")
@@ -346,7 +344,7 @@ class DeliverTests(unittest.TestCase):
                 {"match": ["agent", "wait"], "stdout": F.agent_info("done")},
                 {"match": ["agent", "get"], "stdout": F.agent_info("done")},
             ], prior_status="done")
-            code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--task-file", str(task),
+            code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--task-file", str(task),
                 "--report", str(report)], fake.env())
             self.assertEqual((code, out["error"]["code"]), (1, "delivery_unconfirmed"))
 
@@ -379,10 +377,10 @@ class ReviewerDeliveryTests(unittest.TestCase):
             index = args.index(flag)
             del args[index:index + 2]
             with self.subTest(flag=flag):
-                code, _, _, stderr = F.run('deliver.py', args, fake.env())
+                code, _, _, stderr = F.call('deliver.py', args, fake.env())
                 self.assertEqual(code, 2)
                 self.assertIn('requir', stderr)
-        code, _, _, _ = F.run('deliver.py', complete + ['--writer'], fake.env())
+        code, _, _, _ = F.call('deliver.py', complete + ['--writer'], fake.env())
         self.assertEqual(code, 2)
         self.assertEqual(fake.calls(), [])
 
@@ -399,13 +397,12 @@ class ReviewerDeliveryTests(unittest.TestCase):
                 {'match': ['agent', 'wait'], 'stdout': WORKING},
             ])
             self.addCleanup(fake.close)
-            code, out, _, _ = F.run('deliver.py', ['--target', 'r1', '--reviewer', '--base', 'abc123',
+            code, out, _, _ = F.call('deliver.py', ['--target', 'r1', '--reviewer', '--base', 'abc123',
                 '--branch', 'lane/example', '--task-file', str(task), '--report', report], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual((Path(directory) / 'brief.txt').read_text(), brief)
             self.assertEqual(fake.calls()[1][3], brief)
 
-@virtual_time
 class DeferredStartTests(unittest.TestCase):
     """d-ah-20261009-120938: the first prompt starts the agent on its command line."""
 
@@ -413,6 +410,10 @@ class DeferredStartTests(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="ho-deferred-"))
         self.ledger = self.dir / "ledger.json"
         self.home = self.dir / "codex-home"
+        # Direct calls by default; a test that crosses a process boundary sets F.run.
+        self.runner = F.call
+        # Launch observation polls only the fake: an injected clock, not real waits.
+        self.enterContext(F.virtual_clock())
 
     def tearDown(self):
         import shutil
@@ -441,7 +442,7 @@ class DeferredStartTests(unittest.TestCase):
     def _env(self, fake, **extra):
         # A launch with no process is watched for 2 s, not the live 60.
         return fake.env(CODEX_HOME=str(self.home), CODEX_OPS_STATE=str(self.dir / "codex-ops"),
-                        HERDR_OPS_LAUNCH_OBSERVE_S="2", **extra)
+                        **{"HERDR_OPS_LAUNCH_OBSERVE_S": "2", **extra})
 
     def _entry(self):
         return json.loads(self.ledger.read_text())["created"][0]
@@ -473,8 +474,8 @@ class DeferredStartTests(unittest.TestCase):
         return self._again(text=text, **env)
 
     def _again(self, text="hello", **env):
-        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
-                                                   "--text", text], self._env(self.fake, **env))
+        code, out, raw, err = self.runner("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                                                       "--text", text], self._env(self.fake, **env))
         self.calls = self.fake.calls()
         return code, out, raw, err
 
@@ -491,8 +492,10 @@ class DeferredStartTests(unittest.TestCase):
         self.assertNotIn(["agent", "start"], [c[:2] for c in self.calls])
         self.assertNotIn(["agent", "prompt"], [c[:2] for c in self.calls])
 
-    @process_level
     def test_launch_runs_a_private_script_and_is_confirmed_by_its_process(self):
+        # Process: the fake herdr is the external binary that reads the launch script
+        # deliver wrote and answers process-info with the argv that script execs.
+        self.runner = F.run
         # d-ah-20261009-190153: no `agent start`; a 0600 script execs the pinned
         # argv with the line naming the brief last, run by /bin/sh in the pane.
         for kind in ("claude", "codex"):
@@ -546,7 +549,7 @@ class DeferredStartTests(unittest.TestCase):
                     {"match": ["agent", "prompt", "w8T:pV"], "stdout": F.agent_info("idle"),
                      "publish_report": "done\n"},
                 ])
-                code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                code, out, raw, err = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                            "--text-file", str(task)], self._env(fake))
                 self.assertEqual(code, 0, (raw, err))
                 run = [c for c in fake.calls() if c[:2] == ["pane", "run"]][0]
@@ -565,7 +568,7 @@ class DeferredStartTests(unittest.TestCase):
                              ("a\x85b", True), ("say \"it's\" `ls` $HOME ; 日本語 \u2028", False),
                              ("x" * 200000, False)):
             with self.subTest(arg=arg[:20]):
-                code, out, raw, _ = F.run_herdr_cli(["agent", "start", "w1", "--kind", "codex", "--pane", "w8T:pV",
+                code, out, raw, _ = F.call_herdr(["agent", "start", "w1", "--kind", "codex", "--pane", "w8T:pV",
                                                      "--", "--flag", arg], fake.env())
                 self.assertEqual(S.argv_safe(arg), not refused)
                 if refused:
@@ -573,7 +576,6 @@ class DeferredStartTests(unittest.TestCase):
                 else:
                     self.assertEqual(code, 0, raw)
 
-    @process_level
     def test_script_quotes_every_element_and_refuses_nul(self):
         import subprocess
         import sys
@@ -669,8 +671,9 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(code, 0, (raw, err))
         self.assertEqual((out["result"]["confirmed_by"], out["result"]["start_pid"]), ("process_argv", 41))
 
-    @process_level
     def test_rerun_after_a_rejected_identity_never_launches_again(self):
+        # Process: each rerun is a fresh deliver process that knows only the ledger on disk.
+        self.runner = F.run
         # Review of a85b7ed4: a rejected identity left the attempt deferred, so a
         # rerun started a second worker. A submitted launch is only observed again.
         for kind in ("claude", "codex"):
@@ -688,14 +691,18 @@ class DeferredStartTests(unittest.TestCase):
                 import shutil
                 shutil.rmtree(self.dir / "w1-a1")
 
-    @process_level
     def test_rerun_after_submitted_never_runs_the_launch_again(self):
+        # Process: each rerun is a fresh deliver process that knows only the ledger on disk.
+        self.runner = F.run
         for kind in ("claude", "codex"):
             with self.subTest(kind=kind):
-                code, out, raw, err = self._launch(kind, [{"match": ["pane", "run"], "launch": False}])
+                # Nothing ever appears, so the verdict holds at any bound; these
+                # real processes watch for 0.5 s rather than 2.
+                quick = {"HERDR_OPS_LAUNCH_OBSERVE_S": "0.5"}
+                code, out, raw, err = self._launch(kind, [{"match": ["pane", "run"], "launch": False}], **quick)
                 self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
                 for _ in range(2):
-                    code, out, raw, err = self._again(text="a different text")
+                    code, out, raw, err = self._again(text="a different text", **quick)
                     self._assert_not_confirmed(out, raw, err, "launch_unconfirmed", "launch_unconfirmed")
                     self.assertFalse(out["error"]["prompt_sent"])
                 import shutil
@@ -984,7 +991,6 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(self._entry()["spawn_state"], "deferred")
         self.assertEqual(self._runs(), [])
 
-    @process_level
     def test_codex_thread_is_recorded_and_later_prompts_are_queued_not_typed(self):
         self._ledger("codex")
         day = self.home / "sessions" / "2026" / "10" / "09"
@@ -995,12 +1001,12 @@ class DeferredStartTests(unittest.TestCase):
         fake, log = self._fake([
             {"match": ["agent", "wait", "w8T:pV", "--until", "working"], "stdout": WORKING, "count": -1},
         ])
-        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+        code, out, raw, err = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                    "--text", "unique codex brief"], self._env(fake))
         self.assertEqual(code, 0, (raw, err))
         self.assertEqual(out["result"]["codex_thread"], thread)
         self.assertEqual(self._entry()["codex_thread"], thread)
-        code, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+        code, out, raw, err = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                    "--text", "second prompt"], self._env(fake))
         self.assertEqual(code, 0, (raw, err))
         self.assertEqual(log.read_text().split("\n")[:5],
@@ -1027,7 +1033,7 @@ class DeferredStartTests(unittest.TestCase):
                     {"match": ["agent", "get"], "stdout": F.agent_info("idle")},
                     {"match": ["agent", "get"], "stdout": observed, "exit": 0 if "result" in observed else 1},
                 ], queue_exit=3)
-                code_, out, raw, err = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+                code_, out, raw, err = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
                                                             "--text", "second prompt"], self._env(fake))
                 self.assertEqual(code_, 1, (raw, err))
                 self.assertEqual((out["error"]["failure_event"], out["error"]["recoverable"], out["error"]["code"]),
@@ -1044,10 +1050,10 @@ class DeferredStartTests(unittest.TestCase):
         self.assertEqual(call["failure_event"], "TRANSIENT_FAILURE")
         self.assertIsNone(call["exit"])
 
-    @process_level
     def test_codex_start_is_recorded_before_the_thread_lookup(self):
         # An interrupted lookup must leave the started entry for wait_any to
         # watch, and a rerun must not start the worker a second time.
+        # Process: a real SIGINT to a deliver process, then a fresh process.
         import signal
         import subprocess
         import sys
@@ -1063,7 +1069,7 @@ class DeferredStartTests(unittest.TestCase):
         proc = subprocess.Popen([sys.executable, str(F.SCRIPTS / "deliver.py"), "--target", "w1",
                                  "--created-file", str(self.ledger), "--text", "brief no rollout"],
                                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.addCleanup(lambda: proc.poll() is None and (proc.kill(), proc.communicate()))
         end = time.monotonic() + 15
         while time.monotonic() < end and self._entry()["spawn_state"] != "running":
             time.sleep(0.1)

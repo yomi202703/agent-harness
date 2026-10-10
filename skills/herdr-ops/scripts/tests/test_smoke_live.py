@@ -12,7 +12,6 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import smoke_live as S  # noqa: E402
 from spawn import NAME_RE  # noqa: E402
-from tests.inproc import process_level  # noqa: E402
 
 
 def git(cwd, *argv):
@@ -93,7 +92,6 @@ class SmokeDiagnosticsTests(unittest.TestCase):
             names.append(name)
         self.assertNotEqual(*names)
 
-    @process_level
     def test_blocked_diagnostics_include_visible_when_recent_refused(self):
         fake = F.FakeHerdr([
             {"match": ["agent", "explain"], "stdout": F.ok({"reason": "approval"})},
@@ -103,7 +101,7 @@ class SmokeDiagnosticsTests(unittest.TestCase):
         ])
         self.addCleanup(fake.close)
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, fake.env()), \
-                patch.object(S.C, "HERDR_BIN", fake.env()["HERDR_BIN_PATH"]):
+                patch.object(S.C, "_herdr_process", F.runner):
             S.save_diagnostics(directory, "w1", "blocked.txt")
             body = (Path(directory) / "blocked.txt").read_text()
             self.assertIn("agent_not_idle", body)
@@ -162,12 +160,12 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
 
-    def run_fake(self, entries, args, **env):
+    def run_fake(self, entries, args, run=F.call, **env):
         fake = F.FakeHerdr(entries)
         self.addCleanup(fake.close)
         server = F.PingServer(F.PING_OK)
         self.addCleanup(server.close)
-        result = F.run("smoke_live.py", ["--out", str(self.base / "out"), *args],
+        result = run("smoke_live.py", ["--out", str(self.base / "out"), *args],
                        fake.env(HERDR_OPS_LIVE="1", HERDR_SOCKET_PATH=server.path,
                                 HOME=str(self.base), **env))
         return result, fake
@@ -277,12 +275,12 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertEqual(fake.calls(), [])
 
-    @process_level
     def test_trust_setup_leaves_one_reader_and_never_sends_keys(self):
         for blocked in (False, True):
             with self.subTest(blocked=blocked):
+                # Process: the tool's stdout is one line, read from outside.
                 (code, out, stdout, _), fake = self.run_fake(self.setup_entries(blocked),
-                                                           ["--trust-setup", "--kind", "claude"])
+                                                           ["--trust-setup", "--kind", "claude"], F.run)
                 self.assertEqual(code, 0, out)
                 self.assertEqual(len(stdout.splitlines()), 1)
                 result = out["result"]
@@ -301,7 +299,7 @@ class FixedSmokeRepoTests(unittest.TestCase):
     def test_trust_setup_requires_live_opt_in(self):
         fake = F.FakeHerdr([])
         self.addCleanup(fake.close)
-        code, out, _, _ = F.run("smoke_live.py", ["--out", str(self.base / "out"), "--trust-setup"],
+        code, out, _, _ = F.call("smoke_live.py", ["--out", str(self.base / "out"), "--trust-setup"],
                                fake.env(HERDR_OPS_LIVE=None, HOME=str(self.base)))
         self.assertEqual(code, 2, out)
         self.assertEqual(out["error"]["code"], "not_live")

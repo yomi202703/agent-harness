@@ -7,7 +7,6 @@ import threading
 import unittest
 
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 NOT_FOUND = F.err("agent_not_found", "agent target w1 not found", "cli:agent:get")
 
@@ -24,7 +23,7 @@ class WaitReportTests(unittest.TestCase):
         return fake
 
     def _wait(self, fake, extra=(), timeout_ms="1500"):
-        return F.run("wait_report.py", ["--target", "w1", "--report", self.report, "--timeout-ms", timeout_ms,
+        return F.call("wait_report.py", ["--target", "w1", "--report", self.report, "--timeout-ms", timeout_ms,
                                         "--hold-ms", "300", "--poll-ms", "100", *extra], fake.env())
 
     def _write_later(self, delay_s: float, text: str = "HOSMOKE_1_OK w8T:pV\n"):
@@ -34,6 +33,7 @@ class WaitReportTests(unittest.TestCase):
             os.replace(self.report + ".tmp", self.report)
         t = threading.Timer(delay_s, write)
         t.start()
+        self.addCleanup(t.join)
         self.addCleanup(t.cancel)
 
     def _status(self, *lines):
@@ -60,7 +60,10 @@ class WaitReportTests(unittest.TestCase):
 
     def test_wait_report_worker_blocked_line(self):
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
-        threading.Timer(0.3, self._status, args=("blocked: tests need a database that is not running",)).start()
+        t = threading.Timer(0.3, self._status, args=("blocked: tests need a database that is not running",))
+        t.start()
+        self.addCleanup(t.join)
+        self.addCleanup(t.cancel)
         code, out, _, _ = self._wait(fake, timeout_ms="5000")
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "worker_blocked")
@@ -82,7 +85,7 @@ class WaitReportTests(unittest.TestCase):
 
     def test_wait_report_relative_path_rejected(self):
         fake = self._fake([])
-        code, out, _, _ = F.run("wait_report.py", ["--target", "w1", "--report", "rel/report.md"], fake.env())
+        code, out, _, _ = F.call("wait_report.py", ["--target", "w1", "--report", "rel/report.md"], fake.env())
         self.assertEqual(code, 2)
         self.assertEqual(out["error"]["code"], "report_not_absolute")
         self.assertEqual(fake.calls(), [])
@@ -95,7 +98,6 @@ class WaitReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out["error"]["code"], "timeout")
 
-    @process_level
     def test_wait_report_file_appears(self):
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
         self._write_later(0.4)
@@ -107,6 +109,7 @@ class WaitReportTests(unittest.TestCase):
     def test_wait_report_no_deadline_keeps_waiting(self):
         """With no --timeout-ms the wait has no wall clock: a working worker is never failed."""
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
+        # Process: only a caller's kill at its own timeout can show that the wait never ends.
         with self.assertRaises(subprocess.TimeoutExpired):
             F.run("wait_report.py", ["--target", "w1", "--report", self.report,
                                      "--hold-ms", "300", "--poll-ms", "100"], fake.env(), timeout=2)
@@ -114,8 +117,8 @@ class WaitReportTests(unittest.TestCase):
     def test_wait_report_no_deadline_still_returns_on_file(self):
         fake = self._fake([{"match": ["agent", "get", "w1"], "stdout": F.agent_info("working"), "count": -1}])
         self._write_later(0.4)
-        code, out, _, _ = F.run("wait_report.py", ["--target", "w1", "--report", self.report,
-                                                   "--hold-ms", "300", "--poll-ms", "100"], fake.env(), timeout=10)
+        code, out, _, _ = F.call("wait_report.py", ["--target", "w1", "--report", self.report,
+                                                   "--hold-ms", "300", "--poll-ms", "100"], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["report"], self.report)
 
@@ -146,7 +149,7 @@ class WaitReportTests(unittest.TestCase):
     def test_wait_report_created_file_is_unknown(self):
         """--created-file went with the subagent hold: argparse rejects it, usage on stderr, empty stdout."""
         fake = self._fake([])
-        code, out, _, err = F.run("wait_report.py", ["--target", "w1", "--report", self.report,
+        code, out, _, err = F.call("wait_report.py", ["--target", "w1", "--report", self.report,
                                                      "--created-file", os.path.join(self.dir, "l.json")], fake.env())
         self.assertEqual(code, 2)
         self.assertIsNone(out)

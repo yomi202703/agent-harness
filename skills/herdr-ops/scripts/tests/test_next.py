@@ -26,7 +26,8 @@ def emitted_codes():
     for path in glob.glob(os.path.join(SCRIPTS, "*.py")):
         if os.path.islink(path):  # codex_client.py is codex-ops'; its codes surface here as codex_refused
             continue
-        text = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
         codes.update(LITERAL_CODE.findall(text))
         codes.update(RAISED_CODE.findall(text))
     return codes

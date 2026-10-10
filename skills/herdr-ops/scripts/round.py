@@ -67,23 +67,29 @@ def refuse(code, message, next_step, stop_state="terminal"):
     raise Refusal({"code": code, "message": message, "next": next_step}, stop_state)
 
 
-def call(script, *args):
+def run_child(script, args):
+    """A child script as a process: (exit code, stdout). Tests of logic replace this one function."""
     proc = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)],
                           capture_output=True, text=True)
+    return proc.returncode, proc.stdout
+
+
+def call(script, *args):
+    returncode, stdout = run_child(script, args)
     try:
-        out = json.loads(proc.stdout)
+        out = json.loads(stdout)
         pointer = out.get("detail_path") or out.get("result", {}).get("detail_path")
         if pointer:
             out = R.read_json(pointer)
-        if proc.returncode or "error" in out:
+        if returncode or "error" in out:
             error = out.get("error") or {"code": "child_failed", "message": script,
                                           "next": "Inspect the round record and ledger."}
-            raise Refusal(error, F.child_event(error, proc.returncode, script))
+            raise Refusal(error, F.child_event(error, returncode, script))
         return out["result"]
     except (ValueError, KeyError, TypeError) as exc:
         refuse("child_output", f"{script}: invalid JSON envelope: {exc}",
                "Inspect the round record and child trace before retrying.",
-               F.child_event({}, proc.returncode, script))
+               F.child_event({}, returncode, script))
 
 
 def location(finding):

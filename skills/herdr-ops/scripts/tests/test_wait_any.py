@@ -8,17 +8,19 @@ import sys
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import _run_state as R
+import _worktree as W
 import _start as S
 import wait_any as A
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 
 def launch_fault(script, args, fake, setup):
-    """Inject a fault in a child CLI while keeping real calls on fake herdr."""
+    """Run a CLI as a process with a fault injected by `setup`, its herdr calls
+    going to the fake binary; for faults that only a process can show."""
     launcher = "import sys, os\nsys.path.insert(0,sys.argv[1])\nimport " + script + " as cli\n" + setup + "\ncli.main(sys.argv[2:])\n"
     proc = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), *map(str, args)],
                           env=fake.env(), capture_output=True, text=True)
@@ -40,6 +42,8 @@ class RunTests(unittest.TestCase):
         self.worker("w1")
         self.fake = F.FakeHerdr([{"match": ["agent", "get"], "stdout": F.agent_info("working"), "count": -1}])
         self.addCleanup(self.fake.close)
+        # Direct calls by default; a test that needs fresh processes sets F.run.
+        self.runner = F.call
 
     def worker(self, name):
         report = self.root / f"{name}-attempt" / "report.md"
@@ -65,7 +69,7 @@ class RunTests(unittest.TestCase):
         path.with_suffix(".md.tmp").replace(path)
 
     def run_cli(self, script, args, fake=None):
-        code, out, stdout, stderr = F.run(script, args, (fake or self.fake).env())
+        code, out, stdout, stderr = self.runner(script, args, (fake or self.fake).env())
         self.assertEqual(code, 0, (out, stderr))
         self.assertLessEqual(len(stdout.encode()), 1024)
         pointer = out.get("detail_path") or out.get("result", {}).get("detail_path")
@@ -105,8 +109,9 @@ class RunTests(unittest.TestCase):
         self.assertEqual(out["active_workers"], [])
         self.assertEqual(self.fake.calls(), [])
 
-    @process_level
     def test_starting_not_found_then_running_report(self):
+        # Process: spawn runs as its own process while the waiter reads the
+        # starting entry it published, so the visibility is across processes.
         self.entries = []
         self.save_ledger()
         fake = F.FakeHerdr([
@@ -123,6 +128,7 @@ class RunTests(unittest.TestCase):
             "--created-file", str(self.ledger_path), "--cwd", str(self.root), "--report", str(report),
             "--start-now"],
             env=fake.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: proc.poll() is None and (proc.kill(), proc.communicate()))
         try:
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
@@ -178,7 +184,7 @@ class RunTests(unittest.TestCase):
         paths = [self.root / name for name in ("wait-state.json", "events.jsonl", "wait-journal.json")]
         before = [p.read_bytes() for p in paths]
         for extra in ([], ["--ack-through", "1"], ["--close-key", "w1-a:choice", "--question-event", "old"]):
-            code, out, _, _ = F.run("wait_any.py", ["--created-file", str(other), *extra], self.fake.env())
+            code, out, _, _ = F.call("wait_any.py", ["--created-file", str(other), *extra], self.fake.env())
             self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
             self.assertIn("separate directory", out["error"]["next"])
             self.assertEqual([p.read_bytes() for p in paths], before)
@@ -196,25 +202,24 @@ class RunTests(unittest.TestCase):
         saved = (self.root / "wait-state.json").read_bytes()
         for script, args in commands:
             with self.subTest(script=script):
-                code, out, _, stderr = F.run(script, ["--created-file", str(other), *args], self.fake.env())
+                code, out, _, stderr = F.call(script, ["--created-file", str(other), *args], self.fake.env())
                 self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"), stderr)
                 self.assertEqual((self.root / "wait-state.json").read_bytes(), saved)
         self.assertEqual(self.fake.calls(), [])
 
     def test_missing_corrupt_and_unsupported_state_are_local_failures(self):
         missing = self.root / "missing.json"
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(missing)], self.fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", str(missing)], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (1, "ledger_missing"))
         for content in ("broken", json.dumps({**R.initial_state("r"), "version": 2})):
             (self.root / "wait-state.json").write_text(content)
-            code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
+            code, out, _, _ = F.call("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
             self.assertEqual((code, out["error"]["code"]), (1, "local_state_failed"))
             self.assertNotIn("herdr call failed", out["error"]["next"])
         self.assertEqual(self.fake.calls(), [])
 
-    @process_level
     def test_pane_observation_oserror_is_herdr_error(self):
-        # A non-executable fake binary raises PermissionError in subprocess.run.
+        # Process: a non-executable fake binary makes the exec in subprocess.run fail.
         os.chmod(self.fake.bin, 0)
         code, out, _, stderr = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
@@ -247,8 +252,9 @@ class RunTests(unittest.TestCase):
         self.assertEqual([e["seq"] for e in self.wait()["events"]], [2])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
-    @process_level
     def test_compaction_fresh_process_replays_questions_after_ack_and_report(self):
+        # Process: every wait is a fresh process holding nothing but the files.
+        self.runner = F.run
         self.status("needs-decision: [key=choice] choose")
         first = self.wait()
         self.ack(first["last_seq"])
@@ -352,18 +358,18 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.wait()["events"][0]["kind"], "worker_blocked")
         self.assertEqual(len(self.pending()["open_questions"]), 3)
 
-    @process_level
     def test_singleton_kill_reclaims_and_keeps_unacked_event(self):
         self.status("needs-decision: [key=choice] choose")
         self.wait()
         proc = subprocess.Popen([sys.executable, str(F.SCRIPTS / "wait_any.py"),
             "--created-file", str(self.ledger_path), "--after-seq", "1", "--poll-ms", "20"],
             env=self.fake.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.addCleanup(lambda: proc.poll() is None and (proc.kill(), proc.communicate()))
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and not R.waiter_info(self.root)["held"]:
             time.sleep(.01)
         self.assertTrue(R.waiter_info(self.root)["held"])
+        # Process: the lock is held by another live process; its kill releases it.
         code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (1, "waiter_exists"))
         proc.kill()
@@ -373,7 +379,6 @@ class RunTests(unittest.TestCase):
         self.assertEqual([e["seq"] for e in replay["events"]], [1])
         self.assertEqual(len(replay["open_questions"]), 1)
 
-    @process_level
     def test_journal_crash_recovery_at_each_publication_boundary(self):
         # Real subprocess dies after journal publication, partial append, complete
         # append, and state replacement. Fresh waiter must replay exactly one id.
@@ -408,7 +413,7 @@ os._exit(9)
     def test_overflow_retains_all_events_and_detail_not_overwritten(self):
         for i in range(20):
             self.status(f"needs-decision: [key=q{i}] " + "long " * 100)
-        code, out, stdout, _ = F.run("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
+        code, out, stdout, _ = F.call("wait_any.py", ["--created-file", str(self.ledger_path)], self.fake.env())
         self.assertEqual(code, 0)
         self.assertLessEqual(len(stdout.encode()), 1024)
         self.assertTrue(out["result"]["overflow"])
@@ -432,7 +437,7 @@ os._exit(9)
     def test_bad_ack_cannot_consume_future_events(self):
         self.report()
         self.wait()
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger_path), "--ack-through", "2"], self.fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", str(self.ledger_path), "--ack-through", "2"], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "bad_ack"))
         self.assertEqual([e["seq"] for e in self.wait()["events"]], [1])
 
@@ -481,7 +486,7 @@ os._exit(9)
             {"match": ["agent", "prompt"], "stdout": F.err("agent_blocked"), "exit": 1},
         ])
         self.addCleanup(answer.close)
-        code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "answer",
+        code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--text", "answer",
             "--created-file", str(self.ledger_path), "--resolve-key", "one"], answer.env())
         self.assertEqual((code, out["error"]["code"]), (1, "blocked"))
         self.assertEqual(self.pending()["open_questions"], [])
@@ -506,7 +511,7 @@ os._exit(9)
         first = self.wait()["open_questions"][0]
         empty = F.FakeHerdr([])
         self.addCleanup(empty.close)
-        code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--text", "answer", "--created-file", str(self.ledger_path), "--resolve-key", "absent"], empty.env())
+        code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--text", "answer", "--created-file", str(self.ledger_path), "--resolve-key", "absent"], empty.env())
         self.assertEqual((code, out["error"]["code"]), (2, "question_not_found"))
         self.assertEqual(empty.calls(), [])
         self.status("needs-decision: [key=one] revision")
@@ -531,18 +536,20 @@ os._exit(9)
         self.status("needs-decision: [key=answer] choose")
         self.wait()
         fake = self.answer_fake()
-        code, out, _ = launch_fault("deliver", self.answer_args(), fake, """original=cli.R.atomic_json
-def write(path,value):
-    if cli.os.path.basename(path).startswith('answer-'): raise OSError('answer disk full')
-    return original(path,value)
-cli.R.atomic_json=write""")
+        original = R.atomic_json
+
+        def write(path, value):
+            if os.path.basename(path).startswith("answer-"):
+                raise OSError("answer disk full")
+            return original(path, value)
+        with patch.object(R, "atomic_json", write):
+            code, out, _, _ = F.call("deliver.py", self.answer_args(), fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "answer_record_failed"))
         self.assertFalse(out["error"]["recoverable"])
         self.assertEqual(fake.calls(), [])
         self.assertEqual(R.answers(self.root, "r"), [])
         self.assertEqual(len(self.pending()["open_questions"]), 1)
 
-    @process_level
     def test_controller_death_before_send_or_before_receipt_recovers_with_zero_receipts(self):
         for boundary in ("record", "send"):
             with self.subTest(boundary=boundary):
@@ -584,16 +591,15 @@ cli.C.run_herdr=call""")
                 self.status("needs-decision: [key=answer] choose " + str(forever))
                 question = self.wait()["open_questions"][0]
                 fake = self.answer_fake()
-                setup = """original=cli.R.atomic_json
-failed=False
-def write(path,value):
-    global failed
-    if cli.os.path.basename(path).startswith('delivery-') and (FOREVER or not failed):
-        failed=True
-        raise OSError('receipt disk full')
-    return original(path,value)
-cli.R.atomic_json=write""".replace("FOREVER", repr(forever))
-                code, out, _ = launch_fault("deliver", self.answer_args(), fake, setup)
+                original, failed = R.atomic_json, []
+
+                def write(path, value):
+                    if os.path.basename(path).startswith("delivery-") and (forever or not failed):
+                        failed.append(path)
+                        raise OSError("receipt disk full")
+                    return original(path, value)
+                with patch.object(R, "atomic_json", write):
+                    code, out, _, _ = F.call("deliver.py", self.answer_args(), fake.env())
                 self.assertEqual(code, 0, out)
                 self.assertEqual(self.pending()["open_questions"], [])
                 self.assertTrue(any(a["question_event"] == question["event_id"] for a in R.answers(self.root, "r")))
@@ -617,7 +623,7 @@ cli.R.atomic_json=write""".replace("FOREVER", repr(forever))
         self.assertEqual(len(R.answers(self.root, "r")), 1)
         changed = self.answer_args()
         changed[changed.index("--text") + 1] = "different text"
-        code, out, _, _ = F.run("deliver.py", changed, fake.env())
+        code, out, _, _ = F.call("deliver.py", changed, fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "answer_conflict"))
         self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "prompt"]]), 2)
 
@@ -638,16 +644,14 @@ cli.R.atomic_json=write""".replace("FOREVER", repr(forever))
             self.wait()
             args = self.answer_args()
             args[args.index("--text") + 1] = text
-            setup = """from unittest.mock import patch
-from types import SimpleNamespace
-cli.C.now_iso=lambda: '2026-10-07T15:00:00Z'
-original=cli.R.record_answer
-def record(*a):
-    with patch.object(cli.R.uuid, 'uuid4', return_value=SimpleNamespace(hex=ANSWER_ID)):
-        return original(*a)
-cli.R.record_answer=record
-""".replace("ANSWER_ID", repr(answer_id))
-            code, out, _ = launch_fault("deliver", args, fake, setup)
+            original = R.record_answer
+
+            def record(*a, answer_id=answer_id):
+                with patch.object(R.uuid, "uuid4", return_value=SimpleNamespace(hex=answer_id)):
+                    return original(*a)
+            with patch.object(R.C, "now_iso", lambda: "2026-10-07T15:00:00Z"), \
+                    patch.object(R, "record_answer", record):
+                code, out, _, _ = F.call("deliver.py", args, fake.env())
             self.assertEqual(code, 0, out)
             results.append(out["result"])
         records = R.answers(self.root, "r")
@@ -660,7 +664,7 @@ cli.R.record_answer=record
         prompts = [c[-1] for c in fake.calls() if c[:2] == ["agent", "prompt"]]
         self.assertEqual(prompts[-1], prompts[-2])
         args[args.index("--text") + 1] = "first"
-        code, out, _, _ = F.run("deliver.py", args, fake.env())
+        code, out, _, _ = F.call("deliver.py", args, fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "answer_conflict"))
 
     def test_replay_with_completed_report_never_observes_or_prompts_pane(self):
@@ -712,7 +716,7 @@ cli.R.record_answer=record
                 fake = F.FakeHerdr([*calls, {"match": ["agent", boundary],
                                            "stdout": F.err("agent_not_found"), "exit": 1}])
                 self.addCleanup(fake.close)
-                code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
+                code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
                     "--answer-id", answer["answer_id"]], fake.env())
                 self.assertEqual(code, 1, out)
                 self.assertTrue(out["error"]["recoverable"])
@@ -731,11 +735,13 @@ class AllocationTests(unittest.TestCase):
         self.addCleanup(self.fake.close)
 
     def spawn(self, *extra):
-        return F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger), "--cwd", str(self.root), *map(str, extra)], self.fake.env())
+        return F.call("spawn.py", ["--name", "w1", "--created-file", str(self.ledger), "--cwd", str(self.root), *map(str, extra)], self.fake.env())
 
     def test_tab_launch_oserror_is_herdr_error(self):
+        # Process: a non-executable fake binary makes the exec in subprocess.run fail.
         os.chmod(self.fake.bin, 0)
-        code, out, _, stderr = self.spawn()
+        code, out, _, stderr = F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger),
+                                                  "--cwd", str(self.root)], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
         self.assertIn("herdr tab create failed", out["error"]["message"])
         self.assertEqual(self.fake.calls(), [])
@@ -754,6 +760,7 @@ def fail_start(argv, timeout):
 C._run_herdr = fail_start
 '''
         # Only an immediate start launches herdr from spawn.py.
+        # Process: the fake binary loses its execute bit between two real execs.
         code, out, stderr = launch_fault("spawn", ["--created-file", self.ledger, "--name", "w1",
             "--cwd", self.root, "--write", "--start-now"], self.fake, setup)
         self.assertEqual((code, out["error"]["code"]), (1, "error"), stderr)
@@ -771,16 +778,17 @@ C._run_herdr = fail_start
             for exception in ("OSError", "ValueError"):
                 with self.subTest(phase=phase, exception=exception):
                     ledger = self.root / (phase + exception) / "ledger.json"
-                    setup = '''import _common as C, _worktree as W, _run_state as R
-from pathlib import Path
-writer = {"worktree": str(Path(sys.argv[3]).parent / "kept"), "branch": "lane/kept"}
-Path(writer["worktree"]).mkdir(parents=True)
-W.prepare_writer = lambda *a: writer
-'''
-                    setup += f"def fail(*a, **kw): raise {exception}('injected disk failure')\n"
-                    setup += "R.atomic_json = fail" if phase == "writer" else "C.write_ledger = fail"
-                    code, out, stderr = launch_fault("spawn", ["--created-file", ledger, "--name", "w1",
-                        "--cwd", self.root, "--write"], self.fake, setup)
+                    writer = {"worktree": str(ledger.parent / "kept"), "branch": "lane/kept"}
+                    Path(writer["worktree"]).mkdir(parents=True)
+                    error_type = {"OSError": OSError, "ValueError": ValueError}[exception]
+
+                    def fail(*a, error_type=error_type, **kw):
+                        raise error_type("injected disk failure")
+                    target = (R, "atomic_json") if phase == "writer" else (R.C, "write_ledger")
+                    with patch.object(W, "prepare_writer", lambda *a, writer=writer: writer), \
+                            patch.object(*target, fail):
+                        code, out, _, stderr = F.call("spawn.py", ["--created-file", str(ledger), "--name", "w1",
+                            "--cwd", str(self.root), "--write"], self.fake.env())
                     error = out["error"]
                     self.assertEqual((code, error["code"]), (1, "local_state_failed"), stderr)
                     self.assertTrue(Path(error["writer"]["worktree"]).exists())
@@ -873,31 +881,24 @@ W.prepare_writer = lambda *a: writer
     def test_git_launch_failure_in_writer_and_reader_is_git_failed(self):
         for writer in (False, True):
             with self.subTest(writer=writer):
-                setup = """import _worktree as W
-def fail(*a, **kw): raise OSError('git executable unavailable')
-W.subprocess.run = fail
-"""
-                args = ["--created-file", self.ledger, "--name", "w1", "--cwd", self.root]
-                code, out, stderr = launch_fault("spawn", args + (["--write"] if writer else []), self.fake, setup)
+                args = ["--created-file", str(self.ledger), "--name", "w1", "--cwd", str(self.root)]
+                with patch.object(W.subprocess, "run", side_effect=OSError("git executable unavailable")):
+                    code, out, _, stderr = F.call("spawn.py", args + (["--write"] if writer else []),
+                                                  self.fake.env())
                 self.assertEqual((code, out["error"]["code"]), (1, "git_failed"), stderr)
                 self.assertIn("rev-parse", out["error"]["message"])
                 self.assertIn("repository", out["error"]["next"])
                 self.assertEqual(self.fake.calls(), [])
 
     def test_git_failure_after_worktree_creation_keeps_writer(self):
-        setup = """import _worktree as W
-from pathlib import Path
-writer = {"worktree": str(Path(sys.argv[3]).parent / "kept"), "branch": "deleg/kept"}
-Path(writer["worktree"]).mkdir(parents=True)
-W.repo_root = lambda *a: Path(writer["worktree"])
-W.main_root = lambda p: p
-W.is_farm = lambda p: False
-W.cut = lambda *a: writer
-def fail(*a, **kw): raise OSError('git unavailable after cut')
-W.subprocess.run = fail
-"""
-        code, out, stderr = launch_fault("spawn", ["--created-file", self.ledger, "--name", "w1",
-            "--cwd", self.root, "--write"], self.fake, setup)
+        writer = {"worktree": str(self.root / "kept"), "branch": "deleg/kept"}
+        Path(writer["worktree"]).mkdir(parents=True)
+        with patch.object(W, "repo_root", lambda *a: Path(writer["worktree"])), \
+                patch.object(W, "main_root", lambda p: p), patch.object(W, "is_farm", lambda p: False), \
+                patch.object(W, "cut", lambda *a: writer), \
+                patch.object(W.subprocess, "run", side_effect=OSError("git unavailable after cut")):
+            code, out, _, stderr = F.call("spawn.py", ["--created-file", str(self.ledger), "--name", "w1",
+                "--cwd", str(self.root), "--write"], self.fake.env())
         error = out["error"]
         self.assertEqual((code, error["code"]), (1, "git_failed"), stderr)
         self.assertEqual(error["writer"]["branch"], "deleg/kept")
@@ -911,15 +912,15 @@ W.subprocess.run = fail
         self.assertEqual(code, 0, out)
         writer = json.loads(self.ledger.read_text())["created"][0]
         Path(writer["report"]).write_text("writer done")
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
         self.assertEqual(code, 0, out)
         cutoff = out["result"]["last_seq"]
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger), "--ack-through", str(cutoff)], self.fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", str(self.ledger), "--ack-through", str(cutoff)], self.fake.env())
         self.assertEqual(code, 0, out)
         saved = (self.root / "wait-state.json").read_bytes()
         calls = self.fake.calls()
         reviewer = self.root / "reviewer-ledger.json"
-        code, out, _, _ = F.run("spawn.py", ["--kind", "claude", "--name", "r1",
+        code, out, _, _ = F.call("spawn.py", ["--kind", "claude", "--name", "r1",
             "--created-file", str(reviewer), "--report", str(self.root / "review.md")], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
         self.assertIn("separate directory", out["error"]["next"])
@@ -928,17 +929,17 @@ W.subprocess.run = fail
         self.assertEqual((self.root / "wait-state.json").read_bytes(), saved)
         # A reviewer in its own directory succeeds; the writer still completes.
         reviewer = self.root / "reviewer" / "ledger.json"
-        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file", str(reviewer),
+        code, out, _, _ = F.call("spawn.py", ["--name", "r1", "--created-file", str(reviewer),
             "--cwd", str(self.root)], self.fake.env())
         self.assertEqual(code, 0, out)
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", str(self.ledger)], self.fake.env())
         self.assertEqual(out["result"]["kind"], "run_complete")
 
     def test_second_ledger_refused_before_wait_and_legacy_directory_adopted(self):
         self.assertEqual(self.spawn()[0], 0)
         (self.root / "run-owner.json").unlink()  # pre-fix directory, no wait state
         calls = self.fake.calls()
-        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file",
+        code, out, _, _ = F.call("spawn.py", ["--name", "r1", "--created-file",
             str(self.root / "reviewer-ledger.json")], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
         self.assertEqual(self.fake.calls(), calls)
@@ -950,7 +951,7 @@ W.subprocess.run = fail
         self.assertEqual(self.spawn()[0], 0)
         (self.root / "run-owner.json").unlink()  # discover legacy names by content
         calls = self.fake.calls()
-        code, out, _, _ = F.run("spawn.py", ["--name", "r1", "--created-file",
+        code, out, _, _ = F.call("spawn.py", ["--name", "r1", "--created-file",
             str(self.root / "reviewers.ledger")], self.fake.env())
         self.assertEqual((code, out["error"]["code"]), (2, "run_identity_mismatch"))
         self.assertEqual(self.fake.calls(), calls)
@@ -959,7 +960,7 @@ W.subprocess.run = fail
         failed = F.FakeHerdr([{"match": ["tab", "create"],
             "stdout": F.err("failed"), "exit": 1}])
         self.addCleanup(failed.close)
-        code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", str(self.ledger),
+        code, out, _, _ = F.call("spawn.py", ["--name", "w1", "--created-file", str(self.ledger),
             "--cwd", str(self.root)], failed.env())
         self.assertEqual((code, out["error"]["code"]), (1, "error"))
         reserved = json.loads(self.ledger.read_text())["run_id"]
@@ -979,7 +980,7 @@ W.subprocess.run = fail
         task.write_text("Task")
         fake = F.FakeHerdr([])
         self.addCleanup(fake.close)
-        code, out, _, _ = F.run("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
+        code, out, _, _ = F.call("deliver.py", ["--target", "w1", "--created-file", str(self.ledger),
             "--attempt-id", one["attempt_id"], "--task-file", str(task)], fake.env())
         self.assertEqual(code, 0, out)
         brief = Path(one["report"]).parent.joinpath("brief.txt").read_text()

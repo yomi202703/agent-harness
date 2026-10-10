@@ -186,7 +186,7 @@ def launched_process(pane_id: str, kind: str, line: str) -> tuple[dict | None, b
     return None, True
 
 
-def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound_s: float = LAUNCH_OBSERVE_S) -> dict:
+def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound_s: float | None = None) -> dict:
     """What became of a submitted launch, within `bound_s` seconds.
 
     Returns {"state": ...} with one of
@@ -202,7 +202,7 @@ def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound
     failed, only the attempt's own report, non-empty and changed since the
     launch was submitted (`report_written()`), confirms it.
     """
-    end = time.monotonic() + bound_s
+    end = time.monotonic() + (LAUNCH_OBSERVE_S if bound_s is None else bound_s)
     proc = None
     while True:
         proc, answered = launched_process(pane_id, kind, line)
@@ -270,9 +270,9 @@ def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: flo
     return {"state": "confirmed", "confirmed_by": "process_argv", "start_pid": proc["pid"]}
 
 
-def find_codex_thread(needle: str, since: float, deadline_s: float = THREAD_DEADLINE_S) -> str | None:
+def find_codex_thread(needle: str, since: float, deadline_s: float | None = None) -> str | None:
     """Poll for the codex thread whose first prompt holds `needle`."""
-    end = time.monotonic() + deadline_s
+    end = time.monotonic() + (THREAD_DEADLINE_S if deadline_s is None else deadline_s)
     while True:
         try:
             thread = codex_client.find_thread(needle, since=since)

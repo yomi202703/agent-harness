@@ -3,13 +3,14 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import codex_client
 import flags
 import measure
+import spawn
 from pathlib import Path
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 BUSY = F.err("agent_pane_busy", "pane is busy", "cli:agent:start")
 
@@ -25,8 +26,8 @@ class SpawnTests(unittest.TestCase):
         self.addCleanup(fake.close)
         return fake
 
-    def _spawn(self, fake, extra=()):
-        return F.run(
+    def _spawn(self, fake, extra=(), run=F.call):
+        return run(
             "spawn.py",
             ["--kind", "claude", "--model", "caller-model", "--name", "w1", "--created-file", self.ledger,
              "--start-now", *extra],
@@ -44,7 +45,6 @@ class SpawnTests(unittest.TestCase):
             {"match": ["agent", "start", "w1"], "stderr": F.err("agent_name_not_found"), "exit": 1},
         ]
 
-    @process_level
     def test_environment_confirmed_before_start_and_values_never_recorded(self):
         injected = Path(self.dir) / "injected"
         value = f"odd ' quotes $(touch {injected}) `false` ; \n\x03日本語\n"
@@ -54,8 +54,10 @@ class SpawnTests(unittest.TestCase):
             {"match": ["pane", "read"], "pane_output": True},
             {"match": ["agent", "start"], "stdout": F.agent_start()},
         ])
+        # Process: the values cross argv into a real shell's environment, and
+        # neither the process's stdout nor stderr may carry them.
         code, out, stdout, stderr = self._spawn(fake, ["--env", "CODEX_HOME=" + value,
-            "--env", "WORKER_LABEL=", "--env", "WORKER_LABEL=separate"])
+            "--env", "WORKER_LABEL=", "--env", "WORKER_LABEL=separate"], F.run)
         self.assertEqual(code, 0, (out, stderr))
         capture = Path(fake.script + ".shell-output").read_text().splitlines()[-1]
         self.assertEqual(json.loads(capture), {"CODEX_HOME": value, "WORKER_LABEL": "separate"})
@@ -96,14 +98,13 @@ class SpawnTests(unittest.TestCase):
             {"match": ["pane", "run"], "stdout": F.ok({"type": "ok"})},
             {"match": ["pane", "read"], "stdout": F.ok({"read": {"text": "shell prompt"}}), "count": -1},
         ])
-        from tests.test_wait_any import launch_fault
-        code, out, _ = launch_fault("spawn", ["--name", "w1", "--created-file", self.ledger,
-            "--env", "CODEX_HOME=private-value"], fake, "cli.ENV_TIMEOUT_S = 0.1")
+        with patch.object(spawn, "ENV_TIMEOUT_S", 0.1):
+            code, out, _, _ = F.call("spawn.py", ["--name", "w1", "--created-file", self.ledger,
+                "--env", "CODEX_HOME=private-value"], fake.env())
         self.assertEqual((code, out["error"]["code"]), (1, "env_unconfirmed"))
         self.assertFalse(any(c[:2] == ["agent", "start"] for c in fake.calls()))
         self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
 
-    @process_level
     def test_start_failure_marks_failed_for_waiter(self):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},
@@ -113,7 +114,7 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertEqual(out["error"]["failure_event"], "TRANSIENT_FAILURE")
         self.assertEqual(self._ledger()["created"][0]["spawn_state"], "failed")
-        code, out, _, _ = F.run("wait_any.py", ["--created-file", self.ledger, "--timeout-ms", "0"], fake.env())
+        code, out, _, _ = F.call("wait_any.py", ["--created-file", self.ledger, "--timeout-ms", "0"], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual([e["kind"] for e in out["result"]["events"]], ["failed"])
 
@@ -139,7 +140,7 @@ class SpawnTests(unittest.TestCase):
         ])
         code, out, _, _ = self._spawn(fake)
         self.assertEqual(code, 1, out)
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", self.ledger], fake.env())
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", self.ledger], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["closed"], ["w8T:tR"])
         self.assertEqual([c for c in fake.calls() if c[:2] == ["tab", "close"]],
@@ -221,13 +222,12 @@ class SpawnTests(unittest.TestCase):
             {"match": ["tab", "create"], "stdout": F.tab_create()},
             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
         ])
-        code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", self.ledger], fake.env())
+        code, out, _, _ = F.call("spawn.py", ["--name", "w1", "--created-file", self.ledger], fake.env())
         self.assertEqual(code, 0, out)
         self.assertEqual(out["result"]["kind"], "claude")
         self.assertIsNone(out["result"]["model"])
         self.assertNotIn("--", fake.calls()[-1])
 
-    @process_level
     def test_spawn_creates_ledger(self):
         fake = self._fake([
             {"match": ["tab", "create"], "stdout": F.tab_create()},
@@ -262,7 +262,7 @@ class SpawnTests(unittest.TestCase):
         os.chmod(path, 0o755)
 
     def _spawn_codex(self, fake, extra=("--start-now",)):
-        return F.run(
+        return F.call(
             "spawn.py",
             ["--kind", "codex", "--name", "w1", "--created-file", self.ledger, *extra],
             fake.env(TMPDIR=self.dir, CODEX_OPS_STATE=os.path.join(self.dir, "codex-ops")),
@@ -295,7 +295,7 @@ class SpawnTests(unittest.TestCase):
                 os.makedirs(os.path.dirname(ledger))
                 fake = self._fake([{"match": ["tab", "create"], "stdout": F.tab_create()}])
                 self._fake_codex(fake, f"echo 'codex-cli {codex_client.TESTED_VERSION}'\n")
-                code, out, raw, err = F.run(
+                code, out, raw, err = F.call(
                     "spawn.py", ["--kind", kind, *extra, "--name", "w1", "--created-file", ledger],
                     fake.env(TMPDIR=self.dir, CODEX_OPS_STATE=os.path.join(self.dir, "codex-ops")))
                 self.assertEqual(code, 0, (raw, err))
@@ -330,7 +330,7 @@ class SpawnTests(unittest.TestCase):
                     {"match": ["tab", "create"], "stdout": F.tab_create()},
                     {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
                 ])
-                code, out, _, _ = F.run("spawn.py", ["--kind", kind, "--name", "w1",
+                code, out, _, _ = F.call("spawn.py", ["--kind", kind, "--name", "w1",
                     "--created-file", self.ledger, "--start-now", "--", "--custom-flag", "literal"], fake.env())
                 self.assertEqual(code, 0, out)
                 start = fake.calls()[-1]
@@ -347,7 +347,7 @@ class SpawnTests(unittest.TestCase):
         for extra, expected in cases:
             with self.subTest(expected=expected, extra=extra):
                 fake = self._fake([])
-                code, out, _, _ = F.run("spawn.py", ["--name", "w1", "--created-file", self.ledger, *extra], fake.env())
+                code, out, _, _ = F.call("spawn.py", ["--name", "w1", "--created-file", self.ledger, *extra], fake.env())
                 self.assertEqual((code, out["error"]["code"]), (2, expected))
                 self.assertEqual(fake.calls(), [])
                 self.assertFalse(os.path.exists(self.ledger))

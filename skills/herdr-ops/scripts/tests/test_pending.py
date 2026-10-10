@@ -7,7 +7,6 @@ import tempfile
 import unittest
 
 from tests import fake_herdr as F
-from tests.inproc import process_level
 
 
 def write_ledger(root, run, entries, **extra):
@@ -44,7 +43,7 @@ class PendingTests(unittest.TestCase):
         with open(report + ".status", "w", encoding="utf-8") as fh:
             fh.write("needs-decision: drop the column?\npaused: waiting\n")
         fake = self._fake([{"match": ["tab", "list", "--workspace", "w8T"], "stdout": F.tab_list(["w8T:tA"])}])
-        code, out, _, _ = F.run("pending.py", ["--root", self.root], fake.env())
+        code, out, _, _ = F.call("pending.py", ["--root", self.root], fake.env())
         self.assertEqual(code, 0, out)
         if out.get("detail_path"):
             with open(out["detail_path"], encoding="utf-8") as fh:
@@ -64,25 +63,24 @@ class PendingTests(unittest.TestCase):
     def test_outside_herdr_skips_tab_check(self):
         write_ledger(self.root, "a", [entry("w8T:tA", "w1")])
         env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_")}
-        proc = subprocess.run([sys.executable, str(F.SCRIPTS / "pending.py"), "--root", self.root],
-                              capture_output=True, text=True, env=env, check=False)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIsNone(json.loads(proc.stdout)["result"]["runs"][0]["workers"][0]["tab_alive"])
+        code, out, _, stderr = F.call("pending.py", ["--root", self.root], env)
+        self.assertEqual(code, 0, stderr)
+        self.assertIsNone(out["result"]["runs"][0]["workers"][0]["tab_alive"])
 
     def test_cleanup_marks_ledger_cleaned(self):
         path = write_ledger(self.root, "a", [entry("w8T:tA", "w1")])
         fake = self._fake([{"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t1"]), "count": -1}])
-        code, out, _, _ = F.run("cleanup.py", ["--created-file", path], fake.env())
+        code, out, _, _ = F.call("cleanup.py", ["--created-file", path], fake.env())
         self.assertEqual(code, 0, out)
         with open(path, encoding="utf-8") as fh:
             self.assertIn("cleaned_at", json.load(fh))
-        code, out, _, _ = F.run("pending.py", ["--root", self.root], fake.env())
+        code, out, _, _ = F.call("pending.py", ["--root", self.root], fake.env())
         self.assertEqual(out["result"]["runs"], [])
 
     def test_cleanup_dry_run_leaves_no_mark(self):
         path = write_ledger(self.root, "a", [entry("w8T:tA", "w1")])
         fake = self._fake([{"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tA"]), "count": -1}])
-        F.run("cleanup.py", ["--created-file", path, "--dry-run"], fake.env())
+        F.call("cleanup.py", ["--created-file", path, "--dry-run"], fake.env())
         with open(path, encoding="utf-8") as fh:
             self.assertNotIn("cleaned_at", json.load(fh))
 
@@ -97,7 +95,7 @@ class SpawnReportTests(unittest.TestCase):
         fake = F.FakeHerdr([{"match": ["tab", "create"], "stdout": F.tab_create()},
                             {"match": ["agent", "start", "w1"], "stdout": F.agent_start()}])
         self.addCleanup(fake.close)
-        return F.run("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
+        return F.call("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
                                   "--report", report], fake.env())
 
     def test_report_recorded(self):
@@ -113,7 +111,6 @@ class SpawnReportTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.ledger))
 
 
-@process_level
 class DenyDelegationTests(unittest.TestCase):
     def _hook(self, stdin):
         proc = subprocess.run([sys.executable, str(F.SCRIPTS / "deny_delegation.py")], input=stdin,
