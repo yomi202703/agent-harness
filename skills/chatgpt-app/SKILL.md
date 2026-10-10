@@ -12,7 +12,7 @@ python3 ~/.claude/skills/chatgpt-app/scripts/ask.py "<prompt>"      # stdout: th
 python3 ~/.claude/skills/chatgpt-app/scripts/ask.py fetch <id>      # stdout: that conversation as JSON
 ```
 
-Every send opens a new conversation, waits for the reply, checks it, and prints its id. The fetch returns the conversation under that id as it stands, as `{"conversation_id", "turns": [{"user", "assistant"}], "settled"}`; the reply is the last turn's `assistant`. `fetch`, `read` and `show` take only an id a send printed. You choose only what the run means:
+Every send opens a new conversation, waits for the reply, checks it, and prints its id. The fetch returns the conversation under that id as one finished snapshot, as `{"conversation_id", "turns": [{"user", "assistant", "user_id", "assistant_id", "update_time"}], "settled": true}`; the reply is the last turn's `assistant`, as the model wrote it (markdown source). A fetch that cannot prove the conversation complete, unchanged while read and finished exits 1 with nothing on stdout; fetch again later. `fetch`, `read` and `show` take only an id a send printed. You choose only what the run means:
 
 - The prompt: English, whatever the conversation's language, with the owner's own words quoted as they wrote them. Ask for one JSON object only when a program parses the reply; otherwise ask for no format.
 - `--timeout N` (seconds, default 300) when the task needs longer thought. A reply that has not settled by then issues no id, so the conversation cannot be fetched.

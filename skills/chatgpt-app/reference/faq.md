@@ -18,15 +18,21 @@ Nothing was sent. The window the run claimed had a conversation id, turns or a t
 
 ## Exit 9, the sent conversation failed its check
 
-The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; or, after the reply settled, the conversation had no saved id, had an id this script issued before, held more than one turn, or held a prompt other than the one typed. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. If every send fails on the prompt comparison, the app renders the user bubble differently from the typed text (`_same_text` compares with whitespace collapsed): probe it as `ui-contract.md` says.
+The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE), could not be proven finished, held more than one prompt on its selected branch, or held a prompt other than the one typed. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. If every send fails on the prompt comparison, the app renders the user bubble differently from the typed text (`_same_text` compares with whitespace collapsed): probe it as `ui-contract.md` says.
 
 ## A send exits 5 and prints no id
 
 The reply had not settled by `--timeout`. An id is issued only after the reply settles and the conversation passes its check, so a reply still arriving issues nothing: the conversation stays on the account, unissued, and no fetch reaches it. Rerun the send with a longer `--timeout`.
 
-## A fetch says it could not prove every turn was read
+## A fetch exits 1 and says the conversation was not returned
 
-The app renders only a window of a long conversation's turns and draws the rest as it scrolls, and a conversation may open at its end, its start or mid-way. So `whole_conversation` establishes both ends: it scrolls the turns' scroller down half a screen at a time until the bottom holds twice with nothing later appearing, then up until the top holds twice with nothing earlier, which gathers every turn's order, then down once more re-reading every turn by key. It returns the turns only when every new window joined the turns already held, the last pass read exactly the gathered order end to end (no turn missing, repeated or moved), and every turn has its content as that last pass read it (an answer may be empty only on a last turn still being written); otherwise the fetch, or `read --all`, exits 1 with nothing on stdout rather than return part of the conversation or a stale order. A repeat on every long conversation means the scroller or `[data-turn-key]` moved: probe it as `ui-contract.md` says.
+A fetch (and `read --all`) returns one finished snapshot or nothing (d-ah-20261010-212954, d-ah-20261011-022923). It reads the conversation's full graph through the app's own request service, between two brackets of (update_time, current_node, stream status), and returns the selected branch only when both brackets are equal and match the graph, the stream status is COMPLETE at both, and every message on the branch is finished_successfully. The ERROR line says which failed:
+
+- "stream status is 'IS_STREAMING'" or "a message ... is in_progress": a reply is still being written, by this run's send or by the owner. Fetch again later.
+- "changed while it was read": the owner edited, regenerated or added a turn during the read. Fetch again.
+- "missing a field or reshaped", "no numeric update_time", "the app request module was found 0 times", "no Request.safeGet", "HTTP 404": the app changed its request service or the graph's shape. Every fetch fails until it is repaired in `ask.py` as `ui-contract.md` (Request service) says. There is no DOM fallback by design.
+
+A turn's `assistant` is the final answer as the model wrote it (markdown source), not the rendered text; `user_id`, `assistant_id` and `update_time` are the graph's message ids and the answer's server time.
 
 ## Exit 10, the id was not issued by this script
 
@@ -34,7 +40,7 @@ The app renders only a window of a long conversation's turns and draws the rest 
 
 ## The fetch returns a turn the run did not send
 
-The owner typed into the shown conversation. A fetch returns the conversation under its id as it stands, their turns and replies included, and the latest reply is the last one (d-ah-20261010-160723).
+The owner typed into the shown conversation. A fetch returns the conversation under its id as a snapshot taken during the fetch, their turns and replies included, and the latest reply is the last one (d-ah-20261010-160723). A prompt the owner edited away is not on the selected branch and is not returned.
 
 ## `status` says `alive: false`, but the app is plainly open and working
 
@@ -68,9 +74,9 @@ The workspace-policy acknowledgment a new window runs at boot failed, and the ap
 
 Same acknowledgment, on a window that was already open. Any run claiming that window presses retry before sending, so this resolves itself; when it does not, the instance is stuck and wants replacing.
 
-## A fetch at exit 0 holds an empty or truncated reply
+## A plain `read` at exit 0 holds an empty or truncated reply
 
-The selectors drifted, which happens when the app updates. Repair them in the constants at the top of `ask.py` and nowhere else; `reference/ui-contract.md` says what each one is for. Probe the app, not chatgpt.com: the site's hooks are not the app's.
+The selectors drifted, which happens when the app updates. Repair them in the constants at the top of `ask.py` and nowhere else; `reference/ui-contract.md` says what each one is for. Probe the app, not chatgpt.com: the site's hooks are not the app's. A fetch does not read the DOM; it fails closed instead (see above).
 
 ## Every run queues instead of running in parallel
 
@@ -80,9 +86,9 @@ Growth is off for that run: either `--no-grow` was passed, `--max-instances` is 
 
 If the run carried `--show`, or `ask.py show` was called, that was asked for: they move the owner to the conversation and do not move them back. Otherwise it is this skill failing an invariant, not a preference. Every launch is `open -g`, and the one menu-bar route restores the previous frontmost process and AeroSpace room. Report which command did it rather than working around it.
 
-## `fetch`, `show` or `read` says the conversation did not open
+## `show` or `read` says the conversation did not open
 
-The window (a worker for `fetch`, the viewer for `show` and `read`) navigates to the conversation's route and waits 20s for its turns. 「この ChatGPT の会話を読み込めませんでした」 on the page means the account does not hold that id. A blank page means the reload stalled, which a visible instance did once (2026-10-03): run it again.
+The viewer navigates to the conversation's route and waits 20s for its turns. 「この ChatGPT の会話を読み込めませんでした」 on the page means the account does not hold that id. A blank page means the reload stalled, which a visible instance did once (2026-10-03): run it again.
 
 ## Instances are still running after the work is done
 

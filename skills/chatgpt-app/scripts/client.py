@@ -13,8 +13,10 @@ and declare `requires = ["chatgpt-app"]` in registry.toml, which
 
 A caller sends, then fetches (d-ah-20261010-155932). The send opens a new
 conversation, waits for the reply and prints only that conversation's id; the
-fetch takes the id and prints the conversation as it stands, as JSON, turns
-the owner added later included (d-ah-20261010-160723). The reply a caller
+fetch takes the id and prints the conversation as JSON, turns the owner
+added later included (d-ah-20261010-160723), as one finished snapshot read
+from the app's own conversation graph (d-ah-20261011-022923); a fetch that
+cannot prove that exits 1 with nothing on stdout. The reply a caller
 parses is the conversation's latest one (latest_reply).
 
 Running the process stays with the caller, so a test can inject a runner.
@@ -36,7 +38,8 @@ ASK = os.path.join(HERE, "ask.py")
 # is not "the owner's app is open without a debug port": ask.py grows a
 # headless instance for that itself, so never tell anyone to quit the app.
 EXIT_MEANING = {
-    1: "no ChatGPT instance could be reached or started",
+    1: "no ChatGPT instance could be reached or started, or a fetch could "
+       "not prove one finished snapshot of the conversation",
     2: "usage error",
     3: "not signed in",
     5: "reply had not settled (no id was issued)",

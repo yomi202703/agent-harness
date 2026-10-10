@@ -878,16 +878,6 @@ def test_read_scoped_to_shown_refuses_no_id_before_touching_app(monkeypatch, cap
     assert "NEXT:" in captured.err and "CONVERSATION_ID" in captured.err
 
 
-def test_read_scoped_to_shown_all_excludes_the_owners_other_conversation(monkeypatch):
-    view = _stub_read_world(monkeypatch, shown="owner-conv")
-    monkeypatch.setattr(ask, "whole_conversation", lambda ws: [
-        {"user": f"question in {view['conv']}", "assistant": f"reply in {view['conv']}"}])
-    text, state, err = ask.read_conversation(conv="shown-conv", whole=True)
-    assert err is None and state["conversation_id"] == "shown-conv"
-    assert "shown-conv" in text and "owner-conv" not in text
-    assert view["conv"] == "owner-conv"
-
-
 def test_read_scoped_to_shown_reloads_a_viewer_already_on_the_id(monkeypatch):
     view = _stub_read_world(monkeypatch, shown="shown-conv")
     text, state, err = ask.read_conversation(conv="shown-conv")
@@ -895,16 +885,17 @@ def test_read_scoped_to_shown_reloads_a_viewer_already_on_the_id(monkeypatch):
     assert view["navigated"] == ["shown-conv", "shown-conv"]
 
 
-@pytest.mark.parametrize("whole", [False, True])
-def test_read_scoped_to_shown_discards_text_if_owner_switches_during_capture(monkeypatch, whole):
+def test_read_scoped_to_shown_discards_text_if_owner_switches_during_capture(monkeypatch):
+    # Plain read is what the viewer shows; read --all is the snapshot and
+    # never reads the viewer (test_new_conversation.py).
     view = _stub_read_world(monkeypatch, shown="owner-conv")
 
     def switched(ws):
         view["conv"] = "unrelated-conv"
-        return [{"assistant": "private unrelated text"}] if whole else "private unrelated text"
+        return "private unrelated text"
 
-    monkeypatch.setattr(ask, "whole_conversation" if whole else "last_assistant_text", switched)
-    text, state, err = ask.read_conversation(conv="shown-conv", whole=whole)
+    monkeypatch.setattr(ask, "last_assistant_text", switched)
+    text, state, err = ask.read_conversation(conv="shown-conv")
     assert text is state is None and "changed conversation" in err
     assert view["conv"] == "owner-conv"
 

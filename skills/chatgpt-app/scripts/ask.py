@@ -8,13 +8,15 @@ Usage:
     python3 ask.py new-window                # open one more window, print its id
     python3 ask.py close-window ID           # close one window
     python3 ask.py "prompt"                  # send in a new chat; stdout is its id
-    python3 ask.py fetch CONV                # JSON: that conversation as it stands
+    python3 ask.py fetch CONV                # JSON: that conversation, one finished snapshot
     python3 ask.py show CONV                 # put that conversation on the owner's screen
     python3 ask.py --show "prompt"           # send, then show the conversation
-    python3 ask.py read [--all] CONV         # its latest reply (every turn with --all)
+    python3 ask.py read CONV                 # its latest reply as the viewer shows it
+    python3 ask.py read --all CONV           # every turn, from the same snapshot as fetch
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
     python3 ask.py --effort high "prompt"    # none|medium|high|max (default max) or keep
     python3 ask.py --meta PATH "prompt"      # also write {model, effort, ...} to PATH
+                                             # (send and read only; fetch/show refuse it)
     python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
     python3 ask.py --port 9340 ...           # talk to ONE named instance
     python3 ask.py up --port 9340 --profile DIR   # start that second instance
@@ -28,8 +30,15 @@ written to the issued record (ISSUED_PATH) and printed, alone, on stdout; the
 reply is not. `fetch`, `read` and `show` take an id from that record and
 refuse every other one, and nothing types into an existing conversation: the
 old `--continue` and `--temporary` (a temporary chat has no id to issue) are
-gone. A fetch returns the conversation as it stands under that id, turns the
-owner typed into it afterwards included (d-ah-20261010-160723).
+gone. A fetch returns the conversation under that id, turns the owner typed
+into it afterwards included (d-ah-20261010-160723), as one finished snapshot
+(d-ah-20261010-212954, d-ah-20261011-022923): the conversation's full graph is
+read through the app's own request service between two brackets of
+(update_time, current_node, stream status), and is returned only when both
+brackets are equal, the stream is COMPLETE at both and every message on the
+selected branch is finished; otherwise it exits 1 with nothing on stdout. The
+send's check reads the same snapshot, not the rendered page. The page is not
+a source: it renders only a few turns of a long conversation.
 
 `--port` names one instance. It is not how you reach ChatGPT: a prompt with no
 --port claims a window on whatever instance is live, including the managed ones
@@ -58,8 +67,10 @@ conversation by its id in the viewer: one visible instance on VIEWER_PORT that
 prompts never claim and `down` leaves alone unless that port is named.
 
 Exit codes: 0 id printed (fetch/read: conversation printed) | 1 app or window
-not reachable | 2 usage | 3 not signed in | 5 timed out (a send prints the id
-when the conversation passed its checks; fetch/read print what had arrived) |
+not reachable, or a fetch / read --all could not prove a finished snapshot
+(nothing printed) | 2 usage | 3 not signed in | 5 a send timed out (no id is
+printed or issued) or a plain read found the reply still being written (it
+prints what had arrived) |
 6 every window was busy within --wait | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat (nothing was
 sent) | 9 the sent conversation failed its check (no id issued) | 10 the id
@@ -555,8 +566,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     finished conversation is reset, and any other window that carries one is
     refused at once rather than typed into or waited for. Nothing turns this
     off: no send types into an existing conversation (d-ah-20261010-155932).
-    `workers_only` (fetch) leaves out the owner's port unless it was pinned,
-    since a fetch navigates the window it takes.
+    `workers_only` (fetch, read --all) leaves out the owner's port unless it
+    was pinned: the read runs in the window it takes, and a claim may reset
+    that window, which the owner's windows never are.
 
     The reset is for the managed instances only (see reset_chat): they are
     headless, so File > New Window has nothing to open on them since 26.928,
@@ -1020,170 +1032,251 @@ def show(conv):
 show.next_move = None
 
 
-def _js_scroller():
-    # The element the turns scroll in: the nearest scrolling ancestor of the
-    # first turn, else the document's own scroller.
-    return r"""const turns = [...document.querySelectorAll('%s')];
-      let s = turns[0] && turns[0].parentElement;
-      while (s && !(s.scrollHeight > s.clientHeight
-                    && /(auto|scroll)/.test(getComputedStyle(s).overflowY)))
-        s = s.parentElement;
-      s = s || document.scrollingElement;""" % TURN
+# The app's own conversation routes, read through its request service
+# (d-ah-20261011-022923). They are the app's route templates: the request
+# service fills the id in, as it does for the app's own reads.
+GRAPH_ROUTE = "/conversation/{conversation_id}"
+STREAM_ROUTE = "/conversation/{conversation_id}/stream_status"
+REQUEST_MODULE = r"/assets/chatgpt-request-[A-Za-z0-9_-]+\.js$"
+STREAM_COMPLETE = "COMPLETE"
+FINISHED = "finished_successfully"
 
 
-def rendered_turns(ws):
-    """The turns the page renders now, keyed, and where its scroller sits.
+def app_get(ws, route, conv):
+    """GET `route` for conversation `conv` through the app's request service.
 
-    ([{"key", "user", "assistant"}], at_top, at_bottom). The assistant side
-    drops the step labels the way last_assistant_text does, so a finished
-    turn reads as its answer alone. The app keeps only some turns of a long
-    conversation in the DOM, so this is a window onto the conversation, not
-    all of it.
+    (body, None) or (None, error). The app reads conversations through a
+    native HTTP service, not page fetch, and CDP Network does not see those
+    bodies (ChatGPT.app 26.1007.21159, read-only investigation of
+    2026-10-11). Its loaded `chatgpt-request-<hash>.js` module exports
+    `Request`, whose `safeGet(route, {parameters: {path}})` is the call the
+    app itself makes; the app supplies its own credentials and nothing here
+    sees them. The module is found by name among the page's loaded
+    resources, and exactly one must match. An error names only its kind and
+    HTTP status, never a header or a body.
     """
-    raw = ws.evaluate(r"""(() => { %s
-      return JSON.stringify({top: !s || s.scrollTop <= 0,
-        bottom: !s || s.scrollTop + s.clientHeight >= s.scrollHeight - 1,
-        turns: turns.map(t => ({
-        key: t.getAttribute('data-turn-key'),
-        user: ((t.querySelector('%s') || {}).innerText || '').trim(),
-        assistant: [...t.querySelectorAll('%s')]
-          .filter(b => b.getAttribute('data-markdown-text-tone') !== '%s')
-          .map(b => b.innerText.trim()).filter(Boolean).join('\n\n'),
-      }))}); })()""" % (_js_scroller(), USER_TURN, ASSISTANT_BLOCK,
-                        PROGRESS_TONE))
+    raw = ws.evaluate(r"""(async () => {
+      const ARGS = %s;
+      try {
+        const seen = new Set(performance.getEntriesByType('resource')
+                               .map(e => e.name));
+        for (const el of document.querySelectorAll('script[src], link[href]'))
+          seen.add(el.src || el.href);
+        const found = [...seen].filter(u => new RegExp(ARGS.module).test(u));
+        if (found.length !== 1)
+          return JSON.stringify({error: 'the app request module was found '
+                                 + found.length + ' times, not once'});
+        const Request = (await import(found[0])).Request;
+        if (!Request || typeof Request.safeGet !== 'function')
+          return JSON.stringify({error: 'the app request module has no Request.safeGet'});
+        const body = await Request.safeGet(ARGS.route,
+          {parameters: {path: {conversation_id: ARGS.conversation_id}}});
+        return JSON.stringify({body: body === undefined ? null : body});
+      } catch (e) {
+        const status = e && typeof e.responseStatus === 'number'
+          ? ' (HTTP ' + e.responseStatus + ')' : '';
+        return JSON.stringify({error: 'the app request failed: '
+          + String((e && e.name) || 'Error') + status});
+      }
+    })()""" % json.dumps({"route": route, "conversation_id": conv,
+                          "module": REQUEST_MODULE}))
     try:
-        got = json.loads(raw) if isinstance(raw, str) else {}
+        got = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
-        got = {}
-    if not isinstance(got, dict):
-        got = {}
-    turns = got.get("turns")
-    return ((turns if isinstance(turns, list) else []),
-            bool(got.get("top")), bool(got.get("bottom")))
+        got = None
+    if not isinstance(got, dict) or not ("body" in got or "error" in got):
+        return None, f"the app's request service gave no answer for {route}"
+    if "error" in got:
+        return None, f"{str(got['error'])[:200]} for {route}"
+    return got["body"], None
 
 
-def conversation_turns(ws):
-    """The rendered turns as [{"user": ..., "assistant": ...}]."""
-    return [{"user": t.get("user", ""), "assistant": t.get("assistant", "")}
-            for t in rendered_turns(ws)[0]]
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _scroll(ws, down):
-    # Half a screen toward the end (down) or the start of the conversation.
-    step = ("s.scrollTop = Math.min(s.scrollHeight, s.scrollTop + s.clientHeight / 2);"
-            if down else
-            "s.scrollTop = Math.max(0, s.scrollTop - s.clientHeight / 2);")
-    ws.evaluate(r"""(() => { %s
-      if (!s) return false;
-      %s
-      return true; })()""" % (_js_scroller(), step))
+def _head(graph, conv):
+    """(update_time, current_node) of a full graph, or an error string."""
+    if not isinstance(graph, dict):
+        return "the conversation graph is not an object"
+    if graph.get("conversation_id") != conv:
+        return "the conversation graph names another conversation"
+    if not _number(graph.get("update_time")):
+        return "the conversation graph has no numeric update_time"
+    if not isinstance(graph.get("current_node"), str):
+        return "the conversation graph has no current_node"
+    if not isinstance(graph.get("mapping"), dict):
+        return "the conversation graph has no mapping"
+    return graph["update_time"], graph["current_node"]
 
 
-def _keys(turns):
-    keys = [t.get("key") for t in turns]
-    if not turns or not all(isinstance(k, str) and k for k in keys) \
-            or len(set(keys)) != len(keys):
-        return None
-    return keys
+def _bracket(ws, conv):
+    """(update_time, current_node, stream status) of `conv`. (bracket, error)."""
+    graph, err = app_get(ws, GRAPH_ROUTE, conv)
+    if err:
+        return None, err
+    head = _head(graph, conv)
+    if isinstance(head, str):
+        return None, head
+    stream, err = app_get(ws, STREAM_ROUTE, conv)
+    if err:
+        return None, err
+    if not isinstance(stream, dict) or not isinstance(stream.get("status"), str):
+        return None, "the stream status has no status string"
+    return head + (stream["status"],), None
 
 
-def _walk(ws, down, tries, settle_s):
-    """Scroll to one end, joining every window seen. (keys, {key: turn}) or None.
+def selected_path(graph):
+    """The selected branch's nodes, root first. (nodes, error).
 
-    Each window must continue the turns already held without a gap: new
-    turns only past the held end it scrolls toward, joined to a run of held
-    ones, and a window with nothing new must be a run of the held order as
-    it stands, so a turn that moved is caught. The end is proven by the
-    scroller sitting there on two reads in a row with nothing new and the
-    held end rendered. Each turn's content is its latest read.
+    Parent links are followed from current_node to the root and reversed;
+    neither the mapping's order nor create_time is branch order. Every node
+    must be shaped as measured ({id, message, parent, children}), list the
+    node after it among its children, and appear once.
     """
-    page, top, bottom = rendered_turns(ws)
-    held = _keys(page)
-    if held is None:
+    mapping, node_id = graph["mapping"], graph["current_node"]
+    path, seen, child = [], set(), None
+    while node_id is not None:
+        if not isinstance(node_id, str) or node_id in seen:
+            return None, "the selected path loops or names a node that is not a string"
+        seen.add(node_id)
+        node = mapping.get(node_id)
+        if (not isinstance(node, dict) or node.get("id") != node_id
+                or "parent" not in node or "message" not in node
+                or not isinstance(node.get("children"), list)):
+            return None, f"node {node_id} on the selected path is missing or reshaped"
+        if child is not None and child not in node["children"]:
+            return None, f"node {node_id} does not list {child} among its children"
+        path.append(node)
+        child, node_id = node_id, node["parent"]
+    path.reverse()
+    return path, None
+
+
+MESSAGE_FIELDS = ("id", "author", "status", "content", "end_turn", "channel",
+                  "recipient", "update_time")
+
+
+def _message(node):
+    """A selected-path node's message, or None when it is reshaped."""
+    msg = node["message"]
+    if (not isinstance(msg, dict) or any(k not in msg for k in MESSAGE_FIELDS)
+            or not isinstance(msg["id"], str)
+            or not isinstance(msg["author"], dict)
+            or not isinstance(msg["author"].get("role"), str)
+            or not isinstance(msg["status"], str)
+            or not isinstance(msg["content"], dict)
+            or not isinstance(msg["content"].get("content_type"), str)
+            or msg["end_turn"] not in (True, False, None)
+            or not (msg["channel"] is None or isinstance(msg["channel"], str))
+            or not isinstance(msg["recipient"], str)
+            or not (msg["update_time"] is None or _number(msg["update_time"]))):
         return None
-    content = {t["key"]: t for t in page}
-    quiet = 0
-    for _ in range(tries):
-        at_end = bottom if down else top
-        edge = held[-1] if down else held[0]
-        if at_end and (page[-1] if down else page[0])["key"] == edge:
-            quiet += 1
-            if quiet >= 2:
-                return held, content
-        else:
-            quiet = 0
-        _scroll(ws, down)
-        time.sleep(settle_s)
-        page, top, bottom = rendered_turns(ws)
-        keys = _keys(page)
-        if keys is None:
-            return None
-        fresh = [k for k in keys if k not in held]
-        if fresh:
-            n = len(fresh)
-            if down:
-                joined, new = keys[:-n], keys[-n:]
-                if new != fresh or not joined or joined != held[-len(joined):]:
-                    return None
-                held = held + fresh
-            else:
-                joined, new = keys[n:], keys[:n]
-                if new != fresh or not joined or joined != held[:len(joined)]:
-                    return None
-                held = fresh + held
-            quiet = 0
-        else:
-            i = held.index(keys[0])
-            if held[i:i + len(keys)] != keys:
-                return None
-        content.update({t["key"]: t for t in page})
-    return None
+    return msg
 
 
-def whole_conversation(ws, tries=400, settle_s=0.4):
-    """Every turn of the open conversation, or None when that is not proven.
+def _text(msg):
+    content = msg["content"]
+    parts = content.get("parts")
+    if content.get("content_type") != "text" or not isinstance(parts, list) \
+            or not all(isinstance(p, str) for p in parts):
+        return None
+    return "".join(parts)
 
-    The app keeps only a window of a long conversation's turns in the DOM
-    and renders the rest as the conversation scrolls, and the page may open
-    at its end, its start or anywhere between. So both ends are established:
-    the scroller goes down until the bottom is proven, then up until the
-    top is, which gathers the order of every turn; a last pass goes down
-    again and re-reads every turn by key. Proven whole means each pass saw
-    no gap (each window joined the turns already held), each end held on
-    two reads in a row with nothing new, the last pass read exactly the
-    gathered order end to end (no turn missing, repeated, added or moved),
-    and each turn's content is what that last pass read, so an answer that
-    rendered late is taken as it stands. Anything else is None, so a caller
-    never gets a part, or a stale order, presented as the whole.
+
+def _final_answer(msg):
+    # The answer the owner reads: the assistant message that ends the turn
+    # and is addressed to everyone. Reasoning, commentary and tool calls end
+    # no turn (end_turn false or null) or go to a tool.
+    return (msg["author"]["role"] == "assistant" and msg["end_turn"] is True
+            and msg["recipient"] == "all" and msg["channel"] in ("final", None))
+
+
+def selected_turns(graph):
+    """The selected branch as turns. (turns, error).
+
+    A turn is a user message with its final assistant answer. Every message
+    on the branch must be finished_successfully, every turn must have
+    exactly one final answer, and nothing but a system message may come
+    before the first prompt; anything else is an error, never a part.
     """
-    down = _walk(ws, True, tries, settle_s)
-    if down is None:
-        return None
-    up = _walk(ws, False, tries, settle_s)
-    if up is None or up[0][-1] != down[0][-1]:
-        return None
-    final = _walk(ws, True, tries, settle_s)
-    if final is None or final[0] != up[0]:
-        return None
-    keys, content = final
-    return [{"user": content[k].get("user", ""),
-             "assistant": content[k].get("assistant", "")} for k in keys]
-
-
-def missing_content(turns, settled):
-    """Why `turns` cannot be returned as read, or None when every turn has content.
-
-    Every prompt has text, and so does every answer but a last one still
-    being written; a settled conversation with an empty answer was read
-    before that answer rendered.
-    """
+    path, err = selected_path(graph)
+    if err:
+        return None, err
+    turns = []
+    for n, node in enumerate(path):
+        if node["message"] is None:
+            if n == 0 and node["parent"] is None:
+                continue
+            return None, f"node {node['id']} has no message and is not the root"
+        msg = _message(node)
+        if msg is None:
+            return None, f"message {node['id']} on the selected path is missing a field or reshaped"
+        if msg["status"] != FINISHED:
+            return None, (f"message {msg['id']} on the selected path is "
+                          f"{msg['status']}, not {FINISHED}")
+        role = msg["author"]["role"]
+        if role == "system" and not turns:
+            continue
+        if role == "user":
+            text = _text(msg)
+            if text is None:
+                return None, f"prompt {msg['id']} is not plain text"
+            turns.append({"user": text, "assistant": None,
+                          "user_id": msg["id"], "assistant_id": None,
+                          "update_time": None})
+            continue
+        if role not in ("assistant", "tool"):
+            return None, (f"message {msg['id']} on the selected path has "
+                          f"role {role!r} where a prompt's answer belongs")
+        if not turns:
+            return None, f"message {msg['id']} ({role}) has no prompt before it"
+        if not _final_answer(msg):
+            continue
+        if turns[-1]["assistant"] is not None:
+            return None, f"turn {len(turns)} has two final answers"
+        text = _text(msg)
+        if text is None:
+            return None, f"answer {msg['id']} is not plain text"
+        turns[-1].update(assistant=text, assistant_id=msg["id"],
+                         update_time=msg["update_time"])
     for n, turn in enumerate(turns, 1):
-        if not (turn.get("user") or "").strip():
-            return f"turn {n} has no prompt text"
-        if not (turn.get("assistant") or "").strip() \
-                and (settled or n < len(turns)):
-            return f"turn {n} has no answer text"
-    return None
+        if turn["assistant"] is None:
+            return None, f"turn {n} has no final answer"
+    return turns, None
+
+
+def conversation_snapshot(ws, conv):
+    """Conversation `conv` as one finished snapshot. (turns, error).
+
+    d-ah-20261011-022923: the full graph is read between two brackets, each
+    the conversation's update_time and current_node and its stream status.
+    The turns are returned only when both brackets are equal and match the
+    graph read between them, the stream status is COMPLETE at both, and
+    every message on the selected branch is finished; they are then the
+    conversation as it stood at one point during the read, every answer in
+    it finished (d-ah-20261010-212954). Anything else is an error.
+    """
+    before, err = _bracket(ws, conv)
+    if err:
+        return None, err
+    graph, err = app_get(ws, GRAPH_ROUTE, conv)
+    if err:
+        return None, err
+    head = _head(graph, conv)
+    if isinstance(head, str):
+        return None, head
+    after, err = _bracket(ws, conv)
+    if err:
+        return None, err
+    for bracket in (before, after):
+        if bracket[2] != STREAM_COMPLETE:
+            return None, (f"the conversation's stream status is {bracket[2]!r}, "
+                          f"not {STREAM_COMPLETE}: a reply is still being written")
+    if before != after or head != before[:2]:
+        return None, ("the conversation changed while it was read (its "
+                      "update_time or current_node moved)")
+    return selected_turns(graph)
 
 
 @contextlib.contextmanager
@@ -1255,29 +1348,50 @@ def _same_text(a, b):
     return " ".join((a or "").split()) == " ".join((b or "").split())
 
 
+def settled_snapshot(ws, conv, tries=30, every_s=2):
+    """conversation_snapshot(), given the server time to finish. (turns, error).
+
+    The page can show a reply settled before the server reports the stream
+    COMPLETE and the answer finished, so a send's check asks more than once;
+    the last error is the one reported.
+    """
+    err = None
+    for attempt in range(max(tries, 1)):
+        if attempt:
+            time.sleep(every_s)
+        turns, err = conversation_snapshot(ws, conv)
+        if err is None:
+            return turns, None
+    return None, err
+
+
 def issue(ws, conv, prompt, port, target_id):
     """Check what a send produced and record its id. A refusal, or None.
 
-    The conversation must have an id this script never issued and hold
-    exactly one turn, whose prompt is the one this send typed. The record's
-    lock is held across the check and the write, so two sends cannot both
-    issue one id.
+    The proof is the conversation's own graph, not the rendered page, which
+    holds only a few turns (finding 3:2): read as one finished snapshot
+    (conversation_snapshot), its selected branch must hold exactly one user
+    message, whose text is the prompt this send typed, with a finished
+    final answer, and the id must be one this script never issued. The
+    record's lock is held across the issued check and the write, so two
+    sends cannot both issue one id.
     """
     if not conv:
         return "the conversation has no saved id, so there is nothing to issue"
+    turns, err = settled_snapshot(ws, conv)
+    if err:
+        return (f"conversation {conv} could not be read as one finished "
+                f"snapshot ({err})")
+    if len(turns) != 1:
+        return (f"conversation {conv} holds {len(turns)} prompts on its "
+                f"selected branch, not exactly the one prompt this send typed")
+    if not _same_text(turns[0]["user"], prompt):
+        return (f"conversation {conv}'s one prompt is not the prompt this "
+                f"send typed")
     with issued_lock():
         if conv in issued_ids():
             return (f"conversation {conv} was issued before, so this send "
                     f"landed in an existing conversation")
-        st = read_state(ws)
-        turns = conversation_turns(ws)
-        if st.get("user_turns") != 1 or len(turns) != 1:
-            return (f"conversation {conv} holds {len(turns)} turns "
-                    f"({st.get('user_turns', 0)} user), not exactly the one "
-                    f"prompt this send typed")
-        if not _same_text(turns[0].get("user"), prompt):
-            return (f"conversation {conv}'s one prompt is not the prompt this "
-                    f"send typed")
         if conversation_id(ws) != conv:
             return "the window changed conversation during the check"
         with open(ISSUED_PATH, "a", encoding="utf-8") as handle:
@@ -1290,57 +1404,41 @@ def issue(ws, conv, prompt, port, target_id):
 
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                        max_instances=DEFAULT_MAX_INSTANCES):
-    """An issued conversation as it stands. (result, error, port).
+    """An issued conversation as one finished snapshot. (result, error, port, target_id).
 
-    Opened by its id in a worker window, never the viewer, so a caller's
-    fetch takes nothing off the owner's screen. Every turn under the id is
-    returned, the owner's later ones included (d-ah-20261010-160723). The app
-    keeps only the last few turns of a long conversation in the DOM, so they
-    are gathered by whole_conversation(), and a fetch that cannot prove it
-    holds them all is an error, never a part at exit 0.
+    The conversation is read by its id through the app's request service
+    (conversation_snapshot) in a worker window, never the viewer, and the
+    window is not navigated: what it shows is not the source. Every turn on
+    the selected branch is returned, the owner's later ones included
+    (d-ah-20261010-160723); a conversation that cannot be proven complete,
+    unchanged across the read and finished is an error, never a part.
     """
     ws, target, lock = claim(port, None, wait, max_instances, pinned,
                              workers_only=True)
     if not ws:
-        return None, target, port
+        return None, target, port, None
     scan = target.get("port", port)
     try:
         wait_signed_in(ws)
-        if not open_conversation(ws, conv, refresh=True):
-            return None, (f"conversation {conv} did not open (the account does "
-                          f"not hold it, or it did not load within 20s)"), scan
-        # Settled on both sides of the gathering: the last turn's text is
-        # read first, so a reply that finished during the scroll was taken
-        # while it was still arriving.
-        before = read_state(ws)
-        turns = whole_conversation(ws)
-        state = read_state(ws)
-        if conversation_id(ws) != conv:
-            return None, ("the fetch window changed conversation; retry"), scan
-        if turns is None:
-            return None, (f"could not prove every turn of conversation {conv} "
-                          f"was read (the app renders a long conversation a "
-                          f"few turns at a time), so nothing is returned"), scan
-        settled = not any(st.get("generating") or st.get("streaming")
-                          for st in (before, state))
-        empty = missing_content(turns, settled)
-        if empty:
-            return None, (f"could not prove every turn of conversation {conv} "
-                          f"was read whole ({empty}), so nothing is "
-                          f"returned"), scan
+        turns, err = conversation_snapshot(ws, conv)
+        if err:
+            return None, (f"conversation {conv} was not returned: {err}"), \
+                scan, target.get("id")
         return {"conversation_id": conv, "turns": turns,
-                "settled": settled}, None, scan
+                "settled": True}, None, scan, target.get("id")
     finally:
-        # A managed window is reset by the next claim; anything else was a
-        # clean chat when claimed and is put back to one.
-        if scan not in MANAGED_PORTS:
-            reset_chat(ws)
         lock.release()
         mark_used(scan)
 
 
-def read_conversation(conv, whole=False):
-    """Read an issued conversation in the viewer, restoring the viewer afterwards."""
+def read_conversation(conv):
+    """The latest reply of an issued conversation as the viewer shows it.
+
+    Plain `read` is what is on screen: the conversation is opened in the
+    viewer and the last rendered answer is taken, then the viewer is put
+    back. It is not a snapshot; `read --all` and `fetch` are
+    (conversation_snapshot).
+    """
     scan = VIEWER_PORT
     if not port_alive(scan):
         ok, msg = launch(scan, profile=managed_profile(scan))
@@ -1353,12 +1451,12 @@ def read_conversation(conv, whole=False):
     if not lock.acquire():
         return None, None, "the read window is busy with another operation; retry later"
     try:
-        return _read_conversation_locked(connect(target), scan, target, conv, whole)
+        return _read_conversation_locked(connect(target), scan, target, conv)
     finally:
         lock.release()
 
 
-def _read_conversation_locked(ws, scan, target, conv, whole):
+def _read_conversation_locked(ws, scan, target, conv):
     # The owner may be reading the viewer: whatever it showed is put back
     # once the text is taken, and a reply still being written there is not
     # navigated away from at all.
@@ -1381,7 +1479,7 @@ def _read_conversation_locked(ws, scan, target, conv, whole):
                                 f"viewer (the account does not hold it, or it "
                                 f"did not load within 20s)")
     try:
-        return _read_open(ws, scan, target, whole, conv)
+        return _read_open(ws, scan, target, conv)
     finally:
         if back is not None:
             _restore_view(ws, back)
@@ -1395,38 +1493,25 @@ def _restore_view(ws, conv):
             return
 
 
-def _read_open(ws, scan, target, whole, conv):
+def _read_open(ws, scan, target, conv):
     state = read_state(ws)
     state["conversation_id"] = conversation_id(ws)
     state["port"], state["target_id"] = scan, target["id"]
     if state["conversation_id"] != conv:
         return None, None, "the read window changed conversation; retry by conversation id"
-    if not whole:
-        text = last_assistant_text(ws).strip()
-    else:
-        # Delimiters a heading inside a prompt or a reply cannot be mistaken for.
-        turns = whole_conversation(ws)
-        after = read_state(ws)
-        if conversation_id(ws) != conv:
-            return None, None, "the read window changed conversation; retry by conversation id"
-        empty = turns is not None and missing_content(
-            turns, not any(st.get("generating") or st.get("streaming")
-                           for st in (state, after)))
-        if turns is None or empty:
-            return None, None, (f"could not prove every turn of conversation "
-                                f"{conv} was read" + (f" whole ({empty})" if empty
-                                                      else "") +
-                                ", so nothing is returned")
-        parts = []
-        for n, turn in enumerate(turns, 1):
-            if turn.get("user"):
-                parts.append(f"===== turn {n}: user =====\n" + turn["user"])
-            if turn.get("assistant"):
-                parts.append(f"===== turn {n}: assistant =====\n" + turn["assistant"])
-        text = "\n\n".join(parts)
+    text = last_assistant_text(ws).strip()
     if conversation_id(ws) != conv:
         return None, None, "the read window changed conversation; retry by conversation id"
     return text, state, None
+
+
+def transcript(turns):
+    """`read --all`'s text: every turn under headings a reply cannot fake."""
+    parts = []
+    for n, turn in enumerate(turns, 1):
+        parts.append(f"===== turn {n}: user =====\n" + turn["user"])
+        parts.append(f"===== turn {n}: assistant =====\n" + turn["assistant"])
+    return "\n\n".join(parts)
 
 
 def wait_signed_in(ws, tries=40):
@@ -1667,9 +1752,13 @@ def main(argv=None):
         return reap()
     if args and args[0] in ("fetch", "read", "show"):
         # The id is the only selector: no window, and for fetch no --all.
-        if len(args) != 2 or window or (whole and args[0] != "read"):
+        # --meta is written by a send and a read only; fetch and show refuse
+        # it rather than accept a path they never write.
+        if len(args) != 2 or window or (whole and args[0] != "read") \
+                or (meta_path and args[0] != "read"):
             print(f"usage: ask.py {args[0]} "
-                  f"{'[--all] ' if args[0] == 'read' else ''}CONVERSATION_ID "
+                  f"{'[--all] [--meta PATH] ' if args[0] == 'read' else ''}"
+                  f"CONVERSATION_ID "
                   f"(the id a send printed; nothing else selects it)",
                   file=sys.stderr)
             return 2
@@ -1677,22 +1766,31 @@ def main(argv=None):
         if refusal:
             print(f"ERROR: {refusal}", file=sys.stderr)
             return 10
-    if args and args[0] == "fetch":
-        out, err, done_port = fetch_conversation(args[1], port, pinned, wait,
-                                                 max_instances)
+    if args and (args[0] == "fetch" or (args[0] == "read" and whole)):
+        # fetch and read --all are one snapshot (conversation_snapshot); a
+        # conversation that cannot be proven finished and unchanged across
+        # the read prints nothing and exits 1 (d-ah-20261010-212954).
+        out, err, done_port, target_id = fetch_conversation(
+            args[1], port, pinned, wait, max_instances)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
-            main.next_move = ("retry `ask.py fetch ID` later; never resend the "
-                              "prompt to get its reply")
+            main.next_move = (f"retry `ask.py {'read --all' if whole else 'fetch'} "
+                              f"ID` later; never resend the prompt to get its reply")
             return 6 if "busy" in str(err) else 1
-        print(json.dumps(out, ensure_ascii=False))
+        if args[0] == "read":
+            if meta_path:
+                with open(meta_path, "w", encoding="utf-8") as handle:
+                    json.dump({
+                        "conversation_id": out["conversation_id"],
+                        "port": done_port, "target_id": target_id,
+                        "user_turns": len(out["turns"]),
+                        "assistant_turns": len(out["turns"]),
+                        "generating": False}, handle, ensure_ascii=False)
+            print(transcript(out["turns"]))
+        else:
+            print(json.dumps(out, ensure_ascii=False))
         if done_port in MANAGED_PORTS and not pinned:
             quit_if_free(done_port)
-        if not out["settled"]:
-            print("chatgpt-app: the reply is still being written; this is "
-                  "what had arrived.", file=sys.stderr)
-            main.next_move = "`ask.py fetch ID` again later for the rest"
-            return 5
         return 0
     if args and args[0] == "show":
         out, err = show(args[1])
@@ -1703,7 +1801,7 @@ def main(argv=None):
         print(json.dumps(out, ensure_ascii=False))
         return 0
     if args and args[0] == "read":
-        text, state, err = read_conversation(args[1], whole)
+        text, state, err = read_conversation(args[1])
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             main.next_move = ("retry after any active viewer operation "

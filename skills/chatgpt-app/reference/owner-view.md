@@ -23,18 +23,19 @@ ask.py show CONVERSATION_ID       # a conversation a send issued
 
 ## Follow-ups
 
-The script never adds a turn to a conversation: every send opens a new one. When the owner wants to carry on a shown conversation, they type into it themselves. A later `fetch` or `read` of that id returns the conversation as it then stands, their turns included.
+The script never adds a turn to a conversation: every send opens a new one. When the owner wants to carry on a shown conversation, they type into it themselves. A later `fetch` or `read --all` of that id returns the conversation as one finished snapshot taken during that read, their turns included; plain `read` returns the latest reply the viewer shows.
 
 ## Reading what the owner sees
 
 ```bash
-ask.py read CONVERSATION_ID          # that conversation's latest reply
-ask.py read --all CONVERSATION_ID    # every rendered turn, with turn delimiters
+ask.py read CONVERSATION_ID          # that conversation's latest reply, as the viewer shows it
+ask.py read --all CONVERSATION_ID    # every turn, from the same snapshot as fetch, with turn delimiters
 ```
 
 - `read` takes only an id a send printed; any other exits 10, and no id exits 2, before the app is touched.
-- Exit 5 means a reply is still being written; the text so far is printed. Read again when it settles.
-- `read` locks the viewer, reloads the requested conversation even if the viewer already names it, reads it, and restores what the viewer showed before. It refuses while another operation holds the viewer's lock or a different conversation is generating there. If the conversation id changes during capture, no text is returned. Reading never raises the viewer.
+- Plain `read`: exit 5 means a reply is still being written; the text so far is printed. Read again when it settles.
+- `read --all` is the fetch's snapshot (`faq.md`): it runs in a worker window, never touches the viewer, and exits 1 with nothing on stdout when the snapshot is not proven, never with part of the conversation.
+- Plain `read` locks the viewer, reloads the requested conversation even if the viewer already names it, reads it, and restores what the viewer showed before. It refuses while another operation holds the viewer's lock or a different conversation is generating there. If the conversation id changes during capture, no text is returned. Reading never raises the viewer.
 
 ## The viewer
 
