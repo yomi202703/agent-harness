@@ -24,7 +24,7 @@ import tempfile
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
 from process_scope import RunError, StepError, invoke
-from complete_adapter import INTERNAL_EXIT
+from complete_adapter import ACCEPTANCE_OPEN_EXIT, ACCEPTANCE_UNEVALUATED_EXIT
 from spec_contract import Contract, ScopeError, spec_reference, task_contract
 
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
@@ -480,25 +480,27 @@ class Runner:
         def completion_attempt():
             self.check_queue_write()
             result = self.call("complete", [self.queue, "--reviewer-ok", row["id"]], kind="acceptance", env=env)
-            # The existing script distinguishes unevaluated (2) and a failed check (1).
-            if result.returncode == 2 and ("unevaluated" in result.stderr or "no answer in" in result.stderr):
+            # The adapter signals an acceptance outcome only by a dedicated
+            # exit it emits from its own evaluate path; the output is never
+            # searched, since a traceback can quote any text. Every other
+            # exit, and a missing or unparseable result, is a completion
+            # machinery error: one attempt, then BLOCKED (d-ah-20261010-113044).
+            if result.returncode == ACCEPTANCE_UNEVALUATED_EXIT:
                 raise StepError(result.stderr)
-            if result.returncode == 0:
-                current = next((r for r in self.rows() if r["id"] == row["id"]), None)
-                if current is None or current.get("status") != "done":
-                    raise StepError("queue completion returned success without setting done")
-                return Acceptance(True)
-            # Only the queue script's own report of a failed check is an
-            # acceptance outcome; any other exit 1 is an uncaught traceback.
-            # The check's output can hold any text, so never search it for
-            # the adapter's marker.
-            if result.returncode == INTERNAL_EXIT or (
-                    result.returncode == 1 and f"{row['id']} acceptance open: " not in result.stderr):
+            if result.returncode == ACCEPTANCE_OPEN_EXIT:
+                return Acceptance(False, "acceptance failed after reviewer ok: " + result.stdout + result.stderr)
+            if result.returncode != 0:
                 raise CompletionError(f"completion machinery error (exit {result.returncode}): "
                                       + result.stderr[-4000:] + result.stdout[-2000:])
-            if result.returncode != 1:
-                raise StepError("queue completion refused: " + result.stderr)
-            return Acceptance(False, "acceptance failed after reviewer ok: " + result.stdout + result.stderr)
+            try:
+                current = next((r for r in self.rows() if r["id"] == row["id"]), None)
+            except (ValueError, KeyError, TypeError) as error:
+                raise CompletionError("completion machinery error: queue unparseable after completion: "
+                                      + str(error)) from error
+            if current is None or current.get("status") != "done":
+                raise CompletionError("completion machinery error: queue completion returned success "
+                                      "without setting done: " + result.stderr[-4000:] + result.stdout[-2000:])
+            return Acceptance(True)
         try:
             result = self.retry_step("acceptance:" + row["id"] + ":" + str(self.round_progress(row["id"])["cycle"]), completion_attempt)
         except CompletionError as error:

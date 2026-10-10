@@ -12,10 +12,19 @@ from round_adapter import load_tool
 # on it instead of spending a round.
 INTERNAL_EXIT = 70
 INTERNAL_MARKER = "grill-complete-internal-error"
+# The only acceptance outcomes, emitted only when this adapter's own evaluate
+# returned that state and the queue script then reported it. run.py treats
+# every other exit, any traceback included, as a machinery error; it never
+# reads the output to decide.
+ACCEPTANCE_OPEN_EXIT = 71
+ACCEPTANCE_UNEVALUATED_EXIT = 72
+# What the queue script returns after printing each outcome.
+QUEUE_OUTCOME_EXITS = {"open": (1, ACCEPTANCE_OPEN_EXIT), "unevaluated": (2, ACCEPTANCE_UNEVALUATED_EXIT)}
 
 
 def main():
     tool = load_tool(os.environ["GRILL_DONE_TOOL"], "grill_existing_done")
+    outcomes = []
     def evaluate(command, cwd=tool.ROOT, *, timeout):
         # The controller is the sole acceptance watchdog. adapter_scope owns
         # the shell's group and closes it before watchdog termination completes.
@@ -24,14 +33,22 @@ def main():
         try:
             result = invoke(command, cwd=cwd, shell=True, timeout=bound)
         except StepError as error:
+            outcomes.append("unevaluated")
             return "unevaluated", str(error)
         detail = f"exit {result.returncode}\n" + result.stdout + result.stderr
-        return ("satisfied" if result.returncode == 0 else "open"), detail
+        outcomes.append("satisfied" if result.returncode == 0 else "open")
+        return outcomes[-1], detail
     # evaluate's original default was bound at definition; retain the queue
     # script's reviewer gate and receipts, but capture the check's full output.
     tool.evaluate = evaluate
     with adapter_scope():
-        return tool.main()
+        code = tool.main()
+    if code == 0:
+        return 0
+    expected, signal = QUEUE_OUTCOME_EXITS.get(outcomes[-1] if len(outcomes) == 1 else None, (None, None))
+    # A refusal before or after the check, or an exit that disagrees with what
+    # evaluate returned, is the queue script's error, not an outcome.
+    return signal if code == expected else INTERNAL_EXIT
 
 
 if __name__ == "__main__":

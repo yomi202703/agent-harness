@@ -1424,16 +1424,18 @@ def test_seat_attempt_last_theme_check_retries_whole_call(case, seat):
     assert "same_theme_as" in waiting["reason"]
 
 
-def test_completion_attempt_last_done_check_retries_whole_acceptance(case):
-    # A fake completion child says success but leaves the row open. Its exit
-    # code parses correctly; only the final queue/status cross-check fails.
+def test_completion_attempt_last_done_check_blocks_after_one_attempt(case):
+    # A fake completion child says success but leaves the row open. A missing
+    # result is a completion machinery error (d-ah-20261010-113044): one
+    # attempt, row blocked, no round spent.
     case.commands["complete"] = [sys.executable, str(case.fake), "complete", str(case.config), str(case.log)]
     case.seed([row(acceptance="python3 -c 'pass'")])
     runner = case.runner()
-    assert runner.run().exit_code == 21
-    assert len(case.calls("complete")) == 2
+    assert runner.run().exit_code == EXITS["BLOCKED"]
+    assert len(case.calls("complete")) == 1
     assert len(case.calls("round")) == 1
     assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.selected()[0]["status"] == "blocked"
     assert "without setting done" in runner.selected()[0]["reason"]
 
 
@@ -1530,3 +1532,61 @@ def test_acceptance_exit_one_through_real_queue_script_still_spends_round_bounde
     rounds = case.calls("round")
     assert len(rounds) == 2
     assert "acceptance failed after reviewer ok" in rounds[1]["prompt"]
+
+
+def adapter_wrapper(tmp_path, attempts, tool_main, before=""):
+    """complete_adapter.py over a stand-in queue script; counts its attempts."""
+    tool = tmp_path / "stand_in_done.py"
+    tool.write_text("import sys\nfrom pathlib import Path\nROOT = Path('.')\n"
+                    "def evaluate(command, cwd=ROOT, timeout=60):\n    return 'satisfied', ''\n"
+                    "def main():\n" + tool_main)
+    wrapper = tmp_path / "complete_wrapper.py"
+    wrapper.write_text("import os, runpy, sys\nfrom pathlib import Path\n"
+        f"p = Path({str(attempts)!r})\np.write_text((p.read_text() if p.exists() else '') + 'attempt\\n')\n"
+        + before
+        + f"os.environ['GRILL_DONE_TOOL'] = {str(tool)!r}\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        f"sys.argv[0] = {str(SCRIPTS / 'complete_adapter.py')!r}\n"
+        f"runpy.run_path({str(SCRIPTS / 'complete_adapter.py')!r}, run_name='__main__')\n")
+    return [sys.executable, str(wrapper)]
+
+
+# Review round 1, defect 1: a missing completion result (exit 0, row not
+# done) and a queue-script refusal (exit 2, no acceptance evaluated, even
+# when its text reads like an unevaluated check) are machinery errors.
+@pytest.mark.parametrize("fault,tool_main", [
+    ("exit-zero-not-done", "    print('DONE claimed')\n    return 0\n"),
+    ("queue-script-refusal", f"    print('q: {ROW} acceptance unevaluated: no answer in 1s', file=sys.stderr)\n"
+                             "    return 2\n"),
+], ids=["exit-zero-not-done", "queue-script-refusal"])
+def test_missing_result_or_queue_refusal_blocks_once_bounded(case, tmp_path, fault, tool_main):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, tool_main)
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "blocked"
+    assert runner.round_progress(ROW)["spent"] == 0
+
+
+# Review round 1, defect 2: an exit-1 traceback whose message reads like the
+# queue script's acceptance report is still a machinery error. The second
+# round stops for the owner, so the old misclassification fails fast.
+def test_traceback_quoting_acceptance_open_blocks_once_bounded(case, tmp_path):
+    attempts = tmp_path / "complete-attempts.txt"
+    case.commands["complete"] = adapter_wrapper(tmp_path, attempts, "    return 0\n",
+        before=f"raise RuntimeError('q: {ROW} acceptance open: spoofed by a traceback')\n")
+    case.seed([row(acceptance="python3 -c 'pass'")])
+    case.setup(round=[{}, dict(exit=12, result=dict(stop_state="needs_decision", question="stop"))])
+    code, result = bounded_cli(case, tmp_path, "--no-seats")
+    assert (code, result["state"]) == (EXITS["BLOCKED"], "BLOCKED"), result
+    assert "spoofed by a traceback" in result["reason"]
+    assert attempts.read_text().splitlines() == ["attempt"]
+    assert len(case.calls("round")) == 1
+    runner = case.runner()
+    assert runner.selected()[0]["status"] == "blocked"
+    assert runner.round_progress(ROW)["spent"] == 0
+    assert runner.round_progress(ROW)["history"] == []

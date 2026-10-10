@@ -66,9 +66,10 @@ final value; callers apply that value without further validation:
   writer prerequisite normalisation.
 - `complete.completion_attempt` returns `Acceptance` after checking both the
   child's exit and the queue's resulting `done` status. A failed machine check
-  is an accepted negative outcome, carried into the next round; malformed
-  completion or a deadline consumes the retry instead. An error inside the
-  completion machinery (below) is neither and is not retried.
+  is an accepted negative outcome, carried into the next round; an acceptance
+  deadline or unevaluated check consumes the retry instead. Any other result,
+  including exit 0 without `done`, is a completion machinery error (below) and
+  is not retried.
 - `readiness.final_acceptance_attempt` returns `Acceptance` only after checking
   that the command left the head and worktree unchanged.
 - Each of the six seats, including every chatgpt-app call, uses
@@ -101,13 +102,18 @@ origin row id and updates `depends_on`. An underived request waits for the owner
 receipts with an acceptance evaluator that captures stdout/stderr. Its
 evaluator takes the queue script's `timeout` as an explicit keyword, so a
 signature change fails loudly, and bounds the check by the smaller of that and
-the controller's step deadline. A check failure after reviewer ok (the queue
-script's own `acceptance open` report) spends the round and carries its output
-into the next task. A timeout retries once and consumes no round; a second waits.
-An error inside the completion machinery itself (the adapter or queue script
-raising, exit 70, or any other exit 1) stops the unit as `BLOCKED` after one
-attempt, with the error in the row's `blocked` reason; it spends no round and
-starts none (d-ah-20261010-113044).
+the controller's step deadline. The adapter reports an acceptance outcome only
+by a dedicated exit, emitted when its own evaluator returned that state and the
+queue script then reported it: 71 for a failed check, 72 for a timed-out or
+unevaluated one. run.py never searches the output to classify. A check failure
+(71) spends the round and carries its output into the next task. A timeout (72,
+or the controller's own deadline) retries once and consumes no round; a second
+waits. Every other result is an error inside the completion machinery itself:
+the adapter or queue script raising (exit 70, or exit 1 from a traceback), a
+queue-script refusal, or exit 0 with the row not `done` or the queue
+unparseable. It stops the unit as `BLOCKED` after one attempt, with the error in
+the row's `blocked` reason; it spends no round and starts none
+(d-ah-20261010-113044).
 Final acceptance failures create a new row because done rows are final.
 
 In seated mode, the first four seats call the existing seats dispatch, one seat
