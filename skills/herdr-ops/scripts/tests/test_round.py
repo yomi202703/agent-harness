@@ -1,5 +1,6 @@
 """Exercise the whole round CLI on sacrificial git lanes and fake herdr."""
 import json
+import shlex
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,6 +12,17 @@ import round as Q
 import codex_client
 from tests import fake_herdr as F
 from tests.test_wait_any import launch_fault
+
+
+
+def launches(calls):
+    """The launches round.py's deliveries ran: `pane run <pane> /bin/sh <script>` (d-ah-20261009-190153)."""
+    return [c for c in calls if c[:2] == ["pane", "run"] and len(c) == 4 and c[3].startswith("/bin/sh ")]
+
+
+def launched_kind(call):
+    """The kind a launch script execs."""
+    return Path(shlex.split(call[3])[1]).read_text().split()[2]
 
 
 class RoundTests(unittest.TestCase):
@@ -50,7 +62,8 @@ class RoundTests(unittest.TestCase):
             entries.extend([
                 {"match": ["tab", "create"], "stdout": F.tab_create(tab, pane)},
                 {"match": ["agent", "start"], "stdout": F.agent_start()},
-                {"match": ["agent", "get", pane], "stdout": F.agent_info("idle"), "count": -1},
+                {"match": ["agent", "get", pane], "stdout": F.agent_info("idle"), "count": -1,
+                 "as_launched": True},
                 prompt,
                 {"match": ["agent", "wait", pane], "stdout": F.agent_info("working")},
             ])
@@ -92,13 +105,13 @@ class RoundTests(unittest.TestCase):
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther", "w8T:t1"])}, *entries]))
 
     def block(self, fake, pane):
-        """The agent starts with its brief, then its pane blocks before any report."""
+        """The agent is launched with its brief, then its pane blocks before any report."""
         entries = json.loads(Path(fake.script).read_text())
         for item in entries:
             if item["match"] == ["agent", "prompt", pane]:
                 item.pop("publish_report", None)
                 item.pop("append_status", None)
-            if item["match"] == ["agent", "wait", pane]:
+            if item["match"] in (["agent", "wait", pane], ["agent", "get", pane]):
                 item["stdout"] = F.agent_info("blocked")
         Path(fake.script).write_text(json.dumps(entries))
 
@@ -183,7 +196,7 @@ class RoundTests(unittest.TestCase):
                 self.assertEqual(after["retry_count"], 1)
                 self.assertEqual(after["retry_cleanup"]["closed"], tabs)
                 calls = recovery.calls()
-                start = next(i for i, call in enumerate(calls) if call[:2] == ["agent", "start"])
+                start = calls.index(launches(calls)[0])
                 self.assertEqual([call[-1] for call in calls[:start] if call[:2] == ["tab", "close"]], tabs)
                 self.assertFalse(any(call[:2] == ["tab", "close"] and call[-1] in ("w8T:tOther", "w8T:t1") for call in calls))
                 self.assertIsNotNone(json.loads(Path(after["paths"]["ledger"]).read_text()).get("cleaned_at"))
@@ -219,7 +232,8 @@ class RoundTests(unittest.TestCase):
         second = self.fake()
         code, out = self.run_round(second, "--lane", "another-lane")
         self.assertEqual(code, 0, out)
-        names = [[c[2] for c in fake.calls() if c[:2] == ["agent", "start"]] for fake in (first, second)]
+        names = [[c[3] for c in fake.calls() if c[:2] == ["agent", "rename"]] for fake in (first, second)]
+        self.assertTrue(all(names))
         self.assertTrue(set(names[0]).isdisjoint(names[1]))
         self.assertTrue(all(len(name) <= 32 for group in names for name in group))
 
@@ -264,7 +278,7 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(after["retry_count"], 1)
         self.assertEqual(after["writer"]["attempt_id"], before["writer"]["attempt_id"])
         self.assertNotEqual(after["reviewer"]["attempt_id"], before["reviewer"]["attempt_id"])
-        self.assertEqual(len([c for c in recovery.calls() if c[:2] == ["agent", "start"]]), 1)
+        self.assertEqual(len(launches(recovery.calls())), 1)
         self.assertFalse((self.run_dir / "round-2.json").exists())
         self.assertEqual(head, subprocess.check_output(["git", "-C", str(self.lane), "rev-parse", "HEAD"]))
         after.update(stage="wait_reviewer")
@@ -620,7 +634,8 @@ cli.R.atomic_json=write""")
         for item in entries:
             if item["match"] == ["agent", "prompt", "w8T:p11"]:
                 item.pop("publish_report")
-        entries.insert(0, {"match": ["agent", "get", "w8T:p11"], "stdout": F.agent_info("working"), "count": -1})
+        entries.insert(0, {"match": ["agent", "get", "w8T:p11"], "stdout": F.agent_info("working"), "count": -1,
+                           "as_launched": True})
         Path(fake.script).write_text(json.dumps(entries))
         code, out = self.run_round(fake, "--timeout-ms", "300")
         self.assertEqual((code, out["error"]["code"]), (2, "timeout"))
@@ -636,7 +651,8 @@ cli.R.atomic_json=write""")
     def test_unconfirmed_brief_uses_counted_retry_without_resending(self):
         fake = self.fake()
         entries = json.loads(Path(fake.script).read_text())
-        # The agent starts with its brief but never shows a state that confirms it.
+        # The agent is launched with its brief, but herdr never shows it working,
+        # idle or done (d-ah-20261009-190153).
         for item in entries:
             if item["match"] in (["agent", "get", "w8T:p11"], ["agent", "wait", "w8T:p11"]):
                 item["stdout"] = F.agent_info("unknown")
@@ -644,7 +660,7 @@ cli.R.atomic_json=write""")
                 item.pop("publish_report")
         Path(fake.script).write_text(json.dumps(entries))
         code, out = self.run_round(fake)
-        self.assertEqual((code, out["error"]["code"]), (2, "delivery_unconfirmed"))
+        self.assertEqual((code, out["error"]["code"]), (2, "launched_unregistered"))
         before = self.record(1)
         self.assertEqual(before["stop_state"], "died")
         self.assertEqual(before["stage"], "wait_writer")
@@ -759,13 +775,13 @@ cli.R.atomic_json=write""")
                 self.assert_terminal_cannot_recover()
 
     def test_terminal_delivery_refusals_are_not_exit_twelve(self):
-        # The brief rides on the start (d-ah-20261009-120938): its refusal is the delivery's.
-        for cause, operation, error in (("agent_start_failed", "start", "invalid_request"),):
+        # The brief rides on the launch (d-ah-20261009-190153): its refusal is the delivery's.
+        for cause, operation, error in (("agent_start_failed", "run", "invalid_request"),):
             with self.subTest(cause=cause):
                 self.run_dir = self.root / operation
                 fake = self.fake()
                 entries = json.loads(Path(fake.script).read_text())
-                entries.insert(0, {"match": ["agent", operation],
+                entries.insert(0, {"match": ["pane", operation, "w8T:p11"],
                                    "stdout": F.err(error), "exit": 1})
                 Path(fake.script).write_text(json.dumps(entries))
                 code, out = self.run_round(fake)
@@ -786,8 +802,8 @@ cli.R.atomic_json=write""")
         self.assertEqual(record["writer"]["model"], codex_client.MODEL)
         self.assertEqual([record[r]["kind"] for r in ("writer", "reviewer")], ["codex", "claude"])
         calls = fake.calls()
-        starts = [c for c in calls if c[:2] == ["agent", "start"]]
-        self.assertEqual([s[s.index("--kind") + 1] for s in starts], ["codex", "claude"])
+        self.assertEqual([launched_kind(c) for c in launches(calls)], ["codex", "claude"])
+        self.assertEqual([c for c in calls if c[:2] == ["agent", "start"]], [])
         tabs = [c for c in calls if c[:2] == ["tab", "create"]]
         self.assertTrue(all(c[c.index("--cwd") + 1] == str(self.lane) for c in tabs))
         self.assertEqual([c[-1] for c in calls if c[:2] == ["tab", "close"]], ["w8T:t11", "w8T:t12"])
@@ -918,8 +934,7 @@ cli.R.atomic_json=write""")
                 self.assertEqual(after["stage"], "complete")
                 self.assertNotIn("error", after)
                 self.assertFalse((self.run_dir / "round-2.json").exists())
-                starts = [c for c in fake.calls() if c[:2] == ["agent", "start"]]
-                self.assertEqual(len(starts), 2)
+                self.assertEqual(len(launches(fake.calls())), 2)
                 code, out = self.run_round(self.fake())
                 self.assertEqual(code, 0, out)
                 self.assertIn("Fix empty input", Path(self.record(2)["paths"]["task"]).read_text())

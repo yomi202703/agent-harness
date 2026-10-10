@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> None:
         summary["spawn_ok"] += 1
         summary["attempts"].append(result_of(sp).get("attempts"))
 
-        # The ledger tells deliver the entry is deferred: it starts the agent
+        # The ledger tells deliver the entry is deferred: it launches the agent
         # with the brief rather than typing into an empty pane.
         dl = step(run_dir, "deliver", ["--target", name, "--created-file", ledger, "--text-file", brief])
         if repo and startup_blocked(dl):
@@ -353,8 +353,8 @@ def main(argv: list[str] | None = None) -> None:
             summary["deliver_ok"] += 1
             summary["prompts"].append(result_of(dl).get("prompts"))
             summary["deliver_wait_s"].append(result_of(dl).get("wait_s"))
-            # By pane, as round.py does: herdr leaves the name unregistered when
-            # the brief's turn outlasts the start's readiness wait (_start.py).
+            # By pane, as round.py does: a launch herdr has not named is still
+            # watched by its pane (_start.py).
             target = result_of(sp).get("pane_id") or name
             wr = step(run_dir, "wait_report", ["--target", target, "--report", report, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
             if wr["exit"] == 0:

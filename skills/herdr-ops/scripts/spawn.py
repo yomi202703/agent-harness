@@ -15,8 +15,9 @@ so cleanup.py can tell whether it wrote.
 
 A kind whose CLI takes a first prompt on its command line (claude, codex) is
 not started here: the entry is left `spawn_state: deferred` with its argv, and
-the first deliver.py starts it with one line naming the brief file as the
-last argument, so no prompt is typed into the pane (d-ah-20261009-120938, `_start.py`).
+the first deliver.py launches it with one line naming the brief file as the
+last argument, so no prompt is typed into the agent (d-ah-20261009-120938,
+d-ah-20261009-190153, `_start.py`).
 `--start-now` keeps the immediate start for those kinds.
 
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
