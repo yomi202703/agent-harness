@@ -1,0 +1,11 @@
+# TODO row t-ah-20261010-145705, decision d-ah-20261009-144302: restructure the herdr-ops tests per the read-only audit of 2026-10-10 (one full process spine, generated per-scenario checkpoint fixtures, in-process unit tables) so herdr-ops plus codex-ops tests finish within 350 s without dropping a covered scenario. Target set by the owner: 「組み直し、そして350秒で十分だろう.」
+lane = "herdr-tests-1"
+owned_paths = ["skills/herdr-ops/**", "skills/codex-ops/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "tests"
+# perl's alarm is the owner's 350 s target; at base the suite took 1726 s (6f699675).
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "350", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests", "skills/codex-ops/scripts/tests"]
+red_at_base = "the herdr-ops plus codex-ops suite took 1726 s at 6f699675 and is killed by the 350 s alarm"
