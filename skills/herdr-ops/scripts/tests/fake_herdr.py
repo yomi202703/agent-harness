@@ -36,6 +36,7 @@ Two ways to run a script against it (d-ah-20261011-020316):
 from __future__ import annotations
 
 import contextlib
+import copy
 import importlib
 import inspect
 import io
@@ -229,6 +230,72 @@ FRESH_COMMON = {"_trace_path": None, "_run_started": None, "_sleep_count": 0, "_
 _START_ENV = {"LAUNCH_OBSERVE_S": ("HERDR_OPS_LAUNCH_OBSERVE_S", 60), "THREAD_DEADLINE_S":
               ("HERDR_OPS_CODEX_THREAD_DEADLINE_S", 180)}
 
+# Module-level containers (dicts, lists, sets) of every module a script can
+# import, as a fresh process holds them: codex_client._VERSIONS, the NEXT
+# tables, any cache a script fills. A direct call is given these contents, in
+# place so every alias sees them, and the caller's contents back afterwards.
+# The scripts' hooks (deny_*) act at import and are only ever run as processes.
+# test_common.py checks that nothing else a script mutates escapes this.
+CONTAINER_TYPES = (dict, list, set, bytearray)
+MODULE_DIRS = (SCRIPTS.resolve(), (SCRIPTS.parent.parent / "codex-ops" / "scripts").resolve())
+HOOKS = ("deny_delegation", "deny_herdr_commands")
+
+
+def script_modules() -> dict:
+    """{name: module} for every imported module whose file lives in MODULE_DIRS."""
+    found = {}
+    for name, module in list(sys.modules.items()):
+        path = getattr(module, "__file__", None)
+        if path and Path(path).resolve().parent in MODULE_DIRS and name != "__main__":
+            found[name] = module
+    return found
+
+
+def _containers(names=None) -> dict:
+    modules = script_modules()
+    return {(name, attr): value for name, module in modules.items() if names is None or name in names
+            for attr, value in list(vars(module).items())
+            if isinstance(value, CONTAINER_TYPES) and not attr.startswith("__")}
+
+
+def _load_all() -> dict:
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    for path in sorted(SCRIPTS.glob("*.py")):
+        if path.stem not in HOOKS:
+            importlib.import_module(path.stem)
+    return {key: copy.deepcopy(value) for key, value in _containers().items()}
+
+
+# Taken before any test runs: importing a script mutates none of its containers.
+# Every module a script imports from MODULE_DIRS is among these.
+FRESH_CONTAINERS = _load_all()
+FRESH_MODULES = frozenset(name for name, _ in FRESH_CONTAINERS) | frozenset(script_modules())
+
+
+def _fill(target, contents) -> None:
+    if isinstance(target, (dict, set)):
+        target.clear()
+        target.update(contents)
+    else:
+        target[:] = contents
+
+
+@contextlib.contextmanager
+def _fresh_containers():
+    live = _containers(FRESH_MODULES)
+    missing = set(live) - set(FRESH_CONTAINERS)
+    if missing:  # a container a script module gained after import has no fresh contents
+        raise AssertionError(f"module containers with no fresh-process contents: {sorted(missing)}")
+    saved = {key: copy.deepcopy(value) for key, value in live.items()}
+    try:
+        for key, value in live.items():
+            _fill(value, copy.deepcopy(FRESH_CONTAINERS[key]))
+        yield
+    finally:
+        for key, value in live.items():
+            _fill(value, saved[key])
+
 
 def call(script: str, args: list[str], env: dict) -> tuple[int, dict | None, str, str]:
     """`main(args)` of `script` in this process, under `env`; same return as `run`.
@@ -251,7 +318,7 @@ def call(script: str, args: list[str], env: dict) -> tuple[int, dict | None, str
         for name, (key, default) in _START_ENV.items():
             setattr(S, name, float(env.get(key) or default))
         sys.argv = [str(SCRIPTS / script), *args]
-        with _environ(env), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), \
+        with _fresh_containers(), _environ(env), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), \
                 _patched(C, "_herdr_process", runner), _patched(Q, "run_child", _child):
             try:
                 # A main without parameters reads sys.argv, as measure.py's does.

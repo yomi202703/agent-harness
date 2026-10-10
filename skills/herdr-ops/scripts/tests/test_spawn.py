@@ -323,6 +323,30 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(fake.calls(), [])
         self.assertFalse(os.path.exists(self.ledger))
 
+    def test_revoked_codex_build_is_refused_on_the_next_call(self):
+        # codex_client caches each admitted build by file and mtime for the life
+        # of a process; a second spawn is a new process, so a build revoked in
+        # between is probed against admitted.json again (review 3:1).
+        state = os.path.join(self.dir, "codex-ops")
+        os.makedirs(state)
+        admitted = os.path.join(state, "admitted.json")
+        with open(admitted, "w", encoding="utf-8") as fh:
+            json.dump({"0.158.0": {"admitted_by": "test"}}, fh)
+        fake = self._fake([{"match": ["tab", "create"], "stdout": F.tab_create(), "count": -1}])
+        self._fake_codex(fake, "echo 'codex-cli 0.158.0'\n")
+        env = fake.env(TMPDIR=self.dir, CODEX_OPS_STATE=state)
+        first = os.path.join(self.dir, "first", "ledger.json")
+        os.makedirs(os.path.dirname(first))
+        code, out, raw, err = F.call("spawn.py", ["--kind", "codex", "--name", "w1", "--created-file", first], env)
+        self.assertEqual(code, 0, (raw, err))
+        os.remove(admitted)
+        second = os.path.join(self.dir, "second", "ledger.json")
+        os.makedirs(os.path.dirname(second))
+        code, out, raw, err = F.call("spawn.py", ["--kind", "codex", "--name", "w2", "--created-file", second], env)
+        self.assertEqual((code, out["error"]["code"]), (2, "codex_refused"), (raw, err))
+        self.assertIn("0.158.0", out["error"]["message"])
+        self.assertFalse(os.path.exists(second))
+
     def test_spawn_raw_argv_is_unchanged(self):
         for kind in ("claude", "custom"):
             with self.subTest(kind=kind):

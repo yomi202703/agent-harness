@@ -160,3 +160,92 @@ class DirectCallStateTests(unittest.TestCase):
         self.assertEqual(globals_, {("_common", name) for name in F.FRESH_COMMON})
         # HERDR_BIN is only read by _herdr_process, which F.call replaces.
         self.assertEqual(settings, {("_common", "HERDR_BIN")} | {("_start", name) for name in F._START_ENV})
+
+    def test_call_gives_every_module_container_its_fresh_contents(self):
+        # In-place state: a dict, list or set at module level that a script
+        # fills (codex_client._VERSIONS) survives `global`-free code, so the
+        # scan above cannot see it (review 3:1).
+        import __future__
+        import ast
+        import pickle
+        import re
+        import subprocess
+        import sys
+        import types
+        import typing
+        modules = F.script_modules()
+        self.assertLessEqual({path.stem for path in F.SCRIPTS.glob("*.py")} - set(F.HOOKS), set(modules))
+        # 1. Every module-level value is immutable, code, or a container F.call refills.
+        plain = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type, int, float, str, bytes,
+                 bool, type(None), tuple, frozenset, re.Pattern, os.PathLike, __future__._Feature,
+                 typing._SpecialForm)
+        loose = []
+        for name in F.FRESH_MODULES:
+            for attr, value in vars(modules[name]).items():
+                if attr.startswith("__"):
+                    continue
+                if isinstance(value, F.CONTAINER_TYPES):
+                    if (name, attr) not in F.FRESH_CONTAINERS:
+                        loose.append((name, attr))
+                elif not isinstance(value, plain):
+                    loose.append((name, attr, type(value).__name__))
+                if isinstance(value, type) and value.__module__ == name:
+                    loose += [(name, attr, key) for key, held in vars(value).items()
+                              if isinstance(held, F.CONTAINER_TYPES) and not key.startswith("__")]
+        self.assertEqual(loose, [])
+        # 2. Every module-level name a function mutates in place is one of those containers.
+        mutators = {"append", "extend", "insert", "pop", "popitem", "remove", "clear", "update", "add",
+                    "discard", "setdefault", "sort", "reverse", "__setitem__", "__delitem__"}
+        mutated = set()
+        for path in sorted(F.SCRIPTS.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            top = {t.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
+                   for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                   if isinstance(t, ast.Name)}
+            for func in ast.walk(tree):
+                if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    continue
+                local = {a.arg for a in ast.walk(func.args) if isinstance(a, ast.arg)}
+                local |= {n.id for n in ast.walk(func) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+                local -= {n for g in ast.walk(func) if isinstance(g, ast.Global) for n in g.names}
+                for node in ast.walk(func):
+                    target = None
+                    if isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                        target = node.value
+                    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                            and node.func.attr in mutators:
+                        target = node.func.value
+                    elif isinstance(node, ast.AugAssign):
+                        target = node.target
+                    if isinstance(target, ast.Name) and target.id in top and target.id not in local:
+                        mutated.add((path.stem, target.id))
+        self.assertIn(("codex_client", "_VERSIONS"), mutated)
+        rebound = {("_common", name) for name in F.FRESH_COMMON}
+        self.assertEqual({key for key in mutated if key not in rebound} - set(F.FRESH_CONTAINERS), set())
+        # 3. The fresh contents are what a fresh process imports.
+        names = sorted({name for name, _ in F.FRESH_CONTAINERS})
+        probe = ("import importlib, pickle, sys\n"
+                 f"sys.path.insert(0, {str(F.SCRIPTS)!r})\n"
+                 f"names = {names!r}\n"
+                 "mods = {n: importlib.import_module(n) for n in names}\n"
+                 f"keys = {sorted(F.FRESH_CONTAINERS)!r}\n"
+                 "sys.stdout.buffer.write(pickle.dumps({k: getattr(mods[k[0]], k[1]) for k in keys}))\n")
+        proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, check=True, timeout=60,
+                              env={k: v for k, v in os.environ.items() if not k.startswith(("HERDR_", "CODEX_"))})
+        self.assertEqual(pickle.loads(proc.stdout), F.FRESH_CONTAINERS)
+
+    def test_call_refills_containers_and_gives_the_caller_its_own_back(self):
+        import codex_client
+        sentinel = ("/nonexistent/codex", 1)
+        codex_client._VERSIONS[sentinel] = "9.9.9"
+        self.addCleanup(codex_client._VERSIONS.pop, sentinel, None)
+        alias = codex_client._VERSIONS
+        with F._fresh_containers():
+            self.assertNotIn(sentinel, codex_client._VERSIONS)
+            codex_client._VERSIONS[("/inner", 2)] = "1.0.0"
+            with F._fresh_containers():  # a nested call (round.py's child) starts fresh too
+                self.assertEqual(codex_client._VERSIONS, F.FRESH_CONTAINERS[("codex_client", "_VERSIONS")])
+            self.assertIn(("/inner", 2), codex_client._VERSIONS)
+        self.assertIs(codex_client._VERSIONS, alias)
+        self.assertEqual(codex_client._VERSIONS[sentinel], "9.9.9")
+        self.assertNotIn(("/inner", 2), codex_client._VERSIONS)

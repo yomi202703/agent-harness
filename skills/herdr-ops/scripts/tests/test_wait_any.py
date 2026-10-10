@@ -68,8 +68,8 @@ class RunTests(unittest.TestCase):
         path.with_suffix(".md.tmp").write_text("done\n")
         path.with_suffix(".md.tmp").replace(path)
 
-    def run_cli(self, script, args, fake=None):
-        code, out, stdout, stderr = self.runner(script, args, (fake or self.fake).env())
+    def run_cli(self, script, args, fake=None, run=None):
+        code, out, stdout, stderr = (run or self.runner)(script, args, (fake or self.fake).env())
         self.assertEqual(code, 0, (out, stderr))
         self.assertLessEqual(len(stdout.encode()), 1024)
         pointer = out.get("detail_path") or out.get("result", {}).get("detail_path")
@@ -77,9 +77,9 @@ class RunTests(unittest.TestCase):
             out = json.loads(Path(pointer).read_text())
         return out["result"]
 
-    def wait(self, *extra):
+    def wait(self, *extra, run=None):
         return self.run_cli("wait_any.py", ["--created-file", str(self.ledger_path),
-            "--timeout-ms", "120", "--poll-ms", "10", *map(str, extra)])
+            "--timeout-ms", "120", "--poll-ms", "10", *map(str, extra)], run=run)
 
     def ack(self, seq):
         return self.wait("--ack-through", seq)
@@ -404,7 +404,7 @@ os._exit(9)
 '''
                 done = subprocess.run([sys.executable, "-c", launcher, str(F.SCRIPTS), str(self.root), boundary], env=self.fake.env())
                 self.assertEqual(done.returncode, 9)
-                result = self.wait()
+                result = self.wait(run=F.run)  # Process: a fresh waiter holding nothing but the files
                 self.assertEqual([e["seq"] for e in result["events"]], [1])
                 self.assertEqual(len(R.event_log(self.root)), 1)
                 self.assertEqual(len(result["open_questions"]), 1)
@@ -575,8 +575,9 @@ cli.C.run_herdr=call""")
                 self.assertEqual(len(prompts), 0 if boundary == "record" else 1)
                 self.assertEqual(self.pending()["open_questions"], [])
                 value = next(a for a in R.answers(self.root, "r") if a["question_event"] == question["event_id"])
+                # Process: the recovering deliver knows only what the dead controller left on disk.
                 replay = self.run_cli("deliver.py", ["--target", "w1", "--created-file", str(self.ledger_path),
-                                                    "--answer-id", value["answer_id"]], fake)
+                                                    "--answer-id", value["answer_id"]], fake, run=F.run)
                 self.assertEqual(replay["answer_id"], value["answer_id"])
                 self.assertEqual(value["answer"], "  exact\n答え\n")
                 self.assertEqual(fake.calls()[-2][-1], R.answer_prompt(value))

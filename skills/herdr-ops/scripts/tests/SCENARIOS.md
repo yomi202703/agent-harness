@@ -15,9 +15,16 @@ Each test is classified by what it asserts:
   text. Its timeouts are `subprocess.TimeoutExpired` raised by `F.runner` once the fake's cumulative
   sleep reaches the caller's timeout, which shows how the script handles a timeout and not that a child
   is killed. No direct call claims a process-boundary property.
-  `F.call` resets the module state a process would start fresh (`F.FRESH_COMMON`, and `_start`'s
-  import-time settings from the env passed); `test_common.py::DirectCallStateTests` fails if a script
-  gains a `global` or an import-time environment read that `F.call` does not reset.
+  `F.call` gives each call the module state a fresh process starts with: `_common`'s rebound globals
+  (`F.FRESH_COMMON`), `_start`'s import-time settings from the env passed, and the contents of every
+  module-level dict, list and set in the scripts and the clients they import (`F.FRESH_CONTAINERS`,
+  for example `codex_client._VERSIONS`), refilled in place and given back to the caller afterwards.
+  `test_common.py::DirectCallStateTests` fails if a script gains a `global`, an import-time environment
+  read, a module-level value that is neither immutable nor such a container, or an in-place mutation
+  of a module-level name that `F.call` does not refill, and checks the fresh contents against a real
+  fresh process. A recovery test that runs through `F.call` asserts what the recovering `main` decides
+  from the files on disk, never that a fresh process recovers; each such process claim below has its
+  recovering run as a real process.
   DeferredStartTests' direct calls run under `F.virtual_clock()`: launch observation polls only the fake,
   so a sleep advances `_start`'s monotonic clock instead of waiting.
 - **real-process test**: the assertion depends on the process boundary. The script, and the fake herdr
@@ -234,7 +241,7 @@ Counts: direct-call unit 334, real-process test 35, removed: exact duplicate 1; 
 | `test_review_summary.py::ThemeTests::test_cli_validates_against_registry` | direct-call unit | `F.call` / direct function call |
 | `test_review_summary.py::ThemeTests::test_missing_unknown_malformed_and_duplicate_links_refused` | direct-call unit | `F.call` / direct function call |
 | `test_review_summary.py::ThemeTests::test_valid_link_and_absent_link` | direct-call unit | `F.call` / direct function call |
-| `test_round.py::RoundTests::test_answer_record_allows_resume_with_zero_receipts_at_both_crash_boundaries` | real-process test | a round process exits abruptly (os._exit) at each answer crash boundary; a fresh process resumes from disk |
+| `test_round.py::RoundTests::test_answer_record_allows_resume_with_zero_receipts_at_both_crash_boundaries` | real-process test | a deliver process exits abruptly (os._exit) at each answer crash boundary; round.py then resumes as a fresh process from what is on disk |
 | `test_round.py::RoundTests::test_branch_refusal_before_any_spawn` | direct-call unit | `F.call` / direct function call |
 | `test_round.py::RoundTests::test_changes_then_revision_task_fresh_attempts_and_prior` | direct-call unit | `F.call` / direct function call |
 | `test_round.py::RoundTests::test_claude_writer_codex_reviewer_and_no_same_family_flag` | direct-call unit | `F.call` / direct function call |
@@ -346,13 +353,13 @@ Counts: direct-call unit 334, real-process test 35, removed: exact duplicate 1; 
 | `test_wait_any.py::RunTests::test_backend_error_does_not_hide_other_worker` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_bad_ack_cannot_consume_future_events` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_compaction_fresh_process_replays_questions_after_ack_and_report` | real-process test | every wait is a fresh process holding nothing but the files |
-| `test_wait_any.py::RunTests::test_controller_death_before_send_or_before_receipt_recovers_with_zero_receipts` | real-process test | a controller process dies (os._exit) before send or before receipt; a fresh process recovers |
+| `test_wait_any.py::RunTests::test_controller_death_before_send_or_before_receipt_recovers_with_zero_receipts` | real-process test | a controller process dies (os._exit) before send or before receipt; the replaying deliver is a fresh process that knows only the files |
 | `test_wait_any.py::RunTests::test_event_during_handling_replays_old_and_new_ack_only_old` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_failed_overflow_keeps_events_unacked` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_failed_spawn_emits_once_and_completes` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_identity_mismatch_is_usage_in_spawn_wait_and_deliver` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_invalid_key_refused_before_send_and_newer_revision_not_closed` | direct-call unit | `F.call` / direct function call |
-| `test_wait_any.py::RunTests::test_journal_crash_recovery_at_each_publication_boundary` | real-process test | a waiter process dies (os._exit) at each publication boundary; a fresh waiter replays exactly one id |
+| `test_wait_any.py::RunTests::test_journal_crash_recovery_at_each_publication_boundary` | real-process test | a waiter process dies (os._exit) at each publication boundary; a fresh waiter process replays exactly one id |
 | `test_wait_any.py::RunTests::test_legacy_second_ledger_refuses_without_recovering_journal` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_missing_corrupt_and_unsupported_state_are_local_failures` | direct-call unit | `F.call` / direct function call |
 | `test_wait_any.py::RunTests::test_new_status_precedes_pane_gone` | direct-call unit | `F.call` / direct function call |
@@ -432,3 +439,6 @@ Cases added after the base:
 | --- | --- | --- |
 | `test_common.py::CommonTests::test_entry_points_outside_herdr_checks` | real-process test | pending.py and worktrees.py start as scripts: exit status and exactly one stdout line |
 | `test_common.py::DirectCallStateTests::test_call_resets_every_global_and_import_time_setting` | direct-call unit | `F.call` / direct function call |
+| `test_common.py::DirectCallStateTests::test_call_gives_every_module_container_its_fresh_contents` | direct-call unit | scans module values and in-place mutations; its one `python3 -c` probe imports the scripts in a fresh interpreter to read the containers a fresh process holds (review 3:1) |
+| `test_common.py::DirectCallStateTests::test_call_refills_containers_and_gives_the_caller_its_own_back` | direct-call unit | `F._fresh_containers`, nested as round.py's children are |
+| `test_spawn.py::SpawnTests::test_revoked_codex_build_is_refused_on_the_next_call` | direct-call unit | two `F.call` spawns; the build admitted for the first is revoked before the second, which refuses it (review 3:1) |
