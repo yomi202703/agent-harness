@@ -1648,6 +1648,29 @@ def test_adapter_reports_only_recorded_outcomes(tmp_path, tool_main, expected):
     assert run_adapter(tmp_path, tool_main).returncode == expected
 
 
+def test_adapter_installs_evaluator_with_explicit_signature(tmp_path):
+    # d-ah-20261010-113044: the installed evaluator itself takes the timeout
+    # as an explicit keyword, with no *args or **kwargs.
+    seen = tmp_path / "signature.json"
+    proc = run_adapter(tmp_path, "    import inspect, json\n"
+                       "    params = inspect.signature(evaluate).parameters.values()\n"
+                       f"    Path({str(seen)!r}).write_text(json.dumps("
+                       "[(p.name, p.kind.name, p.default is not p.empty) for p in params]))\n"
+                       "    return 0\n")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(seen.read_text()) == [
+        ["command", "POSITIONAL_OR_KEYWORD", False], ["cwd", "POSITIONAL_OR_KEYWORD", True],
+        ["timeout", "KEYWORD_ONLY", False]]
+
+
+@pytest.mark.parametrize("call", ["evaluate('true', timeout=5, bogus=1)", "evaluate('true')"],
+                         ids=["extra-keyword", "missing-timeout"])
+def test_adapter_bad_evaluator_keyword_exits_internal(tmp_path, call):
+    proc = run_adapter(tmp_path, f"    {call}\n    return 0\n")
+    assert proc.returncode == 70, proc.stderr
+    assert "TypeError" in proc.stderr
+
+
 def test_adapter_sigterm_unwind_is_never_an_outcome(tmp_path):
     # The queue script swallows the unwind and returns the open status; the
     # adapter still reports the termination and leaves no check behind.
