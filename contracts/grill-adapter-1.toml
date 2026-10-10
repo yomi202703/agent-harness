@@ -1,0 +1,11 @@
+# Failure f-ah-20261010-113020, decision d-ah-20261010-113044: grill-run's complete_adapter replaces run_todo_done.evaluate with a function that rejects the timeout keyword run_todo_done now passes, and the controller spends a round on that TypeError without end. Fix the adapter, stop the unit as BLOCKED on an error inside the completion machinery, and test against the real run_todo_done with a bound. Fix decided by the session.
+lane = "grill-adapter-1"
+owned_paths = ["skills/grill-run/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "tests"
+# perl's alarm bounds the run: at base the grill-run suite never ends (f-ah-20261010-113020).
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests", "tests/test_run_todo_done.py"]
+red_at_base = "the grill-run suite loops on the adapter TypeError until the 1200 s alarm (f-ah-20261010-113020)"
