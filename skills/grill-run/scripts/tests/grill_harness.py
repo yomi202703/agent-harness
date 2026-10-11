@@ -214,7 +214,7 @@ class Case:
 
     def execute(self, argv, *, cwd=None, timeout, payload=None, env=None, shell=False,
                 phase_path=None, ledger=None, cleanup=None, text=True):
-        """invoke's contract for the fakes, without their process.
+        """invoke's contract for the fakes and queue tools, without their process.
 
         A scripted sleep is a deadline under test, so that call (and only that
         call) still runs as a real process under the real invoke.
@@ -222,6 +222,9 @@ class Case:
         def real():
             return invoke(argv, cwd=cwd, timeout=timeout, payload=payload, env=env, shell=shell,
                           phase_path=phase_path, ledger=ledger, cleanup=cleanup, text=text)
+        if not shell and isinstance(argv, list) and argv[:1] == [sys.executable] and argv[1:2] in (
+                [str(QUEUE_TOOLS / "check_todo.py")], [str(QUEUE_TOOLS / "new_todo.py")]):
+            return queue_tool(argv, cwd, payload)
         if shell or not isinstance(argv, list) or argv[:2] != [sys.executable, str(self.fake)]:
             return real()
         mode, config, log, *args = argv[2:]
@@ -251,3 +254,89 @@ class Case:
                 if closed.returncode:
                     raise RunError("owned worker cleanup failed; cannot enter waiting_owner: " + closed.stderr)
         return subprocess.CompletedProcess(argv, code, out, "")
+
+
+QUEUE_TOOLS = SCRIPTS.parents[2] / "scripts"
+
+
+def queue_tool(argv, cwd, payload):
+    """The real check_todo.py / new_todo.py main, in process: their exit, stdout and stderr."""
+    import contextlib
+    import importlib
+    import io
+    import traceback
+    if str(QUEUE_TOOLS) not in sys.path:
+        sys.path.insert(0, str(QUEUE_TOOLS))
+    module = importlib.import_module(Path(argv[1]).stem)
+    out, err, previous = io.StringIO(), io.StringIO(), (os.getcwd(), sys.stdin)
+    try:
+        os.chdir(cwd)
+        sys.stdin = io.StringIO(payload or "")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = module.main(list(map(str, argv[2:])))
+            except SystemExit as error:  # as the interpreter reports a SystemExit
+                code = error.code
+                if code is not None and not isinstance(code, int):
+                    print(code, file=sys.stderr)
+                    code = 1
+            except Exception:  # an uncaught error: traceback, exit 1
+                traceback.print_exc()
+                code = 1
+    finally:
+        os.chdir(previous[0])
+        sys.stdin = previous[1]
+    return subprocess.CompletedProcess(argv, code or 0, out.getvalue(), err.getvalue())
+
+
+# Read-only queries whose answer cannot change while seats find nothing and
+# nothing commits; the checkpoint builder observes each once.
+STABLE_GIT = ("rev-parse", "diff", "show", "branch", "status")
+
+
+def seat_checkpoint(case, passes=None):
+    """Advance the stored checkpoint through empty seat passes with the real next_seat.
+
+    Every record, directory, context file and seat ledger is written by the
+    production bookkeeping; only the dispatches are answered in process (to a
+    log of their own, so the case's call log shows the test's calls alone) and
+    repeated read-only git queries are observed once. passes=None continues
+    while the unit needs seats: through the first pass, then the final sweep
+    when every row is done. test_seat_checkpoint_matches_a_real_spine proves
+    the result against a checkpoint a process spine emits.
+    """
+    empty = case.config.with_name("build-config.json")
+    empty.write_text("{}")
+    log = case.log.with_name("build-calls.json")
+    commands = dict(case.commands, **{name: [sys.executable, str(case.fake), name, str(empty), str(log)]
+                                      for name in ("seats", "naked-agent", "chatgpt-app", "derive")})
+    observed = {}
+
+    def executor(argv, **options):
+        key = tuple(argv) if isinstance(argv, list) and argv[:1] == ["git"] and argv[1] in STABLE_GIT else None
+        if key not in observed:
+            result = case.execute(argv, **options)
+            if key is None:
+                return result
+            observed[key] = result
+        return observed[key]
+
+    runner = Runner(case.repo, UNIT, commands=commands, executor=executor)
+    runner.prepare_contract()
+    done = 0
+    while (passes is None or done < passes) and runner.inspect().state == "NEEDS_SEATS":
+        records = len(runner.state["seat_records"])
+        runner.next_seat()
+        assert len(runner.state["seat_records"]) == records + 1 and not runner.state["seat_records"][-1]["added"]
+        done += 1
+    assert passes is None or done == passes, "the unit stopped needing seats early"
+    runner.save()
+    return runner.state
+
+
+def work(runner, row_id=ROW):
+    """run()'s RUNNABLE step while the row stays open: rounds only, no seats or readiness."""
+    while (next(r for r in runner.selected() if r["id"] == row_id)["status"] == "open"
+           and not runner.state.get("guard_failure")):
+        runner.work_row(row_id)
+    return next(r for r in runner.selected() if r["id"] == row_id)
