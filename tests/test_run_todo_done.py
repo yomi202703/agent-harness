@@ -324,6 +324,100 @@ class V2CompletionTests(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text())['status'], 'open')
 
 
+class LaneDependencyTests(unittest.TestCase):
+    """A `lane:<name>` entry is judged by check_todo.py's lane rule in a
+    temporary repository holding the queue; never the real queue."""
+
+    write = RunTodoDoneTests.write
+    run_main = RunTodoDoneTests.run_main
+    v2 = V2CompletionTests.v2
+    RID = V2CompletionTests.RID
+
+    def setUp(self):
+        RunTodoDoneTests.setUp(self)
+        # A hook running these tests may export GIT_DIR and friends, which
+        # would point every git call at the outer repository.
+        clean = {key: value for key, value in os.environ.items()
+                 if not key.startswith("GIT_")}
+        patcher = mock.patch.dict(os.environ, clean, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = self.path.parent
+        (self.root / "TODO.policy.json").write_text(json.dumps({"grandfathered": [self.RID]}))
+        self.git("init", "-q", "-b", "main")
+        self.commit("base")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ("git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args),
+            check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message: str) -> None:
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def complete_with(self, *entries: str) -> tuple[int, str, str, str]:
+        self.write(self.v2(depends_on=list(entries)))
+        before = self.path.read_text()
+        code, out, err = self.run_main("--reviewer-ok", self.RID)
+        status = json.loads(self.path.read_text())["status"]
+        if code:
+            self.assertEqual(self.path.read_text(), before)
+        return code, out, err, status
+
+    def close_lane(self, name: str, closed: bool) -> None:
+        farm = self.root / "harness" / "farm"
+        farm.mkdir(parents=True, exist_ok=True)
+        lane = {"lane": name, **({"closed_at": "2026-10-11T00:00:00Z"} if closed else {})}
+        (farm / "lanes.jsonl").write_text(json.dumps(lane) + "\n")
+
+    def test_a_lane_merged_into_head_lets_the_row_complete(self):
+        self.git("branch", "lane/merged-1")
+        self.commit("after the lane")
+        code, out, err, status = self.complete_with("lane:merged-1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(status, "done")
+        self.assertIn("DONE", out)
+
+    def test_a_closed_lane_whose_branch_is_gone_lets_the_row_complete(self):
+        self.close_lane("gone-1", closed=True)
+        code, _, err, status = self.complete_with("lane:gone-1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(status, "done")
+
+    def test_an_unmerged_lane_refuses_and_says_why(self):
+        self.git("checkout", "-q", "-b", "lane/open-1")
+        self.commit("lane work")
+        self.git("checkout", "-q", "main")
+        self.close_lane("open-1", closed=True)  # closed_at counts only once the branch is gone
+        code, _, err, status = self.complete_with("lane:open-1")
+        self.assertEqual(code, 2)
+        self.assertEqual(status, "open")
+        self.assertIn("lane:open-1 (lane not merged and not closed: "
+                      "branch lane/open-1 is not merged into HEAD)", err)
+
+    def test_a_gone_lane_without_closed_at_refuses(self):
+        self.close_lane("gone-2", closed=False)
+        code, _, err, status = self.complete_with("lane:gone-2")
+        self.assertEqual(code, 2)
+        self.assertEqual(status, "open")
+        self.assertIn("lane:gone-2 (lane not merged and not closed: "
+                      "branch lane/gone-2 does not exist", err)
+
+    def test_the_refusal_names_every_unmet_entry(self):
+        other = "t-ah-20261006-120001"
+        (self.root / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [self.RID, other]}))
+        self.git("branch", "lane/merged-2")
+        self.write(self.v2(depends_on=[other, "lane:merged-2", "lane:absent-1"]),
+                   self.v2(id=other))
+        code, _, err = self.run_main("--reviewer-ok", self.RID)
+        self.assertEqual(code, 2)
+        self.assertIn(f"{other} (unfinished row: open)", err)
+        self.assertIn("lane:absent-1 (lane not merged and not closed:", err)
+        self.assertNotIn("lane:merged-2", err)
+
+
 class ProcessGroupTimeoutTests(unittest.TestCase):
     """The deadline holds for the whole tree the acceptance starts: a
     grandchild that keeps running must neither hold evaluate past its
