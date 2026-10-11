@@ -54,7 +54,10 @@ assertions, strengthened in places (noted).
   starts at its seat and a readiness test starts at its final head.
   `test_seat_checkpoint_matches_a_real_spine` proves it: state, runtime files
   and the twelve seat requests equal those a process spine emits, rebound for
-  repository path, commit ids and the ledger's run id and clock.
+  repository path, commit ids and the ledger's run id and clock. `[legacy]`
+  runs a unit with no spec_ref; `[spec]` admits a spec_ref unit and resumes
+  the process spine from a stored contract, and both sides must hold the
+  admitted-spec bytes at the referenced hash.
 - Deadlines. The role-deadline tests' descendants acknowledge their PID
   before their late write and a bounded poll proves every one gone, instead
   of sleeping past the late write; the marker-based descendant tests remain
@@ -64,9 +67,12 @@ assertions, strengthened in places (noted).
   `test_adapter_sigterm_unwind_is_never_an_outcome`). Budgets are unchanged.
 - Inherited alarm. The contract acceptance bounds the run with an alarm
   inherited through `exec`. The autouse `grill_harness.inherited_alarm`
-  fails any test here that cancels, re-arms or catches SIGALRM, and puts the
-  bound back. New test, no base id:
-  `test_alarm_guard_fails_a_test_that_cancels_rearms_or_catches_the_inherited_alarm`
+  fails any test here that cancels, re-arms, extends or catches SIGALRM, and
+  puts the bound back; the timer must stay at or below its starting value less
+  monotonic elapsed time. New tests, no base id:
+  `test_alarm_guard_measures_the_timer_against_remaining_less_elapsed`
+  checks that comparison, and
+  `test_alarm_guard_fails_a_test_that_cancels_rearms_extends_or_catches_the_inherited_alarm`
   runs the guard under a real perl alarm. `conftest.py` reports a run in which
   the wall clock ran ahead of the monotonic clock: the machine slept, which
   stops the alarm and pytest's clock on macOS, and lets production's
@@ -88,7 +94,7 @@ Modes:
 | L | checkout fixture with code.txt instead of a Git Case |
 | A | descendants acknowledge their PID; bounded poll proves them gone instead of a fixed sleep |
 
-Base ids: 326 (collected at b7b118af). Every one is still collected under the same id; tests added: `test_seat_checkpoint_matches_a_real_spine`.
+Base ids: 326 (collected at b7b118af). Every one is still collected under the same id; tests added: `test_seat_checkpoint_matches_a_real_spine[legacy]` and `[spec]`, `test_alarm_guard_fails_a_test_that_cancels_rearms_extends_or_catches_the_inherited_alarm`, `test_alarm_guard_measures_the_timer_against_remaining_less_elapsed` (four cases).
 
 | base test id | now held by | mode | process-level test proving the real wiring | note |
 | --- | --- | --- | --- | --- |

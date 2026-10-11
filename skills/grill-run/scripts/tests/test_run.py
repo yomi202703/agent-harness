@@ -13,10 +13,11 @@ import time
 
 import pytest
 
-from grill_harness import ROW, SCRIPTS, UNIT, Case, changes, finding, row, seat_checkpoint, work
+from grill_harness import ROW, SCRIPTS, UNIT, Case, admit, changes, finding, row, seat_checkpoint, work
 from inspect_unit import EXITS, SEATS, inspect_unit, ranked_operable
 from round_adapter import LOOP_RULES, extend_prompt
 from run import DEADLINES, RunError, StepError, invoke, main
+from spec_contract import sha256
 
 
 def inspect(rows, **kw):
@@ -289,15 +290,26 @@ def test_stale_main_merge_conflict_refuses_ready_even_with_integrate_success(cas
     assert case.git("merge-tree", "--write-tree", "main", runner.branch, check=False).returncode != 0
 
 
-def test_seat_checkpoint_matches_a_real_spine(tmp_path, repo_template):
+@pytest.mark.parametrize("spec", [False, True], ids=["legacy", "spec"])
+def test_seat_checkpoint_matches_a_real_spine(tmp_path, repo_template, spec):
     """The generated checkpoint equals, rebound, the one a process spine emits.
 
     Same state, same runtime files and the same twelve seat requests; only
     the repository path, commit ids and the ledger's run id and clock differ,
-    and the lock file, which run() creates on its next entry.
+    and the lock file, which run() creates on its next entry. The spec case
+    admits a spec_ref unit and the process spine resumes: one run stores the
+    admitted snapshot, a second runs to READY; both checkpoints hold the
+    admitted-spec bytes and every outside seat request the spec_ref unit.
     """
     emitted, built = (Case(tmp_path / name, repo_template, inprocess=name == "built")
                       for name in ("emitted", "built"))
+    if spec:
+        ref, data = admit(emitted)
+        assert admit(built) == (ref, data)
+        stored = emitted.runner()
+        stored.prepare_contract()
+        stored.save()
+        assert emitted.calls() == []
     assert emitted.runner().run().state == "READY_TO_LAND"
     work(built.runner())
     seat_checkpoint(built)
@@ -319,6 +331,16 @@ def test_seat_checkpoint_matches_a_real_spine(tmp_path, repo_template):
 
     real, generated = view(emitted, emitted.log), view(built, built.log.with_name("build-calls.json"))
     assert len(real[1]) == 12 and "state.json" in real[0]
+    if spec:
+        for case in (emitted, built):
+            runner = case.runner()
+            snapshot = (runner.directory / "admitted-spec.json").read_bytes()
+            assert snapshot == data and sha256(snapshot) == ref["sha256"]
+        outside = [c["request"] for c in real[1] if c["mode"] != "seats"]
+        assert len(outside) == 4 and all(ref["sha256"] in r["unit_text"] for r in outside), outside
+        assert real[0]["admitted-spec.json"] == data.decode()
+    else:
+        assert "admitted-spec.json" not in real[0]
     assert real == generated
     assert built.runner().run().state == "READY_TO_LAND"
 
@@ -446,18 +468,23 @@ def test_invalid_queue_and_multiple_initial_rows_refused(spine):
     assert case.calls() == []
 
 
-def test_alarm_guard_fails_a_test_that_cancels_rearms_or_catches_the_inherited_alarm(tmp_path):
+def test_alarm_guard_fails_a_test_that_cancels_rearms_extends_or_catches_the_inherited_alarm(tmp_path):
     # The contract acceptance bounds the run by an alarm inherited through
     # exec; the autouse guard fails any test that takes it away, and puts it back.
+    # test_extends is the reproduced case: 0.1 s elapsed, deadline pushed 0.05 s
+    # later, the timer still below its value at the test's start.
     (tmp_path / "conftest.py").write_text(
         f"import sys\nsys.path.insert(0, {str(Path(__file__).parent)!r})\n"
         "from grill_harness import inherited_alarm  # noqa: F401\n")
     (tmp_path / "test_alarm.py").write_text(
-        "import signal\n"
+        "import signal, time\n"
         "def test_inherited():\n    assert signal.getitimer(signal.ITIMER_REAL)[0] > 0\n"
+        "def test_waits():\n    time.sleep(.1)\n"
         "def test_cancels():\n    signal.alarm(0)\n"
         "def test_restored():\n    assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 300\n"
         "def test_rearms():\n    signal.alarm(500)\n"
+        "def test_extends():\n    left = signal.getitimer(signal.ITIMER_REAL)[0]\n    time.sleep(.1)\n"
+        "    signal.setitimer(signal.ITIMER_REAL, left - .05)\n"
         "def test_catches():\n    signal.signal(signal.SIGALRM, lambda *a: None)\n"
         "def test_last():\n    assert signal.getsignal(signal.SIGALRM) is signal.SIG_DFL\n"
         "    assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 300\n")
@@ -466,10 +493,23 @@ def test_alarm_guard_fails_a_test_that_cancels_rearms_or_catches_the_inherited_a
                             cwd=tmp_path, capture_output=True, text=True, timeout=120)
     out = result.stdout
     assert result.returncode == 1, out + result.stderr
-    assert "6 passed, 3 errors" in out, out  # a guard failure is a teardown error
-    assert "was cancelled" in out and "armed or re-armed" in out and "SIGALRM disposition changed" in out, out
-    for name in ("test_cancels", "test_rearms", "test_catches"):
+    assert "8 passed, 4 errors" in out, out  # a guard failure is a teardown error
+    assert "was cancelled" in out and "armed, re-armed or extended" in out and "SIGALRM disposition changed" in out, out
+    for name in ("test_cancels", "test_rearms", "test_extends", "test_catches"):
         assert "ERROR test_alarm.py::" + name in out, out
+
+
+@pytest.mark.parametrize("left_after,elapsed,disturbed", [
+    (299.9, .1, False),   # time passed, nothing touched
+    (299.95, .1, True),   # the reproduction: extended 0.05 s, still below the start
+    (299.905, .1, False), # within the clock-read slack
+    (300.5, .1, True),    # re-armed above the start
+])
+def test_alarm_guard_measures_the_timer_against_remaining_less_elapsed(left_after, elapsed, disturbed):
+    from grill_harness import alarm_disturbed
+    before = (signal.SIG_DFL, (300.0, 0.0), 1000.0)
+    after = (signal.SIG_DFL, (left_after, 0.0), 1000.0 + elapsed)
+    assert (alarm_disturbed(before, after) is not None) == disturbed
 
 
 def test_deadline_values_pinned():

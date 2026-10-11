@@ -11,32 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from grill_harness import ROW, UNIT, SCRIPTS, row, seat_checkpoint, work
+from grill_harness import ROW, UNIT, SCRIPTS, admit, fixture_spec, row, sample, seat_checkpoint, work
 from process_scope import RunError
 from spec_contract import Contract, lint_bytes, sha256, spec_reference
 from validate_spec import QUESTIONS, check_report, validate
 from round_adapter import load_tool
-
-
-def sample():
-    return json.loads((SCRIPTS.parent / 'specs/sample.json').read_text())
-
-
-def fixture_spec():
-    spec = sample()
-    spec['scope'] = dict(paths=['code.txt', 'new/'], existing=['code.txt'], new=['new/result.py'])
-    return spec
-
-
-def admit(case, data=None, reference=None):
-    data = json.dumps(fixture_spec()).encode() if data is None else data
-    (case.repo / 'spec.json').write_bytes(data)
-    ref = reference or dict(path='spec.json', sha256=sha256(data))
-    unit = case.repo / 'docs/decisions/units' / (UNIT + '.md')
-    unit.write_text('# Unit\n- choice: CONFLICTING-UNIT-OBLIGATION must build forbidden.txt\n- spec_ref: ' + json.dumps(ref) + '\n')
-    case.git('add', '.')
-    case.git('commit', '-m', 'Admit fixture spec')
-    return ref, data
 
 
 def test_valid_spec_and_documented_linter(tmp_path):

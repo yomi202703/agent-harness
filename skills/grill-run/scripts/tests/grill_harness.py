@@ -23,6 +23,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from run import Runner, RunError, StepError, invoke  # noqa: E402
+from spec_contract import sha256  # noqa: E402
 
 UNIT = "d-ah-20261007-021526"
 ROW = "t-ah-20261007-022124"
@@ -144,42 +145,73 @@ exec(compile(FAKE, "<grill fake>", "exec"), _FAKE)
 
 
 def alarm_state():
-    return signal.getsignal(signal.SIGALRM), signal.getitimer(signal.ITIMER_REAL)
+    """SIGALRM's disposition and ITIMER_REAL, with the monotonic clock read beside the timer."""
+    return signal.getsignal(signal.SIGALRM), signal.getitimer(signal.ITIMER_REAL), time.monotonic()
+
+
+# Clock reads around getitimer differ by microseconds; an extension the guard
+# must catch is far larger (the reproduced one was 0.05 s).
+ALARM_SLACK = .01
 
 
 def alarm_disturbed(before, after):
     """Why after is not before less elapsed time; None when it is.
 
     The contract acceptance runs the suite under an inherited alarm (perl
-    alarm, then exec), so a test that cancels, re-arms or catches SIGALRM
-    takes away the only bound on a hung run.
+    alarm, then exec), so a test that cancels, re-arms, extends or catches
+    SIGALRM takes away the only bound on a hung run. Both the timer and the
+    monotonic clock stop while macOS sleeps, so elapsed time is the monotonic one.
     """
-    (handler, (remaining, interval)), (handler_now, (remaining_now, interval_now)) = before, after
+    (handler, (remaining, interval), started), (handler_now, (remaining_now, interval_now), now) = before, after
     if handler_now != handler:
         return f"SIGALRM disposition changed from {handler!r} to {handler_now!r}"
     if interval_now != interval:
         return f"ITIMER_REAL interval changed from {interval} to {interval_now}"
     if remaining and not remaining_now:
         return f"the inherited alarm ({remaining:.0f}s left) was cancelled"
-    if remaining_now > remaining:
-        return f"ITIMER_REAL armed or re-armed: {remaining:.0f}s left before, {remaining_now:.0f}s after"
+    expected = max(remaining - (now - started), 0) if remaining else 0
+    if remaining_now > expected + ALARM_SLACK:
+        return (f"ITIMER_REAL armed, re-armed or extended: {remaining:.3f}s left before, "
+                f"{now - started:.3f}s elapsed, {remaining_now:.3f}s left after (expected at most {expected:.3f}s)")
     return None
 
 
 @pytest.fixture(autouse=True)
 def inherited_alarm():
     """Each test leaves SIGALRM and ITIMER_REAL as it found them, less elapsed time."""
-    before, started = alarm_state(), time.monotonic()
+    before = alarm_state()
     yield
-    problem = alarm_disturbed(before, alarm_state())
+    after = alarm_state()
+    problem = alarm_disturbed(before, after)
     if problem:
         # Put the bound back before failing, so the rest of the run stays bounded.
-        (handler, (remaining, interval)) = before
+        (handler, (remaining, interval), started) = before
         if handler is not None:
             signal.signal(signal.SIGALRM, handler)
         signal.setitimer(signal.ITIMER_REAL,
                          max(remaining - (time.monotonic() - started), .001) if remaining else 0, interval)
     assert problem is None, problem
+
+
+def sample():
+    return json.loads((SCRIPTS.parent / "specs/sample.json").read_text())
+
+
+def fixture_spec():
+    spec = sample()
+    spec["scope"] = dict(paths=["code.txt", "new/"], existing=["code.txt"], new=["new/result.py"])
+    return spec
+
+
+def admit(case, data=None, reference=None):
+    data = json.dumps(fixture_spec()).encode() if data is None else data
+    (case.repo / "spec.json").write_bytes(data)
+    ref = reference or dict(path="spec.json", sha256=sha256(data))
+    unit = case.repo / "docs/decisions/units" / (UNIT + ".md")
+    unit.write_text("# Unit\n- choice: CONFLICTING-UNIT-OBLIGATION must build forbidden.txt\n- spec_ref: " + json.dumps(ref) + "\n")
+    case.git("add", ".")
+    case.git("commit", "-m", "Admit fixture spec")
+    return ref, data
 
 
 def build_template(directory):
