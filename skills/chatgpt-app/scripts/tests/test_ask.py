@@ -578,6 +578,30 @@ def test_conversation_id_falls_back_to_the_route_in_the_url():
     assert ask.conversation_id(_WS()) == "6ac0-abc"
 
 
+@pytest.mark.parametrize("key", [
+    "chatgpt:conversation:local-chatgpt:0f1e2d3c-4b5a-4968-8776-655443322110",
+    "local-chatgpt:0f1e2d3c-4b5a-4968-8776-655443322110"])
+def test_an_unsaved_conversations_local_id_is_no_conversation_id(key):
+    # 26.1007.30912 keys a conversation the server has not saved by a local
+    # id the app made (local-chatgpt:<uuid>); the graph route refuses it
+    # (HTTP 400), and the server's id replaces it later. Nor does a route
+    # the window was opened on name the unsaved conversation it now holds.
+    class _WS:
+        def evaluate(self, expr):
+            if expr == "location.href":
+                return cdp.CONVERSATION_URL + "6ac0-older"
+            return key
+    assert ask.conversation_id(_WS()) is None
+
+
+def test_a_saved_rows_key_is_its_conversation_id():
+    class _WS:
+        def evaluate(self, expr):
+            return (cdp.MAIN_URL if expr == "location.href" else
+                    "chatgpt:conversation:0f1e2d3c-4b5a-4968-8776-655443322110")
+    assert ask.conversation_id(_WS()) == "0f1e2d3c-4b5a-4968-8776-655443322110"
+
+
 def _stub_read_world(monkeypatch, shown, generating=False):
     view = {"conv": shown, "navigated": []}
     monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
@@ -714,6 +738,7 @@ def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
         "<html>backend-api/ios/attestation_challenge 再試行", True))
     # No turns (a clean chat) and generating, so the send registers at once.
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "generating": True})
+    monkeypatch.setattr(ask, "send_registered", lambda ws: True)
     monkeypatch.setattr(ask, "conversation_id", lambda ws: None)
     monkeypatch.setattr(ask, "arm_new_chat_guard", lambda ws: ("t", None))
     assert ask.run_prompt("ws", {"id": "A"}, "hello") == ask.RETRY_FRESH

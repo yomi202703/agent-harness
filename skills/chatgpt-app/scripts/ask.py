@@ -122,8 +122,9 @@ ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
 ATTESTATION_TEXT = "attestation_challenge"
 RETRY_FRESH = -1          # run_prompt's internal "retry on a new instance"
 
-# Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30)
-# and on 26.928.31416 (2026-10-05: picker, slider and composer attribute).
+# Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30),
+# on 26.928.31416 (2026-10-05: picker, slider and composer attribute) and on
+# 26.1007.30912 (2026-10-11: every hook below; reference/ui-contract.md).
 # The app's DOM is not chatgpt.com's: there is no #prompt-textarea and no
 # data-testid on the composer, so every hook here is an aria-label or a data-*
 # attribute. Re-probe these first when a run misbehaves.
@@ -176,6 +177,14 @@ RETRY_LABEL = r"^(Try again|再試行|もう一度試す)$"
 # an id the account does not hold renders CONVERSATION_FAILED.
 CONVERSATION_ROW = "data-sidebar-chatgpt-conversation-key"
 CONVERSATION_PREFIX = "chatgpt:conversation:"
+# Since 26.1007.30912 a send first opens a conversation the server has not
+# saved, keyed by an id the app made itself: LOCAL_PREFIX and a client uuid,
+# on the sidebar row as CONVERSATION_PREFIX + that id. The app moves every
+# key to the server's id once the server sends it during the stream (its
+# local-to-server map in the bundle), and the graph route answers 400 for
+# the local form (an invented uuid answered 404, its local form 400,
+# 2026-10-11). So a local id names no conversation an issue or fetch can use.
+LOCAL_PREFIX = "local-chatgpt:"
 CONVERSATION_FAILED = r"会話を読み込めませんでした|couldn.t load"
 NEW_WINDOW_ITEM = "新しいウィンドウ"
 NEW_WINDOW_ITEM_EN = "New Window"
@@ -1035,19 +1044,40 @@ def open_window(port=PORT, wait_s=25):
                   "acknowledgment failed); it was closed again")
 
 
+def row_conversation(key):
+    """What a sidebar row key names: (conversation id or None, unsaved).
+
+    `unsaved` is True for a conversation the server has not saved, whose
+    row carries the app's local id (LOCAL_PREFIX); it has no id yet.
+    """
+    if not isinstance(key, str):
+        return None, False
+    conv = key[len(CONVERSATION_PREFIX):] if key.startswith(
+        CONVERSATION_PREFIX) else key
+    if conv.startswith(LOCAL_PREFIX):
+        return None, True
+    return (conv if key.startswith(CONVERSATION_PREFIX) else None), False
+
+
 def conversation_id(ws):
     """The id of the conversation this window has open, or None.
 
     None for a clean chat, for a temporary chat, and for a first turn the
-    server has not saved yet: none of them has a sidebar row to point at.
+    server has not saved yet: the first two have no sidebar row to point at,
+    and the last one's row carries the app's local id, which no route takes.
     """
     key = ws.evaluate(r"""(() => {
       const c = document.querySelector('[%s] [aria-current="page"]');
       const row = c && c.closest('[%s]');
       return row ? row.getAttribute('%s') : null; })()"""
                       % (CONVERSATION_ROW, CONVERSATION_ROW, CONVERSATION_ROW))
-    if isinstance(key, str) and key.startswith(CONVERSATION_PREFIX):
-        return key[len(CONVERSATION_PREFIX):]
+    conv, unsaved = row_conversation(key)
+    if conv:
+        return conv
+    if unsaved:
+        # The window holds a conversation not saved yet; a route it was
+        # opened on names some other one.
+        return None
     # The URL keeps the route the window was opened on, so it goes stale once
     # the owner clicks elsewhere in that window; the sidebar is asked first.
     href = ws.evaluate("location.href")
@@ -1812,9 +1842,10 @@ def new_chat_refusal(seen):
             or not (seen["row"] is None or isinstance(seen["row"], str))):
         return "the page's sidebar and route could not be read"
     if seen["row"] is not None:
-        conv = (seen["row"][len(CONVERSATION_PREFIX):]
-                if seen["row"].startswith(CONVERSATION_PREFIX) else seen["row"])
-        return f"the page has conversation {conv} open"
+        conv, unsaved = row_conversation(seen["row"])
+        if unsaved:
+            return "the page has an unsaved conversation open"
+        return f"the page has conversation {conv or seen['row']} open"
     if seen["href"] != MAIN_URL:
         return f"the page's route {seen['href']!r} is not an empty new chat"
     st = seen.get("state")
@@ -1836,6 +1867,50 @@ def new_chat_refusal(seen):
         if st[key] != want:
             return f"the page's state field {key} is {st[key]!r}, not {want!r}"
     return None
+
+
+REGISTER_WAIT_S = 10          # how long a click is given to show it sent
+REGISTER_EVERY_S = 0.5
+
+
+def send_registered(ws):
+    """True once the page shows that the click sent the prompt.
+
+    A turn, an answer or a reply generating, or a current sidebar row where
+    the new chat had none: since 26.1007.30912 a send first opens a row keyed
+    by the app's local id, and its turns render later, so the row is often
+    the first sign (the owner's send of 2026-10-11 had a row and no turn two
+    seconds after its click). A route that moved without a row, as to
+    another conversation whose turns have not rendered, is no sign: the
+    retry's check refuses that page. One evaluation reads the snapshot; one
+    that cannot be read is no sign either.
+    """
+    try:
+        raw = ws.evaluate(r"""(() => JSON.stringify(Object.assign(
+          {send_registered: true}, JSON.parse((%s)()))))()""" % _js_snapshot())
+    except OSError:
+        return False
+    try:
+        seen = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        seen = None
+    if not isinstance(seen, dict) or seen.get("send_registered") is not True:
+        return False
+    st = seen.get("state")
+    if isinstance(st, dict) and (st.get("user_turns") or st.get("last_turn")
+                                 or st.get("assistant_turns")
+                                 or st.get("generating")):
+        return True
+    return isinstance(seen.get("row"), str)
+
+
+def wait_registered(ws, wait_s=REGISTER_WAIT_S):
+    """send_registered(), asked until it holds or `wait_s` has passed."""
+    for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
+        time.sleep(REGISTER_EVERY_S)
+        if send_registered(ws):
+            return True
+    return False
 
 
 def arm_new_chat_guard(ws):
@@ -2622,11 +2697,6 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
     model = read_model(ws) if meta_path else None
     before = read_state(ws)
 
-    def send_registered():
-        st = read_state(ws)
-        return (st.get("user_turns", 0) >= 1 or st.get("last_turn")
-                or st.get("assistant_turns", 0) >= 1 or st.get("generating"))
-
     # Every insertion, a retry's included, is preceded by the new-chat check:
     # a first click that did not register leaves the window free to move,
     # and a retry typed blind would land wherever it moved to. The check
@@ -2658,8 +2728,7 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
                   f"the prompt was not sent again, but the first click may "
                   f"still have sent it, and no id was issued.", file=sys.stderr)
             return 9
-        time.sleep(2)
-        if send_registered():
+        if wait_registered(ws):
             break
     else:
         print("ERROR: send did not register (no new user turn).",
