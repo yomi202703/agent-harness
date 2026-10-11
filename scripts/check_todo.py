@@ -32,7 +32,10 @@ A wait on another row or on a lane lives in `depends_on` (d-ah-20261011-135836).
 A v2 row that is not done and whose `body` or `reason` names the id of another
 row of the queue that is not done, while `depends_on` leaves that id out, is a
 hidden wait; ids of done rows, ids the queue does not hold and the row's own id
-are ignored. With --waits (the audit) the command fails while any hidden wait
+are ignored, as are the row's own `origin` and a row whose `depends_on` lists
+the citing row, since listing that one back would make a cycle
+(d-ah-20261011-151827). A `depends_on` cycle among two rows or more is
+refused wherever the queue is validated. With --waits (the audit) the command fails while any hidden wait
 exists. By default it judges the index against HEAD, as for expiry: it fails on
 hidden waits of rows the staged queue adds or modifies and names those of
 untouched rows without failing, so a commit that leaves the queue alone is
@@ -416,6 +419,39 @@ def dropped_dependencies(text: str) -> list[tuple[str, str]]:
     return out
 
 
+def depends_on_cycles(text: str) -> list[list[str]]:
+    """Each set of two or more rows whose `depends_on` entries reach one
+    another, sorted; lane entries, ids the queue does not hold and a row's
+    own id lead nowhere, so a row listing itself is left as it was."""
+    if queue_shape(text) != "v2":
+        return []
+    rows = _rows_by_id(text)
+    edges = {row_id: [entry for entry in row["depends_on"]
+                      if entry in rows and entry != row_id]
+             if _is_string_list(row.get("depends_on")) else []
+             for row_id, row in rows.items()}
+    reach: dict[str, set[str]] = {}
+    for start in edges:
+        seen: set[str] = set()
+        todo = list(edges[start])
+        while todo:
+            node = todo.pop()
+            if node not in seen:
+                seen.add(node)
+                todo.extend(edges[node])
+        reach[start] = seen
+    out: list[list[str]] = []
+    placed: set[str] = set()
+    for row_id in sorted(edges):
+        if row_id in placed or row_id not in reach[row_id]:
+            continue
+        members = sorted(other for other in reach[row_id]
+                         if row_id in reach[other])
+        placed.update(members)
+        out.append(members)
+    return out
+
+
 def parse_day(value: object) -> date | None:
     """A YYYY-MM-DD string naming a real day, else None."""
     if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
@@ -509,7 +545,8 @@ def cited_ids(row: dict) -> list[str]:
 def hidden_waits(text: str) -> list[HiddenWait]:
     """Every unfinished v2 row naming another unfinished row of the queue in
     its prose while leaving it out of `depends_on`; done and dropped rows are
-    finished on both sides."""
+    finished on both sides. The row's own `origin` and a row that already
+    depends on the citing row are not waits (d-ah-20261011-151827)."""
     if queue_shape(text) != "v2":
         return []
     rows = _rows_by_id(text)
@@ -522,7 +559,10 @@ def hidden_waits(text: str) -> list[HiddenWait]:
         for cited in cited_ids(row):
             other = rows.get(cited)
             if (cited == row_id or other is None or other.get("status") in TERMINAL
-                    or cited in listed):
+                    or cited in listed or cited == row.get("origin")):
+                continue
+            back = other.get("depends_on")
+            if _is_string_list(back) and row_id in back:
                 continue
             out.append(HiddenWait(row_id, cited, str(other.get("status"))))
     return out
@@ -730,6 +770,9 @@ def check_text(path: Path, text: str, policy: Policy | None) -> Result:
         violations.extend(_check_row(path, line_number, line, policy, shape))
     if policy is not None:
         violations.extend(_check_ids(path, lines))
+    for members in depends_on_cycles(text):
+        violations.append(f"{path}: rows {', '.join(members)} form a depends_on "
+                          "cycle, so none of them can start; take one entry out")
     for row_id, dropped in dropped_dependencies(text):
         violations.append(f"{path}: row {row_id} depends on dropped row {dropped}, "
                           "a wait that can no longer be met; take it out of depends_on")

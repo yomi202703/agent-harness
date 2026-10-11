@@ -40,8 +40,9 @@ receipt as `update`. `update` and `renew` refuse a dropped row, and `update`
 never writes `dropped`.
 
 A `depends_on` entry, written by `add` or `update`, is a row id or
-`lane:<name>` (d-ah-20261011-135836); any other entry is refused by the same
-queue validation, so nothing is written.
+`lane:<name>` (d-ah-20261011-135836); any other entry, and an entry that
+closes a `depends_on` cycle among rows (d-ah-20261011-151827), is refused by
+the same queue validation, so nothing is written.
 
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the

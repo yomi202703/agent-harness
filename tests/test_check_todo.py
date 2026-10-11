@@ -1747,5 +1747,101 @@ class DroppedTests(unittest.TestCase):
         self.assertEqual(self.gate("--waits")[0], 0)
 
 
+class WaitExemptionTests(unittest.TestCase):
+    """d-ah-20261011-151827: a citation of the row's own origin, or of a row
+    that already depends on the citing row, is not a hidden wait; a
+    depends_on cycle among rows is refused."""
+    TODAY = WaitsTests.TODAY
+    setUp = WaitsTests.setUp
+    git = WaitsTests.git
+    commit = WaitsTests.commit
+    add = WaitsTests.add
+    gate = WaitsTests.gate
+
+    def test_a_citation_of_the_rows_own_origin_is_not_a_wait(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"Follow-up found while doing {first}", origin=first)
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("cites unfinished row", err)
+        self.assertNotIn(f"row {second}", out)
+        self.assertEqual(self.gate("--waits")[0], 0)
+
+    def test_a_back_reference_is_not_a_wait(self):
+        first = self.add()
+        second = self.add(f"Builds on {first}", depends_on=[first])
+        self.commit("rows")
+        # first now names second, which already waits on first.
+        self.new_todo.update(self.queue, first, {"status": "blocked",
+                                                 "reason": f"{second} waits on this"})
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("cites unfinished row", err)
+        self.assertEqual(self.gate("--waits")[0], 0)
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+
+    def test_a_citation_that_is_neither_still_fails(self):
+        first = self.add()
+        other = self.add()
+        third = self.add(depends_on=[other])
+        self.commit("rows")
+        # origin names another row and the cited row waits on another row.
+        fourth = self.add(f"Continue after {first} and {third}", origin=other)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {fourth} cites unfinished row {first} (open)", err)
+        self.assertIn(f"row {fourth} cites unfinished row {third} (open)", err)
+        self.assertEqual(self.gate("--waits")[0], 1)
+
+    def assert_cycle_refused(self, members, closing, entry):
+        before = self.queue.read_bytes()
+        expected = f"rows {', '.join(sorted(members))} form a depends_on cycle"
+        with self.assertRaisesRegex(SystemExit, expected):
+            self.new_todo.update(self.queue, closing, {"depends_on": [entry]})
+        self.assertEqual(self.queue.read_bytes(), before)
+        # Written by hand, with a forged receipt, the check refuses it too.
+        rows = checker._rows_by_id(before.decode())
+        rows[closing]["depends_on"] = [entry]
+        text = "".join(json.dumps(row) + "\n" for row in rows.values())
+        checker.record_write(self.queue, before.decode(), text)
+        self.queue.write_text(text)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(expected, err)
+        self.assertEqual(checker.depends_on_cycles(text), [sorted(members)])
+
+    def test_a_two_row_cycle_is_refused(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        self.commit("rows")
+        self.assert_cycle_refused([first, second], first, second)
+
+    def test_a_three_row_cycle_is_refused(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        third = self.add(depends_on=[second, "lane:todo-drop-1"])
+        self.commit("rows")
+        self.assertEqual(checker.depends_on_cycles(self.queue.read_text()), [])
+        self.assert_cycle_refused([first, second, third], first, third)
+
+    def test_a_cycle_is_refused_when_a_row_is_added(self):
+        first = self.add()
+        self.commit("first")
+        later = "t-ah-20261011-090002"  # the next id add allocates here
+        before = self.queue.read_bytes()
+        self.new_todo.update(self.queue, first, {"depends_on": [later]})
+        with self.assertRaisesRegex(SystemExit, "form a depends_on cycle"):
+            self.add(depends_on=[first])
+        self.assertEqual(checker._rows_by_id(self.queue.read_text())[first]["depends_on"],
+                         [later])
+        self.assertNotEqual(self.queue.read_bytes(), before)
+        self.assertNotIn(later, checker._rows_by_id(self.queue.read_text()))
+
+
 if __name__ == "__main__":
     unittest.main()
