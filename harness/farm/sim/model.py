@@ -6,32 +6,41 @@ This is a *copy* of the running gate, not an improved one. Where
 module has the same hole on purpose: a model that quietly repairs the original
 finds nothing, and finding is the whole job of `harness/farm/sim/`.
 
-What is copied, and from where:
+What is copied, and from where. Each original is named by its symbol, not by
+a line number, so the table does not drift when the original file is edited:
 
-  gather_issues        integrate.py:105  six checks, evaluated in the order the
-                                         code evaluates them (a, b, e, c, d, f),
-                                         with (e) short-circuiting the rest just
-                                         as integrate.py:164 returns early
-  land                 integrate.py:352  a head main carries lands nothing;
-                                         otherwise the merge of current main and
-                                         the head is built (a conflict refuses),
-                                         acceptance runs on it (red refuses),
-                                         and only then is a token minted and
-                                         main moved to that exact merge
-  check_only           integrate.py:423  refused 1, already landed 0, stale-
-                                         ready 3 when main is not in the head's
-                                         history, ready 0
-  report_stale         integrate.py:309  after a landing, every other lane that
-                                         passes the six checks and is stale
-  check_receipts       receipts.py:26    missing -> unreadable -> argv -> exit
-                                         -> tree, one reason per acceptance
-  check_scope          scope.py:45       forbidden beats owned; `**` crosses `/`
-                                         and a single `*` does not
-  check_fix_commits    fixgate.py:28     judged from the commit type alone
-  consume / TTL        attest.py:39      `now - minted > ttl`, negative when the
-                                         minting clock ran ahead. Left as is.
-  the hook's scope     hookcheck.py:64   a commit already in main is not lane
-                                         work, so merging it again is ungated
+  gather_issues     integrate.gather_issues   six checks, evaluated in the order
+                                              the code evaluates them (a, b, e,
+                                              c, d, f), with (e) short-
+                                              circuiting the rest just as
+                                              gather_issues returns early there
+  land              integrate.land            a head main carries lands nothing;
+                                              otherwise the merge of current
+                                              main and the head is built (a
+                                              conflict refuses), acceptance runs
+                                              on it (red refuses), and only then
+                                              is a token minted and main moved
+                                              to that exact merge
+  check_only        integrate.main            `--check-only`: refused 1, already
+                                              landed 0, stale-ready 3 when main
+                                              is not in the head's history,
+                                              ready 0
+  report_stale      integrate.report_stale    after a landing, every other lane
+                                              that passes the six checks and is
+                                              stale
+  check_receipts    receipts.check_receipts   missing -> unreadable -> argv ->
+                                              exit -> tree, one reason per
+                                              acceptance
+  check_scope       scope.check_scope         forbidden beats owned; `**`
+                                              crosses `/` and a single `*` does
+                                              not
+  check_fix_commits fixgate.check_fix_commits judged from the commit type alone
+  consume / TTL     attest.consume            `now - minted > ttl`, negative
+                                              when the minting clock ran ahead.
+                                              Left as is.
+  the hook's scope  hookcheck._is_lane_work   a commit already in main is not
+                                              lane work, so merging it again is
+                                              ungated
 
 No real I/O lives here. There is no wall clock: time is `World.mint_clock` and
 `World.consume_clock`, two clocks precisely so they can disagree. Nothing in
@@ -46,8 +55,8 @@ dataclasses carry no field for them. Each is a narrowing, never a widening ─�
 the model never refuses something the real gate would pass:
 
   Lane.dirty is a bool, so integrate.py's exemption for paths under `_dev/farm/`
-  (integrate.py:87) cannot be modelled. Read `dirty=True` as "dirty with
-  something that is not a receipt".
+  (integrate._is_receipt_path) cannot be modelled. Read `dirty=True` as
+  "dirty with something that is not a receipt".
 
   Lane has no forbidden_paths, so (c) runs with an empty forbidden list. Only
   the "outside owned_paths" half of scope.check_scope can fire.
@@ -108,17 +117,17 @@ import re
 from dataclasses import dataclass, replace
 from typing import Mapping
 
-# attest.py:22. Not a knob: the model must age tokens exactly as the code does.
+# attest.TTL_SECONDS. Not a knob: the model must age tokens exactly as the code does.
 TTL_SECONDS = 300
-# attest.py:21 ── what `_path` will accept as a commit id at all.
+# attest.SHA ── what `_path` will accept as a commit id at all.
 SHA = re.compile(r"\A[0-9a-f]{7,64}\Z")
 LANE_REF_PREFIX = "lane/"
-# contract.py:20, the default a contract inherits when it names no test_paths.
+# contract.DEFAULT_TEST_PATHS, the default a contract inherits when it names no test_paths.
 DEFAULT_TEST_PATHS = ("tests/**", "**/test_*.py", "**/*_test.py")
 
 
 # ---------------------------------------------------------------- glob scope
-# Copied from scope.py:17-53. fnmatch is wrong here: its `*` crosses `/`.
+# Copied from scope._TOKEN, scope._translate and scope.matches. fnmatch is wrong here: its `*` crosses `/`.
 
 _TOKEN = re.compile(r"\*\*/|\*\*|\*|\?|\[[^\]]*\]")
 
@@ -277,7 +286,7 @@ def synthetic_commit(index: int, *, fix: bool = False) -> str:
 
     The first nibble carries what the model has nowhere else to put: `f` for a
     commit whose subject would have been `fix: ...`, `0` for anything else.
-    fixgate.py:24 reads the conventional-commit type and nothing else, so one
+    fixgate.is_fix_subject reads the conventional-commit type and nothing else, so one
     bit is a faithful stand-in for the subject line.
     """
     return ("f" if fix else "0") + f"{index:039x}"
@@ -312,7 +321,7 @@ def acceptance_exit(name: str, paths) -> int:
 def check_receipts(receipts: tuple[Receipt, ...],
                    expected: tuple[tuple[str, tuple[str, ...]], ...],
                    tree: str) -> list[str]:
-    """receipts.py:26, reason for reason, including which one wins.
+    """receipts.check_receipts, reason for reason, including which one wins.
 
     One reason per acceptance entry: the real function `continue`s after each,
     so a receipt that is both wrong-argv and non-zero-exit reports argv only.
@@ -345,7 +354,7 @@ def check_receipts(receipts: tuple[Receipt, ...],
 def check_fix_commits(head: str, touched: tuple[str, ...],
                       test_paths: tuple[str, ...] = DEFAULT_TEST_PATHS
                       ) -> list[str]:
-    """fixgate.py:28 over the model's single tip commit."""
+    """fixgate.check_fix_commits over the model's single tip commit."""
     if not is_fix_commit(head):
         return []
     if any(matches(path, test_paths) for path in touched):
@@ -365,7 +374,7 @@ def receipts_cover(lane: Lane) -> bool:
 
 
 def gather_issues(lane: Lane) -> list[str]:
-    """integrate.py:105. Every failing check, in the order the code runs them.
+    """integrate.gather_issues. Every failing check, in the order the code runs them.
 
     The lettering is integrate.py's own. Note the order: the docstring at the
     top of integrate.py lists a-b-c-d-e-f, but the function evaluates (e) third
@@ -384,7 +393,7 @@ def gather_issues(lane: Lane) -> list[str]:
             f"(b) contract hashes to {lane.contract_sha[:12]} but the registry "
             f"anchored {lane.anchor_sha[:12]} when the lane opened")
 
-    # (e) the target is a commit object id ── integrate.py:164 returns here
+    # (e) the target is a commit object id ── gather_issues returns here
     if len(lane.head) != 40:
         return issues + [f"(e) head {lane.head!r} is not a commit object id"]
 
@@ -459,7 +468,7 @@ def _lane_of(world: World, commit: str) -> Lane | None:
 
 
 def _is_lane_work(world: World, commit: str) -> bool:
-    """hookcheck.py:64. Both halves matter and both are copied.
+    """hookcheck._is_lane_work. Both halves matter and both are copied.
 
     A commit main already carries is not lane work ── in the model, ancestry of
     HEAD is membership in `merged`. Ancestry of a lane ref is head equality,
@@ -475,7 +484,7 @@ def _is_lane_work(world: World, commit: str) -> bool:
 
 
 def _consume(world: World, commit: str) -> tuple[World, str | None]:
-    """attest.py:39, including the sign of the TTL comparison.
+    """attest.consume, including the sign of the TTL comparison.
 
     `now - minted > ttl` is what the code writes. When the minting clock ran
     ahead of the consuming one that difference is negative, so the token is
@@ -551,7 +560,7 @@ def initial() -> World:
 
 def _open_lane(world: World, event: OpenLane) -> World:
     if event.name in world.lanes or LANE_REF_PREFIX + event.name in world.refs:
-        # registry.py:139 ── append refuses a second registration of one name,
+        # registry.append refuses a second registration of one name,
         # because a new hash would quietly replace the anchor.
         return _log(world, f"reject event=OpenLane lane={event.name} "
                            f"reason=already registered")
@@ -612,7 +621,7 @@ def _rewrite_contract(world: World, event: RewriteContract) -> World:
 def _integrate(world: World, event: Integrate) -> World:
     lane = world.lanes.get(event.name)
     if lane is None:
-        # integrate.py:116 ── registry.find raises and gather_issues returns.
+        # integrate.gather_issues ── registry.find raises and gather_issues returns.
         return _log(world,
                     f"integrate lane={event.name} issue=registry: lane "
                     f"{event.name!r} is not in the registry; open it before "
@@ -689,7 +698,7 @@ def _restart(world: World) -> World:
         lane = world.lanes.get(name)
         if lane is None:
             # A branch in the lane namespace with no registry entry. lane_refs
-            # returns a superset of the registry on purpose (hookcheck.py:53).
+            # returns a superset of the registry on purpose (hookcheck.lane_refs).
             lanes[name] = Lane(name=name, phase="open", anchor_sha="",
                                contract_sha="", acceptance=(), tree="", head="",
                                receipts=(), owned=(), touched=(), dirty=False)

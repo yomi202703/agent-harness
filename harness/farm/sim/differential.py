@@ -22,7 +22,7 @@ When a step cannot be performed as written, the whole sequence comes back as
 
 What cannot be replayed, and why:
 
-  AdvanceClock with a nonzero delta   integrate.py:404 and hookcheck.py:125 both
+  AdvanceClock with a nonzero delta   integrate.land and hookcheck.check_commit both
                                       read `time.time()` and take no injected
                                       clock. The only faithful replay of "300
                                       seconds passed" is 300 seconds, and a
@@ -52,11 +52,11 @@ How the model's synthetic world is realised, exactly and not approximately:
   `WriteReceipt(tree=T)` writes the real tree id when T is a tree some `Work`
   produced, and writes T itself when it is not. Both are true statements: the
   receipt either names this tree or names something that is not this tree, and
-  `receipts.py:48` compares the two ids for equality and nothing else.
+  `receipts.check_receipts` compares the two ids for equality and nothing else.
 
   `RewriteContract(new_sha=S)` adds (or, when S is the anchored sha again,
   removes) a key in the contract's toml. The hash is taken over the parsed
-  value (contract.py:61), so this moves it exactly as an edit to a path glob
+  value (contract.sha256_of), so this moves it exactly as an edit to a path glob
   would.
 
   The contract's acceptance argv is `run <name>` (model.acceptance_argv), and
@@ -327,7 +327,7 @@ def _open_lane(state: _Replay, event) -> None:
     ref = state.out(state.repo, "for-each-ref", "--format=%(refname:short)",
                     f"refs/heads/lane/{event.name}")
     if event.name in state.worktrees or ref:
-        return  # registry.py:139 refuses a second registration of one name
+        return  # registry.append refuses a second registration of one name
     state.owned[event.name] = tuple(event.owned)
     state.acceptance[event.name] = tuple(event.acceptance)
     state.anchor[event.name] = event.contract_sha
@@ -399,7 +399,7 @@ def _write_receipt(state: _Replay, event) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{event.acceptance_name}.json"
     if not event.complete:
-        # receipts.py:23 ── a half-written receipt is unreadable, not absent.
+        # receipts._load ── a half-written receipt is unreadable, not absent.
         path.write_text('{"argv": ["run",', encoding="utf-8")
         return
     path.write_text(json.dumps({
@@ -435,7 +435,7 @@ def _run_integrate(state: _Replay, lane: str, *extra: str
 
 def _integrate(state: _Replay, event) -> None:
     if event.name not in state.worktrees:
-        # integrate.py:116 ── registry.find raises and the run stops there.
+        # integrate.gather_issues ── registry.find raises and the run stops there.
         _run_integrate(state, event.name)
         return
     if event.crash_after != "mint":

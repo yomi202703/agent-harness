@@ -9,12 +9,16 @@ fires alongside another check is not a check.
 """
 from __future__ import annotations
 
+import ast
 import dataclasses
+import re
 import unittest
+from pathlib import Path
 
 from harness.farm.sim import faults, model
 
 OWNED = ("harness/farm/**", "tests/**")
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def healthy(head: str | None = None) -> model.World:
@@ -142,6 +146,55 @@ class PurityTest(unittest.TestCase):
         self.assertEqual(len(worlds[0].journal), 0)
 
 
+class ProvenanceTest(unittest.TestCase):
+    """The sim says where each copied rule comes from. A line number drifts
+    the moment the original is edited; a symbol name either still resolves or
+    this test names the one that does not."""
+
+    MODULES = ("integrate", "receipts", "scope", "fixgate", "attest",
+               "hookcheck", "registry", "contract")
+
+    def _files(self) -> list[Path]:
+        return (sorted((ROOT / "harness" / "farm" / "sim").glob("*.py"))
+                + sorted((ROOT / "tests").glob("test_farm_sim_*.py")))
+
+    def _top_level_names(self, module: str) -> set[str]:
+        tree = ast.parse((ROOT / "harness" / "farm" / f"{module}.py")
+                         .read_text(encoding="utf-8"))
+        names: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                names.update(t.id for t in node.targets
+                             if isinstance(t, ast.Name))
+            elif (isinstance(node, ast.AnnAssign)
+                  and isinstance(node.target, ast.Name)):
+                names.add(node.target.id)
+        return names
+
+    def test_no_line_number_references(self):
+        line_ref = re.compile(r"\b[a-z_]+\.(?:py|sh):\d+")
+        found = [f"{path.relative_to(ROOT)}:{number}: {hit}"
+                 for path in self._files()
+                 for number, line in enumerate(
+                     path.read_text(encoding="utf-8").splitlines(), 1)
+                 for hit in line_ref.findall(line)]
+        self.assertEqual(found, [])
+
+    def test_every_named_symbol_exists(self):
+        names = {m: self._top_level_names(m) for m in self.MODULES}
+        ref = re.compile(r"\b(%s)\.([A-Za-z_]\w*)" % "|".join(self.MODULES))
+        missing = [f"{path.relative_to(ROOT)}:{number}: {module}.{symbol}"
+                   for path in self._files()
+                   for number, line in enumerate(
+                       path.read_text(encoding="utf-8").splitlines(), 1)
+                   for module, symbol in ref.findall(line)
+                   if symbol not in ("py", "sh")
+                   and symbol not in names[module]]
+        self.assertEqual(missing, [])
+
+
 class ChecksTest(unittest.TestCase):
     """integrate.gather_issues, one check at a time."""
 
@@ -240,7 +293,7 @@ class ChecksTest(unittest.TestCase):
         self.assertIn("not a commit object id", issues[0])
 
     def test_e_returns_early_and_hides_the_later_checks(self):
-        # integrate.py:164 returns instead of appending, so (c), (d) and (f)
+        # integrate.gather_issues returns at (e) instead of appending, so (c), (d) and (f)
         # are never evaluated for a head that is not a commit id. The model
         # copies that, including the part that looks like a bug.
         world = model.initial()
@@ -319,7 +372,7 @@ class TransitionTest(unittest.TestCase):
                             for line in after.journal))
 
     def test_bare_merge_of_a_commit_on_no_lane_is_ungated(self):
-        # hookcheck.py:64 only gates what it recognises as lane work. A commit
+        # hookcheck._is_lane_work only gates what it recognises as lane work. A commit
         # that is nobody's lane head is not lane work, so it merges. The model
         # copies that rather than tightening it.
         world = healthy()
@@ -375,7 +428,7 @@ class TransitionTest(unittest.TestCase):
         self.assertTrue(any("stale" in line for line in after.journal))
 
     def test_a_future_minted_attestation_never_goes_stale(self):
-        # attest.py:52 subtracts, and the subtraction goes negative when the
+        # attest.consume subtracts, and the subtraction goes negative when the
         # minting clock ran ahead. Copied, not repaired.
         world = healthy()
         head = lane_of(world).head
