@@ -1,0 +1,10 @@
+# TODO row t-ah-20261011-124740, decision d-ah-20261011-124733: every row that is not done expires 7 days after its `checked` date; new_todo.py renew records why it is kept; check_todo.py fails while any row is expired.
+lane = "todo-expiry-1"
+owned_paths = ["scripts/check_todo.py", "scripts/new_todo.py", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "todo-expiry"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+red_at_base = "the expiry, renew and kept-reason tests do not exist at base"
