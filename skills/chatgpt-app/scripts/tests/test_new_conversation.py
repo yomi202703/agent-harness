@@ -28,6 +28,10 @@ WORKER = 9336
 FINISHED = "finished_successfully"
 REAL_QUIT_IF_FREE = ask.quit_if_free
 UNSET = object()
+# 26.1007.30912 keys a conversation the server has not saved yet by a local
+# id the app made itself (`local-chatgpt:<uuid>`), on its sidebar row too.
+LOCAL = "local-chatgpt:"
+INVENTED = "0f1e2d3c-4b5a-4968-8776-655443322110"
 
 
 class PageSteps:
@@ -145,6 +149,10 @@ class Account:
         n = sum(1 for _r, c in self.requests if c == conv)
         if self.on_request:
             self.on_request(self, route, conv, n)
+        if conv.startswith(LOCAL):
+            # Measured on 26.1007.30912 with an invented uuid: the graph
+            # route answers 400 for the local form, 404 for an unknown id.
+            return {"error": "the app request failed: Error (HTTP 400)"}
         if conv not in self.conversations:
             return {"error": "the app request failed: Error (HTTP 404)"}
         if route == ask.GRAPH_ROUTE:
@@ -214,6 +222,16 @@ class StandInPage:
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
         self.composer_el = 0         # which composer element the page holds
+        # 26.1007.30912: a send first opens an unsaved conversation, its
+        # sidebar row keyed by the app's local id, and its turns render a
+        # little later; the row takes the server's id once the server sends
+        # it (the app's p4t migration).
+        self.local_first = False     # a send opens an unsaved conversation
+        self.unsaved = None          # the local id the current row carries
+        self.render_delay = 0        # state reads, from a send on, before
+                                     # its turn renders
+        self.render_wait = 0
+        self.save_wait = 0           # row reads before the server id lands
         if conv:
             # The route is open but its turns have not rendered yet.
             self.conv = conv
@@ -287,9 +305,7 @@ class StandInPage:
             read = None
         state = ({k: read[k] for k in ask.NEW_CHAT_STATE if k in read}
                  if isinstance(read, dict) else read)
-        return {"href": self.href, "row": (ask.CONVERSATION_PREFIX + self.conv
-                                           if self.conv and self.highlighted
-                                           else None), "state": state}
+        return {"href": self.href, "row": self.row(), "state": state}
 
     def guarded(self, js, marker):
         g = self.guard
@@ -393,6 +409,8 @@ class StandInPage:
         return answer
 
     def evaluate(self, js):
+        if "send_registered: true" in js:
+            return json.dumps(dict(self.snapshot(), send_registered=True))
         if "send_guard: true" in js:
             if self.before_check:
                 self.before_check(self)
@@ -459,9 +477,7 @@ class StandInPage:
             if self.evidence_fails is not UNSET:
                 return self.evidence_fails
             answer = json.dumps({"new_chat_check": True, "href": self.href,
-                                 "row": (ask.CONVERSATION_PREFIX + self.conv
-                                         if self.conv and self.highlighted
-                                         else None)})
+                                 "row": self.row()})
             if self.after_check:
                 self.after_check(self)
             return answer
@@ -470,8 +486,12 @@ class StandInPage:
                 return self.state_fails(self)
             return json.dumps(self.state())
         if 'aria-current="page"' in js:
-            return (ask.CONVERSATION_PREFIX + self.conv
-                    if self.conv and self.highlighted else None)
+            if self.unsaved:
+                if self.save_wait:
+                    self.save_wait -= 1
+                else:
+                    self.unsaved = None
+            return self.row()
         if js == "location.href":
             return self.href
         if "__chatgptAppPreviousDocument = true" in js:
@@ -506,7 +526,18 @@ class StandInPage:
         raise AssertionError(f"the stand-in page does not know {js[:90]!r}")
 
     # --- what the app does -----------------------------------------------
+    def row(self):
+        """The key on the sidebar's current row, as the app writes it:
+        `chatgpt:conversation:` and the conversation's id, the local one
+        while the server has not saved it."""
+        if not (self.conv and self.highlighted):
+            return None
+        return ask.CONVERSATION_PREFIX + (self.unsaved or self.conv)
+
     def rendered(self):
+        if self.render_wait:
+            self.render_wait -= 1
+            return []
         return self.turns[-self.DOM_TURNS:]
 
     def state(self):
@@ -558,9 +589,13 @@ class StandInPage:
             return False
         text, self.composer = self.composer, ""
         self.typed.append(text)
+        self.render_wait = self.render_delay
         if not self.conv:
             self.conv = self.account.next_id()
-            self.href = cdp.CONVERSATION_URL + self.conv
+            if self.local_first:
+                self.unsaved = LOCAL + INVENTED
+            else:
+                self.href = cdp.CONVERSATION_URL + self.conv
         self.highlighted = True
         self.add_turn(text, f"reply to: {text}")
         if self.after_send:
@@ -691,6 +726,57 @@ def test_a_retry_is_checked_again_and_never_types_into_a_conversation(app, capsy
     assert app.page.typed == [] and app.issued() == []
     assert app.account.conversations["c-owner"] == stored
     assert app.page.inserted == [(None, PROMPT)], "typed once, into the new chat"
+
+
+# --- 26.1007.30912: a send opens an unsaved conversation first --------------
+# The owner's second send on 2026-10-11 clicked once, saw no turn two seconds
+# later, and its retry found the sidebar's current row keyed
+# chatgpt:conversation:local-chatgpt:<uuid>: the click had sent.
+
+def _local_first(app, render_delay, save_wait):
+    app.page.local_first = True
+    app.page.render_delay = render_delay
+    app.page.save_wait = save_wait
+
+
+def test_a_send_whose_turns_render_late_is_seen_by_its_new_row(app, capsys):
+    _local_first(app, render_delay=6, save_wait=2)
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [PROMPT] and app.issued() == ["c-0001"]
+    assert app.page.inserted == [(None, PROMPT)], "typed once, sent once"
+
+
+def test_a_send_whose_row_is_saved_before_its_turns_render_registers(app,
+                                                                     capsys):
+    # The row carries the server's id already, the route has not moved and
+    # no turn has rendered: the row alone says the click sent.
+    app.page.render_delay = 6
+    app.page.after_send = lambda page: setattr(page, "href", cdp.MAIN_URL)
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [PROMPT] and app.issued() == ["c-0001"]
+
+
+def test_a_local_id_is_never_issued(app, capsys):
+    # The server never sends its id within the wait: the row keeps the local
+    # id, which the graph route does not take, so nothing is issued.
+    _local_first(app, render_delay=0, save_wait=10 ** 6)
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 9 and captured.out == ""
+    assert "no saved id" in captured.err
+    assert app.issued() == [] and app.page.typed == [PROMPT]
+    assert not any(c.startswith(LOCAL) for _r, c in app.account.requests)
+
+
+def test_a_page_holding_an_unsaved_conversation_is_refused_as_one(app, capsys):
+    app.page.conv, app.page.unsaved = "c-elsewhere", LOCAL + INVENTED
+    assert ask.main([PROMPT]) == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.page.typed == []
+    assert "an unsaved conversation open" in captured.err
+    assert INVENTED not in captured.err
 
 
 # --- the check and each step of the send are one evaluation ------------------
