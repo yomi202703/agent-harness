@@ -1040,6 +1040,23 @@ def test_a_cleanup_reads_the_prediction_back_as_an_empty_composer(app, capsys):
     assert app.page.composer == "" and app.page.typed == []
 
 
+def test_a_prediction_shown_only_after_the_deletion_reads_as_cleared(app, capsys):
+    # The cleanup's own read on its own: no prediction while the composer is
+    # empty before the insertion, so the insertion goes in as it did at the
+    # base; the app has one to show by the time the deletion leaves the
+    # composer empty again, and shows it there. The base read the widget's
+    # text after the deletion and reported "not cleared".
+    app.page.button_after = ask.SEND_TRIES
+    app.page.after_insert = _once(
+        lambda page: setattr(page, "prediction", PREDICTION))
+    assert ask.main([PROMPT]) == 8
+    err = capsys.readouterr().err
+    assert app.page.inserted == [(None, PROMPT)], "the insertion went in"
+    assert "no enabled send button" in err
+    assert "did not come out empty" not in err
+    assert app.page.composer == "" and app.page.typed == []
+
+
 @pytest.mark.parametrize("button_after", [0, 1, ask.SEND_TRIES],
                          ids=["button-ready", "button-renders", "no-button"])
 def test_a_draft_that_replaces_the_prompt_is_neither_sent_nor_deleted(
