@@ -139,6 +139,27 @@ def report(path: Path, file=None) -> tuple[int, int]:
     return satisfied, unevaluated
 
 
+def unmet_dependencies(path: Path, rows: list[dict], entries: list[str]) -> list[str]:
+    """Each `depends_on` entry not yet met, with why. A row id is met once
+    that row is done; a `lane:<name>` entry by check_todo.py's own lane rule,
+    judged in the repository holding the queue (d-ah-20261011-135836)."""
+    lanes = check_todo.Lanes(path.resolve().parent)
+    unmet = []
+    for entry in entries:
+        name = check_todo.lane_name(entry)
+        if name is not None:
+            why = lanes.unmet(name)
+            if why is not None:
+                unmet.append(f"{entry} (lane not merged and not closed: {why})")
+            continue
+        status = next((other.get("status") for other in rows
+                       if other.get("id") == entry), None)
+        if status != "done":
+            state = "not in the queue" if status is None else status
+            unmet.append(f"{entry} (unfinished row: {state})")
+    return unmet
+
+
 def complete(path: Path, row_id: str) -> int:
     """Apply reviewer ok only when the optional command passes."""
     before = path.read_text(encoding="utf-8")
@@ -151,9 +172,10 @@ def complete(path: Path, row_id: str) -> int:
     if row["status"] != "open":
         print(f"{path}: {row_id} is {row['status']}, not open", file=sys.stderr)
         return 2
-    if any(next((other.get("status") for other in rows if other.get("id") == dep), None) != "done"
-           for dep in row.get("depends_on", [])):
-        print(f"{path}: {row_id} has unfinished dependencies", file=sys.stderr)
+    unmet = unmet_dependencies(path, rows, row.get("depends_on", []))
+    if unmet:
+        print(f"{path}: {row_id} has unfinished dependencies: {'; '.join(unmet)}",
+              file=sys.stderr)
         return 2
     if "acceptance" in row:
         state, detail = evaluate(row["acceptance"], cwd=queue_root(path),
