@@ -216,6 +216,7 @@ class CheckTodoTests(unittest.TestCase):
 UNIT = "d-ah-20261007-021526"
 ROW_ID = "t-ah-20261006-120000"
 OLD_ID = "t-ah-20260901-090000"
+PINNED = "2026-09-02"
 
 
 def clean_git_env() -> dict[str, str]:
@@ -404,7 +405,10 @@ class ImmutabilityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        env = mock.patch.dict(os.environ, clean_git_env(), clear=True)
+        # Pinned to a day on which no fixture row has expired, so these tests
+        # judge the staged guard alone, whatever the wall clock says.
+        env = mock.patch.dict(os.environ, clean_git_env() | {checker.TODAY_ENV: PINNED},
+                              clear=True)
         env.start()
         self.addCleanup(env.stop)
         self.repo = Path(self.temporary.name)
@@ -645,10 +649,135 @@ class V2ShapeTests(unittest.TestCase):
     def test_shape_is_printed_by_cli(self):
         self.validate(self.v2())
         result = subprocess.run([sys.executable, str(Path(checker.__file__)),
-                                 str(self.base / "TODO.jsonl")], capture_output=True, text=True)
+                                 str(self.base / "TODO.jsonl"), "--today", PINNED],
+                                capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("TODO-SHAPE v2", result.stdout)
 
+
+
+class ExpiryTests(unittest.TestCase):
+    """d-ah-20261011-124733: a row not done expires more than seven whole days
+    after its last check; a row checked on day D is expired from D+8."""
+    setUp = PolicyTests.setUp
+    policy = PolicyTests.policy
+    v2 = V2ShapeTests.v2
+    validate = V2ShapeTests.validate
+
+    def run_cli(self, *rows, today=None, env_today=None, audit=True):
+        path = self.base / "TODO.jsonl"
+        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        env = {k: v for k, v in os.environ.items() if k != checker.TODAY_ENV}
+        if env_today is not None:
+            env[checker.TODAY_ENV] = env_today
+        argv = [sys.executable, str(Path(checker.__file__)), str(path)]
+        if today is not None:
+            argv += ["--today", today]
+        if audit:
+            argv.append("--expired")
+        result = subprocess.run(argv, capture_output=True, text=True, env=env)
+        return result.returncode, result.stdout, result.stderr
+
+    def test_the_period_is_one_named_constant(self):
+        self.assertEqual(checker.EXPIRY_DAYS, 7)
+
+    def test_each_status_but_done_expires_on_d_plus_8_and_not_on_d_plus_7(self):
+        for status in ("open", "waiting_owner", "blocked"):
+            fields = {"status": status, "checked": "2026-10-01"}
+            if status != "open":
+                fields["reason"] = "explanation"
+            with self.subTest(status=status):
+                code, out, err = self.run_cli(self.v2(**fields), today="2026-10-08")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("TODO-OK 1", out)
+                code, out, err = self.run_cli(self.v2(**fields), today="2026-10-09")
+                self.assertEqual(code, 1)
+                self.assertNotIn("TODO-OK", out)
+                self.assertIn("TODO-SHAPE v2", out)
+                self.assertIn(f"expired row {ROW_ID} ({status}): 8 days since "
+                              "checked 2026-10-01", err)
+
+    def test_done_rows_never_expire(self):
+        code, out, err = self.run_cli(self.v2(status="done", checked="2020-01-01"),
+                                      today="2026-10-09")
+        self.assertEqual((code, err), (0, ""))
+
+    def test_a_row_without_checked_counts_from_its_id_date(self):
+        row = self.v2()  # ROW_ID is t-ah-20261006-120000
+        self.assertEqual(self.run_cli(row, today="2026-10-13")[0], 0)
+        code, _, err = self.run_cli(row, today="2026-10-14")
+        self.assertEqual(code, 1)
+        self.assertIn(f"expired row {ROW_ID} (open): 8 days since checked 2026-10-06", err)
+
+    def test_checked_overrides_the_id_date(self):
+        self.assertEqual(self.run_cli(self.v2(checked="2026-10-20"),
+                                      today="2026-10-27")[0], 0)
+
+    def test_every_expired_row_is_named_and_today_comes_from_the_environment(self):
+        other = "t-ah-20261006-120001"
+        rows = (self.v2(), self.v2(id=other, origin=ROW_ID, checked="2026-10-02"),
+                self.v2(id="t-ah-20261006-120002", origin=ROW_ID, checked="2026-10-20"))
+        code, out, err = self.run_cli(*rows, env_today="2026-10-21")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("expired row"), 2)
+        self.assertIn(f"expired row {ROW_ID} (open): 15 days", err)
+        self.assertIn(f"expired row {other} (open): 19 days", err)
+        # The flag wins over the environment.
+        self.assertEqual(self.run_cli(*rows, today="2026-10-09",
+                                      env_today="2026-10-21")[0], 0)
+
+    def test_outside_git_the_default_names_expired_rows_and_passes(self):
+        # No HEAD queue to compare, so nothing changed beyond renewals.
+        code, out, err = self.run_cli(self.v2(), today="2026-10-14", audit=False)
+        self.assertEqual(code, 0)
+        self.assertIn("TODO-OK 1", out)
+        self.assertIn(f"expired row {ROW_ID} (open): 8 days", err)
+
+    def test_the_check_never_rewrites_the_queue(self):
+        self.run_cli(self.v2(), today="2027-01-01")
+        before = (self.base / "TODO.jsonl").read_bytes()
+        self.assertEqual(self.run_cli(self.v2(), today="2027-01-01")[0], 1)
+        self.assertEqual((self.base / "TODO.jsonl").read_bytes(), before)
+
+    def test_a_malformed_today_cannot_be_evaluated(self):
+        code, _, err = self.run_cli(self.v2(), today="2026-13-01")
+        self.assertEqual(code, 2)
+        self.assertIn("not a YYYY-MM-DD date", err)
+
+    def test_legacy_queues_never_expire(self):
+        path = self.base / "TODO.jsonl"
+        path.write_text(json.dumps(PolicyTests.row(id=OLD_ID)) + "\n")
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(checker.main([str(path), "--today", "2030-01-01",
+                                           "--expired"]), 0)
+        self.assertEqual(err.getvalue(), "")
+
+    def test_expiry_is_not_part_of_file_validation(self):
+        # The writer and run_todo_done.py validate with check_file; an expired
+        # row must stay renewable and closable through them.
+        self.assertEqual(self.validate(self.v2(checked="2000-01-01")).returncode, 0)
+
+    def test_checked_and_kept_shapes_in_v2(self):
+        good = self.validate(self.v2(checked="2026-10-11", kept="still needed"))
+        self.assertEqual(good.returncode, 0, good.violations)
+        for fields, message in (({"checked": "2026-10-1"}, "'checked' must be"),
+                                ({"checked": "2026-02-30"}, "'checked' must be"),
+                                ({"checked": 20261011}, "'checked' must be"),
+                                ({"kept": ""}, "'kept' must be"),
+                                ({"kept": "  "}, "'kept' must be"),
+                                ({"kept": ["x"]}, "'kept' must be")):
+            with self.subTest(fields=fields):
+                result = self.validate(self.v2(**fields))
+                self.assertEqual(result.returncode, 1)
+                self.assertTrue(any(message in v for v in result.violations), result.violations)
+
+    def test_checked_and_kept_stay_unexpected_in_legacy_queues(self):
+        result = self.validate(PolicyTests.row(checked="2026-10-11", kept="why"))
+        self.assertEqual(result.shape, "legacy")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(any("unexpected key 'checked'" in v for v in result.violations))
+        self.assertTrue(any("unexpected key 'kept'" in v for v in result.violations))
 
 class InventoryTests(unittest.TestCase):
     setUp = PolicyTests.setUp
@@ -977,6 +1106,133 @@ class V2StagedTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("requires origin", err)
         self.assertIn("requires owned_paths", err)
+
+
+
+class ExpiryStagedTests(unittest.TestCase):
+    """The commit gate runs the default command; it fails on expiry only when
+    the queue changes by more than renewals and closings, so a commit that
+    leaves the queue alone passes and renewing or closing is the way out.
+    `--expired` is the audit and fails while any row is expired."""
+    setUp = ImmutabilityTests.setUp
+    git = ImmutabilityTests.git
+    write_policy = ImmutabilityTests.write_policy
+    write = ImmutabilityTests.write
+    old_row = staticmethod(ImmutabilityTests.old_row)
+    new_row = staticmethod(ImmutabilityTests.new_row)
+    staged = ImmutabilityTests.staged
+    adopt = V2StagedTests.adopt
+    TODAY = "2026-10-20"  # both fixture rows are expired on this day
+
+    def gate(self, today=TODAY, *extra):
+        """The hook's exact argv (scripts/git-hooks/pre-commit:106), with
+        today pinned through the environment."""
+        script = Path(checker.__file__).resolve()
+        argv = ["python3", str(script), str(self.repo / "docs" / "TODO.jsonl"), *extra]
+        result = subprocess.run(argv, cwd=self.repo, capture_output=True, text=True,
+                                env={**os.environ, checker.TODAY_ENV: today})
+        return result.returncode, result.stdout, result.stderr
+
+    def audit(self, today=TODAY):
+        return self.gate(today, "--expired")
+
+    def commit(self, message):
+        self.git("add", "docs")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                 "--no-verify", "-m", message)
+
+    def test_an_unchanged_queue_with_expired_rows_passes_the_gate_and_fails_the_audit(self):
+        self.adopt()
+        # An unrelated commit: something else is staged, the queue is not.
+        (self.repo / "other.txt").write_text("unrelated\n")
+        self.git("add", "other.txt")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK 2", out)
+        self.assertIn(f"expired row {OLD_ID} (open): 49 days", err)
+        self.assertIn(f"expired row {ROW_ID} (open): 14 days", err)
+        code, out, err = self.audit()
+        self.assertEqual(code, 1)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"expired row {OLD_ID}", err)
+        self.assertIn(f"expired row {ROW_ID}", err)
+
+    def test_adding_a_row_while_rows_are_expired_fails_the_gate(self):
+        import new_todo
+        from datetime import datetime
+        self.adopt()
+        new_todo.add(self.queue, {"body": "More", "p": 2, "decision": UNIT,
+                                  "origin": ROW_ID, "owned_paths": ["x"]},
+                     datetime(2026, 10, 20, 9, 0, 0))
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"expired row {OLD_ID}", err)
+        self.assertIn("changes more than renewals and closings", err)
+        # The same, unstaged: the working file is what the reader sees.
+        self.git("reset", "-q", "docs")
+        self.assertEqual(self.gate()[0], 1)
+
+    def test_a_renew_only_queue_passes_the_gate_while_other_rows_stay_expired(self):
+        import new_todo
+        from datetime import date
+        self.adopt()
+        new_todo.renew(self.queue, ROW_ID, {"kept": "still needed"}, date(2026, 10, 20))
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK 2", out)
+        self.assertIn(f"expired row {OLD_ID}", err)
+        self.assertNotIn(f"expired row {ROW_ID}", err)
+        self.assertEqual(self.audit()[0], 1)
+
+    def test_a_close_only_queue_passes_the_gate_while_other_rows_stay_expired(self):
+        import new_todo
+        self.adopt()
+        new_todo.update(self.queue, ROW_ID, {"status": "done"}, reviewer_ok=True)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"expired row {OLD_ID}", err)
+
+    def test_renewing_every_expired_row_passes_the_audit(self):
+        import new_todo
+        from datetime import date
+        self.adopt()
+        for row_id in (OLD_ID, ROW_ID):
+            new_todo.renew(self.queue, row_id, {"kept": "still needed"}, date(2026, 10, 20))
+        self.commit("renew")
+        self.assertEqual(self.audit(), (0, f"{self.queue}: TODO-SHAPE v2\nTODO-OK 2\n", ""))
+
+    def test_renewing_and_changing_other_state_while_expired_fails_the_gate(self):
+        import new_todo
+        from datetime import date
+        self.adopt()
+        new_todo.renew(self.queue, ROW_ID, {"kept": "still needed"}, date(2026, 10, 20))
+        new_todo.update(self.queue, ROW_ID, {"reason": "something else"})
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"expired row {OLD_ID}", err)
+
+    def test_a_reordered_queue_is_not_a_change(self):
+        self.adopt()
+        rows = [checker.migrated(self.old_row()), checker.migrated(self.new_row())]
+        self.write(*reversed(rows))
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_a_hand_edit_of_checked_or_kept_is_refused_without_a_receipt(self):
+        self.adopt()
+        for fields in ({"checked": "2026-10-20"}, {"kept": "why"},
+                       {"checked": "2026-10-20", "kept": "why"}):
+            with self.subTest(fields=fields):
+                self.write(checker.migrated(self.old_row()),
+                           checker.migrated(self.new_row()) | fields)
+                self.git("add", "docs")
+                code, _, err = self.gate(today="2026-10-07")
+                self.assertEqual(code, 1)
+                self.assertIn("through the queue scripts", err)
 
 
 if __name__ == "__main__":

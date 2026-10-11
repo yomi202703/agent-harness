@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -360,6 +360,109 @@ class V2WriterTests(CleanEnv):
         result = check_todo.check_file(self.queue)
         self.assertEqual(result.returncode, 1)
         self.assertTrue(any('through the queue scripts' in line for line in result.violations))
+
+
+
+class RenewTests(CleanEnv):
+    """d-ah-20261011-124733: `checked` is set on add and by renew, which
+    records why the row is kept; update writes neither."""
+    TODAY = date(2026, 10, 20)
+    payload = V2WriterTests.payload
+
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        self.git("init", "-q", cwd=self.base)
+        self.queue.write_text("")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
+        self.rid = new_todo.add(self.queue, self.payload(), FIXED)
+
+    def row(self):
+        return check_todo._rows_by_id(self.queue.read_text())[self.rid]
+
+    def assert_refused(self, call, pattern):
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, pattern):
+            call()
+        self.assertEqual(self.queue.read_text(), before)
+
+    def test_add_sets_checked_to_the_write_day(self):
+        self.assertEqual(self.row()["checked"], "2026-09-20")
+
+    def test_add_refuses_a_supplied_checked_or_kept(self):
+        for fields in ({"checked": "2030-01-01"}, {"kept": "why"}):
+            with self.subTest(fields=fields):
+                self.assert_refused(lambda: new_todo.add(
+                    self.queue, self.payload(origin=self.rid, **fields), FIXED),
+                    "checked is set here")
+
+    def test_renew_sets_checked_and_kept_with_a_receipt(self):
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        new_todo.renew(self.queue, self.rid, {"kept": "owner still wants it"}, self.TODAY)
+        row = self.row()
+        self.assertEqual((row["checked"], row["kept"]), ("2026-10-20", "owner still wants it"))
+        self.git("add", ".", cwd=self.base)
+        result = check_todo.check_file(self.queue)
+        self.assertEqual(result.returncode, 0, result.violations)
+        # The receipt binds the renewal, so a later hand edit of it is refused.
+        self.queue.write_text(self.queue.read_text().replace("2026-10-20", "2026-10-21"))
+        self.git("add", ".", cwd=self.base)
+        self.assertTrue(any("through the queue scripts" in v
+                            for v in check_todo.check_file(self.queue).violations))
+
+    def test_renew_refuses_a_missing_or_blank_kept(self):
+        for changes in ({}, {"kept": ""}, {"kept": "   "}, {"kept": None},
+                        {"kept": ["why"]}, {"kept": "why", "status": "open"},
+                        {"checked": "2026-10-20"}, ["why"]):
+            with self.subTest(changes=changes):
+                self.assert_refused(lambda: new_todo.renew(
+                    self.queue, self.rid, changes, self.TODAY), "renew")
+
+    def test_renew_refuses_a_done_row(self):
+        new_todo.update(self.queue, self.rid, {"status": "done"}, reviewer_ok=True)
+        self.assert_refused(lambda: new_todo.renew(
+            self.queue, self.rid, {"kept": "why"}, self.TODAY), "cannot be renewed")
+
+    def test_renew_refuses_an_unknown_row(self):
+        self.assert_refused(lambda: new_todo.renew(
+            self.queue, "t-ah-20200101-000000", {"kept": "why"}, self.TODAY),
+            "exactly one row")
+
+    def test_update_refuses_checked_and_kept(self):
+        for changes in ({"checked": "2026-10-20"}, {"kept": "why"},
+                        {"status": "open", "checked": "2026-10-20"}):
+            with self.subTest(changes=changes):
+                self.assert_refused(lambda: new_todo.update(
+                    self.queue, self.rid, changes), "written by renew")
+
+    def test_cli_renew_reads_kept_on_stdin_and_sets_today(self):
+        command = [sys.executable, str(SCRIPT), "renew", "--id", self.rid,
+                   "--queue", str(self.queue)]
+        result = subprocess.run(command, input='{"kept": "still blocking the run"}',
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{self.rid}\n")
+        self.assertEqual(self.row()["checked"], date.today().isoformat())
+        self.assertEqual(self.row()["kept"], "still blocking the run")
+        before = self.queue.read_text()
+        for stdin in ('{"kept": ""}', '{}'):
+            result = subprocess.run(command, input=stdin, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+        result = subprocess.run(command[:3] + command[5:], input='{"kept": "x"}',
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("renew requires --id", result.stderr)
+        self.assertEqual(self.queue.read_text(), before)
+
+    def test_an_expired_row_stays_renewable_and_closable(self):
+        # Expiry is the check command's verdict, never the writer's.
+        new_todo.renew(self.queue, self.rid, {"kept": "why"}, date(2000, 1, 1))
+        new_todo.renew(self.queue, self.rid, {"kept": "why"}, self.TODAY)
+        new_todo.update(self.queue, self.rid, {"status": "done"}, reviewer_ok=True)
+        self.assertEqual(self.row()["status"], "done")
 
 
 if __name__ == "__main__":
