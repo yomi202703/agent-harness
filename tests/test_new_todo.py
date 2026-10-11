@@ -494,5 +494,121 @@ class LaneDependencyTests(V2WriterTests):
                 self.assertEqual(self.queue.read_bytes(), before)
 
 
+class DropTests(CleanEnv):
+    """d-ah-20261011-142414: drop is the one way to `dropped`; its reason
+    names a decision unit that exists, and a dropped row stays as it is."""
+    REASON = f"won't do: its views are frozen ({UNIT})"
+    TODAY = RenewTests.TODAY
+    payload = V2WriterTests.payload
+    row = RenewTests.row
+    assert_refused = RenewTests.assert_refused
+
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        self.git("init", "-q", cwd=self.base)
+        self.queue.write_text("")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
+        self.rid = new_todo.add(self.queue, self.payload(), FIXED)
+
+    def test_drop_sets_status_and_reason_with_a_receipt(self):
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        new_todo.drop(self.queue, self.rid, {"reason": self.REASON})
+        row = self.row()
+        self.assertEqual((row["status"], row["reason"]), ("dropped", self.REASON))
+        self.git("add", ".", cwd=self.base)
+        result = check_todo.check_file(self.queue)
+        self.assertEqual(result.returncode, 0, result.violations)
+
+    def test_drop_refuses_an_empty_or_malformed_reason(self):
+        for changes in ({}, {"reason": ""}, {"reason": "   "}, {"reason": None},
+                        {"reason": [UNIT]}, {"reason": self.REASON, "status": "dropped"},
+                        [self.REASON]):
+            with self.subTest(changes=changes):
+                self.assert_refused(lambda: new_todo.drop(
+                    self.queue, self.rid, changes), "drop|reason")
+
+    def test_drop_refuses_a_reason_naming_no_existing_unit(self):
+        for reason in ("won't do, the owner said so", "won't do (d-ah-20200101-000001)",
+                       f"won't do ({UNIT}x)"):
+            with self.subTest(reason=reason):
+                self.assert_refused(lambda: new_todo.drop(
+                    self.queue, self.rid, {"reason": reason}), "decision unit|not a unit")
+
+    def test_drop_refuses_done_and_dropped_rows(self):
+        other = new_todo.add(self.queue, self.payload(origin=self.rid), FIXED)
+        new_todo.update(self.queue, other, {"status": "done"}, reviewer_ok=True)
+        self.assert_refused(lambda: new_todo.drop(
+            self.queue, other, {"reason": self.REASON}), "cannot be dropped")
+        new_todo.drop(self.queue, self.rid, {"reason": self.REASON})
+        self.assert_refused(lambda: new_todo.drop(
+            self.queue, self.rid, {"reason": self.REASON}), "is final")
+
+    def test_a_dropped_row_is_never_reopened_by_the_writer(self):
+        new_todo.drop(self.queue, self.rid, {"reason": self.REASON})
+        for call in (
+                lambda: new_todo.update(self.queue, self.rid, {"status": "open"}),
+                lambda: new_todo.update(self.queue, self.rid, {"depends_on": []}),
+                lambda: new_todo.update(self.queue, self.rid, {"status": "done"},
+                                        reviewer_ok=True),
+                lambda: new_todo.renew(self.queue, self.rid, {"kept": "why"}, self.TODAY)):
+            with self.subTest(call=call):
+                self.assert_refused(call, "is final")
+
+    def test_update_cannot_write_dropped(self):
+        self.assert_refused(lambda: new_todo.update(
+            self.queue, self.rid, {"status": "dropped", "reason": self.REASON}),
+            "written by drop")
+
+    def test_add_cannot_admit_a_dropped_row(self):
+        receipts = self.base / ".git" / "todo-writes"
+        before = sorted(receipts.iterdir())
+        self.assert_refused(lambda: new_todo.add(self.queue, self.payload(
+            origin=self.rid, status="dropped", reason=self.REASON), FIXED),
+            "written by drop")
+        self.assertEqual(sorted(receipts.iterdir()), before)
+
+    def test_a_row_head_holds_dropped_is_never_changed_by_the_writer(self):
+        """A hand reopen of a committed dropped row is refused even where a
+        receipt for the reopened text exists."""
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        new_todo.drop(self.queue, self.rid, {"reason": self.REASON})
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "drop", cwd=self.base)
+        head = self.queue.read_text()
+        reopened = {**self.row(), "status": "open"}
+        del reopened["reason"]
+        self.queue.write_text(json.dumps(reopened) + "\n")
+        check_todo.record_write(self.queue, head, self.queue.read_text())
+        for name, call in (
+                ("update", lambda: new_todo.update(self.queue, self.rid, {"depends_on": []})),
+                ("renew", lambda: new_todo.renew(self.queue, self.rid, {"kept": "why"},
+                                                 self.TODAY)),
+                ("drop", lambda: new_todo.drop(self.queue, self.rid, {"reason": self.REASON})),
+                ("add", lambda: new_todo.add(self.queue, self.payload(origin=self.rid),
+                                             FIXED))):
+            with self.subTest(call=name):
+                self.assert_refused(call, "is final")
+
+    def test_cli_drop_reads_the_reason_on_stdin(self):
+        command = [sys.executable, str(SCRIPT), "drop", "--id", self.rid,
+                   "--queue", str(self.queue)]
+        result = subprocess.run(command, input=json.dumps({"reason": self.REASON}),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{self.rid}\n")
+        self.assertEqual(self.row()["status"], "dropped")
+        before = self.queue.read_text()
+        result = subprocess.run(command[:3] + command[5:], input="{}",
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("drop requires --id", result.stderr)
+        self.assertEqual(self.queue.read_text(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

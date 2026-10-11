@@ -628,6 +628,8 @@ class V2ShapeTests(unittest.TestCase):
             fields = {"status": status}
             if status in ("blocked", "waiting_owner"):
                 fields["reason"] = "explanation"
+            if status == "dropped":
+                fields["reason"] = f"won't do under {UNIT}"
             result = self.validate(self.v2(**fields))
             self.assertEqual(result.returncode, 0, result.violations)
             self.assertEqual(result.shape, "v2")
@@ -923,6 +925,21 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(field=field):
                 result = self.check([self.v2()], [self.v2(**{field: value})], head_inventoried=True)
                 self.assert_refused(result, f"alters {field!r}")
+
+    def test_first_inventory_cannot_change_a_dropped_row(self):
+        # d-ah-20261011-142414: HEAD's dropped rows are final on every path,
+        # so the inventory's four task fields are frozen on them too.
+        dropped = self.v2(status="dropped", reason=f"won't do ({UNIT})")
+        for field, value in (("body", "Clarified work"), ("p", 1),
+                             ("owned_paths", ["different/**"]),
+                             ("acceptance", "test -f revised")):
+            with self.subTest(field=field):
+                result = self.check([dropped], [dropped | {field: value}])
+                self.assert_refused(result, f"dropped row {ROW_ID} is final")
+        self.assertEqual(self.check([dropped], [dropped]).returncode, 0)
+        # A done row keeps the inventory exception.
+        done = self.v2(status="done")
+        self.assertEqual(self.check([done], [done | {"body": "Clarified"}]).returncode, 0)
 
     def test_committed_inventory_marker_cannot_change(self):
         result = self.check([self.v2()], [self.v2()], head_inventoried=True,
@@ -1595,6 +1612,264 @@ class WaitsTests(unittest.TestCase):
         good = json.dumps(row | {"depends_on": ["lane:todo-expiry-1", first]}) + "\n"
         self.assertEqual(checker.check_text(self.queue, good,
                                             checker.load_policy(self.docs)[0]).returncode, 0)
+
+
+class DroppedTests(unittest.TestCase):
+    """d-ah-20261011-142414: `dropped` is terminal; a row reaches it only
+    through new_todo.py drop with a reason naming an existing unit."""
+    TODAY = WaitsTests.TODAY
+    setUp = WaitsTests.setUp
+    git = WaitsTests.git
+    commit = WaitsTests.commit
+    add = WaitsTests.add
+    gate = WaitsTests.gate
+    REASON = f"won't do (frozen views, {UNIT})"
+
+    def rows(self):
+        return checker._rows_by_id(self.queue.read_text())
+
+    def test_a_dropped_row_validates_with_a_unit_reason_only(self):
+        validate = lambda row: checker.check_text(
+            self.queue, json.dumps(row) + "\n", None).violations
+        row = {"id": ROW_ID, "body": "Work", "p": 2, "status": "dropped",
+               "decision": UNIT, "owned_paths": ["x"]}
+        self.assertFalse([v for v in validate(row | {"reason": self.REASON})
+                          if "dropped" in v])
+        for reason in (None, "", "   ", "no unit named", "d-ah-20200101-000001 is gone"):
+            with self.subTest(reason=reason):
+                fields = {} if reason is None else {"reason": reason}
+                self.assertTrue(any("dropped row" in v for v in validate(row | fields)))
+
+    def test_a_dropped_row_never_expires(self):
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.commit("drop")
+        code, _, err = self.gate("--expired", "--today", "2026-12-01")
+        self.assertEqual(code, 1)
+        self.assertIn(f"expired row {second}", err)
+        self.assertNotIn(f"expired row {first}", err)
+        self.assertEqual(checker.expired_rows(self.queue.read_text(),
+                                              checker.date(2026, 12, 1))[0].row_id, second)
+
+    def test_dropping_an_expired_row_is_a_closing_the_gate_accepts(self):
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.git("add", "docs")
+        code, out, err = self.gate("--today", "2026-12-01")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"expired row {second}", err)
+        self.assertNotIn(f"expired row {first}", err)
+
+    def test_reopening_a_dropped_row_is_refused_even_with_a_receipt(self):
+        first = self.add()
+        self.commit("row")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.commit("drop")
+        head = self.queue.read_text()
+        for fields in ({"status": "open"}, {"reason": f"still {UNIT}, reworded"},
+                       {"checked": "2026-10-12", "kept": "back"}):
+            with self.subTest(fields=fields):
+                row = self.rows()[first] | fields
+                after = json.dumps(row) + "\n"
+                self.queue.write_text(after)
+                checker.record_write(self.queue, head, after)
+                self.git("add", "docs")
+                code, _, err = self.gate()
+                self.assertEqual(code, 1)
+                self.assertIn(f"dropped row {first} is final", err)
+                self.queue.write_text(head)
+                self.git("add", "docs")
+
+    def test_the_first_inventory_cannot_edit_a_dropped_row(self):
+        first = self.add()
+        self.commit("row")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.commit("drop")
+        (self.docs / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": [], "inventoried": UNIT}))
+        self.queue.write_text(json.dumps(self.rows()[first] | {"body": "Reworded"}) + "\n")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"dropped row {first} is final", err)
+        self.assertNotIn("TODO-OK", out)
+
+    def test_a_row_depending_on_a_dropped_row_fails(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        self.commit("rows")
+        # The writer refuses to strand the dependent.
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, f"row {second} depends on dropped row {first}"):
+            self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.assertEqual(self.queue.read_text(), before)
+        # A queue that holds it anyway fails the check, in every mode.
+        rows = self.rows()
+        rows[first] |= {"status": "dropped", "reason": self.REASON}
+        text = "".join(json.dumps(row) + "\n" for row in rows.values())
+        checker.record_write(self.queue, before, text)
+        self.queue.write_text(text)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {second} depends on dropped row {first}", err)
+        # A dependent that is itself done or dropped is not waiting any more.
+        for status in ("done", "dropped"):
+            with self.subTest(status=status):
+                rows[second] |= {"status": status, "reason": self.REASON}
+                text = "".join(json.dumps(row) + "\n" for row in rows.values())
+                self.assertEqual(checker.dropped_dependencies(text), [])
+
+    def test_the_move_to_dropped_needs_a_script_receipt(self):
+        first = self.add()
+        self.commit("row")
+        rows = self.rows()
+        rows[first] |= {"status": "dropped", "reason": self.REASON}
+        self.queue.write_text(json.dumps(rows[first]) + "\n")
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("through the queue scripts", err)
+        self.git("checkout", "HEAD", "--", "docs")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+
+    def test_a_new_row_cannot_be_admitted_dropped(self):
+        self.add()
+        self.commit("row")
+        row = {"id": "t-ah-20261011-100000", "body": "Work", "p": 2, "decision": UNIT,
+               "owned_paths": ["x"], "origin": "o", "status": "dropped",
+               "reason": self.REASON}
+        before = self.queue.read_text()
+        after = before + json.dumps(row) + "\n"
+        checker.record_write(self.queue, before, after)
+        self.queue.write_text(after)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("cannot be admitted dropped", err)
+
+    def test_a_dropped_row_is_finished_for_hidden_waits(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"Was going to follow {first}")
+        self.new_todo.update(self.queue, second, {"depends_on": [first]})
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 0)
+        self.new_todo.update(self.queue, second, {"depends_on": []})
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.git("add", "docs")
+        code, _, err = self.gate("--waits")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+        # A dropped row's own citations are not waits either.
+        third = self.add()
+        fourth = self.add(f"Superseded by {third}")
+        self.new_todo.drop(self.queue, fourth, {"reason": self.REASON})
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+        self.assertEqual(self.gate("--waits")[0], 0)
+
+
+class WaitExemptionTests(unittest.TestCase):
+    """d-ah-20261011-151827: a citation of the row's own origin, or of a row
+    that already depends on the citing row, is not a hidden wait; a
+    depends_on cycle among rows is refused."""
+    TODAY = WaitsTests.TODAY
+    setUp = WaitsTests.setUp
+    git = WaitsTests.git
+    commit = WaitsTests.commit
+    add = WaitsTests.add
+    gate = WaitsTests.gate
+
+    def test_a_citation_of_the_rows_own_origin_is_not_a_wait(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"Follow-up found while doing {first}", origin=first)
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("cites unfinished row", err)
+        self.assertNotIn(f"row {second}", out)
+        self.assertEqual(self.gate("--waits")[0], 0)
+
+    def test_a_back_reference_is_not_a_wait(self):
+        first = self.add()
+        second = self.add(f"Builds on {first}", depends_on=[first])
+        self.commit("rows")
+        # first now names second, which already waits on first.
+        self.new_todo.update(self.queue, first, {"status": "blocked",
+                                                 "reason": f"{second} waits on this"})
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("cites unfinished row", err)
+        self.assertEqual(self.gate("--waits")[0], 0)
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+
+    def test_a_citation_that_is_neither_still_fails(self):
+        first = self.add()
+        other = self.add()
+        third = self.add(depends_on=[other])
+        self.commit("rows")
+        # origin names another row and the cited row waits on another row.
+        fourth = self.add(f"Continue after {first} and {third}", origin=other)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {fourth} cites unfinished row {first} (open)", err)
+        self.assertIn(f"row {fourth} cites unfinished row {third} (open)", err)
+        self.assertEqual(self.gate("--waits")[0], 1)
+
+    def assert_cycle_refused(self, members, closing, entry):
+        before = self.queue.read_bytes()
+        expected = f"rows {', '.join(sorted(members))} form a depends_on cycle"
+        with self.assertRaisesRegex(SystemExit, expected):
+            self.new_todo.update(self.queue, closing, {"depends_on": [entry]})
+        self.assertEqual(self.queue.read_bytes(), before)
+        # Written by hand, with a forged receipt, the check refuses it too.
+        rows = checker._rows_by_id(before.decode())
+        rows[closing]["depends_on"] = [entry]
+        text = "".join(json.dumps(row) + "\n" for row in rows.values())
+        checker.record_write(self.queue, before.decode(), text)
+        self.queue.write_text(text)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(expected, err)
+        self.assertEqual(checker.depends_on_cycles(text), [sorted(members)])
+
+    def test_a_two_row_cycle_is_refused(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        self.commit("rows")
+        self.assert_cycle_refused([first, second], first, second)
+
+    def test_a_three_row_cycle_is_refused(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        third = self.add(depends_on=[second, "lane:todo-drop-1"])
+        self.commit("rows")
+        self.assertEqual(checker.depends_on_cycles(self.queue.read_text()), [])
+        self.assert_cycle_refused([first, second, third], first, third)
+
+    def test_a_cycle_is_refused_when_a_row_is_added(self):
+        first = self.add()
+        self.commit("first")
+        later = "t-ah-20261011-090002"  # the next id add allocates here
+        before = self.queue.read_bytes()
+        self.new_todo.update(self.queue, first, {"depends_on": [later]})
+        with self.assertRaisesRegex(SystemExit, "form a depends_on cycle"):
+            self.add(depends_on=[first])
+        self.assertEqual(checker._rows_by_id(self.queue.read_text())[first]["depends_on"],
+                         [later])
+        self.assertNotEqual(self.queue.read_bytes(), before)
+        self.assertNotIn(later, checker._rows_by_id(self.queue.read_text()))
 
 
 if __name__ == "__main__":

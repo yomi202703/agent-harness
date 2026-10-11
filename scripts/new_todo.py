@@ -17,6 +17,7 @@ Usage, from anywhere:
     python3 scripts/new_todo.py backfill [--queue docs/TODO.jsonl]
     python3 scripts/new_todo.py update --id ROW [--queue docs/TODO.jsonl] < changes.json
     python3 scripts/new_todo.py renew --id ROW [--queue docs/TODO.jsonl] <<< '{"kept": "why"}'
+    python3 scripts/new_todo.py drop --id ROW [--queue docs/TODO.jsonl] <<< '{"reason": "won't do (d-...)"}'
 
 `add` reads one JSON object without an `id` on stdin, refuses a queue with no
 policy file beside it (there an id is an unexpected key), puts the allocated id
@@ -31,9 +32,19 @@ refuses a missing or blank reason and a done row, and sets `checked` to today
 and `kept` to the reason, through the same receipt as `update`. `update` never
 writes `checked` or `kept`.
 
+`drop` is the one way a row becomes `dropped` (d-ah-20261011-142414): it reads
+exactly `{"reason": "..."}`, refuses a blank reason, one naming no decision unit
+(d-...) that exists under the queue's decisions/units, and a row that is done or
+already dropped, then sets status `dropped` and `reason`, through the same
+receipt as `update`. `update` and `renew` refuse a dropped row, and `add` and
+`update` never write `dropped`. Inside git a row HEAD holds as dropped is
+frozen as committed too, so no write goes through while the working file has
+changed it, receipt or not; outside git the file's prior content decides.
+
 A `depends_on` entry, written by `add` or `update`, is a row id or
-`lane:<name>` (d-ah-20261011-135836); any other entry is refused by the same
-queue validation, so nothing is written.
+`lane:<name>` (d-ah-20261011-135836); any other entry, and an entry that
+closes a `depends_on` cycle among rows (d-ah-20261011-151827), is refused by
+the same queue validation, so nothing is written.
 
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the
@@ -153,15 +164,25 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     after = sorted_queue(after)
     # Refuse immutable changes, removals and adoption rollback before writing.
     head_rows, after_rows = check_todo._rows_by_id(head or ""), check_todo._rows_by_id(after)
-    for key, row in check_todo._rows_by_id(before).items():
+    before_rows = check_todo._rows_by_id(before)
+    for key, row in before_rows.items():
         if row.get("status") == "done" and after_rows.get(key, {}).get("status") != "done":
             raise SystemExit(f"done row {key} is final; a returning defect is a new row")
+        if row.get("status") == "dropped" and after_rows.get(key) != row:
+            raise SystemExit(f"dropped row {key} is final; work that comes back is "
+                             "a new row with origin naming it")
     for key, row in head_rows.items():
         if key not in after_rows:
             raise SystemExit(f"v2 row {key} must be retained")
         expected = check_todo.migrated(row) if check_todo.queue_shape(head or "") == "legacy" else row
         if expected.get("status") == "done" and after_rows[key].get("status") != "done":
             raise SystemExit(f"done row {key} is final; a returning defect is a new row")
+        # A row HEAD holds as dropped stays exactly as committed, even where
+        # the working file reopened it under a receipt.
+        if expected.get("status") == "dropped" and not (
+                before_rows.get(key) == expected == after_rows[key]):
+            raise SystemExit(f"dropped row {key} is final; work that comes back is "
+                             "a new row with origin naming it")
         for field in check_todo.V2_IMMUTABLE:
             if expected.get(field) != after_rows[key].get(field):
                 raise SystemExit(f"immutable field {field!r} of {key}; nothing was written")
@@ -179,9 +200,12 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
                          "checked and kept are written by renew")
     if changes.get("status") == "done" and not reviewer_ok:
         raise SystemExit("only run_todo_done.py --reviewer-ok may set status done")
+    if changes.get("status") == "dropped":
+        raise SystemExit("status dropped is written by drop, with a reason naming its unit")
     before, rows, match = _one_row(queue, row_id_value)
     if match.get("status") == "done" and changes.get("status", "done") != "done":
         raise SystemExit(f"done row {row_id_value} is final; a returning defect is a new row")
+    _refuse_dropped(row_id_value, match)
     match.update(changes)
     after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     write_queue(queue, before, after)
@@ -197,9 +221,33 @@ def renew(queue: Path, row_id_value: str, changes: object, today: date) -> None:
     before, rows, match = _one_row(queue, row_id_value)
     if match.get("status") == "done":
         raise SystemExit(f"done row {row_id_value} is closed; it cannot be renewed")
+    _refuse_dropped(row_id_value, match)
     match.update(checked=today.isoformat(), kept=kept)
     after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     write_queue(queue, before, after)
+
+
+def drop(queue: Path, row_id_value: str, changes: object) -> None:
+    """End a won't-do row: status `dropped`, `reason` naming its decision unit."""
+    if not isinstance(changes, dict) or set(changes) != {"reason"}:
+        raise SystemExit('drop reads exactly {"reason": "why, naming the decision unit"}')
+    reason = changes["reason"]
+    problem = check_todo.drop_reason_problem(reason, queue.parent / check_todo.UNITS_DIR)
+    if problem is not None:
+        raise SystemExit(f"{problem}; nothing was written")
+    before, rows, match = _one_row(queue, row_id_value)
+    if match.get("status") == "done":
+        raise SystemExit(f"done row {row_id_value} is final; it cannot be dropped")
+    _refuse_dropped(row_id_value, match)
+    match.update(status="dropped", reason=reason)
+    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    write_queue(queue, before, after)
+
+
+def _refuse_dropped(row_id_value: str, row: dict) -> None:
+    if row.get("status") == "dropped":
+        raise SystemExit(f"dropped row {row_id_value} is final; work that comes back "
+                         "is a new row with origin naming it")
 
 
 def _one_row(queue: Path, row_id_value: str) -> tuple[str, list[dict], dict]:
@@ -242,6 +290,8 @@ def add(queue: Path, row: object, now: datetime) -> str:
         row = {"status": "open", **row, "checked": now.date().isoformat()}
         if row["status"] == "done":
             raise SystemExit("new rows cannot be admitted as done")
+        if row["status"] == "dropped":
+            raise SystemExit("status dropped is written by drop, with a reason naming its unit")
         if "owned_paths" not in row:
             raise SystemExit("new v2 rows require owned_paths")
         if "origin" not in row and any(
@@ -349,22 +399,24 @@ def _replace(path: Path, text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("add", "backfill", "update", "renew"))
+    parser.add_argument("mode", choices=("add", "backfill", "update", "renew", "drop"))
     parser.add_argument("--queue", type=Path, default=Path("docs/TODO.jsonl"),
                         help="the queue file (default: docs/TODO.jsonl)")
-    parser.add_argument("--id", dest="row_id", help="the row to update or renew")
+    parser.add_argument("--id", dest="row_id", help="the row to update, renew or drop")
     args = parser.parse_args(argv)
     queue = args.queue.resolve()
-    if args.mode in ("add", "update", "renew"):
+    if args.mode in ("add", "update", "renew", "drop"):
         try:
             row = json.loads(sys.stdin.read())
         except json.JSONDecodeError as error:
             raise SystemExit(f"stdin is not one JSON object ({error.msg})")
-        if args.mode in ("update", "renew"):
+        if args.mode in ("update", "renew", "drop"):
             if not args.row_id:
                 parser.error(f"{args.mode} requires --id")
             if args.mode == "update":
                 update(queue, args.row_id, row)
+            elif args.mode == "drop":
+                drop(queue, args.row_id, row)
             else:
                 renew(queue, args.row_id, row, date.today())
             print(args.row_id)
