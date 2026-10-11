@@ -1,0 +1,11 @@
+# TODO rows t-ah-20261010-185107 and t-ah-20261010-122341, decision d-ah-20261009-144302: restructure the grill-run test suite so the combined acceptance fits run_todo_done's unchanged 600 s bound with margin (target 350 s, audit 2026-10-11 runs/20261011T143908-graudit), keeping every covered scenario. Test-only; no xdist; no bound raised.
+lane = "grill-suite-1"
+owned_paths = ["skills/grill-run/scripts/tests/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**", "skills/grill-run/scripts/*.py", "skills/grill-run/SKILL.md"]
+
+[[acceptance]]
+name = "grill-suite"
+# measured 666.91 s on 2026-10-11 at main 06e21960; the target is 350 s, the 600 s bound is detection only and is not raised.
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests", "tests/test_run_todo_done.py"]
+red_at_base = "the combined suite takes 560-760 s at base under ordinary load and is killed by the 600 s alarm"
