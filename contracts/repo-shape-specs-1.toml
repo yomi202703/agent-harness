@@ -1,0 +1,15 @@
+# TODO row t-ah-20261011-124210, decision d-ah-20261009-165958: check_repo_shape.py names docs/specs/, the spec location that decision chose, so the shape check passes again (regression of done row t-ah-20261007-011744).
+lane = "repo-shape-specs-1"
+owned_paths = ["scripts/check_repo_shape.py", "tests/test_check_repo_shape.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "repo-shape"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "tests/test_check_repo_shape.py"]
+red_at_base = "no test admits docs/specs/ at base"
+
+[[acceptance]]
+name = "repo-shape-self"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "120", "python3", "scripts/check_repo_shape.py", "--root", "."]
+red_at_base = "the shape check rejects docs/specs/ at base"
