@@ -43,7 +43,7 @@ class PageSteps:
     def __init__(self):
         self.proc = None
 
-    def run(self, js, pre, post=None):
+    def run(self, js, pre, posts=None, pause_on=()):
         if self.proc is None:
             node = shutil.which("node")
             assert node, "node runs the send steps' JavaScript; it is not on PATH"
@@ -53,7 +53,8 @@ class PageSteps:
         source = js.replace(ask._js_snapshot(), "__snap")
         assert "__snap" in source, "the step reads no snapshot"
         self.proc.stdin.write(json.dumps({"js": source, "pre": pre,
-                                          "post": post}) + "\n")
+                                          "posts": posts or {},
+                                          "pause_on": list(pause_on)}) + "\n")
         self.proc.stdin.flush()
         done = json.loads(self.proc.stdout.readline())
         assert "error" not in done, done.get("error")
@@ -195,6 +196,9 @@ class StandInPage:
         self.after_check = None      # page -> runs once the new-chat check is answered
         self.after_focus = None      # page -> runs as the composer is focused,
                                      # before any text goes in: its focus handler
+        self.after_select = None     # page -> the same handler, run by a step's
+                                     # selection focusing the unfocused composer
+        self.active_el = None        # the composer element that has focus
         self.after_insert = None     # page -> runs once text reached the composer
         self.before_send = None      # page -> runs before the send is triggered
         self.before_key = None       # page -> runs as a key is pressed
@@ -221,6 +225,7 @@ class StandInPage:
         self.failed = False
         self.composer = ""
         self.composer_el += 1
+        self.active_el = None
         self.guard = None        # a new document holds no listener
         self.temporary = False
         self.streaming = False
@@ -328,6 +333,7 @@ class StandInPage:
             "guard": g and {"token": g["token"],
                             "armed": json.dumps(g["armed"], sort_keys=True)},
             "composer": {"id": self.composer_el, "text": self.composer},
+            "active": self.active_el,
             "button": not self.button_after,
             "refuse_insert": self.refuse_insert,
         }
@@ -335,20 +341,33 @@ class StandInPage:
     def send_step(self, js, marker):
         """One send step: its own JavaScript, run by node against this page
         (PageSteps), as one JavaScript task runs it. The composer's focus
-        handler is after_focus: it runs when the step focuses the composer,
-        before anything after the focus in that task."""
+        handler runs when the step focuses the composer: after_focus when by
+        `e.focus()`, after_select when by a selection into the unfocused
+        composer (finding 8:1); either runs before anything after that action
+        in the task. The step stops there, the handler runs on the page as
+        the step left it, and the step is replayed with the page it made."""
         g = self.guard
         pre = self.for_steps()
-        done = STEPS.run(js, pre)
-        if done["focused"] and self.after_focus:
-            self.after_focus(self)
-            done = STEPS.run(js, pre, self.for_steps())
-        if done["composer"] is not None:
-            self.composer = done["composer"]
+        hooks = {"focus": self.after_focus, "select": self.after_select}
+        posts = {}
+
+        def took(done):
+            if done["composer"] is not None:
+                self.composer = done["composer"]
+            self.active_el = done["active"]
+            if not done["record"] and self.guard is g:
+                self.guard = None
+        while True:
+            done = STEPS.run(js, pre, posts, [k for k, h in hooks.items() if h])
+            if done["paused"] is None:
+                break
+            n = done["paused"]
+            took(done)
+            hooks[done["events"][n]](self)
+            posts[str(n)] = self.for_steps()
+        took(done)
         for text in done["inserted"]:
             self.inserted.append((self.conv, text))
-        if not done["record"] and self.guard is g:
-            self.guard = None
         answer = done["answer"]
         got = json.loads(answer) if answer else {}
         if (marker == "send_guard_send" and self.button_after
@@ -520,6 +539,7 @@ class StandInPage:
         self.turns = [dict(t) for t in self.account.conversations[conv]]
         self.composer = draft
         self.composer_el += 1
+        self.active_el = self.composer_el
         self.enter_sends = True
         self.button_after = 0
 
@@ -902,6 +922,122 @@ def test_a_composer_that_takes_part_of_the_prompt_is_not_sent(app, capsys):
         lambda page: setattr(page, "composer", PROMPT[:10]))
     _refused_with_nothing_sent(app, capsys, stored, "other than the prompt",
                                composer=PROMPT[:10])
+
+
+# --- round 8: a selection runs the focus handler too (d-ah-20261011-121027) --
+# Finding 8:1: selecting into the composer when it has no focus focuses it
+# (MDN, Selection and input focus), so the selection a step makes before it
+# inserts or deletes runs the page's focus handler as e.focus() does. Each
+# step proves the page again after that selection, and for a deletion finds
+# exactly its prompt, before it writes or deletes anything.
+
+def _blur(page):
+    # A handler, or the owner, moves focus off the composer.
+    page.active_el = None
+
+
+ON_SELECT = [
+    lambda page: page.replace_document("c-owner", DRAFT),
+    _owner_draft_on_focus,
+    lambda page: setattr(page, "composer", DRAFT),
+]
+ON_SELECT_IDS = ["document-replaced", "route-moved", "draft-restored"]
+
+
+@pytest.mark.parametrize("on_select", ON_SELECT, ids=ON_SELECT_IDS)
+def test_a_focus_handler_run_by_the_insertions_selection_overwrites_no_draft(
+        app, capsys, on_select):
+    # The focus handler moves focus away; the step's selection then focuses
+    # the composer again, and that handler shows the owner's draft. The
+    # round-7 step inserted over it.
+    stored = _owner(app)
+    app.page.after_focus = _once(_blur)
+    app.page.after_select = _once(on_select)
+    _refused_with_nothing_sent(app, capsys, stored, "before the prompt was typed",
+                               composer=DRAFT)
+    assert app.page.inserted == [], "nothing was typed anywhere"
+
+
+@pytest.mark.parametrize("on_select", ON_SELECT, ids=ON_SELECT_IDS)
+def test_a_focus_handler_run_by_the_no_button_cleanup_deletes_no_draft(
+        app, capsys, on_select):
+    # No send button by the last look: the step selects the composer, which
+    # lost focus after the insertion, to empty it. The selection's focus
+    # handler shows the owner's draft; the round-7 step deleted it.
+    stored = _owner(app)
+    app.page.button_after = ask.SEND_TRIES
+    app.page.after_insert = _once(_blur)
+    app.page.after_select = _once(on_select)
+    _refused_with_nothing_sent(app, capsys, stored, "before the prompt was sent",
+                               composer=DRAFT)
+
+
+@pytest.mark.parametrize("on_select", ON_SELECT, ids=ON_SELECT_IDS)
+def test_a_focus_handler_run_by_the_abandon_step_deletes_no_draft(
+        app, capsys, on_select):
+    # The insertion's answer is lost, so the step after it takes the prompt
+    # back out, selecting the unfocused composer first; that selection's
+    # focus handler shows the owner's draft.
+    stored = _owner(app)
+    app.page.unreadable.add("send_guard_insert")
+    app.page.after_insert = _once(_blur)
+    app.page.after_select = _once(on_select)
+    _refused_with_nothing_sent(app, capsys, stored, "was lost", composer=DRAFT)
+
+
+@pytest.mark.parametrize("on_select", ON_SELECT, ids=ON_SELECT_IDS)
+def test_a_focus_handler_run_by_the_abandon_after_a_lost_send_deletes_no_draft(
+        app, capsys, on_select):
+    # The send step's answer is lost before any click (no button yet): exit
+    # 9, may have sent. The abandon step's selection runs the focus handler,
+    # which shows the owner's draft; it is left as it is.
+    stored = _owner(app)
+    app.page.unreadable.add("send_guard_send")
+    app.page.button_after = 1
+    app.page.after_insert = _once(_blur)
+    app.page.after_select = _once(on_select)
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert app.page.composer == DRAFT, "the composer is left as it was"
+    assert app.page.typed == [] and app.issued() == []
+    assert app.account.conversations["c-owner"] == stored
+    assert app.page.guard is None
+    assert rc == 9 and captured.out == "", captured.err
+    assert "may have sent" in captured.err
+
+
+@pytest.mark.parametrize("step", ["insert", "no-button", "abandon"])
+def test_a_route_moved_by_a_selections_handler_is_proved_not_just_read(
+        app, capsys, step):
+    # The handler moves the route and leaves the composer's text as it was:
+    # empty before the insertion, exactly the prompt before a cleanup. Only
+    # the proof after the selection sees it, and nothing is then typed into
+    # or deleted from the composer of the conversation the window moved to.
+    stored = _owner(app)
+    if step == "insert":
+        app.page.after_focus = _once(_blur)
+    else:
+        app.page.after_insert = _once(_blur)
+    if step == "no-button":
+        app.page.button_after = ask.SEND_TRIES
+    if step == "abandon":
+        app.page.unreadable.add("send_guard_insert")
+    app.page.after_select = _once(lambda page: page.route_to("c-owner"))
+    _refused_with_nothing_sent(
+        app, capsys, stored,
+        "was lost" if step == "abandon" else "no longer the empty new chat",
+        composer="" if step == "insert" else PROMPT)
+    assert app.page.inserted == ([] if step == "insert" else [(None, PROMPT)])
+
+
+def test_a_selection_into_the_focused_composer_runs_no_handler(app, capsys):
+    # The ordinary send: the composer has focus from e.focus(), so the
+    # insertion's selection runs no handler, and the no-button cleanup's
+    # selection none either.
+    app.page.button_after = ask.SEND_TRIES
+    app.page.after_select = lambda page: pytest.fail("a handler ran")
+    assert ask.main([PROMPT]) == 8
+    assert app.page.composer == "" and app.page.typed == []
 
 
 @pytest.mark.parametrize("hook", ["after_check", "after_insert"])
@@ -1629,8 +1765,9 @@ class ProcessTable:
                                  ask.time.localtime(start[0]))
 
     def start_time(self, pid):
-        """ask._start_time: the second read of a pid is the signal step's."""
-        if pid in self.read and self.before_signal:
+        """ask._start_time: once the instance is down, reads are the signal
+        step's."""
+        if 500 not in self.rows and self.before_signal:
             self.before_signal(pid)
         self.read.add(pid)
         row = self.rows.get(pid)
@@ -1784,6 +1921,115 @@ def test_a_pid_reused_between_the_listing_and_its_start_read_is_not_listed(
     assert table.rows[502][0] == (T0 + 60, 0)
 
 
+SAME_SECOND = (T0 + 1, 300_001)     # helper 502 started at (T0 + 1, 300)
+
+
+@pytest.mark.parametrize("window", ["after-every-listing", "first-read-to-listing",
+                                    "listing-to-second-read"])
+def test_a_pid_reused_within_the_same_second_while_listing_is_not_listed(
+        monkeypatch, tmp_path, window):
+    # Finding 8:2: helper 502 exits and its pid goes to a new process with
+    # the same command, started within the same second, while the helpers are
+    # being listed: after a `ps` listing, or between a start read and the
+    # listing. The round-7 listing read each start once, after its one `ps`,
+    # and took the replacement's microseconds for the helper's.
+    table = _table(monkeypatch, tmp_path)
+    real_run, real_read = table.run, table.start_time
+    reused, listings, reads = [], [], []
+
+    def reuse():
+        reused.append((SAME_SECOND[0], SAME_SECOND[1] + len(reused)))
+        _reused(table, 502, start=reused[-1])
+
+    def run(argv, **kwargs):
+        got = real_run(argv, **kwargs)
+        if argv[:2] == ["ps", "-axo"]:
+            listings.append(argv)
+            if window == "after-every-listing" or (
+                    window == "listing-to-second-read" and len(listings) == 2):
+                reuse()
+        return got
+
+    def start_time(pid):
+        got = real_read(pid)
+        if pid == 502:
+            reads.append(pid)
+            if window == "first-read-to-listing" and len(reads) == 1:
+                reuse()
+        return got
+    monkeypatch.setattr(ask.subprocess, "run", run)
+    monkeypatch.setattr(ask, "_start_time", start_time)
+    ask.stop_instance(WORKER)
+    assert table.killed == [500, 501]
+    assert reused and table.rows[502][0] == reused[-1]
+
+
+@pytest.mark.parametrize("window", ["first-read-to-listing",
+                                    "listing-to-second-read"])
+def test_a_pid_reused_within_the_same_second_is_not_named_a_helper(
+        monkeypatch, tmp_path, window):
+    # The listing itself, before any signal step: a pid whose two start reads
+    # differ is not given an identity at all.
+    table = _table(monkeypatch, tmp_path)
+    real_run, real_read = table.run, table.start_time
+    listings, reads = [], []
+
+    def run(argv, **kwargs):
+        got = real_run(argv, **kwargs)
+        if argv[:2] == ["ps", "-axo"]:
+            listings.append(argv)
+            if window == "listing-to-second-read" and len(listings) == 2:
+                _reused(table, 502, start=SAME_SECOND)
+        return got
+
+    def start_time(pid):
+        got = real_read(pid)
+        if pid == 502:
+            reads.append(pid)
+            if window == "first-read-to-listing" and len(reads) == 1:
+                _reused(table, 502, start=SAME_SECOND)
+        return got
+    monkeypatch.setattr(ask.subprocess, "run", run)
+    monkeypatch.setattr(ask, "_start_time", start_time)
+    assert ask.instance_helpers(WORKER, 500) == {501: table.rows[501]}
+    assert table.rows[502][0] == SAME_SECOND
+
+
+@pytest.mark.parametrize("window", ["before-first-read", "before-command",
+                                    "command-to-second-read"])
+def test_a_pid_changed_inside_the_signal_step_is_not_stopped(monkeypatch,
+                                                            tmp_path, window):
+    # Finding 8:2: the signal step reads the start, the command and the start
+    # again. A helper that execs another program keeps its pid and start, so
+    # only its command tells; a pid reused within the same second after the
+    # command read is told by the second start read. The round-7 step read
+    # the start alone and signalled both. (The gap after the last read, before
+    # the signal, is macOS's limit, accepted by d-ah-20261011-121027.)
+    table = _table(monkeypatch, tmp_path)
+    real_run = table.run
+    other = "/usr/bin/someone-else --database=elsewhere"
+
+    def run(argv, **kwargs):
+        helper = argv[:3] == ["ps", "-p", "502"] and 500 not in table.rows
+        if helper and window == "before-command":
+            _reused(table, 502, command=other)
+        got = real_run(argv, **kwargs)
+        if helper and window == "command-to-second-read":
+            _reused(table, 502, start=SAME_SECOND)
+        return got
+
+    def execs(pid):
+        if pid == 502 and window == "before-first-read":
+            _reused(table, 502, command=other)
+    table.before_signal = execs
+    monkeypatch.setattr(ask.subprocess, "run", run)
+    ask.stop_instance(WORKER)
+    assert table.killed == [500, 501]
+    assert table.rows[502] == (
+        (SAME_SECOND, table.rows[502][1]) if window == "command-to-second-read"
+        else (table.rows[502][0], other)), "the change happened"
+
+
 def test_the_signal_step_reads_and_signals_a_real_process(tmp_path):
     # _start_time and _signal_if_same over the real proc_pidinfo and kill.
     import subprocess
@@ -1795,13 +2041,17 @@ def test_the_signal_step_reads_and_signals_a_real_process(tmp_path):
                                capture_output=True, text=True).stdout.strip()
         assert start[0] == int(ask.time.mktime(
             ask.time.strptime(shown, "%a %b %d %H:%M:%S %Y")))
+        command = ask._command(child.pid)
+        assert command == "sleep 30"
         assert not ask._signal_if_same(child.pid, (start[0], (start[1] + 1)
-                                                   % 1_000_000))
+                                                   % 1_000_000), command)
         assert child.poll() is None, "another start time is spared"
-        assert ask._signal_if_same(child.pid, start)
+        assert not ask._signal_if_same(child.pid, start, "sleep 31")
+        assert child.poll() is None, "another command is spared"
+        assert ask._signal_if_same(child.pid, start, command)
         assert child.wait(timeout=5) == -ask.signal.SIGTERM
         assert ask._start_time(child.pid) is None
-        assert not ask._signal_if_same(child.pid, start), "gone: nothing"
+        assert not ask._signal_if_same(child.pid, start, command), "gone: nothing"
     finally:
         if child.poll() is None:
             child.kill()

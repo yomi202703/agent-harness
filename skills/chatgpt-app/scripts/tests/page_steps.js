@@ -3,18 +3,29 @@
 //
 // One JSON request per stdin line, one JSON result per stdout line. A request
 // carries the step's source with the snapshot reader replaced by `__snap`, the
-// page before the composer's focus (`pre`) and, when the focus handler changes
-// the page, after it (`post`). The model holds what the step reads and acts on:
-// the send record on `window`, the snapshot, the composer's element and text
-// (one <p> per line, an empty line held open by a trailing <br>), the
-// selection, execCommand, and the send button.
+// page as the step starts (`pre`), and the page's handlers as events: each
+// time the step runs the composer's focus handler, by `e.focus()` ("focus") or
+// by a selection that focuses the unfocused composer ("select"; MDN, Selection
+// and input focus), that is the step's next event. `posts[n]` is the page
+// after the n-th event's handler ran; an event with no entry whose kind is in
+// `pause_on` stops the step there and answers the page as it is at that
+// moment, so the stand-in can run its handler and replay the step with the
+// result. The model holds what the step reads and acts on: the send record on
+// `window`, the snapshot, the composer's element, text (one <p> per line, an
+// empty line held open by a trailing <br>) and focus, the selection,
+// execCommand, and the send button.
 "use strict";
+
+class Pause {
+  constructor(at) { this.at = at; }
+}
 const readline = require("readline");
 const vm = require("vm");
 
 function run(req) {
   let page = req.pre;
-  let focused = false;
+  const posts = req.posts || {};
+  const events = [];
   let clicked = false;
   const inserted = [];
   let selected = null;
@@ -41,13 +52,9 @@ function run(req) {
       get innerText() { return page.composer.text; },
       get isConnected() { return page.composer.id === id; },
       focus() {
-        if (focused || page.composer.id !== id) return;
-        focused = true;
-        if (req.post) {
-          page = req.post;
-          // A new document holds no record; the same one keeps it.
-          if (!page.guard) delete window.__chatgptAppSendGuard;
-        }
+        if (page.composer.id !== id || page.active === id) return;
+        page.active = id;
+        handler("focus");
       },
       closest: () => form,
       getAttribute: () => null,
@@ -62,6 +69,20 @@ function run(req) {
   };
   const form = {
     querySelectorAll: sel => (sel === "button" && page.button ? [button] : []),
+  };
+  // The composer's focus handler runs: the page becomes the one after it.
+  const handler = kind => {
+    const n = events.length;
+    events.push(kind);
+    if (n in posts) {
+      if (posts[n]) {
+        page = posts[n];
+        // A new document holds no record; the same one keeps it.
+        if (!page.guard) delete window.__chatgptAppSendGuard;
+      }
+      return;
+    }
+    if ((req.pause_on || []).includes(kind)) throw new Pause(n);
   };
   const current = () => (page.composer ? element(page.composer.id) : null);
   const document = {
@@ -82,7 +103,15 @@ function run(req) {
   };
   window.getSelection = () => ({
     removeAllRanges() { selected = null; },
-    addRange(r) { selected = r.node; },
+    addRange(r) {
+      selected = r.node;
+      // Selecting into an editable element without focus focuses it.
+      const e = current();
+      if (r.node === e && e.isConnected && page.active !== page.composer.id) {
+        page.active = page.composer.id;
+        handler("select");
+      }
+    },
   });
   const context = {
     window, document,
@@ -93,13 +122,21 @@ function run(req) {
   };
   // `window.X` and bare globals are one object in a page.
   Object.defineProperty(window, "document", {value: document});
-  const answer = vm.runInNewContext(req.js, context);
-  return {
-    answer: typeof answer === "string" ? answer : null,
-    focused, clicked, inserted,
+  const seen = () => ({
+    events, clicked, inserted,
     composer: page.composer ? page.composer.text : null,
+    active: page.active,
     record: window.__chatgptAppSendGuard === record && record !== null,
-  };
+  });
+  let answer;
+  try {
+    answer = vm.runInNewContext(req.js, context);
+  } catch (err) {
+    if (!(err instanceof Pause)) throw err;
+    return Object.assign(seen(), {paused: err.at});
+  }
+  return Object.assign(seen(), {
+    answer: typeof answer === "string" ? answer : null, paused: null});
 }
 
 readline.createInterface({input: process.stdin}).on("line", line => {
