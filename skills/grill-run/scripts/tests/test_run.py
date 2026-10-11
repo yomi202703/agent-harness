@@ -1874,3 +1874,85 @@ def test_recorded_unevaluated_retries_once_then_waits_bounded(case, tmp_path):
     runner = case.runner()
     assert runner.round_progress(ROW)["spent"] == 0
     assert "acceptance deadline/failure after retry" in runner.selected()[0]["reason"]
+
+
+# integrate.sh --check-only exit 3 is stale-ready: ready against an older main,
+# and landing re-runs acceptance on the merge (d-ah-20261006-162028).
+def move_main(case, path="other.txt", text="main moved"):
+    case.git("checkout", "main")
+    (case.repo / path).write_text(text)
+    case.git("add", path)
+    case.git("commit", "-m", "Concurrent main change")
+    main = case.git("rev-parse", "main").stdout.strip()
+    case.git("checkout", "lane/unit-" + UNIT)
+    return main
+
+
+def test_stale_ready_exit_three_reaches_ready_with_stale_handoff(case):
+    base = case.git("rev-parse", "main").stdout.strip()
+    main = move_main(case)
+    case.setup(integrate=[dict(exit=3)])
+    runner = case.runner()
+    result = runner.run()
+    assert result.state == "READY_TO_LAND"
+    assert result.exit_code == 0
+    message = runner.report(result)["message"]
+    assert "stale-ready" in message
+    assert base[:12] in message and main[:12] in message
+    assert "受け入れ確認を再実行" in message
+    assert "現在の main への統合確認も通りました" not in message
+
+
+def test_stale_ready_handoff_absent_when_check_only_exits_zero(case):
+    runner = case.runner()
+    result = runner.run()
+    assert result.state == "READY_TO_LAND"
+    assert "stale-ready" not in runner.report(result)["message"]
+
+
+def test_stale_ready_exit_one_is_not_ready(case):
+    move_main(case)
+    case.setup(integrate=[dict(exit=1)])
+    runner = case.runner()
+    assert runner.run().exit_code == 22
+
+
+def test_stale_ready_exit_three_with_merge_conflict_is_not_ready(case):
+    move_main(case, path="code.txt", text="main changed")
+    case.setup(round=[dict(commit="lane changed")], integrate=[dict(exit=3)])
+    runner = case.runner()
+    result = runner.run()
+    assert result.exit_code == 22
+    assert "merge-tree" in result.reason
+
+
+def test_stale_ready_exit_three_with_main_moving_during_check_is_not_ready(case):
+    move_main(case)
+    case.setup(integrate=[dict(exit=3)])
+    runner = case.runner()
+    old_invoke = runner.executor
+    def moving(argv, **kwargs):
+        result = old_invoke(argv, **kwargs)
+        if isinstance(argv, list) and "--check-only" in argv:
+            case.git("update-ref", "refs/heads/main", case.git("commit-tree", "-p", "main", "-m", "Another main change",
+                                                               "main^{tree}").stdout.strip())
+        return result
+    runner.executor = moving
+    result = runner.run()
+    assert result.exit_code == 22
+    assert result.reason == "main or branch moved during readiness checks"
+
+
+def test_stale_ready_exit_three_with_branch_moving_during_check_is_not_ready(case):
+    move_main(case)
+    case.setup(integrate=[dict(exit=3)])
+    runner = case.runner()
+    assert runner.run().state == "READY_TO_LAND"
+    old_invoke = runner.executor
+    def moving(argv, **kwargs):
+        result = old_invoke(argv, **kwargs)
+        if isinstance(argv, list) and "--check-only" in argv:
+            case.git("commit", "--allow-empty", "-m", "Concurrent lane change")
+        return result
+    runner.executor = moving
+    assert runner.readiness(mutate=False) == (False, "main or branch moved during readiness checks")

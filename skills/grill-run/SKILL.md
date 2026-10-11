@@ -91,6 +91,11 @@ rounds and the queue baseline. Never edit the queue or reset checkpoints to
 resume. At `READY_TO_LAND`, hand over the plain Japanese ready explanation,
 branch/worktree/head, checks and added-row counts per origin. The owner lands
 with `integrate.sh`; exit 0 is readiness, not landing authorization.
+`integrate.sh --check-only` exit 3 (stale-ready) also counts as ready when
+every other check holds: the receipts were taken against an older main, and the
+handoff names that main and the current one and says landing re-runs acceptance
+on the merge. Exit 1 and any other non-zero exit, or a merge conflict, stay
+`BLOCKED`.
 
 ## Deadlines
 
