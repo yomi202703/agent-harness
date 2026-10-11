@@ -12,9 +12,36 @@ The only page targets are the mascot overlay and the detached side panel, or no 
 
 Every reachable window holds a conversation and none could be made clean. A managed window holds one after a single prompt, File > New Window opens nothing on a headless instance (app 26.928), and the managed cap is met, so the claim has `reset_chat` as its route: it navigates a managed window with a finished conversation back to the index page, which is a clean chat. Run `ask.py windows --port 9336` (and 9337): a window marked `generating: true` is somebody's live run and is left alone, and a window that keeps its turns after the claim means the navigation did not take ── probe it as `ui-contract.md` says.
 
-## The reply is an answer to something nobody asked
+## Exit 8, the page was not an empty new chat
 
-The prompt went into a conversation that was already open, and what came back was that conversation's last message. Two causes, both fixed 2026-09-30 and both worth knowing because the symptom is silent: `--new` used to click the sidebar's New chat button and carry on whether or not it landed, and the reply capture used to fall back to the page's last assistant message when the send drew no new turn. `--new` now claims a window with no turns and opens one when it must, and a send that draws no turn returns empty. If this is seen again, the run carried `--continue`, which is the one flag that joins an existing conversation; since 2026-10-03 a named `--window` without it is checked like any other.
+Nothing was sent. The window the run claimed had a conversation id, turns or a temporary chat on it when the prompt was about to be typed: something opened a conversation there after the claim, or the owner typed into it. The check fails closed: "could not be read", "has no ... field" or "field ... is" means a query of the page failed or came back without a field, so the page was not seen to be empty and nothing was typed. The steps that type and click refuse too when the composer holds text other than the prompt (an owner's draft, say, which is left as it is), when the page moved or its composer changed during the focus or the selection that comes before a write or a delete, when the selection is then not on the composer (a handler moved it to another editor or to a caret; nothing is written or deleted), or when the answer to the step that types was lost (the step after it takes the prompt back out only where it finds exactly the prompt). The claim only takes windows with no turns, so a repeat means the page reports turns or an id the claim did not see; `ask.py windows` shows what each window holds.
+
+## Exit 9, the sent conversation failed its check
+
+The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; the answer to the step that clicks was lost or timed out, so a click may have happened ("may have sent"); or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE), could not be proven finished or whole (one tree, see the fetch entry below), held more than one prompt on its selected branch, or held a prompt other than the one typed. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. The prompt is compared exactly, whitespace included, with the text the graph stores (finding 4:3); no normalisation was measured. If every send fails on the prompt comparison, the app stores typed text differently (a trimmed trailing newline, say): measure that one difference, name it in `issue()` with a test, and refuse every other.
+
+## A send exits 5 and prints no id
+
+The reply had not settled by `--timeout`. An id is issued only after the reply settles and the conversation passes its check, so a reply still arriving issues nothing: the conversation stays on the account, unissued, and no fetch reaches it. Rerun the send with a longer `--timeout`.
+
+## A fetch exits 1 and says the conversation was not returned
+
+A fetch (and `read --all`) returns one finished snapshot or nothing (d-ah-20261010-212954, d-ah-20261011-022923). It reads the conversation's full graph through the app's own request service, between two brackets of (update_time, current_node, stream status), and returns the selected branch only when both brackets are equal and match the graph, the stream status is COMPLETE at both, and every message on the branch is finished_successfully. The ERROR line says which failed:
+
+- "stream status is 'IS_STREAMING'" or "a message ... is in_progress": a reply is still being written, by this run's send or by the owner. Fetch again later.
+- "changed while it was read": the owner edited, regenerated or added a turn during the read. Fetch again.
+- "roots, not exactly one", "does not name it as parent", "parent the mapping does not hold", "loop", "not a leaf", "message whose id is not", "no turn_exchange_id": the graph is not one whole tree with current_node a leaf of it, or a turn lacks its exchange id. The branch would not be proven to be the whole conversation, so nothing is returned.
+- "missing a field or reshaped", "no numeric update_time", "the app request module was found 0 times", "no Request.safeGet", "HTTP 404": the app changed its request service or the graph's shape. Every fetch fails until it is repaired in `ask.py` as `ui-contract.md` (Request service) says. There is no DOM fallback by design.
+
+A turn's `assistant` is the final answer as the model wrote it (markdown source), not the rendered text; `user_id`, `assistant_id` and `update_time` are the graph's message ids and the answer's server time; `turn_exchange_id` is the `metadata.turn_exchange_id` the prompt and its answer share.
+
+## Exit 10, the id was not issued by this script
+
+`fetch`, `read` and `show` take only an id from the issued record (`ISSUED_PATH`, `~/.local/state/chatgpt-app/issued.jsonl`), which a send writes after its check passes. Use the id a send printed on stdout. A conversation this script did not open is not read by it.
+
+## The fetch returns a turn the run did not send
+
+The owner typed into the shown conversation. A fetch returns the conversation under its id as a snapshot taken during the fetch, their turns and replies included, and the latest reply is the last one (d-ah-20261010-160723). A prompt the owner edited away is not on the selected branch and is not returned.
 
 ## `status` says `alive: false`, but the app is plainly open and working
 
@@ -24,11 +51,7 @@ Read the `alive_elsewhere` field before you believe the `reason`. `status` answe
 
 The window is showing a login prompt. Sign in once in the app by hand; the app keeps the session, and a second instance inherits it.
 
-## Exit 4, temporary chat could not be entered
-
-The composer-bar toggle was not found and the File menu fallback did not take, which means the terminal lacks the Accessibility permission (System Settings, Privacy & Security, Accessibility). Grant it, or drop `--temporary` and let the run land in the history.
-
-## Exit 5 with no text, although the send registered
+## A send exits 5 and nothing ever generated, although it registered
 
 The window was closed with Cmd+W. Its page target outlives the native window and still answers CDP - the composer is in the DOM, the prompt lands, the send registers - but nothing ever generates. `ask.py windows` marks such a page `live: false` because its header renders no model, a claim skips it, and `close-window` removes it.
 
@@ -52,13 +75,9 @@ The workspace-policy acknowledgment a new window runs at boot failed, and the ap
 
 Same acknowledgment, on a window that was already open. Any run claiming that window presses retry before sending, so this resolves itself; when it does not, the instance is stuck and wants replacing.
 
-## Empty or truncated reply at exit 0
+## A plain `read` at exit 0 holds an empty or truncated reply
 
-The selectors drifted, which happens when the app updates. Repair them in the constants at the top of `ask.py` and nowhere else; `reference/ui-contract.md` says what each one is for. Probe the app, not chatgpt.com: the site's hooks are not the app's.
-
-## `--meta` says `temporary: false` on a run that was temporary
-
-It should not: the flag is recorded from the state verified before the send, because the app removes the temporary-chat control as soon as the conversation has a turn. If the field is false, the toggle never took and the run is in the history. The account's own sidebar is the ground truth - a temporary run leaves nothing in it.
+The selectors drifted, which happens when the app updates. Repair them in the constants at the top of `ask.py` and nowhere else; `reference/ui-contract.md` says what each one is for. Probe the app, not chatgpt.com: the site's hooks are not the app's. A fetch does not read the DOM; it fails closed instead (see above).
 
 ## Every run queues instead of running in parallel
 
@@ -68,14 +87,10 @@ Growth is off for that run: either `--no-grow` was passed, `--max-instances` is 
 
 If the run carried `--show`, or `ask.py show` was called, that was asked for: they move the owner to the conversation and do not move them back. Otherwise it is this skill failing an invariant, not a preference. Every launch is `open -g`, and the one menu-bar route restores the previous frontmost process and AeroSpace room. Report which command did it rather than working around it.
 
-## `show` or `read` says the conversation did not open in the viewer
+## `show` or `read` says the conversation did not open
 
 The viewer navigates to the conversation's route and waits 20s for its turns. 「この ChatGPT の会話を読み込めませんでした」 on the page means the account does not hold that id. A blank page means the reload stalled, which a visible instance did once (2026-10-03): run it again.
 
-## `show` says the window has no saved conversation open
-
-The window is headless and holds a clean chat, a temporary chat, or a first turn the server has not saved yet. A temporary chat lives only in the window that ran it and cannot be carried to the screen; rerun without `--temporary` if it has to be seen.
-
 ## Instances are still running after the work is done
 
-A managed instance quits as soon as an unnamed run on it delivers its reply, unless another run holds one of its windows. One whose run failed, timed out or was named quits after 30 minutes with no run: the first growth leaves one `ask.py reap` process running, which locks every window of an idle instance before quitting it, so a run that claims one in between keeps it. `ask.py down` quits them now; `ask.py instances` lists what is up. The owner's app and the viewer are never reaped.
+A managed instance quits as soon as an unnamed send on it issues its id, or a fetch on it returns, unless another run holds one of its windows. One whose run failed, timed out or was named quits after 30 minutes with no run: the first growth leaves one `ask.py reap` process running, which locks every window of an idle instance before quitting it, so a run that claims one in between keeps it. `ask.py down` quits them now; `ask.py instances` lists what is up. The owner's app and the viewer are never reaped.

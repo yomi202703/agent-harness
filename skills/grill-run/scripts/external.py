@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 from round_adapter import load_tool
 from process_scope import adapter_scope, invoke
@@ -54,12 +55,21 @@ def main(argv=None):
                 schema=schema(), timeout=timeout).payload
     elif args.mode == "chatgpt-app":
         client = load_tool(root / "skills/chatgpt-app/scripts/client.py", "grill_chatgpt_client")
+        # Send, then fetch by the one id the send issued; the send waits for
+        # the reply, so the fetch gets whatever time the deadline has left.
+        end = time.monotonic() + timeout
         with tempfile.TemporaryDirectory(prefix="grill-chatgpt-") as empty:
-            proc = invoke(client.command(outside_prompt(request), Path(empty) / "meta.json", timeout),
+            proc = invoke(client.send_command(outside_prompt(request), Path(empty) / "meta.json", timeout),
                           timeout=timeout)
             if proc.returncode:
                 raise RuntimeError(client.exit_hole(proc.returncode, proc.stderr))
-            result = client.parse_reply(proc.stdout)
+            conversation = client.conversation_id(proc.stdout)
+            if not conversation:
+                raise ValueError("chatgpt-app send printed no conversation id")
+            proc = invoke(client.fetch_command(conversation), timeout=max(end - time.monotonic(), 1))
+            if proc.returncode:
+                raise RuntimeError(client.exit_hole(proc.returncode, proc.stderr))
+            result = client.parse_reply(client.latest_reply(client.read_fetch(proc.stdout)))
             if not isinstance(result, dict) or not isinstance(result.get("findings"), list):
                 raise ValueError("chatgpt-app returned no findings array")
     else:
