@@ -12,19 +12,10 @@ import time
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
+from grill_harness import ROW, SCRIPTS, UNIT, changes, finding, row
 from inspect_unit import EXITS, SEATS, inspect_unit, ranked_operable
 from round_adapter import LOOP_RULES, extend_prompt
-from run import DEADLINES, Runner, RunError, StepError, invoke, main
-
-UNIT = "d-ah-20261007-021526"
-ROW = "t-ah-20261007-022124"
-
-
-def row(name=ROW, status="open", **extra):
-    return dict(id=name, decision=UNIT, body="Build the admitted unit", p=2,
-                status=status, owned_paths=["code.txt"], **extra)
+from run import DEADLINES, RunError, StepError, invoke, main
 
 
 def inspect(rows, **kw):
@@ -115,146 +106,6 @@ def test_stale_final_head_needs_a_new_sweep():
 ])
 def test_no_seats_inspection_preserves_state_and_readiness_proofs(rows, proof, expected):
     assert inspect(rows, no_seats=True, **proof).state == expected
-
-
-FAKE = r'''
-import json
-from pathlib import Path
-import subprocess
-import sys
-import time
-
-mode, config_path, log_path, *args = sys.argv[1:]
-config = json.loads(Path(config_path).read_text())
-log = json.loads(Path(log_path).read_text()) if Path(log_path).exists() else []
-request = json.load(sys.stdin) if mode in ("naked-agent", "chatgpt-app", "derive") else None
-seat = json.loads(Path(args[args.index("--run") + 1]).read_text())["seats"][0]["seat"] if mode == "seats" else mode
-n = sum(x["mode"] == mode and x["seat"] == seat for x in log)
-entry = dict(mode=mode, seat=seat, args=args, request=request)
-if mode == "seats":
-    context = __import__("os").environ.get("GRILL_SEAT_CONTEXT")
-    entry["context"] = json.loads(Path(context).read_text()) if context else None
-if mode == "round":
-    entry["history"] = json.loads(Path(__import__("os").environ["GRILL_HISTORY"]).read_text())
-    entry["prompt"] = (Path(args[args.index("--round-dir") + 1]) / "loop-prompt.txt").read_text()
-log.append(entry)
-Path(log_path).write_text(json.dumps(log))
-responses = config.get(seat, config.get(mode, []))
-response = responses[min(n, len(responses) - 1)] if responses else {}
-if response.get("malformed"):
-    if mode == "seats":
-        destination = Path(args[args.index("--dest") + 1])
-        destination.mkdir(parents=True, exist_ok=True)
-        (destination / "ledger.jsonl").write_text("{broken")
-    else:
-        print("{broken")
-    sys.exit(0)
-if "sleep" in response:
-    time.sleep(response["sleep"])
-if mode == "round":
-    directory = Path(args[args.index("--round-dir") + 1])
-    if (directory / "stop.json").exists():
-        print(json.dumps({"result": {"stop_state": "exhausted"}}))
-        sys.exit(2)
-    (directory / "fake-record.json").write_text(json.dumps(response))
-    if response.get("result", {}).get("stop_state") in ("exhausted", "needs_decision", "died"):
-        (directory / "stop.json").write_text(json.dumps(response))
-    if response.get("commit"):
-        Path("code.txt").write_text(str(n) + response["commit"])
-        subprocess.run(["git", "add", "--", "code.txt"], check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "Fake worker change", "--", "code.txt"], check=True, capture_output=True)
-    if response.get("queue_edit"):
-        queue = Path("docs/TODO.jsonl")
-        before = queue.read_text()
-        rows = [json.loads(x) for x in before.splitlines()]
-        rows[0]["reason"] = "unauthorised worker/reviewer change"
-        queue.write_text("".join(json.dumps(r) + "\n" for r in rows))
-        subprocess.run(["git", "add", "--", str(queue)], check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "Fake queue edit", "--", str(queue)], check=True, capture_output=True)
-        if response.get("revert_queue"):
-            queue.write_text(before)
-            subprocess.run(["git", "add", "--", str(queue)], check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "Fake queue restoration", "--", str(queue)], check=True, capture_output=True)
-    result = dict(verdict="ok", findings=[])
-    result.update(response.get("result", {}))
-    print(json.dumps({"result": result}))
-elif mode == "seats":
-    destination = Path(args[args.index("--dest") + 1])
-    destination.mkdir(parents=True, exist_ok=True)
-    record = dict(seat=seat, status="none")
-    record.update(response.get("record", {}))
-    (destination / "ledger.jsonl").write_text(json.dumps(record) + "\n")
-elif mode in ("naked-agent", "chatgpt-app"):
-    print(json.dumps(response.get("result", {"findings": []})))
-elif mode == "derive":
-    finding = request["finding"]
-    verdict = dict(derived=True, body=finding["claim"], owned_paths=["code.txt"], question="", acceptance=None, same_theme_as=finding.get("same_theme_as"))
-    verdict.update(response.get("result", {}))
-    print(json.dumps(verdict))
-sys.exit(response.get("exit", 0))
-'''
-
-
-class Case:
-    def __init__(self, tmp_path):
-        self.repo = tmp_path / "repo"
-        self.repo.mkdir()
-        self.config = tmp_path / "config.json"
-        self.config.write_text("{}")
-        self.log = tmp_path / "calls.json"
-        self.fake = tmp_path / "fake.py"
-        self.fake.write_text(FAKE)
-        self.commands = {name: [sys.executable, str(self.fake), name, str(self.config), str(self.log)]
-                         for name in ("round", "seats", "naked-agent", "chatgpt-app", "derive", "integrate", "cleanup")}
-        self.git("init", "-b", "main")
-        self.git("config", "core.hooksPath", "/dev/null")
-        self.git("config", "user.name", "Fake Worker")
-        self.git("config", "user.email", "fake@example.invalid")
-        units = self.repo / "docs/decisions/units"
-        units.mkdir(parents=True)
-        (units / (UNIT + ".md")).write_text("# Unit\nBuild code.txt with checks. Seats authorised.\n")
-        self.queue = self.repo / "docs/TODO.jsonl"
-        self.write_rows([row()])
-        (self.repo / "docs/TODO.policy.json").write_text('{"grandfathered": []}')
-        (self.repo / "code.txt").write_text("base")
-        self.git("add", ".")
-        self.git("commit", "-m", "Fixture")
-        self.git("checkout", "-b", "lane/unit-" + UNIT)
-
-    def git(self, *args, check=True):
-        return subprocess.run(["git", *args], cwd=self.repo, text=True, capture_output=True, check=check)
-
-    def write_rows(self, rows):
-        self.queue.write_text("".join(json.dumps(r) + "\n" for r in rows))
-
-    def seed(self, rows):
-        self.write_rows(rows)
-        self.git("add", "docs/TODO.jsonl")
-        self.git("commit", "-m", "Seed queue")
-
-    def setup(self, **config):
-        self.config.write_text(json.dumps(config))
-
-    def runner(self, **kw):
-        return Runner(self.repo, UNIT, commands=self.commands, **kw)
-
-    def calls(self, name=None):
-        log = json.loads(self.log.read_text()) if self.log.exists() else []
-        return [c for c in log if name is None or c["mode"] == name]
-
-
-@pytest.fixture
-def case(tmp_path):
-    return Case(tmp_path)
-
-
-def finding(claim="Fix newly found defect", **kw):
-    return dict(claim=claim, evidence="A replay or independent observation", affected_scope=["code.txt"],
-                proposed_action="Fix the invariant", **kw)
-
-
-def changes(text, **kw):
-    return dict(exit=10, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)]))
 
 
 def test_more_than_three_rounds_history_all_rules_and_ready(case):

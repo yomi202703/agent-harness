@@ -11,16 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_run import Case, ROW, UNIT, SCRIPTS, row
+from grill_harness import ROW, UNIT, SCRIPTS, row
 from process_scope import RunError
 from spec_contract import Contract, lint_bytes, sha256, spec_reference
 from validate_spec import QUESTIONS, check_report, validate
 from round_adapter import load_tool
-
-
-@pytest.fixture
-def case(tmp_path):
-    return Case(tmp_path)
 
 
 def sample():
