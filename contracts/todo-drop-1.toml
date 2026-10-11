@@ -1,0 +1,10 @@
+# TODO rows t-ah-20261011-142426 (d-ah-20261011-142414: terminal status dropped) and t-ah-20261011-151850 (d-ah-20261011-151827: hidden-wait exemptions for origin and back-references, depends_on cycles refused).
+lane = "todo-drop-1"
+owned_paths = ["scripts/check_todo.py", "scripts/new_todo.py", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "todo-drop"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+red_at_base = "the dropped-status, exemption and cycle tests do not exist at base"
