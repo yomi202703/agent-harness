@@ -22,7 +22,7 @@ When a step cannot be performed as written, the whole sequence comes back as
 
 What cannot be replayed, and why:
 
-  AdvanceClock with a nonzero delta   integrate.py:181 and hookcheck.py:97 both
+  AdvanceClock with a nonzero delta   integrate.land and hookcheck.check_commit both
                                       read `time.time()` and take no injected
                                       clock. The only faithful replay of "300
                                       seconds passed" is 300 seconds, and a
@@ -34,34 +34,53 @@ What cannot be replayed, and why:
                                       model's gate (e) is about)
   BareMerge naming a commit no Work    there is no object to merge
   a name or path git cannot carry      quoting, `..`, absolute paths
-  a merge that conflicts               the model has no conflict state; the
-                                      replay aborts the merge and says so
+  a BareMerge that conflicts          the model has no conflict state for a
+                                      plain merge; the replay aborts it and
+                                      says so. A conflicting landing is
+                                      modelled: integrate.py refuses it with
+                                      main untouched, and so does the model
 
 How the model's synthetic world is realised, exactly and not approximately:
 
   `Lane.head` is a synthetic 40-hex id whose first nibble encodes `fix:`. Each
   `Work` resets the lane branch to the lane's base commit and lays down one
   commit carrying the whole accumulated `touched` set ── which is precisely the
-  shape the model describes ("the model's lane is a single tip commit", model
-  .py:45). The model id is written into the subject, so the real commit is
-  unique and maps back without a second index.
+  shape the model describes ("the model's lane is a single tip commit named
+  by `Lane.head`", model's module docstring on model.Lane). The model id is
+  written into the subject, so the real commit is unique and maps back without
+  a second index.
 
   `WriteReceipt(tree=T)` writes the real tree id when T is a tree some `Work`
   produced, and writes T itself when it is not. Both are true statements: the
   receipt either names this tree or names something that is not this tree, and
-  `receipts.py:44` compares the two ids for equality and nothing else.
+  `receipts.check_receipts` compares the two ids for equality and nothing else.
 
   `RewriteContract(new_sha=S)` adds (or, when S is the anchored sha again,
   removes) a key in the contract's toml. The hash is taken over the parsed
-  value (contract.py:57), so this moves it exactly as an edit to a path glob
+  value (contract.sha256_of), so this moves it exactly as an edit to a path glob
   would.
 
+  The contract's acceptance argv is `run <name>` (model.acceptance_argv), and
+  landing runs it for real on the merge candidate. `_build` puts a `run`
+  command on the replay's PATH that computes `model.acceptance_exit` from the
+  candidate checkout: red on two or more files under `breaks-<name>/`, green
+  otherwise. It is the model's rule, executed, not a stand-in that always
+  passes.
+
   `Integrate(crash_after="mint")` runs the real `integrate.py` with
-  `.git/index.lock` held, so it mints and its `git merge` then dies on
-  `fatal: Unable to write index.` ── the same durable state a killed process
+  `.git/index.lock` held. Building the candidate and running its acceptance
+  touch no index of the main worktree, so it mints, and its fast-forward of
+  main then dies on the lock ── the same durable state a killed process
   leaves. The postcondition (an attestation exists for the head, and main did
-  not move) is checked afterwards; if it does not hold, the sequence comes back
-  as `cannot-replay` rather than as a finding.
+  not move) is checked afterwards whenever the run got as far as minting,
+  which is when --check-only says ready or stale-ready and the run did not
+  stop at "nothing to land" or a refused candidate; if it does not hold, the
+  sequence comes back as `cannot-replay` rather than as a finding.
+
+  After the last step, every lane's real `--check-only` exit is compared with
+  `model.check_only`: ready 0, stale-ready 3, refused 1. Not after a
+  `Restart`, which in the model drops receipts and dirt that stay on disk
+  (see below), so the two would disagree for a reason already named.
 
   `Crash` is a no-op because every replayed step is already a separate process
   that ran to completion. `Restart` is a no-op because nothing the model
@@ -98,6 +117,12 @@ from . import invariants, model
 FARM_MODULES = ("attest", "contract", "fixgate", "hookcheck", "integrate",
                 "receipts", "registry", "scope")
 HOOK = ("scripts", "git-hooks", "reference-transaction")
+# The contract's acceptance command, as model.acceptance_exit defines it.
+RUN_STUB = """#!/bin/sh
+# run <name>: red on two or more files under breaks-<name>/ (model.acceptance_exit)
+n=$(find "breaks-$1" -type f 2>/dev/null | wc -l)
+[ "$n" -lt 2 ]
+"""
 
 _SAFE_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _SAFE_PATH = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9./*_-]*\Z")
@@ -233,6 +258,12 @@ def _build(root: Path, source: Path) -> _Replay:
     env["GIT_CONFIG_GLOBAL"] = str(root / "absent-gitconfig")
     env["GIT_CONFIG_SYSTEM"] = str(root / "absent-gitconfig")
     env["GIT_TERMINAL_PROMPT"] = "0"
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "run"
+    stub.write_text(RUN_STUB, encoding="utf-8")
+    stub.chmod(0o755)
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
 
     farm = repo / "harness" / "farm"
     farm.mkdir(parents=True)
@@ -297,7 +328,7 @@ def _open_lane(state: _Replay, event) -> None:
     ref = state.out(state.repo, "for-each-ref", "--format=%(refname:short)",
                     f"refs/heads/lane/{event.name}")
     if event.name in state.worktrees or ref:
-        return  # registry.py:64 refuses a second registration of one name
+        return  # registry.append refuses a second registration of one name
     state.owned[event.name] = tuple(event.owned)
     state.acceptance[event.name] = tuple(event.acceptance)
     state.anchor[event.name] = event.contract_sha
@@ -369,7 +400,7 @@ def _write_receipt(state: _Replay, event) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{event.acceptance_name}.json"
     if not event.complete:
-        # receipts.py:39 ── a half-written receipt is unreadable, not absent.
+        # receipts._load ── a half-written receipt is unreadable, not absent.
         path.write_text('{"argv": ["run",', encoding="utf-8")
         return
     path.write_text(json.dumps({
@@ -405,27 +436,33 @@ def _run_integrate(state: _Replay, lane: str, *extra: str
 
 def _integrate(state: _Replay, event) -> None:
     if event.name not in state.worktrees:
-        # integrate.py:89 ── registry.find raises and the run stops there.
+        # integrate.gather_issues ── registry.find raises and the run stops there.
         _run_integrate(state, event.name)
         return
     if event.crash_after != "mint":
+        # A conflicting candidate is refused by integrate.py itself, with
+        # nothing left in the main worktree to abort.
         _run_integrate(state, event.name)
-        _abort_conflict(state, f"Integrate({event.name!r})")
         return
 
     # Crash between mint and merge, driven through the real script: with the
     # index locked the mint lands and the merge dies. --check-only first so a
     # gate refusal is not mistaken for the crash device misfiring.
-    passes = _run_integrate(state, event.name, "--check-only").returncode == 0
+    passes = _run_integrate(state, event.name, "--check-only").returncode in (
+        0, 3)
     head = state.out(state.worktrees[event.name], "rev-parse", "HEAD")
     before = state.out(state.repo, "rev-parse", "HEAD")
     lock = state.repo / ".git" / "index.lock"
     try:
         lock.write_text("", encoding="utf-8")
-        _run_integrate(state, event.name)
+        run = _run_integrate(state, event.name)
     finally:
         if lock.exists():
             lock.unlink()
+    # Runs that end before the mint by design: nothing to land, or a candidate
+    # that conflicts or fails acceptance. The crash device caused neither.
+    if "nothing to land" in run.stdout or "candidate refused" in run.stderr:
+        passes = False
     after = state.out(state.repo, "rev-parse", "HEAD")
     minted = (state.attest_dir / f"{head}.json").is_file()
     if after != before:
@@ -501,7 +538,12 @@ def _observed(state: _Replay) -> tuple[set[str], list[str], set[str]]:
     return lanes, merged, live
 
 
-def _differences(state: _Replay, world) -> list[str]:
+def _check_only(state: _Replay) -> dict[str, int]:
+    return {lane: _run_integrate(state, lane, "--check-only").returncode
+            for lane in sorted(state.worktrees)}
+
+
+def _differences(state: _Replay, world, events: list) -> list[str]:
     lanes, merged, live = _observed(state)
     expected_lanes = {ref[len(model.LANE_REF_PREFIX):] for ref in world.refs}
     diffs: list[str] = []
@@ -514,6 +556,12 @@ def _differences(state: _Replay, world) -> list[str]:
     if live != set(world.attest):
         diffs.append(f"live attestations: model {sorted(world.attest)}, "
                      f"repository {sorted(live)}")
+    if not any(isinstance(event, model.Restart) for event in events):
+        real = _check_only(state)
+        modelled = {lane: model.check_only(world, lane) for lane in real}
+        if real != modelled:
+            diffs.append(f"--check-only exits: model {modelled}, "
+                         f"repository {real}")
     return diffs
 
 
@@ -545,7 +593,7 @@ def replay(events: list, repo: Path) -> str:
                 except CannotReplay as exc:
                     return (f"cannot-replay: event {index} "
                             f"{type(event).__name__}: {exc}")
-            diffs = _differences(state, world)
+            diffs = _differences(state, world, list(events))
             lanes, merged, live = _observed(state)
         except CannotReplay as exc:
             return f"cannot-replay: {exc}"

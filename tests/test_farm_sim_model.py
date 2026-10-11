@@ -9,12 +9,16 @@ fires alongside another check is not a check.
 """
 from __future__ import annotations
 
+import ast
 import dataclasses
+import re
 import unittest
+from pathlib import Path
 
 from harness.farm.sim import faults, model
 
 OWNED = ("harness/farm/**", "tests/**")
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def healthy(head: str | None = None) -> model.World:
@@ -142,6 +146,133 @@ class PurityTest(unittest.TestCase):
         self.assertEqual(len(worlds[0].journal), 0)
 
 
+class ProvenanceTest(unittest.TestCase):
+    """The sim says where each copied rule comes from. A line number drifts
+    the moment the original is edited; a symbol name either still resolves or
+    this test names the one that does not.
+
+    Each file is scanned as one text, not line by line, so a reference that
+    wraps (`model` / `.py:56`, or `integrate.` / `land`) across a line break,
+    its indentation and a leading `#` is still seen, and is reported at the
+    line it starts on."""
+
+    FARM_MODULES = ("integrate", "receipts", "scope", "fixgate", "attest",
+                    "hookcheck", "registry", "contract")
+    SIM_MODULES = ("model", "differential", "faults", "invariants", "runner")
+
+    # A line break, the next line's indentation and an optional comment marker.
+    BREAK = r"[ \t]*\n[ \t]*(?:#[ \t]*)?"
+
+    def _files(self) -> list[Path]:
+        return (sorted((ROOT / "harness" / "farm" / "sim").glob("*.py"))
+                + sorted((ROOT / "tests").glob("test_farm_sim_*.py")))
+
+    def _source(self, module: str) -> Path:
+        if module in self.SIM_MODULES:
+            return ROOT / "harness" / "farm" / "sim" / f"{module}.py"
+        return ROOT / "harness" / "farm" / f"{module}.py"
+
+    def _top_level_names(self, module: str) -> set[str]:
+        tree = ast.parse(self._source(module).read_text(encoding="utf-8"))
+        names: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                names.update(t.id for t in node.targets
+                             if isinstance(t, ast.Name))
+            elif (isinstance(node, ast.AnnAssign)
+                  and isinstance(node.target, ast.Name)):
+                names.add(node.target.id)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                names.update((a.asname or a.name).split(".")[0]
+                             for a in node.names)
+        return names
+
+    def line_references(self, text: str) -> list[tuple[int, str]]:
+        b = self.BREAK
+        line_ref = re.compile(
+            rf"\b[a-z_]+(?:{b})?\.(?:{b})?(?:py|sh)(?:{b})?:(?:{b})?\d+")
+        return [(text.count("\n", 0, m.start()) + 1,
+                 re.sub(b, "", m.group()))
+                for m in line_ref.finditer(text)]
+
+    def missing_symbols(self, text: str,
+                        names: dict[str, set[str]]) -> list[tuple[int, str]]:
+        b = self.BREAK
+        ref = re.compile(r"\b(%s)(\.|%s\.|\.%s)([A-Za-z_]\w*)(\s?)"
+                         % ("|".join(names), b, b))
+        missing = []
+        for m in ref.finditer(text):
+            module, joint, symbol, after = m.groups()
+            if symbol in ("py", "sh") or symbol in names[module]:
+                continue
+            # A break after the dot is also where a sentence ending in a
+            # module's name ("... the model.") meets the next one, which
+            # starts with a capitalised word or another module's reference.
+            if joint.startswith(".") and joint != "." and (
+                    symbol in names
+                    or (symbol[0].isupper() and symbol[1:].islower()
+                        and after)):
+                continue
+            missing.append((text.count("\n", 0, m.start()) + 1,
+                            f"{module}.{symbol}"))
+        return missing
+
+    def _names(self) -> dict[str, set[str]]:
+        return {m: self._top_level_names(m)
+                for m in self.FARM_MODULES + self.SIM_MODULES}
+
+    def test_no_line_number_references(self):
+        found = [f"{path.relative_to(ROOT)}:{number}: {hit}"
+                 for path in self._files()
+                 for number, hit in self.line_references(
+                     path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
+
+    def test_every_named_symbol_exists(self):
+        names = self._names()
+        missing = [f"{path.relative_to(ROOT)}:{number}: {hit}"
+                   for path in self._files()
+                   for number, hit in self.missing_symbols(
+                       path.read_text(encoding="utf-8"), names)]
+        self.assertEqual(missing, [])
+
+    # The fixtures below write "@" for "." so that this file, which the scan
+    # itself reads, does not hold the stale references they plant.
+    def test_wrapped_references_are_caught(self):
+        names = self._names()
+        text = ("x = 1\n"
+                "    # the shape the model describes (model\n"
+                "    # @py:56), and integrate@py:\n"
+                "    # 105 too\n"
+                '    """see integrate@\n'
+                "    nosuch and model\n"
+                "    @vanished, and fixgate@\n"
+                '    # gone_too"""\n').replace("@", ".")
+        self.assertEqual(
+            self.line_references(text),
+            [(2, "model@py:56".replace("@", ".")),
+             (3, "integrate@py:105".replace("@", "."))])
+        self.assertEqual(
+            self.missing_symbols(text, names),
+            [(5, "integrate@nosuch".replace("@", ".")),
+             (6, "model@vanished".replace("@", ".")),
+             (7, "fixgate@gone_too".replace("@", "."))])
+
+    def test_ordinary_prose_does_not_trip_it(self):
+        names = self._names()
+        text = ("# A receipt names the contract@ The lane is the model@\n"
+                "# The model@ Then the runner@\n"
+                "# Then integrate@land runs, as the model@\n"
+                "# integrate@gather_issues says, and model@Lane is frozen@\n"
+                '"""Each model@py file, see differential@py\'s stub and\n'
+                "integrate@sh, at model@step and\n"
+                'faults@events@"""\n').replace("@", ".")
+        self.assertEqual(self.line_references(text), [])
+        self.assertEqual(self.missing_symbols(text, names), [])
+
+
 class ChecksTest(unittest.TestCase):
     """integrate.gather_issues, one check at a time."""
 
@@ -240,7 +371,7 @@ class ChecksTest(unittest.TestCase):
         self.assertIn("not a commit object id", issues[0])
 
     def test_e_returns_early_and_hides_the_later_checks(self):
-        # integrate.py:125 returns instead of appending, so (c), (d) and (f)
+        # integrate.gather_issues returns at (e) instead of appending, so (c), (d) and (f)
         # are never evaluated for a head that is not a commit id. The model
         # copies that, including the part that looks like a bug.
         world = model.initial()
@@ -319,7 +450,7 @@ class TransitionTest(unittest.TestCase):
                             for line in after.journal))
 
     def test_bare_merge_of_a_commit_on_no_lane_is_ungated(self):
-        # hookcheck.py:64 only gates what it recognises as lane work. A commit
+        # hookcheck._is_lane_work only gates what it recognises as lane work. A commit
         # that is nobody's lane head is not lane work, so it merges. The model
         # copies that rather than tightening it.
         world = healthy()
@@ -375,7 +506,7 @@ class TransitionTest(unittest.TestCase):
         self.assertTrue(any("stale" in line for line in after.journal))
 
     def test_a_future_minted_attestation_never_goes_stale(self):
-        # attest.py:52 subtracts, and the subtraction goes negative when the
+        # attest.consume subtracts, and the subtraction goes negative when the
         # minting clock ran ahead. Copied, not repaired.
         world = healthy()
         head = lane_of(world).head
@@ -399,12 +530,101 @@ class TransitionTest(unittest.TestCase):
         self.assertEqual(after.merged, (head,))
         self.assertTrue(any("first=no" in line for line in after.journal))
 
+    def test_re_integrating_a_landed_head_lands_and_mints_nothing(self):
+        world = healthy()
+        world = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(after.main, world.main)
+        self.assertEqual(dict(after.attest), {})
+        self.assertTrue(after.journal[-1].startswith("landed lane=alpha"))
+        self.assertEqual(model.check_only(after, "alpha"), 0)
+
     def test_clocks_move_independently(self):
         world = model.step(model.initial(),
                            model.AdvanceClock(mint_delta=7.0,
                                               consume_delta=2.0))
         self.assertEqual(world.mint_clock, 7.0)
         self.assertEqual(world.consume_clock, 2.0)
+
+
+def two_ready_lanes(alpha=("breaks-unit/alpha.txt",),
+                    beta=("breaks-unit/beta.txt",)) -> model.World:
+    """Two lanes cut from one main, each ready on its own tree."""
+    owned = OWNED + ("breaks-unit/**",)
+    world = model.initial()
+    for name in ("alpha", "beta"):
+        world = model.step(world, model.OpenLane(
+            name=name, acceptance=("unit",), contract_sha=f"c-{name}",
+            owned=owned))
+    for index, (name, touched) in enumerate((("alpha", alpha),
+                                             ("beta", beta)), start=1):
+        world = model.step(world, model.Work(
+            name=name, tree=f"t{index:04d}", head=model.synthetic_commit(index),
+            touched=touched, dirty=False))
+        world = model.step(world, model.WriteReceipt(
+            name=name, acceptance_name="unit", exit=0, tree=f"t{index:04d}",
+            complete=True))
+    return world
+
+
+class LandingTest(unittest.TestCase):
+    """Ready is relative to a main sha (d-ah-20261006-162028)."""
+
+    def test_opening_a_second_lane_moves_main_under_the_first(self):
+        world = two_ready_lanes()
+        self.assertEqual(model.check_only(world, "alpha"), 3)
+        self.assertEqual(model.check_only(world, "beta"), 0)
+
+    def test_landing_names_the_ready_lane_it_left_stale(self):
+        world = two_ready_lanes(beta=("harness/farm/beta.py",))
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        self.assertEqual(world.merged, (lane_of(world, "beta").head,))
+        self.assertIn(f"stale lane=alpha main={world.main}", world.journal)
+        self.assertEqual(model.check_only(world, "alpha"), 3)
+
+    def test_a_stale_lane_whose_candidate_is_red_is_refused(self):
+        """Each lane is green on its own tree; the merge of the two is red."""
+        world = two_ready_lanes()
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        main = world.main
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(after.main, main)
+        self.assertEqual(dict(after.attest), {})
+        self.assertIn("stale=yes result=red failed=unit", after.journal[-1])
+
+    def test_a_stale_lane_whose_candidate_is_green_lands(self):
+        world = two_ready_lanes(alpha=("harness/farm/alpha.py",))
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        alpha = lane_of(after, "alpha").head
+        self.assertEqual(after.merged[-1], alpha)
+        self.assertEqual(after.main, world.main + 1)
+        self.assertTrue(any("stale=yes result=green" in line
+                            for line in after.journal))
+        self.assertEqual(dict(after.main_tree)["harness/farm/alpha.py"], alpha)
+
+    def test_a_conflicting_candidate_is_refused_and_mints_nothing(self):
+        both = ("harness/farm/alpha.py",)
+        world = two_ready_lanes(alpha=both, beta=both)
+        world = model.step(world, model.Integrate(name="beta", crash_after=None))
+        after = model.step(world, model.Integrate(name="alpha",
+                                                  crash_after=None))
+        self.assertEqual(after.merged, world.merged)
+        self.assertEqual(dict(after.attest), {})
+        self.assertIn("result=conflict", after.journal[-1])
+
+    def test_one_breaking_path_alone_is_green(self):
+        self.assertEqual(model.acceptance_exit("unit", ["breaks-unit/a"]), 0)
+        self.assertEqual(model.acceptance_exit(
+            "unit", ["breaks-unit/a", "breaks-unit/b"]), 1)
+        self.assertEqual(model.acceptance_exit(
+            "lint", ["breaks-unit/a", "breaks-unit/b"]), 0)
 
 
 if __name__ == "__main__":
