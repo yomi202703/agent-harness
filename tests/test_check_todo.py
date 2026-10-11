@@ -1314,5 +1314,288 @@ class ExpiryStagedTests(unittest.TestCase):
                 self.assertIn("through the queue scripts", err)
 
 
+
+class WaitsTests(unittest.TestCase):
+    """d-ah-20261011-135836: a wait on a row or a lane lives in depends_on.
+    Rows are written through new_todo.py in a scratch repository, so the
+    receipts are real and only the wait rule decides the gate."""
+    TODAY = "2026-10-11"
+
+    def setUp(self):
+        import new_todo
+        self.new_todo = new_todo
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        env = mock.patch.dict(os.environ, clean_git_env() | {checker.TODAY_ENV: self.TODAY},
+                              clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.repo = Path(self.temporary.name).resolve()
+        self.docs = self.repo / "docs"
+        units = self.docs / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text("# unit\n", encoding="utf-8")
+        (self.docs / "TODO.policy.json").write_text('{"grandfathered": []}')
+        self.queue = self.docs / "TODO.jsonl"
+        self.queue.write_text("")
+        self.git("init", "-q")
+        self.commit("init")
+        self.second = 0
+
+    def git(self, *args):
+        return subprocess.run(("git", "-c", "user.name=t", "-c", "user.email=t@t", *args),
+                              cwd=self.repo, check=True, capture_output=True,
+                              text=True).stdout
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", message)
+
+    def add(self, body="Work", **fields):
+        from datetime import datetime
+        self.second += 1
+        payload = {"body": body, "p": 2, "decision": UNIT, "owned_paths": ["x"],
+                   **fields}
+        if checker._rows_by_id(self.queue.read_text()):
+            payload.setdefault("origin", "test")
+        return self.new_todo.add(self.queue, payload,
+                                 datetime(2026, 10, 11, 9, 0, self.second))
+
+    def gate(self, *extra):
+        """The hook's argv: python3 scripts/check_todo.py docs/TODO.jsonl."""
+        result = subprocess.run(
+            ["python3", str(Path(checker.__file__).resolve()), str(self.queue), *extra],
+            cwd=self.repo, capture_output=True, text=True)
+        return result.returncode, result.stdout, result.stderr
+
+    def test_a_staged_row_citing_an_unfinished_row_is_refused(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"Continue after {first} lands")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 1, err)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"row {second} cites unfinished row {first} (open)", err)
+
+    def test_a_cited_reason_counts_like_the_body(self):
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.update(self.queue, second, {"status": "blocked",
+                                                  "reason": f"needs {first}"})
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+
+    def test_the_same_row_passes_once_listed_in_depends_on(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"Continue after {first} lands", depends_on=[first])
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK 2", out)
+        self.assertIn(f"row {second} (open) waits on {first} (open)", out)
+        self.assertNotIn("cites unfinished row", err)
+        self.assertEqual(self.gate("--waits")[0], 0)
+
+    def test_a_listed_update_clears_a_refused_row(self):
+        first = self.add()
+        second = self.add(f"Continue after {first} lands")
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 1)
+        self.new_todo.update(self.queue, second, {"depends_on": [first]})
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_a_cited_done_row_is_ignored(self):
+        first = self.add()
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.commit("first done")
+        second = self.add(f"Builds on {first}, already landed")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("cites", err)
+        self.assertNotIn(f"row {second}", out)
+        self.assertEqual(self.gate("--waits")[0], 0)
+
+    def test_a_self_citation_and_an_absent_id_are_ignored(self):
+        own = "t-ah-20261011-090001"  # the id add allocates first here
+        added = self.add(f"This row is {own}; see t-ah-20200101-000000 for history")
+        self.assertEqual(added, own)
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+
+    def test_a_longer_token_is_not_an_id(self):
+        first = self.add()
+        self.add(f"Not a citation: {first}7 or x{first}")
+        self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
+
+    def test_an_id_beside_japanese_prose_is_a_citation(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"{first}の完了を待つ")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 1, err)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        code, _, err = self.gate("--waits")
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        # Committed past the gate, the audit still finds it.
+        self.commit("hidden wait committed past the gate")
+        self.assertEqual(self.gate("--waits")[0], 1)
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_an_untouched_hidden_wait_is_named_by_the_gate_and_fails_the_audit(self):
+        first = self.add()
+        second = self.add(f"Continue after {first} lands")
+        self.commit("hidden wait committed past the gate")
+        (self.repo / "other.txt").write_text("unrelated\n")
+        self.git("add", "other.txt")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK 2", out)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        code, out, err = self.gate("--waits")
+        self.assertEqual(code, 1)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+
+    def test_touching_another_row_leaves_an_untouched_hidden_wait_passing(self):
+        first = self.add()
+        second = self.add(f"Continue after {first} lands")
+        self.commit("hidden wait committed past the gate")
+        self.new_todo.renew(self.queue, first, {"kept": "still needed"},
+                            checker.parse_day(self.TODAY))
+        self.git("add", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        # Touching the hiding row itself is refused until the wait is listed.
+        self.new_todo.renew(self.queue, second, {"kept": "still needed"},
+                            checker.parse_day(self.TODAY))
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 1)
+
+    def test_outside_git_hidden_waits_are_named_and_pass(self):
+        first = self.add()
+        second = self.add(f"Continue after {first} lands")
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(("rm", "-rf", str(outside))))
+        units = outside / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text("# unit\n")
+        (outside / "TODO.policy.json").write_text('{"grandfathered": []}')
+        queue = outside / "TODO.jsonl"
+        queue.write_text(self.queue.read_text())
+        argv = ["python3", str(Path(checker.__file__).resolve()), str(queue)]
+        result = subprocess.run(argv, cwd=outside, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"row {second} cites unfinished row {first}", result.stderr)
+        result = subprocess.run(argv + ["--waits"], cwd=outside, capture_output=True,
+                                text=True)
+        self.assertEqual(result.returncode, 1)
+
+    # Lanes.
+
+    def lane_branch(self, name):
+        """A branch lane/<name> holding a commit HEAD does not hold."""
+        self.git("checkout", "-q", "-b", f"lane/{name}")
+        (self.repo / f"{name}.txt").write_text("lane work\n")
+        self.git("add", f"{name}.txt")
+        self.git("commit", "-q", "--no-verify", "-m", f"lane {name}")
+        self.git("checkout", "-q", "-")
+
+    def lanes_file(self, *rows):
+        path = self.repo / checker.LANES_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    def test_a_lane_is_unmet_until_its_branch_is_an_ancestor_of_head(self):
+        self.lane_branch("feat-1")
+        self.assertIn("is not merged into HEAD",
+                      checker.Lanes(self.docs).unmet("feat-1"))
+        self.git("merge", "-q", "--no-ff", "--no-edit", "lane/feat-1")
+        self.assertIsNone(checker.Lanes(self.docs).unmet("feat-1"))
+
+    def test_a_gone_branch_is_met_only_by_closed_at(self):
+        self.lanes_file({"lane": "old-1", "opened_at": "x", "closed_at": "2026-10-01T00:00:00Z"},
+                        {"lane": "open-1", "opened_at": "x"})
+        lanes = checker.Lanes(self.docs)
+        self.assertIsNone(lanes.unmet("old-1"))
+        self.assertIn("records no closed_at", lanes.unmet("open-1"))
+        self.assertIn("records no closed_at", lanes.unmet("never-1"))
+        # A live branch is judged by ancestry, whatever lanes.jsonl says.
+        self.lane_branch("old-1")
+        self.assertIn("is not merged", checker.Lanes(self.docs).unmet("old-1"))
+
+    def test_a_tag_shaped_like_the_branch_does_not_meet_a_lane(self):
+        self.git("tag", "refs/heads/lane/ghost-1")
+        self.git("tag", "lane/ghost-2")
+        self.git("branch", "heads/lane/ghost-3")
+        lanes = checker.Lanes(self.docs)
+        for name in ("ghost-1", "ghost-2", "ghost-3"):
+            with self.subTest(name=name):
+                self.assertIn("does not exist", lanes.unmet(name))
+                self.assertIn("records no closed_at", lanes.unmet(name))
+
+    def test_outside_git_a_lane_is_unmet_and_says_so(self):
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(("rm", "-rf", str(outside))))
+        self.assertIn("outside git", checker.Lanes(outside).unmet("feat-1"))
+
+    def test_the_waiting_printout_is_derived_from_depends_on(self):
+        first = self.add()
+        self.lane_branch("feat-1")
+        second = self.add("Waits on a row and a lane",
+                          depends_on=[first, "lane:feat-1"])
+        self.add("Waits on nothing")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        waits = [line for line in out.splitlines() if " waits on " in line]
+        self.assertEqual(len(waits), 1, out)
+        self.assertIn(f"row {second} (open) waits on {first} (open), lane:feat-1 "
+                      "(branch lane/feat-1 is not merged into HEAD)", waits[0])
+        # Meeting the lane drops it from the line; closing the row ends the wait.
+        self.commit("rows")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "lane/feat-1")
+        code, out, _ = self.gate()
+        self.assertIn(f"row {second} (open) waits on {first} (open)\n", out)
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(" waits on ", out)
+        # Nothing is stored: the row's status and fields are as written.
+        row = checker._rows_by_id(self.queue.read_text())[second]
+        self.assertEqual(row["status"], "open")
+        self.assertEqual(row["depends_on"], [first, "lane:feat-1"])
+        self.assertNotIn("waiting", checker.STATUSES)
+
+    def test_malformed_depends_on_entries_fail_validation(self):
+        first = self.add()
+        text = self.queue.read_text()
+        row = json.loads(text.splitlines()[0])
+        for entry in ("lane:", "lane:Feat", "lane:a/b", "lane:a b", "feat-1",
+                      "t-ah-2026101-090000", "lane:-x"):
+            with self.subTest(entry=entry):
+                bad = json.dumps(row | {"depends_on": [entry]}) + "\n"
+                result = checker.check_text(self.queue, bad, checker.load_policy(self.docs)[0])
+                self.assertEqual(result.returncode, 1)
+                self.assertTrue(any("'depends_on' entry" in v for v in result.violations),
+                                result.violations)
+        good = json.dumps(row | {"depends_on": ["lane:todo-expiry-1", first]}) + "\n"
+        self.assertEqual(checker.check_text(self.queue, good,
+                                            checker.load_policy(self.docs)[0]).returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
