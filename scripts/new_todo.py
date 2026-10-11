@@ -16,6 +16,7 @@ Usage, from anywhere:
     python3 scripts/new_todo.py add [--queue docs/TODO.jsonl] < row.json
     python3 scripts/new_todo.py backfill [--queue docs/TODO.jsonl]
     python3 scripts/new_todo.py update --id ROW [--queue docs/TODO.jsonl] < changes.json
+    python3 scripts/new_todo.py renew --id ROW [--queue docs/TODO.jsonl] <<< '{"kept": "why"}'
 
 `add` reads one JSON object without an `id` on stdin, refuses a queue with no
 policy file beside it (there an id is an unexpected key), puts the allocated id
@@ -23,6 +24,12 @@ first, validates the queue as it would stand with the row appended (policy
 included, so a row with no `decision` is refused where the policy requires
 one), and writes rows sorted by (p, id). A refused row costs nothing but the
 claimed second. The id is printed on stdout.
+
+A v2 row is written with `checked` set to today. `renew` is the way an
+expired row stays (d-ah-20261011-124733): it reads exactly `{"kept": "..."}`,
+refuses a missing or blank reason and a done row, and sets `checked` to today
+and `kept` to the reason, through the same receipt as `update`. `update` never
+writes `checked` or `kept`.
 
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the
@@ -41,7 +48,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -163,10 +170,36 @@ def write_queue(queue: Path, before: str, after: str) -> None:
 
 def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool = False) -> None:
     """Script-only state/dependency update; completion belongs to the reviewer."""
-    if not isinstance(changes, dict) or not changes or set(changes) - check_todo.MUTABLE:
-        raise SystemExit("updates hold only status, reason and depends_on")
+    if not isinstance(changes, dict) or not changes or set(changes) - check_todo.UPDATE_FIELDS:
+        raise SystemExit("updates hold only status, reason and depends_on; "
+                         "checked and kept are written by renew")
     if changes.get("status") == "done" and not reviewer_ok:
         raise SystemExit("only run_todo_done.py --reviewer-ok may set status done")
+    before, rows, match = _one_row(queue, row_id_value)
+    if match.get("status") == "done" and changes.get("status", "done") != "done":
+        raise SystemExit(f"done row {row_id_value} is final; a returning defect is a new row")
+    match.update(changes)
+    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    write_queue(queue, before, after)
+
+
+def renew(queue: Path, row_id_value: str, changes: object, today: date) -> None:
+    """Keep a row that is not done: `checked` becomes today, `kept` the reason."""
+    if not isinstance(changes, dict) or set(changes) != {"kept"}:
+        raise SystemExit('renew reads exactly {"kept": "why the row is still needed"}')
+    kept = changes["kept"]
+    if not (isinstance(kept, str) and kept.strip()):
+        raise SystemExit("renew requires a non-empty kept reason")
+    before, rows, match = _one_row(queue, row_id_value)
+    if match.get("status") == "done":
+        raise SystemExit(f"done row {row_id_value} is closed; it cannot be renewed")
+    match.update(checked=today.isoformat(), kept=kept)
+    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    write_queue(queue, before, after)
+
+
+def _one_row(queue: Path, row_id_value: str) -> tuple[str, list[dict], dict]:
+    """The v2 queue's text, its rows, and the one row with this id."""
     before = queue.read_text(encoding="utf-8")
     if check_todo.queue_shape(before) != "v2":
         raise SystemExit("state updates require an adopted v2 queue")
@@ -174,11 +207,7 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
     matches = [row for row in rows if row.get("id") == row_id_value]
     if len(matches) != 1:
         raise SystemExit(f"expected exactly one row {row_id_value}")
-    if matches[0].get("status") == "done" and changes.get("status", "done") != "done":
-        raise SystemExit(f"done row {row_id_value} is final; a returning defect is a new row")
-    matches[0].update(changes)
-    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-    write_queue(queue, before, after)
+    return before, rows, matches[0]
 
 
 def add(queue: Path, row: object, now: datetime) -> str:
@@ -204,7 +233,9 @@ def add(queue: Path, row: object, now: datetime) -> str:
             "where a policy enables them, and `backfill` writes the first one")
     v2 = check_todo.queue_shape(text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
     if v2:
-        row = {"status": "open", **row}
+        if check_todo.RENEW_FIELDS.intersection(row):
+            raise SystemExit("checked is set here and kept by renew; write the row without them")
+        row = {"status": "open", **row, "checked": now.date().isoformat()}
         if row["status"] == "done":
             raise SystemExit("new rows cannot be admitted as done")
         if "owned_paths" not in row:
@@ -314,21 +345,24 @@ def _replace(path: Path, text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("add", "backfill", "update"))
+    parser.add_argument("mode", choices=("add", "backfill", "update", "renew"))
     parser.add_argument("--queue", type=Path, default=Path("docs/TODO.jsonl"),
                         help="the queue file (default: docs/TODO.jsonl)")
-    parser.add_argument("--id", dest="row_id", help="the row to update")
+    parser.add_argument("--id", dest="row_id", help="the row to update or renew")
     args = parser.parse_args(argv)
     queue = args.queue.resolve()
-    if args.mode in ("add", "update"):
+    if args.mode in ("add", "update", "renew"):
         try:
             row = json.loads(sys.stdin.read())
         except json.JSONDecodeError as error:
             raise SystemExit(f"stdin is not one JSON object ({error.msg})")
-        if args.mode == "update":
+        if args.mode in ("update", "renew"):
             if not args.row_id:
-                parser.error("update requires --id")
-            update(queue, args.row_id, row)
+                parser.error(f"{args.mode} requires --id")
+            if args.mode == "update":
+                update(queue, args.row_id, row)
+            else:
+                renew(queue, args.row_id, row, date.today())
             print(args.row_id)
         else:
             print(add(queue, row, datetime.now()))

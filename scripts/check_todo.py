@@ -12,6 +12,20 @@ Receipts live in the worktree's git directory and bind HEAD plus queue lines,
 independent of line order (d-ah-20261007-031909).
 The receipt and supersession gates of d-ah-20261006-210203 landing 2,
 replaced in queue semantics by d-ah-20261007-021526, are unaffected here.
+
+A v2 row that is not done expires EXPIRY_DAYS days after its `checked` date,
+or after its id's date when it has none (d-ah-20261011-124733): a row checked
+on day D is expired from D+8 onward. The command always names every expired
+row. With --expired (the audit) it fails while any exists. By default, which is
+what the commit gate runs, it judges what the commit would record: it fails
+only when the index's queue differs from HEAD's by more than renewals
+(`checked`, `kept`) and closings (status to done), with expiry evaluated on
+the index's rows. Working-tree changes neither trigger nor satisfy it, a
+commit that leaves the queue alone is not refused, and renewing or closing is
+the way out. Outside git or with no HEAD the default does not fail on expiry.
+Expiry is the command's verdict alone: check_text and check_file leave it out,
+so the queue writer and run_todo_done.py can still renew and close an expired
+row. Today is --today or $CHECK_TODO_TODAY (YYYY-MM-DD), else the local date.
 """
 
 from __future__ import annotations
@@ -19,10 +33,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,11 +62,19 @@ UNITS_DIR = Path("decisions") / "units"
 IMMUTABLE_FIELDS = ("body", "done", "decision")
 V2_MARKERS = frozenset({"status", "acceptance", "reason", "origin"})
 V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
-                     "status", "acceptance", "depends_on", "origin", "reason"})
+                     "status", "acceptance", "depends_on", "origin", "reason",
+                     "checked", "kept"})
 STATUSES = ("open", "waiting_owner", "blocked", "done")
 V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin")
 INVENTORY_FIELDS = frozenset({"body", "p", "owned_paths", "acceptance"})
-MUTABLE = frozenset({"status", "reason", "depends_on"})
+# `update` writes these; `renew` alone writes checked and kept.
+UPDATE_FIELDS = frozenset({"status", "reason", "depends_on"})
+RENEW_FIELDS = frozenset({"checked", "kept"})
+MUTABLE = UPDATE_FIELDS | RENEW_FIELDS
+# One period for every row (d-ah-20261011-124733): expired once more than this
+# many whole days have passed since the row was last checked.
+EXPIRY_DAYS = 7
+TODAY_ENV = "CHECK_TODO_TODAY"
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
 # Each token here either moves the exit status away from the check itself or
 # lets the check touch something it was not handed.  A ``done`` is read for one
@@ -254,6 +277,12 @@ def _check_row(
             if key in row and not (isinstance(row[key], str) and row[key].strip()):
                 issues.append(_line_issue(path, line_number,
                     f"key {key!r} must be a non-empty string"))
+        if "checked" in row and parse_day(row["checked"]) is None:
+            issues.append(_line_issue(path, line_number,
+                "key 'checked' must be a YYYY-MM-DD date"))
+        if "kept" in row and not (isinstance(row["kept"], str) and row["kept"].strip()):
+            issues.append(_line_issue(path, line_number,
+                "key 'kept' must be a non-empty string"))
         if row.get("status") in ("waiting_owner", "blocked") and "reason" not in row:
             issues.append(_line_issue(path, line_number,
                 "waiting_owner and blocked rows require 'reason'"))
@@ -291,6 +320,72 @@ def _check_row(
                 )
 
     return issues
+
+
+def parse_day(value: object) -> date | None:
+    """A YYYY-MM-DD string naming a real day, else None."""
+    if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class Expired:
+    row_id: str
+    status: str
+    since: date
+    days: int
+
+
+def last_checked(row: dict) -> date | None:
+    """The row's `checked` date, else the date in its id; None for neither."""
+    if "checked" in row:
+        return parse_day(row["checked"])
+    if not is_row_id(row.get("id")):
+        return None
+    return datetime.strptime(row["id"][len("t-ah-"):len("t-ah-") + 8], "%Y%m%d").date()
+
+
+def expired_rows(text: str, today: date) -> list[Expired]:
+    """Every v2 row not done whose last check is more than EXPIRY_DAYS ago.
+
+    A row the validator refuses (no id, bad `checked`) is left to it.
+    """
+    if queue_shape(text) != "v2":
+        return []
+    out: list[Expired] = []
+    for row in _rows_by_id(text).values():
+        if row.get("status") == "done":
+            continue
+        since = last_checked(row)
+        if since is not None and (today - since).days > EXPIRY_DAYS:
+            out.append(Expired(row["id"], str(row.get("status")), since,
+                               (today - since).days))
+    return out
+
+
+def changes_beyond_renewal(head: str | None, text: str | None) -> bool:
+    """True when `text` differs from HEAD's queue other than by rows whose
+    `checked`/`kept` changed or whose status became done; line order is not a
+    change. False where there is no HEAD queue or no text to compare."""
+    if head is None or text is None:
+        return False
+    before, after = _rows_by_id(head), _rows_by_id(text)
+    if (set(before) != set(after) or len(after) != len(text.splitlines())
+            or len(before) != len(head.splitlines())):
+        return True
+    for row_id, row in after.items():
+        old = before[row_id]
+        for field in set(row) | set(old):
+            if row.get(field) == old.get(field) or field in RENEW_FIELDS:
+                continue
+            if field == "status" and row.get("status") == "done":
+                continue
+            return True
+    return False
 
 
 def _rows_by_id(text: str) -> dict[str, dict]:
@@ -566,8 +661,8 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
                 issues.append(f"{path}: a unit is admitted with exactly one row; "
                               f"further row {row_id} requires origin")
         if controlled_change and not has_write_receipt(path, view.head_queue, view.staged_queue):
-            issues.append(f"{path}: status, reason, depends_on and new v2 rows "
-                          "must be written through the queue scripts")
+            issues.append(f"{path}: status, reason, depends_on, checked, kept "
+                          "and new v2 rows must be written through the queue scripts")
     for row_id, row in staged_rows.items():
         before = head_rows.get(row_id)
         if before is None:
@@ -622,7 +717,53 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", type=Path, metavar="PATH")
+    parser.add_argument("--today", metavar="YYYY-MM-DD",
+                        help=f"the day expiry is judged on (default: ${TODAY_ENV}, "
+                             "else the local date)")
+    parser.add_argument("--expired", action="store_true",
+                        help="the audit of d-ah-20261011-124733: fail while any "
+                             "row of the given file is expired, whatever changed "
+                             "(by default expiry fails only when the staged queue "
+                             "changes HEAD's by more than renewals and closings)")
     return parser
+
+
+def expiry(path: Path, today: date, audit: bool) -> Result:
+    """Name every expired row.
+
+    The audit judges the working file and fails while any row is expired.
+    By default expiry judges what the commit would record: the index's rows,
+    failing only when the index's queue differs from HEAD's other than by
+    renewals and closings.  Working-tree changes neither trigger nor satisfy
+    it, an index queue equal to HEAD's passes, so a commit that does not
+    change the queue is not refused, and renewing or closing stays the way
+    out.  Outside git, with no HEAD queue or no staged queue, the default
+    names the working file's expired rows and passes.
+    """
+    view = None if audit else git_view(path)
+    if view is not None and view.head_queue is not None and view.staged_queue is not None:
+        text = view.staged_queue
+    else:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            return Result()
+    found = expired_rows(text, today)
+    if not found:
+        return Result()
+    lines = tuple(
+        f"{path}: expired row {item.row_id} ({item.status}): {item.days} days "
+        f"since checked {item.since.isoformat()}, more than {EXPIRY_DAYS}; "
+        "renew it with a reason (new_todo.py renew) or close it"
+        for item in found)
+    if audit:
+        return Result(violations=lines)
+    if view is not None and changes_beyond_renewal(view.head_queue, view.staged_queue):
+        return Result(violations=lines + (
+            f"{path}: the staged queue changes more than renewals and closings "
+            "while rows are expired; renew or close them first",))
+    print("\n".join(lines), file=sys.stderr)
+    return Result()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -630,8 +771,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.path is None:
         print("check_todo.py: no path given", file=sys.stderr)
         return 2
+    given = args.today if args.today is not None else os.environ.get(TODAY_ENV)
+    today = parse_day(given) if given is not None else date.today()
+    if today is None:
+        print(f"check_todo.py: today {given!r} is not a YYYY-MM-DD date",
+              file=sys.stderr)
+        return 2
 
     result = check_file(args.path)
+    if not result.errors:
+        late = expiry(args.path, today, args.expired)
+        result = Result(row_count=result.row_count, shape=result.shape,
+                        violations=result.violations + late.violations)
     for message in result.violations:
         print(message, file=sys.stderr)
     for message in result.errors:
