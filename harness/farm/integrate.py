@@ -25,23 +25,35 @@ merge.
 
 Landing never merges the lane tree on trust. Under an integration lock (one
 landing at a time) it builds the merge of current main and the lane head as a
-candidate commit, checks it out in a temporary worktree (never the main one),
-re-runs the contract's acceptance there, and writes a candidate receipt naming
-main, the lane head and the candidate tree. The checkout is compared with the
-candidate tree by content after checkout and after every acceptance entry, so
-neither a checkout hook nor acceptance itself can make a run count for files
-that will not land. Only a green candidate gets the
+candidate commit, adds a temporary worktree for it (never the main one) with
+--no-checkout, so no post-checkout hook runs, and writes the candidate's files
+there from the object database: every blob's bytes, mode and symlink target,
+with no checkout filter and no eol conversion. A tree entry it cannot write
+exactly, such as a submodule, refuses the candidate. It re-runs the contract's
+acceptance there and writes a candidate receipt naming main, the lane head and
+the candidate tree. The checkout is compared with the candidate tree on raw
+bytes after it is written and after every acceptance entry, so acceptance
+itself cannot make a run count for files that will not land. The worktree is
+then removed, even when locked, and `git worktree list` must show it gone; a
+removal that cannot be shown is a failure. Only a green candidate gets the
 attestation the reference-transaction hook consumes, and main is then moved to
 that exact commit, so the tree that lands is the tree that passed. The lane's
 own commits are never rebased or rewritten.
+
+Threat model (d-ah-20261011-105135): landing trusts its own code, the local
+git executable and object database, and the account it runs as; an attacker
+who can already run code as that account, by planting a hook for example, is
+out of scope. The checks before and after each entry do not prove that
+acceptance never saw a transient change to a tracked file while it ran.
 
 Exit codes:
   0  ready (--check-only), or landed
   1  refused by the six checks, or the landing could not be verified
   3  stale-ready (--check-only): ready against an older main
   4  another landing holds the integration lock
-  5  the candidate conflicts, fails acceptance, or its checkout is not exactly
-     the candidate tree; main is unchanged
+  5  the candidate conflicts, holds an entry landing cannot materialise, fails
+     acceptance, its checkout is not exactly the candidate tree, or that
+     checkout cannot be shown removed; main is unchanged
 """
 from __future__ import annotations
 
@@ -49,9 +61,11 @@ import argparse
 import contextlib
 import datetime
 import fcntl
+import hashlib
 import importlib.util
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -276,28 +290,156 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     return tree, commit
 
 
-# Checks on the candidate checkout must see the files as they are, so nothing
-# git could have cached about them, or been told to skip, is consulted.
+# Git calls on the candidate checkout consult nothing git could have cached
+# about its files.
 _FRESH = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
           "-c", "core.splitIndex=false")
 
+MODE_FILE = "100644"
+MODE_EXEC = "100755"
+MODE_LINK = "120000"
+MODE_GITLINK = "160000"
 
-def checkout_problems(tree_dir: Path, commit: str, tree: str, index: Path,
-                      *, untracked: bool) -> list[str]:
-    """How the checkout at `tree_dir` differs from `commit` and its `tree`.
 
-    A post-checkout hook runs inside `git worktree add` and can rewrite,
-    delete or add files, or hide a rewrite from `git status` with
-    assume-unchanged; acceptance itself can do the same. So the working
-    files are rehashed into a fresh index of our own (`index`, outside the
-    checkout) read from the candidate tree, and that is compared with the
-    tree. The checkout's own index and HEAD are checked too. With
-    `untracked`, any file the tree does not hold, ignored or not, is a
-    difference as well: right after checkout there should be none.
+class Entry:
+    """One blob of the candidate tree: path, mode and object id."""
+    __slots__ = ("mode", "oid", "path")
+
+    def __init__(self, mode: str, oid: str, path: str):
+        self.mode, self.oid, self.path = mode, oid, path
+
+
+def tree_entries(repo: Path, tree: str) -> list[Entry]:
+    """Every non-tree entry of `tree`, recursively, from ls-tree."""
+    result = subprocess.run(("git", "-C", str(repo), "ls-tree", "-r", "-z",
+                             "--full-tree", tree), capture_output=True)
+    if result.returncode != 0:
+        raise SystemExit(f"integrate: git ls-tree {tree} failed in {repo}: "
+                         f"{result.stderr.decode(errors='replace').strip()}")
+    entries = []
+    for record in result.stdout.split(b"\0"):
+        if record:
+            meta, path = record.split(b"\t", 1)
+            mode, _, oid = meta.decode().split()
+            entries.append(Entry(mode, oid, os.fsdecode(path)))
+    return entries
+
+
+def unsupported_entries(entries: list[Entry]) -> list[str]:
+    """Why each entry the materialiser cannot reproduce exactly is refused."""
+    problems = []
+    for e in entries:
+        if e.mode == MODE_GITLINK:
+            problems.append(f"the candidate holds a submodule at {e.path}, "
+                            "which landing does not materialise")
+        elif e.mode not in (MODE_FILE, MODE_EXEC, MODE_LINK):
+            problems.append(f"the candidate holds {e.path} with mode {e.mode}, "
+                            "which landing does not materialise")
+        elif any(part in ("", ".", "..") or part.lower() == ".git"
+                 for part in e.path.split("/")):
+            problems.append(f"the candidate holds a path landing will not "
+                            f"write: {e.path!r}")
+    return problems
+
+
+def read_blobs(repo: Path, oids: list[str]):
+    """Yield the raw bytes of each blob in `oids`, in order: cat-file --batch,
+    which applies no filter and no eol conversion."""
+    proc = subprocess.Popen(("git", "-C", str(repo), "cat-file", "--batch"),
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert proc.stdin and proc.stdout
+    try:
+        for oid in oids:
+            proc.stdin.write(oid.encode() + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            if len(header) != 3 or header[1] != b"blob":
+                raise SystemExit(f"integrate: cat-file {oid}: "
+                                 f"{b' '.join(header).decode(errors='replace')}")
+            size = int(header[2])
+            data = proc.stdout.read(size)
+            proc.stdout.read(1)
+            yield data
+    finally:
+        proc.stdin.close()
+        proc.stdout.close()
+        proc.wait()
+
+
+def materialise(repo: Path, tree_dir: Path, entries: list[Entry]) -> list[str]:
+    """Write every entry into `tree_dir` from the object database.
+
+    Regular and executable files get their blob bytes (created through the
+    umask, as git does); a symlink gets its blob as the target. No checkout
+    filter, eol conversion or hook is involved. A file is never written
+    through a symlink or over an existing path, so two entries that collide
+    on a case-insensitive filesystem are a problem rather than a silent
+    overwrite.
     """
-    def run(*args: str, env: dict | None = None):
+    problems = []
+    for e, data in zip(entries, read_blobs(repo, [e.oid for e in entries])):
+        path = tree_dir / e.path
+        try:
+            parent = tree_dir
+            for part in e.path.split("/")[:-1]:
+                parent = parent / part
+                if parent.is_symlink():
+                    raise OSError(f"{parent.relative_to(tree_dir)} is a "
+                                  "symlink")
+                parent.mkdir(exist_ok=True)
+            if e.mode == MODE_LINK:
+                os.symlink(os.fsdecode(data), path)
+                continue
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                         | os.O_NOFOLLOW,
+                         0o777 if e.mode == MODE_EXEC else 0o666)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+        except OSError as exc:
+            problems.append(f"{e.path} could not be written: {exc}")
+    return problems
+
+
+def _blob_id(algo: str, data: bytes) -> str:
+    h = hashlib.new(algo)
+    h.update(b"blob %d\0" % len(data))
+    h.update(data)
+    return h.hexdigest()
+
+
+def disk_paths(tree_dir: Path) -> dict[str, os.stat_result]:
+    """Every non-directory path under `tree_dir` (except its top-level .git
+    file) with its lstat; a symlink is listed, never followed."""
+    found = {}
+    for dirpath, dirnames, filenames in os.walk(tree_dir):
+        rel = Path(dirpath).relative_to(tree_dir)
+        for name in list(dirnames):
+            full = Path(dirpath) / name
+            if full.is_symlink():
+                dirnames.remove(name)
+                filenames.append(name)
+        for name in filenames:
+            if rel == Path(".") and name == ".git":
+                continue
+            key = (rel / name).as_posix()
+            found[key] = os.lstat(Path(dirpath) / name)
+    return found
+
+
+def checkout_problems(tree_dir: Path, commit: str, entries: list[Entry],
+                      algo: str, *, untracked: bool) -> list[str]:
+    """How the checkout at `tree_dir` differs from `commit`, whose tree
+    holds `entries`.
+
+    Compared on raw bytes with no filter: the path set, the file type, the
+    mode (executable or not), the content and the symlink target, each
+    against the candidate tree. HEAD and the checkout's own index are checked
+    too. With `untracked`, any path the tree does not hold, ignored or not, is
+    a difference as well: right after materialising there should be none.
+    """
+    def run(*args: str):
         return subprocess.run(("git", "-C", str(tree_dir)) + _FRESH + args,
-                              capture_output=True, text=True, env=env)
+                              capture_output=True, text=True)
 
     problems: list[str] = []
     head = run("rev-parse", "--verify", "HEAD")
@@ -315,30 +457,102 @@ def checkout_problems(tree_dir: Path, commit: str, tree: str, index: Path,
         problems.extend(f"the checkout's index differs from the candidate: "
                         f"{line}" for line in staged.stdout.splitlines())
 
-    index.unlink(missing_ok=True)
-    env = dict(os.environ, GIT_INDEX_FILE=str(index))
-    for args in (("read-tree", tree), ("add", "--update", "--", ".")):
-        step = run(*args, env=env)
-        if step.returncode != 0:
-            return problems + [f"the checkout's files cannot be compared with "
-                               f"the candidate: git {args[0]}: "
-                               f"{step.stderr.strip()}"]
-    changed = run("diff-index", "--cached", "--no-renames", "--name-status",
-                  tree, env=env)
-    if changed.returncode != 0:
-        problems.append(f"the checkout's files cannot be compared with the "
-                        f"candidate: {changed.stderr.strip()}")
-    else:
-        problems.extend(f"the checkout's files differ from the candidate: "
-                        f"{line}" for line in changed.stdout.splitlines())
+    on_disk = disk_paths(tree_dir)
+    for e in entries:
+        st = on_disk.pop(e.path, None)
+        where = f"the checkout's {e.path}"
+        if st is None:
+            problems.append(f"{where} is missing")
+            continue
+        if e.mode == MODE_LINK:
+            if not stat.S_ISLNK(st.st_mode):
+                problems.append(f"{where} is not a symlink")
+            elif _blob_id(algo, os.fsencode(os.readlink(tree_dir / e.path))
+                          ) != e.oid:
+                problems.append(f"{where} links somewhere other than the "
+                                "candidate's target")
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            problems.append(f"{where} is not a regular file")
+            continue
+        mode = MODE_EXEC if st.st_mode & stat.S_IXUSR else MODE_FILE
+        if mode != e.mode:
+            problems.append(f"{where} has mode {mode}, not {e.mode}")
+        with open(tree_dir / e.path, "rb") as fh:
+            if _blob_id(algo, fh.read()) != e.oid:
+                problems.append(f"{where} differs from the candidate's bytes")
     if untracked:
-        others = run("ls-files", "--others", env=env)
-        if others.returncode != 0:
-            problems.append(f"the checkout's files cannot be listed: "
-                            f"{others.stderr.strip()}")
-        else:
-            problems.extend(f"the checkout holds a file the candidate does "
-                            f"not: {line}" for line in others.stdout.splitlines())
+        problems.extend(f"the checkout holds a file the candidate does not: "
+                        f"{path}" for path in sorted(on_disk))
+    return problems
+
+
+def _realpath(path: Path | str) -> str:
+    return os.path.realpath(path)
+
+
+def registered_worktrees(repo: Path) -> set[str] | None:
+    """The real paths `git worktree list --porcelain` names, or None when it
+    cannot be read."""
+    result = subprocess.run(("git", "-C", str(repo), "worktree", "list",
+                             "--porcelain", "-z"), capture_output=True)
+    if result.returncode != 0:
+        return None
+    return {_realpath(os.fsdecode(field[len(b"worktree "):]))
+            for field in result.stdout.split(b"\0")
+            if field.startswith(b"worktree ")}
+
+
+def _still_registered(repo: Path, path: str) -> bool | None:
+    paths = registered_worktrees(repo)
+    return None if paths is None else path in paths
+
+
+def _admin_dir(repo: Path, tree_dir: Path) -> Path | None:
+    """The checkout's own registration directory, read from its .git file,
+    and only when it sits where `git worktree add` puts one."""
+    dotgit = tree_dir / ".git"
+    if not dotgit.is_file() or dotgit.is_symlink():
+        return None
+    text = dotgit.read_text(encoding="utf-8", errors="replace").strip()
+    if not text.startswith("gitdir: "):
+        return None
+    admin = Path(_realpath(text[len("gitdir: "):]))
+    common = git(repo, "rev-parse", "--git-common-dir").strip()
+    worktrees = Path(_realpath(repo / common)) / "worktrees"
+    return admin if admin.parent == worktrees else None
+
+
+def remove_checkout(repo: Path, scratch: Path, tree_dir: Path) -> list[str]:
+    """Remove the one worktree this landing created and its scratch directory,
+    and show from `git worktree list --porcelain` that it is gone.
+
+    `worktree remove` with force given twice removes it even when locked, and
+    names only this path. If its registration is left anyway, that
+    registration's own directory is deleted; no global `worktree prune` runs,
+    so no other registration is touched. Every way this cannot be shown
+    complete is returned as a problem.
+    """
+    real = _realpath(tree_dir)
+    admin = _admin_dir(repo, tree_dir)
+    removed = subprocess.run(("git", "-C", str(repo), "worktree", "remove",
+                              "--force", "--force", str(tree_dir)),
+                             capture_output=True, text=True)
+    if admin is not None and _still_registered(repo, real) is not False:
+        shutil.rmtree(admin, ignore_errors=True)
+    shutil.rmtree(scratch, ignore_errors=True)
+    problems = []
+    if scratch.exists():
+        problems.append(f"cleanup: the scratch directory {scratch} could not "
+                        "be deleted")
+    registered = _still_registered(repo, real)
+    if registered is None:
+        problems.append(f"cleanup: `git worktree list` could not be read, so "
+                        f"the removal of {real} cannot be shown")
+    elif registered:
+        why = removed.stderr.strip() or f"remove exit {removed.returncode}"
+        problems.append(f"cleanup: the temporary worktree {real} is still "
+                        f"registered ({why})")
     return problems
 
 
@@ -346,59 +560,75 @@ def run_acceptance(repo: Path, commit: str, acceptance
                    ) -> tuple[list[dict], list[str]]:
     """Run every acceptance entry on `commit` in a temporary worktree.
 
-    Returns the runs and every way the checkout was not exactly the
-    candidate: checked once the checkout exists and again after each entry,
-    so a run is only reported on files that are the candidate's from before
-    it starts until after it ends. An acceptance command that rewrites a
-    tracked file is refused as well: what it went on to check, and what any
+    The worktree is added with --no-checkout, so no post-checkout hook runs;
+    its files are materialised from the object database and its index is set
+    to the candidate tree. Returns the runs and every way the checkout was
+    not exactly the candidate: checked once it exists and again after each
+    entry, so a run is only reported on files that are the candidate's from
+    before it starts until after it ends. An acceptance command that rewrites
+    a tracked file is refused as well: what it went on to check, and what any
     later entry checks, is not the tree that would land. On the first
-    difference no further entry runs.
+    difference no further entry runs. Removing the worktree is part of the
+    result: a removal that cannot be shown complete is a problem too.
     """
     scratch = Path(tempfile.mkdtemp(prefix="farm-candidate-"))
     tree_dir = scratch / "candidate"
-    index = scratch / "verify.index"
     results: list[dict] = []
     try:
-        tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
-        added = subprocess.run(
-            ("git", "-C", str(repo), "worktree", "add", "--quiet", "--detach",
-             str(tree_dir), commit), capture_output=True, text=True)
-        if added.returncode != 0:
-            return results, [f"the candidate could not be checked out: "
-                             f"{added.stderr.strip() or f'exit {added.returncode}'}"]
-        problems = checkout_problems(tree_dir, commit, tree, index,
-                                     untracked=True)
+        problems = _accept(repo, commit, acceptance, tree_dir, results)
+    except BaseException:
+        for line in remove_checkout(repo, scratch, tree_dir):
+            print(f"integrate: {line}", file=sys.stderr)
+        raise
+    return results, problems + remove_checkout(repo, scratch, tree_dir)
+
+
+def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
+            results: list[dict]) -> list[str]:
+    tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+    algo = git(repo, "rev-parse", "--show-object-format").strip()
+    entries = tree_entries(repo, tree)
+    problems = unsupported_entries(entries)
+    if problems:
+        return problems
+    added = subprocess.run(
+        ("git", "-C", str(repo), "worktree", "add", "--quiet", "--detach",
+         "--no-checkout", str(tree_dir), commit), capture_output=True, text=True)
+    if added.returncode != 0:
+        return [f"the candidate could not be checked out: "
+                f"{added.stderr.strip() or f'exit {added.returncode}'}"]
+    problems = materialise(repo, tree_dir, entries)
+    if problems:
+        return [f"materialising: {p}" for p in problems]
+    indexed = subprocess.run(("git", "-C", str(tree_dir)) + _FRESH
+                             + ("read-tree", tree), capture_output=True,
+                             text=True)
+    if indexed.returncode != 0:
+        return [f"the checkout's index could not be set to the candidate: "
+                f"{indexed.stderr.strip()}"]
+    problems = checkout_problems(tree_dir, commit, entries, algo,
+                                 untracked=True)
+    if problems:
+        return [f"after checkout: {p}" for p in problems]
+    for entry in acceptance:
+        print(f"integrate: acceptance {entry.name} on the candidate: "
+              f"{' '.join(entry.command)}", flush=True)
+        started = _now()
+        try:
+            code = subprocess.run(entry.command, cwd=str(tree_dir)).returncode
+        except OSError as exc:
+            print(f"integrate: acceptance {entry.name} could not start: {exc}",
+                  file=sys.stderr)
+            code = 127
+        results.append({"name": entry.name, "argv": list(entry.command),
+                        "exit": code, "started_at": started,
+                        "finished_at": _now(), "cwd": str(tree_dir)})
+        print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
+        problems = checkout_problems(tree_dir, commit, entries, algo,
+                                     untracked=False)
         if problems:
-            return results, [f"after checkout: {p}" for p in problems]
-        for entry in acceptance:
-            print(f"integrate: acceptance {entry.name} on the candidate: "
-                  f"{' '.join(entry.command)}", flush=True)
-            started = _now()
-            try:
-                code = subprocess.run(entry.command, cwd=str(tree_dir)).returncode
-            except OSError as exc:
-                print(f"integrate: acceptance {entry.name} could not start: {exc}",
-                      file=sys.stderr)
-                code = 127
-            results.append({"name": entry.name, "argv": list(entry.command),
-                            "exit": code, "started_at": started,
-                            "finished_at": _now(), "cwd": str(tree_dir)})
-            print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
-            problems = checkout_problems(tree_dir, commit, tree, index,
-                                         untracked=False)
-            if problems:
-                return results, [f"after acceptance {entry.name}: {p}"
-                                 for p in problems]
-        return results, []
-    finally:
-        # Every path after the directory is reserved ends here, including a
-        # `worktree add` that failed after registering the checkout (a failing
-        # post-checkout hook does exactly that).
-        subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force",
-                        str(tree_dir)), capture_output=True, text=True)
-        shutil.rmtree(scratch, ignore_errors=True)
-        subprocess.run(("git", "-C", str(repo), "worktree", "prune"),
-                       capture_output=True, text=True)
+            return [f"after acceptance {entry.name}: {p}" for p in problems]
+    return []
 
 
 def candidate_receipt_path(repo: Path, lane: str) -> Path:
@@ -484,8 +714,9 @@ def land(repo: Path, lane: str) -> int:
         receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
             lane, main, head, tree, commit, results, integrity))
         if integrity:
-            print(f"integrate: candidate refused ── acceptance did not run on "
-                  f"exactly the candidate tree {tree[:12]}:", file=sys.stderr)
+            print(f"integrate: candidate refused ── acceptance cannot be shown "
+                  f"to have run on exactly the candidate tree {tree[:12]} in a "
+                  f"checkout that is now gone:", file=sys.stderr)
             for line in integrity:
                 print(f"  {line}", file=sys.stderr)
             print(f"integrate: main is unchanged at {main[:12]}; receipt "

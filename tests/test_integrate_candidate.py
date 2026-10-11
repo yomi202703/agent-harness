@@ -342,42 +342,73 @@ class CandidateTest(unittest.TestCase):
         attest = self.repo / "_dev" / "farm" / "attest" / f"{head}.json"
         self.assertFalse(attest.exists())
 
+    def hook_marker(self, body: str) -> Path:
+        """A post-checkout hook that leaves a marker if it ever runs."""
+        marker = self.root / "hook-ran"
+        self.hook(f"touch '{marker}'\n{body}")
+        return marker
+
+    def assert_refused_on_its_merits(self, main: str, code: int, out: str,
+                                     err: str) -> None:
+        """b's merge with a is red; with no hook to rewrite src/b.txt it is
+        refused by its own acceptance."""
+        self.assert_refused_unchanged("b", main, code, out, err)
+        self.assertIn("acceptance failed on the merge of main and b: check",
+                      err)
+        self.assertFalse((self.repo / "src" / "b.txt").exists())
+        self.assertEqual(self.candidate_receipt("b")["verdict"], "fail")
+
+    def assert_landed_clean(self, code: int, out: str, err: str) -> None:
+        self.assertEqual(code, self.mod.EXIT_READY, out + err)
+        self.assertEqual(self.candidate_receipt("a")["verdict"], "pass")
+        self.assertEqual(self.head(self.repo),
+                         self.candidate_receipt("a")["commit"])
+        listed = self.git(self.repo, "worktree", "list", "--porcelain")
+        self.assertNotIn("farm-candidate-", listed)
+
+    # The five tests below were written in round 1, when the hook ran and was
+    # caught by content checks. Under d-ah-20261011-105135 it never runs, so
+    # each now asserts that: its marker is absent and nothing it would have
+    # written exists.
+
     def test_a_hook_that_rewrites_the_candidate_cannot_make_it_pass(self):
         """b's merge is red; a post-checkout hook that rewrites src/b.txt in
         the checkout would make acceptance pass on files that never land."""
         self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
         main = self.head(self.repo)
-        self.hook("printf 'safe\\n' > src/b.txt")
+        marker = self.hook_marker("printf 'safe\\n' > src/b.txt")
         code, out, err = self.run_integrate("b")
-        self.assert_refused_unchanged("b", main, code, out, err)
-        self.assertIn("src/b.txt", err)
-        self.assertNotEqual(self.candidate_receipt("b")["verdict"], "pass")
+        self.assert_refused_on_its_merits(main, code, out, err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
 
     def test_a_hook_that_adds_a_file_to_the_candidate_is_refused(self):
-        main = self.head(self.repo)
-        self.hook("printf 'x\\n' > planted.txt")
+        marker = self.hook_marker("printf 'x\\n' > planted.txt")
         code, out, err = self.run_integrate("a")
-        self.assert_refused_unchanged("a", main, code, out, err)
-        self.assertIn("planted.txt", err)
-        self.assertNotEqual(self.candidate_receipt("a")["verdict"], "pass")
+        self.assert_landed_clean(code, out, err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
+        self.assertFalse((self.repo / "planted.txt").exists())
 
     def test_a_hook_that_stages_a_new_file_is_refused(self):
-        main = self.head(self.repo)
-        self.hook("printf 'x\\n' > staged.txt && git add staged.txt")
+        marker = self.hook_marker(
+            "printf 'x\\n' > staged.txt && git add staged.txt")
         code, out, err = self.run_integrate("a")
-        self.assert_refused_unchanged("a", main, code, out, err)
-        self.assertIn("staged.txt", err)
+        self.assert_landed_clean(code, out, err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
+        self.assertNotIn("staged.txt",
+                         self.git(self.repo, "ls-tree", "-r", "--name-only",
+                                  "HEAD"))
 
     def test_a_hook_that_hides_its_rewrite_from_git_status_is_refused(self):
-        """assume-unchanged hides a change from `git status`; the content is
-        what is compared, so the rewrite is still seen."""
+        """assume-unchanged would hide a rewrite from `git status`; the hook
+        does not run, so there is no rewrite to hide."""
         self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
         main = self.head(self.repo)
-        self.hook("printf 'safe\\n' > src/b.txt && "
-                  "git update-index --assume-unchanged src/b.txt")
+        marker = self.hook_marker(
+            "printf 'safe\\n' > src/b.txt && "
+            "git update-index --assume-unchanged src/b.txt")
         code, out, err = self.run_integrate("b")
-        self.assert_refused_unchanged("b", main, code, out, err)
-        self.assertIn("src/b.txt", err)
+        self.assert_refused_on_its_merits(main, code, out, err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
 
     def test_acceptance_that_rewrites_a_tracked_file_is_refused(self):
         """The receipt would describe a tree that acceptance changed while it
@@ -402,22 +433,148 @@ class CandidateTest(unittest.TestCase):
 
     def test_a_failing_checkout_hook_refuses_and_leaves_nothing_behind(self):
         scratch = self.scratch_tmpdir()
-        main = self.head(self.repo)
-        before = self.git(self.repo, "worktree", "list", "--porcelain")
-        self.hook("exit 1")
+        before = self.registrations()
+        marker = self.hook_marker("exit 1")
         try:
             code, out, err = self.run_integrate("a")
         except SystemExit as exc:
             self.fail(f"integrate died instead of refusing: {exc}")
-        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assert_landed_clean(code, out, err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
         self.assertEqual(list(scratch.iterdir()), [])
-        self.assertEqual(self.git(self.repo, "worktree", "list", "--porcelain"),
-                         before)
-        self.assertNotEqual(self.candidate_receipt("a")["verdict"], "pass")
+        self.assertEqual(self.registrations(), before)
 
     def test_a_clean_candidate_leaves_no_temporary_directory(self):
         scratch = self.scratch_tmpdir()
         self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        self.assertEqual(list(scratch.iterdir()), [])
+
+    # --- the checkout is materialised from the object database ------------
+    # (d-ah-20261011-105135) No post-checkout hook runs, no checkout filter or
+    # eol conversion is applied, and the temporary worktree is gone afterwards.
+
+    def registrations(self) -> list[str]:
+        listed = self.git(self.repo, "worktree", "list", "--porcelain")
+        return [line for line in listed.splitlines()
+                if line.startswith("worktree ")]
+
+    def commit_on_main(self, message: str) -> str:
+        self.git(self.repo, "commit", "-q", "-m", message)
+        return self.head(self.repo)
+
+    def run_entries(self, *commands: list[str]) -> tuple[list[dict], list[str]]:
+        """run_acceptance on the merge of main and lane a, one entry per
+        command."""
+        built = self.mod.build_candidate(self.repo, "a", self.head(self.repo),
+                                         self.head(self.worktrees["a"]))
+        _, commit = built
+        entries = [type("Entry", (), {"name": f"e{i}", "command": c})()
+                   for i, c in enumerate(commands)]
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return self.mod.run_acceptance(self.repo, commit, entries)
+
+    def test_a_hook_and_a_clean_filter_cannot_make_a_red_candidate_pass(self):
+        """Review 2:1: the hook rewrites src/b.txt and configures a clean
+        filter that turns it back, so rehashing through `git add` saw the
+        candidate's bytes while acceptance read 'safe'."""
+        self.assertEqual(self.run_integrate("a")[0], self.mod.EXIT_READY)
+        main = self.head(self.repo)
+        self.hook("printf 'safe\\n' > src/b.txt\n"
+                  "git config filter.back.clean 'sed s/safe/b/'\n"
+                  "d=$(git rev-parse --git-common-dir); mkdir -p \"$d/info\"\n"
+                  "printf 'src/b.txt filter=back\\n' >> \"$d/info/attributes\"")
+        code, out, err = self.run_integrate("b")
+        self.assert_refused_unchanged("b", main, code, out, err)
+        self.assertFalse((self.repo / "src" / "b.txt").exists())
+        self.assertNotEqual(self.candidate_receipt("b")["verdict"], "pass")
+
+    def test_a_post_checkout_hook_never_runs_on_the_candidate(self):
+        marker = self.root / "hook-ran"
+        self.hook(f"printf 'safe\\n' > src/b.txt; touch '{marker}'")
+        code, out, err = self.run_integrate("a")
+        self.assertEqual(code, self.mod.EXIT_READY, out + err)
+        self.assertFalse(marker.exists(), "the post-checkout hook ran")
+        self.assertEqual(self.candidate_receipt("a")["verdict"], "pass")
+
+    def test_a_hook_that_locks_and_fails_leaves_no_registration(self):
+        """Review 2:2: the hook locked the worktree and failed, and the locked
+        registration outlived the deleted directory."""
+        scratch = self.scratch_tmpdir()
+        before = self.registrations()
+        self.hook('git worktree lock "$PWD"; exit 1')
+        code, out, err = self.run_integrate("a")
+        self.assertEqual(code, self.mod.EXIT_READY, out + err)
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(self.registrations(), before)
+        self.assertNotIn("locked", self.git(self.repo, "worktree", "list",
+                                            "--porcelain"))
+
+    def test_a_worktree_locked_during_acceptance_is_still_removed(self):
+        scratch = self.scratch_tmpdir()
+        before = self.git(self.repo, "worktree", "list", "--porcelain")
+        results, problems = self.run_entries(["git", "worktree", "lock", "."])
+        self.assertEqual(results[0]["exit"], 0)
+        self.assertEqual(problems, [])
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(self.git(self.repo, "worktree", "list", "--porcelain"),
+                         before)
+
+    def test_a_registration_that_cannot_be_shown_gone_fails_the_landing(self):
+        """A cleanup that cannot be verified is a failure, never a success."""
+        main = self.head(self.repo)
+        original = self.mod._still_registered
+        self.mod._still_registered = lambda repo, path: True
+        self.addCleanup(setattr, self.mod, "_still_registered", original)
+        code, out, err = self.run_integrate("a")
+        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assertIn("still registered", err)
+        receipt = self.candidate_receipt("a")
+        self.assertEqual(receipt["verdict"], "fail")
+        self.assertTrue(any("still registered" in p
+                            for p in receipt["integrity"]), receipt)
+
+    def test_modes_and_symlinks_are_materialised_exactly(self):
+        tool = self.repo / "tool.sh"
+        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        tool.chmod(0o755)
+        os.symlink("src/base.txt", self.repo / "link")
+        self.git(self.repo, "add", "tool.sh", "link")
+        self.commit_on_main("main adds an executable and a symlink")
+        check = [sys.executable, "-c",
+                 "import os, sys; sys.exit(0 if os.access('tool.sh', os.X_OK) "
+                 "and not os.access('src/base.txt', os.X_OK) "
+                 "and os.path.islink('link') "
+                 "and os.readlink('link') == 'src/base.txt' "
+                 "and open('link').read() == 'base\\n' else 1)"]
+        results, problems = self.run_entries(check)
+        self.assertEqual(problems, [])
+        self.assertEqual(results[0]["exit"], 0)
+
+    def test_checkout_filters_and_eol_in_the_tree_are_not_applied(self):
+        (self.repo / ".gitattributes").write_text(
+            "*.txt filter=up eol=crlf\n", encoding="utf-8")
+        self.git(self.repo, "config", "filter.up.smudge", "tr a-z A-Z")
+        self.git(self.repo, "config", "filter.up.clean", "tr A-Z a-z")
+        self.git(self.repo, "add", ".gitattributes")
+        self.commit_on_main("main adds a smudge filter and crlf")
+        check = [sys.executable, "-c",
+                 "import sys; sys.exit(0 if open('src/base.txt', 'rb').read() "
+                 "== b'base\\n' and open('src/a.txt', 'rb').read() == b'a\\n' "
+                 "else 1)"]
+        results, problems = self.run_entries(check)
+        self.assertEqual(problems, [])
+        self.assertEqual(results[0]["exit"], 0)
+
+    def test_a_submodule_entry_refuses_the_candidate(self):
+        self.git(self.repo, "update-index", "--add", "--cacheinfo",
+                 f"160000,{self.base},vendor/sub")
+        main = self.commit_on_main("main adds a gitlink")
+        scratch = self.scratch_tmpdir()
+        code, out, err = self.run_integrate("a")
+        self.assert_refused_unchanged("a", main, code, out, err)
+        self.assertIn("submodule", err)
+        self.assertIn("vendor/sub", err)
+        self.assertNotEqual(self.candidate_receipt("a")["verdict"], "pass")
         self.assertEqual(list(scratch.iterdir()), [])
 
 
