@@ -92,8 +92,10 @@ MUTABLE = UPDATE_FIELDS | RENEW_FIELDS
 EXPIRY_DAYS = 7
 TODAY_ENV = "CHECK_TODO_TODAY"
 # A row id as the queue writes it, cited anywhere in prose; only ids the queue
-# holds count, so the namespace is left open here.
-CITED_ID_RE = re.compile(r"(?<![\w-])t-[a-z0-9]+-\d{8}-\d{6}(?![\w-])")
+# holds count, so the namespace is left open here. The boundaries are ASCII:
+# an id-like neighbour makes a longer token, any other (Japanese prose
+# included) leaves the id standing.
+CITED_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])t-[a-z0-9]+-\d{8}-\d{6}(?![A-Za-z0-9_-])")
 PROSE_FIELDS = ("body", "reason")
 LANE_PREFIX = "lane:"
 # Lane names as harness/farm/lanes.jsonl writes them (e.g. todo-expiry-1).
@@ -502,8 +504,12 @@ class Lanes:
         if self.top is None:
             return "outside git, so it cannot be judged"
         branch = f"lane/{name}"
-        tip = _git_line(self.directory, "rev-parse", "--verify", "-q",
-                        f"refs/heads/{branch}^{{commit}}")
+        ref = f"refs/heads/{branch}"
+        # Only the exact branch counts: rev-parse alone would also resolve a
+        # tag such as refs/tags/refs/heads/lane/<name>.
+        tip = (_git_line(self.directory, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
+               if _git_ok(self.directory, "show-ref", "--verify", "--quiet", ref)
+               else None)
         if tip is not None:
             if self.head is not None and _git_ok(
                     self.directory, "merge-base", "--is-ancestor", tip, self.head):

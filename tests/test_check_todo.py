@@ -1436,6 +1436,23 @@ class WaitsTests(unittest.TestCase):
         self.add(f"Not a citation: {first}7 or x{first}")
         self.assertEqual(checker.hidden_waits(self.queue.read_text()), [])
 
+    def test_an_id_beside_japanese_prose_is_a_citation(self):
+        first = self.add()
+        self.commit("first")
+        second = self.add(f"{first}の完了を待つ")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 1, err)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        code, _, err = self.gate("--waits")
+        self.assertEqual(code, 1)
+        self.assertIn(f"row {second} cites unfinished row {first}", err)
+        # Committed past the gate, the audit still finds it.
+        self.commit("hidden wait committed past the gate")
+        self.assertEqual(self.gate("--waits")[0], 1)
+        self.assertEqual(self.gate()[0], 0)
+
     def test_an_untouched_hidden_wait_is_named_by_the_gate_and_fails_the_audit(self):
         first = self.add()
         second = self.add(f"Continue after {first} lands")
@@ -1518,6 +1535,16 @@ class WaitsTests(unittest.TestCase):
         # A live branch is judged by ancestry, whatever lanes.jsonl says.
         self.lane_branch("old-1")
         self.assertIn("is not merged", checker.Lanes(self.docs).unmet("old-1"))
+
+    def test_a_tag_shaped_like_the_branch_does_not_meet_a_lane(self):
+        self.git("tag", "refs/heads/lane/ghost-1")
+        self.git("tag", "lane/ghost-2")
+        self.git("branch", "heads/lane/ghost-3")
+        lanes = checker.Lanes(self.docs)
+        for name in ("ghost-1", "ghost-2", "ghost-3"):
+            with self.subTest(name=name):
+                self.assertIn("does not exist", lanes.unmet(name))
+                self.assertIn("records no closed_at", lanes.unmet(name))
 
     def test_outside_git_a_lane_is_unmet_and_says_so(self):
         outside = Path(tempfile.mkdtemp())
