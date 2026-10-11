@@ -5,6 +5,7 @@ from unittest.mock import patch
 from tests import fake_herdr as F
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 
@@ -21,10 +22,13 @@ class CheckWriterTests(unittest.TestCase):
     """The writer stage's verdict over a real scratch repository, no herdr."""
 
     def setUp(self):
-        self.repo = S.make_repo(os.path.join(tempfile.mkdtemp(prefix="ho-smoke-"), "repo"))
+        scratch = tempfile.mkdtemp(prefix="ho-smoke-")
+        self.addCleanup(shutil.rmtree, scratch, True)
+        self.repo = S.make_repo(os.path.join(scratch, "repo"))
         self.head = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "branch", "deleg/w-1")
         self.wt = tempfile.mkdtemp(prefix="ho-wt-") + "/wt"
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.wt), True)
         git(self.repo, "worktree", "add", "-q", self.wt, "deleg/w-1")
         self.spawned = {"writer": {"linked": ["data/input.txt"], "branch": "deleg/w-1"}}
 
@@ -97,7 +101,7 @@ class SmokeDiagnosticsTests(unittest.TestCase):
         ])
         self.addCleanup(fake.close)
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, fake.env()), \
-                patch.object(S.C, "HERDR_BIN", fake.env()["HERDR_BIN_PATH"]):
+                patch.object(S.C, "_herdr_process", F.runner):
             S.save_diagnostics(directory, "w1", "blocked.txt")
             body = (Path(directory) / "blocked.txt").read_text()
             self.assertIn("agent_not_idle", body)
@@ -156,12 +160,12 @@ class FixedSmokeRepoTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
 
-    def run_fake(self, entries, args, **env):
+    def run_fake(self, entries, args, run=F.call, **env):
         fake = F.FakeHerdr(entries)
         self.addCleanup(fake.close)
         server = F.PingServer(F.PING_OK)
         self.addCleanup(server.close)
-        result = F.run("smoke_live.py", ["--out", str(self.base / "out"), *args],
+        result = run("smoke_live.py", ["--out", str(self.base / "out"), *args],
                        fake.env(HERDR_OPS_LIVE="1", HERDR_SOCKET_PATH=server.path,
                                 HOME=str(self.base), **env))
         return result, fake
@@ -274,8 +278,9 @@ class FixedSmokeRepoTests(unittest.TestCase):
     def test_trust_setup_leaves_one_reader_and_never_sends_keys(self):
         for blocked in (False, True):
             with self.subTest(blocked=blocked):
+                # Process: the tool's stdout is one line, read from outside.
                 (code, out, stdout, _), fake = self.run_fake(self.setup_entries(blocked),
-                                                           ["--trust-setup", "--kind", "claude"])
+                                                           ["--trust-setup", "--kind", "claude"], F.run)
                 self.assertEqual(code, 0, out)
                 self.assertEqual(len(stdout.splitlines()), 1)
                 result = out["result"]
@@ -294,7 +299,7 @@ class FixedSmokeRepoTests(unittest.TestCase):
     def test_trust_setup_requires_live_opt_in(self):
         fake = F.FakeHerdr([])
         self.addCleanup(fake.close)
-        code, out, _, _ = F.run("smoke_live.py", ["--out", str(self.base / "out"), "--trust-setup"],
+        code, out, _, _ = F.call("smoke_live.py", ["--out", str(self.base / "out"), "--trust-setup"],
                                fake.env(HERDR_OPS_LIVE=None, HOME=str(self.base)))
         self.assertEqual(code, 2, out)
         self.assertEqual(out["error"]["code"], "not_live")

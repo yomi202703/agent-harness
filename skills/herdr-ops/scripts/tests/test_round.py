@@ -1,4 +1,7 @@
-"""Exercise the whole round CLI on sacrificial git lanes and fake herdr."""
+"""Exercise the whole round CLI on sacrificial git lanes and fake herdr.
+
+round.main is called directly (fake_herdr.call), with its children called the
+same way, except where a test says it crosses a process boundary."""
 import json
 import shlex
 from pathlib import Path
@@ -11,7 +14,6 @@ import round as Q
 
 import codex_client
 from tests import fake_herdr as F
-from tests.test_wait_any import launch_fault
 
 
 
@@ -82,8 +84,8 @@ class RoundTests(unittest.TestCase):
         fake.pin_socket = server.path
         return fake
 
-    def run_round(self, fake, *extra):
-        code, out, stdout, stderr = F.run("round.py", ["--lane", "lane", "--worktree", str(self.lane),
+    def run_round(self, fake, *extra, run=F.call):
+        code, out, stdout, stderr = run("round.py", ["--lane", "lane", "--worktree", str(self.lane),
             "--branch", "lane", "--base", self.base, "--unit", "d-test", "--row", "todo-test",
             "--round-dir", str(self.run_dir), *extra],
             fake.env(TMPDIR=str(self.root), CODEX_OPS_STATE=str(self.root / "codex-state"),
@@ -301,7 +303,7 @@ class RoundTests(unittest.TestCase):
             {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("done")},
             *entries]
         Path(fake.script).write_text(json.dumps(entries))
-        code, answer, _, _ = F.run("deliver.py", ["--target", entry["pane_id"],
+        code, answer, _, _ = F.call("deliver.py", ["--target", entry["pane_id"],
             "--created-file", before["paths"]["ledger"], "--attempt-id", entry["attempt_id"],
             "--text", "Use exactly the admitted scope.", "--resolve-key", key], fake.env())
         if answer.get("detail_path"):
@@ -511,7 +513,8 @@ cli.R.atomic_json=write""")
                     self.assertEqual(list(directory.glob("delivery-*.json")), [])
                     answer = json.loads(next(directory.glob("answer-*.json")).read_text())
                     self.add_answer_replay(fake, entry, role)
-                    code, out = self.run_round(fake, "--resume")
+                    # Process: the resuming round knows only what the crashed deliver left on disk.
+                    code, out = self.run_round(fake, "--resume", run=F.run)
                     self.assertEqual(code, 0, out)
                     after = self.record(1)
                     self.assertEqual(after[role]["attempt_id"], entry["attempt_id"])
@@ -707,7 +710,7 @@ cli.R.atomic_json=write""")
             {"match": ["agent", "prompt", "w8T:p12"], "stdout": F.err("socket_error"), "exit": 1},
         ]
         Path(fake.script).write_text(json.dumps(entries))
-        code, answer, _, _ = F.run("deliver.py", ["--target", entry["pane_id"],
+        code, answer, _, _ = F.call("deliver.py", ["--target", entry["pane_id"],
             "--created-file", before["paths"]["ledger"], "--text", "Keep the original scope.",
             "--resolve-key", before["question"]["question_key"]], fake.env())
         self.assertEqual(code, 0, answer)
@@ -790,8 +793,11 @@ cli.R.atomic_json=write""")
                 self.assertEqual(self.record(1)["retry_count"], 0)
 
     def test_ok_round_and_opposite_reviewer(self):
+        # The process spine: round.py, each child script and every herdr call
+        # are real processes, so imports, argv, the children's JSON envelopes
+        # on stdout, detail pointers and exit statuses cross real boundaries.
         fake = self.fake()
-        code, out = self.run_round(fake)
+        code, out = self.run_round(fake, run=F.run)
         self.assertEqual(code, 0, out)
         record = self.record(1)
         self.assertEqual(record["verdict"], "ok")
@@ -906,7 +912,7 @@ cli.R.atomic_json=write""")
                     {"match": ["agent", "wait", entry["pane_id"]], "stdout": F.agent_info("working")},
                 ]
                 Path(fake.script).write_text(json.dumps(entries))
-                code, answer, _, _ = F.run("deliver.py", ["--target", entry["pane_id"],
+                code, answer, _, _ = F.call("deliver.py", ["--target", entry["pane_id"],
                     "--created-file", before["paths"]["ledger"], "--attempt-id", entry["attempt_id"],
                     "--text", "Use the original scope.", "--resolve-key", question["question_key"]], fake.env())
                 self.assertEqual(code, 0, answer)
@@ -917,7 +923,7 @@ cli.R.atomic_json=write""")
                 tmp.replace(report)
                 if role == "reviewer":
                     # A caller can have already observed the result before resuming.
-                    code, seen, _, _ = F.run("wait_any.py", ["--created-file",
+                    code, seen, _, _ = F.call("wait_any.py", ["--created-file",
                         before["paths"]["ledger"]], fake.env())
                     self.assertEqual(code, 0, seen)
                 entries = json.loads(Path(fake.script).read_text())

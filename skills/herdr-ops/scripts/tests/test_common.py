@@ -24,6 +24,7 @@ class CommonTests(unittest.TestCase):
         self.addCleanup(self.fake.close)
 
     def test_common_not_in_herdr(self):
+        # Process: each CLI's exit status and its one stdout line, read from outside.
         env = self.fake.env(HERDR_ENV=None)
         for script, args in CLI.items():
             code, out, _, _ = F.run(script, args, env)
@@ -31,10 +32,23 @@ class CommonTests(unittest.TestCase):
             self.assertEqual(out["error"]["code"], "not_in_herdr", script)
         self.assertEqual(self.fake.calls(), [])
 
+    def test_entry_points_outside_herdr_checks(self):
+        # Process: pending.py and worktrees.py, which need no herdr, start as scripts
+        # and answer with their exit status and one stdout JSON line.
+        with tempfile.TemporaryDirectory(prefix="ho-") as root:
+            env = self.fake.env(HERDR_ENV=None)
+            code, out, stdout, _ = F.run("pending.py", ["--root", root], env)
+            self.assertEqual((code, out["id"], out["result"]["runs"]), (0, "herdr-ops:pending", []))
+            self.assertEqual(stdout.count("\n"), 1)
+            code, out, stdout, _ = F.run("worktrees.py", ["list", "--repo", root], env)
+            self.assertEqual((code, out["error"]["code"]), (2, "not_git"))
+            self.assertEqual(stdout.count("\n"), 1)
+        self.assertEqual(self.fake.calls(), [])
+
     def test_common_help_without_env(self):
         env = self.fake.env(HERDR_ENV=None)
         for script in CLI:
-            code, _, stdout, _ = F.run(script, ["--help"], env)
+            code, _, stdout, _ = F.call(script, ["--help"], env)
             self.assertEqual(code, 0, script)
             self.assertIn("usage:", stdout, script)
 
@@ -125,3 +139,53 @@ class OutputCapTests(unittest.TestCase):
                     self.assertLessEqual(len(out["detail_error"]), 100)
                     if exit_code:
                         self.assertEqual(out["error"]["code"], "blocked")
+
+
+class DirectCallStateTests(unittest.TestCase):
+    """`F.call` resets only the state the scripts own per invocation, by name
+    (d-ah-20261011-111225). It makes no claim that anything else is fresh."""
+
+    def test_named_reset_matches_the_scripts_globals_and_import_time_settings(self):
+        # Keeps the names in step with production's own: a `global` a script
+        # assigns, and a top-level value it reads from the environment.
+        import ast
+        globals_, settings = set(), set()
+        for path in sorted(F.SCRIPTS.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Global):
+                    globals_.update((path.stem, name) for name in node.names)
+            for node in tree.body:
+                if isinstance(node, (ast.Assign, ast.AnnAssign)) and "environ" in ast.unparse(node):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    settings.update((path.stem, t.id) for t in targets)
+        self.assertEqual(globals_, {("_common", name) for name in F.RESET_COMMON})
+        # HERDR_BIN is only read by _herdr_process, which F.call replaces.
+        self.assertEqual(settings, {("_common", "HERDR_BIN")} | {("_start", name) for name in F.RESET_START})
+
+    def test_each_named_item_is_reset_for_the_call_and_given_back(self):
+        import _start as S
+        import pending
+        dirty = {"_trace_path": Path("/nonexistent/trace.jsonl"), "_run_started": 1.0, "_sleep_count": 7,
+                 "_sleep_ms": 9.5, "_socket_seq": 11}
+        for name, value in dirty.items():
+            self.addCleanup(setattr, C, name, getattr(C, name))
+            setattr(C, name, value)
+        for name in F.RESET_START:
+            self.addCleanup(setattr, S, name, getattr(S, name))
+            setattr(S, name, -1.0)
+        seen = {}
+
+        def main(argv):
+            seen.update({name: getattr(C, name) for name in F.RESET_COMMON})
+            seen.update({name: getattr(S, name) for name in F.RESET_START})
+
+        root = tempfile.mkdtemp(prefix="ho-reset-")
+        self.addCleanup(os.rmdir, root)
+        with patch.object(pending, "main", main):
+            F.call("pending.py", ["--root", root],
+                   {"HERDR_OPS_LAUNCH_OBSERVE_S": "3", "HERDR_OPS_CODEX_THREAD_DEADLINE_S": ""})
+        self.assertEqual(set(dirty), set(F.RESET_COMMON))
+        self.assertEqual(seen, {**F.RESET_COMMON, "LAUNCH_OBSERVE_S": 3.0, "THREAD_DEADLINE_S": 180.0})
+        self.assertEqual({name: getattr(C, name) for name in dirty}, dirty)
+        self.assertEqual({name: getattr(S, name) for name in F.RESET_START}, dict.fromkeys(F.RESET_START, -1.0))

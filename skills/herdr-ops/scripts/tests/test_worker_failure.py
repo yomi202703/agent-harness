@@ -41,7 +41,7 @@ class FailureRoundTests(unittest.TestCase):
         elif site == "prompt":
             prompt.pop("publish_report", None)
             prompt.update(missing)
-        elif site in ("wait", "confirm_get", "wait_any_get", "wait_any_dead", "deadline"):
+        elif site in ("wait", "confirm_get", "wait_any_dead", "deadline"):
             prompt.pop("publish_report", None)
             get["count"] = 0
             if site == "wait":
@@ -56,8 +56,6 @@ class FailureRoundTests(unittest.TestCase):
                 if site == "wait_any_dead":
                     observed.update(stdout=F.agent_info("dead"), exit=0)
                 entries.insert(entries.index(get) + 1, observed)
-        elif site == "start":
-            entries.insert(0, {"match": ["pane", "run", pane], **missing})
         elif site == "busy_process":
             entries[:0] = [{"match": info, "stdout": F.process_info([F.PROC_CLAUDE], pane)},
                            {"match": info, **missing}]
@@ -66,8 +64,12 @@ class FailureRoundTests(unittest.TestCase):
         Path(fake.script).write_text(json.dumps(entries))
 
     def test_disappearance_at_every_round_pane_entry_and_replacement(self):
-        for site in ("prior_get", "prompt", "wait", "confirm_get", "wait_any_get", "wait_any_dead",
-                     "start", "busy_process", "tab_create", "deadline", "blocked"):
+        # "start" and "wait_any_get" are gone: "start" refused the same `pane run`
+        # submission that "prompt" refuses, and "wait_any_get" injected the same
+        # launch-confirmation `agent get` as "confirm_get" (audit of 2026-10-10;
+        # tests/SCENARIOS.md). Waiter loss itself is the "wait" site.
+        for site in ("prior_get", "prompt", "wait", "confirm_get", "wait_any_dead",
+                     "busy_process", "tab_create", "deadline", "blocked"):
             for role in ("writer", "reviewer"):
                 with self.subTest(site=site, role=role):
                     self.run_dir = self.root / f"{site}-{role}"
@@ -140,7 +142,7 @@ class NormalizationTests(unittest.TestCase):
     def test_caller_bad_target_and_owned_worker_are_distinct(self):
         fake = F.FakeHerdr([{"match": ["agent", "get"], "stdout": F.err("agent_not_found"), "exit": 1}])
         self.addCleanup(fake.close)
-        code, out, _, _ = F.run("deliver.py", ["--target", "typo", "--text", "hello"], fake.env())
+        code, out, _, _ = F.call("deliver.py", ["--target", "typo", "--text", "hello"], fake.env())
         self.assertEqual(code, 2)
         self.assertEqual(out["error"]["failure_event"], P.TERMINAL_REFUSAL)
         self.assertEqual(out["error"]["code"], "invalid_target")
@@ -199,7 +201,7 @@ class AuxiliaryFailureTests(unittest.TestCase):
                 entries.append({"match": ["pane", site], "stdout": F.err("pane_not_found"), "exit": 1})
                 fake = F.FakeHerdr(entries)
                 self.addCleanup(fake.close)
-                code, out, _, _ = F.run("spawn.py", ["--kind", "claude", "--name", "worker",
+                code, out, _, _ = F.call("spawn.py", ["--kind", "claude", "--name", "worker",
                     "--created-file", str(Path(directory) / "ledger.json"), "--env", "WORKER_LABEL=test"], fake.env())
                 self.assertEqual(code, 1, out)
                 self.assert_policy(out)
@@ -218,7 +220,7 @@ class AuxiliaryFailureTests(unittest.TestCase):
                 entries[("list_before", "close", "list_after").index(site)].update(failed)
                 fake = F.FakeHerdr(entries)
                 self.addCleanup(fake.close)
-                code, out, _, _ = F.run("cleanup.py", ["--created-file", str(ledger)], fake.env())
+                code, out, _, _ = F.call("cleanup.py", ["--created-file", str(ledger)], fake.env())
                 self.assertEqual(code, 1, out)
                 self.assert_policy(out)
 
@@ -229,7 +231,7 @@ class AuxiliaryFailureTests(unittest.TestCase):
                 fake = F.FakeHerdr([{"match": ["agent", "get"], "stdout": response,
                                      "exit": int("error" in json.loads(response))}])
                 self.addCleanup(fake.close)
-                code, out, _, _ = F.run("wait_report.py", ["--target", "worker", "--report",
+                code, out, _, _ = F.call("wait_report.py", ["--target", "worker", "--report",
                     str(Path(directory) / "report.md")], fake.env())
                 self.assertEqual(code, 1, out)
                 self.assert_policy(out)
@@ -245,7 +247,7 @@ class AuxiliaryFailureTests(unittest.TestCase):
                     "created_at": "2020-01-01T00:00:00Z"}]}))
                 fake = F.FakeHerdr([])
                 self.addCleanup(fake.close)
-                code, out, _, _ = F.run("wait_any.py", ["--created-file", str(ledger), "--timeout-ms", "0"], fake.env())
+                code, out, _, _ = F.call("wait_any.py", ["--created-file", str(ledger), "--timeout-ms", "0"], fake.env())
                 self.assertEqual(code, 0, out)
                 event, = out["result"]["events"]
                 self.assert_policy({"error": {"code": event["kind"], "message": "failed startup", **event["payload"]}})

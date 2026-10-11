@@ -12,16 +12,17 @@ VALID = ('verdict: changes-needed\nchecks: unit=pass lint=fail\n'
 
 
 class ReviewSummaryTests(unittest.TestCase):
-    def run_report(self, body):
+    def run_report(self, body, run=F.call):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'review.md'
             path.write_bytes(body if isinstance(body, bytes) else body.encode())
             fake = F.FakeHerdr([])
             self.addCleanup(fake.close)
-            return F.run('review_summary.py', ['--report', str(path)], fake.env())
+            return run('review_summary.py', ['--report', str(path)], fake.env())
 
     def test_valid(self):
-        code, out, stdout, _ = self.run_report(VALID)
+        # Process: the envelope is exactly one line on the process's stdout.
+        code, out, stdout, _ = self.run_report(VALID, F.run)
         self.assertEqual(code, 0, out)
         self.assertEqual(stdout.count('\n'), 1)
         self.assertEqual(out['result'], {
@@ -77,7 +78,8 @@ class ReviewSummaryTests(unittest.TestCase):
     def test_byte_boundary_and_complete_large_envelope(self):
         prefix = 'verdict: ok\nchecks: none named\ndiffstat: 1 files, +1 -0\n- [minor] a:1 '
         body = prefix + '"' * (1500 - len(prefix.encode()))
-        code, out, stdout, _ = self.run_report(body)
+        # Process: the 4096-byte bound is on the bytes the process writes.
+        code, out, stdout, _ = self.run_report(body, F.run)
         self.assertEqual(code, 0, out)
         self.assertEqual(out['result']['findings'], [{'finding': line} for line in body.splitlines()[3:]])
         self.assertLessEqual(len(stdout.encode()), 4096)
@@ -91,7 +93,7 @@ class ReviewSummaryTests(unittest.TestCase):
         fake = F.FakeHerdr([])
         self.addCleanup(fake.close)
         with tempfile.TemporaryDirectory() as directory:
-            code, out, _, _ = F.run('review_summary.py', ['--report', directory], fake.env())
+            code, out, _, _ = F.call('review_summary.py', ['--report', directory], fake.env())
         self.assertEqual(code, 1)
         self.assertEqual(out['error']['code'], 'review_malformed')
 
@@ -197,11 +199,11 @@ class ThemeTests(unittest.TestCase):
             prior.write_text(json.dumps([{"id": "1:2", "finding": FINDING.rstrip()}]))
             fake = F.FakeHerdr([])
             self.addCleanup(fake.close)
-            code, out, _, _ = F.run("review_summary.py", ["--report", str(report),
+            code, out, _, _ = F.call("review_summary.py", ["--report", str(report),
                 "--prior-findings", str(prior)], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual(out["result"]["findings"][0]["same_theme_as"], "1:2")
             prior.write_text("[]")
-            code, out, _, _ = F.run("review_summary.py", ["--report", str(report),
+            code, out, _, _ = F.call("review_summary.py", ["--report", str(report),
                 "--prior-findings", str(prior)], fake.env())
             self.assertEqual((code, out["error"]["code"]), (1, "review_malformed"))

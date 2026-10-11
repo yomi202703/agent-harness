@@ -5,12 +5,15 @@ real herdr and every real repository are untouched. Hooks are switched off
 for the throwaway repositories so a machine-wide hooksPath does not judge
 their commits.
 """
+import contextlib
 import json
 import os
 import subprocess
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tests import fake_herdr as F
 
@@ -49,6 +52,7 @@ def make_repo(base: Path, gitignore="data/\n.env\n.venv/\n", farm=False, marker=
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="ho-wt-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
         self.wtroot = self.tmp / "wt"
         self.ledger = str(self.tmp / "ledger.json")
 
@@ -61,7 +65,7 @@ class Base(unittest.TestCase):
         return {**fake.env(HERDR_OPS_WORKTREE_ROOT=str(self.wtroot)), **GIT_ENV}
 
     def spawn(self, fake, cwd, extra=()):
-        return F.run("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
+        return F.call("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1", "--created-file", self.ledger,
                                   "--cwd", str(cwd), *extra], self.env(fake))
 
     def ok_fake(self):
@@ -99,7 +103,7 @@ class SpawnWriteTests(Base):
     def test_vanished_start_keeps_writer_worktree_without_hidden_replacement(self):
         from tests.test_spawn import SpawnTests
         repo = make_repo(self.tmp)
-        fake = self._fake(SpawnTests()._name_retry_entries())
+        fake = self._fake(SpawnTests()._gone_start_entries())
         # spawn.py's own start loop runs only with --start-now (d-ah-20261009-120938).
         code, out, _, _ = self.spawn(fake, repo, ["--write", "--start-now"])
         self.assertEqual(code, 1, out)
@@ -191,7 +195,7 @@ class CleanupReviewTests(Base):
             {"match": ["tab", "close", "w8T:tR"], "stdout": F.TAB_CLOSE_OK},
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t1"])},
         ])
-        return F.run("cleanup.py", ["--created-file", self.ledger], self.env(fake))
+        return F.call("cleanup.py", ["--created-file", self.ledger], self.env(fake))
 
     def test_writer_reported_and_worktree_kept(self):
         repo = make_repo(self.tmp)
@@ -218,7 +222,7 @@ class CleanupReviewTests(Base):
 
 class WorktreesTests(Base):
     def _wt(self, *args):
-        return F.run("worktrees.py", list(args), {**os.environ, **GIT_ENV})
+        return F.call("worktrees.py", list(args), {**os.environ, **GIT_ENV})
 
     def _writer(self, repo):
         _, out, _, _ = self.spawn(self.ok_fake(), repo, ["--write"])
@@ -228,23 +232,21 @@ class WorktreesTests(Base):
         return w
 
     def test_git_launch_failure_list_and_close_have_envelope(self):
-        from tests.test_wait_any import launch_fault
+        import _worktree as W
+        import worktrees
         fake = self._fake([])
         for args, stage in ((["list", "--repo", str(self.tmp)], "resolve"),
                             (["close", "--repo", str(self.tmp), "--branch", "deleg/kept"], "remove")):
-            with self.subTest(stage=stage):
-                setup = """import _worktree as W
-def fail(*a, **kw): raise OSError('git executable unavailable')
-W.subprocess.run = fail
-"""
+            with self.subTest(stage=stage), contextlib.ExitStack() as stack:
+                stack.enter_context(patch.object(W.subprocess, "run",
+                                                 side_effect=OSError("git executable unavailable")))
                 if stage == "remove":
-                    setup += """from pathlib import Path
-cli.resolve = lambda *a: (Path(sys.argv[4]), 'main')
-W.worktree_paths = lambda *a: {'deleg/kept': '/kept/worktree'}
-W.deleg_branches = lambda *a: ['deleg/kept']
-cli.describe = lambda *a: {'worktree': '/kept/worktree', 'merged': True, 'ahead': 0}
-"""
-                code, out, stderr = launch_fault("worktrees", args, fake, setup)
+                    stack.enter_context(patch.object(worktrees, "resolve", lambda *a: (self.tmp, "main")))
+                    stack.enter_context(patch.object(W, "worktree_paths", lambda *a: {"deleg/kept": "/kept/worktree"}))
+                    stack.enter_context(patch.object(W, "deleg_branches", lambda *a: ["deleg/kept"]))
+                    stack.enter_context(patch.object(worktrees, "describe", lambda *a: {
+                        "worktree": "/kept/worktree", "merged": True, "ahead": 0}))
+                code, out, _, stderr = F.call("worktrees.py", args, fake.env())
                 self.assertEqual((code, out["error"]["code"]), (1, "git_failed"), stderr)
                 self.assertIn("repository", out["error"]["next"])
                 self.assertIn("git", out["error"]["message"])

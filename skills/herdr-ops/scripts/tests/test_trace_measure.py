@@ -184,11 +184,8 @@ class MeasureTests(unittest.TestCase):
                     't': date + 'T00:00:00+00:00', 'event': 'emit_result',
                     'script': 'spawn', 'stdout_bytes': size}) + '\n')
             env = dict(os.environ, HERDR_OPS_RUNS_ROOT=directory)
-            proc = subprocess.run([sys.executable, str(F.SCRIPTS / 'measure.py'), 'runs',
-                                   '--since', '2026-10-03T00:00:00Z'],
-                                  env=env, capture_output=True, check=False)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            result = json.loads(proc.stdout)
+            code, result, _, stderr = F.call('measure.py', ['runs', '--since', '2026-10-03T00:00:00Z'], env)
+            self.assertEqual(code, 0, stderr)
             self.assertEqual(result['n'], 1)
             self.assertEqual(result['stdout_bytes']['spawn']['total'], 30)
 
