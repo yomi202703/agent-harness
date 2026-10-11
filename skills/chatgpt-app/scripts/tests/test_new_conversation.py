@@ -150,17 +150,23 @@ class StandInPage:
         self.after_send = None
         self.evidence_fails = UNSET  # what the sidebar/route query returns instead
         self.state_fails = None      # page -> what the state query returns instead
-        # The send guard the page holds (finding 5:1), as the window's
-        # capture-phase listeners do: an insertion or an Enter while it is
-        # armed is cancelled when the page no longer reads as it did.
+        # The send's document token (d-ah-20261011-112436): the record the
+        # check sets on this document's window. A new document holds none.
         self.guard = None
         self.inserted = []           # (conversation, text) that reached a composer
+        self.cdp_input = []          # Input.insertText and Enter sent over CDP
+        self.before_check = None     # page -> runs before the new-chat check
         self.after_check = None      # page -> runs once the new-chat check is answered
+        self.after_focus = None      # page -> runs once the composer is focused
         self.after_insert = None     # page -> runs once text reached the composer
+        self.before_send = None      # page -> runs before the send is triggered
         self.before_key = None       # page -> runs as a key is pressed
         self.after_key = None        # page -> runs once a key was handled
         self.unseen_insert = False   # an insertion that fires no beforeinput
-        self.enter_sends = False
+        self.enter_sends = False     # Enter in this document's composer sends
+        self.button_after = 0        # looks for the send button before it renders
+        self.refuse_insert = False   # the composer does not take inserted text
+        self.unreadable = set()      # send steps whose answer never comes back
         if conv:
             # The route is open but its turns have not rendered yet.
             self.conv = conv
@@ -191,13 +197,14 @@ class StandInPage:
         return {}
 
     def insert_text(self, text):
+        self.cdp_input.append(("insertText", self.conv))
         if self.guard and not self.unseen_insert:
             if self.snapshot() != self.guard["armed"]:
                 self.guard["refused"] = "beforeinput"
                 self.guard["events"].append("refused:beforeinput")
                 return
             self.guard["events"].append("beforeinput")
-        self.composer = text
+        self.composer += text
         self.inserted.append((self.conv, text))
         if self.after_insert:
             self.after_insert(self)
@@ -207,6 +214,7 @@ class StandInPage:
             self.before_key(self)
         if key != "Enter":
             return
+        self.cdp_input.append(("Enter", self.conv))
         if self.guard:
             if self.snapshot() != self.guard["armed"]:
                 self.guard["refused"] = "keydown"
@@ -256,27 +264,108 @@ class StandInPage:
                 self.guard = None
         else:
             done = True
-        return json.dumps({marker: True, "ok": True, "done": done,
-                           "events": list(g["events"])})
+            if marker == "send_guard_focus":
+                self.composer = ""     # the selection covers the composer
+        answer = json.dumps({marker: True, "ok": True, "done": done,
+                             "events": list(g["events"])})
+        if marker == "send_guard_focus" and self.after_focus:
+            self.after_focus(self)
+        return answer
+
+    def empty_new_chat(self, snap):
+        """The arming evaluation's rule, as its JavaScript applies it."""
+        st = snap.get("state")
+        return (snap["href"] == cdp.MAIN_URL and snap["row"] is None
+                and isinstance(st, dict)
+                and all(k in st and type(st[k]) is type(v) and st[k] == v
+                        for k, v in ask.NEW_CHAT_STATE.items()))
+
+    def send_step(self, js, marker):
+        """One send step: the record and the page are checked, and the step
+        done, in one evaluation, as one JavaScript task does it."""
+        def out(**o):
+            return json.dumps(dict({marker: True}, **o))
+        g = self.guard
+        if not g or json.dumps(g["token"]) not in js:
+            return out(ok=False, why="gone")
+        if self.snapshot() != g["armed"]:
+            self.guard = None
+            return out(ok=False, why="changed")
+        if marker == "send_guard_insert":
+            # A JSON string holds no raw newline, so the first `);` that
+            # ends a line closes it.
+            text = json.loads(re.search(
+                r"execCommand\('insertText', false, (.*?)\);\n", js).group(1))
+            if self.refuse_insert:
+                self.composer, self.guard = "", None
+                return out(ok=False, why="not taken")
+            self.composer = text
+            self.inserted.append((self.conv, text))
+            return out(ok=True)
+        assert marker == "send_guard_send", marker
+        if not self.composer:
+            self.guard = None
+            return out(ok=False, why="empty")
+        if self.button_after:
+            self.button_after -= 1
+            if "if (!true)" in js:
+                self.composer, self.guard = "", None
+                return out(ok=False, why="no button")
+            return out(ok=True, sent=False)
+        self.guard = None
+        if self.drop_clicks:
+            self.drop_clicks -= 1
+            if self.on_drop:
+                self.on_drop(self)
+            return out(ok=True, sent=True)
+        self.send()
+        return out(ok=True, sent=True)
 
     def evaluate(self, js):
         if "send_guard: true" in js:
+            if self.before_check:
+                self.before_check(self)
             if self.evidence_fails is not UNSET:
                 return self.evidence_fails
             snap = self.snapshot()
-            if not isinstance(snap, dict):
-                return snap
-            token = re.search(r'const TOKEN = "(\w+)";', js).group(1)
-            self.guard = {"token": token, "armed": snap, "events": [],
-                          "refused": None}
-            answer = json.dumps(dict(snap, send_guard=True, token=token))
+            if not isinstance(snap, dict) or "href" not in snap:
+                return snap      # the evaluation failed, so nothing was set
+            token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
+            armed = self.empty_new_chat(snap)
+            if armed or "armed: empty" not in js:
+                self.guard = {"token": token, "armed": snap, "events": [],
+                              "refused": None}
+            answer = json.dumps(dict(snap, send_guard=True, token=token,
+                                     armed=armed))
             if self.after_check:
                 self.after_check(self)
             return answer
+        step = re.search(r"\{(send_guard_(?:insert|send)): true\}", js)
+        if step:
+            marker = step.group(1)
+            if marker == "send_guard_send" and self.before_send:
+                self.before_send(self)
+            answer = self.send_step(js, marker)
+            if marker == "send_guard_insert":
+                # The focus and the insertion are one task: whatever arrives
+                # meanwhile lands after it, and the step's answer stands.
+                for hook in (self.after_focus, self.after_insert):
+                    if hook and json.loads(answer).get("ok"):
+                        hook(self)
+            return None if marker in self.unreadable else answer
         guarded = re.search(r"\{(send_guard_\w+): true, ok", js)
         if guarded:
+            if guarded.group(1) == "send_guard_click" and self.before_send:
+                self.before_send(self)
+            if (guarded.group(1) == "send_guard_click" and self.button_after
+                    and self.guard and not self.guard["refused"]):
+                self.button_after -= 1
+                return json.dumps({"send_guard_click": True, "ok": True,
+                                   "done": False, "events": []})
             return self.guarded(js, guarded.group(1))
         if "send_guard_record: true" in js:
+            if "send_guard_record" in self.unreadable:
+                return None
             g, self.guard = self.guard, None
             if not g or json.dumps(g["token"]) not in js:
                 self.guard = g
@@ -376,6 +465,19 @@ class StandInPage:
         self.highlighted = False
         self.turns = []
         self.hidden = [dict(t) for t in self.account.conversations[conv]]
+
+    def replace_document(self, conv, draft=""):
+        """A new document replaces this one: `conv`'s page, its turns
+        rendered, its composer autofocused and holding the owner's unsent
+        draft, sent by Enter. It holds no send record."""
+        self.guard = None
+        self.conv, self.href = conv, cdp.CONVERSATION_URL + conv
+        self.highlighted = True
+        self.hidden = []
+        self.turns = [dict(t) for t in self.account.conversations[conv]]
+        self.composer = draft
+        self.enter_sends = True
+        self.button_after = 0
 
     def send(self):
         if not self.composer:
@@ -501,14 +603,13 @@ def test_a_dropped_click_is_retried_into_the_same_empty_chat(app, capsys):
 
 
 def test_a_retry_is_checked_again_and_never_types_into_a_conversation(app, capsys):
-    # The first click and its Enter fallback do not register, and then the
-    # window moves to the owner's conversation, whose turns have not rendered
-    # yet. The retry is checked like the first insertion and refused; nothing
-    # is typed there.
+    # The first click does not register, and then the window moves to the
+    # owner's conversation, whose turns have not rendered yet. The retry is
+    # checked like the first insertion and refused; nothing is typed there.
     stored = [{"key": "k1", "user": "the owner's question", "assistant": "x"}]
     app.account.conversations["c-owner"] = [dict(t) for t in stored]
     app.page.drop_clicks = 1
-    app.page.after_key = lambda page: page.route_to("c-owner")
+    app.page.on_drop = lambda page: page.route_to("c-owner")
     rc = ask.main([PROMPT])
     captured = capsys.readouterr()
     assert rc == 9 and captured.out == ""
@@ -518,7 +619,11 @@ def test_a_retry_is_checked_again_and_never_types_into_a_conversation(app, capsy
     assert app.page.inserted == [(None, PROMPT)], "typed once, into the new chat"
 
 
-# --- round 5: the check and the insertion are one observation (finding 5:1) --
+# --- the check and each step of the send are one evaluation ------------------
+# Rounds 5 and 6 (findings 5:1, 6:1, 6:2), d-ah-20261011-112436: the focus,
+# the text and the click each run in an evaluation that proves, in the same
+# JavaScript task, the document the check armed and the empty new chat; no
+# CDP Input event follows a check made in another round trip.
 
 def _owner(app):
     stored = [{"key": "k1", "user": "the owner's question", "assistant": "x"}]
@@ -536,93 +641,127 @@ def _once(action):
     return hook
 
 
+DRAFT = "the owner's unsent draft"
+
+
+def _refused_with_nothing_sent(app, capsys, stored, why):
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 8 and captured.out == "", captured.err
+    assert "nothing was sent" in captured.err and why in captured.err
+    assert app.page.typed == [] and app.issued() == []
+    assert app.account.conversations["c-owner"] == stored
+    assert not [conv for conv, _text in app.page.inserted if conv], \
+        "nothing reached an existing conversation's composer"
+    assert app.page.cdp_input == []
+    assert app.page.guard is None, "nothing is left on the page"
+    return captured
+
+
 def test_a_navigation_right_after_the_new_chat_check_types_nothing(app, capsys):
-    # The reviewer's reproduction: the window moves to the owner's
-    # conversation, its turns not yet rendered, right after the route and
-    # sidebar are read. Nothing may reach any composer, and nothing is sent.
+    # The round-5 reproduction: the window moves to the owner's
+    # conversation, its turns not yet rendered, right after the check.
     stored = _owner(app)
     app.page.after_check = _once(lambda page: page.route_to("c-owner"))
-    rc = ask.main([PROMPT])
-    captured = capsys.readouterr()
-    assert rc == 8 and captured.out == ""
-    assert "nothing was sent" in captured.err
-    assert app.page.inserted == [] and app.page.typed == []
-    assert app.account.conversations["c-owner"] == stored
-    assert app.issued() == []
-
-
-def test_a_navigation_as_the_text_goes_in_is_cancelled(app, capsys):
-    # The page passes the check and the focus, then moves as the insertion
-    # arrives: the guard reads the page in the insertion's own event and
-    # cancels it, so the text never reaches the composer.
-    stored = _owner(app)
-    real = app.page.insert_text
-
-    def moved_first(text):
-        app.page.route_to("c-owner")
-        real(text)
-    app.page.insert_text = moved_first
-    rc = ask.main([PROMPT])
-    captured = capsys.readouterr()
-    assert rc == 8 and captured.out == ""
-    assert "the guard cancelled it" in captured.err
-    assert app.page.inserted == [] and app.page.typed == []
-    assert app.account.conversations["c-owner"] == stored
+    _refused_with_nothing_sent(app, capsys, stored, "no longer the empty new chat")
+    assert app.page.inserted == []
 
 
 def test_a_navigation_between_the_typing_and_the_click_sends_nothing(app, capsys):
     stored = _owner(app)
     app.page.after_insert = _once(lambda page: page.route_to("c-owner"))
-    rc = ask.main([PROMPT])
-    captured = capsys.readouterr()
-    assert rc == 8 and captured.out == ""
-    assert "nothing was sent" in captured.err
-    assert app.page.typed == [] and app.issued() == []
-    assert app.account.conversations["c-owner"] == stored
+    _refused_with_nothing_sent(app, capsys, stored, "before the prompt was sent")
 
 
-def test_an_enter_fallback_after_a_navigation_is_cancelled(app, capsys):
-    # No send button, so Enter is the fallback; the window moves as Enter is
-    # pressed. The guard cancels the keydown, and nothing is sent.
+@pytest.mark.parametrize("point", ["before_check", "after_check", "after_focus",
+                                   "after_insert", "before_send"])
+def test_a_document_replaced_at_any_point_is_never_typed_into_or_sent_from(
+        app, capsys, point):
+    # Findings 6:1 and 6:2: a new document replaces the new chat -- the
+    # owner's conversation, its composer autofocused holding their unsent
+    # draft -- before the check, after it, after the focus, between the text
+    # and the click, or just before the click. It holds no send record, so
+    # no step acts on it: nothing is typed there, and the draft is not sent.
     stored = _owner(app)
-    app.page.drop_clicks = 1
-    app.page.enter_sends = True
-    app.page.before_key = _once(lambda page: page.route_to("c-owner"))
-    rc = ask.main([PROMPT])
-    captured = capsys.readouterr()
-    assert rc == 8 and captured.out == ""
-    assert "cancelled it before the prompt was sent" in captured.err
-    assert app.page.typed == [] and app.issued() == []
-    assert app.account.conversations["c-owner"] == stored
+    setattr(app.page, point,
+            _once(lambda page: page.replace_document("c-owner", DRAFT)))
+    _refused_with_nothing_sent(app, capsys, stored, "")
+    assert app.page.composer == DRAFT, "the owner's draft is untouched"
 
 
-def test_an_enter_fallback_on_the_unchanged_new_chat_sends(app, capsys):
-    app.page.drop_clicks = 1
-    app.page.enter_sends = True
+def test_a_document_replaced_while_the_send_button_renders_sends_no_draft(
+        app, capsys):
+    # Finding 6:2: the send button has not rendered at the first look. The
+    # round-5 send pressed Enter over CDP then, and a document that replaced
+    # the new chat just before it sent the owner's draft. A send presses no
+    # key: it looks again, in a checked step, and clicks.
+    stored = _owner(app)
+    app.page.button_after = 1
+    app.page.before_key = _once(
+        lambda page: page.replace_document("c-owner", DRAFT))
     assert ask.main([PROMPT]) == 0
     assert capsys.readouterr().out == "c-0001\n"
     assert app.page.typed == [PROMPT] and app.issued() == ["c-0001"]
-    assert app.page.guard is None, "the guard is disarmed after the send"
+    assert app.account.conversations["c-owner"] == stored
+    assert app.page.cdp_input == []
 
 
-def test_an_insertion_the_guard_did_not_see_is_not_sent(app, capsys):
-    # Fail closed: text that went in without the guard checking it is not
-    # sent, even on an empty new chat.
-    app.page.unseen_insert = True
+def test_a_send_issues_no_cdp_input_event(app, capsys):
+    app.page.button_after = 2
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.cdp_input == []
+    assert app.page.inserted == [(None, PROMPT)]
+
+
+@pytest.mark.parametrize("marker", ["send_guard_insert", "send_guard_send"])
+def test_an_unreadable_answer_from_a_send_step_is_a_refusal(app, capsys, marker):
+    # Finding 6:2: an answer that does not come back -- a missing record
+    # read included -- is never taken as done. (send_guard_record is the
+    # round-5 send's record read after Enter, unreadable too so that this
+    # runs red against that send.)
+    app.page.button_after = 1
+    app.page.unreadable = {marker, "send_guard_record"}
     rc = ask.main([PROMPT])
     captured = capsys.readouterr()
-    assert rc == 8 and captured.out == ""
-    assert "not seen by the send guard" in captured.err
+    assert rc == 8 and captured.out == "", captured.err
+    assert "could not be read" in captured.err
     assert app.page.typed == [] and app.issued() == []
+    assert app.page.guard is None
 
 
-def test_a_page_replaced_after_the_check_is_not_typed_into(app, capsys):
-    # A new document holds no guard: the focus is refused before any text.
-    app.page.after_check = _once(lambda page: setattr(page, "guard", None))
+def test_no_send_button_sends_nothing_and_leaves_nothing(app, capsys):
+    app.page.button_after = ask.SEND_TRIES
     rc = ask.main([PROMPT])
     captured = capsys.readouterr()
-    assert rc == 8 and "send guard is gone" in captured.err
-    assert app.page.inserted == [] and app.page.typed == []
+    assert rc == 8 and "no enabled send button" in captured.err
+    assert app.page.typed == [] and app.page.composer == ""
+    assert app.page.guard is None
+
+
+def test_a_composer_that_does_not_take_the_prompt_sends_nothing(app, capsys):
+    app.page.refuse_insert = True
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 8 and "did not take the prompt" in captured.err
+    assert app.page.typed == [] and app.page.guard is None
+
+
+@pytest.mark.parametrize("hook", ["after_check", "after_insert"])
+def test_a_refusal_leaves_no_send_record_on_the_page(app, capsys, hook):
+    # Finding 6:4: the step that refuses removes the record in its own
+    # evaluation, so nothing is left to cancel the owner's input.
+    _owner(app)
+    setattr(app.page, hook, _once(lambda page: page.route_to("c-owner")))
+    assert ask.main([PROMPT]) == 8
+    assert app.page.guard is None
+
+
+def test_a_page_that_is_no_new_chat_is_never_armed(app, capsys):
+    app.account.conversations["c-owner"] = []
+    app.page = StandInPage(app.account, conv="c-owner")
+    assert ask.main([PROMPT]) == 8
+    assert app.page.guard is None
 
 
 def test_a_clean_send_leaves_no_guard_armed(app, capsys):
@@ -1299,7 +1438,9 @@ def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
 # --- round 4: the fetch's cleanup reaps its own instance's crash helpers ------
 
 class ProcessTable:
-    """`ps`, `lsof` and `kill` over a table of processes, for stop_instance."""
+    """`ps`, `lsof`, `kill` and the one-step signal over a table of
+    processes, for stop_instance. `before_signal(pid)` runs as a helper's
+    pid is about to be signalled, after every listing."""
 
     def __init__(self, cache, t0):
         def at(t):
@@ -1323,8 +1464,21 @@ class ProcessTable:
             800: (at(t0 + 5), helper.format(profile + "0")),
         }
         self.killed = []
+        self.before_signal = None
 
     def run(self, argv, **kwargs):
+        if argv[:2] == ["sh", "-c"]:      # SIGNAL_IF_SAME
+            pid, want = int(argv[4]), argv[5]
+            if self.before_signal:
+                self.before_signal(pid)
+            row = self.rows.get(pid)
+            if row and " ".join(f"{row[0]} {row[1]}".split()) == want:
+                self.killed.append(pid)
+                del self.rows[pid]
+            return SimpleNamespace(stdout="", returncode=0)
+        if argv[:2] == ["kill", "-TERM"] and self.before_signal:
+            # The round-5 cleanup signalled helpers with a bare kill.
+            self.before_signal(int(argv[2]))
         if argv[0] == "lsof":
             out = "500\n" if 500 in self.rows else ""
         elif argv[:2] == ["ps", "-p"]:
@@ -1395,6 +1549,56 @@ def test_a_helper_whose_pid_was_reused_is_not_stopped(monkeypatch, tmp_path):
     ask.stop_instance(WORKER)
     assert table.killed == [500, 501]
     assert 502 in table.rows
+
+
+def test_a_pid_reused_after_the_last_listing_is_not_stopped(monkeypatch,
+                                                            tmp_path):
+    # Finding 6:3: helper 502 exits and its pid goes to a later process with
+    # the same command after every listing stop_instance makes, just before
+    # its pid is signalled. The step that signals reads it and spares it.
+    monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    table = ProcessTable(ask.CACHE_DIR, 1_790_000_000)
+    later = ask.time.strftime("%a %b %d %H:%M:%S %Y",
+                              ask.time.localtime(1_790_000_000 + 60))
+
+    def reuse(pid):
+        if pid == 502:
+            table.rows[502] = (later, table.rows[502][1])
+    table.before_signal = reuse
+    monkeypatch.setattr(ask.subprocess, "run", table.run)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: 500 in table.rows)
+    ask.stop_instance(WORKER)
+    assert table.killed == [500, 501]
+    assert table.rows[502][0] == later
+
+
+@pytest.mark.parametrize("shown, signalled", [
+    ("Sun Oct 11 11:27:06 2026 /x/crashpad --database=/p/Crashpad *", True),
+    ("Sun Oct 11 11:27:07 2026 /x/crashpad --database=/p/Crashpad *", False),
+    ("Sun Oct 11 11:27:06 2026 /x/crashpad --database=/q/Crashpad *", False),
+    (None, False),
+], ids=["same", "later-start", "other-command", "gone"])
+def test_the_signal_step_signals_only_an_exact_match(tmp_path, shown, signalled):
+    # SIGNAL_IF_SAME itself, run by the real sh with `ps` and `kill` faked on
+    # PATH: `ps` prints its own padding, and the command's `*` is a word.
+    import subprocess
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "killed"
+    ps = ("#!/bin/sh\nexit 1\n" if shown is None else
+          "#!/bin/sh\nprintf '%s\\n' '  " + shown.replace(" ", "   ", 1)
+          + "'\n")
+    (bin_dir / "ps").write_text(ps)
+    (bin_dir / "kill").write_text(f'#!/bin/sh\necho "$@" >> {log}\n')
+    for name in ("ps", "kill"):
+        (bin_dir / name).chmod(0o755)
+    listed = "Sun Oct 11 11:27:06 2026 /x/crashpad --database=/p/Crashpad *"
+    subprocess.run(["sh", "-c", ask.SIGNAL_IF_SAME, "sh", "4242", listed],
+                   check=True, cwd=tmp_path,
+                   env={"PATH": f"{bin_dir}:/usr/bin:/bin"})
+    assert (log.read_text() if log.exists() else "") == (
+        "-TERM 4242\n" if signalled else "")
 
 
 def test_stop_instance_never_touches_the_viewer(monkeypatch):

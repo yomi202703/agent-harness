@@ -179,10 +179,6 @@ class WS:
             return {"error": str(res["exceptionDetails"])[:300]}
         return res.get("result", {}).get("value")
 
-    def insert_text(self, text):
-        """Insert text at the focused caret, the way a paste would."""
-        self.cmd("Input.insertText", {"text": text})
-
     def key(self, key, code, vk):
         for t in ("keyDown", "keyUp"):
             self.cmd("Input.dispatchKeyEvent",

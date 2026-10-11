@@ -467,7 +467,10 @@ def start_reaper():
 
 
 def _processes():
-    """{pid: (start time, command)} of every process, from one `ps`."""
+    """{pid: (start time, identity)} of every process, from one `ps`.
+
+    The identity is the row's start time and command, whitespace collapsed:
+    what SIGNAL_IF_SAME compares against when it signals that pid."""
     out = subprocess.run(["ps", "-axo", "pid=,lstart=,command="],
                          capture_output=True, text=True).stdout
     rows = {}
@@ -480,14 +483,14 @@ def _processes():
                                                 "%a %b %d %H:%M:%S %Y"))
         except ValueError:
             continue
-        rows[int(parts[0])] = (started, parts[6])
+        rows[int(parts[0])] = (started, " ".join(line.split()[1:]))
     return rows
 
 
 def instance_helpers(port, pid):
     """The crash helpers of the managed instance `pid` on `port`.
 
-    {pid: (start time, command)}, as one `ps` listed them.
+    {pid: identity}, as one `ps` listed them (_processes).
 
     The app's crashpad handlers are reparented to launchd at once, so they
     are not its children; they are told apart by the instance's own profile
@@ -500,19 +503,29 @@ def instance_helpers(port, pid):
         return {}
     since = rows[pid][0]
     database = f"--database={os.path.join(managed_profile(port), 'Crashpad')}"
-    return {hp: (started, cmd) for hp, (started, cmd) in rows.items()
-            if hp != pid and started >= since and "crashpad" in cmd
-            and database in cmd.split()}
+    return {hp: ident for hp, (started, ident) in rows.items()
+            if hp != pid and started >= since and "crashpad" in ident
+            and database in ident.split()}
+
+
+# `sh -c SIGNAL_IF_SAME sh PID IDENTITY`: TERM the pid only if `ps`, read in
+# this same step, still shows it with that start time and command (finding
+# 6:3). Globbing is off so a command's `*` stays a word.
+SIGNAL_IF_SAME = ('set -f; row=$(ps -p "$1" -o lstart= -o command=) || exit 0; '
+                  'pid=$1; want=$2; set -- $row; '
+                  '[ "$*" = "$want" ] && exec kill -TERM "$pid"; exit 0')
 
 
 def stop_instance(port, wipe=False, wait_s=15):
     """Quit one managed instance; with `wipe`, delete its profile too.
 
     Its crash helpers, which outlive it (finding 4:5), are listed while it
-    still runs and stopped once it is down: only those pids, and only while
-    each still has the start time and the command it was listed with, so a
-    later process given a listed pid is spared even when it runs the same
-    command, as a helper of the profile's next instance does (finding 5:2).
+    still runs and stopped once it is down: only those pids, each by one
+    shell step that reads that pid's start time and command and signals it
+    only on an exact match with the listing, so a later process given a
+    listed pid is spared whenever it was given it, even when it runs the
+    same command, as a helper of the profile's next instance does (findings
+    5:2, 6:3).
     """
     if port not in MANAGED_PORTS:
         return
@@ -525,14 +538,11 @@ def stop_instance(port, wipe=False, wait_s=15):
             break
         time.sleep(0.5)
     if helpers and not port_alive(port):
-        now = _processes()
-        for hp, listed in helpers.items():
-            if now.get(hp) == listed:
-                # A helper can exit on its own between the listing and the
-                # kill; that is the outcome wanted, so kill's complaint is
-                # not printed.
-                subprocess.run(["kill", "-TERM", str(hp)], check=False,
-                               capture_output=True)
+        for hp, ident in helpers.items():
+            # A helper can exit on its own before its step; that is the
+            # outcome wanted, so nothing is printed.
+            subprocess.run(["sh", "-c", SIGNAL_IF_SAME, "sh", str(hp), ident],
+                           check=False, capture_output=True)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
 
@@ -1458,6 +1468,8 @@ def unissued(conv):
 NEW_CHAT_STATE = {"composer": True, "temporary": False, "user_turns": 0,
                   "assistant_turns": 0, "last_turn": None, "generating": False}
 GUARD = "window.__chatgptAppSendGuard"
+SEND_TRIES = 10              # evaluations that look for the send button
+SEND_EVERY_S = 0.5
 
 
 def _js_snapshot():
@@ -1481,87 +1493,106 @@ def _js_snapshot():
 
 
 def _js_arm_guard(token):
-    """Read one snapshot and arm the send guard on it, in one evaluation.
+    """Read one snapshot and, only if it is an empty new chat, arm the send.
 
-    The guard is a capture-phase listener for `beforeinput` and an Enter
-    `keydown` on the window. Each such event, while it is armed, reads the
-    snapshot again in that same event's dispatch, before the editor or the
-    browser acts on it, and cancels the event when anything differs from the
-    snapshot it was armed on (finding 5:1). Input.insertText fires exactly
-    one cancelable `beforeinput` (insertText) carrying the whole text, and
-    cancelling it in the capture phase leaves the editable untouched; an
-    Enter cancelled on keydown never reaches the editor (measured on
-    Chrome 154 headless, 2026-10-11, a plain contenteditable).
-    It disarms itself after a minute, so a run that dies cannot leave it on
-    the owner's window.
+    One evaluation. Arming is setting the per-send document token: a record
+    on this document's window holding `token` and the snapshot it was armed
+    on. Every later step of the send runs only in an evaluation that finds
+    that record and the page still reading as that snapshot (_js_send_step),
+    so a document that replaced this one, which holds no record, is never
+    focused, typed into or sent from (d-ah-20261011-112436). The rule is
+    new_chat_refusal()'s, applied here as well so that a page that is no
+    new chat is never armed at all: the route exactly MAIN_URL, no current
+    sidebar row, and every NEW_CHAT_STATE field present with its value.
+    The record removes itself after a minute, so a run that dies cannot
+    leave it on the owner's window.
     """
     return r"""(() => {
-      const TOKEN = %s;
+      const TOKEN = %s, MAIN = %s, WANT = %s;
       const snap = %s;
       const old = %s;
-      if (old && old.disarm) old.disarm();
-      const g = {token: TOKEN, armed: snap(), events: [], refused: null};
-      const check = e => {
-        if (snap() === g.armed) { g.events.push(e.type); return; }
-        e.preventDefault(); e.stopImmediatePropagation();
-        g.refused = e.type; g.events.push('refused:' + e.type);
-      };
-      const onInput = e => check(e);
-      const onKey = e => { if (e.key === 'Enter') check(e); };
-      g.disarm = () => {
-        window.removeEventListener('beforeinput', onInput, true);
-        window.removeEventListener('keydown', onKey, true);
-        if (%s === g) delete %s;
-      };
-      window.addEventListener('beforeinput', onInput, true);
-      window.addEventListener('keydown', onKey, true);
-      setTimeout(g.disarm, 60000);
-      %s = g;
-      return JSON.stringify(Object.assign({send_guard: true, token: TOKEN},
-                                          JSON.parse(g.armed)));
-    })()""" % (json.dumps(token), _js_snapshot(), GUARD, GUARD, GUARD, GUARD)
+      if (old) { clearTimeout(old.timer); delete %s; }
+      const armed = snap();
+      const seen = JSON.parse(armed), s = seen.state;
+      const empty = seen.href === MAIN && seen.row === null && !!s
+        && typeof s === 'object' && !Array.isArray(s)
+        && Object.keys(WANT).every(k => k in s && s[k] === WANT[k]);
+      if (empty) {
+        const g = {token: TOKEN, armed};
+        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
+        %s = g;
+      }
+      return JSON.stringify(Object.assign({send_guard: true, token: TOKEN,
+                                           armed: empty}, seen));
+    })()""" % (json.dumps(token), json.dumps(MAIN_URL),
+               json.dumps(NEW_CHAT_STATE), _js_snapshot(), GUARD, GUARD,
+               GUARD, GUARD, GUARD)
 
 
-def _js_guarded(token, body, marker):
-    """`body` run only while the guard armed with `token` holds and the page
-    reads as it did when armed, all in one evaluation; else the reason."""
+def _js_send_step(token, marker, body):
+    """One step of a send, checked and done in one evaluation.
+
+    In the same JavaScript task, before `body` runs: this document must hold
+    the record armed with `token` (a replaced document holds none), and the
+    snapshot must read exactly as it did when armed. Otherwise nothing is
+    done, and the record, when there is one, is removed. `body` sees the
+    composer as `e`, `drop()` to remove the record, `clear()` to empty the
+    composer, and returns through `out()`.
+    """
     return r"""(() => {
       const g = %s;
-      if (!g || g.token !== %s) return JSON.stringify({%s: true, ok: false,
-                                                       why: 'gone'});
-      if (g.refused) return JSON.stringify({%s: true, ok: false,
-                                            why: 'refused ' + g.refused});
-      if ((%s)() !== g.armed) return JSON.stringify({%s: true, ok: false,
-                                                     why: 'changed'});
-      const done = (() => { %s })();
-      return JSON.stringify({%s: true, ok: true, done,
-                             events: g.events.slice()});
-    })()""" % (GUARD, json.dumps(token), marker, marker, _js_snapshot(),
-               marker, body, marker)
+      const out = o => JSON.stringify(Object.assign({%s: true}, o));
+      if (!g || g.token !== %s) return out({ok: false, why: 'gone'});
+      const drop = () => { clearTimeout(g.timer); if (%s === g) delete %s; };
+      if ((%s)() !== g.armed) { drop(); return out({ok: false, why: 'changed'}); }
+      const e = document.querySelector('%s');
+      if (!e) { drop(); return out({ok: false, why: 'no composer'}); }
+      const select = () => {
+        e.focus();
+        const s = window.getSelection(), r = document.createRange();
+        r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r);
+      };
+      const clear = () => { select(); document.execCommand('delete'); };
+      %s
+    })()""" % (GUARD, marker, json.dumps(token), GUARD, GUARD,
+               _js_snapshot(), COMPOSER, body)
 
 
 def disarm_guard(ws, token):
-    ws.evaluate("(() => { const g = %s; if (g && g.token === %s) g.disarm(); "
-                "return null; })()" % (GUARD, json.dumps(token)))
+    """Remove the record armed with `token`, for the one case the step that
+    refused could not: an evaluation whose answer never came back."""
+    ws.evaluate("(() => { const g = %s; if (g && g.token === %s) { "
+                "clearTimeout(g.timer); delete %s; } return null; })()"
+                % (GUARD, json.dumps(token), GUARD))
 
 
-def _guarded(ws, token, body, marker):
-    """Run a guarded body. (its result, None) or (None, why it did not run)."""
-    raw = ws.evaluate(_js_guarded(token, body, marker))
+SEND_STEP_REFUSALS = {
+    "gone": "the page's send record is gone (the page was replaced)",
+    "changed": "the page is no longer the empty new chat it was",
+    "no composer": "the page has no composer",
+    "not taken": "the composer did not take the prompt",
+    "no button": "the page showed no enabled send button",
+    "empty": "the composer no longer holds the prompt",
+}
+
+
+def _send_step(ws, token, marker, body):
+    """Run one send step. (its result, None) or (None, why it refused).
+
+    Fail closed: an answer that is missing, unreadable or not this step's is
+    a refusal like any other, never taken as done (finding 6:2).
+    """
+    raw = ws.evaluate(_js_send_step(token, marker, body))
     try:
         got = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
         got = None
     if not isinstance(got, dict) or got.get(marker) is not True:
-        return None, "the page could not be read"
+        disarm_guard(ws, token)
+        return None, "the page's answer to the send step could not be read"
     if got.get("ok") is not True:
-        why = got.get("why")
-        if why == "changed":
-            return None, "the page is no longer the empty new chat it was"
-        if isinstance(why, str) and why.startswith("refused"):
-            return None, ("the page changed as the prompt went in, and the "
-                          "guard cancelled it")
-        return None, "the page's send guard is gone (the page was replaced)"
+        return None, SEND_STEP_REFUSALS.get(
+            got.get("why"), "the page refused the send step")
     return got, None
 
 
@@ -1606,13 +1637,13 @@ def new_chat_refusal(seen):
 
 
 def arm_new_chat_guard(ws):
-    """Prove the page an empty new chat and arm the send guard on that proof.
+    """Prove the page an empty new chat and arm the send on that proof.
 
     (token, None), or (None, why the page may not take a send). Asked right
     before every insertion of the prompt, a retry's included. Route, sidebar
     row and page state are one snapshot from one evaluation (finding 5:1),
-    and the same evaluation arms the guard on it, so what was checked is
-    exactly what the guard holds the page to until the prompt is sent.
+    and the same evaluation sets the send's document token only if that
+    snapshot is an empty new chat, so a page that is not one holds nothing.
     """
     token = os.urandom(8).hex()
     raw = ws.evaluate(_js_arm_guard(token))
@@ -1622,11 +1653,14 @@ def arm_new_chat_guard(ws):
         seen = None
     if (not isinstance(seen, dict) or seen.get("send_guard") is not True
             or seen.get("token") != token):
-        refusal = "the page's sidebar and route could not be read"
-    else:
-        refusal = new_chat_refusal(seen)
-    if refusal:
         disarm_guard(ws, token)
+        return None, "the page's sidebar and route could not be read"
+    refusal = new_chat_refusal(seen)
+    if not refusal and seen.get("armed") is not True:
+        refusal = "the page did not arm the send"
+    if refusal:
+        if seen.get("armed") is not False:
+            disarm_guard(ws, token)
         return None, refusal
     return token, None
 
@@ -1817,82 +1851,66 @@ def wait_signed_in(ws, tries=40):
 
 
 def insert_prompt(ws, prompt, token):
-    """Type the prompt under the send guard armed with `token`.
+    """Focus the composer and put the prompt in it, in one checked step.
 
-    (landed, refusal). The focus and selection happen only while the page
-    still reads as it did when the guard was armed, and the text itself
-    goes in through Input.insertText, whose one `beforeinput` the guard
-    checks again and cancels if anything changed. The guard must have seen
-    that event and let it through: an insertion it did not see was not
-    checked, so it refuses too.
+    (True, None) or (False, refusal). The evaluation that focuses and types
+    first proves, in the same JavaScript task, that this is the document the
+    check armed and that it still reads as the empty new chat it was
+    (_js_send_step); no CDP Input event is sent after a check made in an
+    earlier round trip (d-ah-20261011-112436). The text goes in through
+    `document.execCommand('insertText')`, which leaves ProseMirror the same
+    document Input.insertText does, newlines and spaces included; ProseMirror
+    reads it in a later task, so the send is the next step, not this one
+    (measured on ProseMirror 1.38.1 in Chrome 154 headless, 2026-10-11, not
+    on the app). If the composer does not take it, the step empties the
+    composer and removes the record.
     """
-    got, why = _guarded(ws, token, r"""
-      const e = document.querySelector('%s'); if (!e) return false;
-      e.focus();
-      const s = window.getSelection(), r = document.createRange();
-      r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r);
-      return true;""" % COMPOSER, "send_guard_focus")
+    _got, why = _send_step(ws, token, "send_guard_insert", r"""
+      select();
+      const ok = document.execCommand('insertText', false, %s);
+      if (!ok || !(e.innerText || '').trim()) {
+        clear(); drop(); return out({ok: false, why: 'not taken'});
+      }
+      return out({ok: true});""" % json.dumps(prompt))
     if why:
         return False, f"{why} before the prompt was typed"
-    if got.get("done") is not True:
-        return False, None
-    ws.insert_text(prompt)
-    time.sleep(0.4)
-    got, why = _guarded(ws, token, r"""
-      return (document.querySelector('%s') || {innerText: ''})
-        .innerText.length;""" % COMPOSER, "send_guard_typed")
-    if why:
-        return False, why
-    events = got.get("events")
-    if not isinstance(events, list) or "beforeinput" not in events:
-        return False, ("the prompt's insertion was not seen by the send "
-                       "guard, so it was not checked")
-    length = got.get("done")
-    return isinstance(length, int) and length > 0, None
+    return True, None
 
 
 def click_send(ws, token):
-    """Send what the composer holds, under the guard armed with `token`.
+    """Click the send button, in one checked step. (True, None) or (False, why).
 
-    (clicked, refusal). The button is clicked in the same evaluation that
-    finds the page as it was when the guard was armed. Without an enabled
-    button, Enter is the fallback; the guard checks it on its keydown and
-    cancels it if anything changed. The guard is disarmed after either.
+    Each try proves the document and the empty new chat again in the same
+    evaluation that clicks, and the click removes the record in that
+    evaluation too. The button appears only once the app has read the
+    composer's text, a task or more after the insertion, so this looks a few
+    times; there is no Enter fallback, since a key could only be pressed
+    after a check in another round trip. Without an enabled button by the
+    last try, the step empties the composer and removes the record, and
+    nothing was sent.
     """
-    got, why = _guarded(ws, token, r"""
-      const e = document.querySelector('%s'); if (!e) return false;
-      const form = e.closest('form') || document;
-      const b = [...form.querySelectorAll('button')]
-        .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
-      if (!b || b.disabled) return false;
-      b.click(); g.disarm(); return true;""" % (COMPOSER, SEND_LABEL),
-        "send_guard_click")
-    if why:
-        disarm_guard(ws, token)
-        return False, f"{why} before the prompt was sent"
-    if got.get("done") is True:
-        return True, None
-    got, why = _guarded(ws, token, r"""
-      const e = document.querySelector('%s'); if (e) e.focus();
-      return !!e;""" % COMPOSER, "send_guard_enter")
-    if why:
-        disarm_guard(ws, token)
-        return False, f"{why} before the prompt was sent"
-    ws.key("Enter", "Enter", 13)
-    # Read the guard's record, not the page: an Enter that sent has changed
-    # the page, and that is no refusal.
-    raw = ws.evaluate("(() => { const g = %s; if (!g || g.token !== %s) "
-                      "return null; g.disarm(); return JSON.stringify("
-                      "{send_guard_record: true, refused: g.refused}); })()"
-                      % (GUARD, json.dumps(token)))
-    try:
-        record = json.loads(raw) if isinstance(raw, str) else None
-    except ValueError:
-        record = None
-    if isinstance(record, dict) and record.get("refused"):
-        return False, ("the page changed as Enter was pressed, and the guard "
-                       "cancelled it before the prompt was sent")
-    return False, None
+    for attempt in range(SEND_TRIES):
+        if attempt:
+            time.sleep(SEND_EVERY_S)
+        last = "true" if attempt == SEND_TRIES - 1 else "false"
+        got, why = _send_step(ws, token, "send_guard_send", r"""
+          if (!(e.innerText || '').trim()) {
+            drop(); return out({ok: false, why: 'empty'});
+          }
+          const form = e.closest('form') || document;
+          const b = [...form.querySelectorAll('button')]
+            .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
+          if (!b || b.disabled) {
+            if (!%s) return out({ok: true, sent: false});
+            clear(); drop(); return out({ok: false, why: 'no button'});
+          }
+          b.click(); drop(); return out({ok: true, sent: true});"""
+            % (SEND_LABEL, last))
+        if why:
+            return False, f"{why} before the prompt was sent"
+        if got.get("sent") is True:
+            return True, None
+    return False, SEND_STEP_REFUSALS["no button"] + " before the prompt was sent"
 
 
 def last_assistant_text(ws):
@@ -2374,18 +2392,14 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
     # Every insertion, a retry's included, is preceded by the new-chat check:
     # a first click that did not register leaves the window free to move,
     # and a retry typed blind would land wherever it moved to. The check
-    # arms a guard that holds the page to what was checked through the
-    # typing and the click (finding 5:1); nothing reaches the composer or
-    # is sent once the page reads otherwise.
+    # sets a document token, and the typing and the click each happen only
+    # in an evaluation that finds that token and the page unchanged
+    # (d-ah-20261011-112436); nothing reaches a composer or is sent on any
+    # other page, a replaced document included.
     for attempt in (1, 2):
         token, refusal = arm_new_chat_guard(ws)
         if not refusal:
-            landed, refusal = insert_prompt(ws, prompt, token)
-            if not (landed or refusal):
-                disarm_guard(ws, token)
-                print("ERROR: prompt did not land in the composer.",
-                      file=sys.stderr)
-                return 1
+            _typed, refusal = insert_prompt(ws, prompt, token)
         if not refusal:
             _clicked, refusal = click_send(ws, token)
         if refusal and attempt == 1:
