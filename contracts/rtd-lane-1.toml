@@ -1,0 +1,10 @@
+# TODO row t-ah-20261011-152320, decision d-ah-20261011-135836: run_todo_done.py judges lane:<name> dependencies with check_todo.py's rule.
+lane = "rtd-lane-1"
+owned_paths = ["scripts/run_todo_done.py", "tests/test_run_todo_done.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "run-todo-done"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "tests/test_run_todo_done.py"]
+red_at_base = "the lane-dependency tests do not exist at base"
