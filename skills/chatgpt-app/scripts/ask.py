@@ -485,7 +485,9 @@ def _processes():
 
 
 def instance_helpers(port, pid):
-    """The crash helpers of the managed instance `pid` on `port`. {pid: command}.
+    """The crash helpers of the managed instance `pid` on `port`.
+
+    {pid: (start time, command)}, as one `ps` listed them.
 
     The app's crashpad handlers are reparented to launchd at once, so they
     are not its children; they are told apart by the instance's own profile
@@ -498,7 +500,7 @@ def instance_helpers(port, pid):
         return {}
     since = rows[pid][0]
     database = f"--database={os.path.join(managed_profile(port), 'Crashpad')}"
-    return {hp: cmd for hp, (started, cmd) in rows.items()
+    return {hp: (started, cmd) for hp, (started, cmd) in rows.items()
             if hp != pid and started >= since and "crashpad" in cmd
             and database in cmd.split()}
 
@@ -508,7 +510,9 @@ def stop_instance(port, wipe=False, wait_s=15):
 
     Its crash helpers, which outlive it (finding 4:5), are listed while it
     still runs and stopped once it is down: only those pids, and only while
-    each still runs the command it was listed with.
+    each still has the start time and the command it was listed with, so a
+    later process given a listed pid is spared even when it runs the same
+    command, as a helper of the profile's next instance does (finding 5:2).
     """
     if port not in MANAGED_PORTS:
         return
@@ -522,8 +526,8 @@ def stop_instance(port, wipe=False, wait_s=15):
         time.sleep(0.5)
     if helpers and not port_alive(port):
         now = _processes()
-        for hp, cmd in helpers.items():
-            if hp in now and now[hp][1] == cmd:
+        for hp, listed in helpers.items():
+            if now.get(hp) == listed:
                 # A helper can exit on its own between the listing and the
                 # kill; that is the outcome wanted, so kill's complaint is
                 # not printed.
@@ -1453,54 +1457,134 @@ def unissued(conv):
 # never an error or a gap read as "nothing there" (finding 4:2).
 NEW_CHAT_STATE = {"composer": True, "temporary": False, "user_turns": 0,
                   "assistant_turns": 0, "last_turn": None, "generating": False}
+GUARD = "window.__chatgptAppSendGuard"
 
 
-def _new_chat_evidence(ws):
-    """The sidebar's current row and the URL, read in one query. (dict, error)."""
-    raw = ws.evaluate(r"""(() => {
+def _js_snapshot():
+    """A function expression: the route, the sidebar's current row and the
+    NEW_CHAT_STATE fields, read at once and returned as one JSON string, so
+    two of them compare equal only if nothing they read changed."""
+    return r"""(() => {
       const c = document.querySelector('[%s] [aria-current="page"]');
       const row = c && c.closest('[%s]');
-      return JSON.stringify({new_chat_check: true, href: location.href,
-                             row: row ? row.getAttribute('%s') : null});
-    })()""" % (CONVERSATION_ROW, CONVERSATION_ROW, CONVERSATION_ROW))
+      let read = null;
+      try { read = JSON.parse(%s); } catch (e) { read = null; }
+      let state = read;
+      if (read && typeof read === 'object' && !Array.isArray(read)) {
+        state = {};
+        for (const k of %s) if (k in read) state[k] = read[k];
+      }
+      return JSON.stringify({href: location.href,
+                             row: row ? row.getAttribute('%s') : null, state});
+    })""" % (CONVERSATION_ROW, CONVERSATION_ROW, _js_state(),
+             json.dumps(list(NEW_CHAT_STATE)), CONVERSATION_ROW)
+
+
+def _js_arm_guard(token):
+    """Read one snapshot and arm the send guard on it, in one evaluation.
+
+    The guard is a capture-phase listener for `beforeinput` and an Enter
+    `keydown` on the window. Each such event, while it is armed, reads the
+    snapshot again in that same event's dispatch, before the editor or the
+    browser acts on it, and cancels the event when anything differs from the
+    snapshot it was armed on (finding 5:1). Input.insertText fires exactly
+    one cancelable `beforeinput` (insertText) carrying the whole text, and
+    cancelling it in the capture phase leaves the editable untouched; an
+    Enter cancelled on keydown never reaches the editor (measured on
+    Chrome 154 headless, 2026-10-11, a plain contenteditable).
+    It disarms itself after a minute, so a run that dies cannot leave it on
+    the owner's window.
+    """
+    return r"""(() => {
+      const TOKEN = %s;
+      const snap = %s;
+      const old = %s;
+      if (old && old.disarm) old.disarm();
+      const g = {token: TOKEN, armed: snap(), events: [], refused: null};
+      const check = e => {
+        if (snap() === g.armed) { g.events.push(e.type); return; }
+        e.preventDefault(); e.stopImmediatePropagation();
+        g.refused = e.type; g.events.push('refused:' + e.type);
+      };
+      const onInput = e => check(e);
+      const onKey = e => { if (e.key === 'Enter') check(e); };
+      g.disarm = () => {
+        window.removeEventListener('beforeinput', onInput, true);
+        window.removeEventListener('keydown', onKey, true);
+        if (%s === g) delete %s;
+      };
+      window.addEventListener('beforeinput', onInput, true);
+      window.addEventListener('keydown', onKey, true);
+      setTimeout(g.disarm, 60000);
+      %s = g;
+      return JSON.stringify(Object.assign({send_guard: true, token: TOKEN},
+                                          JSON.parse(g.armed)));
+    })()""" % (json.dumps(token), _js_snapshot(), GUARD, GUARD, GUARD, GUARD)
+
+
+def _js_guarded(token, body, marker):
+    """`body` run only while the guard armed with `token` holds and the page
+    reads as it did when armed, all in one evaluation; else the reason."""
+    return r"""(() => {
+      const g = %s;
+      if (!g || g.token !== %s) return JSON.stringify({%s: true, ok: false,
+                                                       why: 'gone'});
+      if (g.refused) return JSON.stringify({%s: true, ok: false,
+                                            why: 'refused ' + g.refused});
+      if ((%s)() !== g.armed) return JSON.stringify({%s: true, ok: false,
+                                                     why: 'changed'});
+      const done = (() => { %s })();
+      return JSON.stringify({%s: true, ok: true, done,
+                             events: g.events.slice()});
+    })()""" % (GUARD, json.dumps(token), marker, marker, _js_snapshot(),
+               marker, body, marker)
+
+
+def disarm_guard(ws, token):
+    ws.evaluate("(() => { const g = %s; if (g && g.token === %s) g.disarm(); "
+                "return null; })()" % (GUARD, json.dumps(token)))
+
+
+def _guarded(ws, token, body, marker):
+    """Run a guarded body. (its result, None) or (None, why it did not run)."""
+    raw = ws.evaluate(_js_guarded(token, body, marker))
     try:
         got = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
         got = None
-    if (not isinstance(got, dict) or got.get("new_chat_check") is not True
-            or not isinstance(got.get("href"), str) or "row" not in got
-            or not (got["row"] is None or isinstance(got["row"], str))):
-        return None, "the page's sidebar and route could not be read"
+    if not isinstance(got, dict) or got.get(marker) is not True:
+        return None, "the page could not be read"
+    if got.get("ok") is not True:
+        why = got.get("why")
+        if why == "changed":
+            return None, "the page is no longer the empty new chat it was"
+        if isinstance(why, str) and why.startswith("refused"):
+            return None, ("the page changed as the prompt went in, and the "
+                          "guard cancelled it")
+        return None, "the page's send guard is gone (the page was replaced)"
     return got, None
 
 
-def not_a_new_chat(ws):
-    """Why this page may not take a send, or None when it is an empty new chat.
+def new_chat_refusal(seen):
+    """Why snapshot `seen` is not an empty new chat, or None when it is.
 
-    Asked right before every insertion of the prompt, a retry's included,
-    so nothing that happened to the window since the claim or since a first
-    click that did not register can carry a prompt into a conversation.
-    Fail closed: the page must be seen to be an empty new chat, every query
-    answered and every field present (NEW_CHAT_STATE): no conversation row
-    highlighted in the sidebar, the route exactly the new-chat page (a
-    conversation route opens before its turns render, so an empty page on
-    one is still an existing conversation), a composer, no turns, nothing
-    generating, and not a temporary chat, which would never get an id.
+    Fail closed: the page must be seen to be an empty new chat, every field
+    present (NEW_CHAT_STATE): no conversation row highlighted in the
+    sidebar, the route exactly the new-chat page (a conversation route opens
+    before its turns render, so an empty page on one is still an existing
+    conversation), a composer, no turns, nothing generating, and not a
+    temporary chat, which would never get an id.
     """
-    seen, err = _new_chat_evidence(ws)
-    if err:
-        return err
+    if (not isinstance(seen.get("href"), str) or "row" not in seen
+            or not (seen["row"] is None or isinstance(seen["row"], str))):
+        return "the page's sidebar and route could not be read"
     if seen["row"] is not None:
         conv = (seen["row"][len(CONVERSATION_PREFIX):]
                 if seen["row"].startswith(CONVERSATION_PREFIX) else seen["row"])
         return f"the page has conversation {conv} open"
     if seen["href"] != MAIN_URL:
         return f"the page's route {seen['href']!r} is not an empty new chat"
-    raw = ws.evaluate(_js_state())
-    try:
-        st = json.loads(raw) if isinstance(raw, str) else None
-    except ValueError:
-        st = None
+    st = seen.get("state")
     if not isinstance(st, dict):
         return "the page's state could not be read"
     for key, want in NEW_CHAT_STATE.items():
@@ -1519,6 +1603,32 @@ def not_a_new_chat(ws):
         if st[key] != want:
             return f"the page's state field {key} is {st[key]!r}, not {want!r}"
     return None
+
+
+def arm_new_chat_guard(ws):
+    """Prove the page an empty new chat and arm the send guard on that proof.
+
+    (token, None), or (None, why the page may not take a send). Asked right
+    before every insertion of the prompt, a retry's included. Route, sidebar
+    row and page state are one snapshot from one evaluation (finding 5:1),
+    and the same evaluation arms the guard on it, so what was checked is
+    exactly what the guard holds the page to until the prompt is sent.
+    """
+    token = os.urandom(8).hex()
+    raw = ws.evaluate(_js_arm_guard(token))
+    try:
+        seen = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        seen = None
+    if (not isinstance(seen, dict) or seen.get("send_guard") is not True
+            or seen.get("token") != token):
+        refusal = "the page's sidebar and route could not be read"
+    else:
+        refusal = new_chat_refusal(seen)
+    if refusal:
+        disarm_guard(ws, token)
+        return None, refusal
+    return token, None
 
 
 def settled_snapshot(ws, conv, tries=30, every_s=2):
@@ -1706,35 +1816,83 @@ def wait_signed_in(ws, tries=40):
     sys.exit(1)
 
 
-def insert_prompt(ws, prompt):
-    ws.evaluate(r"""(() => {
+def insert_prompt(ws, prompt, token):
+    """Type the prompt under the send guard armed with `token`.
+
+    (landed, refusal). The focus and selection happen only while the page
+    still reads as it did when the guard was armed, and the text itself
+    goes in through Input.insertText, whose one `beforeinput` the guard
+    checks again and cancels if anything changed. The guard must have seen
+    that event and let it through: an insertion it did not see was not
+    checked, so it refuses too.
+    """
+    got, why = _guarded(ws, token, r"""
       const e = document.querySelector('%s'); if (!e) return false;
       e.focus();
       const s = window.getSelection(), r = document.createRange();
       r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r);
-      return true;
-    })()""" % COMPOSER)
+      return true;""" % COMPOSER, "send_guard_focus")
+    if why:
+        return False, f"{why} before the prompt was typed"
+    if got.get("done") is not True:
+        return False, None
     ws.insert_text(prompt)
     time.sleep(0.4)
-    length = ws.evaluate(
-        "(document.querySelector('%s')||{innerText:''}).innerText.length"
-        % COMPOSER)
-    return isinstance(length, int) and length > 0
+    got, why = _guarded(ws, token, r"""
+      return (document.querySelector('%s') || {innerText: ''})
+        .innerText.length;""" % COMPOSER, "send_guard_typed")
+    if why:
+        return False, why
+    events = got.get("events")
+    if not isinstance(events, list) or "beforeinput" not in events:
+        return False, ("the prompt's insertion was not seen by the send "
+                       "guard, so it was not checked")
+    length = got.get("done")
+    return isinstance(length, int) and length > 0, None
 
 
-def click_send(ws):
-    clicked = ws.evaluate(r"""(() => {
+def click_send(ws, token):
+    """Send what the composer holds, under the guard armed with `token`.
+
+    (clicked, refusal). The button is clicked in the same evaluation that
+    finds the page as it was when the guard was armed. Without an enabled
+    button, Enter is the fallback; the guard checks it on its keydown and
+    cancels it if anything changed. The guard is disarmed after either.
+    """
+    got, why = _guarded(ws, token, r"""
       const e = document.querySelector('%s'); if (!e) return false;
       const form = e.closest('form') || document;
       const b = [...form.querySelectorAll('button')]
         .find(b => /%s/.test(b.getAttribute('aria-label') || ''));
       if (!b || b.disabled) return false;
-      b.click(); return true;
-    })()""" % (COMPOSER, SEND_LABEL))
-    if not clicked:
-        ws.evaluate("(document.querySelector('%s')||{focus(){}}).focus()" % COMPOSER)
-        ws.key("Enter", "Enter", 13)
-    return bool(clicked)
+      b.click(); g.disarm(); return true;""" % (COMPOSER, SEND_LABEL),
+        "send_guard_click")
+    if why:
+        disarm_guard(ws, token)
+        return False, f"{why} before the prompt was sent"
+    if got.get("done") is True:
+        return True, None
+    got, why = _guarded(ws, token, r"""
+      const e = document.querySelector('%s'); if (e) e.focus();
+      return !!e;""" % COMPOSER, "send_guard_enter")
+    if why:
+        disarm_guard(ws, token)
+        return False, f"{why} before the prompt was sent"
+    ws.key("Enter", "Enter", 13)
+    # Read the guard's record, not the page: an Enter that sent has changed
+    # the page, and that is no refusal.
+    raw = ws.evaluate("(() => { const g = %s; if (!g || g.token !== %s) "
+                      "return null; g.disarm(); return JSON.stringify("
+                      "{send_guard_record: true, refused: g.refused}); })()"
+                      % (GUARD, json.dumps(token)))
+    try:
+        record = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        record = None
+    if isinstance(record, dict) and record.get("refused"):
+        return False, ("the page changed as Enter was pressed, and the guard "
+                       "cancelled it before the prompt was sent")
+    return False, None
 
 
 def last_assistant_text(ws):
@@ -2215,22 +2373,30 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
 
     # Every insertion, a retry's included, is preceded by the new-chat check:
     # a first click that did not register leaves the window free to move,
-    # and a retry typed blind would land wherever it moved to.
+    # and a retry typed blind would land wherever it moved to. The check
+    # arms a guard that holds the page to what was checked through the
+    # typing and the click (finding 5:1); nothing reaches the composer or
+    # is sent once the page reads otherwise.
     for attempt in (1, 2):
-        refusal = not_a_new_chat(ws)
+        token, refusal = arm_new_chat_guard(ws)
+        if not refusal:
+            landed, refusal = insert_prompt(ws, prompt, token)
+            if not (landed or refusal):
+                disarm_guard(ws, token)
+                print("ERROR: prompt did not land in the composer.",
+                      file=sys.stderr)
+                return 1
+        if not refusal:
+            _clicked, refusal = click_send(ws, token)
         if refusal and attempt == 1:
             print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
                   f"so nothing was sent.", file=sys.stderr)
             return 8
         if refusal:
             print(f"ERROR: {refusal} after the first click did not register; "
-                  f"the prompt was not typed again, but the first click may "
+                  f"the prompt was not sent again, but the first click may "
                   f"still have sent it, and no id was issued.", file=sys.stderr)
             return 9
-        if not insert_prompt(ws, prompt):
-            print("ERROR: prompt did not land in the composer.", file=sys.stderr)
-            return 1
-        click_send(ws)
         time.sleep(2)
         if send_registered():
             break

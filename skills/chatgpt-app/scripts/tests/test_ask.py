@@ -640,7 +640,7 @@ def test_an_effort_that_will_not_set_stops_the_run_before_the_send(monkeypatch):
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "effort": "medium"})
     monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
     monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: False)
-    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p: sent.append(p))
+    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p, t: sent.append(p))
     assert ask.run_prompt("ws", {"id": "A"}, "hello") == 7
     assert sent == []
 
@@ -707,15 +707,15 @@ def test_the_owners_app_is_never_retired_for_a_challenge(monkeypatch):
 def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
     monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
     monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: True)
-    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p: True)
-    monkeypatch.setattr(ask, "click_send", lambda ws: True)
+    monkeypatch.setattr(ask, "insert_prompt", lambda ws, p, t: (True, None))
+    monkeypatch.setattr(ask, "click_send", lambda ws, t: (True, None))
     monkeypatch.setattr(ask.time, "sleep", lambda s: None)
     monkeypatch.setattr(ask, "poll_reply", lambda *a: (
         "<html>backend-api/ios/attestation_challenge 再試行", True))
     # No turns (a clean chat) and generating, so the send registers at once.
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "generating": True})
     monkeypatch.setattr(ask, "conversation_id", lambda ws: None)
-    monkeypatch.setattr(ask, "not_a_new_chat", lambda ws: None)
+    monkeypatch.setattr(ask, "arm_new_chat_guard", lambda ws: ("t", None))
     assert ask.run_prompt("ws", {"id": "A"}, "hello") == ask.RETRY_FRESH
 
 
