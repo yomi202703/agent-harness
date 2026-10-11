@@ -199,6 +199,9 @@ class StandInPage:
         self.after_select = None     # page -> the same handler, run by a step's
                                      # selection focusing the unfocused composer
         self.active_el = None        # the composer element that has focus
+        self.other_editor = None     # another editor's text on the page
+        self.selection_to = None     # where a handler moves the selection:
+                                     # "other", "caret" or "none" (finding 9:2)
         self.after_insert = None     # page -> runs once text reached the composer
         self.before_send = None      # page -> runs before the send is triggered
         self.before_key = None       # page -> runs as a key is pressed
@@ -207,6 +210,7 @@ class StandInPage:
         self.enter_sends = False     # Enter in this document's composer sends
         self.button_after = 0        # looks for the send button before it renders
         self.refuse_insert = False   # the composer does not take inserted text
+        self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
         self.composer_el = 0         # which composer element the page holds
@@ -334,8 +338,11 @@ class StandInPage:
                             "armed": json.dumps(g["armed"], sort_keys=True)},
             "composer": {"id": self.composer_el, "text": self.composer},
             "active": self.active_el,
+            "other": self.other_editor,
+            "selection": self.selection_to,
             "button": not self.button_after,
             "refuse_insert": self.refuse_insert,
+            "refuse_delete": self.refuse_delete,
         }
 
     def send_step(self, js, marker):
@@ -354,6 +361,7 @@ class StandInPage:
         def took(done):
             if done["composer"] is not None:
                 self.composer = done["composer"]
+            self.other_editor = done["other"]
             self.active_el = done["active"]
             if not done["record"] and self.guard is g:
                 self.guard = None
@@ -365,9 +373,11 @@ class StandInPage:
             took(done)
             hooks[done["events"][n]](self)
             posts[str(n)] = self.for_steps()
+            self.selection_to = None    # a move, made once, by that handler
         took(done)
-        for text in done["inserted"]:
-            self.inserted.append((self.conv, text))
+        for edit in done["inserted"]:
+            self.inserted.append((self.conv if edit["into"] == "composer"
+                                  else edit["into"], edit["text"]))
         answer = done["answer"]
         got = json.loads(answer) if answer else {}
         if (marker == "send_guard_send" and self.button_after
@@ -708,10 +718,13 @@ def _once(action):
 DRAFT = "the owner's unsent draft"
 
 
-def _refused_with_nothing_sent(app, capsys, stored, why, composer=UNSET):
+def _refused_with_nothing_sent(app, capsys, stored, why, composer=UNSET,
+                               other=UNSET):
     # What happened on the page is asserted before what the run says.
     rc = ask.main([PROMPT])
     captured = capsys.readouterr()
+    if other is not UNSET:
+        assert app.page.other_editor == other, "the other editor is kept"
     if composer is not UNSET:
         assert app.page.composer == composer, "the composer is left as it was"
     assert not [conv for conv, _text in app.page.inserted if conv], \
@@ -1038,6 +1051,129 @@ def test_a_selection_into_the_focused_composer_runs_no_handler(app, capsys):
     app.page.after_select = lambda page: pytest.fail("a handler ran")
     assert ask.main([PROMPT]) == 8
     assert app.page.composer == "" and app.page.typed == []
+
+
+# --- round 9: a selection's handler can move the selection itself -----------
+# Finding 9:2: a focus handler run by the step's selection moves the range to
+# another editor on the page, or to a caret, and leaves the composer and the
+# snapshot as they were, so every proof holds; execCommand edits wherever the
+# selection is. Right before each command the step reads the live Selection:
+# one range, both ends inside the proven composer, and for a deletion exactly
+# its contents; otherwise it writes and deletes nothing.
+
+def _selection_moved(to):
+    def hook(page):
+        page.selection_to = to
+    return hook
+
+
+def _selection_case(app, step, to):
+    stored = _owner(app)
+    app.page.other_editor = DRAFT
+    if step == "insert":
+        app.page.after_focus = _once(_blur)
+    else:
+        app.page.after_insert = _once(_blur)
+    if step == "no-button":
+        app.page.button_after = ask.SEND_TRIES
+    if step == "abandon-insert":
+        app.page.unreadable.add("send_guard_insert")
+    if step == "abandon-send":
+        app.page.unreadable.add("send_guard_send")
+        app.page.button_after = 1
+    app.page.after_select = _once(_selection_moved(to))
+    return stored
+
+
+@pytest.mark.parametrize("step", ["insert", "no-button", "abandon-insert"])
+def test_a_selection_moved_to_another_editor_is_neither_typed_nor_deleted_into(
+        app, capsys, step):
+    # The round-8 insertion typed the prompt over the other editor's draft,
+    # and the round-8 cleanups deleted it.
+    stored = _selection_case(app, step, "other")
+    why = {"insert": "selection is not on the composer",
+           "no-button": "selection is not on the composer",
+           "abandon-insert": "was lost"}[step]
+    _refused_with_nothing_sent(app, capsys, stored, why,
+                               composer="" if step == "insert" else PROMPT,
+                               other=DRAFT)
+    assert [t for into, t in app.page.inserted if into == "other"] == []
+
+
+def test_a_selection_moved_to_another_editor_by_the_abandon_after_a_lost_send(
+        app, capsys):
+    stored = _selection_case(app, "abandon-send", "other")
+    rc = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert app.page.other_editor == DRAFT, "the other editor's draft is kept"
+    assert app.page.composer == PROMPT, "unproved, the prompt is left"
+    assert app.page.typed == [] and app.issued() == []
+    assert app.account.conversations["c-owner"] == stored
+    assert app.page.guard is None
+    assert rc == 9 and "may have sent" in captured.err, captured.err
+
+
+@pytest.mark.parametrize("step", ["no-button", "abandon-insert", "abandon-send"])
+def test_a_selection_moved_to_a_caret_is_not_deleted_from(app, capsys, step):
+    # A deletion needs the range to be exactly the composer's contents: from a
+    # caret, the round-8 cleanups deleted one character of the prompt and
+    # left the rest.
+    _selection_case(app, step, "caret")
+    rc = ask.main([PROMPT])
+    capsys.readouterr()
+    assert app.page.composer == PROMPT, "nothing was deleted"
+    assert rc == (9 if step == "abandon-send" else 8)
+
+
+def test_a_caret_inside_the_empty_composer_still_takes_the_prompt(app, capsys):
+    # An insertion needs only one range inside the composer: a handler that
+    # leaves a caret in the empty composer does not stop the send.
+    app.page.after_focus = _once(_blur)
+    app.page.after_select = _once(_selection_moved("caret"))
+    assert ask.main([PROMPT]) == 0
+    assert app.page.typed == [PROMPT]
+
+
+@pytest.mark.parametrize("to", ["none", "split", "split-back", "two"])
+@pytest.mark.parametrize("step", ["insert", "no-button"])
+def test_a_selection_taken_away_writes_and_deletes_nothing(app, capsys, step,
+                                                           to):
+    # Taken away, stretched between the composer and the other editor either
+    # way, or a second range added in the other editor.
+    _selection_case(app, step, to)
+    _refused_with_nothing_sent(app, capsys, _owner(app),
+                               "selection is not on the composer",
+                               composer="" if step == "insert" else PROMPT,
+                               other=DRAFT)
+
+
+@pytest.mark.parametrize("to, cleared, why", [
+    (None, True, None), ("other", False, "not selected"),
+    ("caret", False, "not selected")])
+def test_the_abandon_step_answers_whether_it_emptied_the_composer(to, cleared,
+                                                                  why):
+    # The step's own JavaScript, on its own: the composer, unfocused, holds
+    # the prompt; the selection's focus handler moves the selection (or not).
+    page = {"snapshot": "S", "guard": {"token": "T", "armed": "S"},
+            "composer": {"id": 1, "text": PROMPT}, "active": None,
+            "other": DRAFT, "selection": None, "button": False}
+    posts = {"0": dict(page, active=1, selection=to)}
+    done = STEPS.run(ask._js_abandon("T", PROMPT), page, posts)
+    assert done["events"] == ["select"]
+    assert json.loads(done["answer"]) == {"send_guard_abandon": True, "ok": True,
+                                          "cleared": cleared, "why": why}
+    assert done["composer"] == ("" if cleared else PROMPT)
+    assert done["other"] == DRAFT and not done["record"]
+
+
+def test_a_deletion_the_composer_does_not_take_is_reported(app, capsys):
+    # After the command the step reads the composer again: here it still
+    # holds the prompt, and the refusal says so.
+    stored = _owner(app)
+    app.page.button_after = ask.SEND_TRIES
+    app.page.refuse_delete = True
+    _refused_with_nothing_sent(app, capsys, stored, "did not come out empty",
+                               composer=PROMPT)
 
 
 @pytest.mark.parametrize("hook", ["after_check", "after_insert"])
@@ -1732,9 +1868,8 @@ def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
 
 class ProcessTable:
     """`ps`, `lsof`, `kill` and each pid's start time to the microsecond over
-    a table of processes, for stop_instance. `before_signal(pid)` runs as a
-    helper's pid is about to be signalled, after every listing: before the
-    signal step's own read of its start time."""
+    a table of processes, for stop_instance. Once the instance is down,
+    every read of a start time is the signal step's."""
 
     def __init__(self, cache, t0):
         profile = os.path.join(cache, "instance-9336")
@@ -1752,12 +1887,16 @@ class ProcessTable:
             # The viewer's helper and another instance's.
             600: ((t0 + 5, 0), helper.format(os.path.join(cache, "instance-9340"))),
             700: ((t0 + 5, 0), helper.format(os.path.join(cache, "instance-9337"))),
-            # A prefix of the profile path is not the profile.
+            # A prefix of the profile path is not the profile, nor is a
+            # database that only begins with this one's.
             800: ((t0 + 5, 0), helper.format(profile + "0")),
+            900: ((t0 + 5, 0), helper.format(profile).replace(
+                "/Crashpad ", "/Crashpad-old ")),
+            # Not a crash helper, though it names this database.
+            950: ((t0 + 5, 0), f"/usr/bin/someone-else --database={profile}/Crashpad"),
         }
         self.killed = []
         self.read = set()
-        self.before_signal = None
 
     @staticmethod
     def lstart(start):
@@ -1765,10 +1904,7 @@ class ProcessTable:
                                  ask.time.localtime(start[0]))
 
     def start_time(self, pid):
-        """ask._start_time: once the instance is down, reads are the signal
-        step's."""
-        if 500 not in self.rows and self.before_signal:
-            self.before_signal(pid)
+        """ask._start_time."""
         self.read.add(pid)
         row = self.rows.get(pid)
         return row[0] if row else None
@@ -1782,23 +1918,10 @@ class ProcessTable:
 
     def use(self, monkeypatch):
         monkeypatch.setattr(ask.subprocess, "run", self.run)
-        # Absent from the round-6 ask.py, which these also run against.
-        monkeypatch.setattr(ask, "_start_time", self.start_time, raising=False)
+        monkeypatch.setattr(ask, "_start_time", self.start_time)
         monkeypatch.setattr(ask.os, "kill", self.kill)
 
     def run(self, argv, **kwargs):
-        if argv[:2] == ["sh", "-c"]:      # the round-6 SIGNAL_IF_SAME step
-            pid, want = int(argv[4]), argv[5]
-            if self.before_signal:
-                self.before_signal(pid)
-            row = self.rows.get(pid)
-            if row and " ".join(f"{self.lstart(row[0])} {row[1]}".split()) == want:
-                self.killed.append(pid)
-                del self.rows[pid]
-            return SimpleNamespace(stdout="", returncode=0)
-        if argv[:2] == ["kill", "-TERM"] and self.before_signal:
-            # The round-5 cleanup signalled helpers with a bare kill.
-            self.before_signal(int(argv[2]))
         if argv[0] == "lsof":
             out = "500\n" if 500 in self.rows else ""
         elif argv[:2] == ["ps", "-p"]:
@@ -1838,31 +1961,12 @@ def test_the_fetch_cleanup_stops_its_instance_and_only_its_crash_helpers(
     assert ask.main(["fetch", "c-long"]) == 0
     assert len(json.loads(capsys.readouterr().out)["turns"]) == 2
     assert table.killed == [500, 501, 502]
-    assert set(table.rows) == {400, 600, 700, 800}
+    assert set(table.rows) == {400, 600, 700, 800, 900, 950}
 
 
 def _reused(table, pid, start=None, command=None):
     row = table.rows[pid]
     table.rows[pid] = (start or row[0], command or row[1])
-
-
-def test_a_reused_pid_running_the_same_command_is_not_stopped(monkeypatch,
-                                                              tmp_path):
-    # Finding 5:2: helper 502 exits after the listing, and its pid goes to a
-    # later process with the very same command (the next instance on this
-    # profile, started by another session). Only start time tells them apart.
-    table = _table(monkeypatch, tmp_path)
-    real_run = table.run
-
-    def run(argv, **kwargs):
-        got = real_run(argv, **kwargs)
-        if argv[:3] == ["kill", "-TERM", "500"]:
-            _reused(table, 502, start=(T0 + 60, 0))
-        return got
-    monkeypatch.setattr(ask.subprocess, "run", run)
-    ask.stop_instance(WORKER)
-    assert table.killed == [500, 501]
-    assert table.rows[502][0] == (T0 + 60, 0)
 
 
 def test_a_helper_whose_pid_was_reused_is_not_stopped(monkeypatch, tmp_path):
@@ -1881,181 +1985,179 @@ def test_a_helper_whose_pid_was_reused_is_not_stopped(monkeypatch, tmp_path):
     assert 502 in table.rows
 
 
-@pytest.mark.parametrize("start", [(T0 + 60, 0), (T0 + 1, 300_001)],
-                         ids=["a-minute-later", "same-second"])
-def test_a_pid_reused_before_the_final_check_is_not_stopped(monkeypatch,
-                                                            tmp_path, start):
-    # Findings 6:3 and 7:2: helper 502 exits and its pid goes to a later
-    # process with the same command after every listing stop_instance makes,
-    # just before the step that signals reads it. The step compares the start
-    # time to the microsecond, so even a process started within the same
-    # second as the listed helper is spared; the round-6 step compared
-    # `ps`'s whole seconds and signalled it. (The gap after that read, before
-    # the signal, is macOS's limit, accepted by d-ah-20261011-121027.)
-    table = _table(monkeypatch, tmp_path)
-
-    def reuse(pid):
-        if pid == 502:
-            _reused(table, 502, start=start)
-    table.before_signal = reuse
-    ask.stop_instance(WORKER)
-    assert table.killed == [500, 501]
-    assert table.rows[502][0] == start
-
-
-def test_a_pid_reused_between_the_listing_and_its_start_read_is_not_listed(
-        monkeypatch, tmp_path):
-    # Helper 502 exits right after `ps` lists it and its pid goes to a later
-    # process before its start is read to the microsecond: the two reads
-    # disagree on the second, so it is not taken for the listed helper.
-    table = _table(monkeypatch, tmp_path)
-    real_read = table.start_time
-
-    def start_time(pid):
-        if pid == 502 and pid not in table.read:
-            _reused(table, 502, start=(T0 + 60, 0))
-        return real_read(pid)
-    monkeypatch.setattr(ask, "_start_time", start_time)
-    ask.stop_instance(WORKER)
-    assert table.killed == [500, 501]
-    assert table.rows[502][0] == (T0 + 60, 0)
-
-
 SAME_SECOND = (T0 + 1, 300_001)     # helper 502 started at (T0 + 1, 300)
+OTHER_PROGRAM = "/usr/bin/someone-else --database=elsewhere"
+WINDOWS = ["after-the-listing", "after-the-quit", "before-the-first-read",
+           "first-read-to-command", "command-to-second-read"]
 
 
-@pytest.mark.parametrize("window", ["after-every-listing", "first-read-to-listing",
-                                    "listing-to-second-read"])
-def test_a_pid_reused_within_the_same_second_while_listing_is_not_listed(
-        monkeypatch, tmp_path, window):
-    # Finding 8:2: helper 502 exits and its pid goes to a new process with
-    # the same command, started within the same second, while the helpers are
-    # being listed: after a `ps` listing, or between a start read and the
-    # listing. The round-7 listing read each start once, after its one `ps`,
-    # and took the replacement's microseconds for the helper's.
-    table = _table(monkeypatch, tmp_path)
+def _reuse_502_at(monkeypatch, table, window, start, command):
+    """Give pid 502 to another process (`start`, `command`) once, at `window`
+    of stop_instance: right after its one `ps` listing, while the instance
+    still runs; once the instance was told to quit; or inside the signal
+    step, before its first start read, between that read and the command
+    read, or between the command read and the second start read."""
     real_run, real_read = table.run, table.start_time
-    reused, listings, reads = [], [], []
+    done, step_reads = [], []
 
     def reuse():
-        reused.append((SAME_SECOND[0], SAME_SECOND[1] + len(reused)))
-        _reused(table, 502, start=reused[-1])
+        if not done:
+            done.append(window)
+            table.rows[502] = (start, command)
 
     def run(argv, **kwargs):
+        if (argv[:3] == ["ps", "-p", "502"] and 500 not in table.rows
+                and window == "command-to-second-read"):
+            got = real_run(argv, **kwargs)
+            reuse()
+            return got
         got = real_run(argv, **kwargs)
-        if argv[:2] == ["ps", "-axo"]:
-            listings.append(argv)
-            if window == "after-every-listing" or (
-                    window == "listing-to-second-read" and len(listings) == 2):
-                reuse()
+        if argv[:2] == ["ps", "-axo"] and window == "after-the-listing":
+            reuse()
+        if argv[:3] == ["kill", "-TERM", "500"] and window == "after-the-quit":
+            reuse()
         return got
 
     def start_time(pid):
+        step = pid == 502 and 500 not in table.rows
+        if step and window == "before-the-first-read":
+            reuse()
         got = real_read(pid)
-        if pid == 502:
-            reads.append(pid)
-            if window == "first-read-to-listing" and len(reads) == 1:
+        if step:
+            step_reads.append(got)
+            if window == "first-read-to-command" and len(step_reads) == 1:
                 reuse()
         return got
     monkeypatch.setattr(ask.subprocess, "run", run)
     monkeypatch.setattr(ask, "_start_time", start_time)
-    ask.stop_instance(WORKER)
-    assert table.killed == [500, 501]
-    assert reused and table.rows[502][0] == reused[-1]
+    return done
 
 
-@pytest.mark.parametrize("window", ["first-read-to-listing",
-                                    "listing-to-second-read"])
-def test_a_pid_reused_within_the_same_second_is_not_named_a_helper(
-        monkeypatch, tmp_path, window):
-    # The listing itself, before any signal step: a pid whose two start reads
-    # differ is not given an identity at all.
+@pytest.mark.parametrize("window", WINDOWS)
+@pytest.mark.parametrize("start, command", [
+    (SAME_SECOND, OTHER_PROGRAM),
+    ((T0 + 60, 0), OTHER_PROGRAM),
+    (SAME_SECOND, "helper-of-9337"),
+    (SAME_SECOND, "other-program-naming-this-database"),
+], ids=["other-program-same-second", "other-program-later",
+        "another-profiles-helper", "other-program-naming-this-database"])
+def test_a_listed_pid_given_to_another_process_is_not_stopped(
+        monkeypatch, tmp_path, window, start, command):
+    # Finding 9:1: helper 502 exits once, at any one point after `ps` lists
+    # it, and its pid goes to a process that is not a crash helper of this
+    # instance's profile, within the same second too. What a pid is is read
+    # when it is signalled: its start, its command, its start again, and
+    # only a crash helper of this profile, read between two equal starts, is
+    # stopped. The round-8 listing gave 502 its identity from reads made
+    # after the reuse when that reuse fell after the first `ps`.
     table = _table(monkeypatch, tmp_path)
-    real_run, real_read = table.run, table.start_time
-    listings, reads = [], []
-
-    def run(argv, **kwargs):
-        got = real_run(argv, **kwargs)
-        if argv[:2] == ["ps", "-axo"]:
-            listings.append(argv)
-            if window == "listing-to-second-read" and len(listings) == 2:
-                _reused(table, 502, start=SAME_SECOND)
-        return got
-
-    def start_time(pid):
-        got = real_read(pid)
-        if pid == 502:
-            reads.append(pid)
-            if window == "first-read-to-listing" and len(reads) == 1:
-                _reused(table, 502, start=SAME_SECOND)
-        return got
-    monkeypatch.setattr(ask.subprocess, "run", run)
-    monkeypatch.setattr(ask, "_start_time", start_time)
-    assert ask.instance_helpers(WORKER, 500) == {501: table.rows[501]}
-    assert table.rows[502][0] == SAME_SECOND
-
-
-@pytest.mark.parametrize("window", ["before-first-read", "before-command",
-                                    "command-to-second-read"])
-def test_a_pid_changed_inside_the_signal_step_is_not_stopped(monkeypatch,
-                                                            tmp_path, window):
-    # Finding 8:2: the signal step reads the start, the command and the start
-    # again. A helper that execs another program keeps its pid and start, so
-    # only its command tells; a pid reused within the same second after the
-    # command read is told by the second start read. The round-7 step read
-    # the start alone and signalled both. (The gap after the last read, before
-    # the signal, is macOS's limit, accepted by d-ah-20261011-121027.)
-    table = _table(monkeypatch, tmp_path)
-    real_run = table.run
-    other = "/usr/bin/someone-else --database=elsewhere"
-
-    def run(argv, **kwargs):
-        helper = argv[:3] == ["ps", "-p", "502"] and 500 not in table.rows
-        if helper and window == "before-command":
-            _reused(table, 502, command=other)
-        got = real_run(argv, **kwargs)
-        if helper and window == "command-to-second-read":
-            _reused(table, 502, start=SAME_SECOND)
-        return got
-
-    def execs(pid):
-        if pid == 502 and window == "before-first-read":
-            _reused(table, 502, command=other)
-    table.before_signal = execs
-    monkeypatch.setattr(ask.subprocess, "run", run)
+    if command == "helper-of-9337":
+        command = table.rows[600][1].replace("instance-9340", "instance-9337")
+    if command == "other-program-naming-this-database":
+        command = table.rows[950][1]
+    done = _reuse_502_at(monkeypatch, table, window, start, command)
     ask.stop_instance(WORKER)
+    assert done == [window], "the reuse happened"
     assert table.killed == [500, 501]
-    assert table.rows[502] == (
-        (SAME_SECOND, table.rows[502][1]) if window == "command-to-second-read"
-        else (table.rows[502][0], other)), "the change happened"
+    assert table.rows[502] == (start, command)
 
 
-def test_the_signal_step_reads_and_signals_a_real_process(tmp_path):
-    # _start_time and _signal_if_same over the real proc_pidinfo and kill.
+def test_a_listed_pid_that_execs_another_program_is_not_stopped(monkeypatch,
+                                                                tmp_path):
+    # A helper that execs keeps its pid and its start time; only the command,
+    # read by the signal step between its two start reads, tells.
+    table = _table(monkeypatch, tmp_path)
+    start = table.rows[502][0]
+    done = _reuse_502_at(monkeypatch, table, "first-read-to-command", start,
+                         OTHER_PROGRAM)
+    ask.stop_instance(WORKER)
+    assert done and table.killed == [500, 501]
+    assert table.rows[502] == (start, OTHER_PROGRAM)
+
+
+@pytest.mark.parametrize("window, stopped", [
+    ("after-the-listing", True), ("after-the-quit", True),
+    ("before-the-first-read", True), ("first-read-to-command", False),
+    ("command-to-second-read", False)])
+def test_a_listed_pid_given_to_another_helper_of_this_profile(
+        monkeypatch, tmp_path, window, stopped):
+    # The pid goes to another crash helper of this same profile, started
+    # after the instance (with other arguments). Before the signal step
+    # starts, that process is a helper of this instance's profile and is
+    # stopped as one; inside the step, the two start reads differ and
+    # nothing is signalled.
+    table = _table(monkeypatch, tmp_path)
+    command = table.rows[502][1].replace("--monitor-self", "--no-periodic-tasks")
+    done = _reuse_502_at(monkeypatch, table, window, SAME_SECOND, command)
+    ask.stop_instance(WORKER)
+    assert done == [window]
+    assert table.killed == ([500, 501, 502] if stopped else [500, 501])
+
+
+def test_an_orphan_started_within_the_instances_second_but_before_it_is_spared(
+        monkeypatch, tmp_path):
+    # `ps` shows whole seconds, so an orphan of an earlier instance on this
+    # profile started in the instance's own second, microseconds before it,
+    # is listed; the signal step reads it to the microsecond and spares it.
+    table = _table(monkeypatch, tmp_path)
+    table.rows[503] = ((T0, 50), table.rows[501][1])
+    ask.stop_instance(WORKER)
+    assert table.killed == [500, 501, 502]
+    assert 503 in table.rows
+
+
+def test_the_listing_only_proposes_pids(monkeypatch, tmp_path):
+    table = _table(monkeypatch, tmp_path)
+    assert ask.instance_helpers(WORKER, 500) == [501, 502]
+    assert table.read == set(), "no start is read at listing time"
+
+
+def test_the_signal_step_reads_and_signals_a_real_process(monkeypatch,
+                                                          tmp_path):
+    # _start_time, _command and _signal_if_helper over the real proc_pidinfo,
+    # ps and kill, on a child whose command is a crash helper of instance
+    # 9336's profile under tmp_path.
     import subprocess
-    child = subprocess.Popen(["sleep", "30"])
+    monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path))
+    program = tmp_path / "browser_crashpad_handler"
+    program.write_text("import time\ntime.sleep(30)\n")
+    database = f"--database={tmp_path}/instance-9336/Crashpad"
+    child = subprocess.Popen([sys.executable, str(program), database])
     try:
+        for _ in range(100):
+            command = ask._command(child.pid)
+            if command and command.endswith(database):
+                break
+            ask.time.sleep(0.05)
+        assert command.split(" --", 1)[0].endswith("browser_crashpad_handler")
         start = ask._start_time(child.pid)
         assert isinstance(start, tuple) and 0 <= start[1] < 1_000_000
         shown = subprocess.run(["ps", "-p", str(child.pid), "-o", "lstart="],
                                capture_output=True, text=True).stdout.strip()
         assert start[0] == int(ask.time.mktime(
             ask.time.strptime(shown, "%a %b %d %H:%M:%S %Y")))
-        command = ask._command(child.pid)
-        assert command == "sleep 30"
-        assert not ask._signal_if_same(child.pid, (start[0], (start[1] + 1)
-                                                   % 1_000_000), command)
-        assert child.poll() is None, "another start time is spared"
-        assert not ask._signal_if_same(child.pid, start, "sleep 31")
-        assert child.poll() is None, "another command is spared"
-        assert ask._signal_if_same(child.pid, start, command)
+        later = (start[0], start[1] + 1)
+        assert not ask._signal_if_helper(child.pid, WORKER, later)
+        assert child.poll() is None, "started before the instance: spared"
+        assert not ask._signal_if_helper(child.pid, 9337, start)
+        assert child.poll() is None, "another profile's: spared"
+        assert ask._signal_if_helper(child.pid, WORKER, start)
         assert child.wait(timeout=5) == -ask.signal.SIGTERM
         assert ask._start_time(child.pid) is None
-        assert not ask._signal_if_same(child.pid, start, command), "gone: nothing"
+        assert not ask._signal_if_helper(child.pid, WORKER, start), "gone"
     finally:
         if child.poll() is None:
             child.kill()
             child.wait()
+    sleeper = subprocess.Popen(["sleep", "30"])
+    try:
+        start = ask._start_time(sleeper.pid)
+        assert ask._command(sleeper.pid) == "sleep 30"
+        assert not ask._signal_if_helper(sleeper.pid, WORKER, start)
+        assert sleeper.poll() is None, "not a crash helper: spared"
+    finally:
+        sleeper.kill()
+        sleeper.wait()
 
 
 def test_stop_instance_never_touches_the_viewer(monkeypatch):

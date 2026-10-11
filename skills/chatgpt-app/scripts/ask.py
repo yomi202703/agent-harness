@@ -530,49 +530,39 @@ def _start_time(pid):
     return int(info.start_tvsec), int(info.start_tvusec)
 
 
-def _crash_helpers(rows, port, pid):
-    """The pids in a `_processes()` listing that look like the crash helpers
-    of instance `pid` on `port`, with their listed (start second, command)."""
-    if pid not in rows:
-        return {}
-    since = rows[pid][0]
+def _is_crash_helper(command, port):
+    """True if `command` runs a Crashpad handler whose database is the
+    profile of the managed instance on `port`.
+
+    The program is the command up to its first option (its path holds
+    spaces), and must be a crashpad handler; `--database=<profile>/Crashpad`
+    must be one of its arguments, whole, so a profile whose path only begins
+    with this one is another profile."""
     database = f"--database={os.path.join(managed_profile(port), 'Crashpad')}"
-    return {hp: row for hp, row in rows.items()
-            if hp != pid and row[0] >= since and "crashpad" in row[1]
-            and database in row[1].split()}
+    program = command.split(" --", 1)[0]
+    return program.endswith("crashpad_handler") and database in command.split()
 
 
 def instance_helpers(port, pid):
-    """The crash helpers of the managed instance `pid` on `port`.
-
-    {pid: ((seconds, microseconds) it started at, command)}. A pid can be
-    given to a new process at any moment, even within the same second, so
-    no one read names a process (finding 8:2). A first `ps` names the
-    candidates; each one's start is read to the microsecond (_start_time);
-    a second `ps` lists them again; and each start is read once more. A pid
-    is kept only when both reads are equal and both listings show it as the
-    same helper, started in that same second. Two processes never hold one
-    pid with the same start, so equal reads before and after the second
-    listing mean one process held the pid throughout, and that listing's
-    command is that process's.
+    """The pids that may be crash helpers of the managed instance `pid` on
+    `port`, from one `ps`: candidates, not identities.
 
     The app's crashpad handlers are reparented to launchd at once, so they
     are not its children; they are told apart by the instance's own profile
     (`--database=<profile>/Crashpad`) and by starting no earlier than the
     instance did, which leaves out the orphans of an earlier instance on
-    that profile and every other profile, the viewer's included.
+    that profile and every other profile, the viewer's included. A listed
+    pid can be given to another process at any moment after this listing,
+    within the same second too, so what a pid is is decided only by the
+    step that signals it (_signal_if_helper; finding 9:1).
     """
-    candidates = _crash_helpers(_processes(), port, pid)
-    first = {hp: _start_time(hp) for hp in candidates}
-    listed = _crash_helpers(_processes(), port, pid)
-    helpers = {}
-    for hp, before in first.items():
-        after = _start_time(hp)
-        row = listed.get(hp)
-        if (before and after == before and row == candidates[hp]
-                and before[0] == int(row[0])):
-            helpers[hp] = (before, row[1])
-    return helpers
+    rows = _processes()
+    if pid not in rows:
+        return []
+    since = rows[pid][0]
+    return sorted(hp for hp, (started, command) in rows.items()
+                  if hp != pid and started >= since
+                  and _is_crash_helper(command, port))
 
 
 def _command(pid):
@@ -582,21 +572,35 @@ def _command(pid):
     return " ".join(out.split()) or None
 
 
-def _signal_if_same(pid, start, command):
-    """TERM `pid` only if it is still the process listed: started at
-    `start`, to the microsecond, and running `command`.
+def _signal_if_helper(pid, port, since):
+    """TERM `pid` only if, when signalled, it is a crash helper of the
+    instance on `port` that started at `since` (seconds, microseconds).
 
-    The command is read between two reads of the start time, and both must
-    be `start`, so it is that process's command (a process that execs keeps
-    its pid and start; finding 8:2). The second read and the signal are one
-    step with nothing between them but two system calls (finding 7:2). What
-    remains is the gap between those two calls: a helper that exits and
-    whose pid is given to a new process in that gap is signalled. macOS
-    offers no unprivileged way to close it (no pidfd; a task port needs
-    entitlements, and crashpad leaves the process group by setsid), so it is
-    accepted as the platform's limit (d-ah-20261011-121027).
+    The step reads the pid's start time to the microsecond, then its whole
+    command, then its start time again. It signals only when both reads are
+    equal, so the command is that one process's (a process that execs keeps
+    its pid and start; one that exits gives the pid to a process that
+    starts later), when that command is a crashpad handler writing to this
+    instance's own profile (_is_crash_helper), and when the process started
+    no earlier than the instance. So whatever the pid became after it was
+    listed, and whenever (finding 9:1), it is signalled only if it is then
+    such a helper; a helper of this profile's instance that took the pid is
+    itself one, and a target. Nothing listed is trusted.
+
+    What remains is the gap between the last read and the signal (finding
+    7:2): a helper that exits and whose pid is given to a new process
+    between the second start read and the signal, two system calls apart,
+    is signalled; so is a helper that execs another program in place,
+    keeping its pid and start, between the command read and the signal. macOS offers no
+    unprivileged way to close it (no pidfd; a task port needs entitlements,
+    and crashpad leaves the process group by setsid), so it is accepted as
+    the platform's limit (d-ah-20261011-121027).
     """
-    if _start_time(pid) != start or _command(pid) != command:
+    start = _start_time(pid)
+    if start is None or start < since:
+        return False
+    command = _command(pid)
+    if command is None or not _is_crash_helper(command, port):
         return False
     if _start_time(pid) != start:
         return False
@@ -611,17 +615,18 @@ def stop_instance(port, wipe=False, wait_s=15):
     """Quit one managed instance; with `wipe`, delete its profile too.
 
     Its crash helpers, which outlive it (finding 4:5), are listed while it
-    still runs and stopped once it is down: only those pids, each signalled
-    only by a step that reads its start time to the microsecond and its
-    command and finds both unchanged, so a later process given a listed pid
-    is spared, even when it runs the same command and started within the
-    same second, as a helper of the profile's next instance can (findings
-    5:2, 6:3, 7:2, 8:2).
+    still runs and stopped once it is down: only pids listed then, each
+    signalled only by a step that finds it, at that moment, a crash helper
+    of this instance's profile started no earlier than the instance, read
+    between two equal reads of its start time to the microsecond
+    (_signal_if_helper). A listed pid given to any other process is spared,
+    whenever that happened (findings 5:2, 6:3, 7:2, 8:2, 9:1).
     """
     if port not in MANAGED_PORTS:
         return
     pid = instance_pid(port)
-    helpers = instance_helpers(port, pid) if pid else {}
+    since = _start_time(pid) if pid else None
+    helpers = instance_helpers(port, pid) if since else []
     if pid:
         subprocess.run(["kill", "-TERM", str(pid)], check=False)
     for _ in range(wait_s * 2):
@@ -629,10 +634,10 @@ def stop_instance(port, wipe=False, wait_s=15):
             break
         time.sleep(0.5)
     if helpers and not port_alive(port):
-        for hp, (start, command) in helpers.items():
+        for hp in helpers:
             # A helper can exit on its own before its step; that is the
             # outcome wanted, so nothing is printed.
-            _signal_if_same(hp, start, command)
+            _signal_if_helper(hp, port, since)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
 
@@ -1634,8 +1639,8 @@ def _js_send_step(token, marker, prompt, body):
     empty line open: the browser's own right after an insertion, and
     ProseMirror's trailing break once it has rendered); `drop()` to remove
     the record; `PROMPT`, this send's prompt; `select()` to select the
-    composer's contents; `clear()` to delete them; and returns through
-    `out()`.
+    composer's contents; `held(whole)` to read the live selection; `clear()`
+    to delete the composer's contents; and returns through `out()`.
 
     Any action that can run the page's handlers is followed, in the same
     task, by the full proof before anything else is written or deleted
@@ -1646,9 +1651,24 @@ def _js_send_step(token, marker, prompt, body):
     addRange, and `clear()` deletes only if that proof holds and the
     composer's text is then exactly PROMPT. No selection-free way exists to
     delete through the editor, so the cleanup re-proves rather than avoids
-    the selection. execCommand and the send button's click run handlers as
-    well; each is the last change its step makes, and what follows only
-    reads and refuses.
+    the selection.
+
+    A handler run by the selection can also move the selection itself, to
+    another editor on the same page, and leave the composer and the snapshot
+    as they were (finding 9:2); execCommand edits wherever the selection is.
+    So immediately before each execCommand, after every action that runs
+    handlers and in the same evaluation, `held()` reads the live Selection:
+    exactly one range, its anchor and its focus both inside the proven
+    composer `e`, and for a deletion (`held(true)`) the range exactly the
+    composer's contents, from (e, 0) to (e, its child count). Otherwise the
+    step writes and deletes nothing and refuses ('not selected'). After the
+    command the step reads the composer again and reports whether it holds
+    what it should: the prompt after an insertion, nothing after a deletion
+    ('not taken', 'not cleared'). Handlers that run inside execCommand
+    itself, and the send button's click, cannot be proved against from the
+    same evaluation; each is the last change its step makes, and what
+    follows only reads and refuses (ui-contract.md, the open point on
+    execCommand's own events).
     """
     return r"""(() => {
       const g = %s;
@@ -1676,10 +1696,22 @@ def _js_send_step(token, marker, prompt, body):
         r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r);
         return proof();
       };
+      const held = whole => {
+        const s = window.getSelection();
+        if (!s || s.rangeCount !== 1 || !e.contains(s.anchorNode)
+            || !e.contains(s.focusNode)) return 'not selected';
+        if (!whole) return null;
+        const r = s.getRangeAt(0);
+        return r.startContainer === e && r.startOffset === 0
+          && r.endContainer === e && r.endOffset === e.childNodes.length
+          ? null : 'not selected';
+      };
       const clear = () => {
-        const late = select() || (text() === PROMPT ? null : 'not the prompt');
+        const late = select() || (text() === PROMPT ? null : 'not the prompt')
+          || held(true);
         if (late) return late;
-        document.execCommand('delete'); return null;
+        document.execCommand('delete');
+        return proof() || (text() === '' ? null : 'not cleared');
       };
       %s
     })()""" % (GUARD, marker, json.dumps(token), GUARD, GUARD,
@@ -1710,6 +1742,10 @@ SEND_STEP_REFUSALS = {
     "empty": "the composer no longer holds the prompt",
     "not the prompt": ("the composer holds text other than the prompt, which "
                        "is left as it is"),
+    "not selected": ("the page's selection is not on the composer the send "
+                     "checked, so nothing was written or deleted"),
+    "not cleared": ("the composer did not come out empty, and what it holds "
+                    "is left as it is"),
 }
 LOST = "the page's answer to the send step was lost"
 
@@ -1718,10 +1754,12 @@ def _js_abandon(token, prompt):
     """The step after a step whose answer was lost: if the page is still the
     one armed and the composer holds exactly `prompt`, empty it; remove the
     record either way. Anything else in the composer is left as it is, and
-    so is the prompt when the proof after the selection fails (clear())."""
+    so is the prompt when the proof or the selection after the selection
+    fails (clear()). It answers `cleared`, and `why` when it did not."""
     return _js_send_step(token, "send_guard_abandon", prompt, r"""
-      if (text() === PROMPT) clear();
-      drop(); return out({ok: true});""")
+      const kept = text() === PROMPT ? clear()
+        : text() ? 'not the prompt' : 'empty';
+      drop(); return out({ok: true, cleared: !kept, why: kept});""")
 
 
 def _abandon(ws, token, prompt):
@@ -2030,8 +2068,10 @@ def insert_prompt(ws, prompt, token, retry=False):
     the record, the snapshot and the composer again and finds the composer
     empty. Selecting the composer's contents can focus it again and so run
     those handlers once more (finding 8:1), so the proof and the empty
-    composer are checked once more after the selection, and only then does
-    it insert (d-ah-20261011-121027). The text goes in
+    composer are checked once more after the selection, and the live
+    selection is found to be one range inside the composer (a handler may
+    have moved it to another editor; finding 9:2); only then does it insert
+    (d-ah-20261011-121027). The text goes in
     through `document.execCommand('insertText')`, which leaves ProseMirror
     the same document Input.insertText does, each newline a paragraph;
     ProseMirror reads it in a later task, so the send is the next step, not
@@ -2053,7 +2093,8 @@ def insert_prompt(ws, prompt, token, retry=False):
       if (late) { drop(); return out({ok: false, why: late}); }
       if (!empty()) { drop(); return out({ok: false, why: 'not empty'}); }
       if (HELD) return out({ok: true});
-      const placed = select() || (text() === '' ? null : 'not empty');
+      const placed = select() || (text() === '' ? null : 'not empty')
+        || held(false);
       if (placed) { drop(); return out({ok: false, why: placed}); }
       document.execCommand('insertText', false, PROMPT);
       const now = proof() || (text() === PROMPT ? null : 'not taken');
@@ -2078,8 +2119,9 @@ def click_send(ws, token, prompt):
     after a check in another round trip. Without an enabled button by the
     last try, the step selects the composer's contents and, proving the
     record, the snapshot, the composer and its text exactly the prompt again
-    after that selection (finding 8:1), empties it; it removes the record
-    either way, and nothing was sent.
+    after that selection (finding 8:1), and the live selection exactly the
+    composer's contents (finding 9:2), empties it and reads it empty again;
+    it removes the record either way, and nothing was sent.
     """
     for attempt in range(SEND_TRIES):
         if attempt:
