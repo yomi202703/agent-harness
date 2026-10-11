@@ -12,9 +12,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
+import time
 import uuid
+
+import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -137,6 +141,45 @@ if __name__ == "__main__":
 '''
 _FAKE: dict = {"__name__": "grill_fake"}
 exec(compile(FAKE, "<grill fake>", "exec"), _FAKE)
+
+
+def alarm_state():
+    return signal.getsignal(signal.SIGALRM), signal.getitimer(signal.ITIMER_REAL)
+
+
+def alarm_disturbed(before, after):
+    """Why after is not before less elapsed time; None when it is.
+
+    The contract acceptance runs the suite under an inherited alarm (perl
+    alarm, then exec), so a test that cancels, re-arms or catches SIGALRM
+    takes away the only bound on a hung run.
+    """
+    (handler, (remaining, interval)), (handler_now, (remaining_now, interval_now)) = before, after
+    if handler_now != handler:
+        return f"SIGALRM disposition changed from {handler!r} to {handler_now!r}"
+    if interval_now != interval:
+        return f"ITIMER_REAL interval changed from {interval} to {interval_now}"
+    if remaining and not remaining_now:
+        return f"the inherited alarm ({remaining:.0f}s left) was cancelled"
+    if remaining_now > remaining:
+        return f"ITIMER_REAL armed or re-armed: {remaining:.0f}s left before, {remaining_now:.0f}s after"
+    return None
+
+
+@pytest.fixture(autouse=True)
+def inherited_alarm():
+    """Each test leaves SIGALRM and ITIMER_REAL as it found them, less elapsed time."""
+    before, started = alarm_state(), time.monotonic()
+    yield
+    problem = alarm_disturbed(before, alarm_state())
+    if problem:
+        # Put the bound back before failing, so the rest of the run stays bounded.
+        (handler, (remaining, interval)) = before
+        if handler is not None:
+            signal.signal(signal.SIGALRM, handler)
+        signal.setitimer(signal.ITIMER_REAL,
+                         max(remaining - (time.monotonic() - started), .001) if remaining else 0, interval)
+    assert problem is None, problem
 
 
 def build_template(directory):
@@ -329,7 +372,8 @@ def seat_checkpoint(case, passes=None):
         runner.next_seat()
         assert len(runner.state["seat_records"]) == records + 1 and not runner.state["seat_records"][-1]["added"]
         done += 1
-    assert passes is None or done == passes, "the unit stopped needing seats early"
+    assert passes is None or done == passes, (
+        f"the unit stopped needing seats early: {runner.inspect()} rows {runner.selected()}")
     runner.save()
     return runner.state
 

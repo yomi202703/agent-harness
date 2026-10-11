@@ -62,6 +62,15 @@ assertions, strengthened in places (noted).
   `test_deadlines_leave_no_acceptance_or_adapter_descendants`,
   `test_chatgpt_inner_deadline_also_closes_cli_grandchildren`,
   `test_adapter_sigterm_unwind_is_never_an_outcome`). Budgets are unchanged.
+- Inherited alarm. The contract acceptance bounds the run with an alarm
+  inherited through `exec`. The autouse `grill_harness.inherited_alarm`
+  fails any test here that cancels, re-arms or catches SIGALRM, and puts the
+  bound back. New test, no base id:
+  `test_alarm_guard_fails_a_test_that_cancels_rearms_or_catches_the_inherited_alarm`
+  runs the guard under a real perl alarm. `conftest.py` reports a run in which
+  the wall clock ran ahead of the monotonic clock: the machine slept, which
+  stops the alarm and pytest's clock on macOS, and lets production's
+  wall-clock step deadlines expire inside a step that slept.
 
 <!-- table -->
 

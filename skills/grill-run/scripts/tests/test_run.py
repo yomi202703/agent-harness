@@ -446,6 +446,32 @@ def test_invalid_queue_and_multiple_initial_rows_refused(spine):
     assert case.calls() == []
 
 
+def test_alarm_guard_fails_a_test_that_cancels_rearms_or_catches_the_inherited_alarm(tmp_path):
+    # The contract acceptance bounds the run by an alarm inherited through
+    # exec; the autouse guard fails any test that takes it away, and puts it back.
+    (tmp_path / "conftest.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(Path(__file__).parent)!r})\n"
+        "from grill_harness import inherited_alarm  # noqa: F401\n")
+    (tmp_path / "test_alarm.py").write_text(
+        "import signal\n"
+        "def test_inherited():\n    assert signal.getitimer(signal.ITIMER_REAL)[0] > 0\n"
+        "def test_cancels():\n    signal.alarm(0)\n"
+        "def test_restored():\n    assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 300\n"
+        "def test_rearms():\n    signal.alarm(500)\n"
+        "def test_catches():\n    signal.signal(signal.SIGALRM, lambda *a: None)\n"
+        "def test_last():\n    assert signal.getsignal(signal.SIGALRM) is signal.SIG_DFL\n"
+        "    assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 300\n")
+    result = subprocess.run(["perl", "-e", "alarm shift; exec @ARGV or die", "300", sys.executable, "-m", "pytest",
+                             "-q", "-p", "no:cacheprovider", "-rE", str(tmp_path)],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    out = result.stdout
+    assert result.returncode == 1, out + result.stderr
+    assert "6 passed, 3 errors" in out, out  # a guard failure is a teardown error
+    assert "was cancelled" in out and "armed or re-armed" in out and "SIGALRM disposition changed" in out, out
+    for name in ("test_cancels", "test_rearms", "test_catches"):
+        assert "ERROR test_alarm.py::" + name in out, out
+
+
 def test_deadline_values_pinned():
     assert DEADLINES == dict(round=60 * 60, acceptance=10 * 60, seat=30 * 60, **{"chatgpt-app": 20 * 60})
 
@@ -454,7 +480,8 @@ def boundary_checkpoint(case, boundary, **kw):
     """The stored unit just before the boundary's step: the row open for a round,
     else the row done and the first pass stored up to the seat (subject for derive)."""
     if boundary != "round":
-        work(case.runner())
+        worked = work(case.runner())
+        assert worked["status"] == "done", worked.get("reason")
         seat = "subject" if boundary == "derive" else boundary
         seat_checkpoint(case, SEATS.index(seat))
     return case.runner(**kw)
