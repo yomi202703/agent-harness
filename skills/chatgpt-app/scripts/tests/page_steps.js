@@ -12,7 +12,9 @@
 // moment, so the stand-in can run its handler and replay the step with the
 // result. The model holds what the step reads and acts on: the send record on
 // `window`, the snapshot, the composer's element, text (one <p> per line, an
-// empty line held open by a trailing <br>) and focus, the send button, and
+// empty line held open by ProseMirror's trailing <br>, and in an empty
+// composer the app's message prediction as a widget decoration when
+// `composer.widget` is set) and focus, the send button, and
 // the selection as the page's Selection shows it (rangeCount, anchorNode,
 // focusNode, getRangeAt(0)'s boundary points). A post-handler page may move
 // the selection (`selection`): into another editor on the page ("other",
@@ -47,18 +49,36 @@ function run(req) {
   const window = {};
   if (record) window.__chatgptAppSendGuard = record;
 
-  const paragraphs = (text, inside) => text.split("\n").map(line => ({
-    nodeType: 1, nodeName: "P", inside,
-    childNodes: line
-      ? [{nodeType: 3, data: line, nextSibling: null}]
-      : [{nodeType: 1, nodeName: "BR", nextSibling: null, childNodes: [],
-          classList: {contains: () => true}}],
-  }));
+  // Siblings linked as the DOM links them; `classes` for classList.
+  const el = (nodeName, classes, childNodes, more) => {
+    childNodes.forEach((c, i) => { c.nextSibling = childNodes[i + 1] || null; });
+    return Object.assign({nodeType: 1, nodeName, childNodes, nextSibling: null,
+                          classList: {contains: c => classes.includes(c)}},
+                         more);
+  };
+  // ProseMirror's own markup (26.1007.30912): one <p> per line, an empty
+  // one holding ProseMirror's trailing break; an empty composer's one <p>
+  // carries the placeholder class, and, with `widget`, the app's message
+  // prediction before that break, as a widget decoration with text.
+  const paragraphs = (text, inside, widget) => {
+    const empty = text === "";
+    return text.split("\n").map(line => {
+      const kids = line ? [{nodeType: 3, data: line}] : [];
+      if (empty && widget)
+        kids.push(el("SPAN", ["select-none", "ProseMirror-widget"],
+                     [{nodeType: 3, data: widget}], {inside}));
+      if (!line) kids.push(el("BR", ["ProseMirror-trailingBreak"], [], {inside}));
+      return el("P", empty ? ["placeholder"] : [], kids, {inside});
+    });
+  };
   const element = id => {
     if (elements[id]) return elements[id];
     const e = {
       nodeType: 1, nodeName: "DIV",
-      get childNodes() { return paragraphs(page.composer.text, e); },
+      get childNodes() {
+        return paragraphs(page.composer.text, e, page.composer.widget);
+      },
+      classList: {contains: c => c === "ProseMirror"},
       get innerText() { return page.composer.text; },
       get isConnected() { return page.composer.id === id; },
       contains(n) { return n === e || (!!n && n.inside === e); },
@@ -99,7 +119,7 @@ function run(req) {
   // Another editor on the page, holding the owner's text (`page.other`).
   const other = {
     nodeType: 1, nodeName: "DIV",
-    get childNodes() { return paragraphs(page.other || "", other); },
+    get childNodes() { return paragraphs(page.other || "", other, null); },
     contains(n) { return n === other || (!!n && n.inside === other); },
   };
   const current = () => (page.composer ? element(page.composer.id) : null);

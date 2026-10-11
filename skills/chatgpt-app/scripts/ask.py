@@ -1667,7 +1667,13 @@ def _js_send_step(token, marker, prompt, body):
     the composer's text, its paragraphs joined by newlines, as the prompt's
     lines were inserted (a `<br>` that ends its paragraph only holds an
     empty line open: the browser's own right after an insertion, and
-    ProseMirror's trailing break once it has rendered); `drop()` to remove
+    ProseMirror's trailing break once it has rendered). A ProseMirror widget
+    decoration (`.ProseMirror-widget`, which ProseMirror puts on every widget
+    it renders) is no part of the composer's document and is read as
+    nothing: on 26.1007.30912 the app can show its message prediction as one,
+    with text, inside the empty paragraph of an empty composer
+    (ui-contract.md). A node view, a mention chip among them, is document
+    and is read; `drop()` to remove
     the record; `PROMPT`, this send's prompt; `select()` to select the
     composer's contents; `held(whole)` to read the live selection; `clear()`
     to delete the composer's contents; and returns through `out()`.
@@ -1716,8 +1722,13 @@ def _js_send_step(token, marker, prompt, body):
       };
       const first = proof();
       if (first) { drop(); return out({ok: false, why: first}); }
+      const deco = n => n.nodeType === 1 && !!n.classList
+        && n.classList.contains('ProseMirror-widget');
+      const later = n => { let s = n.nextSibling;
+        while (s && deco(s)) s = s.nextSibling; return !!s; };
       const inline = n => n.nodeType === 3 ? n.data
-        : n.nodeName === 'BR' ? (n.nextSibling ? '\n' : '')
+        : deco(n) ? ''
+        : n.nodeName === 'BR' ? (later(n) ? '\n' : '')
         : [...n.childNodes].map(inline).join('');
       const text = () => [...e.childNodes].map(inline).join('\n');
       const PROMPT = %s;
@@ -1766,7 +1777,10 @@ SEND_STEP_REFUSALS = {
     "gone": "the page's send record is gone (the page was replaced)",
     "changed": "the page is no longer the empty new chat it was",
     "no composer": "the page's composer is not the one the send checked",
-    "not empty": "the composer already holds text, which is left as it is",
+    "not empty": ("the composer already holds text, which is left as it is "
+                  "(a new chat shows the app's saved new-chat draft, which "
+                  "every ChatGPT window on this machine shares, the owner's "
+                  "own app included, until it is cleared there)"),
     "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
     "empty": "the composer no longer holds the prompt",
