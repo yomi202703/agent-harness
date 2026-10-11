@@ -15,14 +15,19 @@ Each test is classified by what it asserts:
   text. Its timeouts are `subprocess.TimeoutExpired` raised by `F.runner` once the fake's cumulative
   sleep reaches the caller's timeout, which shows how the script handles a timeout and not that a child
   is killed. No direct call claims a process-boundary property.
-  `F.call` gives each call the module state a fresh process starts with: `_common`'s rebound globals
-  (`F.FRESH_COMMON`), `_start`'s import-time settings from the env passed, and the contents of every
-  module-level dict, list and set in the scripts and the clients they import (`F.FRESH_CONTAINERS`,
-  for example `codex_client._VERSIONS`), refilled in place and given back to the caller afterwards.
-  `test_common.py::DirectCallStateTests` fails if a script gains a `global`, an import-time environment
-  read, a module-level value that is neither immutable nor such a container, or an in-place mutation
-  of a module-level name that `F.call` does not refill, and checks the fresh contents against a real
-  fresh process. A recovery test that runs through `F.call` asserts what the recovering `main` decides
+  `F.call` promises only the inputs it is given (d-ah-20261011-111225): argv, the env passed as
+  `os.environ`, the fake's files, the injected runner and, where a test injects one, its clock. Beyond
+  those it resets by name only the state the scripts own per invocation, `_common`'s trace, run, sleep
+  and socket counters (`F.RESET_COMMON`) and `_start`'s import-time deadlines read from the env passed
+  (`F.RESET_START`), and gives the caller's values back afterwards.
+  `test_common.py::DirectCallStateTests` checks that each named item is reset and given back, and
+  that the names match the `global`s the scripts assign and the values they read from the environment
+  at import. `F.call` makes no claim that the interpreter is as fresh as a new process: other module,
+  class, stdlib and library state an earlier call left is still there (for example
+  `codex_client._VERSIONS`, the version cache codex-ops keeps for a process's life). A test whose
+  assertion depends on two CLI invocations being independent processes runs those invocations through
+  `F.run`.
+  A recovery test that runs through `F.call` asserts what the recovering `main` decides
   from the files on disk, never that a fresh process recovers; each such process claim below has its
   recovering run as a real process.
   DeferredStartTests' direct calls run under `F.virtual_clock()`: launch observation polls only the fake,
@@ -155,7 +160,7 @@ Counts: direct-call unit 334, real-process test 35, removed: exact duplicate 1; 
 | `test_deliver.py::DeferredStartTests::test_intent_is_recorded_before_the_launch_is_typed` | direct-call unit | `F.call` / direct function call |
 | `test_deliver.py::DeferredStartTests::test_launch_herdr_does_not_recognise_is_launched_unregistered` | direct-call unit | `F.call` / direct function call |
 | `test_deliver.py::DeferredStartTests::test_launch_into_a_gone_pane_reports_the_worker_gone` | direct-call unit | `F.call` / direct function call |
-| `test_deliver.py::DeferredStartTests::test_launch_runs_a_private_script_and_is_confirmed_by_its_process` | real-process test | the fake herdr, as an external binary, runs the launch script deliver wrote and reports the argv it execs |
+| `test_deliver.py::DeferredStartTests::test_launch_runs_a_private_script_and_is_confirmed_by_its_process` | real-process test | deliver.py and the fake herdr run as real processes; the fake reads the launch script from the path in the `pane run` argv deliver sent and shlex-parses its `exec` line, without executing it, then answers process-info with that argv as pid 4242 |
 | `test_deliver.py::DeferredStartTests::test_launch_whose_identity_changes_across_the_rename_is_launched_unregistered` | direct-call unit | `F.call` / direct function call |
 | `test_deliver.py::DeferredStartTests::test_launch_whose_pane_goes_away_is_confirmed_by_a_fresh_report_and_died_without_one` | direct-call unit | `F.call` / direct function call |
 | `test_deliver.py::DeferredStartTests::test_launched_agent_already_idle_is_never_prompted_again` | direct-call unit | `F.call` / direct function call |
@@ -438,7 +443,6 @@ Cases added after the base:
 | case | destination | where / boundary property |
 | --- | --- | --- |
 | `test_common.py::CommonTests::test_entry_points_outside_herdr_checks` | real-process test | pending.py and worktrees.py start as scripts: exit status and exactly one stdout line |
-| `test_common.py::DirectCallStateTests::test_call_resets_every_global_and_import_time_setting` | direct-call unit | `F.call` / direct function call |
-| `test_common.py::DirectCallStateTests::test_call_gives_every_module_container_its_fresh_contents` | direct-call unit | scans module values and in-place mutations; its one `python3 -c` probe imports the scripts in a fresh interpreter to read the containers a fresh process holds (review 3:1) |
-| `test_common.py::DirectCallStateTests::test_call_refills_containers_and_gives_the_caller_its_own_back` | direct-call unit | `F._fresh_containers`, nested as round.py's children are |
-| `test_spawn.py::SpawnTests::test_revoked_codex_build_is_refused_on_the_next_call` | direct-call unit | two `F.call` spawns; the build admitted for the first is revoked before the second, which refuses it (review 3:1) |
+| `test_common.py::DirectCallStateTests::test_named_reset_matches_the_scripts_globals_and_import_time_settings` | direct-call unit | scans the scripts' `global`s and import-time environment reads against `F.RESET_COMMON` and `F.RESET_START` |
+| `test_common.py::DirectCallStateTests::test_each_named_item_is_reset_for_the_call_and_given_back` | direct-call unit | `F.call` with a stubbed `main` that records each named item |
+| `test_spawn.py::SpawnTests::test_revoked_codex_build_is_refused_on_the_next_call` | real-process test | two spawns as two processes: codex-ops caches an admitted build for a process's life, so only a new process probes the build revoked between them and refuses it (review 3:1, d-ah-20261011-111225) |

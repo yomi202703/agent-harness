@@ -7,10 +7,10 @@ the first unconsumed entry whose `match` is a prefix of the call's argv is
 consumed (`count` -1 means unlimited). Every call's argv is appended to the log.
 
 `pane run <pane> /bin/sh <script>` with a deliver.py launch script is a
-launch (d-ah-20261009-190153): the double reads the script's `exec` argv and
-records it for the pane, as pid 4242 or an entry's `"pid"`; `"launch": false`
-records none, and an unscripted launch is accepted (herdr 0.9.0: exit 0, empty
-stdout). Until a scripted entry answers them, `pane process-info` then shows
+launch (d-ah-20261009-190153): the double reads the script and shlex-parses
+its `exec` argv, never running it, and records that argv for the pane, as pid
+4242 or an entry's `"pid"`; `"launch": false` records none, and an unscripted
+launch is accepted (herdr 0.9.0: exit 0, empty stdout). Until a scripted entry answers them, `pane process-info` then shows
 the launched process as the foreground group (before a launch: the idle
 shell), `agent get` shows the kind `working` in that pane, and `agent rename`
 gives it a name that `agent get <name>` resolves. An entry with `"launched":
@@ -31,12 +31,14 @@ Two ways to run a script against it (d-ah-20261011-020316):
   `_common._herdr_process`, and round.py's children are called the same way
   through its seam `round.run_child`. It is a test of logic: it shows what
   `main` decides (the envelope it writes, the code it exits with, the files it
-  leaves), never how a process carries that.
+  leaves), never how a process carries that. It promises only the inputs it
+  is given and a named reset of the state the scripts own per invocation,
+  not a fresh interpreter (d-ah-20261011-111225): a test whose assertion
+  depends on two invocations being separate processes runs them with `run`.
 """
 from __future__ import annotations
 
 import contextlib
-import copy
 import importlib
 import inspect
 import io
@@ -220,88 +222,32 @@ def runner(argv: list[str], timeout_s: float) -> subprocess.CompletedProcess:
                                        out.getvalue(), err.getvalue())
 
 
-# _common's module state as a fresh process starts it. A direct call starts
-# from these and gives the caller's values back afterwards, so a nested call
-# (round.py's children) cannot change its parent's. test_common.py checks that
-# this names every `global` any script assigns.
-FRESH_COMMON = {"_trace_path": None, "_run_started": None, "_sleep_count": 0, "_sleep_ms": 0.0,
+# The state the scripts themselves own for one invocation, which a CLI process
+# starts with and a direct call is therefore given (d-ah-20261011-111225):
+# _common's trace, run, sleep and socket counters, and the settings _start reads
+# from the environment once, at import (here from the env the call is given).
+# Each is set at entry and the caller's value given back afterwards, so a nested
+# call (round.py's children) cannot change its parent's. This is the whole
+# reset: nothing else in the interpreter is made fresh (see `call`).
+RESET_COMMON = {"_trace_path": None, "_run_started": None, "_sleep_count": 0, "_sleep_ms": 0.0,
                 "_socket_seq": 0}
-# Settings _start reads from the environment once, at import.
-_START_ENV = {"LAUNCH_OBSERVE_S": ("HERDR_OPS_LAUNCH_OBSERVE_S", 60), "THREAD_DEADLINE_S":
-              ("HERDR_OPS_CODEX_THREAD_DEADLINE_S", 180)}
+RESET_START = {"LAUNCH_OBSERVE_S": ("HERDR_OPS_LAUNCH_OBSERVE_S", 60), "THREAD_DEADLINE_S":
+               ("HERDR_OPS_CODEX_THREAD_DEADLINE_S", 180)}
 
-# Module-level containers (dicts, lists, sets) of every module a script can
-# import, as a fresh process holds them: codex_client._VERSIONS, the NEXT
-# tables, any cache a script fills. A direct call is given these contents, in
-# place so every alias sees them, and the caller's contents back afterwards.
-# The scripts' hooks (deny_*) act at import and are only ever run as processes.
-# test_common.py checks that nothing else a script mutates escapes this.
-CONTAINER_TYPES = (dict, list, set, bytearray)
-MODULE_DIRS = (SCRIPTS.resolve(), (SCRIPTS.parent.parent / "codex-ops" / "scripts").resolve())
-HOOKS = ("deny_delegation", "deny_herdr_commands")
-
-
-def script_modules() -> dict:
-    """{name: module} for every imported module whose file lives in MODULE_DIRS."""
-    found = {}
-    for name, module in list(sys.modules.items()):
-        path = getattr(module, "__file__", None)
-        if path and Path(path).resolve().parent in MODULE_DIRS and name != "__main__":
-            found[name] = module
-    return found
-
-
-def _containers(names=None) -> dict:
-    if names is None:
-        modules = script_modules()
-    else:  # by name: resolving every module's path per call would cost a direct call ~40 ms
-        modules = {name: sys.modules[name] for name in names if name in sys.modules}
-    return {(name, attr): value for name, module in modules.items()
-            for attr, value in list(vars(module).items())
-            if isinstance(value, CONTAINER_TYPES) and not attr.startswith("__")}
-
-
-def _load_all() -> dict:
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    for path in sorted(SCRIPTS.glob("*.py")):
-        if path.stem not in HOOKS:
-            importlib.import_module(path.stem)
-    return {key: copy.deepcopy(value) for key, value in _containers().items()}
-
-
-# Taken before any test runs: importing a script mutates none of its containers.
-# Every module a script imports from MODULE_DIRS is among these.
-FRESH_CONTAINERS = _load_all()
-FRESH_MODULES = frozenset(name for name, _ in FRESH_CONTAINERS) | frozenset(script_modules())
-
-
-def _fill(target, contents) -> None:
-    if isinstance(target, (dict, set)):
-        target.clear()
-        target.update(contents)
-    else:
-        target[:] = contents
-
-
-@contextlib.contextmanager
-def _fresh_containers():
-    live = _containers(FRESH_MODULES)
-    missing = set(live) - set(FRESH_CONTAINERS)
-    if missing:  # a container a script module gained after import has no fresh contents
-        raise AssertionError(f"module containers with no fresh-process contents: {sorted(missing)}")
-    saved = {key: copy.deepcopy(value) for key, value in live.items()}
-    try:
-        for key, value in live.items():
-            _fill(value, copy.deepcopy(FRESH_CONTAINERS[key]))
-        yield
-    finally:
-        for key, value in live.items():
-            _fill(value, saved[key])
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
 
 def call(script: str, args: list[str], env: dict) -> tuple[int, dict | None, str, str]:
     """`main(args)` of `script` in this process, under `env`; same return as `run`.
+
+    It promises only its inputs: argv, `env` as `os.environ`, the fake's files,
+    the injected runner (and a test's injected clock), plus the named reset of
+    RESET_COMMON and RESET_START. It does not make the interpreter as fresh as
+    a new process: any other module, class, stdlib or library state an earlier
+    call left (codex_client._VERSIONS, tempfile's default directory, a test's
+    patches) is still there. An assertion that depends on two invocations being
+    independent processes uses `run` for them (d-ah-20261011-111225).
 
     The exit code is the one `main` raises (`SystemExit`); an exception `main`
     does not catch propagates to the test rather than becoming an exit status.
@@ -310,18 +256,18 @@ def call(script: str, args: list[str], env: dict) -> tuple[int, dict | None, str
     import _start as S
     import round as Q
     module = importlib.import_module(script.removesuffix(".py"))
-    saved = {name: getattr(C, name) for name in FRESH_COMMON}
-    settings = {name: getattr(S, name) for name in _START_ENV}
+    saved = {name: getattr(C, name) for name in RESET_COMMON}
+    settings = {name: getattr(S, name) for name in RESET_START}
     argv0 = sys.argv
     stdout, stderr = io.StringIO(), io.StringIO()
     code = 0
     try:
-        for name, value in FRESH_COMMON.items():
+        for name, value in RESET_COMMON.items():
             setattr(C, name, value)
-        for name, (key, default) in _START_ENV.items():
+        for name, (key, default) in RESET_START.items():
             setattr(S, name, float(env.get(key) or default))
         sys.argv = [str(SCRIPTS / script), *args]
-        with _fresh_containers(), _environ(env), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), \
+        with _environ(env), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), \
                 _patched(C, "_herdr_process", runner), _patched(Q, "run_child", _child):
             try:
                 # A main without parameters reads sys.argv, as measure.py's does.

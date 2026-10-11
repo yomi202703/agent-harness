@@ -494,7 +494,8 @@ class DeferredStartTests(unittest.TestCase):
 
     def test_launch_runs_a_private_script_and_is_confirmed_by_its_process(self):
         # Process: the fake herdr is the external binary that reads the launch script
-        # deliver wrote and answers process-info with the argv that script execs.
+        # deliver wrote, shlex-parses its `exec` line without running it, and answers
+        # process-info with that argv.
         self.runner = F.run
         # d-ah-20261009-190153: no `agent start`; a 0600 script execs the pinned
         # argv with the line naming the brief last, run by /bin/sh in the pane.
