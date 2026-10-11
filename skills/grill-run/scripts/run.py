@@ -28,6 +28,7 @@ from complete_adapter import ACCEPTANCE_OPEN_EXIT, ACCEPTANCE_UNEVALUATED_EXIT
 from spec_contract import Contract, ScopeError, spec_reference, task_contract
 
 DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200}
+STALE_READY = 3  # integrate.sh --check-only: ready against an older main; landing revalidates it
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 
@@ -134,6 +135,7 @@ class Runner:
         self.contract = None
         self.contract_prepared = False
         self.completion_failure = None
+        self.stale_ready = None
 
     def select_seat_mode(self):
         """Omission inherits the checkpoint; old checkpoints always mean seats."""
@@ -691,7 +693,13 @@ class Runner:
         self.save()
 
     def readiness(self, *, mutate):
-        """Recheck acceptance and merge against the current main, never a cached main."""
+        """Recheck acceptance and merge against the current main, never a cached main.
+
+        integrate.sh --check-only exit 3 is stale-ready: the lane is ready against
+        an older main and landing re-runs acceptance on the merge, so it counts as
+        ready when every other check holds (d-ah-20261006-162028).
+        """
+        self.stale_ready = None
         try:
             self.check_contract_completion()
         except ScopeError as error:
@@ -723,13 +731,16 @@ class Runner:
         main = self.git("rev-parse", self.main_ref).stdout.strip()
         integrated = self.call("integrate", [self.lane, "--repo", self.repo, "--check-only"])
         merged = self.git("merge-tree", "--write-tree", main, self.branch, check=False)
-        if integrated.returncode or merged.returncode:
+        if integrated.returncode not in (0, STALE_READY) or merged.returncode:
             return False, "current-main integration/merge-tree check failed"
         if self.git("rev-parse", self.main_ref).stdout.strip() != main or self.head() != head:
             return False, "main or branch moved during readiness checks"
         if self.git("status", "--porcelain").stdout.strip():
             return False, "worktree changed during readiness checks"
         self.check_contract_completion()
+        if integrated.returncode == STALE_READY:
+            base = self.git("merge-base", main, head, check=False).stdout.strip()
+            self.stale_ready = dict(base=base, main=main)
         return True, ""
 
     def inspect(self, *, busy=False, proof=False):
@@ -801,9 +812,18 @@ class Runner:
         out["added_rows_by_origin"] = dict(Counter(r["origin"] for r in self.selected() if "origin" in r))
         if view.state == "READY_TO_LAND":
             if self.state["no_seats"]:
-                out["message"] = "席なしモードで全行のレビューと受け入れ確認が完了し、現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
+                done = "席なしモードで全行のレビューと受け入れ確認が完了し、"
             else:
-                out["message"] = "全行のレビューと受け入れ確認、6席の最終確認が完了し、現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
+                done = "全行のレビューと受け入れ確認、6席の最終確認が完了し、"
+            stale = self.stale_ready
+            if stale:
+                out["stale_ready"] = stale
+                out["message"] = (done + "統合確認は stale-ready でした。受け入れ結果は古い main "
+                                  + (stale["base"][:12] or "?") + " に対して取得したもので、main は現在 "
+                                  + stale["main"][:12] + " です。取り込み時に integrate.sh がマージ結果で"
+                                  "受け入れ確認を再実行します。所有者がこのブランチを取り込めます。")
+            else:
+                out["message"] = done + "現在の main への統合確認も通りました。所有者がこのブランチを取り込めます。"
         return out
 
 
