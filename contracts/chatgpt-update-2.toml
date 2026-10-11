@@ -1,0 +1,10 @@
+# TODO row t-ah-20261011-160858, decision d-ah-20261010-155932: on ChatGPT app 26.1007.30912 every send is refused with "the composer already holds text" on a fresh managed instance (ports 9336 and 9337, 2026-10-12); the empty new chat's composer must read as empty, every safety check of d-ah-20261011-112436 kept.
+lane = "chatgpt-update-2"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "no test gives the insert step the updated app's empty composer markup, which the base reads as holding text"
