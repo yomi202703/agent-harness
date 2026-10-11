@@ -926,6 +926,21 @@ class InventoryTests(unittest.TestCase):
                 result = self.check([self.v2()], [self.v2(**{field: value})], head_inventoried=True)
                 self.assert_refused(result, f"alters {field!r}")
 
+    def test_first_inventory_cannot_change_a_dropped_row(self):
+        # d-ah-20261011-142414: HEAD's dropped rows are final on every path,
+        # so the inventory's four task fields are frozen on them too.
+        dropped = self.v2(status="dropped", reason=f"won't do ({UNIT})")
+        for field, value in (("body", "Clarified work"), ("p", 1),
+                             ("owned_paths", ["different/**"]),
+                             ("acceptance", "test -f revised")):
+            with self.subTest(field=field):
+                result = self.check([dropped], [dropped | {field: value}])
+                self.assert_refused(result, f"dropped row {ROW_ID} is final")
+        self.assertEqual(self.check([dropped], [dropped]).returncode, 0)
+        # A done row keeps the inventory exception.
+        done = self.v2(status="done")
+        self.assertEqual(self.check([done], [done | {"body": "Clarified"}]).returncode, 0)
+
     def test_committed_inventory_marker_cannot_change(self):
         result = self.check([self.v2()], [self.v2()], head_inventoried=True,
                             staged_fields={"inventoried": "d-ah-20261007-021526"})
@@ -1668,6 +1683,20 @@ class DroppedTests(unittest.TestCase):
                 self.assertIn(f"dropped row {first} is final", err)
                 self.queue.write_text(head)
                 self.git("add", "docs")
+
+    def test_the_first_inventory_cannot_edit_a_dropped_row(self):
+        first = self.add()
+        self.commit("row")
+        self.new_todo.drop(self.queue, first, {"reason": self.REASON})
+        self.commit("drop")
+        (self.docs / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": [], "inventoried": UNIT}))
+        self.queue.write_text(json.dumps(self.rows()[first] | {"body": "Reworded"}) + "\n")
+        self.git("add", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"dropped row {first} is final", err)
+        self.assertNotIn("TODO-OK", out)
 
     def test_a_row_depending_on_a_dropped_row_fails(self):
         first = self.add()

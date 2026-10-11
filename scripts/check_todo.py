@@ -7,7 +7,8 @@ Legacy queues (with or without TODO.policy.json) keep their previous rules.
 The staged guard permits only an exact one-time migration, retains v2 rows,
 freezes task fields and requires script receipts for mutable fields/new rows.
 Adding the policy's inventoried decision admits one inventory of task fields;
-row identity, provenance and state stay fixed, and the marker cannot change.
+row identity, provenance and state stay fixed, a dropped row stays whole,
+and the marker cannot change.
 Receipts live in the worktree's git directory and bind HEAD plus queue lines,
 independent of line order (d-ah-20261007-031909).
 The receipt and supersession gates of d-ah-20261006-210203 landing 2,
@@ -914,6 +915,13 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
                 if ((field in before) != (field in after)
                         or before.get(field) != after.get(field)):
                     issues.append(f"{path}: inventory cannot alter {field!r} of {row_id}")
+    # A row HEAD holds as dropped is final on every path, the inventory's
+    # included, receipt or not (d-ah-20261011-142414).
+    for row_id, before in head_rows.items():
+        after = staged_rows.get(row_id)
+        if before.get("status") == "dropped" and after is not None and after != before:
+            issues.append(f"{path}: dropped row {row_id} is final; work that "
+                          "comes back is a new row with origin naming it")
     if head_shape == "v2" or staged_shape == "v2":
         if head_shape == "v2" and staged_shape != "v2":
             issues.append(f"{path}: adopted v2 queue cannot revert to legacy")
@@ -934,9 +942,6 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             else:
                 if before.get("status") == "done" and after.get("status") != "done":
                     issues.append(f"{path}: done row {row_id} is final; a returning defect is a new row")
-                if before.get("status") == "dropped" and after != before:
-                    issues.append(f"{path}: dropped row {row_id} is final; work that "
-                                  "comes back is a new row with origin naming it")
                 for field in V2_IMMUTABLE:
                     if after.get(field) != before.get(field):
                         issues.append(f"{path}: staged change alters {field!r} of "
