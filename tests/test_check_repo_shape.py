@@ -97,6 +97,27 @@ class DocsShapeTests(RepoFixture):
         )
         self.assertEqual(self.check().returncode, 0)
 
+    def test_docs_shape_accepts_json_specs_directly_under_docs_specs(self) -> None:
+        self.track("docs/specs/leak-scan-no-writes.json", "docs/specs/other.json")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_docs_shape_refuses_other_kinds_under_docs_specs(self) -> None:
+        paths = ("docs/specs/notes.md", "docs/specs/spec.json.bak",
+                 "docs/specs/README.md")
+        self.track("docs/specs/ok.json", *paths)
+        result = self.check()
+        self.assertEqual(len(result.violations), len(paths), result)
+        for path in paths:
+            self.assertTrue(any(repr(path) in v for v in result.violations), path)
+
+    def test_docs_shape_refuses_directories_under_docs_specs(self) -> None:
+        self.track("docs/specs/nested/a.json", "docs/specs/nested/deeper/b.json",
+                   "docs/specs/x.json/c.json")
+        result = self.check()
+        self.assertEqual(len(result.violations), 2, result)
+        self.assertIn("'docs/specs/nested/'", result.violations[0])
+        self.assertIn("'docs/specs/x.json/'", result.violations[1])
+
     def test_docs_shape_without_docs_passes(self) -> None:
         self.assertFalse((self.root / "docs").exists())
         self.assertEqual(self.check().returncode, 0)

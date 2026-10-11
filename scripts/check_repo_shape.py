@@ -16,7 +16,8 @@ machine before they were written, and the count is in each comment. A rule that 
 nowhere is not here; a rule that held everywhere is here because a break would
 then be a real break rather than the normal state of every tree.
 The docs shape rule was added by owner choice on 2026-10-07, with no exemption
-for existing paths (d-ah-20261007-005440).
+for existing paths (d-ah-20261007-005440). It names `docs/specs/` for JSON
+specs, the one location d-ah-20261009-165958 chose for them.
 
 What is deliberately NOT a rule, and why:
 
@@ -67,7 +68,12 @@ DOCS_FILES = frozenset((
 DOCS_FILE_PARENTS = frozenset((
     "docs/decisions/units", "docs/decisions/relations", "docs/failures",
 ))
-DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions"}
+# One JSON spec form under docs/specs/ (d-ah-20261009-165958, S1). Only the
+# name is this check's: a spec file directly under it ending in `.json`. Whether
+# the spec lints is the spec linter's question, not a shape this check decides.
+DOCS_SPECS = "docs/specs"
+DOCS_SPEC_SUFFIX = ".json"
+DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS}
 
 
 @dataclass(frozen=True)
@@ -221,6 +227,8 @@ def docs_shape_violations(root: Path) -> list[str]:
             continue
         parent = path.rsplit("/", 1)[0]
         if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
+            continue
+        if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
             continue
         parts = path.split("/")
         reported = path
