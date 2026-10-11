@@ -17,10 +17,12 @@ A v2 row that is not done expires EXPIRY_DAYS days after its `checked` date,
 or after its id's date when it has none (d-ah-20261011-124733): a row checked
 on day D is expired from D+8 onward. The command always names every expired
 row. With --expired (the audit) it fails while any exists. By default, which is
-what the commit gate runs, it fails only when the queue (working file or index)
-differs from HEAD by more than renewals (`checked`, `kept`) and closings
-(status to done): a commit that leaves the queue alone is not refused, and
-renewing or closing is the way out.
+what the commit gate runs, it judges what the commit would record: it fails
+only when the index's queue differs from HEAD's by more than renewals
+(`checked`, `kept`) and closings (status to done), with expiry evaluated on
+the index's rows. Working-tree changes neither trigger nor satisfy it, a
+commit that leaves the queue alone is not refused, and renewing or closing is
+the way out. Outside git or with no HEAD the default does not fail on expiry.
 Expiry is the command's verdict alone: check_text and check_file leave it out,
 so the queue writer and run_todo_done.py can still renew and close an expired
 row. Today is --today or $CHECK_TODO_TODAY (YYYY-MM-DD), else the local date.
@@ -720,24 +722,32 @@ def _parser() -> argparse.ArgumentParser:
                              "else the local date)")
     parser.add_argument("--expired", action="store_true",
                         help="the audit of d-ah-20261011-124733: fail while any "
-                             "row is expired, whatever changed (by default expiry "
-                             "fails only a queue that changes more than "
-                             "renewals and closings)")
+                             "row of the given file is expired, whatever changed "
+                             "(by default expiry fails only when the staged queue "
+                             "changes HEAD's by more than renewals and closings)")
     return parser
 
 
 def expiry(path: Path, today: date, audit: bool) -> Result:
-    """Name every expired row of the working file.
+    """Name every expired row.
 
-    The audit fails while any row is expired. By default expiry fails only a
-    queue that, in the working file or the index, differs from HEAD other than
-    by renewals and closings: an untouched queue passes, so a commit that does
-    not change it is not refused, and renewing or closing stays the way out.
+    The audit judges the working file and fails while any row is expired.
+    By default expiry judges what the commit would record: the index's rows,
+    failing only when the index's queue differs from HEAD's other than by
+    renewals and closings.  Working-tree changes neither trigger nor satisfy
+    it, an index queue equal to HEAD's passes, so a commit that does not
+    change the queue is not refused, and renewing or closing stays the way
+    out.  Outside git, with no HEAD queue or no staged queue, the default
+    names the working file's expired rows and passes.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError, ValueError):
-        return Result()
+    view = None if audit else git_view(path)
+    if view is not None and view.head_queue is not None and view.staged_queue is not None:
+        text = view.staged_queue
+    else:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            return Result()
     found = expired_rows(text, today)
     if not found:
         return Result()
@@ -748,12 +758,10 @@ def expiry(path: Path, today: date, audit: bool) -> Result:
         for item in found)
     if audit:
         return Result(violations=lines)
-    view = git_view(path)
-    if (changes_beyond_renewal(view.head_queue, text)
-            or changes_beyond_renewal(view.head_queue, view.staged_queue)):
+    if view is not None and changes_beyond_renewal(view.head_queue, view.staged_queue):
         return Result(violations=lines + (
-            f"{path}: the queue changes more than renewals and closings while "
-            "rows are expired; renew or close them first",))
+            f"{path}: the staged queue changes more than renewals and closings "
+            "while rows are expired; renew or close them first",))
     print("\n".join(lines), file=sys.stderr)
     return Result()
 

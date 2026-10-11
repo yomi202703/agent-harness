@@ -1110,9 +1110,11 @@ class V2StagedTests(unittest.TestCase):
 
 
 class ExpiryStagedTests(unittest.TestCase):
-    """The commit gate runs the default command; it fails on expiry only when
-    the queue changes by more than renewals and closings, so a commit that
-    leaves the queue alone passes and renewing or closing is the way out.
+    """The commit gate runs the default command; it judges the index against
+    HEAD and fails on expiry only when the staged queue changes by more than
+    renewals and closings, so a commit that leaves the queue alone passes,
+    working-tree changes neither trigger nor satisfy it, and renewing or
+    closing is the way out.
     `--expired` is the audit and fails while any row is expired."""
     setUp = ImmutabilityTests.setUp
     git = ImmutabilityTests.git
@@ -1132,6 +1134,10 @@ class ExpiryStagedTests(unittest.TestCase):
         result = subprocess.run(argv, cwd=self.repo, capture_output=True, text=True,
                                 env={**os.environ, checker.TODAY_ENV: today})
         return result.returncode, result.stdout, result.stderr
+
+    def git_out(self, *args):
+        return subprocess.run(("git", *args), cwd=self.repo, check=True,
+                              capture_output=True, text=True).stdout
 
     def audit(self, today=TODAY):
         return self.gate(today, "--expired")
@@ -1169,9 +1175,82 @@ class ExpiryStagedTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"expired row {OLD_ID}", err)
         self.assertIn("changes more than renewals and closings", err)
-        # The same, unstaged: the working file is what the reader sees.
-        self.git("reset", "-q", "docs")
-        self.assertEqual(self.gate()[0], 1)
+
+    def test_an_unrelated_commit_passes_beside_an_unstaged_added_row(self):
+        # Review 1:1: a script-added row left unstaged is not in the commit,
+        # so the commit is judged on the index, which equals HEAD.
+        import new_todo
+        from datetime import datetime
+        self.adopt()
+        new_todo.add(self.queue, {"body": "More", "p": 2, "decision": UNIT,
+                                  "origin": ROW_ID, "owned_paths": ["x"]},
+                     datetime(2026, 10, 20, 9, 0, 0))
+        (self.repo / "other.txt").write_text("unrelated\n")
+        self.git("add", "other.txt")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK 3", out)
+        self.assertIn(f"expired row {OLD_ID}", err)
+        self.assertIn(f"expired row {ROW_ID}", err)
+        self.assertEqual(self.audit()[0], 1)
+
+    def test_unstaged_renewals_do_not_excuse_a_staged_added_row(self):
+        # Review 1:2: the commit records the staged addition beside expired
+        # rows; renewing them only in the working tree does not change that.
+        import new_todo
+        from datetime import date, datetime
+        self.adopt()
+        new_todo.add(self.queue, {"body": "More", "p": 2, "decision": UNIT,
+                                  "origin": ROW_ID, "owned_paths": ["x"]},
+                     datetime(2026, 10, 20, 9, 0, 0))
+        self.git("add", "docs")
+        for row_id in (OLD_ID, ROW_ID):
+            new_todo.renew(self.queue, row_id, {"kept": "still needed"},
+                           date(2026, 10, 20))
+        self.assertTrue(self.git_out("diff", "--name-only").strip())
+        code, out, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertNotIn("TODO-OK", out)
+        self.assertIn(f"expired row {OLD_ID}", err)
+        self.assertIn(f"expired row {ROW_ID}", err)
+        self.assertIn("changes more than renewals and closings", err)
+        # Staging the renewals is the way out.
+        self.git("add", "docs")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_an_unstaged_renewal_leaves_the_row_expired_at_the_gate(self):
+        # The working file renews a row, the index does not: the gate judges
+        # the index, which equals HEAD, so it passes and names both rows.
+        import new_todo
+        from datetime import date
+        self.adopt()
+        new_todo.renew(self.queue, ROW_ID, {"kept": "still needed"}, date(2026, 10, 20))
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"expired row {ROW_ID}", err)
+
+    def test_before_the_first_commit_the_gate_names_expired_rows_and_passes(self):
+        fresh = self.repo / "fresh"
+        (fresh / "docs").mkdir(parents=True)
+        subprocess.run(("git", "init", "-q"), cwd=fresh, check=True)
+        units = fresh / "docs" / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text("# unit\n", encoding="utf-8")
+        (fresh / "docs" / "TODO.policy.json").write_text(
+            json.dumps({"grandfathered": [OLD_ID, ROW_ID]}), encoding="utf-8")
+        queue = fresh / "docs" / "TODO.jsonl"
+        text = "".join(json.dumps(checker.migrated(row)) + "\n"
+                       for row in (self.old_row(owned_paths=["x"]),
+                                   self.new_row(owned_paths=["x"])))
+        queue.write_text(text, encoding="utf-8")
+        checker.record_write(queue, None, text)
+        subprocess.run(("git", "add", "docs"), cwd=fresh, check=True)
+        argv = ["python3", str(Path(checker.__file__).resolve()), str(queue)]
+        result = subprocess.run(argv, cwd=fresh, capture_output=True, text=True,
+                                env={**os.environ, checker.TODAY_ENV: self.TODAY})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"expired row {OLD_ID}", result.stderr)
+        self.assertIn(f"expired row {ROW_ID}", result.stderr)
 
     def test_a_renew_only_queue_passes_the_gate_while_other_rows_stay_expired(self):
         import new_todo
