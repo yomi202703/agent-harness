@@ -19,7 +19,8 @@ on day D is expired from D+8 onward. The command always names every expired
 row. With --expired (the audit) it fails while any exists. By default, which is
 what the commit gate runs, it judges what the commit would record: it fails
 only when the index's queue differs from HEAD's by more than renewals
-(`checked`, `kept`) and closings (status to done), with expiry evaluated on
+(`checked`, `kept`) and closings (status to done or dropped), with expiry
+evaluated on
 the index's rows. Working-tree changes neither trigger nor satisfy it, a
 commit that leaves the queue alone is not refused, and renewing or closing is
 the way out. Outside git or with no HEAD the default does not fail on expiry.
@@ -42,6 +43,16 @@ the lane's row in harness/farm/lanes.jsonl carries `closed_at`, and is unmet
 otherwise, outside git included. Whether a row is waiting is derived from
 `depends_on` on every run and printed, one line per waiting row; no status
 records it.
+
+`dropped` is the second terminal status (d-ah-20261011-142414): a row decided
+as won't-do ends there through new_todo.py drop, whose `reason` names a
+decision unit (d-...) that exists under the queue's decisions/units. A dropped
+row needs no acceptance, never expires and is never changed again; work that
+comes back is a new row with `origin` naming it. A row that is neither done
+nor dropped and lists a dropped row in `depends_on` fails, because that wait
+can no longer be met. For hidden waits a dropped row is finished like a done
+one. The staged guard admits the move only with a script receipt, and the
+expiry gate counts it as a closing.
 """
 
 from __future__ import annotations
@@ -80,7 +91,11 @@ V2_MARKERS = frozenset({"status", "acceptance", "reason", "origin"})
 V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
                      "status", "acceptance", "depends_on", "origin", "reason",
                      "checked", "kept"})
-STATUSES = ("open", "waiting_owner", "blocked", "done")
+STATUSES = ("open", "waiting_owner", "blocked", "done", "dropped")
+# Statuses a row never leaves; neither expires nor is waited on.
+TERMINAL = ("done", "dropped")
+# A decision unit id cited in a dropped row's reason.
+CITED_UNIT_RE = re.compile(r"(?<![A-Za-z0-9_-])d-[a-z0-9]+-\d{8}-\d{3,}(?![A-Za-z0-9_-])")
 V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin")
 INVENTORY_FIELDS = frozenset({"body", "p", "owned_paths", "acceptance"})
 # `update` writes these; `renew` alone writes checked and kept.
@@ -311,7 +326,7 @@ def _check_row(
     if shape == "v2":
         if not isinstance(row.get("status"), str) or row["status"] not in STATUSES:
             issues.append(_line_issue(path, line_number,
-                "key 'status' must be open, waiting_owner, blocked or done"))
+                "key 'status' must be open, waiting_owner, blocked, done or dropped"))
         for key in ("reason", "origin"):
             if key in row and not (isinstance(row[key], str) and row[key].strip()):
                 issues.append(_line_issue(path, line_number,
@@ -331,6 +346,10 @@ def _check_row(
         if row.get("status") in ("waiting_owner", "blocked") and "reason" not in row:
             issues.append(_line_issue(path, line_number,
                 "waiting_owner and blocked rows require 'reason'"))
+        if row.get("status") == "dropped":
+            problem = drop_reason_problem(row.get("reason"), path.parent / UNITS_DIR)
+            if problem is not None:
+                issues.append(_line_issue(path, line_number, problem))
     command_key = "acceptance" if shape == "v2" else "done"
     if command_key in row:
         done = row[command_key]
@@ -367,6 +386,36 @@ def _check_row(
     return issues
 
 
+def drop_reason_problem(reason: object, units: Path) -> str | None:
+    """None when `reason` is a non-empty string naming a decision unit whose
+    file exists in `units`, else why a dropped row cannot carry it."""
+    if not (isinstance(reason, str) and reason.strip()):
+        return "a dropped row requires a non-empty 'reason' naming its decision unit"
+    cited = CITED_UNIT_RE.findall(reason)
+    if not cited:
+        return "a dropped row's 'reason' must name the decision unit (d-...) it is dropped under"
+    if not any((units / f"{unit}.md").is_file() for unit in cited):
+        return (f"a dropped row's 'reason' names {', '.join(cited)}, which is not "
+                f"a unit in {units}")
+    return None
+
+
+def dropped_dependencies(text: str) -> list[tuple[str, str]]:
+    """(row id, dropped row id) for every row that is neither done nor dropped
+    and lists a dropped row in `depends_on`."""
+    if queue_shape(text) != "v2":
+        return []
+    rows = _rows_by_id(text)
+    out: list[tuple[str, str]] = []
+    for row_id, row in rows.items():
+        if row.get("status") in TERMINAL or not _is_string_list(row.get("depends_on")):
+            continue
+        for entry in row["depends_on"]:
+            if rows.get(entry, {}).get("status") == "dropped":
+                out.append((row_id, entry))
+    return out
+
+
 def parse_day(value: object) -> date | None:
     """A YYYY-MM-DD string naming a real day, else None."""
     if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
@@ -395,7 +444,8 @@ def last_checked(row: dict) -> date | None:
 
 
 def expired_rows(text: str, today: date) -> list[Expired]:
-    """Every v2 row not done whose last check is more than EXPIRY_DAYS ago.
+    """Every v2 row not done or dropped whose last check is more than
+    EXPIRY_DAYS ago.
 
     A row the validator refuses (no id, bad `checked`) is left to it.
     """
@@ -403,7 +453,7 @@ def expired_rows(text: str, today: date) -> list[Expired]:
         return []
     out: list[Expired] = []
     for row in _rows_by_id(text).values():
-        if row.get("status") == "done":
+        if row.get("status") in TERMINAL:
             continue
         since = last_checked(row)
         if since is not None and (today - since).days > EXPIRY_DAYS:
@@ -414,8 +464,9 @@ def expired_rows(text: str, today: date) -> list[Expired]:
 
 def changes_beyond_renewal(head: str | None, text: str | None) -> bool:
     """True when `text` differs from HEAD's queue other than by rows whose
-    `checked`/`kept` changed or whose status became done; line order is not a
-    change. False where there is no HEAD queue or no text to compare."""
+    `checked`/`kept` changed, whose status became done, or which were dropped
+    (status and reason); line order is not a change. False where there is no
+    HEAD queue or no text to compare."""
     if head is None or text is None:
         return False
     before, after = _rows_by_id(head), _rows_by_id(text)
@@ -427,7 +478,10 @@ def changes_beyond_renewal(head: str | None, text: str | None) -> bool:
         for field in set(row) | set(old):
             if row.get(field) == old.get(field) or field in RENEW_FIELDS:
                 continue
-            if field == "status" and row.get("status") == "done":
+            if field == "status" and row.get("status") in TERMINAL:
+                continue
+            if (field == "reason" and row.get("status") == "dropped"
+                    and old.get("status") != "dropped"):
                 continue
             return True
     return False
@@ -454,19 +508,20 @@ def cited_ids(row: dict) -> list[str]:
 
 def hidden_waits(text: str) -> list[HiddenWait]:
     """Every unfinished v2 row naming another unfinished row of the queue in
-    its prose while leaving it out of `depends_on`."""
+    its prose while leaving it out of `depends_on`; done and dropped rows are
+    finished on both sides."""
     if queue_shape(text) != "v2":
         return []
     rows = _rows_by_id(text)
     out: list[HiddenWait] = []
     for row_id, row in rows.items():
-        if row.get("status") == "done":
+        if row.get("status") in TERMINAL:
             continue
         listed = row.get("depends_on")
         listed = set(listed) if _is_string_list(listed) else set()
         for cited in cited_ids(row):
             other = rows.get(cited)
-            if (cited == row_id or other is None or other.get("status") == "done"
+            if (cited == row_id or other is None or other.get("status") in TERMINAL
                     or cited in listed):
                 continue
             out.append(HiddenWait(row_id, cited, str(other.get("status"))))
@@ -564,7 +619,7 @@ def waiting(text: str, lanes: Lanes) -> list[tuple[str, str, list[str]]]:
     rows = _rows_by_id(text)
     out: list[tuple[str, str, list[str]]] = []
     for row_id, row in rows.items():
-        if row.get("status") == "done" or not _is_string_list(row.get("depends_on")):
+        if row.get("status") in TERMINAL or not _is_string_list(row.get("depends_on")):
             continue
         unmet: list[str] = []
         for entry in row["depends_on"]:
@@ -675,6 +730,9 @@ def check_text(path: Path, text: str, policy: Policy | None) -> Result:
         violations.extend(_check_row(path, line_number, line, policy, shape))
     if policy is not None:
         violations.extend(_check_ids(path, lines))
+    for row_id, dropped in dropped_dependencies(text):
+        violations.append(f"{path}: row {row_id} depends on dropped row {dropped}, "
+                          "a wait that can no longer be met; take it out of depends_on")
     return Result(row_count=len(lines), shape=shape, violations=tuple(violations))
 
 
@@ -833,6 +891,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             else:
                 if before.get("status") == "done" and after.get("status") != "done":
                     issues.append(f"{path}: done row {row_id} is final; a returning defect is a new row")
+                if before.get("status") == "dropped" and after != before:
+                    issues.append(f"{path}: dropped row {row_id} is final; work that "
+                                  "comes back is a new row with origin naming it")
                 for field in V2_IMMUTABLE:
                     if after.get(field) != before.get(field):
                         issues.append(f"{path}: staged change alters {field!r} of "
@@ -848,16 +909,18 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             row = staged_rows[row_id]
             if "owned_paths" not in row:
                 issues.append(f"{path}: new v2 row {row_id} requires owned_paths")
-            if row.get("status") == "done":
-                issues.append(f"{path}: new v2 row {row_id} cannot be admitted done")
+            if row.get("status") in TERMINAL:
+                issues.append(f"{path}: new v2 row {row_id} cannot be admitted "
+                              f"{row.get('status')}")
             if "origin" not in row and sum(
                     other.get("decision") == row.get("decision") and "origin" not in other
                     for other in staged_rows.values()) > 1:
                 issues.append(f"{path}: a unit is admitted with exactly one row; "
                               f"further row {row_id} requires origin")
         if controlled_change and not has_write_receipt(path, view.head_queue, view.staged_queue):
-            issues.append(f"{path}: status, reason, depends_on, checked, kept "
-                          "and new v2 rows must be written through the queue scripts")
+            issues.append(f"{path}: status (dropped included), reason, depends_on, "
+                          "checked, kept and new v2 rows must be written through "
+                          "the queue scripts")
     for row_id, row in staged_rows.items():
         before = head_rows.get(row_id)
         if before is None:
