@@ -45,9 +45,10 @@ How the model's synthetic world is realised, exactly and not approximately:
   `Lane.head` is a synthetic 40-hex id whose first nibble encodes `fix:`. Each
   `Work` resets the lane branch to the lane's base commit and lays down one
   commit carrying the whole accumulated `touched` set ── which is precisely the
-  shape the model describes ("the model's lane is a single tip commit", model
-  .py:56). The model id is written into the subject, so the real commit is
-  unique and maps back without a second index.
+  shape the model describes ("the model's lane is a single tip commit named
+  by `Lane.head`", model's module docstring on model.Lane). The model id is
+  written into the subject, so the real commit is unique and maps back without
+  a second index.
 
   `WriteReceipt(tree=T)` writes the real tree id when T is a tree some `Work`
   produced, and writes T itself when it is not. Both are true statements: the

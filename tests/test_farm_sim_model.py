@@ -149,18 +149,31 @@ class PurityTest(unittest.TestCase):
 class ProvenanceTest(unittest.TestCase):
     """The sim says where each copied rule comes from. A line number drifts
     the moment the original is edited; a symbol name either still resolves or
-    this test names the one that does not."""
+    this test names the one that does not.
 
-    MODULES = ("integrate", "receipts", "scope", "fixgate", "attest",
-               "hookcheck", "registry", "contract")
+    Each file is scanned as one text, not line by line, so a reference that
+    wraps (`model` / `.py:56`, or `integrate.` / `land`) across a line break,
+    its indentation and a leading `#` is still seen, and is reported at the
+    line it starts on."""
+
+    FARM_MODULES = ("integrate", "receipts", "scope", "fixgate", "attest",
+                    "hookcheck", "registry", "contract")
+    SIM_MODULES = ("model", "differential", "faults", "invariants", "runner")
+
+    # A line break, the next line's indentation and an optional comment marker.
+    BREAK = r"[ \t]*\n[ \t]*(?:#[ \t]*)?"
 
     def _files(self) -> list[Path]:
         return (sorted((ROOT / "harness" / "farm" / "sim").glob("*.py"))
                 + sorted((ROOT / "tests").glob("test_farm_sim_*.py")))
 
+    def _source(self, module: str) -> Path:
+        if module in self.SIM_MODULES:
+            return ROOT / "harness" / "farm" / "sim" / f"{module}.py"
+        return ROOT / "harness" / "farm" / f"{module}.py"
+
     def _top_level_names(self, module: str) -> set[str]:
-        tree = ast.parse((ROOT / "harness" / "farm" / f"{module}.py")
-                         .read_text(encoding="utf-8"))
+        tree = ast.parse(self._source(module).read_text(encoding="utf-8"))
         names: set[str] = set()
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
@@ -171,28 +184,93 @@ class ProvenanceTest(unittest.TestCase):
             elif (isinstance(node, ast.AnnAssign)
                   and isinstance(node.target, ast.Name)):
                 names.add(node.target.id)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                names.update((a.asname or a.name).split(".")[0]
+                             for a in node.names)
         return names
 
+    def line_references(self, text: str) -> list[tuple[int, str]]:
+        b = self.BREAK
+        line_ref = re.compile(
+            rf"\b[a-z_]+(?:{b})?\.(?:{b})?(?:py|sh)(?:{b})?:(?:{b})?\d+")
+        return [(text.count("\n", 0, m.start()) + 1,
+                 re.sub(b, "", m.group()))
+                for m in line_ref.finditer(text)]
+
+    def missing_symbols(self, text: str,
+                        names: dict[str, set[str]]) -> list[tuple[int, str]]:
+        b = self.BREAK
+        ref = re.compile(r"\b(%s)(\.|%s\.|\.%s)([A-Za-z_]\w*)(\s?)"
+                         % ("|".join(names), b, b))
+        missing = []
+        for m in ref.finditer(text):
+            module, joint, symbol, after = m.groups()
+            if symbol in ("py", "sh") or symbol in names[module]:
+                continue
+            # A break after the dot is also where a sentence ending in a
+            # module's name ("... the model.") meets the next one, which
+            # starts with a capitalised word or another module's reference.
+            if joint.startswith(".") and joint != "." and (
+                    symbol in names
+                    or (symbol[0].isupper() and symbol[1:].islower()
+                        and after)):
+                continue
+            missing.append((text.count("\n", 0, m.start()) + 1,
+                            f"{module}.{symbol}"))
+        return missing
+
+    def _names(self) -> dict[str, set[str]]:
+        return {m: self._top_level_names(m)
+                for m in self.FARM_MODULES + self.SIM_MODULES}
+
     def test_no_line_number_references(self):
-        line_ref = re.compile(r"\b[a-z_]+\.(?:py|sh):\d+")
         found = [f"{path.relative_to(ROOT)}:{number}: {hit}"
                  for path in self._files()
-                 for number, line in enumerate(
-                     path.read_text(encoding="utf-8").splitlines(), 1)
-                 for hit in line_ref.findall(line)]
+                 for number, hit in self.line_references(
+                     path.read_text(encoding="utf-8"))]
         self.assertEqual(found, [])
 
     def test_every_named_symbol_exists(self):
-        names = {m: self._top_level_names(m) for m in self.MODULES}
-        ref = re.compile(r"\b(%s)\.([A-Za-z_]\w*)" % "|".join(self.MODULES))
-        missing = [f"{path.relative_to(ROOT)}:{number}: {module}.{symbol}"
+        names = self._names()
+        missing = [f"{path.relative_to(ROOT)}:{number}: {hit}"
                    for path in self._files()
-                   for number, line in enumerate(
-                       path.read_text(encoding="utf-8").splitlines(), 1)
-                   for module, symbol in ref.findall(line)
-                   if symbol not in ("py", "sh")
-                   and symbol not in names[module]]
+                   for number, hit in self.missing_symbols(
+                       path.read_text(encoding="utf-8"), names)]
         self.assertEqual(missing, [])
+
+    # The fixtures below write "@" for "." so that this file, which the scan
+    # itself reads, does not hold the stale references they plant.
+    def test_wrapped_references_are_caught(self):
+        names = self._names()
+        text = ("x = 1\n"
+                "    # the shape the model describes (model\n"
+                "    # @py:56), and integrate@py:\n"
+                "    # 105 too\n"
+                '    """see integrate@\n'
+                "    nosuch and model\n"
+                "    @vanished, and fixgate@\n"
+                '    # gone_too"""\n').replace("@", ".")
+        self.assertEqual(
+            self.line_references(text),
+            [(2, "model@py:56".replace("@", ".")),
+             (3, "integrate@py:105".replace("@", "."))])
+        self.assertEqual(
+            self.missing_symbols(text, names),
+            [(5, "integrate@nosuch".replace("@", ".")),
+             (6, "model@vanished".replace("@", ".")),
+             (7, "fixgate@gone_too".replace("@", "."))])
+
+    def test_ordinary_prose_does_not_trip_it(self):
+        names = self._names()
+        text = ("# A receipt names the contract@ The lane is the model@\n"
+                "# The model@ Then the runner@\n"
+                "# Then integrate@land runs, as the model@\n"
+                "# integrate@gather_issues says, and model@Lane is frozen@\n"
+                '"""Each model@py file, see differential@py\'s stub and\n'
+                "integrate@sh, at model@step and\n"
+                'faults@events@"""\n').replace("@", ".")
+        self.assertEqual(self.line_references(text), [])
+        self.assertEqual(self.missing_symbols(text, names), [])
 
 
 class ChecksTest(unittest.TestCase):
