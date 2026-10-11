@@ -563,6 +563,37 @@ class DropTests(CleanEnv):
             self.queue, self.rid, {"status": "dropped", "reason": self.REASON}),
             "written by drop")
 
+    def test_add_cannot_admit_a_dropped_row(self):
+        receipts = self.base / ".git" / "todo-writes"
+        before = sorted(receipts.iterdir())
+        self.assert_refused(lambda: new_todo.add(self.queue, self.payload(
+            origin=self.rid, status="dropped", reason=self.REASON), FIXED),
+            "written by drop")
+        self.assertEqual(sorted(receipts.iterdir()), before)
+
+    def test_a_row_head_holds_dropped_is_never_changed_by_the_writer(self):
+        """A hand reopen of a committed dropped row is refused even where a
+        receipt for the reopened text exists."""
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "admit", cwd=self.base)
+        new_todo.drop(self.queue, self.rid, {"reason": self.REASON})
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "drop", cwd=self.base)
+        head = self.queue.read_text()
+        reopened = {**self.row(), "status": "open"}
+        del reopened["reason"]
+        self.queue.write_text(json.dumps(reopened) + "\n")
+        check_todo.record_write(self.queue, head, self.queue.read_text())
+        for name, call in (
+                ("update", lambda: new_todo.update(self.queue, self.rid, {"depends_on": []})),
+                ("renew", lambda: new_todo.renew(self.queue, self.rid, {"kept": "why"},
+                                                 self.TODAY)),
+                ("drop", lambda: new_todo.drop(self.queue, self.rid, {"reason": self.REASON})),
+                ("add", lambda: new_todo.add(self.queue, self.payload(origin=self.rid),
+                                             FIXED))):
+            with self.subTest(call=name):
+                self.assert_refused(call, "is final")
+
     def test_cli_drop_reads_the_reason_on_stdin(self):
         command = [sys.executable, str(SCRIPT), "drop", "--id", self.rid,
                    "--queue", str(self.queue)]
