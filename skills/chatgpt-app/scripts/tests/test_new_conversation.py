@@ -222,6 +222,8 @@ class StandInPage:
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
         self.composer_el = 0         # which composer element the page holds
+        self.prediction = None       # the app's message prediction, shown as
+                                     # a widget in an empty composer
         # 26.1007.30912: a send first opens an unsaved conversation, its
         # sidebar row keyed by the app's local id, and its turns render a
         # little later; the row takes the server's id once the server sends
@@ -352,7 +354,8 @@ class StandInPage:
             "snapshot": json.dumps(self.snapshot(), sort_keys=True),
             "guard": g and {"token": g["token"],
                             "armed": json.dumps(g["armed"], sort_keys=True)},
-            "composer": {"id": self.composer_el, "text": self.composer},
+            "composer": {"id": self.composer_el, "text": self.composer,
+                         "widget": self.prediction},
             "active": self.active_el,
             "other": self.other_editor,
             "selection": self.selection_to,
@@ -997,6 +1000,61 @@ def test_a_composer_already_holding_text_is_not_typed_into(app, capsys):
                                           "already holds text", composer=DRAFT)
     assert app.page.inserted == []
     assert "left as it is" in captured.err
+    assert "new-chat draft" in captured.err, "the refusal names the draft"
+
+
+# --- 26.1007.30912: the empty composer's own markup (chatgpt-update-2) ------
+# An empty composer is one <p> holding ProseMirror's trailing break, and the
+# app can show its message prediction in it as a widget decoration with text
+# (`.ProseMirror-widget`, data-cumberbatch). The widget is no part of the
+# document: the composer is empty, and the prompt goes in.
+PREDICTION = "a message the app predicts"
+
+
+def test_an_empty_composer_showing_a_prediction_takes_the_prompt(app, capsys):
+    app.page.prediction = PREDICTION
+    assert ask.main([PROMPT]) == 0
+    assert app.page.typed == [PROMPT]
+    assert app.page.inserted == [(None, PROMPT)]
+
+
+def test_a_draft_is_refused_with_a_prediction_set(app, capsys):
+    # Reading the widget as nothing hides no draft: the draft is document.
+    stored = _owner(app)
+    app.page.prediction = PREDICTION
+    app.page.composer = DRAFT
+    _refused_with_nothing_sent(app, capsys, stored, "already holds text",
+                               composer=DRAFT)
+    assert app.page.inserted == []
+
+
+def test_a_cleanup_reads_the_prediction_back_as_an_empty_composer(app, capsys):
+    # No button by the last look: the prompt is deleted, the composer is
+    # empty again and the prediction shows; that is "cleared".
+    app.page.prediction = PREDICTION
+    app.page.button_after = ask.SEND_TRIES
+    assert ask.main([PROMPT]) == 8
+    err = capsys.readouterr().err
+    assert "no enabled send button" in err
+    assert "did not come out empty" not in err
+    assert app.page.composer == "" and app.page.typed == []
+
+
+def test_a_prediction_shown_only_after_the_deletion_reads_as_cleared(app, capsys):
+    # The cleanup's own read on its own: no prediction while the composer is
+    # empty before the insertion, so the insertion goes in as it did at the
+    # base; the app has one to show by the time the deletion leaves the
+    # composer empty again, and shows it there. The base read the widget's
+    # text after the deletion and reported "not cleared".
+    app.page.button_after = ask.SEND_TRIES
+    app.page.after_insert = _once(
+        lambda page: setattr(page, "prediction", PREDICTION))
+    assert ask.main([PROMPT]) == 8
+    err = capsys.readouterr().err
+    assert app.page.inserted == [(None, PROMPT)], "the insertion went in"
+    assert "no enabled send button" in err
+    assert "did not come out empty" not in err
+    assert app.page.composer == "" and app.page.typed == []
 
 
 @pytest.mark.parametrize("button_after", [0, 1, ask.SEND_TRIES],
