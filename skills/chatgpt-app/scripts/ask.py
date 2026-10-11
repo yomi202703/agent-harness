@@ -78,10 +78,12 @@ was not issued by this script. A non-zero exit ends stderr with a `NEXT:`
 line saying what the caller does about it.
 """
 import contextlib
+import ctypes
 import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -467,10 +469,10 @@ def start_reaper():
 
 
 def _processes():
-    """{pid: (start time, identity)} of every process, from one `ps`.
+    """{pid: (start time, command)} of every process, from one `ps`.
 
-    The identity is the row's start time and command, whitespace collapsed:
-    what SIGNAL_IF_SAME compares against when it signals that pid."""
+    The start time is `lstart`, whole seconds; the command has its
+    whitespace collapsed."""
     out = subprocess.run(["ps", "-axo", "pid=,lstart=,command="],
                          capture_output=True, text=True).stdout
     rows = {}
@@ -483,14 +485,58 @@ def _processes():
                                                 "%a %b %d %H:%M:%S %Y"))
         except ValueError:
             continue
-        rows[int(parts[0])] = (started, " ".join(line.split()[1:]))
+        rows[int(parts[0])] = (started, " ".join(parts[6].split()))
     return rows
+
+
+PROC_PIDTBSDINFO = 3
+
+
+class _BSDInfo(ctypes.Structure):
+    """<sys/proc_info.h> struct proc_bsdinfo, 136 bytes."""
+    _fields_ = [("flags", ctypes.c_uint32), ("status", ctypes.c_uint32),
+                ("xstatus", ctypes.c_uint32), ("pid", ctypes.c_uint32),
+                ("ppid", ctypes.c_uint32), ("uid", ctypes.c_uint32),
+                ("gid", ctypes.c_uint32), ("ruid", ctypes.c_uint32),
+                ("rgid", ctypes.c_uint32), ("svuid", ctypes.c_uint32),
+                ("svgid", ctypes.c_uint32), ("rfu_1", ctypes.c_uint32),
+                ("comm", ctypes.c_char * 16), ("name", ctypes.c_char * 32),
+                ("nfiles", ctypes.c_uint32), ("pgid", ctypes.c_uint32),
+                ("pjobc", ctypes.c_uint32), ("e_tdev", ctypes.c_uint32),
+                ("e_tpgid", ctypes.c_uint32), ("nice", ctypes.c_int32),
+                ("start_tvsec", ctypes.c_uint64),
+                ("start_tvusec", ctypes.c_uint64)]
+
+
+def _start_time(pid):
+    """(seconds, microseconds) the process `pid` started at, or None.
+
+    From proc_pidinfo(PROC_PIDTBSDINFO): pbi_start_tvsec and
+    pbi_start_tvusec, the finest start time macOS gives an unprivileged
+    caller, and fine enough that a pid reused by a later process reads
+    differently even within the same second. None when the pid is gone,
+    not readable, or this is not macOS, so a caller signals nothing then.
+    """
+    try:
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+    except OSError:
+        return None
+    info = _BSDInfo()
+    got = libproc.proc_pidinfo(ctypes.c_int(pid), PROC_PIDTBSDINFO,
+                               ctypes.c_uint64(0), ctypes.byref(info),
+                               ctypes.sizeof(info))
+    if got != ctypes.sizeof(info) or info.pid != pid:
+        return None
+    return int(info.start_tvsec), int(info.start_tvusec)
 
 
 def instance_helpers(port, pid):
     """The crash helpers of the managed instance `pid` on `port`.
 
-    {pid: identity}, as one `ps` listed them (_processes).
+    {pid: (seconds, microseconds) it started at}. One `ps` lists them by
+    command and start second, and each one's start is then read to the
+    microsecond (_start_time) and kept only if it is still that second, so
+    the pid read is the process listed.
 
     The app's crashpad handlers are reparented to launchd at once, so they
     are not its children; they are told apart by the instance's own profile
@@ -503,29 +549,46 @@ def instance_helpers(port, pid):
         return {}
     since = rows[pid][0]
     database = f"--database={os.path.join(managed_profile(port), 'Crashpad')}"
-    return {hp: ident for hp, (started, ident) in rows.items()
-            if hp != pid and started >= since and "crashpad" in ident
-            and database in ident.split()}
+    helpers = {}
+    for hp, (started, command) in rows.items():
+        if (hp == pid or started < since or "crashpad" not in command
+                or database not in command.split()):
+            continue
+        start = _start_time(hp)
+        if start and start[0] == int(started):
+            helpers[hp] = start
+    return helpers
 
 
-# `sh -c SIGNAL_IF_SAME sh PID IDENTITY`: TERM the pid only if `ps`, read in
-# this same step, still shows it with that start time and command (finding
-# 6:3). Globbing is off so a command's `*` stays a word.
-SIGNAL_IF_SAME = ('set -f; row=$(ps -p "$1" -o lstart= -o command=) || exit 0; '
-                  'pid=$1; want=$2; set -- $row; '
-                  '[ "$*" = "$want" ] && exec kill -TERM "$pid"; exit 0')
+def _signal_if_same(pid, start):
+    """TERM `pid` only if it still started at `start`, to the microsecond.
+
+    The read and the signal are one step with nothing between them but two
+    system calls (finding 7:2). What remains is the gap between those two
+    calls: a helper that exits and whose pid is given to a new process in
+    that gap is signalled. macOS offers no unprivileged way to close it (no
+    pidfd; a task port needs entitlements, and crashpad leaves the process
+    group by setsid), so it is accepted as the platform's limit
+    (d-ah-20261011-121027).
+    """
+    if _start_time(pid) != start:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    return True
 
 
 def stop_instance(port, wipe=False, wait_s=15):
     """Quit one managed instance; with `wipe`, delete its profile too.
 
     Its crash helpers, which outlive it (finding 4:5), are listed while it
-    still runs and stopped once it is down: only those pids, each by one
-    shell step that reads that pid's start time and command and signals it
-    only on an exact match with the listing, so a later process given a
-    listed pid is spared whenever it was given it, even when it runs the
-    same command, as a helper of the profile's next instance does (findings
-    5:2, 6:3).
+    still runs and stopped once it is down: only those pids, each signalled
+    only by a step that reads its start time to the microsecond and finds
+    it unchanged, so a later process given a listed pid is spared, even
+    when it runs the same command and started within the same second, as a
+    helper of the profile's next instance can (findings 5:2, 6:3, 7:2).
     """
     if port not in MANAGED_PORTS:
         return
@@ -538,11 +601,10 @@ def stop_instance(port, wipe=False, wait_s=15):
             break
         time.sleep(0.5)
     if helpers and not port_alive(port):
-        for hp, ident in helpers.items():
+        for hp, start in helpers.items():
             # A helper can exit on its own before its step; that is the
             # outcome wanted, so nothing is printed.
-            subprocess.run(["sh", "-c", SIGNAL_IF_SAME, "sh", str(hp), ident],
-                           check=False, capture_output=True)
+            _signal_if_same(hp, start)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
 
@@ -1532,68 +1594,121 @@ def _js_arm_guard(token):
 def _js_send_step(token, marker, body):
     """One step of a send, checked and done in one evaluation.
 
-    In the same JavaScript task, before `body` runs: this document must hold
-    the record armed with `token` (a replaced document holds none), and the
-    snapshot must read exactly as it did when armed. Otherwise nothing is
-    done, and the record, when there is one, is removed. `body` sees the
-    composer as `e`, `drop()` to remove the record, `clear()` to empty the
-    composer, and returns through `out()`.
+    In the same JavaScript task, before `body` runs, `proof()` must find:
+    this document holding the record armed with `token` (a replaced document
+    holds none), the snapshot reading exactly as it did when armed, and the
+    composer `e` still this document's composer. Otherwise nothing is done
+    but removing the record, and the composer is not touched. `body` sees
+    the composer as `e`; `proof()` to prove all that again later in the
+    task, as after a focus whose handlers may have navigated; `text()` for
+    the composer's text, its paragraphs joined by newlines, as the prompt's
+    lines were inserted (a `<br>` that ends its paragraph only holds an
+    empty line open: the browser's own right after an insertion, and
+    ProseMirror's trailing break once it has rendered); `drop()` to remove the record; `select()` and
+    `clear()` to select or delete the composer's contents; and returns
+    through `out()`.
     """
     return r"""(() => {
       const g = %s;
       const out = o => JSON.stringify(Object.assign({%s: true}, o));
       if (!g || g.token !== %s) return out({ok: false, why: 'gone'});
       const drop = () => { clearTimeout(g.timer); if (%s === g) delete %s; };
-      if ((%s)() !== g.armed) { drop(); return out({ok: false, why: 'changed'}); }
+      const snap = %s;
       const e = document.querySelector('%s');
-      if (!e) { drop(); return out({ok: false, why: 'no composer'}); }
+      const proof = () => {
+        if (%s !== g) return 'gone';
+        if (snap() !== g.armed) return 'changed';
+        if (!e || !e.isConnected || document.querySelector('%s') !== e)
+          return 'no composer';
+        return null;
+      };
+      const first = proof();
+      if (first) { drop(); return out({ok: false, why: first}); }
+      const inline = n => n.nodeType === 3 ? n.data
+        : n.nodeName === 'BR' ? (n.nextSibling ? '\n' : '')
+        : [...n.childNodes].map(inline).join('');
+      const text = () => [...e.childNodes].map(inline).join('\n');
       const select = () => {
-        e.focus();
         const s = window.getSelection(), r = document.createRange();
         r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r);
       };
       const clear = () => { select(); document.execCommand('delete'); };
       %s
     })()""" % (GUARD, marker, json.dumps(token), GUARD, GUARD,
-               _js_snapshot(), COMPOSER, body)
+               _js_snapshot(), COMPOSER, GUARD, COMPOSER, body)
 
 
 def disarm_guard(ws, token):
     """Remove the record armed with `token`, for the one case the step that
-    refused could not: an evaluation whose answer never came back."""
-    ws.evaluate("(() => { const g = %s; if (g && g.token === %s) { "
-                "clearTimeout(g.timer); delete %s; } return null; })()"
-                % (GUARD, json.dumps(token), GUARD))
+    refused could not: an evaluation whose answer never came back. Best
+    effort: an answer that does not come back here is left to the record's
+    own timer."""
+    try:
+        ws.evaluate("(() => { const g = %s; if (g && g.token === %s) { "
+                    "clearTimeout(g.timer); delete %s; } return null; })()"
+                    % (GUARD, json.dumps(token), GUARD))
+    except OSError:
+        pass
 
 
 SEND_STEP_REFUSALS = {
     "gone": "the page's send record is gone (the page was replaced)",
     "changed": "the page is no longer the empty new chat it was",
-    "no composer": "the page has no composer",
-    "not taken": "the composer did not take the prompt",
+    "no composer": "the page's composer is not the one the send checked",
+    "not empty": "the composer already holds text, which is left as it is",
+    "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
     "empty": "the composer no longer holds the prompt",
+    "not the prompt": ("the composer holds text other than the prompt, which "
+                       "is left as it is"),
 }
+LOST = "the page's answer to the send step was lost"
 
 
-def _send_step(ws, token, marker, body):
-    """Run one send step. (its result, None) or (None, why it refused).
+def _js_abandon(token, prompt):
+    """The step after a step whose answer was lost: if the page is still the
+    one armed and the composer holds exactly `prompt`, empty it; remove the
+    record either way. Anything else in the composer is left as it is."""
+    return _js_send_step(token, "send_guard_abandon", r"""
+      const PROMPT = %s;
+      if (text() === PROMPT) clear();
+      drop(); return out({ok: true});""" % json.dumps(prompt))
 
-    Fail closed: an answer that is missing, unreadable or not this step's is
-    a refusal like any other, never taken as done (finding 6:2).
+
+def _abandon(ws, token, prompt):
+    """Best effort, on every path where a step's answer was lost or raised:
+    _js_abandon, then the bare removal, then the record's own timer."""
+    try:
+        ws.evaluate(_js_abandon(token, prompt))
+    except OSError:
+        pass
+    disarm_guard(ws, token)
+
+
+def _send_step(ws, token, prompt, marker, body):
+    """Run one send step. (its result, None, False) or (None, why, lost).
+
+    Fail closed: an answer that is missing, unreadable or not this step's,
+    or an evaluation that raised (a TimeoutError among them), is a refusal
+    like any other, never taken as done (findings 6:2, 7:4); `lost` says so,
+    since the step may then have done its work. The record is then removed
+    and the prompt taken back out, each only where proven (_abandon).
     """
-    raw = ws.evaluate(_js_send_step(token, marker, body))
+    try:
+        raw = ws.evaluate(_js_send_step(token, marker, body))
+    except OSError:
+        raw = None
     try:
         got = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
         got = None
     if not isinstance(got, dict) or got.get(marker) is not True:
-        disarm_guard(ws, token)
-        return None, "the page's answer to the send step could not be read"
+        _abandon(ws, token, prompt)
+        return None, LOST, True
     if got.get("ok") is not True:
         return None, SEND_STEP_REFUSALS.get(
-            got.get("why"), "the page refused the send step")
-    return got, None
+            got.get("why"), "the page refused the send step"), False
+    return got, None, False
 
 
 def new_chat_refusal(seen):
@@ -1646,7 +1761,10 @@ def arm_new_chat_guard(ws):
     snapshot is an empty new chat, so a page that is not one holds nothing.
     """
     token = os.urandom(8).hex()
-    raw = ws.evaluate(_js_arm_guard(token))
+    try:
+        raw = ws.evaluate(_js_arm_guard(token))
+    except OSError:
+        raw = None
     try:
         seen = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
@@ -1850,52 +1968,75 @@ def wait_signed_in(ws, tries=40):
     sys.exit(1)
 
 
-def insert_prompt(ws, prompt, token):
+def insert_prompt(ws, prompt, token, retry=False):
     """Focus the composer and put the prompt in it, in one checked step.
 
     (True, None) or (False, refusal). The evaluation that focuses and types
     first proves, in the same JavaScript task, that this is the document the
     check armed and that it still reads as the empty new chat it was
     (_js_send_step); no CDP Input event is sent after a check made in an
-    earlier round trip (d-ah-20261011-112436). The text goes in through
-    `document.execCommand('insertText')`, which leaves ProseMirror the same
-    document Input.insertText does, newlines and spaces included; ProseMirror
-    reads it in a later task, so the send is the next step, not this one
-    (measured on ProseMirror 1.38.1 in Chrome 154 headless, 2026-10-11, not
-    on the app). If the composer does not take it, the step empties the
-    composer and removes the record.
+    earlier round trip (d-ah-20261011-112436). The focus runs the page's
+    focus handlers, which may navigate at once (finding 7:1), so right after
+    it, and immediately before the text goes in, the same evaluation proves
+    the record, the snapshot and the composer again and finds the composer
+    empty; only then does it insert (d-ah-20261011-121027). The text goes in
+    through `document.execCommand('insertText')`, which leaves ProseMirror
+    the same document Input.insertText does, each newline a paragraph;
+    ProseMirror reads it in a later task, so the send is the next step, not
+    this one (measured on ProseMirror 1.38.1 in Chrome 154 headless,
+    2026-10-11, not on the app). The step succeeds only if the composer then
+    holds exactly the prompt. On any refusal the composer is left as it is:
+    text the step did not prove its own prompt is never replaced or deleted.
+
+    A `retry`, after a first click that did not register, finds the
+    composer still holding that attempt's prompt. Exactly the prompt, before
+    and after the focus, is taken as typed and left as it is; anything else
+    is refused like any non-empty composer.
     """
-    _got, why = _send_step(ws, token, "send_guard_insert", r"""
+    _got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", r"""
+      const PROMPT = %s;
+      const HELD = %s && text() === PROMPT;
+      const empty = () => text() === '' || (HELD && text() === PROMPT);
+      e.focus();
+      const late = proof();
+      if (late) { drop(); return out({ok: false, why: late}); }
+      if (!empty()) { drop(); return out({ok: false, why: 'not empty'}); }
+      if (HELD) return out({ok: true});
       select();
-      const ok = document.execCommand('insertText', false, %s);
-      if (!ok || !(e.innerText || '').trim()) {
-        clear(); drop(); return out({ok: false, why: 'not taken'});
-      }
-      return out({ok: true});""" % json.dumps(prompt))
+      document.execCommand('insertText', false, PROMPT);
+      const now = proof() || (text() === PROMPT ? null : 'not taken');
+      if (now) { drop(); return out({ok: false, why: now}); }
+      return out({ok: true});""" % (json.dumps(prompt),
+                                    "true" if retry else "false"))
     if why:
         return False, f"{why} before the prompt was typed"
     return True, None
 
 
-def click_send(ws, token):
-    """Click the send button, in one checked step. (True, None) or (False, why).
+def click_send(ws, token, prompt):
+    """Click the send button, in one checked step. (sent, why).
 
-    Each try proves the document and the empty new chat again in the same
-    evaluation that clicks, and the click removes the record in that
-    evaluation too. The button appears only once the app has read the
-    composer's text, a task or more after the insertion, so this looks a few
-    times; there is no Enter fallback, since a key could only be pressed
+    `sent` is True, False when nothing was sent, or None when a step's
+    answer was lost and its click may have happened (finding 7:4). Each try
+    proves the document, the empty new chat and the composer again in the
+    same evaluation that clicks, and clicks only if the composer's text is
+    exactly the prompt (d-ah-20261011-121027); the click removes the record
+    in that evaluation too. The button appears only once the app has read
+    the composer's text, a task or more after the insertion, so this looks a
+    few times; there is no Enter fallback, since a key could only be pressed
     after a check in another round trip. Without an enabled button by the
-    last try, the step empties the composer and removes the record, and
-    nothing was sent.
+    last try, the step empties the composer, which it has just proved holds
+    exactly the prompt, removes the record, and nothing was sent.
     """
     for attempt in range(SEND_TRIES):
         if attempt:
             time.sleep(SEND_EVERY_S)
         last = "true" if attempt == SEND_TRIES - 1 else "false"
-        got, why = _send_step(ws, token, "send_guard_send", r"""
-          if (!(e.innerText || '').trim()) {
-            drop(); return out({ok: false, why: 'empty'});
+        got, why, lost = _send_step(ws, token, prompt, "send_guard_send", r"""
+          const PROMPT = %s;
+          const t = text();
+          if (t !== PROMPT) {
+            drop(); return out({ok: false, why: t ? 'not the prompt' : 'empty'});
           }
           const form = e.closest('form') || document;
           const b = [...form.querySelectorAll('button')]
@@ -1905,7 +2046,9 @@ def click_send(ws, token):
             clear(); drop(); return out({ok: false, why: 'no button'});
           }
           b.click(); drop(); return out({ok: true, sent: true});"""
-            % (SEND_LABEL, last))
+            % (json.dumps(prompt), SEND_LABEL, last))
+        if lost:
+            return None, f"{why} at the send"
         if why:
             return False, f"{why} before the prompt was sent"
         if got.get("sent") is True:
@@ -2397,11 +2540,20 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
     # (d-ah-20261011-112436); nothing reaches a composer or is sent on any
     # other page, a replaced document included.
     for attempt in (1, 2):
+        clicked = False
         token, refusal = arm_new_chat_guard(ws)
         if not refusal:
-            _typed, refusal = insert_prompt(ws, prompt, token)
+            _typed, refusal = insert_prompt(ws, prompt, token,
+                                            retry=attempt == 2)
         if not refusal:
-            _clicked, refusal = click_send(ws, token)
+            clicked, refusal = click_send(ws, token, prompt)
+        if refusal and clicked is None:
+            # The click may have happened: never "nothing was sent", and
+            # never sent again (finding 7:4).
+            print(f"ERROR: {refusal}; the click may have sent the prompt, "
+                  f"so it was not sent again, and no id was issued.",
+                  file=sys.stderr)
+            return 9
         if refusal and attempt == 1:
             print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
                   f"so nothing was sent.", file=sys.stderr)
@@ -2484,8 +2636,9 @@ NEXT_MOVE = {
        "the picker holds",
     8: "nothing was sent; rerun once, and report the ERROR line to the owner "
        "if it repeats",
-    9: "the prompt was sent but no id was issued, so there is nothing to "
-       "fetch; report the ERROR line to the owner before sending it again",
+    9: "the prompt was or may have been sent but no id was issued, so there "
+       "is nothing to fetch; report the ERROR line to the owner before "
+       "sending it again",
     10: "use only an id a send of this script printed on stdout",
 }
 
