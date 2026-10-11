@@ -1778,9 +1778,10 @@ SEND_STEP_REFUSALS = {
     "changed": "the page is no longer the empty new chat it was",
     "no composer": "the page's composer is not the one the send checked",
     "not empty": ("the composer already holds text, which is left as it is "
-                  "(a new chat shows the app's saved new-chat draft, which "
-                  "every ChatGPT window on this machine shares, the owner's "
-                  "own app included, until it is cleared there)"),
+                  "(one cause: a new chat restores the app's saved new-chat "
+                  "draft, if there is one, which every ChatGPT window on this "
+                  "machine shares, the owner's own app included, until it is "
+                  "cleared there)"),
     "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
     "empty": "the composer no longer holds the prompt",
