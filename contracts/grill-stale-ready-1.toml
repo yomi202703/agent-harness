@@ -1,0 +1,15 @@
+# TODO row t-ah-20261011-023034, decision d-ah-20261006-162028: grill-run treats integrate.sh --check-only exit 3 (stale-ready) as ready against an older main whose landing revalidates it; exit 1 stays not ready.
+lane = "grill-stale-ready-1"
+owned_paths = ["skills/grill-run/scripts/run.py", "skills/grill-run/scripts/tests/test_run.py", "skills/grill-run/SKILL.md"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "stale-ready"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests", "-k", "stale_ready"]
+red_at_base = "no stale_ready test exists at base and run.py refuses every non-zero check-only exit"
+
+[[acceptance]]
+name = "grill-run"
+# the whole suite took 329-667 s on 2026-10-11 depending on load; rows t-ah-20261010-185107 and 122341 restructure it next.
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
