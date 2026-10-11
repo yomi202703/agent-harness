@@ -465,5 +465,34 @@ class RenewTests(CleanEnv):
         self.assertEqual(self.row()["status"], "done")
 
 
+
+class LaneDependencyTests(V2WriterTests):
+    """d-ah-20261011-135836: depends_on takes row ids and lane:<name>."""
+
+    def test_add_and_update_accept_a_lane_entry(self):
+        first = new_todo.add(self.queue, self.payload(depends_on=["lane:todo-expiry-1"]), FIXED)
+        self.assertEqual(json.loads(self.queue.read_text())["depends_on"],
+                         ["lane:todo-expiry-1"])
+        new_todo.update(self.queue, first, {"depends_on": ["lane:farm-close-1"]})
+        self.assertEqual(json.loads(self.queue.read_text())["depends_on"],
+                         ["lane:farm-close-1"])
+
+    def test_a_malformed_entry_is_refused_and_nothing_is_written(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        before = self.queue.read_bytes()
+        for entry in ("lane:", "lane:Bad", "lane:a/b", "lane:a b", "todo-expiry-1",
+                      "t-ah-2026-0911"):
+            with self.subTest(entry=entry):
+                with self.assertRaises(SystemExit) as raised:
+                    new_todo.update(self.queue, first, {"depends_on": [entry]})
+                self.assertIn("'depends_on' entry", str(raised.exception))
+                self.assertEqual(self.queue.read_bytes(), before)
+                with self.assertRaises(SystemExit) as raised:
+                    new_todo.add(self.queue, self.payload(origin="o", depends_on=[entry]),
+                                 FIXED)
+                self.assertIn("'depends_on' entry", str(raised.exception))
+                self.assertEqual(self.queue.read_bytes(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

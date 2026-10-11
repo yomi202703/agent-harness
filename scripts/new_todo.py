@@ -31,6 +31,10 @@ refuses a missing or blank reason and a done row, and sets `checked` to today
 and `kept` to the reason, through the same receipt as `update`. `update` never
 writes `checked` or `kept`.
 
+A `depends_on` entry, written by `add` or `update`, is a row id or
+`lane:<name>` (d-ah-20261011-135836); any other entry is refused by the same
+queue validation, so nothing is written.
+
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the
 earliest commit whose queue holds the row's body), stepping forward past a

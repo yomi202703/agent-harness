@@ -26,6 +26,22 @@ the way out. Outside git or with no HEAD the default does not fail on expiry.
 Expiry is the command's verdict alone: check_text and check_file leave it out,
 so the queue writer and run_todo_done.py can still renew and close an expired
 row. Today is --today or $CHECK_TODO_TODAY (YYYY-MM-DD), else the local date.
+
+A wait on another row or on a lane lives in `depends_on` (d-ah-20261011-135836).
+A v2 row that is not done and whose `body` or `reason` names the id of another
+row of the queue that is not done, while `depends_on` leaves that id out, is a
+hidden wait; ids of done rows, ids the queue does not hold and the row's own id
+are ignored. With --waits (the audit) the command fails while any hidden wait
+exists. By default it judges the index against HEAD, as for expiry: it fails on
+hidden waits of rows the staged queue adds or modifies and names those of
+untouched rows without failing, so a commit that leaves the queue alone is
+never refused for one; outside git it names them all and passes. A
+`depends_on` entry is a row id or `lane:<name>`; a lane is met once the tip of
+branch `lane/<name>` is an ancestor of HEAD, or, with that branch gone, once
+the lane's row in harness/farm/lanes.jsonl carries `closed_at`, and is unmet
+otherwise, outside git included. Whether a row is waiting is derived from
+`depends_on` on every run and printed, one line per waiting row; no status
+records it.
 """
 
 from __future__ import annotations
@@ -75,6 +91,14 @@ MUTABLE = UPDATE_FIELDS | RENEW_FIELDS
 # many whole days have passed since the row was last checked.
 EXPIRY_DAYS = 7
 TODAY_ENV = "CHECK_TODO_TODAY"
+# A row id as the queue writes it, cited anywhere in prose; only ids the queue
+# holds count, so the namespace is left open here.
+CITED_ID_RE = re.compile(r"(?<![\w-])t-[a-z0-9]+-\d{8}-\d{6}(?![\w-])")
+PROSE_FIELDS = ("body", "reason")
+LANE_PREFIX = "lane:"
+# Lane names as harness/farm/lanes.jsonl writes them (e.g. todo-expiry-1).
+LANE_RE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*")
+LANES_FILE = Path("harness") / "farm" / "lanes.jsonl"
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
 # Each token here either moves the exit status away from the check itself or
 # lets the check touch something it was not handed.  A ``done`` is read for one
@@ -131,6 +155,19 @@ def is_row_id(value: object) -> bool:
     except ValueError:
         return False
     return True
+
+
+def lane_name(entry: str) -> str | None:
+    """The lane a `lane:<name>` entry names, else None."""
+    if not entry.startswith(LANE_PREFIX):
+        return None
+    name = entry[len(LANE_PREFIX):]
+    return name if LANE_RE.fullmatch(name) else None
+
+
+def is_dependency(entry: object) -> bool:
+    """A `depends_on` entry: a row id or `lane:<name>`."""
+    return isinstance(entry, str) and (is_row_id(entry) or lane_name(entry) is not None)
 
 
 @dataclass(frozen=True)
@@ -283,6 +320,12 @@ def _check_row(
         if "kept" in row and not (isinstance(row["kept"], str) and row["kept"].strip()):
             issues.append(_line_issue(path, line_number,
                 "key 'kept' must be a non-empty string"))
+        if isinstance(row.get("depends_on"), list):
+            for entry in row["depends_on"]:
+                if isinstance(entry, str) and entry and not is_dependency(entry):
+                    issues.append(_line_issue(path, line_number,
+                        f"key 'depends_on' entry {entry!r} must be a {ID_FORM} "
+                        f"row id or {LANE_PREFIX}<name>"))
         if row.get("status") in ("waiting_owner", "blocked") and "reason" not in row:
             issues.append(_line_issue(path, line_number,
                 "waiting_owner and blocked rows require 'reason'"))
@@ -386,6 +429,152 @@ def changes_beyond_renewal(head: str | None, text: str | None) -> bool:
                 continue
             return True
     return False
+
+
+@dataclass(frozen=True)
+class HiddenWait:
+    row_id: str
+    cited: str
+    status: str
+
+
+def cited_ids(row: dict) -> list[str]:
+    """Row ids the row's `body` and `reason` name, in order, once each."""
+    found: list[str] = []
+    for field in PROSE_FIELDS:
+        value = row.get(field)
+        if isinstance(value, str):
+            for cited in CITED_ID_RE.findall(value):
+                if cited not in found:
+                    found.append(cited)
+    return found
+
+
+def hidden_waits(text: str) -> list[HiddenWait]:
+    """Every unfinished v2 row naming another unfinished row of the queue in
+    its prose while leaving it out of `depends_on`."""
+    if queue_shape(text) != "v2":
+        return []
+    rows = _rows_by_id(text)
+    out: list[HiddenWait] = []
+    for row_id, row in rows.items():
+        if row.get("status") == "done":
+            continue
+        listed = row.get("depends_on")
+        listed = set(listed) if _is_string_list(listed) else set()
+        for cited in cited_ids(row):
+            other = rows.get(cited)
+            if (cited == row_id or other is None or other.get("status") == "done"
+                    or cited in listed):
+                continue
+            out.append(HiddenWait(row_id, cited, str(other.get("status"))))
+    return out
+
+
+def touched_rows(head: str | None, staged: str | None) -> set[str]:
+    """Ids of rows the staged queue adds or whose content differs from HEAD's."""
+    if staged is None:
+        return set()
+    before = _rows_by_id(head or "")
+    return {row_id for row_id, row in _rows_by_id(staged).items()
+            if before.get(row_id) != row}
+
+
+class Lanes:
+    """Judges `lane:<name>` entries against one repository, answering each
+    lane once. Outside git every lane is unmet."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.top = _git_line(directory, "rev-parse", "--show-toplevel")
+        self.head = (_git_line(directory, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+                     if self.top is not None else None)
+        self._closed: dict[str, bool] | None = None
+        self._answers: dict[str, str | None] = {}
+
+    def unmet(self, name: str) -> str | None:
+        """None when the lane is met, else why it is not."""
+        if name not in self._answers:
+            self._answers[name] = self._judge(name)
+        return self._answers[name]
+
+    def _judge(self, name: str) -> str | None:
+        if self.top is None:
+            return "outside git, so it cannot be judged"
+        branch = f"lane/{name}"
+        tip = _git_line(self.directory, "rev-parse", "--verify", "-q",
+                        f"refs/heads/{branch}^{{commit}}")
+        if tip is not None:
+            if self.head is not None and _git_ok(
+                    self.directory, "merge-base", "--is-ancestor", tip, self.head):
+                return None
+            return f"branch {branch} is not merged into HEAD"
+        if self.closed().get(name):
+            return None
+        return (f"branch {branch} does not exist and {LANES_FILE} "
+                "records no closed_at for it")
+
+    def closed(self) -> dict[str, bool]:
+        """Each lane's last row in lanes.jsonl: whether it carries closed_at."""
+        if self._closed is None:
+            self._closed = {}
+            try:
+                text = (Path(self.top) / LANES_FILE).read_text(encoding="utf-8")
+            except (OSError, UnicodeError, TypeError):
+                text = ""
+            for line in text.splitlines():
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(row, dict) and isinstance(row.get("lane"), str):
+                    self._closed[row["lane"]] = bool(row.get("closed_at"))
+        return self._closed
+
+
+def _git_line(directory: Path, *args: str) -> str | None:
+    try:
+        done = subprocess.run(("git", "-C", str(directory), *args),
+                              capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    out = done.stdout.strip()
+    return out if done.returncode == 0 and out else None
+
+
+def _git_ok(directory: Path, *args: str) -> bool:
+    try:
+        return subprocess.run(("git", "-C", str(directory), *args),
+                              capture_output=True, check=False).returncode == 0
+    except OSError:
+        return False
+
+
+def waiting(text: str, lanes: Lanes) -> list[tuple[str, str, list[str]]]:
+    """(row id, status, unmet entries described) for every unfinished v2 row
+    whose `depends_on` is not yet met; derived on each call, never stored."""
+    if queue_shape(text) != "v2":
+        return []
+    rows = _rows_by_id(text)
+    out: list[tuple[str, str, list[str]]] = []
+    for row_id, row in rows.items():
+        if row.get("status") == "done" or not _is_string_list(row.get("depends_on")):
+            continue
+        unmet: list[str] = []
+        for entry in row["depends_on"]:
+            name = lane_name(entry)
+            if name is not None:
+                why = lanes.unmet(name)
+                if why is not None:
+                    unmet.append(f"{entry} ({why})")
+            elif entry in rows:
+                if rows[entry].get("status") != "done":
+                    unmet.append(f"{entry} ({rows[entry].get('status')})")
+            else:
+                unmet.append(f"{entry} (not in the queue)")
+        if unmet:
+            out.append((row_id, str(row.get("status")), unmet))
+    return out
 
 
 def _rows_by_id(text: str) -> dict[str, dict]:
@@ -725,6 +914,11 @@ def _parser() -> argparse.ArgumentParser:
                              "row of the given file is expired, whatever changed "
                              "(by default expiry fails only when the staged queue "
                              "changes HEAD's by more than renewals and closings)")
+    parser.add_argument("--waits", action="store_true",
+                        help="the audit of d-ah-20261011-135836: fail while any "
+                             "unfinished row cites an unfinished row id outside "
+                             "its depends_on (by default only rows the staged "
+                             "queue adds or modifies fail)")
     return parser
 
 
@@ -766,6 +960,39 @@ def expiry(path: Path, today: date, audit: bool) -> Result:
     return Result()
 
 
+def waits(path: Path, audit: bool) -> Result:
+    """Name hidden waits and print which unfinished rows are waiting.
+
+    The audit judges the working file and fails on any hidden wait. By
+    default the index is judged against HEAD: a hidden wait fails only on a
+    row the staged queue adds or modifies, and is named otherwise. Outside
+    git, or with no staged queue, the working file's are named and pass.
+    """
+    view = None if audit else git_view(path)
+    staged = view.staged_queue if view is not None else None
+    if staged is not None:
+        text = staged
+    else:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            return Result()
+    for row_id, status, unmet in waiting(text, Lanes(path.parent)):
+        print(f"{path}: row {row_id} ({status}) waits on {', '.join(unmet)}")
+    touched = (touched_rows(view.head_queue, staged) if staged is not None
+               else set())
+    failing: list[str] = []
+    for item in hidden_waits(text):
+        line = (f"{path}: row {item.row_id} cites unfinished row {item.cited} "
+                f"({item.status}) in its body or reason but not in depends_on; "
+                "add it with new_todo.py update or close the wait")
+        if audit or item.row_id in touched:
+            failing.append(line)
+        else:
+            print(line, file=sys.stderr)
+    return Result(violations=tuple(failing))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.path is None:
@@ -781,8 +1008,10 @@ def main(argv: list[str] | None = None) -> int:
     result = check_file(args.path)
     if not result.errors:
         late = expiry(args.path, today, args.expired)
+        hidden = waits(args.path, args.waits)
         result = Result(row_count=result.row_count, shape=result.shape,
-                        violations=result.violations + late.violations)
+                        violations=result.violations + late.violations
+                        + hidden.violations)
     for message in result.violations:
         print(message, file=sys.stderr)
     for message in result.errors:
