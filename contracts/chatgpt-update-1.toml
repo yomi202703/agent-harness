@@ -1,0 +1,10 @@
+# TODO row t-ah-20261011-160858, decision d-ah-20261010-155932: chatgpt-app works on ChatGPT app 26.1007.30912 (sidebar key local-chatgpt:<uuid>; first-click registration judged on the updated page), every safety check of d-ah-20261011-112436 kept.
+lane = "chatgpt-update-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "300", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "no test reads a local-chatgpt:<uuid> sidebar key at base, and conversation_id() returns the URL fallback or None for it"
