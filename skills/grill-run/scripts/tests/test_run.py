@@ -186,11 +186,52 @@ def test_more_than_three_rounds_history_all_rules_and_ready(spine):
 
 
 def test_semantic_repeat_stops_on_first_occurrence(case):
-    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1")])
+    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1", label="left_behind")])
     runner = case.runner()
     assert work(runner)["status"] == "waiting_owner"
     assert len(case.calls("round")) == 2
-    assert runner.selected()[0]["reason"].startswith("repeat")
+    assert runner.selected()[0]["reason"].startswith("repeat: left_behind")
+
+
+@pytest.mark.parametrize("label", ["introduced", "moved"])
+def test_introduced_or_moved_repeat_goes_to_the_next_round(case, label):
+    """d-ah-20261010-130955: only left_behind waits for the owner."""
+    case.setup(round=[changes("defect"), changes("follow-on", same_theme_as="1:1", label=label), {}])
+    runner = case.runner()
+    assert work(runner)["status"] == "done"
+    assert len(case.calls("round")) == 3
+    history = runner.round_progress(ROW)["history"]
+    assert history[-1]["findings"][0]["label"] == label
+
+
+@pytest.mark.parametrize("bad", [
+    changes("follow-on", same_theme_as="1:1"),
+    changes("follow-on", same_theme_as="1:1", label="recurrence"),
+    dict(exit=10, result=dict(verdict="changes-needed", left_behind=True,
+                              findings=[dict(finding="follow-on", same_theme_as="1:1", label="left_behind")])),
+    dict(exit=13, result=dict(verdict="changes-needed", findings=[dict(finding="follow-on")])),
+], ids=["unlabelled", "unknown-label", "left-behind-without-exit-13", "exit-13-without-left-behind"])
+def test_a_round_repeat_without_a_consistent_label_is_refused(case, bad):
+    case.setup(round=[changes("defect"), bad, bad])
+    runner = case.runner()
+    row_state = work(runner)
+    assert row_state["status"] == "waiting_owner"
+    assert "after retry" in row_state["reason"] and "repeat" not in row_state["reason"]
+    assert len(case.calls("round")) == 3
+
+
+@pytest.mark.parametrize("label,status", [("left_behind", "waiting_owner"), ("introduced", "open"), ("moved", "open")])
+def test_a_seat_finding_on_a_done_row_waits_only_when_left_behind(case, label, status):
+    case.seed([row(status="done")])
+    verdict = case.runner().derive_attempt(finding(same_theme_as=ROW, label=label), "subject")
+    assert (verdict.row["status"], verdict.returning, verdict.linked_row) == (status, label == "left_behind", None)
+
+
+@pytest.mark.parametrize("theme", [dict(same_theme_as=ROW), dict(same_theme_as=ROW, label="again"), dict(label="moved")])
+def test_a_seat_theme_without_exactly_one_label_is_refused(case, theme):
+    case.seed([row(status="done")])
+    with pytest.raises(StepError, match="label"):
+        case.runner().normalise_finding(finding(**theme))
 
 
 @pytest.mark.parametrize("failure", [
@@ -264,7 +305,8 @@ def test_seats_run_beside_waiting_owner_in_first_pass(case):
 
 
 def test_final_sweep_returning_defect_stops_immediately(case):
-    case.setup(subject=[{}, dict(record=dict(status="admitted:new", claim="returned", same_theme_as=ROW))])
+    case.setup(subject=[{}, dict(record=dict(status="admitted:new", claim="returned", same_theme_as=ROW,
+                                             label="left_behind"))])
     runner = case.runner()
     assert runner.run().exit_code == 21
     assert [r["seat"] for r in runner.state["seat_records"]] == list(SEATS) + ["subject"]
@@ -277,7 +319,8 @@ def test_final_sweep_returning_defect_stops_immediately(case):
 
 def test_open_matching_finding_linked_not_duplicated(case):
     case.seed([row(status="waiting_owner", reason="question")])
-    case.setup(subject=[dict(record=dict(status="admitted:new", claim="same unresolved defect", same_theme_as=ROW))])
+    case.setup(subject=[dict(record=dict(status="admitted:new", claim="same unresolved defect", same_theme_as=ROW,
+                                          label="left_behind"))])
     runner = case.runner()
     assert runner.run().exit_code == 21
     assert len(runner.selected()) == 1
@@ -756,7 +799,7 @@ def test_acceptance_failure_output_is_carried_in_full(case):
     case.git("add", "check.py")
     case.git("commit", "-m", "Check output")
     case.seed([row(acceptance="python3 check.py")])
-    case.setup(round=[{}, changes("repeat", same_theme_as="1:1")])
+    case.setup(round=[{}, changes("repeat", same_theme_as="1:1", label="left_behind")])
     runner = case.runner()
     assert work(runner)["status"] == "waiting_owner"
     assert "unique acceptance evidence" in case.calls("round")[1]["prompt"]

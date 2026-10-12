@@ -74,9 +74,13 @@ README for seat details.
 
 Never decide landing, an irreversible act, a worker's `needs_decision`, or a
 `same_theme_as` recurrence yourself. Pass the exact question, row/finding ids,
-earlier finding and attempted fix to the owner. A recurrence means a defect
-returning after its fix, not merely another finding in the same area. One
-recurrence waits for the owner, including a seat matching an already done row.
+earlier finding and attempted fix to the owner. A recurrence is a mark labelled
+`left_behind`: the earlier finding's defect still there after its fix
+(d-ah-20261010-130955). Every `same_theme_as` mark carries one label, and
+`run.py` refuses one without it; `introduced` (a new defect the fix created) and
+`moved` (the earlier defect at another site) go to the next round, or to a new
+open row from a seat. One left_behind waits for the owner, including a seat
+matching an already done row.
 An underived proposal and an exhausted retry also need the owner's answer.
 
 Record only an answer the owner actually gave:

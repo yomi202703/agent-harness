@@ -21,6 +21,7 @@ import re
 import sys
 import tempfile
 
+from external import LABELS
 from inspect_unit import Inspection, SEATS, inspect_unit
 from round_adapter import extend_prompt
 from process_scope import RunError, StepError, invoke
@@ -386,11 +387,14 @@ class Runner:
                 raise StepError("round error is not an object")
             outcome = result.get("stop_state") or error.get("stop_state")
             needs_answer = outcome == "needs_decision" or proc.returncode == 12
-            if not needs_answer and (proc.returncode not in (0, 10, 11) or outcome in ("died", "exhausted", "terminal")):
+            if not needs_answer and (proc.returncode not in (0, 10, 11, 13) or outcome in ("died", "exhausted", "terminal")):
                 raise StepError("round failure: " + str(result))
-            expected = "needs_decision" if needs_answer else {0: "ok", 10: "changes-needed", 11: "blocking"}[proc.returncode]
+            # Exit 13 is a completed review whose verdict stands beside a left_behind mark.
+            expected = "needs_decision" if needs_answer else {0: "ok", 10: "changes-needed", 11: "blocking"}.get(
+                proc.returncode, result.get("verdict"))
             findings = result.get("findings", [] if needs_answer else None)
-            if (not isinstance(findings, list) or (not needs_answer and result.get("verdict") != expected)
+            if (not isinstance(findings, list) or (not needs_answer and (result.get("verdict") != expected
+                    or expected not in ("ok", "changes-needed", "blocking")))
                     or not isinstance(result.get("prerequisites", []), list)):
                 raise StepError("round returned invalid reviewer verdict/findings")
             question = error.get("message", "needs_decision: answer the round's question")
@@ -404,11 +408,17 @@ class Runner:
                 if not isinstance(text, str) or not text.strip():
                     raise StepError("round returned an invalid finding")
                 if isinstance(finding, dict) and "same_theme_as" in finding and (
-                        not isinstance(finding["same_theme_as"], str) or not finding["same_theme_as"].strip()):
-                    raise StepError("round returned an invalid finding theme")
+                        not isinstance(finding["same_theme_as"], str) or not finding["same_theme_as"].strip()
+                        or finding.get("label") not in LABELS):
+                    raise StepError("round returned an invalid finding theme or label")
+            # d-ah-20261010-130955: only a left_behind finding is a recurrence;
+            # an introduced or moved repeat goes to the next round.
+            left_behind = any(isinstance(f, dict) and f.get("label") == "left_behind" for f in findings)
+            if not needs_answer and (result.get("left_behind", left_behind) is not left_behind
+                                     or (proc.returncode == 13) is not left_behind):
+                raise StepError("round's left_behind exit, flag and labels disagree")
             prerequisites = [self.normalise_finding(f) for f in result.get("prerequisites", [])]
-            return RoundOutcome(expected, findings, prerequisites,
-                bool(repeats) or any(isinstance(f, dict) and f.get("same_theme_as") for f in findings), question)
+            return RoundOutcome(expected, findings, prerequisites, left_behind, question)
 
         key = "round:" + row_id + ":" + str(progress["cycle"])
         try:
@@ -431,7 +441,7 @@ class Runner:
         progress["spent"] += 1
         if result.repeated:
             progress["history"].append({"round": progress["cycle"], "findings": findings})
-            self.wait(row_id, "repeat: an earlier finding returned after its fix")
+            self.wait(row_id, "repeat: left_behind, an earlier finding's defect is still there after its fix")
             self.save()
             return
         prerequisites = result.prerequisites
@@ -535,6 +545,8 @@ class Runner:
         theme = finding.get("same_theme_as")
         if theme is not None and (not isinstance(theme, str) or theme not in {r["id"] for r in self.selected()}):
             raise StepError("same_theme_as names no row of this unit")
+        if (finding.get("label") not in LABELS) if theme is not None else finding.get("label") is not None:
+            raise StepError("same_theme_as needs one label (left_behind, introduced or moved) and only with a mark")
         return dict(finding)
 
     def seat_attempt(self, seat, head, destination):
@@ -564,7 +576,7 @@ class Runner:
                 raise StepError("seat hole/unverified: " + json.dumps(record))
             return [self.normalise_finding(dict(claim=record["claim"], evidence=json.dumps(record, ensure_ascii=False),
                          affected_scope=scope, proposed_action="Fix the replayed defect the unit derives.",
-                         same_theme_as=record.get("same_theme_as")))]
+                         same_theme_as=record.get("same_theme_as"), label=record.get("label")))]
         kind = "chatgpt-app" if seat == "chatgpt-app" else "seat"
         request = dict(self.seat_context(head), deadline=self.deadlines[kind])
         result = decode(self.require_success(self.call(seat, kind=kind, payload=request)))
@@ -600,16 +612,22 @@ class Runner:
         theme = result.get("same_theme_as")
         if theme is not None and (not isinstance(theme, str) or theme not in {r["id"] for r in self.selected()}):
             raise StepError("same_theme_as names no row of this unit")
-        if finding.get("same_theme_as") and theme and finding["same_theme_as"] != theme:
-            raise StepError("seat and derivability reviewer name different themes")
-        theme = finding.get("same_theme_as") or theme
+        label = result.get("label")
+        if (label not in LABELS) if theme is not None else label is not None:
+            raise StepError("same_theme_as needs one label (left_behind, introduced or moved) and only with a mark")
+        if finding.get("same_theme_as") and theme and (finding["same_theme_as"], finding.get("label")) != (theme, label):
+            raise StepError("seat and derivability reviewer name different themes or labels")
+        if finding.get("same_theme_as"):
+            theme, label = finding["same_theme_as"], finding.get("label")
         question = result.get("question", "")
         if not isinstance(question, str) or (not result["derived"] and not question.strip()):
             raise StepError("underived finding has no owner question")
         match = next((r for r in self.selected() if r["id"] == theme), None)
-        returning = origin is None and match is not None and match["status"] == "done"
+        # Only a left_behind defect of a done row returns to the owner; an
+        # introduced or moved one becomes an open row for the next round.
+        returning = origin is None and match is not None and match["status"] == "done" and label == "left_behind"
         waiting = returning or not result["derived"]
-        reason = "repeat: returning defect after " + theme if returning else question
+        reason = "repeat: left_behind defect returning after " + theme if returning else question
         paths = result.get("owned_paths")
         if not result["derived"] and paths == []:
             paths = None  # an owner question inherits the admitted scope
@@ -621,7 +639,7 @@ class Runner:
             owned_paths=paths, acceptance=result.get("acceptance"))
         self.validate_row(payload)
         return Derivation(result["derived"], reason, payload,
-            match["id"] if origin is None and match and not returning else None, returning)
+            match["id"] if origin is None and match and match["status"] != "done" else None, returning)
 
     def admit_finding(self, finding, verdict, seat):
         """Apply a derivation's accepted decision without rejudging its output."""
