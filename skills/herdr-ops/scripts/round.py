@@ -541,10 +541,11 @@ def drive(args, directory):
                 refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
         record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
         recurrence = not record and bool(previous) and previous[-1].get("left_behind") is True
-        if recurrence and not args.owner_continue:
+        owner_continue = getattr(args, "owner_continue", False)  # drive() callers may omit the flag
+        if recurrence and not owner_continue:
             refuse("round_left_behind", f"round {previous[-1]['round']} found a left_behind recurrence",
                    "The owner decides it; pass --owner-continue only on their word.")
-        if args.owner_continue and not recurrence:
+        if owner_continue and not recurrence:
             refuse("round_owner_continue", "there is no left_behind round to continue past",
                    "Omit --owner-continue.")
         if record:
