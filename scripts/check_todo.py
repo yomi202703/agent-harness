@@ -59,6 +59,26 @@ nor dropped and lists a dropped row in `depends_on` fails, because that wait
 can no longer be met. For hidden waits a dropped row is finished like a done
 one. The staged guard admits the move only with a script receipt, and the
 expiry gate counts it as a closing.
+
+A row quotes the passage it builds (d-ah-20261007-111159). The rule is on for
+a v2 queue whose TODO.policy.json holds `quote_from`, a row id: every row whose
+id sorts at or after it, and is not done or dropped, carries `quote`:
+{"file": "<repo-relative path>", "text": "<verbatim passage>"}. Earlier rows
+are exempt, and a terminal row is never checked for it, since the file it
+quoted may have moved on. The repository root is the queue's directory, or
+its parent when that directory is `docs/`. The file must be the row's own unit
+(the units directory beside the queue, <decision>.md) or a path written in that
+unit's text, the design it lands with; it must exist and hold the text. The
+text matches verbatim once every run of whitespace is one space on both sides,
+so a passage wrapped across lines still matches; nothing else is normalised.
+`quote` is a task field, immutable like `body`, and `quote_from` cannot be
+removed or changed once committed. Without the key, and in legacy queues, the
+rule is off.
+
+A unit is admitted with one or more initial rows, those naming it without
+`origin` (d-ah-20261007-111159): each after the first, by id, lists the one
+before it in `depends_on`, so they form one order. A further row carries
+`origin`. new_todo.py add and the staged guard apply this to new rows only.
 """
 
 from __future__ import annotations
@@ -72,14 +92,14 @@ import subprocess
 import sys
 from datetime import date, datetime
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 KEYS = ("body", "p", "done")
 KEY_SET = frozenset(KEYS)
 # Admitted only where a policy file turns the rules on.
 POLICY_NAME = "TODO.policy.json"
-POLICY_KEYS = frozenset({"grandfathered", "inventoried"})
+POLICY_KEYS = frozenset({"grandfathered", "inventoried", "quote_from"})
 # Match check_decision_records.py: older units use a sequence suffix and
 # newer units use a clock suffix; both are decision unit ids.
 INVENTORY_ID_RE = re.compile(r"d-[a-z0-9]+-\d{8}-\d{3,}")
@@ -96,13 +116,14 @@ IMMUTABLE_FIELDS = ("body", "done", "decision")
 V2_MARKERS = frozenset({"status", "acceptance", "reason", "origin"})
 V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
                      "status", "acceptance", "depends_on", "origin", "reason",
-                     "checked", "kept"})
+                     "checked", "kept", "quote"})
 STATUSES = ("open", "waiting_owner", "blocked", "done", "dropped")
 # Statuses a row never leaves; neither expires nor is waited on.
 TERMINAL = ("done", "dropped")
 # A decision unit id cited in a dropped row's reason.
 CITED_UNIT_RE = re.compile(r"(?<![A-Za-z0-9_-])d-[a-z0-9]+-\d{8}-\d{3,}(?![A-Za-z0-9_-])")
-V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin")
+V2_IMMUTABLE = ("id", "decision", "body", "p", "owned_paths", "acceptance", "origin",
+                "quote")
 INVENTORY_FIELDS = frozenset({"body", "p", "owned_paths", "acceptance"})
 # `update` writes these; `renew` alone writes checked and kept.
 UPDATE_FIELDS = frozenset({"status", "reason", "depends_on"})
@@ -198,6 +219,7 @@ class Policy:
     path: Path
     grandfathered: frozenset[str]
     inventoried: str | None = None
+    quote_from: str | None = None
 
 
 def load_policy(directory: Path) -> tuple[Policy | None, str | None]:
@@ -222,7 +244,8 @@ def parse_policy(path: Path, text: str) -> tuple[Policy | None, str | None]:
     if (not isinstance(data, dict) or "grandfathered" not in data
             or set(data) - POLICY_KEYS):
         return None, (f"{path}: must be a JSON object holding 'grandfathered' "
-                      "and optionally 'inventoried', with no other keys")
+                      "and optionally 'inventoried' and 'quote_from', with no "
+                      "other keys")
     listed = data["grandfathered"]
     if not isinstance(listed, list) or not all(is_row_id(item) for item in listed):
         return None, (f"{path}: 'grandfathered' must be a list of {ID_FORM} ids")
@@ -232,8 +255,93 @@ def parse_policy(path: Path, text: str) -> tuple[Policy | None, str | None]:
         value = data["inventoried"]
         if not isinstance(value, str) or not INVENTORY_ID_RE.fullmatch(value):
             return None, f"{path}: 'inventoried' must be a decision unit id"
+    if "quote_from" in data and not is_row_id(data["quote_from"]):
+        return None, f"{path}: 'quote_from' must be a {ID_FORM} row id"
     return Policy(path=path, grandfathered=frozenset(listed),
-                  inventoried=data.get("inventoried")), None
+                  inventoried=data.get("inventoried"),
+                  quote_from=data.get("quote_from")), None
+
+
+QUOTE_KEYS = frozenset({"file", "text"})
+
+
+def quote_root(path: Path) -> Path:
+    """The repository root a queue's quotations are relative to."""
+    return path.parent.parent if path.parent.name == "docs" else path.parent
+
+
+def quote_applies(row: dict, policy: Policy | None) -> bool:
+    """True when the row must carry a quotation: the policy holds quote_from,
+    the row's id sorts at or after it, and the row is not done or dropped."""
+    return (policy is not None and policy.quote_from is not None
+            and isinstance(row.get("id"), str) and row["id"] >= policy.quote_from
+            and row.get("status") not in TERMINAL)
+
+
+def collapse(text: str) -> str:
+    """Every run of whitespace as one space; the only normalisation."""
+    return re.sub(r"\s+", " ", text)
+
+
+def quote_problem(path: Path, row: dict) -> str | None:
+    """None when the row's `quote` names a file it may quote that holds its
+    text, else why not. `path` is the queue the row is in."""
+    quote = row.get("quote")
+    if not (isinstance(quote, dict) and set(quote) == QUOTE_KEYS
+            and all(isinstance(quote[key], str) for key in QUOTE_KEYS)
+            and quote["file"] and quote["text"].strip()):
+        return ("key 'quote' must be an object holding exactly 'file' and "
+                "'text', both non-empty strings")
+    name = quote["file"]
+    pure = PurePosixPath(name)
+    if (pure.is_absolute() or pure.as_posix() != name or "\\" in name
+            or any(part in ("", ".", "..") for part in pure.parts)):
+        return f"key 'quote' file {name!r} must be a normalised repo-relative path"
+    decision = row.get("decision")
+    if not (isinstance(decision, str) and UNIT_ID_RE.fullmatch(decision)):
+        return "key 'quote' needs the row's decision unit, which it quotes or which names the file"
+    root = quote_root(path)
+    unit = path.parent / UNITS_DIR / f"{decision}.md"
+    unit_name = unit.relative_to(root).as_posix()
+    if name != unit_name:
+        try:
+            unit_text = unit.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            return f"key 'quote' file {name!r} is not {unit_name}, and that unit cannot be read"
+        mention = re.compile(r"(?<![\w./-])" + re.escape(name) + r"(?![\w/-])")
+        if mention.search(unit_text) is None:
+            return (f"key 'quote' file {name!r} is neither the row's unit {unit_name} "
+                    "nor a path written in that unit's text")
+    try:
+        text = (root / name).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return f"key 'quote' file {name!r} does not exist"
+    except (OSError, UnicodeError, ValueError) as error:
+        return f"key 'quote' file {name!r} cannot be read: {error}"
+    if collapse(quote["text"]) not in collapse(text):
+        return f"key 'quote' text is not found verbatim in {name}"
+    return None
+
+
+def admission_problem(rows: dict[str, dict], row_id: str) -> str | None:
+    """None unless `row_id` is an initial row (no origin) of a unit that holds
+    an earlier initial row and does not list the latest of those in depends_on."""
+    row = rows[row_id]
+    decision = row.get("decision")
+    if "origin" in row or not isinstance(decision, str):
+        return None
+    earlier = [other_id for other_id, other in rows.items()
+               if other_id < row_id and "origin" not in other
+               and other.get("decision") == decision]
+    if not earlier:
+        return None
+    previous = max(earlier)
+    listed = row.get("depends_on")
+    if _is_string_list(listed) and previous in listed:
+        return None
+    return (f"a unit is admitted with one or more initial rows in one order: "
+            f"{row_id} must list {previous}, the unit's previous initial row, "
+            "in depends_on; a further row requires origin")
 
 
 def _is_string_list(value: object) -> bool:
@@ -356,6 +464,15 @@ def _check_row(
             problem = drop_reason_problem(row.get("reason"), path.parent / UNITS_DIR)
             if problem is not None:
                 issues.append(_line_issue(path, line_number, problem))
+        if "quote" in row and row.get("status") not in TERMINAL:
+            problem = quote_problem(path, row)
+            if problem is not None:
+                issues.append(_line_issue(path, line_number, problem))
+        elif "quote" not in row and quote_applies(row, policy):
+            issues.append(_line_issue(path, line_number,
+                f"missing key 'quote': the row's id is at or after quote_from "
+                f"{policy.quote_from} in {policy.path.name}, so it quotes the "
+                'passage it builds as {"file": ..., "text": ...}'))
     command_key = "acceptance" if shape == "v2" else "done"
     if command_key in row:
         done = row[command_key]
@@ -905,6 +1022,11 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
                  or staged_policy.inventoried != head_policy.inventoried)):
         return Result(violations=(
             f"{policy_path}: inventoried cannot be removed or changed once committed",))
+    if (head_policy is not None and head_policy.quote_from is not None
+            and (staged_policy is None
+                 or staged_policy.quote_from != head_policy.quote_from)):
+        return Result(violations=(
+            f"{policy_path}: quote_from cannot be removed or changed once committed",))
     inventory = (staged_policy is not None
                  and staged_policy.inventoried is not None
                  and (head_policy is None or head_policy.inventoried is None))
@@ -985,11 +1107,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             if row.get("status") in TERMINAL:
                 issues.append(f"{path}: new v2 row {row_id} cannot be admitted "
                               f"{row.get('status')}")
-            if "origin" not in row and sum(
-                    other.get("decision") == row.get("decision") and "origin" not in other
-                    for other in staged_rows.values()) > 1:
-                issues.append(f"{path}: a unit is admitted with exactly one row; "
-                              f"further row {row_id} requires origin")
+            problem = admission_problem(staged_rows, row_id)
+            if problem is not None:
+                issues.append(f"{path}: {problem}")
         if controlled_change and not has_write_receipt(path, view.head_queue, view.staged_queue):
             issues.append(f"{path}: status (dropped included), reason, depends_on, "
                           "checked, kept and new v2 rows must be written through "

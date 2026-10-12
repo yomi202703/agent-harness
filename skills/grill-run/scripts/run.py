@@ -32,6 +32,9 @@ DEADLINES = {"round": 3600, "acceptance": 600, "seat": 1800, "chatgpt-app": 1200
 STALE_READY = 3  # integrate.sh --check-only: ready against an older main; landing revalidates it
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import check_todo  # noqa: E402  the queue's own admission rule, imported, not copied
 
 
 @dataclass(frozen=True)
@@ -208,6 +211,20 @@ class Runner:
     def selected(self):
         return [r for r in self.rows() if r.get("decision") == self.unit]
 
+    def initial_rows(self):
+        """The unit's admitted rows, those without origin, oldest id first."""
+        return sorted((r for r in self.selected() if "origin" not in r), key=lambda r: r["id"])
+
+    def admission_problem(self):
+        """Why the unit's initial rows cannot be admitted, else None: one or
+        more rows, each after the first listing the one before it."""
+        initial = self.initial_rows()
+        if not initial:
+            return "admission requires one or more initial rows"
+        rows = {r["id"]: r for r in initial}
+        return next((problem for r in initial
+                     if (problem := check_todo.admission_problem(rows, r["id"]))), None)
+
     def tool(self, name):
         if name in self.commands:
             return list(self.commands[name])
@@ -291,6 +308,12 @@ class Runner:
         if not paths:
             raise StepError("a new row requires owned_paths; inventory the admitted row first")
         row = dict(body=body, p=p, decision=self.unit, owned_paths=paths, origin=origin, status=status)
+        # A derived row inherits its origin row's quotation (d-ah-20261007-111159);
+        # a seat names no row, so its row inherits the unit's first quoting initial row's.
+        rows = {r["id"]: r for r in self.selected()}
+        source = rows.get(origin) or next((r for r in self.initial_rows() if "quote" in r), {})
+        if "quote" in source:
+            row["quote"] = source["quote"]
         if reason:
             row["reason"] = reason
         if acceptance is not None:
@@ -309,12 +332,21 @@ class Runner:
         while (candidate := f"t-ah-29990101-{number:06d}") in taken:
             number += 1
         with tempfile.TemporaryDirectory(prefix="grill-validate-") as temporary:
+            # The repository's shape, linked read-only, so a quotation resolves
+            # from the same root it would in docs/TODO.jsonl.
             directory = Path(temporary)
-            queue = directory / "TODO.jsonl"
+            docs = directory / "docs"
+            docs.mkdir()
+            for entry in self.repo.iterdir():
+                if entry.name not in ("docs", ".git"):
+                    (directory / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+            for entry in self.queue.parent.iterdir():
+                if entry.name not in ("TODO.jsonl", "TODO.policy.json"):
+                    (docs / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+            queue = docs / "TODO.jsonl"
             queue.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n"
                 for r in [*rows, dict(id=candidate, **row)]))
-            (directory / "TODO.policy.json").write_bytes((self.queue.parent / "TODO.policy.json").read_bytes())
-            (directory / "decisions").symlink_to(self.queue.parent / "decisions", target_is_directory=True)
+            (docs / "TODO.policy.json").write_bytes((self.queue.parent / "TODO.policy.json").read_bytes())
             self.require_success(self.call("check", [queue]))
 
     def add_row(self, row):
@@ -722,7 +754,7 @@ class Runner:
             self.check_contract_completion()
         except ScopeError as error:
             if mutate:
-                initial = next(r for r in self.selected() if "origin" not in r)
+                initial = self.initial_rows()[0]
                 self.add("Restore the admitted spec scope: " + str(error), origin=initial["id"])
             return False, str(error)
         head = self.head()
@@ -794,8 +826,8 @@ class Runner:
             validation = self.call("check", [self.queue])
             if validation.returncode:
                 return Inspection("BLOCKED", reason="queue validation failed: " + validation.stdout + validation.stderr)
-            if not self.path.exists() and len([r for r in self.selected() if "origin" not in r]) != 1:
-                return Inspection("BLOCKED", reason="admission requires exactly one initial row")
+            if not self.path.exists() and (problem := self.admission_problem()):
+                return Inspection("BLOCKED", reason=problem)
             try:
                 self.prepare_contract()
             except (RunError, OSError) as error:

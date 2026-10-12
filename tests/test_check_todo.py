@@ -1928,5 +1928,188 @@ class WaitExemptionTests(unittest.TestCase):
         self.assertNotIn(later, checker._rows_by_id(self.queue.read_text()))
 
 
+
+QUOTE_FROM = "t-ah-20261010-000000"
+DESIGN = "_dev/plan/x-design.md"
+UNIT_TEXT = ("# unit\n\n- choice: A unit is admitted with one TODO row per phase of\n"
+             f"  its design, ordered by `depends_on`. It lands with `{DESIGN}`.\n")
+DESIGN_TEXT = "## 9. Phases\n\n1. **The queue.** `check_todo.py` and\n   `new_todo.py`: status.\n"
+
+
+class QuoteTests(unittest.TestCase):
+    """The row quotation of d-ah-20261007-111159, on a repository-shaped tree."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.repo = Path(self.temporary.name)
+        self.docs = self.repo / "docs"
+        units = self.docs / "decisions" / "units"
+        units.mkdir(parents=True)
+        (units / f"{UNIT}.md").write_text(UNIT_TEXT, encoding="utf-8")
+        (units / "d-ah-20261001-000001.md").write_text("# other\n", encoding="utf-8")
+        (self.repo / DESIGN).parent.mkdir(parents=True)
+        (self.repo / DESIGN).write_text(DESIGN_TEXT, encoding="utf-8")
+        (self.repo / "README.md").write_text("A unit is admitted\n", encoding="utf-8")
+        self.queue = self.docs / "TODO.jsonl"
+        self.set_policy(QUOTE_FROM)
+
+    def set_policy(self, quote_from: object = None) -> None:
+        data: dict[str, object] = {"grandfathered": []}
+        if quote_from is not None:
+            data["quote_from"] = quote_from
+        (self.docs / "TODO.policy.json").write_text(json.dumps(data), encoding="utf-8")
+
+    @staticmethod
+    def v2(row_id: str = "t-ah-20261011-000000", **fields: object) -> dict[str, object]:
+        row: dict[str, object] = {
+            "id": row_id, "body": "Work", "p": 2, "decision": UNIT, "status": "open",
+            "owned_paths": ["scripts/**"],
+            "quote": {"file": f"docs/decisions/units/{UNIT}.md",
+                      "text": "A unit is admitted with one TODO row per phase of its design"}}
+        row.update(fields)
+        return {k: v for k, v in row.items() if v is not None}
+
+    def validate(self, *rows: dict) -> checker.Result:
+        self.queue.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        return checker.check_file(self.queue, staged=False)
+
+    def assert_refused(self, expected: str, *rows: dict) -> None:
+        result = self.validate(*rows)
+        self.assertEqual(result.returncode, 1, result.violations)
+        self.assertTrue(any(expected in issue for issue in result.violations),
+                        result.violations)
+
+    def test_quote_from_must_be_a_row_id(self) -> None:
+        for value in ("d-ah-20261010-000000", "t-ah-20261310-000000", 7, ""):
+            with self.subTest(value=value):
+                self.set_policy(value)
+                policy, problem = checker.load_policy(self.docs)
+                self.assertIsNone(policy)
+                self.assertIn("'quote_from' must be", problem)
+        self.set_policy(QUOTE_FROM)
+        self.assertEqual(checker.load_policy(self.docs)[0].quote_from, QUOTE_FROM)
+
+    def test_a_row_at_or_after_quote_from_without_a_quote_is_refused(self) -> None:
+        for row_id in (QUOTE_FROM, "t-ah-20261011-000000"):
+            with self.subTest(row_id=row_id):
+                self.assert_refused("missing key 'quote'", self.v2(row_id, quote=None))
+
+    def test_earlier_rows_done_rows_and_a_queue_without_the_key_are_exempt(self) -> None:
+        early = self.v2("t-ah-20261009-235959", quote=None)
+        self.assertEqual(self.validate(early).returncode, 0)
+        # A done row is never checked, even where its quoted file moved on.
+        moved = {"file": "gone.md", "text": "anything"}
+        done = self.v2(status="done", quote=moved)
+        self.assertEqual(self.validate(done, self.v2("t-ah-20261012-000000", status="done",
+                                                     quote=None)).returncode, 0)
+        dropped = self.v2(status="dropped", reason=f"won't do under {UNIT}", quote=None)
+        self.assertEqual(self.validate(dropped).returncode, 0)
+        self.set_policy()
+        self.assertEqual(self.validate(self.v2(quote=None)).returncode, 0)
+
+    def test_a_legacy_queue_behaves_as_before(self) -> None:
+        legacy = {"id": "t-ah-20261011-000000", "body": "Work", "p": 2,
+                  "done": "test -f x", "decision": UNIT}
+        self.assertEqual(self.validate(legacy).returncode, 0)
+        self.assert_refused("unexpected key 'quote'",
+                            legacy | {"quote": self.v2()["quote"]})
+
+    def test_a_malformed_quote_is_refused(self) -> None:
+        good = self.v2()["quote"]
+        for quote in ("text", [], {"file": good["file"]}, {"text": good["text"]},
+                      good | {"line": 3}, good | {"text": "   "}, good | {"file": ""},
+                      good | {"text": 3}):
+            with self.subTest(quote=quote):
+                self.assert_refused("must be an object holding exactly", self.v2(quote=quote))
+        for name in ("/etc/passwd", f"./docs/decisions/units/{UNIT}.md",
+                     f"docs/../docs/decisions/units/{UNIT}.md", "docs//x.md",
+                     "docs\\decisions\\x.md"):
+            with self.subTest(name=name):
+                self.assert_refused("normalised repo-relative path",
+                                    self.v2(quote=good | {"file": name}))
+
+    def test_the_file_is_the_unit_or_a_path_its_text_names(self) -> None:
+        design = {"file": DESIGN, "text": "1. **The queue.** `check_todo.py` and"}
+        self.assertEqual(self.validate(self.v2(quote=design)).returncode, 0)
+        for name in ("README.md", "docs/decisions/units/d-ah-20261001-000001.md",
+                     "x-design.md", "plan/x-design.md"):
+            with self.subTest(name=name):
+                (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+                if not (self.repo / name).exists():
+                    (self.repo / name).write_text("A unit is admitted\n")
+                self.assert_refused("neither the row's unit",
+                                    self.v2(quote={"file": name, "text": "A unit is admitted"}))
+
+    def test_a_missing_file_and_text_not_found_are_refused(self) -> None:
+        (self.repo / DESIGN).unlink()
+        self.assert_refused("does not exist",
+                            self.v2(quote={"file": DESIGN, "text": "The queue."}))
+        self.assert_refused("not found verbatim",
+                            self.v2(quote={"file": f"docs/decisions/units/{UNIT}.md",
+                                           "text": "A unit is admitted with exactly one row"}))
+
+    def test_only_whitespace_runs_are_collapsed(self) -> None:
+        unit = f"docs/decisions/units/{UNIT}.md"
+        wrapped = "one TODO row per phase of its design,   ordered by\n`depends_on`"
+        self.assertEqual(self.validate(self.v2(quote={"file": unit, "text": wrapped})).returncode, 0)
+        design = {"file": DESIGN, "text": "`check_todo.py` and `new_todo.py`: status."}
+        self.assertEqual(self.validate(self.v2(quote=design)).returncode, 0)
+        for text in ("a unit is admitted", "A unit is admitted with one TODO row per phase of its design.",
+                     "ordered by depends_on", "one TODO row per phase of itsdesign"):
+            with self.subTest(text=text):
+                self.assert_refused("not found verbatim",
+                                    self.v2(quote={"file": unit, "text": text}))
+
+    def test_quote_is_immutable_and_quote_from_fixed_once_committed(self) -> None:
+        head = json.dumps(self.v2()) + "\n"
+        policy = json.dumps({"grandfathered": [], "quote_from": QUOTE_FROM})
+        changed = json.dumps(self.v2(quote={"file": DESIGN, "text": "The queue."})) + "\n"
+        result = checker.check_staged(self.queue, checker.GitView(head, changed, policy, policy))
+        self.assertTrue(any("alters 'quote'" in issue for issue in result.violations),
+                        result.violations)
+        for staged_policy in (json.dumps({"grandfathered": []}),
+                              json.dumps({"grandfathered": [], "quote_from": "t-ah-20261012-000000"}),
+                              None):
+            with self.subTest(staged_policy=staged_policy):
+                result = checker.check_staged(
+                    self.queue, checker.GitView(head, head, policy, staged_policy))
+                self.assertEqual(result.violations, (
+                    f"{self.docs / 'TODO.policy.json'}: quote_from cannot be removed "
+                    "or changed once committed",))
+        added = checker.check_staged(self.queue, checker.GitView(
+            head, head, json.dumps({"grandfathered": []}), policy))
+        self.assertEqual(added.violations, ())
+
+    def test_staged_initial_rows_form_one_order(self) -> None:
+        policy = json.dumps({"grandfathered": [], "quote_from": QUOTE_FROM})
+        first, second, third = ("t-ah-20261011-000001", "t-ah-20261011-000002",
+                                "t-ah-20261011-000003")
+
+        def staged(*rows: dict) -> list[str]:
+            text = "".join(json.dumps(r) + "\n" for r in rows)
+            result = checker.check_staged(self.queue, checker.GitView("", text, policy, policy))
+            return [issue for issue in result.violations if "initial row" in issue]
+
+        self.assertEqual(staged(self.v2(first)), [])
+        self.assertEqual(staged(self.v2(first), self.v2(second, depends_on=[first])), [])
+        self.assertEqual(staged(self.v2(first), self.v2(second, depends_on=[first]),
+                                self.v2(third, depends_on=[second, first])), [])
+        refused = staged(self.v2(first), self.v2(second))
+        self.assertEqual(len(refused), 1)
+        self.assertIn(f"{second} must list {first}", refused[0])
+        refused = staged(self.v2(first), self.v2(second, depends_on=[first]),
+                         self.v2(third, depends_on=[first]))
+        self.assertIn(f"{third} must list {second}", refused[0])
+        self.assertEqual(staged(self.v2(first), self.v2(second, origin=first)), [])
+
+    def test_the_cli_names_the_policy_key(self) -> None:
+        self.validate(self.v2(quote=None))
+        result = subprocess.run([sys.executable, str(Path(checker.__file__)), str(self.queue)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"quote_from {QUOTE_FROM}", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

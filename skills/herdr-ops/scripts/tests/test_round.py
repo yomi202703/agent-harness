@@ -226,6 +226,26 @@ class RoundTests(unittest.TestCase):
                           "needs_decision", "Do not edit the TODO queue"):
                 self.assertIn(token, brief)
 
+    def test_row_quotation_and_reviewer_duty_reach_both_briefs(self):
+        # d-ah-20261007-111159: the reviewer raises every change whose basis is
+        # not in the row's quotation, so the quotation must reach its brief.
+        quote = {"file": "docs/decisions/units/d-test.md",
+                 "text": "A row quotes, verbatim, the passage\nit builds."}
+        self.queue.write_text(json.dumps({**self.row, "quote": quote}) + "\n")
+        code, out = self.run_round(self.fake())
+        self.assertEqual(code, 0, out)
+        for role in ("writer", "reviewer"):
+            brief = Path(self.record(1)[role]["report"]).parent.joinpath("brief.txt").read_text()
+            self.assertIn(json.dumps(quote, ensure_ascii=False), brief)
+            self.assertIn("verbatim, from docs/decisions/units/d-test.md", brief)
+            self.assertIn("find every change whose basis is not in the row's quotation and every "
+                          "citation too vague to decide that, and raise each as a finding", brief)
+        self.queue.write_text(json.dumps(self.row) + "\n")
+        code, out = self.run_round(self.fake())
+        self.assertEqual(code, 0, out)
+        brief = Path(self.record(2)["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertNotIn("row's quotation", brief)
+
     def test_names_differ_across_lanes(self):
         first = self.fake()
         code, out = self.run_round(first)

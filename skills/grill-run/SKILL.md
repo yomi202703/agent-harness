@@ -6,9 +6,15 @@ description: Drive one admitted decision unit and its TODO rows on an existing f
 # grill-run
 
 A unit is an immutable decision record admitted after the owner-visible
-chatgpt-app review, with exactly one initial TODO row naming it. Its text holds
-the owner's standing authorization for seats. Phases stay in the unit and its
-design; additional rows come only from the controller during the run.
+chatgpt-app review, with one or more initial TODO rows naming it, one per phase
+of its design (d-ah-20261007-111159): each quotes, verbatim, the passage it
+builds (`quote`: file and text, checked by `scripts/check_todo.py` where the
+queue policy's `quote_from` applies), and each after the first lists the one
+before it in `depends_on`, so they form one order. Its text holds the owner's
+standing authorization for seats. Further rows come only from the controller
+during the run, carry `origin` and inherit their origin row's quotation; each
+round's reviewer raises every change whose basis is not in the row's
+quotation and every citation too vague to decide that.
 
 Read [scripts/README.md](scripts/README.md) for the landed CLI, retry and recovery
 protocols, and the repository's
