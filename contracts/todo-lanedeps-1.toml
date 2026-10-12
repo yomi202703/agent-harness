@@ -1,0 +1,16 @@
+# TODO rows t-ah-20261011-152647, t-ah-20261011-152320 and t-ah-20261011-152648 (d-ah-20261011-135836: depends_on accepts lane:<name>): check_todo.py resolves the repository root so hook GIT_DIR/GIT_WORK_TREE cannot shift it; run_todo_done.py and grill-run's inspect_unit.py judge lane entries with check_todo.py's rule, imported.
+lane = "todo-lanedeps-1"
+owned_paths = ["scripts/check_todo.py", "scripts/run_todo_done.py", "tests/test_check_todo.py", "tests/test_run_todo_done.py", "skills/grill-run/scripts/inspect_unit.py", "skills/grill-run/scripts/tests/test_run.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**"]
+
+[[acceptance]]
+name = "todo-tools"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_todo.py", "tests/test_run_todo_done.py"]
+red_at_base = "the hook-GIT_DIR lane test and run_todo_done's met/unmet lane-entry tests do not exist at base"
+
+[[acceptance]]
+name = "grill-run"
+# whole suite, since inspect_unit.py feeds run.py's verdict; 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "the lane_dependency tests do not exist at base"
