@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 from external import LABELS
-from inspect_unit import Inspection, SEATS, inspect_unit
+from inspect_unit import Inspection, SEATS, inspect_unit, lanes_at
 from round_adapter import extend_prompt
 from process_scope import RunError, StepError, invoke
 from complete_adapter import ACCEPTANCE_OPEN_EXIT, ACCEPTANCE_UNEVALUATED_EXIT
@@ -765,7 +765,7 @@ class Runner:
         return inspect_unit(self.rows(), self.unit, busy=busy, first_pass=self.state["first_pass"],
             final_head=self.state["final_head"], head=self.head(), sweep_active=self.state["sweep"] is not None,
             seats_stopped=self.state["seats_stopped"], no_seats=self.state["no_seats"],
-            acceptance_ok=proof, merge_ok=proof)
+            acceptance_ok=proof, merge_ok=proof, lanes=lanes_at(self.queue.parent))
 
     def answer(self, row_id, words):
         """Record the answer; subsequent work allocates a new immutable attempt."""

@@ -124,14 +124,34 @@ def test_an_unmet_lane_dependency_waits_without_a_structural_block(lane_repo, en
 
 
 def test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given(case):
-    """Runner.inspect passes no lanes: a lane closed only in the --repo
-    worktree's lanes.jsonl, unknown to this checkout, lets the row run."""
+    """Runner.inspect passes lanes bound to its queue's directory: a lane
+    closed only in the --repo worktree's lanes.jsonl, unknown to this
+    checkout, lets the row run."""
     (case.repo / "harness/farm").mkdir(parents=True)
     (case.repo / "harness/farm/lanes.jsonl").write_text(
         json.dumps({"lane": "scratch-gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
     case.seed([row(depends_on=["lane:scratch-gone-1"])])
     result = case.runner().inspect()
     assert (result.state, result.row) == ("RUNNABLE", ROW)
+
+
+def test_inspect_unit_does_not_read_its_callers_frame(lane_repo, tmp_path_factory, monkeypatch):
+    """A caller whose `self.queue` sits in a repository closing the lane does
+    not lend that queue to inspect_unit: without lanes= the lane is judged in
+    the current directory, here outside git, so it stays unmet."""
+    import inspect_unit as module
+    assert not hasattr(module, "_queue_directory")
+    monkeypatch.chdir(tmp_path_factory.mktemp("outside-git"))
+    (lane_repo.directory / "docs").mkdir()
+
+    class Holder:
+        queue = lane_repo.directory / "docs/TODO.jsonl"
+
+        def inspect(self):
+            # Called directly, so the caller's frame is this method, holding `self`.
+            return inspect_unit([row(depends_on=["lane:gone-1"])], UNIT, head="head")
+    assert Holder().inspect().row is None
+    assert inspect([row(depends_on=["lane:gone-1"])], lanes=module.lanes_at(lane_repo.directory / "docs")).row == ROW
 
 
 @pytest.mark.parametrize("proof", [dict(acceptance_ok=False, merge_ok=True), dict(acceptance_ok=True, merge_ok=False)])

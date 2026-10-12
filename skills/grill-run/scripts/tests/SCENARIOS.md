@@ -113,6 +113,14 @@ spine, each at most a few seconds:
 `test_acceptance_failure_output_is_carried_in_full` keep their ids; their marks
 now carry `label="left_behind"`.
 
+Test added for row t-ah-20261013-005623 (decision d-ah-20261011-135836):
+`test_inspect_unit_does_not_read_its_callers_frame` (direct `inspect_unit`
+calls, one scratch git repository, under a second): a caller holding a `queue`
+in a repository that closes the lane lends nothing to inspect_unit, and
+`lanes_at` on that queue's directory meets it.
+`test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given` keeps
+its id and now passes through `Runner.inspect`'s explicit `lanes=`.
+
 | base test id | now held by | mode | process-level test proving the real wiring | note |
 | --- | --- | --- | --- | --- |
 | `test_run.py::test_each_unit_state_and_exit[BUSY-rows0-kw0]` | same id | U | — |  |
