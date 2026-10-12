@@ -13,6 +13,8 @@ Usage:
     python3 ask.py --show "prompt"           # send, then show the conversation
     python3 ask.py read CONV                 # its latest reply as the viewer shows it
     python3 ask.py read --all CONV           # every turn, from the same snapshot as fetch
+    python3 ask.py render-check CONV         # JSON: its last answer's markdown vs the
+                                             # viewer's rendering (read-only)
     python3 ask.py --timeout 600 "prompt"    # seconds to wait for the reply (default 300)
     python3 ask.py --effort high "prompt"    # none|medium|high|max (default max) or keep
     python3 ask.py --meta PATH "prompt"      # also write {model, effort, ...} to PATH
@@ -20,6 +22,7 @@ Usage:
     python3 ask.py --window ID "prompt"      # use that window, waiting if it is busy
     python3 ask.py --port 9340 ...           # talk to ONE named instance
     python3 ask.py up --port 9340 --profile DIR   # start that second instance
+    python3 ask.py signin --port 9336        # the owner signs in a managed home
 
 Every send opens a new conversation, and the script proves it rather than
 trusting the caller (d-ah-20261010-155932). Before typing, the page must be an
@@ -55,8 +58,11 @@ Parallel use has two axes, both measured 2026-09-19. Inside one app, File >
 New Window gives another chat window with its own conversation, and two of
 them generate at the same time (70s wall for a pair that takes 117s one after
 the other). Beyond that, a second app instance launched with its own
---user-data-dir and --remote-debugging-port runs alongside the first and is
-signed in already, because the session does not live in the Chromium profile.
+--user-data-dir and --remote-debugging-port runs alongside the first. The
+session does not live in the Chromium profile but in CODEX_HOME, with the
+app's prompt drafts; each managed port runs on a home of its own
+(HOMES_DIR), which the owner signs in once (`signin`), so no instance shares
+a new-chat draft with the owner's app or with another instance.
 Every call takes an flock on the window it uses, so callers that run in
 parallel without --window spread over the free windows instead of colliding;
 one that names a busy window waits for it.
@@ -93,6 +99,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cdp import (CDPError, CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
                  activate_target, chat_targets, close_target, main_target,
                  port_alive)
+import render_check  # noqa: E402
 
 APP = "/Applications/ChatGPT.app"
 DEFAULT_TIMEOUT = 300
@@ -115,6 +122,17 @@ IDLE_SECONDS = 1800
 # fetch, read and show take an id only from here; outside the cache, because
 # wiping a managed profile must not forget which conversations are ours.
 ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
+# Each managed port's own CODEX_HOME. The app keeps its prompt drafts there
+# (.codex-global-state.json), and every process sharing one home shares one
+# new-chat draft, last writer wins (reference/ui-contract.md, the shared
+# draft); a managed instance therefore never runs on the owner's ~/.codex.
+# The sign-in lives there too, so the owner signs in once per home
+# (`ask.py signin --port N`). Not under CACHE_DIR: macOS may purge a cache,
+# and that would sign the home out.
+HOMES_DIR = os.path.expanduser("~/.local/state/chatgpt-app/homes")
+# The app's draft state in a home, which is wiped before every start; its
+# temporary copies are written as `.<name>.tmp-*` and `.<name>.bak.tmp-*`.
+DRAFT_STATE = ".codex-global-state.json"
 # The app's device attestation sometimes meets a Cloudflare challenge, and the
 # turn then holds the challenge page instead of an answer, with this string in
 # it. The request never reached a model, so a retry on a fresh instance
@@ -238,22 +256,32 @@ def app_running():
     return proc.returncode == 0
 
 
-def launch_command(port=PORT, profile=None, headless=False):
+def launch_command(port=PORT, profile=None, headless=False, home=None,
+                   foreground=False):
     """`open -a` for the one app, `open -n -a` for a second instance.
 
-    Always with `-g`: launching must not pull the owner's screen to whatever
-    this script is doing. The app still comes up and still answers CDP; it
-    just does not become the frontmost application.
+    With `-g` unless `foreground` (only `signin`, which the owner asked to
+    see): launching must not pull the owner's screen to whatever this script
+    is doing. The app still comes up and still answers CDP; it just does not
+    become the frontmost application.
 
     A second instance needs its own --user-data-dir: Chromium's SingletonLock
     lives there, and without a fresh one `open -n` just hands the arguments to
-    the running app. The new profile starts signed in anyway, because the
-    ChatGPT session is not kept in the Chromium profile (measured 2026-09-19).
+    the running app. The ChatGPT session is not kept in the Chromium profile
+    (measured 2026-09-19) but in CODEX_HOME (measured 2026-10-13: a fresh
+    home came up on the sign-in screen). `home` runs the instance on its own
+    CODEX_HOME, the way the app's own bundle opens its demo build: the home
+    in CODEX_HOME and the profile in CODEX_ELECTRON_USER_DATA_PATH, without
+    which the app takes CODEX_HOME back from the login shell's environment.
     """
     if profile:
-        cmd = ["open", "-n", "-g", "-a", APP, "--args",
-               f"--user-data-dir={os.path.expanduser(profile)}",
-               f"--remote-debugging-port={port}"]
+        profile = os.path.expanduser(profile)
+        cmd = ["open", "-n"] + ([] if foreground else ["-g"])
+        if home:
+            cmd += ["--env", f"CODEX_HOME={home}",
+                    "--env", f"CODEX_ELECTRON_USER_DATA_PATH={profile}"]
+        cmd += ["-a", APP, "--args", f"--user-data-dir={profile}",
+                f"--remote-debugging-port={port}"]
         if headless:
             cmd.append("--headless=new")
         return cmd
@@ -261,7 +289,8 @@ def launch_command(port=PORT, profile=None, headless=False):
             f"--remote-debugging-port={port}"]
 
 
-def launch(port=PORT, wait_s=40, profile=None, headless=False):
+def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
+           foreground=False):
     """Start the app with a debug port, or reach one. Never kills a running app.
 
     When the owner's app is already open without a port - the ordinary case,
@@ -294,7 +323,8 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False):
         return False, (f"ChatGPT is open without a debug port and no headless "
                        f"instance could start ({msg}). This script never "
                        f"kills the app.")
-    subprocess.run(launch_command(port, profile, headless), check=False)
+    subprocess.run(launch_command(port, profile, headless, home, foreground),
+                   check=False)
     for _ in range(wait_s):
         time.sleep(1)
         target = port_alive(port) and main_target(port)
@@ -306,6 +336,10 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False):
             continue
         if state.get("policy") or window_live(state):
             return True, f"up on CDP port {port}"
+        if state.get("login"):
+            # Up, but its home is not signed in: the claim refuses it with
+            # the signin command rather than waiting out wait_s here.
+            return True, f"up on CDP port {port}, showing the sign-in screen"
     if port_alive(port) and main_target(port):
         return True, (f"up on CDP port {port}, but its window was not ready "
                       f"within {wait_s}s")
@@ -398,6 +432,51 @@ def managed_profile(port):
     return os.path.join(CACHE_DIR, f"instance-{port}")
 
 
+def managed_home(port):
+    return os.path.join(HOMES_DIR, f"home-{port}")
+
+
+def _draft_state_file(name):
+    """True for the app's draft state in a home and its temporary copies."""
+    return (name in (DRAFT_STATE, DRAFT_STATE + ".bak")
+            or (name.startswith("." + DRAFT_STATE + ".") and ".tmp-" in name))
+
+
+def profile_in_use(port):
+    """True if a process was started with this managed port's profile.
+
+    A port that does not answer yet may still be booting or quitting on it,
+    and its home must not be wiped under it.
+    """
+    flag = f"--user-data-dir={managed_profile(port)}"
+    return any(flag in command.split() for _start, command
+               in _processes().values())
+
+
+def prepare_home(port):
+    """Create or reuse `port`'s own CODEX_HOME, emptied of drafts. Its path.
+
+    Called under the allocation lock with the port down and no process on
+    its profile, so nothing is running on the home. Only the draft state is
+    removed (DRAFT_STATE, its .bak and its temporary copies), so the instance
+    starts with an empty new chat whatever an earlier one left there; the
+    sign-in and everything else in the home are kept. The homes and their
+    parent are the owner's alone (0700), and a home that is a link is
+    refused rather than followed, so no other directory is ever wiped.
+    """
+    home = managed_home(port)
+    os.makedirs(home, mode=0o700, exist_ok=True)
+    for path in (HOMES_DIR, home):
+        if os.path.islink(path) or not os.path.isdir(path):
+            raise OSError(f"{path} is not a directory of this script's own")
+        os.chmod(path, 0o700)
+    for name in os.listdir(home):
+        path = os.path.join(home, name)
+        if _draft_state_file(name) and not os.path.isdir(path):
+            os.unlink(path)
+    return home
+
+
 def managed_ports(alive_only=True):
     return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
 
@@ -433,11 +512,13 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
         if len(managed_ports()) >= max_instances:
             return None, f"already at --max-instances {max_instances}"
         for port in MANAGED_PORTS:
-            if port_alive(port):
+            if (port_alive(port) or signing_in(port)
+                    or profile_in_use(port)):
                 continue
             os.makedirs(CACHE_DIR, exist_ok=True)
             ok, msg = launch(port, wait_s=wait_s,
-                             profile=managed_profile(port), headless=True)
+                             profile=managed_profile(port), headless=True,
+                             home=prepare_home(port))
             if ok:
                 mark_used(port)
                 start_reaper()
@@ -446,6 +527,84 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
         return None, "no free managed port"
     finally:
         alloc.release()
+
+
+# The lock `signin` holds while the owner signs in on a port: no claim,
+# growth or reap touches that port meanwhile.
+SIGNIN = "signin"
+SIGNIN_WAIT_S = 900
+
+
+def signin_command(port):
+    return f"python3 {os.path.abspath(__file__)} signin --port {port}"
+
+
+def signing_in(port):
+    """True while a `signin` holds `port`. Read from its lock file alone."""
+    path = os.path.join(LOCK_DIR, f"{port}-{SIGNIN}.lock")
+    try:
+        handle = open(path)
+    except OSError:
+        return False
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        return False
+
+
+def signin_next(port):
+    return (f"ask the owner to run `{signin_command(port)}` and sign in in "
+            f"the window it opens (once per managed port, and again when the "
+            f"session expires), then rerun")
+
+
+def signin(port, wait_s=SIGNIN_WAIT_S):
+    """Open a visible instance on `port`'s own home for the owner to sign in.
+
+    The owner signs in by hand; this never types, clicks or reads anything
+    of the sign-in. It returns once the window shows a composer (signed in),
+    quitting the instance, or when the owner quits it, or after `wait_s`.
+    """
+    me = WindowLock(port, SIGNIN)
+    if not me.acquire():
+        return 1, f"a signin is already running on port {port}"
+    try:
+        alloc = WindowLock(0, "allocate")
+        alloc.acquire(block=True)
+        try:
+            if port_alive(port) or profile_in_use(port):
+                return 1, (f"an instance is up on port {port}; quit it with "
+                           f"`ask.py down --port {port}` once no run uses "
+                           f"it, then sign in again")
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            ok, msg = launch(port, profile=managed_profile(port),
+                             home=prepare_home(port), foreground=True)
+        finally:
+            alloc.release()
+        if not ok:
+            return 1, msg
+        print(f"chatgpt-app: sign in to ChatGPT in the window that opened "
+              f"(port {port}); it is quit once a composer shows",
+              file=sys.stderr)
+        deadline = time.time() + wait_s
+        while time.time() < deadline and port_alive(port):
+            target = main_target(port)
+            try:
+                state = read_state(connect(target)) if target else {}
+            except OSError:
+                state = {}
+            if state.get("composer"):
+                stop_instance(port)
+                return 0, f"port {port} is signed in"
+            time.sleep(2)
+        if port_alive(port):
+            stop_instance(port)
+        return 3, f"port {port} was not signed in"
+    finally:
+        me.release()
 
 
 def mark_used(port):
@@ -659,8 +818,8 @@ def reap_once(idle_s=IDLE_SECONDS):
     run failed, timed out, or was named by its caller.
     """
     return [port for port in managed_ports()
-            if is_managed(port) and idle_seconds(port) >= idle_s
-            and quit_if_free(port)]
+            if is_managed(port) and not signing_in(port)
+            and idle_seconds(port) >= idle_s and quit_if_free(port)]
 
 
 def quit_if_free(port):
@@ -747,6 +906,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     and every one of their windows holds a conversation after one prompt. The
     owner's windows are never navigated away from what the owner is reading.
     """
+    claim.signed_out = None
     deadline = time.time() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
@@ -758,8 +918,10 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             ports = managed_ports()
         else:
             ports = [port] + managed_ports()
+        signed_out = None
         for scan in ports:
-            if not port_alive(scan):
+            if not port_alive(scan) or (scan in MANAGED_PORTS
+                                        and signing_in(scan)):
                 continue
             try:
                 windows = chat_targets(scan)
@@ -778,7 +940,19 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 return claimed
             if _claim_from.refused:
                 return None, _claim_from.refused, None
+            if _claim_from.signed_out:
+                signed_out = signed_out or scan
             reason = _claim_from.reason or reason
+        if signed_out:
+            # No window was free, and waiting does not sign a home in, while
+            # growth would only start the next one: refuse now, naming the
+            # command. The instance is no use until then, so it is quit.
+            claim.signed_out = signed_out
+            quit_if_free(signed_out)
+            return None, (f"the managed instance on port {signed_out} is not "
+                          f"signed in: its own CODEX_HOME "
+                          f"({managed_home(signed_out)}) holds no ChatGPT "
+                          f"session; nothing was sent"), None
         if not window and not opened:
             live = [q for q in ports if port_alive(q)]
             if live:
@@ -828,6 +1002,7 @@ def _claim_from(port, windows, window):
     """
     _claim_from.reason = None
     _claim_from.refused = None
+    _claim_from.signed_out = False
     for target in windows:
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
@@ -843,6 +1018,10 @@ def _claim_from(port, windows, window):
         if state.get("policy"):
             dismiss_policy(ws)
             state = read_state(ws)
+        if state.get("login") and port in MANAGED_PORTS:
+            lock.release()
+            _claim_from.signed_out = True
+            continue
         if not window_live(state) and not window:
             lock.release()
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
@@ -876,6 +1055,8 @@ def _claim_from(port, windows, window):
 
 _claim_from.reason = None
 _claim_from.refused = None
+_claim_from.signed_out = False
+claim.signed_out = None
 
 
 def instance_pid(port=PORT):
@@ -1778,10 +1959,11 @@ SEND_STEP_REFUSALS = {
     "changed": "the page is no longer the empty new chat it was",
     "no composer": "the page's composer is not the one the send checked",
     "not empty": ("the composer already holds text, which is left as it is "
-                  "(one cause: a new chat restores the app's saved new-chat "
-                  "draft, if there is one, which every ChatGPT window on this "
-                  "machine shares, the owner's own app included, until it is "
-                  "cleared there)"),
+                  "(one cause: a new chat restores the saved new-chat draft of "
+                  "its CODEX_HOME; on the owner's app that is the owner's own "
+                  "draft, while a managed instance has a home of its own, "
+                  "emptied of drafts each time it starts, so there it is text "
+                  "left since that start)"),
     "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
     "empty": "the composer no longer holds the prompt",
@@ -2034,7 +2216,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
         return None, target, port, None
     scan = target.get("port", port)
     try:
-        wait_signed_in(ws)
+        wait_signed_in(ws, port=scan)
         turns, err = conversation_snapshot(ws, conv)
         if err:
             return None, (f"conversation {conv} was not returned: {err}"), \
@@ -2046,7 +2228,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
         mark_used(scan)
 
 
-def read_conversation(conv):
+def read_conversation(conv, reader=None):
     """The latest reply of an issued conversation as the viewer shows it.
 
     Plain `read` is what is on screen: the conversation is opened in the
@@ -2066,12 +2248,13 @@ def read_conversation(conv):
     if not lock.acquire():
         return None, None, "the read window is busy with another operation; retry later"
     try:
-        return _read_conversation_locked(connect(target), scan, target, conv)
+        return _read_conversation_locked(connect(target), scan, target, conv,
+                                         reader or last_assistant_text)
     finally:
         lock.release()
 
 
-def _read_conversation_locked(ws, scan, target, conv):
+def _read_conversation_locked(ws, scan, target, conv, reader):
     # The owner may be reading the viewer: whatever it showed is put back
     # once the text is taken, and a reply still being written there is not
     # navigated away from at all.
@@ -2094,7 +2277,7 @@ def _read_conversation_locked(ws, scan, target, conv):
                                 f"viewer (the account does not hold it, or it "
                                 f"did not load within 20s)")
     try:
-        return _read_open(ws, scan, target, conv)
+        return _read_open(ws, scan, target, conv, reader)
     finally:
         if back is not None:
             _restore_view(ws, back)
@@ -2108,16 +2291,60 @@ def _restore_view(ws, conv):
             return
 
 
-def _read_open(ws, scan, target, conv):
+def _read_open(ws, scan, target, conv, reader):
     state = read_state(ws)
     state["conversation_id"] = conversation_id(ws)
     state["port"], state["target_id"] = scan, target["id"]
     if state["conversation_id"] != conv:
         return None, None, "the read window changed conversation; retry by conversation id"
-    text = last_assistant_text(ws).strip()
+    text = reader(ws)
+    text = text.strip() if isinstance(text, str) else text
     if conversation_id(ws) != conv:
         return None, None, "the read window changed conversation; retry by conversation id"
     return text, state, None
+
+
+def rendered_answer(ws):
+    """The last answered turn as the page renders it, as a plain tree
+    (render_check.js_rendered_tree), or None. Reads; changes nothing."""
+    raw = ws.evaluate(render_check.js_rendered_tree(
+        TURN, ASSISTANT_BLOCK, PROGRESS_TONE))
+    try:
+        return json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+
+
+def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
+                    max_instances=DEFAULT_MAX_INSTANCES):
+    """The last turn's markdown against the viewer's rendering. (result, error).
+
+    Read-only: the markdown comes from a fetch's snapshot, the rendering from
+    the viewer as plain `read` opens it, and a second snapshot after the
+    rendering must end in the same answer, so the two describe one reply.
+    """
+    first, err, done_port, _tid = fetch_conversation(
+        conv, port, pinned, wait, max_instances)
+    if err:
+        return None, err, done_port
+    rendered, _state, err = read_conversation(conv, reader=rendered_answer)
+    if err:
+        return None, err, done_port
+    second, err, done_port, _tid = fetch_conversation(
+        conv, port, pinned, wait, max_instances)
+    if err:
+        return None, err, done_port
+    last = first["turns"][-1]
+    if second["turns"][-1]["assistant_id"] != last["assistant_id"]:
+        return None, ("the conversation's last answer changed during the "
+                      "check; run it again"), done_port
+    if not rendered or not isinstance(rendered.get("tree"), list):
+        return None, "the viewer rendered no answered turn", done_port
+    out = render_check.check(last["assistant"], rendered["tree"])
+    out.update(conversation_id=conv, assistant_id=last["assistant_id"],
+               turn_exchange_id=last["turn_exchange_id"],
+               rendered_turn_key=rendered.get("turn_key"))
+    return out, None, done_port
 
 
 def transcript(turns):
@@ -2129,15 +2356,21 @@ def transcript(turns):
     return "\n\n".join(parts)
 
 
-def wait_signed_in(ws, tries=40):
+def wait_signed_in(ws, tries=40, port=None):
     """Exit 3 if the window shows a login prompt instead of a composer."""
     for _ in range(tries):
         st = read_state(ws)
         if st.get("composer"):
             return st
         if st.get("login"):
-            print("NOT_SIGNED_IN: sign in to ChatGPT once in the app window, "
-                  "then retry.", file=sys.stderr)
+            if port in MANAGED_PORTS:
+                print(f"NOT_SIGNED_IN: the managed instance on port {port} "
+                      f"runs on its own CODEX_HOME, which is not signed in.",
+                      file=sys.stderr)
+                main.next_move = signin_next(port)
+            else:
+                print("NOT_SIGNED_IN: sign in to ChatGPT once in the app "
+                      "window, then retry.", file=sys.stderr)
             sys.exit(3)
         time.sleep(1)
     print("ERROR: ChatGPT composer not found (not signed in, or the UI "
@@ -2430,7 +2663,7 @@ def main(argv=None):
     args = rest
     if args and args[0] == "reap":
         return reap()
-    if args and args[0] in ("fetch", "read", "show"):
+    if args and args[0] in ("fetch", "read", "show", "render-check"):
         # The id is the only selector: no window, and for fetch no --all.
         # --meta is written by a send and a read only; fetch and show refuse
         # it rather than accept a path they never write.
@@ -2454,6 +2687,10 @@ def main(argv=None):
             args[1], port, pinned, wait, max_instances)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
+            signed_out = getattr(claim, "signed_out", None)
+            if signed_out:
+                main.next_move = signin_next(signed_out)
+                return 3
             main.next_move = (f"retry `ask.py {'read --all' if whole else 'fetch'} "
                               f"ID` later; never resend the prompt to get its reply")
             return 6 if "busy" in str(err) else 1
@@ -2471,6 +2708,26 @@ def main(argv=None):
             print(json.dumps(out, ensure_ascii=False))
         if done_port in MANAGED_PORTS and not pinned:
             quit_if_free(done_port)
+        return 0
+    if args and args[0] == "render-check":
+        out, err, done_port = check_rendering(args[1], port, pinned, wait,
+                                              max_instances)
+        if done_port in MANAGED_PORTS and not pinned:
+            quit_if_free(done_port)
+        if err:
+            print(f"ERROR: {err}", file=sys.stderr)
+            signed_out = getattr(claim, "signed_out", None)
+            if signed_out:
+                main.next_move = signin_next(signed_out)
+                return 3
+            main.next_move = "retry `ask.py render-check ID` later"
+            return 1
+        print(json.dumps(out, ensure_ascii=False))
+        if not out["match"]:
+            main.next_move = ("the source and the rendering differ where "
+                              "`differences` says; record what each one is "
+                              "in reference/ui-contract.md")
+            return 1
         return 0
     if args and args[0] == "show":
         out, err = show(args[1])
@@ -2498,6 +2755,16 @@ def main(argv=None):
                   "what had arrived.", file=sys.stderr)
             return 5
         return 0
+    if args and args[0] == "signin":
+        if len(args) != 1 or not pinned or port not in MANAGED_PORTS:
+            print(f"usage: ask.py signin --port N, N one of "
+                  f"{', '.join(str(p) for p in MANAGED_PORTS)}: opens that "
+                  f"managed port's own instance for the owner to sign in",
+                  file=sys.stderr)
+            return 2
+        rc, msg = signin(port)
+        print(msg, file=sys.stderr if rc else sys.stdout)
+        return rc
     if args and args[0] == "up":
         ok, msg = launch(port, profile=profile, headless=headless)
         print(msg, file=sys.stderr if not ok else sys.stdout)
@@ -2604,9 +2871,10 @@ def main(argv=None):
               file=sys.stderr)
         return 1
     if not args:
-        print('usage: ask.py up | status | windows | instances | '
+        print('usage: ask.py up | signin --port N | status | windows | '
+              'instances | '
               'new-window | close-window ID | fetch CONV | show CONV | '
-              'read [--all] CONV | '
+              'read [--all] CONV | render-check CONV | '
               'down | [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
@@ -2633,6 +2901,10 @@ def main(argv=None):
         ws, target, lock = claim(port, window, wait, max_instances, pinned)
         if not ws:
             print(f"ERROR: {target}", file=sys.stderr)
+            signed_out = getattr(claim, "signed_out", None)
+            if signed_out:
+                main.next_move = signin_next(signed_out)
+                return 3
             return 6 if "busy" in str(target) else 1
         try:
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
@@ -2696,7 +2968,7 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
     """
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
-    wait_signed_in(ws)
+    wait_signed_in(ws, port=target.get("port", port))
     # Set per run, not trusted from the last one: the slider is the owner's
     # too, and they may have moved it since.
     # Enforced, not attempted: a run at an effort nobody asked for is a
@@ -2806,7 +3078,8 @@ NEXT_MOVE = {
     1: "nothing to fix by choosing another port or window; report the ERROR "
        "line above to the owner",
     2: "the command line was wrong; the line above says what to change",
-    3: "ask the owner to sign in once in the ChatGPT app, then rerun",
+    3: "ask the owner to sign in once in the ChatGPT app (a managed port: "
+       "`ask.py signin --port N`, N the port named above), then rerun",
     5: "the reply had not settled. After a send no id was issued, so the "
        "conversation cannot be fetched: rerun the send with a longer "
        "--timeout. After a read, read again once it settles",

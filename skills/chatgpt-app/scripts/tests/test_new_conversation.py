@@ -619,6 +619,7 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(ask, "LOCK_DIR", str(tmp_path / "locks"))
     monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(ask, "ISSUED_PATH", str(tmp_path / "state" / "issued.jsonl"))
+    monkeypatch.setattr(ask, "HOMES_DIR", str(tmp_path / "state" / "homes"))
     monkeypatch.setattr(ask, "start_reaper", lambda: None)
     monkeypatch.setattr(ask, "quit_if_free", lambda port: False)
     monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))

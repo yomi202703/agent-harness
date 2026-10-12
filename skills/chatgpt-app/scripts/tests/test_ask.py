@@ -29,6 +29,7 @@ def _offline_app_world(monkeypatch, tmp_path):
     monkeypatch.setattr(ask, "start_reaper", lambda: None)
     monkeypatch.setattr(ask, "quit_if_free", lambda port: False)
     monkeypatch.setattr(ask, "ISSUED_PATH", str(tmp_path / "state" / "issued.jsonl"))
+    monkeypatch.setattr(ask, "HOMES_DIR", str(tmp_path / "state" / "homes"))
 
 
 def _issue(*ids):
@@ -477,7 +478,7 @@ def _stub_show_world(monkeypatch, headless, conv="6ac0-conv", viewer_up=True,
     monkeypatch.setattr(ask, "launch", lambda port, **k: (
         calls["launched"].append((port, k)), (True, "up"))[1])
     monkeypatch.setattr(ask, "main_target", lambda port=None: viewer)
-    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws, **k: {})
     monkeypatch.setattr(ask, "open_conversation", lambda ws, c: (
         calls["opened"].append((ws, c)), True)[1])
     monkeypatch.setattr(ask, "raise_window", lambda port, tid: calls["raised"].append((port, tid)))
@@ -662,7 +663,7 @@ def test_a_named_window_is_found_on_whichever_instance_holds_it(monkeypatch):
 def test_an_effort_that_will_not_set_stops_the_run_before_the_send(monkeypatch):
     sent = []
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "effort": "medium"})
-    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws, **k: {})
     monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: False)
     monkeypatch.setattr(ask, "insert_prompt", lambda ws, p, t, retry=False: sent.append(p))
     assert ask.run_prompt("ws", {"id": "A"}, "hello") == 7
@@ -729,7 +730,7 @@ def test_the_owners_app_is_never_retired_for_a_challenge(monkeypatch):
 
 
 def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
-    monkeypatch.setattr(ask, "wait_signed_in", lambda ws: {})
+    monkeypatch.setattr(ask, "wait_signed_in", lambda ws, **k: {})
     monkeypatch.setattr(ask, "ensure_effort", lambda ws, level: True)
     monkeypatch.setattr(ask, "insert_prompt", lambda ws, p, t, retry=False: (True, None))
     monkeypatch.setattr(ask, "click_send", lambda ws, t, p: (True, None))

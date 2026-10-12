@@ -49,7 +49,19 @@ Read the `alive_elsewhere` field before you believe the `reason`. `status` answe
 
 ## Exit 3, not signed in
 
-The window is showing a login prompt. Sign in once in the app by hand; the app keeps the session, and a second instance inherits it.
+The window is showing a login prompt. A managed instance (9336-9339) runs on its own CODEX_HOME (`~/.local/state/chatgpt-app/homes/home-<port>`), not the owner's `~/.codex`, so it has its own sign-in. The owner signs in once per managed port in use, and again when that session expires, with `ask.py signin --port N`. That opens a visible instance on that home and quits it once a composer shows; the NEXT line names the port. A run never signs in by itself. The owner's app is signed in by hand in the app.
+
+## Exit 8 with "the composer already holds text"
+
+A new chat restores the saved new-chat draft of its CODEX_HOME. A managed instance's home has its draft state removed before every start (ui-contract.md, each managed port's own CODEX_HOME), so on one of those the text was left since that start: a refused or killed send on that instance. It reaches no other instance and not the owner's app, and it stays in that port's home only until the next instance there starts. On the owner's app, where a send runs only when pinned there, it is the owner's own draft, which is left as it is.
+
+## A send's prompt shows up in the owner's new chat, or the owner's draft blocks every send
+
+Before 2026-10-13 every managed instance ran on the owner's `~/.codex` and shared its one new-chat draft. If this happens now, check `ps` for a managed instance (`--user-data-dir=~/Library/Caches/chatgpt-app/instance-<port>`) started without `--env CODEX_HOME=` (`launch_command`), or the viewer (9340), which still runs on the owner's home.
+
+## `render-check` exits 1 with `differences`
+
+The reply's markdown source and the app's rendering of it differ in the feature named: text, code, lists or links, with the first differing place from each side. Decide whether it is the app (a rendering that drops or changes content) or the reader in `render_check.py` (markdown it does not cover), and record it in ui-contract.md (the reply's markdown and its rendering).
 
 ## A send exits 5 and nothing ever generated, although it registered
 
