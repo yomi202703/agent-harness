@@ -417,6 +417,30 @@ class LaneDependencyTests(unittest.TestCase):
         self.assertIn("lane:absent-1 (lane not merged and not closed:", err)
         self.assertNotIn("lane:merged-2", err)
 
+    def test_lane_entries_are_judged_in_the_queue_repository_under_a_hook(self):
+        """t-ah-20261011-152647: a hook in a linked worktree exports GIT_DIR,
+        which made check_todo's lane rule take docs/ for the top and miss
+        harness/farm/lanes.jsonl. A queue under docs/ completes on a closed
+        lane and still refuses on an unmerged one."""
+        docs = self.root / "docs"
+        docs.mkdir()
+        (self.root / "TODO.policy.json").rename(docs / "TODO.policy.json")
+        self.path = docs / "TODO.jsonl"
+        self.close_lane("gone-3", closed=True)
+        self.git("checkout", "-q", "-b", "lane/open-3")
+        self.commit("lane work")
+        self.git("checkout", "-q", "main")
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.root / ".git")}):
+            code, _, err, status = self.complete_with("lane:gone-3", "lane:open-3")
+            self.assertEqual(code, 2)
+            self.assertEqual(status, "open")
+            self.assertNotIn("lane:gone-3", err)
+            self.assertIn("lane:open-3 (lane not merged and not closed: "
+                          "branch lane/open-3 is not merged into HEAD)", err)
+            code, _, err, status = self.complete_with("lane:gone-3")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(status, "done")
+
 
 class ProcessGroupTimeoutTests(unittest.TestCase):
     """The deadline holds for the whole tree the acceptance starts: a
