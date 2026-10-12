@@ -88,6 +88,41 @@ def test_live_row_not_operable_and_priority_inherits_without_mutation():
     assert ranked_operable([row("z"), row("a")], UNIT)[0]["id"] == "a"
 
 
+@pytest.fixture
+def lane_repo(tmp_path):
+    """A scratch repository whose lanes.jsonl closes lane gone-1; lane/open-1
+    holds a commit HEAD does not. Judged by check_todo's own Lanes."""
+    def git(*args):
+        subprocess.run(("git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com",
+                        "-c", "core.hooksPath=/dev/null", *args), cwd=tmp_path, check=True,
+                       capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("checkout", "-q", "-b", "lane/open-1")
+    git("commit", "-q", "--allow-empty", "-m", "lane work")
+    git("checkout", "-q", "-")
+    (tmp_path / "harness/farm").mkdir(parents=True)
+    (tmp_path / "harness/farm/lanes.jsonl").write_text(
+        json.dumps({"lane": "gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
+    import inspect_unit as module
+    return module._check_todo().Lanes(tmp_path)
+
+
+def test_a_met_lane_dependency_lets_the_row_become_operable(lane_repo):
+    rows = [row(depends_on=["lane:gone-1"])]
+    assert inspect(rows, lanes=lane_repo).row == ROW
+    assert inspect(rows, lanes=lane_repo).state == "RUNNABLE"
+
+
+@pytest.mark.parametrize("entry", ["lane:open-1", "lane:never-1"])
+def test_an_unmet_lane_dependency_waits_without_a_structural_block(lane_repo, entry):
+    rows = [row(depends_on=[entry]), row("other", depends_on=[ROW])]
+    assert ranked_operable(rows, UNIT, lanes=lane_repo) == []
+    result = inspect(rows, lanes=lane_repo, first_pass=6)
+    assert result.blocked == ()
+    assert (result.state, result.reason) == ("BLOCKED", "open dependencies cannot move")
+
+
 @pytest.mark.parametrize("proof", [dict(acceptance_ok=False, merge_ok=True), dict(acceptance_ok=True, merge_ok=False)])
 def test_readiness_requires_both_proofs(proof):
     assert inspect([row(status="done")], first_pass=6, final_head="head", **proof).exit_code == 22
