@@ -973,13 +973,14 @@ cli.R.atomic_json=write""")
     def test_semantic_repeat_at_different_location_and_all_earlier_ids(self):
         code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
         self.assertEqual(code, 10, out)
-        code, out = self.run_round(self.fake("changes-needed", "- [minor] b.py:9 Empty input remains broken. same_theme_as: 1:1"))
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] b.py:9 Empty input remains broken. same_theme_as: 1:1 moved"))
         self.assertEqual(code, 10, out)
         two = self.record(2)
         self.assertEqual(two["findings"][0]["same_theme_as"], "1:1")
+        self.assertEqual(two["findings"][0]["label"], "moved")
         self.assertEqual(two["findings"][0]["prior"], [])
         self.assertEqual(out["result"]["repeats"], 1)
-        code, out = self.run_round(self.fake("ok", "- [minor] c.py:2 Empty input again. same_theme_as: 1:1"))
+        code, out = self.run_round(self.fake("ok", "- [minor] c.py:2 Empty input again. same_theme_as: 1:1 introduced"))
         self.assertEqual(code, 0, out)  # repeat count never decides an exit code
         three = self.record(3)
         writer_task = Path(three["paths"]["task"]).read_text()
@@ -994,8 +995,53 @@ cli.R.atomic_json=write""")
         self.assertEqual(two["reviewer"]["last_seq"], two["wait_seq"])
 
     def test_unknown_repeat_id_refused(self):
-        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input. same_theme_as: 9:1"))
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix input. same_theme_as: 9:1 moved"))
         self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
+
+    def test_unlabelled_repeat_refused(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
+        self.assertEqual(code, 10, out)
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Still broken. same_theme_as: 1:1"))
+        self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
+        self.assertNotEqual(self.record(2).get("exit_code"), 13)
+
+    def test_introduced_or_moved_repeat_goes_to_the_next_round(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
+        self.assertEqual(code, 10, out)
+        for number, label in ((2, "introduced"), (3, "moved")):
+            code, out = self.run_round(self.fake("changes-needed",
+                f"- [minor] b.py:{number} Follow-on. same_theme_as: 1:1 {label}"))
+            self.assertEqual(code, 10, out)
+            record = self.record(number)
+            self.assertEqual((record["stage"], record["left_behind"], record["findings"][0]["label"]),
+                             ("complete", False, label))
+            self.assertNotIn("next", record)
+        code, out = self.run_round(self.fake())
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("owner_continued", self.record(4))
+
+    def test_left_behind_stops_for_the_owner_until_owner_continue(self):
+        refused = self.fake()
+        code, out = self.run_round(refused, "--owner-continue")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_owner_continue"))
+        self.assertEqual(refused.calls(), [])
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
+        self.assertEqual(code, 10, out)
+        code, out = self.run_round(self.fake("ok", "- [minor] a.py:1 Empty input still crashes. same_theme_as: 1:1 left_behind"))
+        self.assertEqual(code, 13, out)
+        two = self.record(2)
+        self.assertEqual((two["stage"], two["stop_state"], two["verdict"], two["left_behind"], two["exit_code"]),
+                         ("complete", None, "ok", True, 13))
+        self.assertIn("owner", two["next"])
+        self.assertEqual(out["result"]["left_behind"], True)
+        refused = self.fake()
+        code, out = self.run_round(refused)
+        self.assertEqual((code, out["error"]["code"]), (2, "round_left_behind"))
+        self.assertEqual(refused.calls(), [])
+        self.assertFalse((self.run_dir / "round-3.json").exists())
+        code, out = self.run_round(self.fake(), "--owner-continue")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.record(3)["owner_continued"], 2)
 
     def test_needs_decision_requires_matching_answer_record_not_receipt_or_exit_code(self):
         fake = self.fake(question="needs-decision: [key=scope] Which scope?")

@@ -96,6 +96,31 @@ Modes:
 
 Base ids: 326 (collected at b7b118af). Every one is still collected under the same id; tests added: `test_seat_checkpoint_matches_a_real_spine[legacy]` and `[spec]`, `test_alarm_guard_fails_a_test_that_cancels_rearms_extends_or_catches_the_inherited_alarm`, `test_alarm_guard_measures_the_timer_against_remaining_less_elapsed` (four cases).
 
+Tests added for the recurrence label (row t-ah-20261010-131009, decision
+d-ah-20261010-130955), all mode D or a direct `Runner` method and no process
+spine, each at most a few seconds:
+`test_introduced_or_moved_repeat_goes_to_the_next_round[introduced]` and
+`[moved]` (`work_row` to done over three in-process rounds),
+`test_a_round_repeat_without_a_consistent_label_is_refused[unlabelled]`,
+`[unknown-label]`, `[left-behind-without-exit-13]` and
+`[exit-13-without-left-behind]` (`work_row`, one retry, then the owner),
+`test_a_seat_finding_on_a_done_row_waits_only_when_left_behind[left_behind-waiting_owner]`,
+`[introduced-open]` and `[moved-open]` (`derive_attempt`, one in-process derive),
+`test_a_seat_theme_without_exactly_one_label_is_refused` (three cases,
+`normalise_finding`). `test_semantic_repeat_stops_on_first_occurrence`,
+`test_final_sweep_returning_defect_stops_immediately`,
+`test_open_matching_finding_linked_not_duplicated` and
+`test_acceptance_failure_output_is_carried_in_full` keep their ids; their marks
+now carry `label="left_behind"`.
+
+Test added for row t-ah-20261013-005623 (decision d-ah-20261011-135836):
+`test_inspect_unit_does_not_read_its_callers_frame` (direct `inspect_unit`
+calls, one scratch git repository, under a second): a caller holding a `queue`
+in a repository that closes the lane lends nothing to inspect_unit, and
+`lanes_at` on that queue's directory meets it.
+`test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given` keeps
+its id and now passes through `Runner.inspect`'s explicit `lanes=`.
+
 | base test id | now held by | mode | process-level test proving the real wiring | note |
 | --- | --- | --- | --- | --- |
 | `test_run.py::test_each_unit_state_and_exit[BUSY-rows0-kw0]` | same id | U | — |  |

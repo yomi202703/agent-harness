@@ -39,13 +39,10 @@ class _Lanes:
         return self.lanes.unmet(self.name(entry)) is None
 
 
-def _queue_directory(frame):
-    """The directory of the queue the caller read its rows from. run.py's
-    Runner.inspect passes no lanes, and its `self.queue` names the --repo
-    worktree's queue, not this checkout's; a caller holding no queue is
-    judged in the current directory, run.py's --repo default."""
-    queue = getattr(frame.f_locals.get("self"), "queue", None)
-    return Path(queue).parent if isinstance(queue, (str, Path)) else None
+def lanes_at(directory):
+    """check_todo's Lanes bound to `directory`, the one holding the caller's
+    queue; built only once a lane entry is met."""
+    return _Lanes(directory=Path(directory))
 
 
 EXITS = {"BUSY": 20, "WAITING_OWNER": 21, "BLOCKED": 22,
@@ -122,10 +119,11 @@ def inspect_unit(rows, unit, *, busy=False, live_rows=(), first_pass=0,
                  final_head=None, head=None, sweep_active=False, seats_stopped=False,
                  no_seats=False, acceptance_ok=False, merge_ok=False, lanes=None):
     """Table 5, in order. Readiness inputs must be fresh checks on this head.
-    `lanes` judges `lane:<name>` entries (check_todo.Lanes or alike); without
-    it they are judged in the repository holding the caller's queue."""
+    `lanes` judges `lane:<name>` entries (check_todo.Lanes, lanes_at or alike);
+    without it they are judged in the current directory. A caller holding a
+    queue passes lanes_at(<its directory>)."""
     if lanes is None:
-        lanes = _Lanes(directory=_queue_directory(sys._getframe(1)))
+        lanes = _Lanes()
     selected = [r for r in rows if r.get("decision") == unit]
     questions = tuple((r["id"], r.get("reason", "")) for r in selected if r["status"] == "waiting_owner")
     problems = structural_problems(rows)

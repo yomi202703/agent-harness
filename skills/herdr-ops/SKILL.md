@@ -76,8 +76,8 @@ spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; exhausted
 rows go to the owner. `--timeout-ms` defaults to 3600000 per writer/reviewer;
 timeout recovery does not allocate a new round.
-Exit 0 means ok, 10 changes-needed, 11 blocking, 12 needs_decision, 2 an
-error/refusal. Follow `detail_path` for the complete record when stdout overflows.
+Exit 0 means ok, 10 changes-needed, 11 blocking, 12 needs_decision, 13
+left_behind (the owner decides), 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
 batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
@@ -88,9 +88,14 @@ batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
 with `--cwd` there and the opposite family. It validates the review and closes
 only that round's tabs. The worktree survives. Read its validated result, never
 run `git diff` on a writer branch or read raw test output. Choose another round
-for `changes-needed` or `blocking`. The reviewer marks semantic repeats with
-`same_theme_as`; the record keeps those ids beside exact path/line `prior`
-links and counts marked findings in `repeats`. The caller decides escalation.
+for `changes-needed` or `blocking`. The reviewer marks follow-ons of earlier
+findings with `same_theme_as: R:I <label>`, the label left_behind (the earlier
+defect is still there), introduced (a new defect the fix created) or moved (the
+earlier defect at another site); an unlabelled mark is refused. The record keeps
+id and label beside exact path/line `prior` links and counts marked findings in
+`repeats`. Only left_behind is a recurrence (d-ah-20261010-130955): the round
+exits 13 and the next round is refused until the owner's word is passed as
+`--owner-continue`. An introduced or moved repeat is the caller's next round.
 Questions return to the caller without an answer or tab cleanup; inspect the
 record and ledger before continuing. Merging is the owner's act.
 

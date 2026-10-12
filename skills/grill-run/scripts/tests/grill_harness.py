@@ -42,6 +42,10 @@ def finding(claim="Fix newly found defect", **kw):
 
 
 def changes(text, **kw):
+    """round.py's changes-needed envelope; a left_behind label exits 13 as round.py does."""
+    if kw.get("label") == "left_behind":
+        return dict(exit=13, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)],
+                                         left_behind=True))
     return dict(exit=10, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)]))
 
 
@@ -127,7 +131,7 @@ def respond(mode, config_path, log_path, args, stdin, cwd, environ):
     elif mode == "derive":
         finding = request["finding"]
         verdict = dict(derived=True, body=finding["claim"], owned_paths=["code.txt"], question="", acceptance=None,
-                       same_theme_as=finding.get("same_theme_as"))
+                       same_theme_as=finding.get("same_theme_as"), label=finding.get("label"))
         verdict.update(response.get("result", {}))
         out = json.dumps(verdict) + "\n"
     return response.get("exit", 0), out
