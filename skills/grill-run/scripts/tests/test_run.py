@@ -123,6 +123,17 @@ def test_an_unmet_lane_dependency_waits_without_a_structural_block(lane_repo, en
     assert (result.state, result.reason) == ("BLOCKED", "open dependencies cannot move")
 
 
+def test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given(case):
+    """Runner.inspect passes no lanes: a lane closed only in the --repo
+    worktree's lanes.jsonl, unknown to this checkout, lets the row run."""
+    (case.repo / "harness/farm").mkdir(parents=True)
+    (case.repo / "harness/farm/lanes.jsonl").write_text(
+        json.dumps({"lane": "scratch-gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
+    case.seed([row(depends_on=["lane:scratch-gone-1"])])
+    result = case.runner().inspect()
+    assert (result.state, result.row) == ("RUNNABLE", ROW)
+
+
 @pytest.mark.parametrize("proof", [dict(acceptance_ok=False, merge_ok=True), dict(acceptance_ok=True, merge_ok=False)])
 def test_readiness_requires_both_proofs(proof):
     assert inspect([row(status="done")], first_pass=6, final_head="head", **proof).exit_code == 22
