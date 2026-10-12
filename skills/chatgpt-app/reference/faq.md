@@ -57,11 +57,19 @@ A new chat restores the saved new-chat draft of its CODEX_HOME. A managed instan
 
 ## A send's prompt shows up in the owner's new chat, or the owner's draft blocks every send
 
-Before 2026-10-13 every managed instance ran on the owner's `~/.codex` and shared its one new-chat draft. If this happens now, check `ps` for a managed instance (`--user-data-dir=~/Library/Caches/chatgpt-app/instance-<port>`) started without `--env CODEX_HOME=` (`launch_command`), or the viewer (9340), which still runs on the owner's home.
+Before 2026-10-13 every managed instance ran on the owner's `~/.codex` and shared its one new-chat draft. If this happens now, check `ps` for a managed instance (`--user-data-dir=~/Library/Caches/chatgpt-app/instance-<port>`) started without `--env CODEX_HOME=` (`launch_command`), or the viewer (9340), which still runs on the owner's home. Since review round 2 (2026-10-13) an unpinned send never runs in the owner's app, and no claim uses a managed port whose instance `start_managed` did not start, so neither route should be able to do this; a send pinned to the owner's port (`--port 9334`) still runs there.
+
+## A send waits or exits saying a port "was not started on its own home"
+
+The instance on that managed port was started some other way than `start_managed` (by hand with `up --port N --profile ...` before that was refused, or by an ask.py from before homes), so it runs on the owner's `~/.codex` and no claim takes it. Quit it with `ask.py down --port N` once nothing uses it; the next send grows a fresh one on its own home.
 
 ## `render-check` exits 1 with `differences`
 
 The reply's markdown source and the app's rendering of it differ in the feature named: text, code, lists or links, with the first differing place from each side. Decide whether it is the app (a rendering that drops or changes content) or the reader in `render_check.py` (markdown it does not cover), and record it in ui-contract.md (the reply's markdown and its rendering).
+
+## `render-check` exits 1 saying the rendered turn "does not carry the fetched answer's message id"
+
+Nothing was compared: the viewer's last rendered turn could not be shown to be the fetched answer's rendering. Either it is another turn (the viewer showed an older or newer answer), or the app no longer puts the graph's message ids on its rendered answer (`data-chatgpt-selection-message-id`, `data-chatgpt-search-message-ids`, read from the 26.1007.30912 bundle, not yet seen live). If every run says this, record which in ui-contract.md before changing `render_check.js_rendered_tree`.
 
 ## A send exits 5 and nothing ever generated, although it registered
 

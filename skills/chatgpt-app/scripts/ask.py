@@ -307,7 +307,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
     if port_alive(port):
         return True, f"already up on CDP port {port}"
     if app_running() and not profile:
-        live = [q for q in ([PORT] + list(MANAGED_PORTS)) if port_alive(q)]
+        live = worker_ports()
         if live:
             return True, (f"ChatGPT is running without a debug port on this "
                           f"port, but an instance IS up on "
@@ -477,8 +477,74 @@ def prepare_home(port):
     return home
 
 
+def _home_record(port):
+    return os.path.join(LOCK_DIR, f"home-{port}.json")
+
+
+def start_managed(port, wait_s=40, headless=True, foreground=False):
+    """Start `port`'s managed instance on its own home. (ok, message).
+
+    The one route that starts a managed port: growth, `up --port N` and
+    `signin` all come here, under the allocation lock, with the port down
+    and no process on its profile. The home is emptied of drafts first
+    (prepare_home), and whatever comes up is recorded by pid and start time
+    (_home_record), which is what on_home later asks for: an instance on a
+    managed port that this route did not start is never taken by a claim.
+    """
+    record = _home_record(port)
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    try:
+        os.unlink(record)
+    except FileNotFoundError:
+        pass
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    ok, msg = launch(port, wait_s=wait_s, profile=managed_profile(port),
+                     headless=headless, home=prepare_home(port),
+                     foreground=foreground)
+    pid = port_alive(port) and instance_pid(port)
+    since = _start_time(pid) if pid else None
+    if since:
+        tmp = f"{record}.tmp-{os.getpid()}"
+        with open(tmp, "w") as handle:
+            json.dump({"pid": pid, "start": list(since)}, handle)
+        os.replace(tmp, record)
+    return ok, msg
+
+
+def on_home(port):
+    """True if the instance on `port` is the one start_managed started.
+
+    Read from its record and the process itself: the pid listening on the
+    port, and that pid's start time to the microsecond, must both be the
+    recorded ones. An instance started any other way (by hand, or by an
+    older ask.py before homes existed) runs on the owner's ~/.codex and
+    shares the owner's new-chat draft, so it is never taken.
+    """
+    try:
+        with open(_home_record(port)) as handle:
+            record = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    pid = instance_pid(port)
+    if not pid or not isinstance(record, dict) or record.get("pid") != pid:
+        return False
+    since = _start_time(pid)
+    return since is not None and list(since) == record.get("start")
+
+
 def managed_ports(alive_only=True):
     return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
+
+
+def worker_ports():
+    """The managed ports an unpinned claim may take a window on.
+
+    Up, not under `signin`, and started on their own home (on_home). The
+    owner's app is never one of them: an unpinned send or fetch runs only
+    on a managed instance, so the owner's new-chat draft can neither refuse
+    it nor receive what a refused or killed send leaves in its composer.
+    """
+    return [p for p in managed_ports() if not signing_in(p) and on_home(p)]
 
 
 def is_managed(port):
@@ -515,16 +581,44 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
             if (port_alive(port) or signing_in(port)
                     or profile_in_use(port)):
                 continue
-            os.makedirs(CACHE_DIR, exist_ok=True)
-            ok, msg = launch(port, wait_s=wait_s,
-                             profile=managed_profile(port), headless=True,
-                             home=prepare_home(port))
+            ok, msg = start_managed(port, wait_s=wait_s)
             if ok:
                 mark_used(port)
                 start_reaper()
                 return port, f"started a headless instance on port {port}"
             return None, msg
         return None, "no free managed port"
+    finally:
+        alloc.release()
+
+
+def up_managed(port):
+    """`up --port N` on a managed port: start it on its own home. (ok, message).
+
+    Through start_managed under the allocation lock, as growth does, so a
+    managed port is never brought up on the owner's ~/.codex. One already
+    up is reported, and one up but not on its own home is refused: a claim
+    would never take it.
+    """
+    alloc = WindowLock(0, "allocate")
+    alloc.acquire(block=True)
+    try:
+        if port_alive(port):
+            if on_home(port):
+                return True, f"already up on CDP port {port}, on its own home"
+            return False, (f"port {port} is up but was not started on its own "
+                           f"home by this script, so no claim takes it; quit "
+                           f"it with `ask.py down --port {port}` and rerun")
+        if signing_in(port):
+            return False, f"a signin is running on port {port}"
+        if profile_in_use(port):
+            return False, (f"an instance on port {port}'s profile is still "
+                           f"starting or quitting; rerun shortly")
+        ok, msg = start_managed(port)
+        if ok:
+            mark_used(port)
+            start_reaper()
+        return ok, msg
     finally:
         alloc.release()
 
@@ -579,9 +673,8 @@ def signin(port, wait_s=SIGNIN_WAIT_S):
                 return 1, (f"an instance is up on port {port}; quit it with "
                            f"`ask.py down --port {port}` once no run uses "
                            f"it, then sign in again")
-            os.makedirs(CACHE_DIR, exist_ok=True)
-            ok, msg = launch(port, profile=managed_profile(port),
-                             home=prepare_home(port), foreground=True)
+            ok, msg = start_managed(port, wait_s=40, headless=False,
+                                    foreground=True)
         finally:
             alloc.release()
         if not ok:
@@ -870,12 +963,13 @@ def retire(port):
 
 
 def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
-          max_instances=DEFAULT_MAX_INSTANCES, pinned=False,
-          workers_only=False):
+          max_instances=DEFAULT_MAX_INSTANCES, pinned=False):
     """Take a free, clean chat window and return (ws, target, lock).
 
-    Without --window it walks every window it can reach - the owner's app and
-    any managed instance - and takes the first one it can lock, so callers
+    Without --window it walks every window of the managed instances on their
+    own homes (worker_ports; never the owner's app, whose new-chat draft
+    would refuse the send or receive its leftover prompt) and takes the
+    first one it can lock, so callers
     spread out even when they are separate processes in separate sessions,
     which is the case an in-process lock never covered. When nothing is free it
     starts a headless instance of its own (up to `max_instances`) rather than
@@ -897,9 +991,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     finished conversation is reset, and any other window that carries one is
     refused at once rather than typed into or waited for. Nothing turns this
     off: no send types into an existing conversation (d-ah-20261010-155932).
-    `workers_only` (fetch, read --all) leaves out the owner's port unless it
-    was pinned: the read runs in the window it takes, and a claim may reset
-    that window, which the owner's windows never are.
+    The owner's app is used only when the caller pins its port (or names a
+    window on it); a send there meets the owner's own draft, which is left
+    as it is.
 
     The reset is for the managed instances only (see reset_chat): they are
     headless, so File > New Window has nothing to open on them since 26.928,
@@ -912,16 +1006,21 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     grown = False
     opened = False
     while True:
-        if pinned or window:
-            ports = [port]
-        elif workers_only:
-            ports = managed_ports()
-        else:
-            ports = [port] + managed_ports()
+        # Unpinned, only the managed instances on their own homes: never the
+        # owner's app (worker_ports). Pinned, the one port named.
+        ports = [port] if pinned or window else worker_ports()
         signed_out = None
         for scan in ports:
-            if not port_alive(scan) or (scan in MANAGED_PORTS
-                                        and signing_in(scan)):
+            if not _takeable(scan):
+                if port_alive(scan) and scan in MANAGED_PORTS \
+                        and not signing_in(scan):
+                    reason = (f"the instance on port {scan} was not started "
+                              f"on its own home by this script, so it is "
+                              f"never used; quit it with `ask.py down --port "
+                              f"{scan}`")
+                    if pinned or window:
+                        # Named, and waiting will not move it to its home.
+                        return None, reason, None
                 continue
             try:
                 windows = chat_targets(scan)
@@ -954,7 +1053,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                           f"({managed_home(signed_out)}) holds no ChatGPT "
                           f"session; nothing was sent"), None
         if not window and not opened:
-            live = [q for q in ports if port_alive(q)]
+            # The same test as the scan, read again now: a port that went
+            # under `signin` or off its home meanwhile is not touched.
+            live = [q for q in ports if _takeable(q)]
             if live:
                 # Every reachable instance, not just `port`. The owner launches
                 # their app from the Dock, so PORT is normally dead and the
@@ -980,16 +1081,27 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
-        if workers_only and not pinned:
-            reachable = bool(managed_ports())
-        else:
-            reachable = port_alive(port) or bool(managed_ports())
+        reachable = (port_alive(port) if pinned or window
+                     else bool(worker_ports()))
         if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
         if time.time() >= deadline:
             return None, reason, None
         time.sleep(2)
+
+
+def _takeable(port):
+    """True if a claim may look at `port`'s windows at all.
+
+    Up, and, on a managed port, neither under `signin` nor started off its
+    own home. The owner's port is takeable only when the caller pinned it.
+    """
+    if not port_alive(port):
+        return False
+    if port in MANAGED_PORTS:
+        return not signing_in(port) and on_home(port)
+    return True
 
 
 def _claim_from(port, windows, window):
@@ -2210,8 +2322,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     (d-ah-20261010-160723); a conversation that cannot be proven complete,
     unchanged across the read and finished is an error, never a part.
     """
-    ws, target, lock = claim(port, None, wait, max_instances, pinned,
-                             workers_only=True)
+    ws, target, lock = claim(port, None, wait, max_instances, pinned)
     if not ws:
         return None, target, port, None
     scan = target.get("port", port)
@@ -2321,7 +2432,12 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
 
     Read-only: the markdown comes from a fetch's snapshot, the rendering from
     the viewer as plain `read` opens it, and a second snapshot after the
-    rendering must end in the same answer, so the two describe one reply.
+    rendering must end in the same last turn, field for field (ids, text,
+    update_time) and with as many turns, so the source did not change under
+    the check. The rendering must carry the fetched answer's message id
+    (render_check.js_rendered_tree's `message_ids`), so it is that answer's
+    rendering and not another turn's; a rendering that carries none is
+    refused rather than compared.
     """
     first, err, done_port, _tid = fetch_conversation(
         conv, port, pinned, wait, max_instances)
@@ -2335,11 +2451,19 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     if err:
         return None, err, done_port
     last = first["turns"][-1]
-    if second["turns"][-1]["assistant_id"] != last["assistant_id"]:
+    if (len(second["turns"]) != len(first["turns"])
+            or second["turns"][-1] != last):
         return None, ("the conversation's last answer changed during the "
                       "check; run it again"), done_port
     if not rendered or not isinstance(rendered.get("tree"), list):
         return None, "the viewer rendered no answered turn", done_port
+    ids = rendered.get("message_ids")
+    if not isinstance(ids, list) or last["assistant_id"] not in ids:
+        return None, (f"the viewer's last rendered turn "
+                      f"({rendered.get('turn_key')!r}) does not carry the "
+                      f"fetched answer's message id, so it is not shown to "
+                      f"be that answer's rendering; nothing was compared"), \
+            done_port
     out = render_check.check(last["assistant"], rendered["tree"])
     out.update(conversation_id=conv, assistant_id=last["assistant_id"],
                turn_exchange_id=last["turn_exchange_id"],
@@ -2766,7 +2890,32 @@ def main(argv=None):
         print(msg, file=sys.stderr if rc else sys.stdout)
         return rc
     if args and args[0] == "up":
-        ok, msg = launch(port, profile=profile, headless=headless)
+        # A managed port comes up only on its own home (up_managed); its
+        # profile is never handed to a hand launch, and a bare `up` grows a
+        # managed instance rather than giving the owner's app a debug port.
+        own = {managed_profile(p) for p in MANAGED_PORTS + (VIEWER_PORT,)}
+        if profile and os.path.abspath(os.path.expanduser(profile)) in own:
+            print(f"--profile {profile} is a managed instance's own profile; "
+                  f"use `ask.py up --port N` with N one of "
+                  f"{', '.join(str(p) for p in MANAGED_PORTS)}",
+                  file=sys.stderr)
+            return 2
+        if pinned and port in MANAGED_PORTS:
+            if profile:
+                print(f"port {port} is managed and runs on its own profile "
+                      f"and home; drop --profile", file=sys.stderr)
+                return 2
+            ok, msg = up_managed(port)
+        elif not (pinned or profile):
+            live = worker_ports()
+            if live:
+                ok, msg = True, (f"a managed instance is up on "
+                                 f"{', '.join(str(q) for q in live)}")
+            else:
+                new_port, msg = grow(max_instances)
+                ok = new_port is not None
+        else:
+            ok, msg = launch(port, profile=profile, headless=headless)
         print(msg, file=sys.stderr if not ok else sys.stdout)
         return 0 if ok else 1
     if args and args[0] == "status":
@@ -2780,8 +2929,7 @@ def main(argv=None):
             # A dead port is not an outage: claim() spreads a prompt over any
             # live instance, so a caller who reads this one port and stops has
             # been misled by us. Name the instances that ARE up.
-            elsewhere = [q for q in ([PORT] + list(MANAGED_PORTS))
-                         if q != port and port_alive(q)]
+            elsewhere = [q for q in worker_ports() if q != port]
             if not elsewhere and not pinned and app_running():
                 out["reason"] = (
                     f"{target} - but ChatGPT IS open, just without a debug "

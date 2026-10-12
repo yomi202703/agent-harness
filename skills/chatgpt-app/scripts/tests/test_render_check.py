@@ -171,15 +171,20 @@ const E = (name, attrs, kids) => ({nodeType: 1, nodeName: name.toUpperCase(),
       if (c.nodeType === 1) { if (match(c, s)) out.push(c); walk(c); } } };
     walk(this); return out; }});
 const match = (n, s) => s === '[data-turn-key]' ? 'data-turn-key' in n.attrs
+  : s.includes('data-chatgpt-')
+    ? ('data-chatgpt-selection-message-id' in n.attrs
+       || 'data-chatgpt-search-message-ids' in n.attrs)
   : 'data-markdown-text-style' in n.attrs;
 const block = (tone, kids) => E('div', Object.assign(
   {'data-markdown-text-style': 'assistant-message'},
   tone ? {'data-markdown-text-tone': tone} : {}), kids);
 const old = E('div', {'data-turn-key': 't1'}, [block(null, [T('old')])]);
 const last = E('div', {'data-turn-key': 't2'}, [
+  E('div', {'data-chatgpt-search-message-ids': 'u2  a2'}, []),
   block('tertiary', [T('検証を仕上げた')]),
-  block(null, [E('p', {}, [T('hi '), E('a', {href: 'https://h.example'}, [T('l')]),
-                           {nodeType: 8}])])]);
+  E('div', {'data-chatgpt-selection-message-id': 'a2'}, [
+    block(null, [E('p', {}, [T('hi '), E('a', {href: 'https://h.example'}, [T('l')]),
+                             {nodeType: 8}])])])]);
 const pending = E('div', {'data-turn-key': 't3'}, []);
 global.document = E('body', {}, [old, last, pending]);
 process.stdout.write(eval(SRC));
@@ -188,6 +193,7 @@ process.stdout.write(eval(SRC));
                          text=True, check=True).stdout
     got = json.loads(out)
     assert got["turn_key"] == "t2"
+    assert got["message_ids"] == ["a2", "u2"]
     assert got["tree"] == ["div", {}, [
         ["div", {}, [["p", {}, ["hi ", ["a", {"href": "https://h.example"},
                                         ["l"]]]]]]]]
@@ -208,16 +214,18 @@ def world(monkeypatch, tmp_path):
     def fetch(conv, *a, **k):
         fetches.append(conv)
         t = dict(turn)
-        if len(fetches) > 1 and world_state["changed"]:
-            t["assistant_id"] = "a2"
+        if len(fetches) > 1:
+            t.update(world_state["second"])
         return {"conversation_id": conv, "turns": [t], "settled": True}, \
             None, 9336, "W1"
 
-    world_state = {"changed": False, "tree": RENDERED, "readers": []}
+    world_state = {"second": {}, "tree": RENDERED, "readers": [],
+                   "message_ids": ["a1", "u1"]}
 
     def read(conv, reader=None):
         world_state["readers"].append(reader)
-        return {"turn_key": "x1", "tree": world_state["tree"]}, {}, None
+        return {"turn_key": "x1", "tree": world_state["tree"],
+                "message_ids": world_state["message_ids"]}, {}, None
 
     monkeypatch.setattr(ask, "fetch_conversation", fetch)
     monkeypatch.setattr(ask, "read_conversation", read)
@@ -241,11 +249,33 @@ def test_render_check_reports_a_difference_and_exits_1(world, capsys):
     assert not out["match"] and out["differences"]
 
 
-def test_render_check_refuses_an_answer_that_changed_meanwhile(world, capsys):
-    world["changed"] = True
+@pytest.mark.parametrize("second", [
+    {"assistant_id": "a2"},
+    # Same answer id, other source or update_time: review round 2, finding 4.
+    {"assistant": "another source"},
+    {"update_time": 2},
+    {"turn_exchange_id": "x2"},
+], ids=["other-id", "same-id-other-source", "same-id-later-update",
+        "other-exchange"])
+def test_render_check_refuses_an_answer_that_changed_meanwhile(world, capsys,
+                                                               second):
+    world["second"] = second
     assert ask.main(["render-check", "c-1"]) == 1
     captured = capsys.readouterr()
     assert captured.out == "" and "changed during the check" in captured.err
+
+
+@pytest.mark.parametrize("ids", [["a0", "u0"], [], None],
+                         ids=["another-turn", "no-ids", "field-missing"])
+def test_render_check_refuses_a_rendering_not_shown_to_be_the_answers(
+        world, capsys, ids):
+    # Review round 2, finding 4: the viewer's last rendered turn must carry
+    # the fetched answer's message id, or nothing is compared.
+    world["message_ids"] = ids
+    assert ask.main(["render-check", "c-1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "does not carry the fetched answer's message id" in captured.err
 
 
 def test_render_check_takes_only_an_issued_id(world, capsys):

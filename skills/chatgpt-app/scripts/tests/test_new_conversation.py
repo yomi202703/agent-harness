@@ -626,6 +626,9 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(ask, "open_window", lambda port=None, wait_s=25: (
         None, "no window appeared"))
     monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    # The worker was started on its own home (start_managed); on_home itself
+    # is pinned in test_draft_isolation.py.
+    monkeypatch.setattr(ask, "on_home", lambda port: port in ask.MANAGED_PORTS)
 
     account = Account()
     world = SimpleNamespace(account=account, page=StandInPage(account),

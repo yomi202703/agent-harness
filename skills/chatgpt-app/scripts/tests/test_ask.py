@@ -30,6 +30,9 @@ def _offline_app_world(monkeypatch, tmp_path):
     monkeypatch.setattr(ask, "quit_if_free", lambda port: False)
     monkeypatch.setattr(ask, "ISSUED_PATH", str(tmp_path / "state" / "issued.jsonl"))
     monkeypatch.setattr(ask, "HOMES_DIR", str(tmp_path / "state" / "homes"))
+    # Every managed instance here was started on its own home
+    # (start_managed); on_home itself is pinned in test_draft_isolation.py.
+    monkeypatch.setattr(ask, "on_home", lambda port: port in ask.MANAGED_PORTS)
 
 
 def _issue(*ids):
@@ -276,7 +279,10 @@ class _FakeLock:
 
 
 def _stub_claim_world(monkeypatch, windows, states, opened=None):
-    """Wire claim()'s world: `windows` per port, `states` per target id."""
+    """Wire claim()'s world: `windows` per port, `states` per target id.
+
+    No managed instance, so these claims pin the owner's port: an unpinned
+    claim never takes a window there (test_draft_isolation.py)."""
     monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
     monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
     monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [])
@@ -305,7 +311,7 @@ def test_new_claims_a_clean_window_over_the_owners_conversation(monkeypatch):
               "BBBB2222": {"composer": True, "picker": "max", "user_turns": 0,
                            "assistant_turns": 0}}
     _stub_claim_world(monkeypatch, [busy, clean], states)
-    ws, target, lock = ask.claim(wait=0)
+    ws, target, lock = ask.claim(ask.PORT, wait=0, pinned=True)
     assert target["id"] == "BBBB2222"      # never the owner's live thread
     assert lock.target_id == "BBBB2222"    # and the lock is on what we took
 
@@ -316,7 +322,7 @@ def test_new_opens_a_window_when_every_one_carries_a_conversation(monkeypatch):
                            "assistant_turns": 4}}
     fresh = {"id": "CCCC3333", "url": "app://-/index.html"}
     _stub_claim_world(monkeypatch, [busy], states, opened=fresh)
-    ws, target, lock = ask.claim(wait=0)
+    ws, target, lock = ask.claim(ask.PORT, wait=0, pinned=True)
     assert target["id"] == "CCCC3333"
 
 
@@ -325,7 +331,7 @@ def test_new_says_which_window_it_refused_when_it_cannot_open_one(monkeypatch):
     states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
                            "assistant_turns": 4}}
     _stub_claim_world(monkeypatch, [busy], states, opened=None)
-    ws, reason, lock = ask.claim(wait=0)
+    ws, reason, lock = ask.claim(ask.PORT, wait=0, pinned=True)
     assert ws is None and lock is None
     assert "already carries a conversation" in reason
     assert "could not open a new chat window" in reason
@@ -348,7 +354,7 @@ def test_a_window_with_a_conversation_is_never_claimed(monkeypatch):
     states = {"AAAA1111": {"composer": True, "picker": "max", "user_turns": 4,
                            "assistant_turns": 4}}
     _stub_claim_world(monkeypatch, [busy], states)
-    ws, reason, lock = ask.claim(wait=0)
+    ws, reason, lock = ask.claim(ask.PORT, wait=0, pinned=True)
     assert ws is None and "already carries a conversation" in reason
 
 

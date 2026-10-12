@@ -39,6 +39,25 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(ask, "HOMES_DIR", str(tmp_path / "state" / "homes"))
     monkeypatch.setattr(ask, "start_reaper", lambda: None)
     monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    # The processes listening on each port: {port: (pid, start time)}.
+    PROCS.clear()
+    monkeypatch.setattr(ask, "instance_pid",
+                        lambda port=ask.PORT: PROCS.get(port, (None,))[0])
+    monkeypatch.setattr(ask, "_start_time", lambda pid: next(
+        (start for p, start in PROCS.values() if p == pid), None))
+
+
+PROCS = {}
+
+
+def _started_on_home(*ports):
+    """Ports whose instance start_managed started: a process and its record."""
+    for port in ports:
+        PROCS[port] = (40000 + port, (1791, port))
+        os.makedirs(ask.LOCK_DIR, exist_ok=True)
+        with open(ask._home_record(port), "w") as handle:
+            json.dump({"pid": PROCS[port][0], "start": list(PROCS[port][1])},
+                      handle)
 
 
 DRAFT_FILES = [".codex-global-state.json", ".codex-global-state.json.bak",
@@ -240,6 +259,7 @@ class _Page:
 def test_a_signed_out_managed_instance_is_refused_with_the_signin_command(
         monkeypatch, capsys):
     quit_ports = []
+    _started_on_home(9336)
     monkeypatch.setattr(ask, "port_alive", lambda port=None: port == 9336)
     monkeypatch.setattr(ask, "chat_targets", lambda port: [{"id": "W1"}])
     monkeypatch.setattr(ask, "connect", lambda target: _Page(
@@ -257,6 +277,7 @@ def test_a_signed_out_managed_instance_is_refused_with_the_signin_command(
 
 def test_a_signed_in_window_elsewhere_is_taken_over_a_signed_out_port(
         monkeypatch):
+    _started_on_home(9336, 9337)
     monkeypatch.setattr(ask, "port_alive", lambda port=None: port in (9336, 9337))
     monkeypatch.setattr(ask, "chat_targets", lambda port: [{"id": f"W{port}"}])
     monkeypatch.setattr(ask, "connect", lambda target: _Page(
@@ -411,3 +432,174 @@ def test_the_not_empty_refusal_names_the_instances_own_home():
     text = ask.SEND_STEP_REFUSALS["not empty"]
     assert "CODEX_HOME" in text
     assert "every ChatGPT window on this machine shares" not in text
+
+
+# ---- review round 2: one home-and-lock route for every managed start ------
+
+CLEAN = {"composer": True, "picker": "極高", "user_turns": 0,
+         "assistant_turns": 0}
+
+
+def _claim_world(monkeypatch, alive, opened=None):
+    """Ports in `alive` up, each with one clean window W<port>."""
+    listed, tried = [], []
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port in alive)
+    monkeypatch.setattr(ask, "chat_targets", lambda port: (
+        listed.append(port), [{"id": f"W{port}"}])[1])
+    monkeypatch.setattr(ask, "connect", lambda target: _Page(CLEAN))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
+    monkeypatch.setattr(ask, "open_window", lambda port=None, wait_s=25: (
+        tried.append(port), (None, "no"))[1])
+    return listed, tried
+
+
+def test_start_managed_records_the_instance_it_started(monkeypatch):
+    up = set()
+
+    def launch(port, **kw):
+        assert kw["home"] == ask.managed_home(port)
+        up.add(port)
+        PROCS[port] = (777, (1791, 5))
+        return True, "up"
+
+    monkeypatch.setattr(ask, "launch", launch)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port in up)
+    assert not ask.on_home(9336)
+    assert ask.start_managed(9336) == (True, "up")
+    assert ask.on_home(9336)
+    # Another process on the port, or the same pid restarted, is not it.
+    PROCS[9336] = (778, (1791, 5))
+    assert not ask.on_home(9336)
+    PROCS[9336] = (777, (1791, 6))
+    assert not ask.on_home(9336)
+
+
+def test_up_on_a_managed_port_starts_it_on_its_own_home_under_the_lock(
+        monkeypatch, capsys):
+    # Finding 1: `up --port 9336` launched the app with no home and no lock.
+    events = _grow_world(monkeypatch)
+    assert ask.main(["up", "--port", "9336"]) == 0
+    assert events[0] == ("prepare", 9336, True, False)
+    kind, port, kw = events[1]
+    assert (kind, port) == ("launch", 9336)
+    assert kw["home"] == ask.managed_home(9336)
+    assert kw["profile"] == ask.managed_profile(9336)
+
+
+def test_up_never_hands_a_managed_profile_to_a_hand_launch(monkeypatch):
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: pytest.fail("launched"))
+    profile = ask.managed_profile(9336)
+    assert ask.main(["up", "--port", "9336", "--profile", profile]) == 2
+    assert ask.main(["up", "--port", "9335", "--profile", profile]) == 2
+    assert ask.main(["up", "--profile", profile]) == 2
+    assert ask.main(["up", "--port", "9336", "--profile", "/tmp/x"]) == 2
+
+
+def test_a_bare_up_grows_and_never_gives_the_owners_app_a_port(monkeypatch):
+    grown = []
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: False)
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: pytest.fail("launched"))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (
+        grown.append(1), (9336, "started"))[1])
+    assert ask.main(["up"]) == 0 and grown == [1]
+
+
+def test_up_refuses_a_managed_port_up_off_its_home(monkeypatch, capsys):
+    PROCS[9336] = (555, (1791, 1))          # up, but no record: by hand
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port == 9336)
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: pytest.fail("launched"))
+    assert ask.main(["up", "--port", "9336"]) == 1
+    assert "not started on its own home" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("pinned", [False, True], ids=["unpinned", "pinned"])
+def test_a_managed_port_up_off_its_home_is_never_claimed(monkeypatch, pinned):
+    # Finding 1: an instance on 9336's profile but started by hand runs on
+    # the owner's ~/.codex; no claim takes it, pinned or not.
+    PROCS[9336] = (555, (1791, 1))
+    listed, tried = _claim_world(monkeypatch, alive={9336})
+    if pinned:
+        # Refused at once: waiting will not move it onto its home.
+        monkeypatch.setattr(ask.time, "sleep",
+                            lambda _s: pytest.fail("waited"))
+    ws, reason, _lock = ask.claim(9336, wait=60 if pinned else 0,
+                                  pinned=pinned)
+    assert ws is None
+    assert listed == [] and tried == []
+    if pinned:
+        assert "not started on its own home" in reason
+
+
+def test_an_unpinned_claim_never_takes_the_owners_app(monkeypatch):
+    # Finding 2: the owner's port was scanned first, so an owner draft could
+    # refuse the send and a killed insertion became the owner's draft.
+    _started_on_home(9336)
+    listed, tried = _claim_world(monkeypatch, alive={ask.PORT, 9336})
+    ws, target, lock = ask.claim(wait=0)
+    try:
+        assert target["port"] == 9336
+    finally:
+        lock.release()
+    assert ask.PORT not in listed
+
+
+def test_with_only_the_owners_app_up_an_unpinned_claim_grows(monkeypatch):
+    listed, tried = _claim_world(monkeypatch, alive={ask.PORT})
+    grown = []
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (
+        grown.append(1), (None, "at the cap"))[1])
+    ws, _reason, _lock = ask.claim(wait=0)
+    assert ws is None and grown == [1]
+    assert listed == [] and tried == []
+
+
+def test_a_send_pinned_to_the_owners_port_still_runs_there(monkeypatch):
+    listed, _tried = _claim_world(monkeypatch, alive={ask.PORT, 9336})
+    ws, target, lock = ask.claim(ask.PORT, wait=0, pinned=True)
+    try:
+        assert target["port"] == ask.PORT and listed == [ask.PORT]
+    finally:
+        lock.release()
+
+
+def test_an_unpinned_send_never_reaches_the_owners_app(monkeypatch, capsys):
+    # The whole send, not just claim(): nothing is listed on the owner's port.
+    listed, _tried = _claim_world(monkeypatch, alive={ask.PORT})
+    monkeypatch.setattr(ask, "run_prompt", lambda *a, **k: pytest.fail("sent"))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--wait", "0", "hello"])
+    assert ask.run() != 0
+    assert ask.PORT not in listed
+
+
+@pytest.mark.parametrize("pinned", [False, True], ids=["unpinned", "pinned"])
+def test_the_open_window_fallback_never_touches_a_port_under_signin(
+        monkeypatch, pinned):
+    # Finding 3: the scan skipped a port under signin but the fallback that
+    # opens a window did not, so a claim clicked File > New Window there.
+    _started_on_home(9336)
+    listed, tried = _claim_world(monkeypatch, alive={9336})
+    lock = ask.WindowLock(9336, ask.SIGNIN)
+    assert lock.acquire()
+    try:
+        ws, _reason, _l = ask.claim(9336, wait=0, pinned=pinned)
+    finally:
+        lock.release()
+    assert ws is None and listed == [] and tried == []
+
+
+def test_a_port_that_goes_under_signin_after_the_scan_is_not_opened_on(
+        monkeypatch):
+    _started_on_home(9336)
+    listed, tried = _claim_world(monkeypatch, alive={9336})
+    monkeypatch.setattr(ask, "connect", lambda target: _Page(
+        {"composer": True, "picker": "極高", "user_turns": 1,
+         "assistant_turns": 1, "generating": True}))
+    calls = []
+
+    def signing_in(port):
+        calls.append(port)
+        return len(calls) > 2           # the scan's reads say no, then yes
+
+    monkeypatch.setattr(ask, "signing_in", signing_in)
+    ws, _reason, _l = ask.claim(wait=0)
+    assert ws is None and listed == [9336] and tried == []

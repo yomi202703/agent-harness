@@ -39,6 +39,14 @@ def js_rendered_tree(turn, block, tertiary):
     A node is a string (a text node) or [tag, {href, aria-hidden}, children].
     The blocks are those last_assistant_text reads: the turn's assistant
     blocks minus the step labels. Nothing on the page is changed.
+
+    `message_ids` are the message ids the turn's elements carry, which is
+    what ties the rendering to one answer of the graph: read from the
+    26.1007.30912 bundle (not yet seen live), an assistant message's content
+    carries `data-chatgpt-selection-message-id` and a turn's search units
+    `data-chatgpt-search-message-ids` (space separated), both the graph's
+    message ids. ask.check_rendering refuses a rendering whose ids do not
+    include the fetched answer's.
     """
     return r"""(() => {
       const ser = n => {
@@ -54,8 +62,18 @@ def js_rendered_tree(turn, block, tertiary):
       const turns = [...document.querySelectorAll(%s)]
         .filter(t => t.querySelector(%s));
       const t = turns[turns.length - 1]; if (!t) return null;
+      const ids = new Set();
+      for (const el of [t, ...t.querySelectorAll(
+          '[data-chatgpt-selection-message-id], [data-chatgpt-search-message-ids]')]) {
+        const one = el.getAttribute('data-chatgpt-selection-message-id');
+        if (one) ids.add(one);
+        for (const id of (el.getAttribute('data-chatgpt-search-message-ids')
+                          || '').split(/\s+/))
+          if (id) ids.add(id);
+      }
       return JSON.stringify({
         turn_key: t.getAttribute('data-turn-key'),
+        message_ids: [...ids].sort(),
         tree: ['div', {}, [...t.querySelectorAll(%s)]
           .filter(b => b.getAttribute('data-markdown-text-tone') !== %s)
           .map(ser)]});
