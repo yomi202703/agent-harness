@@ -44,7 +44,9 @@ never refused for one; outside git it names them all and passes. A
 `depends_on` entry is a row id or `lane:<name>`; a lane is met once the tip of
 branch `lane/<name>` is an ancestor of HEAD, or, with that branch gone, once
 the lane's row in harness/farm/lanes.jsonl carries `closed_at`, and is unmet
-otherwise, outside git included. Whether a row is waiting is derived from
+otherwise, outside git included. The repository is the one holding the
+queue, found from its directory alone: GIT_DIR and GIT_WORK_TREE as a hook
+exports them do not move it. Whether a row is waiting is derived from
 `depends_on` on every run and printed, one line per waiting row; no status
 records it.
 
@@ -578,9 +580,17 @@ def touched_rows(head: str | None, staged: str | None) -> set[str]:
             if before.get(row_id) != row}
 
 
+def lane_unmet(directory: Path | str, name: str) -> str | None:
+    """None when lane `name` is met for the repository holding directory,
+    else why it is not: the lane rule for a script that judges one entry."""
+    return Lanes(Path(directory)).unmet(name)
+
+
 class Lanes:
-    """Judges `lane:<name>` entries against one repository, answering each
-    lane once. Outside git every lane is unmet."""
+    """Judges `lane:<name>` entries against the repository holding directory,
+    answering each lane once. Outside git every lane is unmet. Git variables
+    that name a repository (a hook exports GIT_DIR, GIT_WORK_TREE in some
+    callers) are ignored, so they cannot move the root."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -634,10 +644,24 @@ class Lanes:
         return self._closed
 
 
+# Inside a hook these aim git at the hook's repository whatever -C says: with
+# GIT_DIR alone, `git -C docs rev-parse --show-toplevel` answers docs/.
+_REPOSITORY_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR",
+                         "GIT_INDEX_FILE", "GIT_PREFIX")
+
+
+def _repository_env() -> dict[str, str]:
+    """The environment for the lane rule's git: the repository is found
+    from the directory alone."""
+    return {key: value for key, value in os.environ.items()
+            if key not in _REPOSITORY_VARIABLES}
+
+
 def _git_line(directory: Path, *args: str) -> str | None:
     try:
         done = subprocess.run(("git", "-C", str(directory), *args),
-                              capture_output=True, text=True, check=False)
+                              capture_output=True, text=True, check=False,
+                              env=_repository_env())
     except OSError:
         return None
     out = done.stdout.strip()
@@ -647,7 +671,8 @@ def _git_line(directory: Path, *args: str) -> str | None:
 def _git_ok(directory: Path, *args: str) -> bool:
     try:
         return subprocess.run(("git", "-C", str(directory), *args),
-                              capture_output=True, check=False).returncode == 0
+                              capture_output=True, check=False,
+                              env=_repository_env()).returncode == 0
     except OSError:
         return False
 

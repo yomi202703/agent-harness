@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1552,6 +1553,61 @@ class WaitsTests(unittest.TestCase):
         # A live branch is judged by ancestry, whatever lanes.jsonl says.
         self.lane_branch("old-1")
         self.assertIn("is not merged", checker.Lanes(self.docs).unmet("old-1"))
+
+    def test_a_lane_is_judged_in_the_queue_repository_inside_a_commit_hook(self):
+        """t-ah-20261011-152647: in a linked worktree, as every lane is, git
+        exports GIT_DIR to a hook, so `git -C docs` would answer docs/ as the
+        top and read docs/harness/farm/lanes.jsonl. The lane rule must judge
+        the repository holding the queue all the same."""
+        self.lane_branch("feat-1")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "lane/feat-1")
+        self.lane_branch("open-1")
+        outside = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(lambda: subprocess.run(("rm", "-rf", str(outside))))
+        tree = outside / "lane-wt"
+        self.git("worktree", "add", "-q", "-b", "lane/wt-1", str(tree))
+        path = tree / checker.LANES_FILE
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"lane": "old-1", "opened_at": "x",
+                                    "closed_at": "2026-10-01T00:00:00Z"}) + "\n")
+        answers = outside / "answers.json"
+        hooks = outside / "hooks"
+        hooks.mkdir()
+        hook = hooks / "pre-commit"
+        hook.write_text(
+            "#!/bin/sh\n"
+            f"{shlex.quote(sys.executable)} -c 'import json, os, sys; "
+            "sys.path.insert(0, sys.argv[1]); import check_todo; "
+            "print(json.dumps({\"GIT_DIR\": os.environ.get(\"GIT_DIR\"), **{n: "
+            "check_todo.lane_unmet(sys.argv[2], n) "
+            "for n in (\"old-1\", \"feat-1\", \"open-1\")}}))' "
+            f"{shlex.quote(str(Path(checker.__file__).resolve().parent))} docs "
+            f"> {shlex.quote(str(answers))}\n")
+        hook.chmod(0o755)
+        subprocess.run(("git", "-c", f"core.hooksPath={hooks}", "-c", "user.name=t",
+                        "-c", "user.email=t@users.noreply.github.com",
+                        "commit", "-q", "--allow-empty", "-m", "through the hook"),
+                       cwd=tree, check=True, capture_output=True)
+        seen = json.loads(answers.read_text())
+        self.assertTrue(seen["GIT_DIR"], "the hook was not given GIT_DIR")
+        self.assertIsNone(seen["old-1"])
+        self.assertIsNone(seen["feat-1"])
+        self.assertIn("is not merged into HEAD", seen["open-1"])
+
+    def test_exported_git_dir_and_work_tree_do_not_move_the_lane_rule(self):
+        self.lanes_file({"lane": "old-1", "opened_at": "x", "closed_at": "2026-10-01T00:00:00Z"})
+        for exported in ({"GIT_DIR": ".git"},
+                         {"GIT_DIR": str(self.repo / ".git")},
+                         {"GIT_DIR": str(self.repo / ".git"), "GIT_WORK_TREE": str(self.repo)}):
+            with self.subTest(exported=exported), mock.patch.dict(os.environ, exported):
+                previous = os.getcwd()
+                os.chdir(self.repo)
+                try:
+                    self.assertIsNone(checker.lane_unmet(Path("docs"), "old-1"))
+                    self.assertIn("records no closed_at",
+                                  checker.Lanes(self.docs).unmet("never-1"))
+                finally:
+                    os.chdir(previous)
 
     def test_a_tag_shaped_like_the_branch_does_not_meet_a_lane(self):
         self.git("tag", "refs/heads/lane/ghost-1")
