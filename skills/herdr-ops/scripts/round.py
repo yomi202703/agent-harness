@@ -9,11 +9,16 @@ Both briefs name the queue and units, and include all earlier findings and
 recorded needs_decision answers. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Reviewers append the optional
-`same_theme_as: R:I` suffix; the validator admits only earlier ids. `repeats`
-counts marked findings, without changing verdicts or judging themes.
+`same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
+the labels left_behind, introduced and moved. `repeats` counts marked findings.
+Only a left_behind finding (a recurrence, d-ah-20261010-130955) stops for the
+owner: the round completes with exit 13, `left_behind` true, and the next round
+in this directory is refused until the owner's decision is passed as
+--owner-continue. An introduced or moved repeat is an ordinary finding.
 
 Exit codes: 0 ok; 10 changes-needed; 11 blocking; 12 needs_decision;
-2 died, exhausted or terminal, with code/message/next. Persisted stop_state
+13 left_behind (the owner decides); 2 died, exhausted or terminal, with
+code/message/next. Persisted stop_state
 controls recovery: only an answered needs_decision resumes; only died retries.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
@@ -46,6 +51,7 @@ import wait_any as A
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
+LEFT_BEHIND_EXIT = 13
 STOP_STATES = {"needs_decision", "died", "exhausted", "terminal"}
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 
@@ -400,7 +406,11 @@ def run(args, previous, record, save, resume=False):
     record["stage"] = "cleanup"
     save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    record.update(stage="complete", stop_state=None, exit_code=EXITS[record["verdict"]])
+    record.update(stage="complete", stop_state=None,
+                  exit_code=LEFT_BEHIND_EXIT if record["left_behind"] else EXITS[record["verdict"]])
+    if record["left_behind"]:
+        record["next"] = ("A left_behind finding is a recurrence; the owner decides it "
+                          "(d-ah-20261010-130955). Run the next round with --owner-continue only on their word.")
     save()
 
 
@@ -470,6 +480,8 @@ def history(directory):
                 raise ValueError("invalid round stage or stop_state")
             if old.get("retry_count", 0) not in (0, 1):
                 raise ValueError("invalid round retry count")
+            if not isinstance(old.get("left_behind", False), bool):
+                raise ValueError("invalid round left_behind")
             for key in ("lane", "branch", "base", "unit", "row", "worktree", "writer", "reviewer", "paths", "findings"):
                 old[key]
             if not isinstance(old["findings"], list) or not isinstance(old["paths"], dict):
@@ -528,6 +540,13 @@ def drive(args, directory):
             if old["stage"] != "complete" and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
         record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
+        recurrence = not record and bool(previous) and previous[-1].get("left_behind") is True
+        if recurrence and not args.owner_continue:
+            refuse("round_left_behind", f"round {previous[-1]['round']} found a left_behind recurrence",
+                   "The owner decides it; pass --owner-continue only on their word.")
+        if args.owner_continue and not recurrence:
+            refuse("round_owner_continue", "there is no left_behind round to continue past",
+                   "Omit --owner-continue.")
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
@@ -585,6 +604,7 @@ def drive(args, directory):
             path = directory / f"round-{number}.json"
             record = {**identity, "round": number, "stage": "allocated", "stop_state": None, "verdict": None,
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
+                      "left_behind": False, **({"owner_continued": previous[-1]["round"]} if recurrence else {}),
                       "writer": {"kind": args.writer_kind, "model": None},
                       "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
@@ -622,6 +642,8 @@ def main(argv=None):
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
+    recovery.add_argument("--owner-continue", action="store_true",
+                          help="start the round after a left_behind round, on the owner's decision")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
     args = parser.parse_args(argv)
     if args.timeout_ms <= 0:

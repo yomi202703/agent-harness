@@ -27,7 +27,8 @@ class ReviewSummaryTests(unittest.TestCase):
         self.assertEqual(stdout.count('\n'), 1)
         self.assertEqual(out['result'], {
             'verdict': 'changes-needed', 'checks': 'unit=pass lint=fail',
-            'diffstat': '2 files, +10 -3', 'findings': [{'finding': line} for line in VALID.splitlines()[3:]]})
+            'diffstat': '2 files, +10 -3', 'findings': [{'finding': line} for line in VALID.splitlines()[3:]],
+            'left_behind': False})
 
     def test_verdicts_and_no_checks_or_findings(self):
         for verdict in ('ok', 'changes-needed', 'blocking'):
@@ -174,28 +175,51 @@ class RefusedSampleTests(unittest.TestCase):
 class ThemeTests(unittest.TestCase):
     def test_valid_link_and_absent_link(self):
         import review_summary as V
-        body = HEADERS + FINDING.rstrip() + " same_theme_as: 1:2\n" + FINDING
+        body = HEADERS + FINDING.rstrip() + " same_theme_as: 1:2 moved\n" + FINDING
         parsed = V.parse_report(body.encode(), {"1:2"})
         self.assertEqual(parsed["findings"][0]["same_theme_as"], "1:2")
         self.assertNotIn("same_theme_as", parsed["findings"][1])
+        self.assertNotIn("label", parsed["findings"][1])
         self.assertNotIn("same_theme_as", parsed["findings"][0]["finding"])
+        self.assertEqual(parsed["findings"][0]["finding"], FINDING.rstrip())
+
+    def test_each_label_is_carried_beside_the_mark(self):
+        import review_summary as V
+        for label in ("left_behind", "introduced", "moved"):
+            with self.subTest(label=label):
+                parsed = V.parse_report((HEADERS + FINDING.rstrip() + f" same_theme_as: 1:2 {label}\n"
+                                         + FINDING).encode(), {"1:2"})
+                self.assertEqual(parsed["findings"][0], {"finding": FINDING.rstrip(),
+                                                         "same_theme_as": "1:2", "label": label})
+                self.assertEqual(parsed["left_behind"], label == "left_behind")
+        parsed = V.parse_report((HEADERS + FINDING).encode(), {"1:2"})
+        self.assertIs(parsed["left_behind"], False)
+
+    def test_a_mark_without_a_label_or_with_another_label_is_refused(self):
+        import review_summary as V
+        for suffix in (" same_theme_as: 1:2", " same_theme_as: 1:2 trailing", " same_theme_as: 1:2 Left_behind",
+                       " same_theme_as: 1:2 left-behind", " same_theme_as: 1:2 left_behind moved",
+                       " same_theme_as: 1:2  moved", " same_theme_as: 1:2 recurrence"):
+            with self.subTest(suffix=suffix), self.assertRaises(V.Malformed) as caught:
+                V.parse_report((HEADERS + FINDING.rstrip() + suffix).encode(), {"1:2"})
+            self.assertNotIn("trailing", str(caught.exception))
 
     def test_missing_unknown_malformed_and_duplicate_links_refused(self):
         import review_summary as V
-        for suffix in (" same_theme_as: 2:1", " same_theme_as: 0:1", " same_theme_as: 1:0",
-                       " same_theme_as: 1:2 trailing", " same_theme_as: 1:2 same_theme_as: 1:2",
-                       " same_theme_as:"):
+        for suffix in (" same_theme_as: 2:1 moved", " same_theme_as: 0:1 moved", " same_theme_as: 1:0 moved",
+                       " same_theme_as: 1:2 moved same_theme_as: 1:2 moved",
+                       " same_theme_as: moved", " same_theme_as:"):
             with self.subTest(suffix=suffix), self.assertRaises(V.Malformed):
                 V.parse_report((HEADERS + FINDING.rstrip() + suffix).encode(), {"1:2"})
         with self.assertRaises(V.Malformed):
-            V.parse_report((HEADERS + FINDING.rstrip() + " same_theme_as: 1:2").encode())
+            V.parse_report((HEADERS + FINDING.rstrip() + " same_theme_as: 1:2 moved").encode())
 
     def test_cli_validates_against_registry(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             report = root / "review.md"
             prior = root / "prior.json"
-            report.write_text(HEADERS + FINDING.rstrip() + " same_theme_as: 1:2\n")
+            report.write_text(HEADERS + FINDING.rstrip() + " same_theme_as: 1:2 left_behind\n")
             prior.write_text(json.dumps([{"id": "1:2", "finding": FINDING.rstrip()}]))
             fake = F.FakeHerdr([])
             self.addCleanup(fake.close)
@@ -203,6 +227,14 @@ class ThemeTests(unittest.TestCase):
                 "--prior-findings", str(prior)], fake.env())
             self.assertEqual(code, 0, out)
             self.assertEqual(out["result"]["findings"][0]["same_theme_as"], "1:2")
+            self.assertEqual(out["result"]["findings"][0]["label"], "left_behind")
+            self.assertIs(out["result"]["left_behind"], True)
+            report.write_text(HEADERS + FINDING.rstrip() + " same_theme_as: 1:2\n")
+            code, out, _, _ = F.call("review_summary.py", ["--report", str(report),
+                "--prior-findings", str(prior)], fake.env())
+            self.assertEqual((code, out["error"]["code"]), (1, "review_malformed"))
+            self.assertIn("left_behind, introduced or moved", out["error"]["message"])
+            report.write_text(HEADERS + FINDING.rstrip() + " same_theme_as: 1:2 left_behind\n")
             prior.write_text("[]")
             code, out, _, _ = F.call("review_summary.py", ["--report", str(report),
                 "--prior-findings", str(prior)], fake.env())

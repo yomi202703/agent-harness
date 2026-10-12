@@ -16,9 +16,14 @@ The reviewer reads the diff and commit messages and runs those checks. Read the 
 following `detail_path` for overflow, never the writer diff or raw test output.
 The same round directory supplies prior findings to a fresh revision attempt.
 `prior` links exact path/line matches. The reviewer gets all earlier finding ids
-and appends ` same_theme_as: R:I` to a finding line for a semantic repeat. The
-validator admits only earlier ids; records retain the mark and count `repeats`.
-The caller chooses escalation and whether to run another round. Report branch, worktree, verdict, checks, diffstat and
+and appends ` same_theme_as: R:I <label>` to a finding line that follows on from
+one, with exactly one label: `left_behind` (the earlier finding's defect is still
+there), `introduced` (a new defect the fix created) or `moved` (the earlier
+defect now at another site). The validator admits only earlier ids and these
+labels; records retain id and label and count `repeats`. A left_behind finding
+exits 13 and stops for the owner (d-ah-20261010-130955): the next round in that
+directory is refused until `--owner-continue` carries their decision. For an
+introduced or moved repeat the caller chooses another round as for any finding. Report branch, worktree, verdict, checks, diffstat and
 findings. Merging is the owner's act.
 
 ## Manual cases: parallel workers and recovery

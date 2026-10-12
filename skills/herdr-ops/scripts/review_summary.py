@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 """Validate a bounded reviewer report without exposing malformed content.
 
-Finding lines may append ` same_theme_as: R:I`; --prior-findings supplies the
-JSON list of existing earlier ids (`id` and `finding`). Unknown or malformed
-marks are refused. Findings in the envelope are objects with `finding`
-and optional `same_theme_as`; the finding text excludes the suffix. The 8-line,
-1500-byte report bound and verdict semantics do not change.
+Finding lines may append ` same_theme_as: R:I <label>`, one space apart, the
+label last; --prior-findings supplies the JSON list of existing earlier ids
+(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955):
+
+- `left_behind`: the earlier finding's defect is still there after the fix round
+  meant to close it; this is a recurrence, and the owner decides it;
+- `introduced`: a new defect the fix created;
+- `moved`: the earlier defect, now at another site.
+
+Unknown ids, a mark without a label and any other label are refused as
+malformed. Findings in the envelope are objects with `finding` and, when
+marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
+envelope's `left_behind` is true when any finding is labelled left_behind. The
+8-line, 1500-byte report bound and verdict semantics do not change.
 """
 from __future__ import annotations
 
@@ -19,6 +28,7 @@ import _common as C
 
 VERB = "review_summary"
 MAX_BYTES = 1500
+LABELS = ("left_behind", "introduced", "moved")
 
 
 EXPECT = {
@@ -115,20 +125,24 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
         _refuse(3, "invalid diffstat header", 3)
     findings = []
     for number, line in enumerate(lines[3:], 4):
-        theme = None
+        theme = label = None
         if "same_theme_as:" in line:
-            mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)", line)
+            mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)(?: (\S+))?", line)
             if mark is None or "same_theme_as:" in mark[1] or mark[2] not in prior_ids:
                 raise Malformed(f"line {number}: same_theme_as must name an existing prior finding id", number)
-            line, theme = mark[1], mark[2]
+            if mark[3] not in LABELS:
+                raise Malformed(f"line {number}: same_theme_as needs one label after the id: "
+                                "left_behind, introduced or moved", number)
+            line, theme, label = mark[1], mark[2], mark[3]
         if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S[^\n]*", line):
             _refuse(number, "invalid finding shape", "finding", _finding_reason(line))
         finding = {"finding": line}
         if theme:
-            finding["same_theme_as"] = theme
+            finding["same_theme_as"], finding["label"] = theme, label
         findings.append(finding)
     return {"verdict": verdict[1], "checks": checks[1],
-            "diffstat": lines[2][len("diffstat: "):], "findings": findings}
+            "diffstat": lines[2][len("diffstat: "):], "findings": findings,
+            "left_behind": any(f.get("label") == "left_behind" for f in findings)}
 
 
 def main(argv: list[str] | None = None) -> None:

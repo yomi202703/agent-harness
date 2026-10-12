@@ -253,8 +253,13 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
     ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) +
         "\nJudge semantic repeats, including at different paths or lines. For each finding "
-        "that is the same problem as an earlier finding, append ` same_theme_as: <round>:<index>` "
-        "on that finding's line, using an id above. Otherwise omit the mark.\n"
+        "that follows on from an earlier finding, append ` same_theme_as: <round>:<index> <label>` "
+        "on that finding's line, using an id above and exactly one label:\n"
+        "left_behind: the earlier finding's defect is still there;\n"
+        "introduced: a new defect the fix created;\n"
+        "moved: the earlier defect now at another site.\n"
+        "Example: - [minor] src/b.py:4 Empty input still crashes. same_theme_as: 1:1 left_behind\n"
+        "A mark without a label is refused. Otherwise omit the mark.\n"
         if prior_findings is not None else "")
 
 
@@ -267,7 +272,7 @@ _OUTPUT_FIELDS = frozenset((
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
     "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
     "answer_id", "answer_record", "prompt_sent", "resolved_key", "resend", "question_key", "question_event", "receipt",
-    "brief_bytes", "prompt_s", "prompt_timeout_ms", "repeats",
+    "brief_bytes", "prompt_s", "prompt_timeout_ms", "repeats", "left_behind",
 ))
 
 
