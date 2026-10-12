@@ -1,0 +1,11 @@
+# TODO row t-ah-20261013-023010 (d-ah-20261010-155932): a chatgpt-app send is never blocked by, and never writes to, the shared new-chat draft; each managed instance gets its own drafts while staying signed in; the owner's app and draft are untouched; the reply's markdown conversion is measured.
+lane = "chatgpt-draft-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "the per-instance draft isolation tests do not exist at base"
