@@ -590,11 +590,21 @@ def test_every_external_deadline_enforced_one_retry_then_owner(case, name, kind)
     case.setup(**config)
     deadlines = dict(DEADLINES, **{kind: 0.25})
     runner = boundary_checkpoint(case, name, deadlines=deadlines)
+    # Count launches as the controller makes them: the fake logs its call only
+    # after interpreter startup, which under load can outlast the 0.25 s
+    # deadline, so its log may miss an attempt the controller did make.
+    launched, execute = [], runner.executor
+    def counting(argv, **kw):
+        if isinstance(argv, list) and argv[:2] == [sys.executable, str(case.fake)]:
+            mode, _, _, *args = argv[2:]
+            launched.append(json.loads(Path(args[args.index("--run") + 1]).read_text())["seats"][0]["seat"]
+                            if mode == "seats" else mode)
+        return execute(argv, **kw)
+    runner.executor = counting
     start = time.monotonic()
     boundary_step(runner, name)
     assert time.monotonic() - start < 12
-    mode = "seats" if name == "subject" else name
-    assert len([c for c in case.calls(mode) if c["seat"] == name]) == 2
+    assert launched.count(name) == 2
     if name == "round":
         assert runner.round_progress(ROW)["spent"] == 0
     assert any(r["status"] == "waiting_owner" and "after retry" in r.get("reason", "") for r in runner.selected())
