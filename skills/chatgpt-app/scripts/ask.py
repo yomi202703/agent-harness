@@ -28,7 +28,8 @@ Every send opens a new conversation, and the script proves it rather than
 trusting the caller (d-ah-20261010-155932). Before typing, the page must be an
 empty new chat: no conversation id, no turns, not a temporary chat. After the
 reply settles, the conversation's id must be one this script never issued and
-the conversation must hold exactly the one prompt it sent. Only then is the id
+the first prompt on its selected branch must be exactly the one it sent (turns
+the owner's own app adds after it are the owner's). Only then is the id
 written to the issued record (ISSUED_PATH) and printed, alone, on stdout; the
 reply is not. `fetch`, `read` and `show` take an id from that record and
 refuse every other one, and nothing types into an existing conversation: the
@@ -88,6 +89,7 @@ import ctypes
 import fcntl
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -1738,9 +1740,17 @@ def _exchange(msg):
 def _final_answer(msg):
     # The answer the owner reads: the assistant message that ends the turn
     # and is addressed to everyone. Reasoning, commentary and tool calls end
-    # no turn (end_turn false or null) or go to a tool.
+    # no turn (end_turn false or null) or go to a tool. Measured 2026-10-13
+    # (gpt-6-thinking): the app can add a second such message to the same
+    # exchange, marked hidden from the conversation and carrying
+    # author.metadata.real_author; the owner does not see it, so it is not
+    # the answer.
+    meta = msg.get("metadata")
+    hidden = (isinstance(meta, dict)
+              and meta.get("is_visually_hidden_from_conversation") is True)
     return (msg["author"]["role"] == "assistant" and msg["end_turn"] is True
-            and msg["recipient"] == "all" and msg["channel"] in ("final", None))
+            and msg["recipient"] == "all" and msg["channel"] in ("final", None)
+            and not hidden)
 
 
 def selected_turns(graph):
@@ -1756,6 +1766,11 @@ def selected_turns(graph):
     path, err = selected_path(graph)
     if err:
         return None, err
+    return _path_turns(path)
+
+
+def _path_turns(path):
+    """selected_turns() of a branch already read: root first. (turns, error)."""
     turns = []
     for n, node in enumerate(path):
         if node["message"] is None:
@@ -1808,6 +1823,85 @@ def selected_turns(graph):
     return turns, None
 
 
+def _role(node):
+    # A node's author role, or None: read only to find where a turn starts.
+    msg = node.get("message")
+    author = msg.get("author") if isinstance(msg, dict) else None
+    return author.get("role") if isinstance(author, dict) else None
+
+
+def send_turn(graph):
+    """The send's own turn: the first prompt on the selected branch and its
+    answer. (turn, prompts, error); prompts counts the user messages on the
+    branch.
+
+    Measured 2026-10-13: the owner's own app shows the same account's
+    conversations live, and a prompt typed there was added to a just-sent
+    conversation before the send's check had a finished snapshot. No message
+    field told it from the send's prompt; only branch order did. So the
+    send's turn is the first: the branch up to the next user message is
+    checked as selected_turns() checks a whole branch, and what follows is
+    the owner's and is neither counted nor validated here (a fetch still
+    validates and returns all of it). A later prompt that carries the send's
+    own turn_exchange_id would make the send's turn ambiguous, so it is an
+    error.
+    """
+    path, err = selected_path(graph)
+    if err:
+        return None, 0, err
+    users = [n for n, node in enumerate(path) if _role(node) == "user"]
+    end = users[1] if len(users) > 1 else len(path)
+    turns, err = _path_turns(path[:end])
+    if err:
+        return None, len(users), err
+    if not turns:
+        return None, 0, "the selected branch holds no prompt"
+    own = turns[0]["turn_exchange_id"]
+    for n in users[1:]:
+        if _exchange(path[n]["message"]) == own:
+            return None, len(users), (
+                f"a later prompt {path[n]['id']} carries the send's own "
+                f"turn_exchange_id")
+    return turns[0], len(users), None
+
+
+def _snapshot(ws, conv):
+    """The full graph of `conv`, read between two brackets. (graph, error, why).
+
+    The graph is returned with an error too when it was read but the
+    brackets did not prove it (the stream open, or the conversation moved),
+    for a caller deciding whether to wait; only a graph with no error is a
+    snapshot. `why` names the failure's kind, never an id or a text, so it
+    can go to stderr.
+    """
+    before, err = _bracket(ws, conv)
+    if err:
+        return None, err, "a read failed"
+    graph, err = app_get(ws, GRAPH_ROUTE, conv)
+    if err:
+        return None, err, "a read failed"
+    head = _head(graph, conv)
+    if isinstance(head, str):
+        return None, head, "a read failed"
+    after, err = _bracket(ws, conv)
+    if err:
+        return None, err, "a read failed"
+    for bracket in (before, after):
+        if bracket[2] != STREAM_COMPLETE:
+            word = bracket[2] if re.fullmatch(r"[A-Z_]{1,32}", bracket[2]) \
+                else "other"
+            return graph, (f"the conversation's stream status is "
+                           f"{bracket[2]!r}, not {STREAM_COMPLETE}: a reply is "
+                           f"still being written"), f"stream {word}"
+    if before != after or head != before[:2]:
+        moved = [name for k, name in enumerate(("update_time", "current_node"))
+                 if len({before[k], head[k], after[k]}) > 1]
+        return graph, ("the conversation changed while it was read (its "
+                       "update_time or current_node moved)"), \
+            f"{' and '.join(moved) or 'a bracket'} moved"
+    return graph, None, None
+
+
 def conversation_snapshot(ws, conv):
     """Conversation `conv` as one finished snapshot. (turns, error).
 
@@ -1819,25 +1913,9 @@ def conversation_snapshot(ws, conv):
     conversation as it stood at one point during the read, every answer in
     it finished (d-ah-20261010-212954). Anything else is an error.
     """
-    before, err = _bracket(ws, conv)
+    graph, err, _why = _snapshot(ws, conv)
     if err:
         return None, err
-    graph, err = app_get(ws, GRAPH_ROUTE, conv)
-    if err:
-        return None, err
-    head = _head(graph, conv)
-    if isinstance(head, str):
-        return None, head
-    after, err = _bracket(ws, conv)
-    if err:
-        return None, err
-    for bracket in (before, after):
-        if bracket[2] != STREAM_COMPLETE:
-            return None, (f"the conversation's stream status is {bracket[2]!r}, "
-                          f"not {STREAM_COMPLETE}: a reply is still being written")
-    if before != after or head != before[:2]:
-        return None, ("the conversation changed while it was read (its "
-                      "update_time or current_node moved)")
     return selected_turns(graph)
 
 
@@ -2254,21 +2332,67 @@ def arm_new_chat_guard(ws):
     return token, None
 
 
-def settled_snapshot(ws, conv, tries=30, every_s=2):
-    """conversation_snapshot(), given the server time to finish. (turns, error).
+# Tries the check gives an owner's later turn that keeps the conversation
+# open, at SNAPSHOT_EVERY_S apart: about 15 minutes.
+OWNER_TURN_TRIES = 450
+SNAPSHOT_EVERY_S = 2
+
+
+def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
+                     owner_tries=OWNER_TURN_TRIES):
+    """The send's own turn from one finished snapshot. (turn, prompts, error).
 
     The page can show a reply settled before the server reports the stream
     COMPLETE and the answer finished, so a send's check asks more than once;
-    the last error is the one reported.
+    the last error is the one reported. A try that fails while the graph it
+    read already shows the send's turn finished and a later prompt after it
+    is waiting for the owner's turn, not the send's: it counts against
+    `owner_tries` rather than `tries`, so an owner's turn still being
+    written delays the check without refusing it, and is still bounded.
+
+    Measured 2026-10-13: a snapshot did not pass for about 37 s after the
+    send's reply had settled, and why was not recorded. Each try's kind of
+    failure (_snapshot's `why`, or the send's turn failing its check) is now
+    counted and written to stderr whenever the first try did not pass: no
+    id, no text.
     """
-    err = None
-    for attempt in range(max(tries, 1)):
+    whys = {}
+    started = time.monotonic()
+    budget, owner_budget, attempt, err = tries, owner_tries, 0, None
+    while budget > 0 and owner_budget > 0:
         if attempt:
             time.sleep(every_s)
-        turns, err = conversation_snapshot(ws, conv)
-        if err is None:
-            return turns, None
-    return None, err
+        attempt += 1
+        graph, err, why = _snapshot(ws, conv)
+        turn = prompts = None
+        if graph is not None:
+            turn, prompts, turn_err = send_turn(graph)
+            if err is None and turn_err is None:
+                _snapshot_note(attempt, started, whys, True)
+                return turn, prompts, None
+            if err is None:
+                err = turn_err
+                why = ("the send's turn not finished"
+                       if f"not {FINISHED}" in turn_err
+                       else "the send's turn failed its check")
+        whys[why] = whys.get(why, 0) + 1
+        if turn is not None and prompts > 1:
+            owner_budget -= 1
+        else:
+            budget -= 1
+    _snapshot_note(attempt, started, whys, False)
+    return None, None, err
+
+
+def _snapshot_note(attempt, started, whys, passed):
+    if passed and attempt == 1:
+        return
+    outcome = (f"passed on try {attempt}" if passed
+               else f"did not pass after {attempt} tries")
+    kinds = ", ".join(f"{why} x{n}" for why, n in whys.items())
+    print(f"chatgpt-app: the check's snapshot {outcome}, "
+          f"{time.monotonic() - started:.0f} s after its first; "
+          f"tries that failed: {kinds}", file=sys.stderr)
 
 
 def issue(ws, conv, prompt, port, target_id):
@@ -2276,27 +2400,30 @@ def issue(ws, conv, prompt, port, target_id):
 
     The proof is the conversation's own graph, not the rendered page, which
     holds only a few turns (finding 3:2): read as one finished snapshot
-    (conversation_snapshot), its selected branch must hold exactly one user
-    message, whose text is exactly the prompt this send typed, with a
-    finished final answer, and the id must be one this script never issued.
-    No normalisation is applied (finding 4:3): the app was never measured to
-    change a typed prompt, so any difference, whitespace included, refuses.
-    The
-    record's lock is held across the issued check and the write, so two
-    sends cannot both issue one id.
+    (conversation_snapshot's brackets), the first user message on its
+    selected branch, the send's own turn (send_turn), must be exactly the
+    prompt this send typed, with a finished final answer, and the id must
+    be one this script never issued. Turns after it are the owner's: the
+    owner's own app shows the conversation live and was measured adding a
+    turn to it before the check's snapshot passed (2026-10-13), so they are
+    neither counted nor validated here; one still being written delays the
+    check (settled_snapshot). A send into an existing conversation would put
+    the typed prompt after another one, not first, and the issued record and
+    the new-chat check refuse that too. No normalisation is applied (finding
+    4:3): the app was never measured to change a typed prompt, so any
+    difference, whitespace included, refuses. The record's lock is held
+    across the issued check and the write, so two sends cannot both issue
+    one id.
     """
     if not conv:
         return "the conversation has no saved id, so there is nothing to issue"
-    turns, err = settled_snapshot(ws, conv)
+    turn, prompts, err = settled_snapshot(ws, conv)
     if err:
         return (f"conversation {conv} could not be read as one finished "
                 f"snapshot ({err})")
-    if len(turns) != 1:
-        return (f"conversation {conv} holds {len(turns)} prompts on its "
-                f"selected branch, not exactly the one prompt this send typed")
-    if turns[0]["user"] != prompt:
-        return (f"conversation {conv}'s one prompt is not the prompt this "
-                f"send typed")
+    if turn["user"] != prompt:
+        return (f"conversation {conv} holds {prompts} prompts on its selected "
+                f"branch, and its first is not the prompt this send typed")
     with issued_lock():
         if conv in issued_ids():
             return (f"conversation {conv} was issued before, so this send "

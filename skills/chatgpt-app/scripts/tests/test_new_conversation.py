@@ -1376,13 +1376,13 @@ def test_a_reused_id_is_refused_after_the_send(app, capsys):
     assert app.issued() == ["c-old"], "nothing was issued a second time"
 
 
-def test_a_second_prompt_after_the_send_is_refused(app, capsys):
+def test_a_second_prompt_after_the_sends_own_is_the_owners(app, capsys):
+    # Until 2026-10-13 this was refused ("holds 2 prompts"); a prompt after
+    # the send's own, first one is the owner's turn (send_turn).
     app.page.after_send = lambda page: page.add_turn("a second prompt")
-    assert ask.main([PROMPT]) == 9
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "holds 2 prompts on its selected branch" in captured.err
-    assert app.issued() == []
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"]
 
 
 def test_an_earlier_turn_the_page_does_not_render_is_refused(app, capsys):
@@ -2312,3 +2312,199 @@ def test_stop_instance_never_touches_the_viewer(monkeypatch):
     monkeypatch.setattr(ask.subprocess, "run",
                         lambda *a, **k: pytest.fail("touched the viewer"))
     ask.stop_instance(ask.VIEWER_PORT)
+
+
+# --- the owner's own turns, and the app's hidden answers (2026-10-13) -------
+#
+# Measured 2026-10-13 (investigation of a real refusal): the owner's own app
+# shows the same account's conversations live, and a prompt typed there 44 s
+# after the send's reply finished was added to the just-sent conversation
+# while the check was still waiting for a finished snapshot. No message field
+# told it from the send's prompt; only branch order did. The same
+# conversation later held, in one exchange, a second final-looking answer
+# marked metadata.is_visually_hidden_from_conversation.
+
+def _owner_turn(key="k2", user="owner follow-up", assistant="owner reply",
+                **extra):
+    def add(page):
+        page.account.conversations[page.conv].append(
+            dict({"key": key, "user": user, "assistant": assistant}, **extra))
+        page.account.touch(page.conv)
+    return add
+
+
+def _diagnosis(err):
+    lines = [line for line in err.splitlines() if "snapshot" in line
+             and line.startswith("chatgpt-app: the check's snapshot")]
+    assert len(lines) == 1, err
+    return lines[0]
+
+
+def test_an_owner_turn_added_before_the_check_passes_is_not_counted(app, capsys):
+    # The server is still streaming the send's reply when the owner's app
+    # adds a turn; the snapshot passes once both are finished, and the
+    # send's turn, the first on the branch, is the typed prompt.
+    def owner_types_while_the_check_waits(page):
+        page.account.streams[page.conv] = "IS_STREAMING"
+
+        def later(account, route, conv, n):
+            if n == 6:
+                _owner_turn()(page)
+            if n == 11:
+                account.streams[conv] = "COMPLETE"
+        page.account.on_request = later
+    app.page.after_send = owner_types_while_the_check_waits
+    assert ask.main([PROMPT]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "c-0001\n"
+    assert app.issued() == ["c-0001"]
+    line = _diagnosis(captured.err)
+    assert "passed on try 3" in line and "stream IS_STREAMING x2" in line
+    assert "c-0001" not in line and "k1" not in line and PROMPT not in captured.err
+
+
+def test_an_owner_turn_already_there_when_the_check_reads_is_not_counted(app,
+                                                                        capsys):
+    app.page.after_send = _owner_turn()
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"]
+    # The fetch still returns every turn, the owner's included.
+    assert ask.main(["fetch", "c-0001"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert [t["user"] for t in got["turns"]] == [PROMPT, "owner follow-up"]
+
+
+def _owner_answer(edit):
+    def apply(graph):
+        if "k2-a" in graph["mapping"]:
+            edit(graph["mapping"]["k2-a"]["message"])
+    return apply
+
+
+@pytest.mark.parametrize("edit", [
+    lambda m: m.update(status="in_progress"),      # its answer unfinished
+    lambda m: m.update(end_turn=False),            # no final answer at all
+    lambda m: m["content"].update(content_type="multimodal_text"),
+], ids=["unfinished", "no-answer", "not-text"])
+def test_a_later_owner_turn_is_not_validated_for_issuing(app, capsys, edit):
+    app.account.edit = _owner_answer(edit)
+    app.page.after_send = _owner_turn()
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"]
+
+
+def test_an_owner_turn_streaming_past_the_checks_budget_delays_it(app, capsys):
+    # The owner's turn keeps the stream open for longer than the 30 tries a
+    # send's own reply is given; the check waits for it and then issues.
+    def owner_streams(page):
+        _owner_turn()(page)
+        page.account.streams[page.conv] = "IS_STREAMING"
+
+        def later(account, route, conv, n):
+            if n == 5 * 45:
+                account.streams[conv] = "COMPLETE"
+        page.account.on_request = later
+    app.page.after_send = owner_streams
+    assert ask.main([PROMPT]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "c-0001\n" and app.issued() == ["c-0001"]
+    line = _diagnosis(captured.err)
+    assert "passed on try 46" in line and "stream IS_STREAMING x45" in line
+
+
+def test_an_owner_turn_that_never_settles_is_still_bounded(app, capsys):
+    def owner_streams(page):
+        _owner_turn()(page)
+        page.account.streams[page.conv] = "IS_STREAMING"
+    app.page.after_send = owner_streams
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.issued() == []
+    assert "'IS_STREAMING', not COMPLETE" in captured.err
+    assert "did not pass" in _diagnosis(captured.err)
+
+
+def test_the_sends_own_unfinished_turn_is_still_waited_for_only_30_tries(
+        app, capsys):
+    # Without a later prompt the open stream may be the send's own reply:
+    # the budget stays the send's 30 tries.
+    def streaming(page):
+        page.account.streams[page.conv] = "IS_STREAMING"
+    app.page.after_send = streaming
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    reads = [r for r in app.account.requests if r[0] == ask.STREAM_ROUTE]
+    assert len(reads) == 2 * 30
+    line = _diagnosis(captured.err)
+    assert "did not pass after 30 tries" in line
+    assert "stream IS_STREAMING x30" in line
+
+
+def test_the_sends_own_turn_is_still_validated_with_an_owner_turn_after_it(
+        app, capsys):
+    def unfinished(page):
+        page.account.conversations[page.conv][-1]["status"] = "in_progress"
+        _owner_turn()(page)
+    app.page.after_send = unfinished
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert "in_progress, not finished_successfully" in captured.err
+    assert app.issued() == []
+
+
+def test_a_later_prompt_in_the_sends_own_exchange_is_refused(app, capsys):
+    def same_exchange(graph):
+        if "k2-u" in graph["mapping"]:
+            graph["mapping"]["k2-u"]["message"]["metadata"][
+                "turn_exchange_id"] = "k1"
+    app.account.edit = same_exchange
+    app.page.after_send = _owner_turn()
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert "turn_exchange_id" in captured.err
+    assert app.issued() == []
+
+
+def _hidden_answer(text="a hidden answer"):
+    """The app's second final-looking message in the last exchange."""
+    def edit(graph):
+        last = graph["current_node"]
+        msg = dict(graph["mapping"][last]["message"])
+        msg.update(id="h-x", content={"content_type": "text", "parts": [text]},
+                   author={"role": "assistant",
+                           "metadata": {"real_author": "x"}},
+                   metadata=dict(msg["metadata"],
+                                 is_visually_hidden_from_conversation=True))
+        graph["mapping"]["h-x"] = {"id": "h-x", "message": msg, "parent": last,
+                                   "children": []}
+        graph["mapping"][last]["children"].append("h-x")
+        graph["current_node"] = "h-x"
+    return edit
+
+
+def test_a_hidden_second_answer_is_not_the_final_answer(app, capsys):
+    whole = _long_conversation(app, 3)
+    app.account.edit = _hidden_answer()
+    assert ask.main(["fetch", "c-long"]) == 0
+    out = capsys.readouterr().out
+    assert json.loads(out)["turns"] == whole
+    assert "a hidden answer" not in out
+
+
+def test_a_send_whose_turn_holds_a_hidden_answer_is_issued(app, capsys):
+    app.account.edit = _hidden_answer()
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"]
+
+
+def test_a_hidden_answer_alone_is_no_final_answer(app, capsys):
+    _long_conversation(app, 2)
+
+    def only_hidden(graph):
+        _hidden_answer()(graph)
+        graph["mapping"]["k2-a"]["message"]["end_turn"] = False
+    app.account.edit = only_hidden
+    assert "turn 2 has no final answer" in _fails_closed(app, capsys)
