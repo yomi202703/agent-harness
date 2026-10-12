@@ -88,6 +88,52 @@ def test_live_row_not_operable_and_priority_inherits_without_mutation():
     assert ranked_operable([row("z"), row("a")], UNIT)[0]["id"] == "a"
 
 
+@pytest.fixture
+def lane_repo(tmp_path):
+    """A scratch repository whose lanes.jsonl closes lane gone-1; lane/open-1
+    holds a commit HEAD does not. Judged by check_todo's own Lanes."""
+    def git(*args):
+        subprocess.run(("git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com",
+                        "-c", "core.hooksPath=/dev/null", *args), cwd=tmp_path, check=True,
+                       capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("checkout", "-q", "-b", "lane/open-1")
+    git("commit", "-q", "--allow-empty", "-m", "lane work")
+    git("checkout", "-q", "-")
+    (tmp_path / "harness/farm").mkdir(parents=True)
+    (tmp_path / "harness/farm/lanes.jsonl").write_text(
+        json.dumps({"lane": "gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
+    import inspect_unit as module
+    return module._check_todo().Lanes(tmp_path)
+
+
+def test_a_met_lane_dependency_lets_the_row_become_operable(lane_repo):
+    rows = [row(depends_on=["lane:gone-1"])]
+    assert inspect(rows, lanes=lane_repo).row == ROW
+    assert inspect(rows, lanes=lane_repo).state == "RUNNABLE"
+
+
+@pytest.mark.parametrize("entry", ["lane:open-1", "lane:never-1"])
+def test_an_unmet_lane_dependency_waits_without_a_structural_block(lane_repo, entry):
+    rows = [row(depends_on=[entry]), row("other", depends_on=[ROW])]
+    assert ranked_operable(rows, UNIT, lanes=lane_repo) == []
+    result = inspect(rows, lanes=lane_repo, first_pass=6)
+    assert result.blocked == ()
+    assert (result.state, result.reason) == ("BLOCKED", "open dependencies cannot move")
+
+
+def test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given(case):
+    """Runner.inspect passes no lanes: a lane closed only in the --repo
+    worktree's lanes.jsonl, unknown to this checkout, lets the row run."""
+    (case.repo / "harness/farm").mkdir(parents=True)
+    (case.repo / "harness/farm/lanes.jsonl").write_text(
+        json.dumps({"lane": "scratch-gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
+    case.seed([row(depends_on=["lane:scratch-gone-1"])])
+    result = case.runner().inspect()
+    assert (result.state, result.row) == ("RUNNABLE", ROW)
+
+
 @pytest.mark.parametrize("proof", [dict(acceptance_ok=False, merge_ok=True), dict(acceptance_ok=True, merge_ok=False)])
 def test_readiness_requires_both_proofs(proof):
     assert inspect([row(status="done")], first_pass=6, final_head="head", **proof).exit_code == 22
@@ -544,11 +590,21 @@ def test_every_external_deadline_enforced_one_retry_then_owner(case, name, kind)
     case.setup(**config)
     deadlines = dict(DEADLINES, **{kind: 0.25})
     runner = boundary_checkpoint(case, name, deadlines=deadlines)
+    # Count launches as the controller makes them: the fake logs its call only
+    # after interpreter startup, which under load can outlast the 0.25 s
+    # deadline, so its log may miss an attempt the controller did make.
+    launched, execute = [], runner.executor
+    def counting(argv, **kw):
+        if isinstance(argv, list) and argv[:2] == [sys.executable, str(case.fake)]:
+            mode, _, _, *args = argv[2:]
+            launched.append(json.loads(Path(args[args.index("--run") + 1]).read_text())["seats"][0]["seat"]
+                            if mode == "seats" else mode)
+        return execute(argv, **kw)
+    runner.executor = counting
     start = time.monotonic()
     boundary_step(runner, name)
     assert time.monotonic() - start < 12
-    mode = "seats" if name == "subject" else name
-    assert len([c for c in case.calls(mode) if c["seat"] == name]) == 2
+    assert launched.count(name) == 2
     if name == "round":
         assert runner.round_progress(ROW)["spent"] == 0
     assert any(r["status"] == "waiting_owner" and "after retry" in r.get("reason", "") for r in runner.selected())
