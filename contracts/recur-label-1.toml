@@ -1,0 +1,16 @@
+# TODO row t-ah-20261010-131009, decision d-ah-20261010-130955: recurrence decided by script. Every same_theme_as mark carries left_behind, introduced or moved; review_summary.py refuses a mark without one; the reviewer brief asks for it; round.py and grill-run's run.py stop for the owner only on left_behind, and an introduced or moved repeat goes to the next round.
+lane = "recur-label-1"
+owned_paths = ["skills/herdr-ops/**", "skills/grill-run/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "herdr-ops"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+red_at_base = "the label tests for review_summary.py and round.py do not exist at base"
+
+[[acceptance]]
+name = "grill-run"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "run.py's left_behind-only stop test does not exist at base"
