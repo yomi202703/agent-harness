@@ -11,37 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_run import Case, ROW, UNIT, SCRIPTS, row
+from grill_harness import ROW, UNIT, SCRIPTS, admit, fixture_spec, row, sample, seat_checkpoint, work
 from process_scope import RunError
 from spec_contract import Contract, lint_bytes, sha256, spec_reference
 from validate_spec import QUESTIONS, check_report, validate
 from round_adapter import load_tool
-
-
-@pytest.fixture
-def case(tmp_path):
-    return Case(tmp_path)
-
-
-def sample():
-    return json.loads((SCRIPTS.parent / 'specs/sample.json').read_text())
-
-
-def fixture_spec():
-    spec = sample()
-    spec['scope'] = dict(paths=['code.txt', 'new/'], existing=['code.txt'], new=['new/result.py'])
-    return spec
-
-
-def admit(case, data=None, reference=None):
-    data = json.dumps(fixture_spec()).encode() if data is None else data
-    (case.repo / 'spec.json').write_bytes(data)
-    ref = reference or dict(path='spec.json', sha256=sha256(data))
-    unit = case.repo / 'docs/decisions/units' / (UNIT + '.md')
-    unit.write_text('# Unit\n- choice: CONFLICTING-UNIT-OBLIGATION must build forbidden.txt\n- spec_ref: ' + json.dumps(ref) + '\n')
-    case.git('add', '.')
-    case.git('commit', '-m', 'Admit fixture spec')
-    return ref, data
 
 
 def test_valid_spec_and_documented_linter(tmp_path):
@@ -52,13 +26,20 @@ def test_valid_spec_and_documented_linter(tmp_path):
     assert proc.returncode == 0 and 'SPEC-OK sha256=' in proc.stdout
 
 
+@pytest.fixture
+def checkout(tmp_path):
+    """lint_bytes reads only the checkout's files: code.txt exists, new/ does not."""
+    (tmp_path / 'code.txt').write_text('base')
+    return tmp_path
+
+
 @pytest.mark.parametrize('defect,match', [
     ('duplicate', 'duplicate'), ('dangling', 'dangling'), ('uncovered', 'uncovered'),
     ('condition', 'empty text'), ('missing-existing', 'missing declared-existing'),
     ('new-outside', 'outside scope'), ('version', 'expected 1'), ('field', 'missing'),
     ('existing-outside', 'outside scope'), ('escape', 'relative path'),
 ])
-def test_linter_rejections(case, defect, match):
+def test_linter_rejections(checkout, defect, match):
     spec = fixture_spec()
     if defect == 'duplicate':
         spec['requirements'].append(copy.deepcopy(spec['requirements'][0]))
@@ -81,7 +62,7 @@ def test_linter_rejections(case, defect, match):
     else:
         spec['scope']['new'] = ['../outside.py']
     with pytest.raises(RunError, match=match):
-        lint_bytes(json.dumps(spec).encode(), case.repo)
+        lint_bytes(json.dumps(spec).encode(), checkout)
 
 
 @pytest.mark.parametrize('failure', ['missing', 'invalid', 'out-of-root', 'symlink', 'hash', 'invalid-ref'])
@@ -221,7 +202,7 @@ def run(args, previous, record, save, resume=False):
         + '\nrunpy.run_path(' + repr(str(SCRIPTS / 'round_adapter.py')) + ", run_name='__main__')\n")
     case.commands['round'] = [sys.executable, str(wrapper)]
     runner = case.runner()
-    assert runner.run().exit_code == 0
+    assert work(runner)['status'] == 'done'
     directory = Path(runner.round_progress(ROW)['attempts'][0]['directory']) / 'round-1'
     writer = json.loads((directory / 'writer-input.json').read_text())
     reviewer = json.loads((directory / 'reviewer-input.json').read_text())
@@ -478,6 +459,12 @@ def test_resumed_spec_checks_existing_scope_at_admitted_base(case, change, subtr
     assert not (case.repo / old).exists()
     resumed = case.runner()
     assert resumed.state['base'] == base
+    # The resumed round and completion check scope against the admitted base;
+    # the generated seat passes then leave run() its readiness check.
+    resumed.prepare_contract()
+    assert work(resumed)['status'] == 'done'
+    seat_checkpoint(case)
+    resumed = case.runner()
     assert resumed.run().state == 'READY_TO_LAND'
     assert resumed.contract.data == runner.contract.data
 
