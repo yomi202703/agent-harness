@@ -1,0 +1,26 @@
+# TODO row t-ah-20261011-130756 (d-ah-20261007-111159): a row quotes, verbatim, the passage of its unit or of the design the unit lands with, and names that file; check_todo.py refuses a row with no quotation or whose quotation is not found there; a unit is admitted with one row per phase; the reviewer raises each change whose basis is outside the row's quotation.
+lane = "row-quote-1"
+owned_paths = ["scripts/check_todo.py", "scripts/new_todo.py", "tests/test_check_todo.py", "tests/test_new_todo.py", "docs/TODO.policy.json", "skills/grill-run/**", "skills/herdr-ops/scripts/round.py", "skills/herdr-ops/scripts/tests/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/TODO.jsonl", "docs/decisions/**", "docs/failures/**"]
+
+[[acceptance]]
+name = "todo-tools"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+red_at_base = "the quotation tests do not exist at base"
+
+[[acceptance]]
+name = "queue"
+command = ["python3", "scripts/check_todo.py", "docs/TODO.jsonl"]
+red_at_base = "not red at base; it shows the live queue still passes once the rule is on"
+
+[[acceptance]]
+name = "grill-run"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "the per-phase admission and quotation tests do not exist at base"
+
+[[acceptance]]
+name = "herdr-ops"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+red_at_base = "not red at base unless round.py changes; guards the round.py edit"
