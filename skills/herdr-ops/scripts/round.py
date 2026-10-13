@@ -243,8 +243,11 @@ def quotation(args):
 
 def handed_items(previous, record):
     """The previous loop round's open items, which this round's reviewer is handed."""
+    rows = prior_findings(previous)  # includes history injected by a controller
+    if not rows:
+        return []
     prefix = f"{loop_round(record) - 1}:"
-    return [row for row in prior_findings(previous) if row["id"].startswith(prefix)]
+    return [row for row in rows if row["id"].startswith(prefix)]
 
 
 def task_text(args, previous, record):
