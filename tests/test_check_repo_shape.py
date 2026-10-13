@@ -97,6 +97,10 @@ class DocsShapeTests(RepoFixture):
         )
         self.assertEqual(self.check().returncode, 0)
 
+    def test_docs_shape_accepts_the_swept_queue_beside_the_queue(self) -> None:
+        self.track("docs/TODO.jsonl", "docs/TODO.done.jsonl")
+        self.assertEqual(self.check().returncode, 0)
+
     def test_docs_shape_accepts_json_specs_directly_under_docs_specs(self) -> None:
         self.track("docs/specs/leak-scan-no-writes.json", "docs/specs/other.json")
         self.assertEqual(self.check().returncode, 0)
