@@ -63,6 +63,7 @@ function run(req) {
   let clicked = false;
   const inserted = [];
   const attached = [];
+  const pastes = [];
   let native = 0;
   // One paragraph separator's work on a document of `n` paragraphs.
   const separator = n => {
@@ -124,6 +125,7 @@ function run(req) {
       dispatchEvent(ev) {
         if (ev.type !== "paste" || !e.isConnected) return true;
         pasted(e, ev.clipboardData);
+        handler("paste");
         return false;
       },
     };
@@ -180,6 +182,7 @@ function run(req) {
   const pasted = (e, data) => {
     const plain = data.getData("text/plain");
     if (!plain) return;
+    pastes.push(plain);
     if (plain.length >= 5000) { attached.push(plain.length); return; }
     const text = plain.replace(/\r\n?/g, "\n");
     native += text.split("\n").length;
@@ -275,7 +278,7 @@ function run(req) {
   // `window.X` and bare globals are one object in a page.
   Object.defineProperty(window, "document", {value: document});
   const seen = () => ({
-    events, clicked, native, attached,
+    events, clicked, native, attached, pastes,
     inserted: inserted.map(({into, text}) => ({into, text})),
     composer: page.composer ? page.composer.text : null,
     other: page.other === undefined ? null : page.other,

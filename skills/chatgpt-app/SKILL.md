@@ -16,7 +16,7 @@ Every send opens a new conversation, waits for the reply, checks it, and prints 
 
 - The prompt: English, whatever the conversation's language, with the owner's own words quoted as they wrote them. Ask for one JSON object only when a program parses the reply; otherwise ask for no format.
 - `--prompt-file PATH` (`-` for stdin) in place of the argument when the prompt is large: an argument above the OS argv limit (1 MiB) never starts (2026-10-13).
-- No leading or trailing whitespace, a file's final newline included: the app stores the prompt trimmed, so such a prompt is sent and answered but exits 9 with no id (2026-10-13). Markdown, code, links, inner blank lines and indentation are stored as typed.
+- Both argv and prompt-file input have leading and trailing whitespace removed before sending, exactly as JavaScript `String.prototype.trim` does (including U+FEFF and U+3000). When anything is removed, stderr reports only the leading and trailing character counts. An input empty after trimming exits 2 before sending. The stored prompt must equal that trimmed text exactly; markdown, code, links, inner blank lines and indentation stay as typed.
 - `--timeout N` (seconds, default 300) when the task needs longer thought or the prompt is large. It bounds the whole send, from prompt loading and window discovery to the final check and requested showing (2026-10-13); a send that has not finished by then exits 5 and prints no id. Its stderr names the stage and what completed; follow its NEXT line before resending.
 - `--show` only when the owner asked to see the conversation; never on your own. Anything else on the owner's screen: `reference/owner-view.md`.
 

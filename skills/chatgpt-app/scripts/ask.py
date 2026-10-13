@@ -244,6 +244,11 @@ PLAIN_TEXT_SETTING = "composerPlainTextMode"
 DESKTOP_SETTINGS = {MODE_SETTING: CHATGPT_MODE_VALUE, PLAIN_TEXT_SETTING: True}
 
 
+def _setting_equal(actual, expected):
+    # Python equates 1 with True; TOML/JSON and the app do not.
+    return type(actual) is type(expected) and actual == expected
+
+
 def late():
     """True once the send's deadline (cdp.bounded, set by SendClock) passed.
 
@@ -902,13 +907,14 @@ def set_chatgpt_mode(home):
     desktop = before.get("desktop")
     if desktop is not None and not isinstance(desktop, dict):
         return f"{path} holds `desktop` as something other than a table"
-    if all((desktop or {}).get(k) == v for k, v in DESKTOP_SETTINGS.items()):
+    if all(_setting_equal((desktop or {}).get(k), v)
+           for k, v in DESKTOP_SETTINGS.items()):
         return None
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
     for key, value in DESKTOP_SETTINGS.items():
-        if (desktop or {}).get(key) == value:
+        if _setting_equal((desktop or {}).get(key), value):
             continue
         entry = f"{key} = {json.dumps(value)}\n"
         start = next((i for i, line in enumerate(lines)
@@ -1019,8 +1025,12 @@ def on_home(port):
     if not pid or not isinstance(record, dict) or record.get("pid") != pid:
         return False
     since = _start_time(pid)
+    settings = record.get("settings")
     return (since is not None and list(since) == record.get("start")
-            and record.get("settings") == DESKTOP_SETTINGS)
+            and isinstance(settings, dict)
+            and settings.keys() == DESKTOP_SETTINGS.keys()
+            and all(_setting_equal(settings[k], v)
+                    for k, v in DESKTOP_SETTINGS.items()))
 
 
 def managed_ports(alive_only=True):
@@ -2623,9 +2633,10 @@ def _js_send_step(token, marker, prompt, body):
     what it should: the prompt after an insertion, nothing after a deletion
     ('not taken', 'not cleared'). Handlers that run inside the paste or
     execCommand itself, and the send button's click, cannot be proved
-    against from the same evaluation; each is the last change its step
-    makes, and what follows only reads and refuses (ui-contract.md, the
-    open point on the edit's own events).
+    against from the same evaluation. Between paste pieces the step proves
+    the page and selection again before another edit; after the final edit
+    it only reads and refuses (ui-contract.md, the open point on the edit's
+    own events).
     """
     return r"""(() => {
       const g = %s;
@@ -2971,10 +2982,10 @@ def issue(ws, conv, prompt, port, target_id, clock=None):
     check (settled_snapshot). A send into an existing conversation would put
     the typed prompt after another one, not first, and the issued record and
     the new-chat check refuse that too. No normalisation is applied (finding
-    4:3): the app was never measured to change a typed prompt, so any
-    difference, whitespace included, refuses. The record's lock is held
-    across the issued check and the write, so two sends cannot both issue
-    one id.
+    4:3): _send_input trims the input's ends as the app does before typing;
+    any difference from that typed text, whitespace included, refuses.
+    The record's lock is held across the issued check and the write, so two
+    sends cannot both issue one id.
     """
     if not conv:
         return "the conversation has no saved id, so there is nothing to issue"
@@ -3221,8 +3232,9 @@ def prompt_refusal(prompt):
 def read_prompt_file(path):
     """(prompt, None) from `path`, '-' for stdin, or (None, why).
 
-    The bytes are the prompt exactly, a trailing newline included: issue()
-    compares the stored prompt with no normalisation (finding 4:3). They must
+    Decode the bytes exactly, a trailing newline included. _send_input then
+    trims the ends as the app does, before insertion; issue() compares the
+    stored prompt with that sent text with no normalisation. The bytes must
     be UTF-8, and there must be some.
     """
     try:
@@ -3241,6 +3253,29 @@ def read_prompt_file(path):
     if not prompt:
         return None, f"--prompt-file {path}: empty, so there is no prompt"
     return prompt, None
+
+
+# ECMAScript WhiteSpace (including Unicode Zs) and LineTerminator, used by
+# String.prototype.trim, https://tc39.es/ecma262/#sec-string.prototype.trim.
+# str.strip() without this set also removes U+0085 and U+001C-U+001F, and
+# does not remove U+FEFF. All members here are one UTF-16 unit.
+JS_TRIM = (" \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+           "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
+def trim_prompt(prompt):
+    """Match the app's prompt.trim() before insertion; report counts only.
+
+    The resulting text is what every insertion and stored-text proof takes.
+    Internal whitespace is never changed; issue() never normalises storage.
+    """
+    trimmed = prompt.strip(JS_TRIM)
+    removed = len(prompt) - len(trimmed)
+    if removed:
+        leading = len(prompt) - len(prompt.lstrip(JS_TRIM))
+        print(f"chatgpt-app: trimmed {leading} leading and "
+              f"{removed - leading} trailing whitespace characters", file=sys.stderr)
+    return trimmed
 
 
 def insert_prompt(ws, prompt, token, retry=False):
@@ -3866,6 +3901,12 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
         return 2
     else:
         prompt = args[0]
+    prompt = trim_prompt(prompt)
+    if not prompt:
+        print("ERROR: prompt is empty after trimming; nothing was sent",
+              file=sys.stderr)
+        main.next_move = PROMPT_SOURCE_NEXT
+        return 2
     refusal = prompt_refusal(prompt)
     if refusal:
         print(f"ERROR: {refusal}", file=sys.stderr)

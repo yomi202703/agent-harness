@@ -456,3 +456,14 @@ def test_a_home_in_chatgpt_mode_without_the_plain_text_composer_gets_it(
     with open(path) as handle:
         assert '"STEPS_PROSE" # kept' in handle.read()
     assert ask.desktop_settings(home) == ask.DESKTOP_SETTINGS
+
+
+@pytest.mark.parametrize("value", ["1", "1.0"])
+def test_plain_text_mode_requires_a_boolean_not_an_equal_number(tmp_path, value):
+    home = tmp_path / "home"
+    home.mkdir()
+    path = home / "config.toml"
+    path.write_text('[desktop]\nconversationDetailMode = "STEPS_PROSE"\n'
+                    f'composerPlainTextMode = {value}\n')
+    assert ask.set_chatgpt_mode(str(home)) is None
+    assert ask.desktop_settings(str(home))["composerPlainTextMode"] is True

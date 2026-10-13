@@ -218,6 +218,7 @@ class StandInPage:
         self.selection_to = None     # where a handler moves the selection:
                                      # "other", "caret" or "none" (finding 9:2)
         self.after_insert = None     # page -> runs once text reached the composer
+        self.after_paste = None      # page -> runs inside each paste's handler
         self.before_send = None      # page -> runs before the send is triggered
         self.before_key = None       # page -> runs as a key is pressed
         self.after_key = None        # page -> runs once a key was handled
@@ -228,6 +229,7 @@ class StandInPage:
         self.insert_cap = None       # the composer keeps only this many characters
         self.native = 0              # insertion work units (page_steps.js)
         self.attached = []           # lengths of pastes turned into attachments
+        self.pastes = []             # text/plain payload of each paste
         self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
@@ -385,7 +387,8 @@ class StandInPage:
         the step left it, and the step is replayed with the page it made."""
         g = self.guard
         pre = self.for_steps()
-        hooks = {"focus": self.after_focus, "select": self.after_select}
+        hooks = {"focus": self.after_focus, "select": self.after_select,
+                 "paste": self.after_paste}
         posts = {}
 
         def took(done):
@@ -407,6 +410,7 @@ class StandInPage:
         took(done)
         self.native += done["native"]
         self.attached += done["attached"]
+        self.pastes += done["pastes"]
         for edit in done["inserted"]:
             self.inserted.append((self.conv if edit["into"] == "composer"
                                   else edit["into"], edit["text"]))
@@ -2102,10 +2106,10 @@ INDENTED = "Steps:\n    1. first\n    2. second\n"
 
 @pytest.mark.parametrize("stored", [
     "Steps:\n1. first\n2. second\n",          # finding 4:3: indentation removed
-    "Steps:\n    1. first\n    2. second",    # the trailing newline dropped
+    "Steps:\n    1. first\n    2.  second",   # an internal space added
     "Steps:\n    1. first\n    2. second\n\n",
     "Steps: 1. first 2. second",
-], ids=["dedented", "no-trailing-newline", "extra-newline", "collapsed"])
+], ids=["dedented", "internal-space", "extra-newline", "collapsed"])
 def test_a_stored_prompt_that_differs_in_whitespace_is_refused(app, capsys,
                                                                stored):
     def stored_as(page):
@@ -2128,17 +2132,38 @@ def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
     INDENTED,                                  # a file's trailing newline
     "  indented first line\nend.",             # leading spaces
     "\ufeffa byte-order mark first",
-], ids=["trailing-newline", "leading-spaces", "bom"])
-def test_a_prompt_the_app_trims_is_typed_exactly_and_never_issued(
-        app, capsys, prompt):
-    # The app builds the user message from `prompt.trim()` (JS_TRIM), so
-    # what it stores is not what was typed: the check refuses, and nothing
-    # makes it compare a trimmed prompt (2026-10-13).
-    rc = ask.main([prompt])
+    JS_TRIM + "Begin\n  keep internal indentation\nend." + JS_TRIM,
+], ids=["trailing-newline", "leading-spaces", "bom", "all-js-whitespace"])
+@pytest.mark.parametrize("route", ["argv", "file"])
+def test_a_prompt_the_app_trims_is_trimmed_before_typing_and_issued(
+        app, capsys, tmp_path, prompt, route):
+    expected = prompt.strip(JS_TRIM)
+    argv = [prompt]
+    if route == "file":
+        path = tmp_path / "prompt.txt"
+        path.write_bytes(prompt.encode())
+        argv = ["--prompt-file", str(path)]
+    rc = ask.main(argv)
     captured = capsys.readouterr()
-    assert rc == 9 and captured.out == ""
-    assert "its first is not the prompt this send typed" in captured.err
-    assert app.page.typed == [prompt] and app.issued() == []
+    assert rc == 0 and captured.out == "c-0001\n"
+    assert "trimmed" in captured.err and prompt not in captured.err
+    assert app.page.typed == [expected] and app.issued() == ["c-0001"]
+    assert app.account.conversations["c-0001"][0]["user"] == expected
+
+
+@pytest.mark.parametrize("prompt", ["", " \n\t", "\ufeff\u3000"])
+@pytest.mark.parametrize("route", ["argv", "file"])
+def test_empty_after_trim_refuses_before_claiming(
+        app, monkeypatch, capsys, tmp_path, prompt, route):
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: pytest.fail("claimed"))
+    argv = [prompt]
+    if route == "file":
+        path = tmp_path / "prompt.txt"
+        path.write_bytes(prompt.encode())
+        argv = ["--prompt-file", str(path)]
+    assert ask.main(argv) == 2
+    assert capsys.readouterr().out == ""
+    assert app.page.typed == [] and app.account.made == 0
 
 
 # --- round 4: the fetch's cleanup reaps its own instance's crash helpers ------

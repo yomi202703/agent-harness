@@ -480,7 +480,8 @@ def test_start_managed_records_the_instance_it_started(monkeypatch):
     None,                                            # an older ask.py's record
     {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": None},
     {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": False},
-], ids=["no-settings", "no-plain-text", "plain-text-off"])
+    {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": 1},
+], ids=["no-settings", "no-plain-text", "plain-text-off", "integer-not-boolean"])
 def test_an_instance_started_without_the_plain_text_composer_is_not_taken(
         monkeypatch, settings):
     # Its composer stores a prompt with a link through a markdown serializer

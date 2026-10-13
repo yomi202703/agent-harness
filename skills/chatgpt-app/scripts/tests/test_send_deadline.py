@@ -354,6 +354,7 @@ def test_the_paste_is_text_plain_in_pieces_below_the_attachment_size(
     assert ask.main([prompt]) == 0
     assert capsys.readouterr().out == "c-0001\n"
     assert app.page.attached == []
+    assert list(map(len, app.page.pastes)) == [4000, 4000, 4000, 1]
     assert app.page.inserted == [(None, prompt)]
     assert app.account.conversations["c-0001"][0]["user"] == prompt
 
@@ -365,6 +366,7 @@ def test_a_piece_never_splits_a_surrogate_pair(app, capsys):  # noqa: F811
     assert ask.main([prompt]) == 0
     assert capsys.readouterr().out == "c-0001\n"
     assert app.page.inserted == [(None, prompt)]
+    assert app.page.pastes == ["x" * (ask.PASTE_CHUNK - 1), "\U0001F600" + "y" * 10]
 
 
 def test_a_single_paste_of_the_whole_prompt_would_become_an_attachment(
@@ -376,6 +378,29 @@ def test_a_single_paste_of_the_whole_prompt_would_become_an_attachment(
     captured = capsys.readouterr()
     assert rc == 8 and "did not take the prompt exactly" in captured.err
     assert app.page.attached == [5000] and app.page.typed == []
+
+
+@pytest.mark.parametrize("change", ["route", "composer", "document", "selection"])
+def test_each_piece_reproves_the_page_and_selection_before_the_next_paste(
+        app, capsys, change):  # noqa: F811
+    prompt = "x" * ask.PASTE_CHUNK + "must not be pasted"
+    def changed(page):
+        if change == "route":
+            page.href = cdp.MAIN_URL + "?elsewhere"
+        elif change == "composer":
+            page.composer_el = "replacement"
+        elif change == "document":
+            page.guard = None
+        else:
+            page.other_editor = "owner text"
+            page.selection_to = "other"
+    app.page.after_paste = changed
+    assert ask.main([prompt]) == 8
+    assert capsys.readouterr().out == ""
+    assert app.page.inserted == [(None, "x" * ask.PASTE_CHUNK)]
+    assert app.page.typed == [] and app.issued() == []
+    if change == "selection":
+        assert app.page.other_editor == "owner text"
 
 
 # --- cdp: one deadline over every call --------------------------------------

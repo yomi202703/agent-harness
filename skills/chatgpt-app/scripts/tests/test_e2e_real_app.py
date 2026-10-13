@@ -7,7 +7,8 @@ managed instance. Each case sends through ask.py exactly as a caller does
 then fetches the id the send printed. A case passes only when the send exits
 0 with one id, and the fetch of that id returns a settled conversation whose
 first prompt is exactly the prompt sent and whose reply is not empty. Nothing
-here compares a normalised prompt.
+here normalises the stored prompt; edge cases name the exact text ask.py
+must trim to before insertion.
 
 Every case writes `e2e: <case> ...` to the terminal, captured or not: the
 conversation id, or the time and exit of a send that issued none, which is
@@ -16,9 +17,8 @@ what a receipt of the run names.
     CHATGPT_APP_E2E=1 python3 -m pytest -q -rs skills/chatgpt-app/scripts/tests/test_e2e_real_app.py
 
 The prompts are short and ask for one word, so a case costs one quick
-conversation; the large case is tens of KB. A prompt never starts or ends
-with whitespace: the app stores `prompt.trim()` (reference/ui-contract.md), so
-such a prompt is refused by the send's own check with exit 9, by design.
+conversation; the large case is tens of KB. The app stores `prompt.trim()`
+(reference/ui-contract.md), so ask.py applies that trim before sending.
 """
 import json
 import os
@@ -76,7 +76,13 @@ CASES = {
         "次の文を読んでください。「これはテストです。」\n全角スペース　と半角 スペース。\n"
         + ONE_WORD, "argv"),
     "large_file": (_large(), "file"),
+    "newline_file": (ONE_WORD + "\n", "file"),
+    "spaces_argv": ("  " + ONE_WORD + "  ", "argv"),
+    "bom_ideographic_file": ("\ufeff\u3000" + ONE_WORD + "\u3000", "file"),
 }
+EXPECTED = {name: prompt for name, (prompt, _route) in CASES.items()}
+EXPECTED.update(newline_file=ONE_WORD, spaces_argv=ONE_WORD,
+                bom_ideographic_file=ONE_WORD)
 
 
 def _note(capsys, line):
@@ -100,18 +106,34 @@ def _send(capsys, name, prompt, route, tmp_path):
     else:
         argv.append(prompt)
     started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    done = _ask(argv, timeout)
+    try:
+        done = _ask(argv, timeout)
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout or ""
+        if isinstance(out, bytes):
+            out = out.decode("utf-8")
+        for conv in out.split():
+            _note(capsys, f"{name} conversation {conv} (sent {started}, {route}; "
+                  "subprocess timeout)")
+        _note(capsys, f"{name} {'id printed' if out.split() else 'no id'}: "
+              f"subprocess timeout (sent {started}, {route}); stopping sends")
+        pytest.exit("send subprocess timed out; inspect its outcome before "
+                    "sending again", returncode=1)
     ids = done.stdout.split()
+    for conv in ids:
+        _note(capsys, f"{name} conversation {conv} (sent {started}, {route}, "
+              f"{len(prompt.encode())} bytes, exit {done.returncode})")
     if done.returncode == 0 and len(ids) == 1:
-        _note(capsys, f"{name} conversation {ids[0]} (sent {started}, {route}, "
-              f"{len(prompt.encode())} bytes)")
         return ids[0]
     error = [line for line in done.stderr.splitlines()
              if line.startswith(("ERROR", "NEXT", "TIMEOUT"))]
-    _note(capsys, f"{name} no id: exit {done.returncode} (sent {started}, {route}); "
+    _note(capsys, f"{name} {'id printed' if ids else 'no id'}: "
+          f"exit {done.returncode} (sent {started}, {route}); "
           + " | ".join(error))
-    pytest.fail(f"{name}: the send exited {done.returncode} with stdout "
-                f"{done.stdout!r}; {' | '.join(error)}")
+    # In particular exit 3 requires the owner's sign-in, never another send.
+    # Other nonzero exits also carry a NEXT instruction before another send.
+    pytest.exit(f"{name}: send exit {done.returncode}; stopping sends; "
+                f"{' | '.join(error)}", returncode=1)
 
 
 def _fetch(conv):
@@ -130,12 +152,11 @@ def _fetch(conv):
 @pytest.mark.parametrize("name", list(CASES))
 def test_the_stored_prompt_is_the_prompt_sent(name, tmp_path, capsys):
     prompt, route = CASES[name]
-    assert prompt == prompt.strip(), "the app trims a prompt's ends"
     conv = _send(capsys, name, prompt, route, tmp_path)
     got = _fetch(conv)
     assert got["conversation_id"] == conv and got["settled"] is True
     first = got["turns"][0]
-    assert first["user"] == prompt, (
+    assert first["user"] == EXPECTED[name], (
         f"{name}: conversation {conv} stored a different prompt")
     assert isinstance(first["assistant"], str) and first["assistant"].strip()
     _note(capsys, f"{name} fetched {conv}: prompt equal, reply "
