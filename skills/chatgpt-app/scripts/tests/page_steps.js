@@ -24,6 +24,26 @@
 // contents and then the other editor's ("two"), or away ("none"); finding
 // 9:2. execCommand edits wherever the selection is, the
 // other editor included, and its edits there are answered as `other`.
+//
+// Insertion cost (2026-10-13). `native` counts the work units the page spends
+// inserting, and the model spends them for real: execCommand('insertText')
+// runs, as Chromium's TypingCommand does, one insertion per line and one
+// paragraph separator between lines, and each separator here walks every
+// paragraph the composer holds by then (selection, layout and whitespace
+// work on a growing document), so a prompt of n lines costs about n*n/2. A
+// paste is parsed once, as ProseMirror parses a pasted slice: one unit a
+// line. The model is of the shape of that cost, not of its size: measured
+// on ProseMirror 1.38.1 in a headless Chromium shell (not the app),
+// execCommand took 1.0 s at 30 kB, 16 s at 100 kB and 140 s at 300 kB, and
+// the paste 0.9 s at 1.2 MB (reference/ui-contract.md).
+//
+// The paste (a ClipboardEvent dispatched on the composer) is read as
+// prosemirror-view 1.38.1's parseFromClipboard reads it: text/html wins
+// over text/plain; html is one <p> per line, its text kept exactly when an
+// element carries data-pm-slice and whitespace runs folded to one space
+// otherwise; plain text alone folds each run of newlines into one paragraph
+// break, losing blank lines. Only this markup is known; any other fails the
+// test.
 "use strict";
 
 class Pause {
@@ -38,6 +58,13 @@ function run(req) {
   const events = [];
   let clicked = false;
   const inserted = [];
+  let native = 0;
+  // One paragraph separator's work on a document of `n` paragraphs.
+  const separator = n => {
+    let walked = 0;
+    for (let i = 0; i < n; i++) walked += 1;
+    native += walked;
+  };
   // {node, start, end[, to][, also]}: the range, or none; `to` is where a
   // range that crosses editors ends, `also` a second range's editor.
   let sel = null;
@@ -89,6 +116,11 @@ function run(req) {
       },
       closest: () => form,
       getAttribute: () => null,
+      dispatchEvent(ev) {
+        if (ev.type !== "paste" || !e.isConnected) return true;
+        pasted(e, ev.clipboardData);
+        return false;
+      },
     };
     elements[id] = e;
     return e;
@@ -139,6 +171,48 @@ function run(req) {
       sel = Object.assign(whole(current()), {also: other});
     } else if (to === "none") sel = null;
   };
+  // ProseMirror's handling of a paste into composer `e` (above).
+  const unescape = t => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+  const pasted = (e, data) => {
+    const html = data.getData("text/html"), plain = data.getData("text/plain");
+    let lines;
+    if (html) {
+      const one = /<p( data-pm-slice="1 1 \[\]")?>([^<]*)<\/p>/g;
+      lines = [];
+      let keep = false, at = 0, m;
+      while ((m = one.exec(html)) && m.index === at) {
+        keep = keep || !!m[1];
+        lines.push(unescape(m[2]));
+        at = one.lastIndex;
+      }
+      if (at !== html.length) throw new Error("unknown pasted html: " + html.slice(at, at + 60));
+      lines = lines.map(l => keep ? l.replace(/\r\n?|\n/g, " ")
+        : l.replace(/[ \t\r\n\f]+/g, " ").replace(/^ /, ""));
+    } else if (plain) {
+      lines = plain.split(/(?:\r\n?|\n)+/);
+    } else return;
+    native += lines.length;
+    if (page.refuse_insert) return;
+    const text = lines.join("\n");
+    const all = sel && sel.node === e && sel.start === 0
+      && sel.end === e.childNodes.length;
+    let now = all || page.composer.text === "" ? text : page.composer.text + text;
+    if (typeof page.insert_cap === "number") now = now.slice(0, page.insert_cap);
+    page.composer.text = now;
+    inserted.push({into: "composer", text});
+  };
+  class DataTransfer {
+    constructor() { this.items = {}; }
+    setData(kind, value) { this.items[kind] = String(value); }
+    getData(kind) { return this.items[kind] || ""; }
+  }
+  class ClipboardEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.clipboardData = (init || {}).clipboardData || null;
+    }
+  }
   const document = {
     querySelector: () => current(),
     createRange: () => ({selectNodeContents(n) { Object.assign(this, whole(n)); }}),
@@ -165,6 +239,12 @@ function run(req) {
       if (into === "composer" && cmd === "insertText"
           && typeof page.insert_cap === "number")
         now = now.slice(0, page.insert_cap);
+      if (cmd === "insertText") {
+        const before = old && !all ? old.split("\n").length : 1;
+        const lines = text.split("\n").length;
+        native += lines;
+        for (let k = 1; k < lines; k++) separator(before + k);
+      }
       if (into === "other") page.other = now;
       else page.composer.text = now;
       if (cmd === "insertText") inserted.push({into, text});
@@ -194,6 +274,7 @@ function run(req) {
   const context = {
     window, document,
     getSelection: window.getSelection,
+    DataTransfer, ClipboardEvent,
     __snap: () => page.snapshot,
     setTimeout: () => timer, clearTimeout: () => {},
     JSON, Object, Array,
@@ -201,7 +282,7 @@ function run(req) {
   // `window.X` and bare globals are one object in a page.
   Object.defineProperty(window, "document", {value: document});
   const seen = () => ({
-    events, clicked, inserted,
+    events, clicked, inserted, native,
     composer: page.composer ? page.composer.text : null,
     other: page.other === undefined ? null : page.other,
     active: page.active,

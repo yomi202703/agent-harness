@@ -741,7 +741,7 @@ def test_the_challenge_page_is_not_returned_as_a_reply(monkeypatch):
     monkeypatch.setattr(ask, "insert_prompt", lambda ws, p, t, retry=False: (True, None))
     monkeypatch.setattr(ask, "click_send", lambda ws, t, p: (True, None))
     monkeypatch.setattr(ask.time, "sleep", lambda s: None)
-    monkeypatch.setattr(ask, "poll_reply", lambda *a: (
+    monkeypatch.setattr(ask, "poll_reply", lambda *a, **k: (
         "<html>backend-api/ios/attestation_challenge 再試行", True))
     # No turns (a clean chat) and generating, so the send registers at once.
     monkeypatch.setattr(ask, "read_state", lambda ws: {"composer": True, "generating": True})

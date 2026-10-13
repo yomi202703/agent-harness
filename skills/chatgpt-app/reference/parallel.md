@@ -17,7 +17,7 @@ Windows are cheap and share a process; an instance is a whole Chromium at roughl
 An unpinned run takes windows only on managed instances started on their own homes, never in the owner's app; one that finds every such window busy starts a headless managed instance rather than queueing, prints one line to stderr naming the port, and claims a window there. Managed instances live on ports 9336-9339 with profiles under `~/Library/Caches/chatgpt-app/instance-<port>`, two of them at a time. Each runs on its own CODEX_HOME, `~/.local/state/chatgpt-app/homes/home-<port>` (0700, outside the purgeable cache), which the owner signs in once with `ask.py signin --port <port>`; its draft state is removed before every start (ui-contract.md, each managed port's own CODEX_HOME).
 
 - `--max-instances N` moves that ceiling; `--no-grow` refuses to grow at all and waits instead.
-- `--wait N` bounds how long a run queues for a window before exit 6.
+- `--wait N` bounds how long a run queues for a window before exit 6. The send's `--timeout` bounds the queueing too, since it covers the whole send from the claim on; a queue it ends first exits 5 (2026-10-13).
 - A pinned `--port` or `--window` turns growth off for that run: it named a place and waits for it.
 - Growth runs under one allocation lock: the cap is checked, a port chosen and the instance launched while it is held, so callers arriving together never pass `--max-instances`.
 - `--meta` records the port that answered, which is not always the port that was asked for.

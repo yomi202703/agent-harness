@@ -6,13 +6,21 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 ## Contents
 
-By exit code: 1 (ends at once; a fetch not returned; Codex mode), 2 (a prompt too large or given twice), 3 (not signed in), 5 (timed out; nothing generated), 6 (busy), 7 (effort), 8 (not an empty new chat; composer holds text), 9 (check failed), 10 (id not issued). Then the app's own states: a leftover page, `status` saying `alive: false`, an off-home port, a prompt in the owner's draft, `render-check` differences, attestation and workspace-policy pages, drifted selectors, queueing, the screen moving, `show`/`read`, idle instances.
+By exit code: 1 (ends at once; a fetch not returned; Codex mode), 2 (a prompt too large or given twice), 3 (not signed in), 5 (timed out, by stage; a large prompt that never returned; nothing generated), 6 (busy), 7 (effort), 8 (not an empty new chat; composer holds text), 9 (check failed), 10 (id not issued). Then the app's own states: a leftover page, `status` saying `alive: false`, an off-home port, a prompt in the owner's draft, `render-check` differences, attestation and workspace-policy pages, drifted selectors, queueing, the screen moving, `show`/`read`, idle instances.
 
 ## A large prompt: E2BIG, or exit 2 naming the prompt's size (2026-10-13)
 
 A prompt passed as an argument is bounded by the OS before ask.py starts: one argv of at most 1048576 bytes on macOS (`getconf ARG_MAX`), 131072 bytes for one argument on Linux. The R2 outside check's material was 1778257 bytes, so its send failed with `OSError: [Errno 7] Argument list too long` (E2BIG) and ask.py never ran. `--prompt-file PATH` reads the prompt from PATH, `-` for stdin, with no such bound, and `client.send_command` always uses it: it writes the prompt beside `--meta` as `<meta>.prompt`, mode 0600. The argument form is unchanged. The file's bytes are the prompt exactly, a trailing newline included, since the send's check compares without normalisation; they must be UTF-8 and not empty. A prompt given both ways, or `--prompt-file` twice or with a subcommand, is exit 2 with a NEXT line.
 
 The prompt is never cut. It is inserted whole by the same checked steps as any prompt, and each step carries all of it in one CDP message, as a JSON string escaped twice (about 7 bytes for each non-ASCII character). Chromium's DevTools server reads at most 100 MiB in one message (`kReceiveBufferSizeForDevTools`, read from Chromium's source and not measured on the app), so a prompt whose step would exceed that is refused with exit 2 before any instance is claimed, the ERROR line giving its size. A composer that keeps less than the whole prompt is refused before the click with "the composer did not take the prompt exactly" (exit 8), and a stored prompt that differs from the typed one is refused after the reply (exit 9). Whether the app's composer and its server take a prompt of 1-2 MB is unmeasured; the owner's confirming send measures it (`ui-contract.md`, the composer).
+
+## A large prompt never returned, or a send exits 5 naming a stage (2026-10-13)
+
+The owner's two sends of a 1,200,129-byte indented file printed only that an instance started, kept a renderer at 100% CPU for 81 minutes, and were killed from outside after 30 minutes. Two things did it. `--timeout` clocked only the reply poll, and no CDP call had a deadline, so one evaluation could block for ever. And the prompt went in through one `document.execCommand('insertText')`, which Chromium runs as one insertion and one paragraph separator per line on a growing document: measured on ProseMirror 1.38.1 in a headless Chromium shell (not the app), 1.0 s at 30 kB, 16 s at 100 kB, 140 s at 300 kB.
+
+Now `--timeout` bounds the whole send, from the claim to the final check, and every CDP connect, send and read inside it. A send that meets it exits 5 with `TIMEOUT after Ns, in the send's <stage> stage; ...`, saying what was sent by then, and a NEXT line for that: nothing (claim, prepare), nothing but the composer may hold the prompt (insert: quit that instance, as the NEXT line says, since its page may still be inserting), the click may have sent it (click, register: report before resending), or sent with no id (reply, check: rerun with a longer `--timeout`). A connection whose call met the deadline is dropped, nothing more is asked of that page, and a click whose answer was cut off is never repeated. `chatgpt-app: stage <name> <s> s` lines on stderr give each stage's time (claim, prepare, insert, click, register, reply, check), never prompt text; the one before the TIMEOUT line names where the time went. The prompt now goes in as one paste of one `<p>` a line that ProseMirror parses once (0.9 s at 1.2 MB, measured the same way), keeping spaces, blank lines, a trailing newline and a literal U+00A0. A large prompt needs a `--timeout` that covers the insertion as well as the reply.
+
+Open point: neither the paste nor its time was measured on the app, whose own paste handlers may treat a large paste differently. The owner's send of the same file settles it (`ui-contract.md`, the prompt's insertion and the send's deadline, says what each exit means): exit 8 with "did not take the prompt exactly" means the app's paste did not leave the prompt in the composer verbatim, and nothing was sent.
 
 ## The run ended in about a second with exit 1
 
@@ -32,7 +40,7 @@ The prompt was sent, or may have been, and no id was issued, so nothing can fetc
 
 ## A send exits 5 and prints no id
 
-The reply had not settled by `--timeout`. An id is issued only after the reply settles and the conversation passes its check, so a reply still arriving issues nothing: the conversation stays on the account, unissued, and no fetch reaches it. Rerun the send with a longer `--timeout`.
+The reply had not settled by `--timeout`, which since 2026-10-13 bounds the whole send, claim and insertion included (the large-prompt entry above). An id is issued only after the reply settles and the conversation passes its check, so a reply still arriving issues nothing: the conversation stays on the account, unissued, and no fetch reaches it. Rerun the send with a longer `--timeout`. A TIMEOUT line naming an earlier stage than the reply says what was sent; its NEXT line is the move.
 
 ## A fetch exits 1 and says the conversation was not returned
 

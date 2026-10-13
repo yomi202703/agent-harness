@@ -158,7 +158,7 @@ def _silent_ws():
     ours, peer = socket.socketpair()
     ws = ask.WS.__new__(ask.WS)
     ws.sock, ws._buf, ws._id, ws.path = ours, b"", 0, "/devtools/page/p"
-    ws.deadline = None
+    ws.deadline, ws.timed_out = None, False
     return ws, peer
 
 
@@ -171,8 +171,11 @@ def test_a_switch_on_a_page_that_never_answers_ends_by_the_clock():
         took = real_time.monotonic() - start
         assert took <= 1 + ask.MODE_MENU_S + 0.5, took
         assert why and "did not answer" in why
-        # The socket is left unbounded for whoever uses it next.
-        assert ws.sock.gettimeout() is None and ws.deadline is None
+        # A frame cut short leaves the stream unreadable: the connection is
+        # dropped, and a later call raises at once without touching it.
+        assert ws.timed_out and ws.sock.fileno() == -1 and ws.deadline is None
+        with pytest.raises(TimeoutError):
+            ws.evaluate("1")
     finally:
         ws.sock.close()
         peer.close()
