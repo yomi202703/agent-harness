@@ -77,6 +77,12 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
     """
     path = prompt_path_for(meta_path)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # The creation mode does not restrict an already existing prompt file.
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        os.close(fd)
+        raise
     with os.fdopen(fd, "wb") as handle:
         handle.write(prompt.encode("utf-8"))
     cmd = [python or sys.executable, str(ask or ASK)]

@@ -157,6 +157,24 @@ def test_the_prompt_is_a_file_beside_meta_and_never_an_argument(tmp_path):
     assert prompt not in cmd
 
 
+def test_reusing_a_prompt_file_restricts_its_permissions_before_writing(
+        tmp_path, monkeypatch):
+    meta = tmp_path / "meta.json"
+    path = tmp_path / "meta.json.prompt"
+    path.write_text("old prompt")
+    path.chmod(0o644)
+    real_fdopen = client.os.fdopen
+
+    def owner_only_fdopen(fd, *args, **kwargs):
+        assert os.fstat(fd).st_mode & 0o777 == 0o600
+        return real_fdopen(fd, *args, **kwargs)
+
+    monkeypatch.setattr(client.os, "fdopen", owner_only_fdopen)
+    client.send_command("replacement prompt", meta, 60)
+    assert path.read_text() == "replacement prompt"
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
 def test_a_send_above_the_argv_limit_starts(tmp_path):
     # The R2 outside check's material was 1778257 bytes: as an argument it
     # failed with E2BIG before ask.py ran. A stand-in ask.py reads the
