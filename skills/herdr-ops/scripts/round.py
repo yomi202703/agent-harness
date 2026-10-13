@@ -623,11 +623,9 @@ def failing_tests(output):
 def acceptance(args, record, save):
     command = row_of(args).get("acceptance")
     commit = record["judged_commit"]
-    if not command:
-        record["acceptance"] = {"command": None, "commit": commit, "passed": True, "failed": []}
-        return
     try:
-        code, output = run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
+        code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
+                        if command else (0, ""))
     except subprocess.TimeoutExpired:
         refuse("acceptance_timeout", "acceptance did not finish before its deadline",
                "Retry this round once with --retry; it resumes at acceptance.", F.TRANSIENT_FAILURE)
@@ -661,7 +659,7 @@ def judge(args, previous, record):
             # R4: the same test still failing after a round that was handed it.
             item.update(same_theme_as=handed[test], label="left_behind")
         items.append(item)
-    if not record.get("clean", True):
+    if not record.get("clean", False):
         items.append({"source": "worktree", "finding": "the worktree is not clean at the judged commit; "
                       "commit or remove the changes"})
     number = loop_round(record)
@@ -677,7 +675,7 @@ def judge(args, previous, record):
     if roots:
         record["escalation"] = {"to": "owner" if orchestrated & set(roots) else "orchestrator", "roots": roots}
     record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
-                      and record["acceptance"]["passed"] and record.get("clean", True)
+                      and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
     record["verdict"] = round_verdict(record)
 
