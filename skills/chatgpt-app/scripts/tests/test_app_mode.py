@@ -133,6 +133,68 @@ def test_a_page_with_no_mode_button_is_not_clicked(pages, no_sleep):
     assert page.events() == []
 
 
+class _Dropped:
+    """A page whose connection drops at the `at`-th evaluate."""
+
+    def __init__(self, page, at):
+        self.page, self.at, self.calls = page, at, 0
+
+    def evaluate(self, src):
+        self.calls += 1
+        if self.calls >= self.at:
+            raise ConnectionResetError(54, "Connection reset by peer")
+        return self.page.evaluate(src)
+
+
+@pytest.mark.parametrize("at", [1, 2, 3])
+def test_a_switch_whose_connection_drops_says_so(pages, no_sleep, at):
+    _state, why = ask.switch_to_chatgpt(_Dropped(pages("codex"), at))
+    assert why and "connection" in why and "ConnectionResetError" in why
+
+
+def _silent_ws():
+    """ask.py's own WS on a socket whose peer never answers (no network)."""
+    import socket
+    ours, peer = socket.socketpair()
+    ws = ask.WS.__new__(ask.WS)
+    ws.sock, ws._buf, ws._id, ws.path = ours, b"", 0, "/devtools/page/p"
+    ws.deadline = None
+    return ws, peer
+
+
+def test_a_switch_on_a_page_that_never_answers_ends_by_the_clock():
+    import time as real_time
+    ws, peer = _silent_ws()
+    try:
+        start = real_time.monotonic()
+        _state, why = ask.switch_to_chatgpt(ws, wait_s=1)
+        took = real_time.monotonic() - start
+        assert took <= 1 + ask.MODE_MENU_S + 0.5, took
+        assert why and "did not answer" in why
+        # The socket is left unbounded for whoever uses it next.
+        assert ws.sock.gettimeout() is None and ws.deadline is None
+    finally:
+        ws.sock.close()
+        peer.close()
+
+
+def test_a_switch_is_bounded_by_the_clock_not_by_counts(pages, monkeypatch):
+    # Sleeps that take no time and reads that each take two seconds: the
+    # counts alone would allow 3 + 2 * wait_s reads.
+    page = pages("stuck")
+    clock = [0.0]
+    monkeypatch.setattr(ask.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ask.time, "monotonic", lambda: clock[0])
+    real = page.evaluate
+
+    def slow(src):
+        clock[0] += 2
+        return real(src)
+    page.evaluate = slow
+    _state, why = ask.switch_to_chatgpt(page, wait_s=3)
+    assert why and clock[0] <= 3 + ask.MODE_MENU_S + 2
+
+
 # ---- the claim ---------------------------------------------------------
 
 def _claim_world(monkeypatch, pages, layout, owner=()):
@@ -234,6 +296,22 @@ def test_a_send_refused_for_codex_mode_exits_1_naming_the_next_step(
     assert ask.run() == 1
     err = capsys.readouterr().err.splitlines()
     assert "Codex mode" in err[-2]
+    assert err[-1].startswith("NEXT:") and "ask.py down --port 9336" in err[-1]
+
+
+def test_a_switch_whose_connection_drops_is_refused_by_mode(
+        monkeypatch, pages, capsys):
+    _claim_world(monkeypatch, pages, {9336: "codex"})
+    plain = ask.connect
+    monkeypatch.setattr(ask, "connect",
+                        lambda t: _Dropped(plain(t), at=3))
+    monkeypatch.setattr(ask, "run_prompt",
+                        lambda *a, **k: pytest.fail("nothing is sent"))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "hello"])
+    assert ask.run() == 1
+    assert ask.claim.wrong_mode == (9336, True)
+    err = capsys.readouterr().err.splitlines()
+    assert "Codex mode" in err[-2] and "ConnectionResetError" in err[-2]
     assert err[-1].startswith("NEXT:") and "ask.py down --port 9336" in err[-1]
 
 

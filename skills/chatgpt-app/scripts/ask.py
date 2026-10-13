@@ -227,6 +227,8 @@ MODE_SETTING = "conversationDetailMode"
 CHATGPT_MODE_VALUE = "STEPS_PROSE"
 # The menu item switched the page within a second (2026-10-13).
 MODE_SWITCH_S = 15
+# Opening the mode menu and finding its item, before MODE_SWITCH_S starts.
+MODE_MENU_S = 3
 
 
 def _js_state():
@@ -437,7 +439,27 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
     the home's config.toml. Done only once the page reads ChatGPT mode with
     a live picker; `why` is None then and names what failed otherwise. The
     owner's app is never passed here.
+
+    Bounded by the clock, not only by counts: the whole switch ends within
+    MODE_MENU_S + wait_s seconds, every CDP send and read included (WS.until),
+    since a page that stops answering would otherwise hold the claim on one
+    read forever. A connection that drops or does not answer ends it with a
+    `why` that says so, and the caller refuses the page by its mode.
     """
+    deadline = time.monotonic() + MODE_MENU_S + wait_s
+    until = getattr(ws, "until", None)
+    try:
+        with until(deadline) if until else contextlib.nullcontext():
+            return _switch_to_chatgpt(ws, wait_s, deadline)
+    except TimeoutError:
+        return {}, (f"the page did not answer within "
+                    f"{MODE_MENU_S + wait_s}s of the switch starting")
+    except OSError as exc:
+        return {}, (f"its connection to the page failed during the switch "
+                    f"({type(exc).__name__}: {exc})")
+
+
+def _switch_to_chatgpt(ws, wait_s, deadline):
     opened = ws.evaluate(r"""(() => {
       const b = [...document.querySelectorAll('button')].filter(b =>
         b.offsetParent !== null
@@ -450,7 +472,9 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
     if opened != "opened":
         return {}, f"its mode menu did not open ({opened})"
     picked = None
-    for _ in range(6):
+    for _ in range(MODE_MENU_S * 2):
+        if time.monotonic() >= deadline:
+            break
         time.sleep(0.5)
         picked = ws.evaluate(r"""(() => {
           const i = [...document.querySelectorAll('%s')].filter(i =>
@@ -465,11 +489,10 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
         return {}, f"its mode menu showed {picked}"
     state = {}
     for _ in range(wait_s * 2):
+        if time.monotonic() >= deadline:
+            break
         time.sleep(0.5)
-        try:
-            state = read_state(ws)
-        except (OSError, ValueError):
-            continue
+        state = read_state(ws)
         if state.get("app_mode") == "chatgpt" and window_live(state):
             return state, None
     return state, (f"it did not read ChatGPT mode with a model picker "
