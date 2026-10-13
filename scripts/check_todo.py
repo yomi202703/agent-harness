@@ -252,7 +252,7 @@ def load_policy(directory: Path) -> tuple[Policy | None, str | None]:
     if not path.exists():
         return None, None
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_utf8(path)
     except (OSError, UnicodeError, ValueError) as error:
         return None, f"{path}: could not read UTF-8 file: {error}"
     policy, problem = parse_policy(path, text)
@@ -893,10 +893,15 @@ def done_path(path: Path) -> Path:
     return path.with_name(DONE_NAME)
 
 
+def read_utf8(path: Path) -> str:
+    """Decode bytes without universal-newline translation."""
+    return path.read_bytes().decode("utf-8")
+
+
 def read_done(path: Path) -> str:
     """The swept rows' text beside the queue at `path`; empty when absent."""
     try:
-        return done_path(path).read_text(encoding="utf-8")
+        return read_utf8(done_path(path))
     except FileNotFoundError:
         return ""
 
@@ -955,8 +960,10 @@ def moved_lines(head_done: str | None, staged_done: str | None) -> tuple[list[st
     if not staged.startswith(head):
         return [], "is append-only: the lines HEAD holds must stay unchanged and first"
     appended = staged[len(head):]
-    if appended and ((head and not head.endswith("\n")) or not appended.endswith("\n")):
-        return [], "is append-only by whole lines"
+    if appended and head and not head.endswith("\n"):
+        if not appended.startswith("\n"):
+            return [], "is append-only by whole lines"
+        appended = appended[1:]  # frame an earlier unterminated last row
     return appended.splitlines(), None
 
 
@@ -965,8 +972,12 @@ def queue_before_move(view: "GitView") -> str | None:
     the staged queue plus the lines the commit appends there."""
     if view.staged_queue is None:
         return None
-    moved, _ = moved_lines(view.head_done, view.staged_done)
-    return view.staged_queue + "".join(line + "\n" for line in moved)
+    _, problem = moved_lines(view.head_done, view.staged_done)
+    appended = (view.staged_done or "")[len(view.head_done or ""):] if problem is None else ""
+    if appended and view.head_done and not view.head_done.endswith("\n"):
+        appended = appended[1:]
+    separator = "\n" if view.staged_queue and not view.staged_queue.endswith("\n") and appended else ""
+    return view.staged_queue + separator + appended
 
 
 def queue_shape(text: str) -> str:
@@ -1046,7 +1057,7 @@ def check_text(path: Path, text: str, policy: Policy | None,
     """Validate a queue's text as if it were the file at ``path``;
     `done_text` is its swept rows, read where a dependency resolves."""
     lines = text.splitlines()
-    shape = queue_shape(text + done_text)
+    shape = queue_shape(text + "\n" + done_text)
     violations: list[str] = []
     for line_number, line in enumerate(lines, start=1):
         violations.extend(_check_row(path, line_number, line, policy, shape))
@@ -1148,9 +1159,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     # adopted HEAD keeps the guard active even if its policy is absent.
     if view.undecodable_policy:
         return Result(errors=view.undecodable_policy + view.undecodable_queue)
-    head_shape = queue_shape((view.head_queue or "") + (view.head_done or ""))
+    head_shape = queue_shape((view.head_queue or "") + "\n" + (view.head_done or ""))
     # Judged before any move, so a sweep that empties the queue keeps it v2.
-    staged_shape = queue_shape((queue_before_move(view) or "") + (view.staged_done or ""))
+    staged_shape = queue_shape((queue_before_move(view) or "") + "\n" + (view.staged_done or ""))
     if view.undecodable_queue and (working_policy
                                    or head_shape == "v2"
                                    or view.staged_policy is not None
@@ -1338,7 +1349,7 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
     HEAD carries a policy, the result is the base validator's.
     """
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_utf8(path)
     except (OSError, UnicodeError, ValueError) as error:
         return Result(errors=(f"{path}: could not read UTF-8 file: {error}",))
 
@@ -1394,7 +1405,7 @@ def expiry(path: Path, today: date, audit: bool) -> Result:
         text = view.staged_queue
     else:
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_utf8(path)
         except (OSError, UnicodeError, ValueError):
             return Result()
     found = expired_rows(text, today)
@@ -1432,7 +1443,7 @@ def waits(path: Path, audit: bool) -> Result:
         text, done_text = staged, view.staged_done or ""
     else:
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_utf8(path)
             done_text = read_done(path)
         except (OSError, UnicodeError, ValueError):
             return Result()

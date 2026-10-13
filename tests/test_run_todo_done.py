@@ -754,3 +754,39 @@ class VineSweepTests(unittest.TestCase):
             self.run_main("--dry-run")
         with self.assertRaises(SystemExit):
             self.run_main("--sweep", "--reviewer-ok", "t-ah-20261013-090001")
+
+    def test_sweep_preserves_crlf_bytes(self):
+        first = self.add()
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().replace(b"\n", b"\r\n")
+        self.path.write_bytes(before)
+        self.commit("finished CRLF row")
+        code, _, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes(), before)
+        self.git("add", "-A")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_sweep_preserves_an_unterminated_last_row(self):
+        first = self.add()
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().removesuffix(b"\n")
+        self.path.write_bytes(before)
+        self.commit("finished last row")
+        code, _, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes(), before)
+        self.git("add", "-A")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_completion_preserves_the_bytes_of_already_finished_rows(self):
+        first = self.add(body="Première étape")
+        second = self.add(depends_on=[first])
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        lines = self.path.read_text().splitlines()
+        lines[0] = json.dumps(json.loads(lines[0]), ensure_ascii=True, separators=(",", ":"))
+        self.path.write_text("\n".join(lines) + "\n")
+        self.commit("formatted finished row")
+        code, _, err = self.run_main("--reviewer-ok", second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes().splitlines()[0], lines[0].encode())

@@ -49,7 +49,7 @@ KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
 
 def rows_of(path: Path) -> list[dict]:
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in check_todo.read_utf8(path).splitlines():
         line = line.strip()
         if line:
             out.append(json.loads(line))
@@ -189,7 +189,7 @@ def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
     """Move every finished vine to TODO.done.jsonl, or with dry_run print
     every vine. Returns the number of rows moved, or that would be."""
     file = file or sys.stdout
-    before = path.read_text(encoding="utf-8")
+    before = check_todo.read_utf8(path)
     if check_todo.queue_shape(before) != "v2":
         return 0
     rows = check_todo._rows_by_id(before)
@@ -215,7 +215,7 @@ def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
 
 def complete(path: Path, row_id: str) -> int:
     """Apply reviewer ok only when the optional command passes."""
-    before = path.read_text(encoding="utf-8")
+    before = check_todo.read_utf8(path)
     rows = rows_of(path)
     matches = [row for row in rows if row.get("id") == row_id]
     if len(matches) != 1 or "status" not in matches[0]:
@@ -236,7 +236,7 @@ def complete(path: Path, row_id: str) -> int:
         if state != "satisfied":
             print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)
             return 2 if state in {"unevaluated", "timed_out"} else 1
-    if path.read_text(encoding="utf-8") != before:
+    if check_todo.read_utf8(path) != before:
         print(f"{path}: queue changed during acceptance; reviewer ok was not applied", file=sys.stderr)
         return 2
     try:

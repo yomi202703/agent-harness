@@ -150,7 +150,8 @@ def sorted_queue(text: str) -> str:
     def rank(line: str) -> tuple[int, str]:
         row = json.loads(line)
         return row["p"], row["id"]
-    return "".join(line + "\n" for line in sorted(text.splitlines(), key=rank))
+    chunks = sorted(text.splitlines(keepends=True), key=rank)
+    return "".join(chunk if chunk.endswith("\n") else chunk + "\n" for chunk in chunks)
 
 
 def write_queue(queue: Path, before: str, after: str) -> None:
@@ -175,7 +176,9 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     moved, problem = check_todo.moved_lines(view.head_done, swept)
     if problem:
         raise SystemExit(problem)
-    moved_text = "".join(line + "\n" for line in moved)
+    moved_text = swept[len(view.head_done or ""):]
+    if moved_text and view.head_done and not view.head_done.endswith("\n"):
+        moved_text = moved_text[1:]
     moved_rows = check_todo._rows_by_id(moved_text)
     if moved:
         if not check_todo.has_move_receipt(queue, view, before, swept):
@@ -207,7 +210,7 @@ def write_queue(queue: Path, before: str, after: str) -> None:
         for field in check_todo.V2_IMMUTABLE:
             if expected.get(field) != after_rows[key].get(field):
                 raise SystemExit(f"immutable field {field!r} of {key}; nothing was written")
-    current = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    current = check_todo.read_utf8(queue) if queue.exists() else ""
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
@@ -240,7 +243,10 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     held = before.splitlines()
     # Every reader splits lines as str.splitlines does; a line it would split
     # where "\n" does not could not move byte for byte.
-    if held != before.removesuffix("\n").split("\n") and before:
+    chunks = before.splitlines(keepends=True)
+    if any(chunk.rstrip("\r\n") != line or
+           chunk[len(line):] not in ("", "\n", "\r\n")
+           for chunk, line in zip(chunks, held)):
         raise SystemExit("the queue holds a line break other than \\n; nothing was written")
     if not lines or any(line not in held for line in lines):
         raise SystemExit("a move takes lines the queue holds; nothing was written")
@@ -258,12 +264,11 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     if check_todo._git_line(queue.resolve().parent, "symbolic-ref", "-q", "--short", "HEAD") != "main":
         raise SystemExit("a vine moves only on branch main; nothing was written")
     head = _scripted_head(queue, before)
-    after = "".join(line + "\n" for line in held if line not in leaving)
+    after = "".join(chunk for line, chunk in zip(held, chunks) if line not in leaving)
     done = check_todo.done_path(queue)
     swept = check_todo.read_done(queue)
-    if swept and not swept.endswith("\n"):
-        raise SystemExit(f"{done} does not end with a newline; nothing was written")
-    swept_after = swept + "".join(line + "\n" for line in lines)
+    separator = "\n" if swept and not swept.endswith("\n") else ""
+    swept_after = swept + separator + "".join(chunk for line, chunk in zip(held, chunks) if line in leaving)
     policy, problem = check_todo.load_policy(queue.parent)
     if problem:
         raise SystemExit(problem)
@@ -273,7 +278,7 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     result = check_todo.check_text(queue, after, policy, swept_after)
     if result.returncode:
         raise SystemExit("\n".join(result.errors + result.violations))
-    current = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    current = check_todo.read_utf8(queue) if queue.exists() else ""
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
@@ -298,7 +303,10 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
         raise SystemExit(f"done row {row_id_value} is final; a returning defect is a new row")
     _refuse_dropped(row_id_value, match)
     match.update(changes)
-    after = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+    after = "".join(
+        json.dumps(match, ensure_ascii=False) + ("\r\n" if chunk.endswith("\r\n") else "\n")
+        if json.loads(chunk).get("id") == row_id_value else chunk
+        for chunk in before.splitlines(keepends=True))
     write_queue(queue, before, after)
 
 
@@ -343,7 +351,7 @@ def _refuse_dropped(row_id_value: str, row: dict) -> None:
 
 def _one_row(queue: Path, row_id_value: str) -> tuple[str, list[dict], dict]:
     """The v2 queue's text, its rows, and the one row with this id."""
-    before = queue.read_text(encoding="utf-8")
+    before = check_todo.read_utf8(queue)
     if check_todo.queue_shape(before) != "v2":
         raise SystemExit("state updates require an adopted v2 queue")
     rows = [json.loads(line) for line in before.splitlines()]
@@ -371,7 +379,7 @@ def add(queue: Path, row: object, now: datetime,
             raise SystemExit("the row carries 'quote' and --quote-file/--quote "
                              "give one too; give it once")
         row = {**row, "quote": quote}
-    before = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    before = check_todo.read_utf8(queue) if queue.exists() else ""
     text = before
     if text and not text.endswith("\n"):
         text += "\n"
@@ -385,7 +393,7 @@ def add(queue: Path, row: object, now: datetime,
             f"no {check_todo.POLICY_NAME} beside {queue}; rows carry ids only "
             "where a policy enables them, and `backfill` writes the first one")
     done_text = check_todo.read_done(queue)
-    v2 = check_todo.queue_shape(text + done_text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
+    v2 = check_todo.queue_shape(text + "\n" + done_text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
     if v2:
         if check_todo.RENEW_FIELDS.intersection(row):
             raise SystemExit("checked is set here and kept by renew; write the row without them")
@@ -471,7 +479,7 @@ def backfill(queue: Path, now: datetime) -> list[str]:
         raise SystemExit(
             f"{policy_path} already exists; the grandfathered list is fixed "
             "once written, so backfill runs only where there is none")
-    text = queue.read_text(encoding="utf-8")
+    text = check_todo.read_utf8(queue)
     lines = text.splitlines()
     rows = []
     for number, line in enumerate(lines, start=1):
