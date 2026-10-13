@@ -1,0 +1,17 @@
+# TODO row t-ah-20261013-124717 (d-ah-20261010-161500 as amended by d-ah-20261013-124703): a writer works round 1 only; every round runs a fixing reviewer, then the read-only outside check (bare Opus, ChatGPT, alternating); left_behind hand-offs, the done condition and persisted round state, in herdr-ops round.py and grill-run run.py.
+lane = "reviewer-fixes-1"
+owned_paths = ["skills/herdr-ops/**", "skills/grill-run/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "herdr-ops"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+red_at_base = "the writer-once, fixing-reviewer and outside-check round tests do not exist at base"
+
+[[acceptance]]
+name = "grill-run"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+red_at_base = "the controller tests for the same round shape do not exist at base"
