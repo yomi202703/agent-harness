@@ -30,6 +30,7 @@ def offline(monkeypatch, tmp_path):
         pytest.fail("unmocked network or subprocess call")
 
     monkeypatch.setattr(cdp.urllib.request, "urlopen", unmocked)
+    monkeypatch.setattr(cdp, "_http_open", unmocked)
     monkeypatch.setattr(cdp.socket, "create_connection", unmocked)
     monkeypatch.setattr(ask.subprocess, "run", unmocked)
     monkeypatch.setattr(ask.subprocess, "Popen", unmocked)

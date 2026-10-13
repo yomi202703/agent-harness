@@ -21,6 +21,7 @@ def _offline_app_world(monkeypatch, tmp_path):
         pytest.fail("unmocked network or subprocess call in an app unit test")
 
     monkeypatch.setattr(cdp.urllib.request, "urlopen", unmocked)
+    monkeypatch.setattr(cdp, "_http_open", unmocked)
     monkeypatch.setattr(cdp.socket, "create_connection", unmocked)
     monkeypatch.setattr(ask.subprocess, "run", unmocked)
     monkeypatch.setattr(ask.subprocess, "Popen", unmocked)
@@ -801,12 +802,14 @@ def test_an_exit_from_deep_inside_still_gets_its_next_move(monkeypatch, capsys):
     assert "sign in" in capsys.readouterr().err
 
 
-# --- an instance quits once its reply is delivered (2026-10-03)
+# --- a send leaves shutdown to the detached idle reaper (2026-10-13)
 
-def test_a_delivered_reply_quits_its_managed_instance(monkeypatch):
+def test_a_delivered_reply_leaves_shutdown_to_the_reaper(monkeypatch):
     _stub_run_world(monkeypatch, [0])
+    started = []
+    monkeypatch.setattr(ask, "start_reaper", lambda: started.append(True))
     assert ask.main(["hello"]) == 0
-    assert _stub_run_world.quit == [9336]
+    assert started and _stub_run_world.quit == []
 
 
 @pytest.mark.parametrize("rc", [5, 7, 1])
@@ -858,7 +861,7 @@ def test_claim_cdp_timeout_prints_error_and_next(monkeypatch, capsys):
     def timeout(*args, **kwargs):
         raise TimeoutError("timed out")
 
-    monkeypatch.setattr(cdp.urllib.request, "urlopen", timeout)
+    monkeypatch.setattr(cdp, "_http_open", timeout)
     monkeypatch.setattr(sys, "argv", ["ask.py", "--port", "9336", "--wait", "0",
                                       "--window", "W1", "prompt"])
     assert ask.run() == 1
@@ -878,7 +881,7 @@ def test_cdp_timeout_in_subcommands_has_error_and_next(monkeypatch, capsys, comm
     def timeout(*args, **kwargs):
         raise TimeoutError("timed out")
 
-    monkeypatch.setattr(cdp.urllib.request, "urlopen", timeout)
+    monkeypatch.setattr(cdp, "_http_open", timeout)
     monkeypatch.setattr(sys, "argv", ["ask.py"] + command)
     assert ask.run() == 1
     err = capsys.readouterr().err
