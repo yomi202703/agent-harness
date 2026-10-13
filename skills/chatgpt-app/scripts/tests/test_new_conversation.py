@@ -109,6 +109,7 @@ class Account:
         self.on_request = None
         self.edit = None
         self.requests = []
+        self.read_failures = {}      # request number -> request-service envelope
 
     def next_id(self):
         self.made += 1
@@ -156,6 +157,8 @@ class Account:
         n = sum(1 for _r, c in self.requests if c == conv)
         if self.on_request:
             self.on_request(self, route, conv, n)
+        if n in self.read_failures:
+            return self.read_failures[n]
         if conv.startswith(LOCAL):
             # Measured on 26.1007.30912 with an invented uuid: the graph
             # route answers 400 for the local form, 404 for an unknown id.
@@ -1641,6 +1644,70 @@ def test_fetch_reads_two_equal_brackets_around_the_graph(app, capsys):
         (ask.GRAPH_ROUTE, "c-long"), (ask.STREAM_ROUTE, "c-long"),
         (ask.GRAPH_ROUTE, "c-long"),
         (ask.GRAPH_ROUTE, "c-long"), (ask.STREAM_ROUTE, "c-long")]
+
+
+def _rate_limit(retry_after=0):
+    return {"error": "the app request failed: Error (HTTP 429)",
+            "status": 429, "retry_after": retry_after}
+
+
+@pytest.mark.parametrize("at", [1, 2, 3, 4, 5])
+def test_rate_limited_send_read_retries_and_issues_once(app, capsys, at):
+    app.account.read_failures[at] = _rate_limit()
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"] and app.account.made == 1
+    assert app.page.typed == [PROMPT]
+    assert len(app.account.requests) == 6
+
+
+def test_rate_limit_until_send_deadline_is_timeout_and_never_resends(
+        app, monkeypatch, capsys):
+    app.account.read_failures = dict.fromkeys(range(1, 100), _rate_limit(300))
+    now = [0.0]
+    monkeypatch.setattr(ask.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ask.time, "sleep", lambda seconds: now.__setitem__(
+        0, now[0] + seconds))
+    assert ask.main(["--timeout", "120", PROMPT]) == 5
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.issued() == []
+    assert "check stage" in captured.err and "the prompt was sent" in captured.err
+    assert app.account.made == 1 and app.page.typed == [PROMPT]
+    assert len(app.account.requests) == 1
+
+
+def test_mismatch_after_rate_limit_is_still_exit_9(app, capsys):
+    app.account.read_failures[1] = _rate_limit()
+    app.page.after_send = lambda page: page.account.conversations[
+        page.conv][0].update(user="changed")
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.issued() == []
+    assert "its first is not the prompt this send typed" in captured.err
+    assert app.account.made == 1
+
+
+@pytest.mark.parametrize("at", [1, 2, 3, 4, 5])
+def test_fetch_retries_rate_limit_without_sending(app, capsys, at):
+    whole = _long_conversation(app)
+    app.account.read_failures[at] = _rate_limit(12)
+    assert ask.main(["fetch", "c-long"]) == 0
+    assert json.loads(capsys.readouterr().out)["turns"] == whole
+    assert app.account.made == 0 and app.page.typed == []
+
+
+def test_fetch_read_retry_uses_its_timeout(app, monkeypatch, capsys):
+    _long_conversation(app)
+    app.account.read_failures = dict.fromkeys(range(1, 100), _rate_limit(300))
+    now = [0.0]
+    monkeypatch.setattr(ask.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ask.time, "sleep", lambda seconds: now.__setitem__(
+        0, now[0] + seconds))
+    assert ask.main(["--timeout", "10", "fetch", "c-long"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "timeout" in captured.err.lower()
+    assert now[0] == 10 and len(app.account.requests) == 1
+    assert app.account.made == 0
 
 
 def _fails_closed(app, capsys, command=("fetch",)):

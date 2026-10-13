@@ -1,4 +1,4 @@
-"""--timeout bounds the whole send, and a large prompt goes in as one paste
+"""--timeout bounds the whole send, and a large prompt goes in as paste pieces
 (t-ah-20261013-181921).
 
 The deadline tests run the real ask.py over the real cdp.WS: the stand-in
@@ -294,7 +294,7 @@ def test_a_queue_for_a_busy_window_ends_at_the_timeout(
     assert app.page.typed == []
 
 
-# --- the insertion: one paste, not one native edit per line ------------------
+# --- insertion: paste pieces, avoiding a native edit per line ---------------
 
 def _indented(size):
     """An indented file like the owner's (1,200,129 bytes, 2026-10-13)."""

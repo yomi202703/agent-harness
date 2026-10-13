@@ -91,6 +91,7 @@ import contextlib
 import ctypes
 import fcntl
 import json
+import math
 import os
 import re
 import select
@@ -2070,12 +2071,43 @@ STREAM_ROUTE = "/conversation/{conversation_id}/stream_status"
 REQUEST_MODULE = r"/assets/chatgpt-request-[A-Za-z0-9_-]+\.js$"
 STREAM_COMPLETE = "COMPLETE"
 FINISHED = "finished_successfully"
+# The app's own read-retry policy (26.1007.30912, Bq/jjn): request timeout,
+# Too Early, rate limiting and server errors. Permanent 4xx are not retried.
+READ_RETRY_STATUSES = {408, 425, 429} | set(range(500, 600)) | {"network"}
+READ_RETRY_FIRST_S = 2
+READ_RETRY_MAX_S = 60
 
 
 def app_get(ws, route, conv):
+    """Read through the app; retry transient HTTP failures, never a send.
+
+    Backoff and each read share the active send/fetch deadline. Outside a
+    command's bound, use DEFAULT_TIMEOUT so a diagnostic read is finite.
+    """
+    deadline = cdp._bound
+    if deadline is None:
+        deadline = time.monotonic() + DEFAULT_TIMEOUT
+    delay, attempt = READ_RETRY_FIRST_S, 0
+    with cdp.bounded(deadline):
+        while True:
+            cdp._left()
+            body, err, status, retry_after = _app_get_once(ws, route, conv)
+            if not err or status not in READ_RETRY_STATUSES:
+                return body, err
+            attempt += 1
+            wait = max(delay, retry_after)
+            reason = "network failure" if status == "network" else f"HTTP {status}"
+            print(f"chatgpt-app: {reason} on {route}; read retry "
+                  f"{attempt} in {wait:.1f}s (within the deadline)",
+                  file=sys.stderr)
+            pause(wait)
+            delay = min(delay * 2, READ_RETRY_MAX_S)
+
+
+def _app_get_once(ws, route, conv):
     """GET `route` for conversation `conv` through the app's request service.
 
-    (body, None) or (None, error). The app reads conversations through a
+    (body, error, status, retry_after_seconds). The app reads through a
     native HTTP service, not page fetch, and CDP Network does not see those
     bodies (ChatGPT.app 26.1007.21159, read-only investigation of
     2026-10-11). Its loaded `chatgpt-request-<hash>.js` module exports
@@ -2083,10 +2115,20 @@ def app_get(ws, route, conv):
     app itself makes; the app supplies its own credentials and nothing here
     sees them. The module is found by name among the page's loaded
     resources, and exactly one must match. An error names only its kind and
-    HTTP status, never a header or a body.
+    HTTP status. The response-header hook reads only Retry-After and returns
+    a numeric delay, never headers, credentials or an error response body.
     """
     raw = ws.evaluate(r"""(async () => {
       const ARGS = %s;
+      let retryAfter = 0;
+      const responseHeaders = headers => {
+        const value = headers.get('retry-after');
+        if (typeof value !== 'string') return;
+        const raw = value.trim();
+        const seconds = /^\d+$/.test(raw) ? Number(raw)
+          : (Date.parse(raw) - Date.now()) / 1000;
+        if (Number.isFinite(seconds)) retryAfter = Math.max(0, seconds);
+      };
       try {
         const seen = new Set(performance.getEntriesByType('resource')
                                .map(e => e.name));
@@ -2100,13 +2142,19 @@ def app_get(ws, route, conv):
         if (!Request || typeof Request.safeGet !== 'function')
           return JSON.stringify({error: 'the app request module has no Request.safeGet'});
         const body = await Request.safeGet(ARGS.route,
-          {parameters: {path: {conversation_id: ARGS.conversation_id}}});
+          {parameters: {path: {conversation_id: ARGS.conversation_id}},
+           onResponseHeadersReceived: responseHeaders});
         return JSON.stringify({body: body === undefined ? null : body});
       } catch (e) {
-        const status = e && typeof e.responseStatus === 'number'
-          ? ' (HTTP ' + e.responseStatus + ')' : '';
+        const code = e && (e.responseStatus === undefined ? e.status : e.responseStatus);
+        const status = Number.isInteger(code) && code >= 100 && code <= 599
+          ? code : null;
+        const name = e && typeof e.name === 'string' && /^[A-Za-z]{1,64}$/.test(e.name)
+          ? e.name : 'Error';
         return JSON.stringify({error: 'the app request failed: '
-          + String((e && e.name) || 'Error') + status});
+          + name + (status === null ? '' : ' (HTTP ' + status + ')'),
+          status: status, network: !!e && e.errorKind === 'network',
+          retry_after: retryAfter});
       }
     })()""" % json.dumps({"route": route, "conversation_id": conv,
                           "module": REQUEST_MODULE}))
@@ -2115,10 +2163,16 @@ def app_get(ws, route, conv):
     except ValueError:
         got = None
     if not isinstance(got, dict) or not ("body" in got or "error" in got):
-        return None, f"the app's request service gave no answer for {route}"
+        return None, f"the app's request service gave no answer for {route}", None, 0
     if "error" in got:
-        return None, f"{str(got['error'])[:200]} for {route}"
-    return got["body"], None
+        status, retry_after = got.get("status"), got.get("retry_after", 0)
+        if type(status) is not int:
+            status = "network" if got.get("network") is True else None
+        if (not _number(retry_after) or not math.isfinite(retry_after)
+                or retry_after < 0):
+            retry_after = 0
+        return None, f"{str(got['error'])[:200]} for {route}", status, retry_after
+    return got["body"], None, None, 0
 
 
 def _number(value):
@@ -3016,7 +3070,8 @@ def issue(ws, conv, prompt, port, target_id, clock=None):
 
 
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
-                       max_instances=DEFAULT_MAX_INSTANCES):
+                       max_instances=DEFAULT_MAX_INSTANCES,
+                       timeout=DEFAULT_TIMEOUT):
     """An issued conversation as one finished snapshot. (result, error, port, target_id).
 
     The conversation is read by its id through the app's request service
@@ -3032,7 +3087,13 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     scan = target.get("port", port)
     try:
         wait_signed_in(ws, port=scan)
-        turns, err = conversation_snapshot(ws, conv)
+        try:
+            with cdp.bounded(time.monotonic() + timeout):
+                turns, err = conversation_snapshot(ws, conv)
+        except TimeoutError:
+            return None, (f"conversation {conv} was not returned: timeout in "
+                          "the fetch's conversation-read stage"), \
+                scan, target.get("id")
         if err:
             return None, (f"conversation {conv} was not returned: {err}"), \
                 scan, target.get("id")
@@ -3639,7 +3700,7 @@ def main(argv=None):
         # conversation that cannot be proven finished and unchanged across
         # the read prints nothing and exits 1 (d-ah-20261010-212954).
         out, err, done_port, target_id = fetch_conversation(
-            args[1], port, pinned, wait, max_instances)
+            args[1], port, pinned, wait, max_instances, timeout=timeout)
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)

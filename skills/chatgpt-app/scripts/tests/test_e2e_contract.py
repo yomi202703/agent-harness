@@ -49,3 +49,13 @@ def test_a_changed_stored_prompt_fails_without_normalising_it(monkeypatch, tmp_p
     with pytest.raises(AssertionError, match="different prompt"):
         e2e.test_the_stored_prompt_is_the_prompt_sent(
             "newline_file", tmp_path, CAPTURE)
+
+
+def test_real_cases_are_paced_without_delaying_the_first(monkeypatch):
+    pauses = []
+    monkeypatch.setattr(e2e.time, "sleep", pauses.append)
+    pacer = {"first": True}
+    for _ in range(3):
+        e2e.pace_cases.__wrapped__(pacer)
+    assert pauses == [e2e.SEND_PAUSE_S] * 2
+    assert e2e.SEND_PAUSE_S >= 60

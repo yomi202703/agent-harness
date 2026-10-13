@@ -39,6 +39,21 @@ SEND_TIMEOUT = 300
 LARGE_TIMEOUT = 900
 FETCH_TRIES = 6
 FETCH_EVERY_S = 10
+# Five graph/status reads per send check and another five per fetch. Leave
+# a full minute between cases to avoid bursting the app's conversation route.
+SEND_PAUSE_S = 60
+
+
+@pytest.fixture(scope="module")
+def send_pacer():
+    return {"first": True}
+
+
+@pytest.fixture(autouse=True)
+def pace_cases(send_pacer):
+    if not send_pacer["first"]:
+        time.sleep(SEND_PAUSE_S)
+    send_pacer["first"] = False
 
 
 def _large():

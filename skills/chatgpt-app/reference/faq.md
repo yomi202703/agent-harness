@@ -67,6 +67,10 @@ A turn's `assistant` is the final answer as the model wrote it (markdown source)
 
 The owner typed into the shown conversation. A fetch returns the conversation under its id as a snapshot taken during the fetch, their turns and replies included, and the latest reply is the last one (d-ah-20261010-160723). A prompt the owner edited away is not on the selected branch and is not returned.
 
+## Conversation reads return HTTP 429 after the prompt was sent
+
+The app rate-limits conversation reads as well as sends. `app_get` retries transient HTTP and explicit native network failures with backoff and honors Retry-After; it never sends the prompt again. Send checks retry inside the original `--timeout` deadline. Expiry is exit 5 naming the check stage and saying the prompt was sent; a successful read showing a different stored prompt stays exit 9. Fetch retries for `--timeout` seconds of conversation reading (default 300), and exits 1 with nothing returned if that budget is spent. Retry fetch later using the issued id. The opt-in real suite waits 60 seconds between cases to pace its reads.
+
 ## `status` says `alive: false`, but the app is plainly open and working
 
 Read the `alive_elsewhere` field before you believe the `reason`. `status` answers about **one** port — the default, or the one `--port` named — while a prompt claims a window on any live instance, including the headless ones this script starts on 9336-9339. A default port that is dead while 9336 is up is the normal state after any parallel run, and prompts keep working through it. `ask.py instances` lists every one. The failure this entry exists for is a caller who passed a `--port` copied out of a usage example, read one `alive: false`, and reported the app as down — or worse, asked the owner to quit it.
