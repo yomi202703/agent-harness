@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import socket
+import select
 import sys
 import time
 
@@ -23,6 +24,24 @@ REAL_LAUNCH = ask.launch
 REAL_FIND_WINDOW = ask.find_window
 REAL_START_REAPER = ask.start_reaper
 REAL_CREATE_CONNECTION = socket.create_connection
+
+
+def _prompt_child(path, stderr=subprocess.PIPE):
+    # Signal readiness after imports, immediately before real CLI parsing.
+    # --timeout governs ask.py's send, not the interpreter's import startup.
+    runner = (f'import sys; sys.path.insert(0, {str(Path(ask.__file__).parent)!r}); '
+              'import ask; print("READY", flush=True); sys.exit(ask.run())')
+    proc = REAL_POPEN([sys.executable, '-c', runner, '--timeout', '1',
+                       '--prompt-file', path], stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE, stderr=stderr)
+    try:
+        assert select.select([proc.stdout], [], [], 10)[0], 'child failed to start'
+        assert proc.stdout.readline() == b'READY\n'
+    except BaseException:
+        proc.kill()
+        proc.wait(timeout=2)
+        raise
+    return proc
 
 
 def _send(monkeypatch, capsys, *flags):
@@ -142,12 +161,9 @@ def test_real_cli_prompt_reads_stop_at_the_deadline(tmp_path, source):
     path = tmp_path / 'prompt.fifo'
     if source == 'fifo':
         os.mkfifo(path)
-    proc = REAL_POPEN([sys.executable, ask.__file__, '--timeout', '1',
-                       '--prompt-file', '-' if source == 'stdin' else str(path)],
-                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                      stderr=subprocess.PIPE)
-    # The parent also observes interpreter import/startup and wait()'s
-    # polling latency under load; in-process regressions keep 0.25s slack.
+    proc = _prompt_child('-' if source == 'stdin' else str(path))
+    # The parent observes wait()'s polling latency under load; in-process
+    # regressions keep 0.25s slack and the child has a readiness handshake.
     started = time.monotonic()
     try:
         assert proc.wait(timeout=1.6) == 5
@@ -248,9 +264,7 @@ def test_a_stopped_stdout_reader_cannot_delay_a_send(app, monkeypatch, capsys):
 
 def test_timeout_and_next_do_not_wait_for_a_stopped_stderr_reader():
     reader, writer = _full_pipe()
-    proc = REAL_POPEN([sys.executable, ask.__file__, '--timeout', '1',
-                       '--prompt-file', '-'], stdin=subprocess.PIPE,
-                      stdout=subprocess.PIPE, stderr=writer)
+    proc = _prompt_child('-', stderr=writer)
     try:
         assert proc.wait(timeout=1.6) == 5
         assert proc.stdout.read() == b''
@@ -266,9 +280,17 @@ def test_timeout_and_next_do_not_wait_for_a_stopped_stderr_reader():
 
 def test_send_restores_the_timer_handler_and_transport_bound(app, capsys):
     previous = ask.signal.getsignal(ask.signal.SIGALRM)
+    timer = ask.signal.getitimer(ask.signal.ITIMER_REAL)
+    started = time.monotonic()
     assert ask.main([PROMPT]) == 0
     assert ask.signal.getsignal(ask.signal.SIGALRM) == previous
-    assert ask.signal.getitimer(ask.signal.ITIMER_REAL) == (0.0, 0.0)
+    restored = ask.signal.getitimer(ask.signal.ITIMER_REAL)
+    assert restored[1] == timer[1]
+    if timer[0]:
+        assert max(timer[0] - (time.monotonic() - started) - 0.1, 0) \
+            <= restored[0] <= timer[0]
+    else:
+        assert restored == (0.0, 0.0)
     assert cdp._bound is None
 
 
@@ -283,4 +305,26 @@ def test_cli_timer_drops_the_interrupted_connection_without_cleanup(
     hung = [peer for peer in peers if peer.hung]
     assert len(hung) == 1 and hung[0].after == []
     assert sum('send_guard_send: true' in js for js in hung[0].seen) <= 1
+
+
+@pytest.mark.parametrize('result', ['refusal', 'connection-error'])
+def test_diagnostic_backpressure_at_return_is_also_a_timeout(monkeypatch, result):
+    reader, writer = _full_pipe()
+    output = os.fdopen(writer, 'w')
+    def refused():
+        refused.clock = ask.SendClock(0.1)
+        refused.clock.stage = 'claim'
+        refused.next_move = 'retry'
+        if result == 'connection-error':
+            raise cdp.CDPError('offline peer')
+        return 2
+    monkeypatch.setattr(ask, 'main', refused)
+    monkeypatch.setattr(sys, 'stderr', output)
+    started = time.monotonic()
+    try:
+        assert ask.run() == 5
+        assert time.monotonic() - started < 0.25
+    finally:
+        output.close()
+        os.close(reader)
 

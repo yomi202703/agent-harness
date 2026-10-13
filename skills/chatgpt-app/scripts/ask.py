@@ -440,15 +440,15 @@ def timed_out(clock, left, port=PORT):
     dropped (cdp.WS.timed_out), and no cleanup is started after it.
     """
     stage = clock.stage or "claim"
-    clock.reported_timeout = True
-    clock.done()
     what, next_move = TIMED_OUT[left]
-    print(f"TIMEOUT after {clock.timeout}s, in the send's {stage} stage; "
-          f"{what}.", file=sys.stderr)
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
     main.next_move = next_move.format(port=port) if next_move else None
+    clock.reported_timeout = True
+    clock.done()
+    print(f"TIMEOUT after {clock.timeout}s, in the send's {stage} stage; "
+          f"{what}.", file=sys.stderr)
     return 5
 
 
@@ -4120,11 +4120,25 @@ NEXT_MOVE = {
 
 
 def run():
+    """Include diagnostic output in expiry handling, through the last NEXT."""
+    try:
+        return _run()
+    except cdp.SendDeadline:
+        clock = main.clock
+        with send_output(clock):
+            if not clock.reported_timeout:
+                timed_out(clock, clock.left, clock.port)
+            print(f"NEXT: {main.next_move or NEXT_MOVE[5]}", file=sys.stderr)
+        return 5
+
+
+def _run():
     """main() plus the next-move line; wait_signed_in exits from deep inside."""
     try:
         rc = main()
     except (CDPError, TimeoutError, ConnectionError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        with send_output(getattr(main, "clock", None)):
+            print(f"ERROR: {exc}", file=sys.stderr)
         main.next_move = ("retry later; the CDP endpoint did not answer reliably; "
                           "do not resend a prompt that already registered")
         rc = 1
