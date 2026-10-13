@@ -8,8 +8,8 @@ ids: an id read now and used later is a race. Two worktrees of one repository
 each have their own queue file and meet only at merge, so inside git the id is
 first claimed in `<git common dir>/todo-ids` with O_EXCL, which every worktree
 shares, and a taken second steps to the next one. Outside git there is no
-second worktree and the claim is skipped. An id already in the queue is taken
-as well, whatever the claim directory says.
+second worktree and the claim is skipped. An id already in the queue, or in
+TODO.done.jsonl beside it, is taken as well, whatever the claim directory says.
 
 Usage, from anywhere:
 
@@ -31,9 +31,9 @@ A row's quotation (d-ah-20261007-111159) is given with `--quote-file PATH
 validator's own check. A row of an adopted queue whose policy holds
 `quote_from` is refused without one where check_todo.quote_applies says the
 rule applies; where it does not, a given quotation is written unchecked, as
-check_todo.py leaves it. A row with `origin` naming a row of the queue inherits that row's
-quote unless one is given; the stdin row may carry `quote` itself instead of
-the flags, never both. A unit's initial rows (no `origin`) may be several:
+check_todo.py leaves it. A row with `origin` naming a row of the queue, or a
+swept row of TODO.done.jsonl, inherits that row's quote unless one is given;
+the stdin row may carry `quote` itself instead of the flags, never both. A unit's initial rows (no `origin`) may be several:
 each after the first lists the unit's previous initial row in `depends_on`
 (check_todo.admission_problem); every other further row carries `origin`.
 
@@ -56,6 +56,12 @@ A `depends_on` entry, written by `add` or `update`, is a row id or
 `lane:<name>` (d-ah-20261011-135836); any other entry, and an entry that
 closes a `depends_on` cycle among rows (d-ah-20261011-151827), is refused by
 the same queue validation, so nothing is written.
+
+`move` is the writer of a sweep (d-ah-20261013-122756): run_todo_done.py
+hands it lines of the queue, which it appends byte for byte to the end of
+TODO.done.jsonl, then writes the queue without them, recording the receipt
+the staged guard asks of a move. It refuses as `write_queue` does when the
+queue holds unscripted changes or changed while the move was prepared.
 
 `backfill` is the one-time step that turns the policy on: it gives every
 id-less row an id whose timestamp is the commit that first added that row (the
@@ -154,22 +160,11 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     can forge files in .git. A previous manual change cannot acquire a receipt
     merely by asking the script for another update.
     """
-    view = check_todo.git_view(queue)
-    head = view.head_queue
-    if view.undecodable_queue or view.undecodable_policy:
-        raise SystemExit("queue git blobs cannot be evaluated")
-    if (head is not None and
-            check_todo.unordered_lines(before) != check_todo.unordered_lines(head)):
-        migrated_rows = {key: check_todo.migrated(row)
-                         for key, row in check_todo._rows_by_id(head).items()}
-        migration = (check_todo.queue_shape(head) == "legacy" and
-                     check_todo._rows_by_id(before) == migrated_rows)
-        if not migration and not check_todo.has_write_receipt(queue, head, before):
-            raise SystemExit("queue has unscripted changes; nothing was written")
+    head = _scripted_head(queue, before)
     policy, problem = check_todo.load_policy(queue.parent)
     if problem:
         raise SystemExit(problem)
-    result = check_todo.check_text(queue, after, policy)
+    result = check_todo.check_text(queue, after, policy, check_todo.read_done(queue))
     if result.returncode:
         raise SystemExit("\n".join(result.errors + result.violations))
     after = sorted_queue(after)
@@ -201,6 +196,57 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
+    _replace(queue, after)
+
+
+def _scripted_head(queue: Path, before: str) -> str | None:
+    """HEAD's queue, once `before` is known to hold no unscripted change."""
+    view = check_todo.git_view(queue)
+    head = view.head_queue
+    if view.undecodable_queue or view.undecodable_policy:
+        raise SystemExit("queue git blobs cannot be evaluated")
+    if (head is not None and
+            check_todo.unordered_lines(before) != check_todo.unordered_lines(head)):
+        migrated_rows = {key: check_todo.migrated(row)
+                         for key, row in check_todo._rows_by_id(head).items()}
+        migration = (check_todo.queue_shape(head) == "legacy" and
+                     check_todo._rows_by_id(before) == migrated_rows)
+        if not migration and not check_todo.has_write_receipt(queue, head, before):
+            raise SystemExit("queue has unscripted changes; nothing was written")
+    return head
+
+
+def move(queue: Path, before: str, lines: list[str]) -> None:
+    """Move `lines` of the queue, byte for byte and in the order given, to the
+    end of TODO.done.jsonl, and write the queue without them."""
+    held = before.splitlines()
+    # Every reader splits lines as str.splitlines does; a line it would split
+    # where "\n" does not could not move byte for byte.
+    if held != before.removesuffix("\n").split("\n") and before:
+        raise SystemExit("the queue holds a line break other than \\n; nothing was written")
+    if not lines or any(line not in held for line in lines):
+        raise SystemExit("a move takes lines the queue holds; nothing was written")
+    head = _scripted_head(queue, before)
+    leaving = set(lines)
+    after = "".join(line + "\n" for line in held if line not in leaving)
+    done = check_todo.done_path(queue)
+    swept = check_todo.read_done(queue)
+    if swept and not swept.endswith("\n"):
+        raise SystemExit(f"{done} does not end with a newline; nothing was written")
+    swept_after = swept + "".join(line + "\n" for line in lines)
+    policy, problem = check_todo.load_policy(queue.parent)
+    if problem:
+        raise SystemExit(problem)
+    result = check_todo.check_text(queue, after, policy, swept_after)
+    if result.returncode:
+        raise SystemExit("\n".join(result.errors + result.violations))
+    current = queue.read_text(encoding="utf-8") if queue.exists() else ""
+    if current != before:
+        raise SystemExit("queue changed while preparing write; retry")
+    check_todo.record_write(queue, head, after)
+    # The done file first: a stop between the two writes leaves a row in both
+    # files, which the id check names, rather than in neither.
+    _replace(done, swept_after)
     _replace(queue, after)
 
 
@@ -316,12 +362,14 @@ def add(queue: Path, row: object, now: datetime,
         if "owned_paths" not in row:
             raise SystemExit("new v2 rows require owned_paths")
         existing = check_todo._rows_by_id(text)
-        origin_row = existing.get(row.get("origin"))
+        swept = check_todo._rows_by_id(check_todo.read_done(queue))
+        origin_row = {**swept, **existing}.get(row.get("origin"))
         if "quote" not in row and origin_row is not None and "quote" in origin_row:
             row["quote"] = origin_row["quote"]
     elif "quote" in row:
         raise SystemExit("quote is a field of an adopted v2 queue's rows")
-    new_id = claim(claim_dir(queue.parent), queue_ids(text), now)
+    taken = queue_ids(text) | queue_ids(check_todo.read_done(queue))
+    new_id = claim(claim_dir(queue.parent), taken, now)
     if v2:
         problem = check_todo.admission_problem({**existing, new_id: row}, new_id)
         if problem is not None:
@@ -337,7 +385,8 @@ def add(queue: Path, row: object, now: datetime,
                 "the passage it builds with --quote-file PATH --quote TEXT; "
                 "nothing was written")
     line = compose(new_id, row)
-    result = check_todo.check_text(queue, text + line + "\n", policy)
+    result = check_todo.check_text(queue, text + line + "\n", policy,
+                                   check_todo.read_done(queue))
     if result.violations:
         raise SystemExit(
             "the row is not valid; nothing was written:\n"

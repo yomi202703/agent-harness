@@ -87,6 +87,19 @@ A unit is admitted with one or more initial rows, those naming it without
 `origin` (d-ah-20261007-111159): each after the first, by id, lists the one
 before it in `depends_on`, so they form one order. A further row carries
 `origin`. new_todo.py add and the staged guard apply this to new rows only.
+
+Finished rows leave the queue by whole vine (d-ah-20261013-122756), moved by
+run_todo_done.py byte for byte to the end of TODO.done.jsonl beside the queue.
+That file is append-only: the staged guard admits a removal from the queue
+only when the removed lines are appended unchanged to TODO.done.jsonl in the
+same commit, with the script's receipt for the queue it leaves, and refuses
+any other change to it. The guard judges the commit as the queue stood before
+the move (the staged queue plus the appended lines), so marking a row done and
+sweeping its vine in one commit is held to the same receipt rules as marking
+it done alone; that view is also the expiry gate's, so a sweep counts as a
+closing. The rows of both files are read together: a `depends_on` id found in
+either resolves, a dropped row in either cannot be waited on, and an id is
+unique across both.
 """
 
 from __future__ import annotations
@@ -107,6 +120,8 @@ KEYS = ("body", "p", "done")
 KEY_SET = frozenset(KEYS)
 # Admitted only where a policy file turns the rules on.
 POLICY_NAME = "TODO.policy.json"
+# Swept rows, beside the queue (d-ah-20261013-122756).
+DONE_NAME = "TODO.done.jsonl"
 POLICY_KEYS = frozenset({"grandfathered", "inventoried", "quote_from"})
 # Match check_decision_records.py: older units use a sequence suffix and
 # newer units use a clock suffix; both are decision unit ids.
@@ -539,18 +554,19 @@ def drop_reason_problem(reason: object, units: Path) -> str | None:
     return None
 
 
-def dropped_dependencies(text: str) -> list[tuple[str, str]]:
+def dropped_dependencies(text: str, done_text: str = "") -> list[tuple[str, str]]:
     """(row id, dropped row id) for every row that is neither done nor dropped
-    and lists a dropped row in `depends_on`."""
+    and lists a dropped row, of the queue or of `done_text`, in `depends_on`."""
     if queue_shape(text) != "v2":
         return []
     rows = _rows_by_id(text)
+    known = {**_rows_by_id(done_text), **rows}
     out: list[tuple[str, str]] = []
     for row_id, row in rows.items():
         if row.get("status") in TERMINAL or not _is_string_list(row.get("depends_on")):
             continue
         for entry in row["depends_on"]:
-            if rows.get(entry, {}).get("status") == "dropped":
+            if known.get(entry, {}).get("status") == "dropped":
                 out.append((row_id, entry))
     return out
 
@@ -810,12 +826,14 @@ def _git_ok(directory: Path, *args: str) -> bool:
         return False
 
 
-def waiting(text: str, lanes: Lanes) -> list[tuple[str, str, list[str]]]:
+def waiting(text: str, lanes: Lanes, done_text: str = "") -> list[tuple[str, str, list[str]]]:
     """(row id, status, unmet entries described) for every unfinished v2 row
-    whose `depends_on` is not yet met; derived on each call, never stored."""
+    whose `depends_on` is not yet met; derived on each call, never stored.
+    A row id resolves in the queue or in `done_text`, the swept rows."""
     if queue_shape(text) != "v2":
         return []
     rows = _rows_by_id(text)
+    known = {**_rows_by_id(done_text), **rows}
     out: list[tuple[str, str, list[str]]] = []
     for row_id, row in rows.items():
         if row.get("status") in TERMINAL or not _is_string_list(row.get("depends_on")):
@@ -827,9 +845,9 @@ def waiting(text: str, lanes: Lanes) -> list[tuple[str, str, list[str]]]:
                 why = lanes.unmet(name)
                 if why is not None:
                     unmet.append(f"{entry} ({why})")
-            elif entry in rows:
-                if rows[entry].get("status") != "done":
-                    unmet.append(f"{entry} ({rows[entry].get('status')})")
+            elif entry in known:
+                if known[entry].get("status") != "done":
+                    unmet.append(f"{entry} ({known[entry].get('status')})")
             else:
                 unmet.append(f"{entry} (not in the queue)")
         if unmet:
@@ -868,6 +886,55 @@ def _check_ids(path: Path, lines: list[str]) -> list[str]:
         else:
             first_seen[value] = line_number
     return issues
+
+
+def done_path(path: Path) -> Path:
+    """Where the queue at `path` keeps its swept rows."""
+    return path.with_name(DONE_NAME)
+
+
+def read_done(path: Path) -> str:
+    """The swept rows' text beside the queue at `path`; empty when absent."""
+    try:
+        return done_path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def done_id_issues(path: Path, text: str, done_text: str) -> list[str]:
+    """An id is unique across the queue and its swept rows."""
+    label = done_path(path)
+    issues = _check_ids(label, done_text.splitlines())
+    swept = _rows_by_id(done_text)
+    for row_id in _rows_by_id(text):
+        if row_id in swept:
+            issues.append(f"{path}: key 'id' {row_id!r} is also in {label}; "
+                          "an id is unique across both files")
+    return issues
+
+
+def moved_lines(head_done: str | None, staged_done: str | None) -> tuple[list[str], str | None]:
+    """The lines a commit appends to TODO.done.jsonl, and why the change is
+    not such an append (None when it is). The file only grows at its end, by
+    whole lines."""
+    head, staged = head_done or "", staged_done or ""
+    if head_done is not None and staged_done is None:
+        return [], "is append-only and cannot be removed"
+    if not staged.startswith(head):
+        return [], "is append-only: the lines HEAD holds must stay unchanged and first"
+    appended = staged[len(head):]
+    if appended and ((head and not head.endswith("\n")) or not appended.endswith("\n")):
+        return [], "is append-only by whole lines"
+    return appended.splitlines(), None
+
+
+def queue_before_move(view: "GitView") -> str | None:
+    """The staged queue as it stood before rows moved to TODO.done.jsonl:
+    the staged queue plus the lines the commit appends there."""
+    if view.staged_queue is None:
+        return None
+    moved, _ = moved_lines(view.head_done, view.staged_done)
+    return view.staged_queue + "".join(line + "\n" for line in moved)
 
 
 def queue_shape(text: str) -> str:
@@ -920,8 +987,10 @@ def record_write(path: Path, head: str | None, text: str) -> None:
         receipt.write_text("script-issued queue write\n", encoding="utf-8")
 
 
-def check_text(path: Path, text: str, policy: Policy | None) -> Result:
-    """Validate a queue's text as if it were the file at ``path``."""
+def check_text(path: Path, text: str, policy: Policy | None,
+               done_text: str = "") -> Result:
+    """Validate a queue's text as if it were the file at ``path``;
+    `done_text` is its swept rows, read where a dependency resolves."""
     lines = text.splitlines()
     shape = queue_shape(text)
     violations: list[str] = []
@@ -929,10 +998,11 @@ def check_text(path: Path, text: str, policy: Policy | None) -> Result:
         violations.extend(_check_row(path, line_number, line, policy, shape))
     if policy is not None:
         violations.extend(_check_ids(path, lines))
+        violations.extend(done_id_issues(path, text, done_text))
     for members in depends_on_cycles(text):
         violations.append(f"{path}: rows {', '.join(members)} form a depends_on "
                           "cycle, so none of them can start; take one entry out")
-    for row_id, dropped in dropped_dependencies(text):
+    for row_id, dropped in dropped_dependencies(text, done_text):
         violations.append(f"{path}: row {row_id} depends on dropped row {dropped}, "
                           "a wait that can no longer be met; take it out of depends_on")
     return Result(row_count=len(lines), shape=shape, violations=tuple(violations))
@@ -975,15 +1045,22 @@ class GitView:
     staged_policy: str | None
     undecodable_queue: tuple[str, ...] = ()
     undecodable_policy: tuple[str, ...] = ()
+    head_done: str | None = None
+    staged_done: str | None = None
 
 
 def git_view(path: Path) -> GitView:
     directory = path.parent
     texts: dict[str, str | None] = {}
     undecodable: dict[str, list[str]] = {"queue": [], "policy": []}
+    done = done_path(path)
     for field, spec, label in (
         ("head_queue", f"HEAD:./{path.name}", f"{path} (HEAD)"),
         ("staged_queue", f":./{path.name}", f"{path} (staged)"),
+        # The swept rows are the queue's own, so an undecodable blob is
+        # refused as the queue's is.
+        ("head_done", f"HEAD:./{DONE_NAME}", f"{done} (HEAD)"),
+        ("staged_done", f":./{DONE_NAME}", f"{done} (staged)"),
         ("head_policy", f"HEAD:./{POLICY_NAME}",
          f"{directory / POLICY_NAME} (HEAD)"),
         ("staged_policy", f":./{POLICY_NAME}",
@@ -993,7 +1070,7 @@ def git_view(path: Path) -> GitView:
             texts[field] = _git_show(directory, spec)
         except Undecodable as error:
             texts[field] = None
-            undecodable[field.split("_")[1]].append(
+            undecodable["policy" if field.endswith("policy") else "queue"].append(
                 f"{label}: blob is not UTF-8 ({error}); it cannot be evaluated")
     return GitView(**texts,
                    undecodable_queue=tuple(undecodable["queue"]),
@@ -1018,7 +1095,8 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     if view.undecodable_policy:
         return Result(errors=view.undecodable_policy + view.undecodable_queue)
     head_shape = queue_shape(view.head_queue or "")
-    staged_shape = queue_shape(view.staged_queue or "")
+    # Judged before any move, so a sweep that empties the queue keeps it v2.
+    staged_shape = queue_shape(queue_before_move(view) or "")
     if view.undecodable_queue and (working_policy
                                    or head_shape == "v2"
                                    or view.staged_policy is not None
@@ -1059,21 +1137,48 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     issues: list[str] = []
     if staged_policy is not None or staged_shape == "v2":
         staged_label = path.with_name(f"{path.name} (staged)")
-        issues.extend(
-            check_text(staged_label, view.staged_queue, staged_policy).violations)
+        issues.extend(check_text(staged_label, view.staged_queue, staged_policy,
+                                 view.staged_done or "").violations)
     head_rows = _rows_by_id(view.head_queue or "")
-    staged_rows = _rows_by_id(view.staged_queue)
+    queue_rows = _rows_by_id(view.staged_queue)
+    # A row moved to TODO.done.jsonl is judged as the queue held it before
+    # the move: every v2 rule below reads the staged queue plus the moved
+    # lines. A legacy queue has no done file and keeps its previous rules.
+    moved: list[str] = []
+    removed: set[str] = set()
+    staged_rows = queue_rows
+    if head_shape == "v2" or staged_shape == "v2":
+        moved, problem = moved_lines(view.head_done, view.staged_done)
+        done_label = done_path(path)
+        if problem is not None:
+            issues.append(f"{done_label}: {problem}")
+        moved_rows = _rows_by_id("\n".join(moved))
+        staged_rows = {**moved_rows, **queue_rows}
+        removed = set(head_rows) - set(queue_rows)
+    if moved or removed:
+        if len(moved_rows) != len(moved) or set(moved_rows) != removed:
+            issues.append(
+                f"{path}: a row leaves the queue only by moving its line unchanged "
+                f"to the end of {done_label} in the same commit; removed "
+                f"{sorted(removed) or 'none'}, appended {sorted(moved_rows) or 'none'}")
+        elif not has_write_receipt(path, view.head_queue, view.staged_queue):
+            issues.append(f"{path}: rows move to {done_label} only through "
+                          "run_todo_done.py")
+        elif (unordered_lines(queue_before_move(view)) != unordered_lines(view.head_queue)
+              and not has_write_receipt(path, view.head_queue, queue_before_move(view))):
+            issues.append(f"{path}: a line moved to {done_label} must be the queue's "
+                          "line byte for byte, as HEAD holds it or a queue script wrote it")
     if inventory:
         # Marker addition is the exception's trigger, regardless of queue
         # shape. Receipts never authorise changing its row set or state.
         if len(head_rows) != len((view.head_queue or "").splitlines()):
             issues.append(f"{path}: inventory requires every HEAD row to have a unique id")
-        for row_id in sorted(set(head_rows) - set(staged_rows)):
+        for row_id in sorted(set(head_rows) - set(queue_rows)):
             issues.append(f"{path}: inventory row {row_id} must be retained")
-        for row_id in sorted(set(staged_rows) - set(head_rows)):
+        for row_id in sorted(set(queue_rows) - set(head_rows)):
             issues.append(f"{path}: inventory cannot add row {row_id}")
-        for row_id in sorted(set(head_rows) & set(staged_rows)):
-            before, after = head_rows[row_id], staged_rows[row_id]
+        for row_id in sorted(set(head_rows) & set(queue_rows)):
+            before, after = head_rows[row_id], queue_rows[row_id]
             for field in sorted((set(before) | set(after)) - INVENTORY_FIELDS):
                 if ((field in before) != (field in after)
                         or before.get(field) != after.get(field)):
@@ -1126,7 +1231,8 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             problem = admission_problem(staged_rows, row_id)
             if problem is not None:
                 issues.append(f"{path}: {problem}")
-        if controlled_change and not has_write_receipt(path, view.head_queue, view.staged_queue):
+        if controlled_change and not has_write_receipt(path, view.head_queue,
+                                                       queue_before_move(view)):
             issues.append(f"{path}: status (dropped included), reason, depends_on, "
                           "checked, kept and new v2 rows must be written through "
                           "the queue scripts")
@@ -1172,7 +1278,11 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
     policy, problem = load_policy(path.parent)
     if problem is not None:
         return Result(shape=queue_shape(text), errors=(problem,))
-    result = check_text(path, text, policy)
+    try:
+        done_text = read_done(path)
+    except (OSError, UnicodeError, ValueError) as error:
+        return Result(errors=(f"{done_path(path)}: could not read UTF-8 file: {error}",))
+    result = check_text(path, text, policy, done_text)
     if not staged:
         return result
     view = check_staged(path, git_view(path), working_policy=policy is not None)
@@ -1230,7 +1340,10 @@ def expiry(path: Path, today: date, audit: bool) -> Result:
         for item in found)
     if audit:
         return Result(violations=lines)
-    if view is not None and changes_beyond_renewal(view.head_queue, view.staged_queue):
+    # A sweep follows from a closing, so the queue is compared as it stood
+    # before rows moved to TODO.done.jsonl.
+    if view is not None and changes_beyond_renewal(view.head_queue,
+                                                   queue_before_move(view)):
         return Result(violations=lines + (
             f"{path}: the staged queue changes more than renewals and closings "
             "while rows are expired; renew or close them first",))
@@ -1249,13 +1362,14 @@ def waits(path: Path, audit: bool) -> Result:
     view = None if audit else git_view(path)
     staged = view.staged_queue if view is not None else None
     if staged is not None:
-        text = staged
+        text, done_text = staged, view.staged_done or ""
     else:
         try:
             text = path.read_text(encoding="utf-8")
+            done_text = read_done(path)
         except (OSError, UnicodeError, ValueError):
             return Result()
-    for row_id, status, unmet in waiting(text, Lanes(path.parent)):
+    for row_id, status, unmet in waiting(text, Lanes(path.parent), done_text):
         print(f"{path}: row {row_id} ({status}) waits on {', '.join(unmet)}")
     touched = (touched_rows(view.head_queue, staged) if staged is not None
                else set())

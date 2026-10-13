@@ -738,3 +738,75 @@ class QuoteAddTests(CleanEnv):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SweptRowsTests(CleanEnv):
+    """d-ah-20261013-122756: swept rows live in TODO.done.jsonl beside the
+    queue; ids stay unique across both files, and a new row may depend on, or
+    derive from, a swept row."""
+    payload = V2WriterTests.payload
+
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        self.git("init", "-q", cwd=self.base)
+        self.queue.write_text("")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
+
+    def swept(self) -> Path:
+        return self.base / check_todo.DONE_NAME
+
+    def finish_and_move(self, rid: str) -> str:
+        new_todo.update(self.queue, rid, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        line = next(line for line in before.splitlines()
+                    if json.loads(line)["id"] == rid)
+        new_todo.move(self.queue, before, [line])
+        return line
+
+    def test_the_id_claim_steps_past_an_id_in_the_done_file(self):
+        self.swept().write_text(json.dumps(
+            {"id": "t-ah-20260920-143012", "body": "Old", "p": 2, "status": "done",
+             "decision": UNIT, "owned_paths": ["x"]}) + "\n")
+        self.assertEqual(new_todo.add(self.queue, self.payload(), FIXED),
+                         "t-ah-20260920-143013")
+
+    def test_move_appends_the_line_byte_for_byte_and_removes_it(self):
+        first = new_todo.add(self.queue, self.payload(body="Première étape"), FIXED)
+        second = new_todo.add(self.queue, self.payload(origin=first), FIXED)
+        line = self.finish_and_move(first)
+        self.assertEqual(self.swept().read_text(encoding="utf-8"), line + "\n")
+        self.assertEqual(list(check_todo._rows_by_id(self.queue.read_text())), [second])
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_move_refuses_a_line_the_queue_does_not_hold(self):
+        new_todo.add(self.queue, self.payload(), FIXED)
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "lines the queue holds"):
+            new_todo.move(self.queue, before, [before.splitlines()[0] + " "])
+        self.assertEqual(self.queue.read_text(), before)
+        self.assertFalse(self.swept().exists())
+
+    def test_move_refuses_unscripted_changes(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "row", cwd=self.base)
+        text = self.queue.read_text().replace('"open"', '"done"')
+        self.queue.write_text(text)
+        with self.assertRaisesRegex(SystemExit, "unscripted changes"):
+            new_todo.move(self.queue, text, [text.splitlines()[0]])
+        self.assertIn(rid, self.queue.read_text())
+        self.assertFalse(self.swept().exists())
+
+    def test_a_new_row_may_depend_on_and_derive_from_a_swept_row(self):
+        quote = {"file": "plan.md", "text": "the passage"}
+        first = new_todo.add(self.queue, self.payload(quote=quote), FIXED)
+        self.finish_and_move(first)
+        second = new_todo.add(self.queue, self.payload(origin=first, depends_on=[first]),
+                              FIXED)
+        added = check_todo._rows_by_id(self.queue.read_text())[second]
+        self.assertEqual(added["depends_on"], [first])
+        self.assertEqual(added["quote"], quote)  # inherited from the swept origin
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)

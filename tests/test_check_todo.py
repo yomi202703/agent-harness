@@ -2154,3 +2154,139 @@ class QuoteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoveGuardTests(unittest.TestCase):
+    """d-ah-20261013-122756: a row leaves the queue only by moving its line
+    unchanged to the end of TODO.done.jsonl in the same commit, through the
+    queue scripts; TODO.done.jsonl is otherwise append-only."""
+    TODAY = WaitsTests.TODAY
+    setUp = WaitsTests.setUp
+    git = WaitsTests.git
+    commit = WaitsTests.commit
+    add = WaitsTests.add
+    gate = WaitsTests.gate
+
+    @property
+    def swept(self) -> Path:
+        return self.docs / checker.DONE_NAME
+
+    def line_of(self, row_id: str) -> str:
+        return next(line for line in self.queue.read_text().splitlines()
+                    if json.loads(line)["id"] == row_id)
+
+    def done_and_committed(self) -> tuple[str, str]:
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.commit("done")
+        return first, second
+
+    def test_a_scripted_move_passes_the_gate(self):
+        first, second = self.done_and_committed()
+        line = self.line_of(first)
+        self.new_todo.move(self.queue, self.queue.read_text(), [line])
+        self.git("add", "-A", "docs")
+        code, out, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.assertIn("TODO-OK", out)
+        self.assertEqual(self.swept.read_text(), line + "\n")
+
+    def test_completion_and_move_in_one_commit_pass_the_gate(self):
+        first = self.add()
+        self.add()
+        self.commit("rows")
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.new_todo.move(self.queue, self.queue.read_text(), [self.line_of(first)])
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 0, err)
+
+    def test_a_sweep_is_a_closing_for_the_expiry_gate(self):
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.new_todo.move(self.queue, self.queue.read_text(), [self.line_of(first)])
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate("--today", "2026-12-01")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"expired row {second}", err)
+
+    def test_a_removal_without_the_append_is_refused(self):
+        first, second = self.done_and_committed()
+        head = self.queue.read_text()
+        after = self.line_of(second) + "\n"
+        self.queue.write_text(after)
+        checker.record_write(self.queue, head, after)  # a receipt does not help
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("leaves the queue only by moving its line unchanged", err)
+
+    def test_a_hand_move_is_refused(self):
+        first, second = self.done_and_committed()
+        line = self.line_of(first)
+        self.queue.write_text(self.line_of(second) + "\n")
+        self.swept.write_text(line + "\n")
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("only through run_todo_done.py", err)
+
+    def test_a_moved_line_must_be_unchanged(self):
+        first, _ = self.done_and_committed()
+        line = self.line_of(first)
+        self.new_todo.move(self.queue, self.queue.read_text(), [line])
+        for changed in (line.replace(", ", ",  ", 1),
+                        json.dumps(json.loads(line) | {"kept": "edited"})):
+            with self.subTest(changed=changed):
+                self.swept.write_text(changed + "\n")
+                self.git("add", "-A", "docs")
+                code, _, err = self.gate()
+                self.assertEqual(code, 1)
+                self.assertIn("byte for byte", err)
+
+    def test_the_done_file_only_grows_by_moves(self):
+        first, second = self.done_and_committed()
+        line = self.line_of(first)
+        self.new_todo.move(self.queue, self.queue.read_text(), [line])
+        self.commit("swept")
+        stranger = json.dumps({"id": "t-ah-20261011-090059", "body": "x", "p": 2,
+                               "status": "done", "decision": UNIT,
+                               "owned_paths": ["x"]})
+        for text, message in (
+                (line + "\n" + stranger + "\n", "removed none, appended"),
+                (stranger + "\n" + line + "\n", "append-only"),
+                ("", "append-only"),
+                (line, "append-only")):
+            with self.subTest(text=text):
+                self.swept.write_text(text)
+                self.git("add", "-A", "docs")
+                code, _, err = self.gate()
+                self.assertEqual(code, 1)
+                self.assertIn(message, err)
+        self.swept.unlink()
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("append-only and cannot be removed", err)
+
+    def test_both_files_are_read_for_dependencies_and_ids(self):
+        first, second = self.done_and_committed()
+        done_line = self.line_of(first)
+        queue_text = self.line_of(second) + "\n"
+        waiting_row = json.loads(self.line_of(second)) | {"depends_on": [first]}
+        text = json.dumps(waiting_row) + "\n"
+        lanes = checker.Lanes(self.docs)
+        self.assertEqual(checker.waiting(text, lanes, done_line + "\n"), [])
+        self.assertEqual(checker.waiting(text, lanes)[0][2], [f"{first} (not in the queue)"])
+        dropped = json.dumps(json.loads(done_line) | {"status": "dropped",
+                                                       "reason": f"won't ({UNIT})"})
+        self.assertEqual(checker.dropped_dependencies(text, dropped + "\n"),
+                         [(second, first)])
+        policy, _ = checker.load_policy(self.docs)
+        issues = checker.check_text(self.queue, queue_text, policy,
+                                    self.line_of(second) + "\n").violations
+        self.assertTrue(any("is also in" in issue for issue in issues), issues)
