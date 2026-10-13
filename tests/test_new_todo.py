@@ -738,3 +738,159 @@ class QuoteAddTests(CleanEnv):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SweptRowsTests(CleanEnv):
+    """d-ah-20261013-122756: swept rows live in TODO.done.jsonl beside the
+    queue; ids stay unique across both files, and a new row may depend on, or
+    derive from, a swept row."""
+    payload = V2WriterTests.payload
+
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        self.git("init", "-q", "-b", "main", cwd=self.base)
+        self.git("config", "core.hooksPath", str(self.base / "fixture-hooks"), cwd=self.base)
+        self.queue.write_text("")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
+
+    def swept(self) -> Path:
+        return self.base / check_todo.DONE_NAME
+
+    def finish_and_move(self, rid: str) -> str:
+        new_todo.update(self.queue, rid, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        line = next(line for line in before.splitlines()
+                    if json.loads(line)["id"] == rid)
+        new_todo.move(self.queue, before, [line])
+        return line
+
+    def test_the_id_claim_steps_past_an_id_in_the_done_file(self):
+        self.swept().write_text(json.dumps(
+            {"id": "t-ah-20260920-143012", "body": "Old", "p": 2, "status": "done",
+             "decision": UNIT, "owned_paths": ["x"], "origin": "seat:old"}) + "\n")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "history", cwd=self.base)
+        self.assertEqual(new_todo.add(self.queue, self.payload(), FIXED),
+                         "t-ah-20260920-143013")
+
+    def test_move_appends_the_line_byte_for_byte_and_removes_it(self):
+        first = new_todo.add(self.queue, self.payload(body="Première étape"), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
+        line = self.finish_and_move(first)
+        self.assertEqual(self.swept().read_text(encoding="utf-8"), line + "\n")
+        self.assertEqual(list(check_todo._rows_by_id(self.queue.read_text())), [second])
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_move_refuses_a_line_the_queue_does_not_hold(self):
+        new_todo.add(self.queue, self.payload(), FIXED)
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "lines the queue holds"):
+            new_todo.move(self.queue, before, [before.splitlines()[0] + " "])
+        self.assertEqual(self.queue.read_text(), before)
+        self.assertFalse(self.swept().exists())
+
+    def test_move_refuses_unscripted_changes(self):
+        rid = new_todo.add(self.queue, self.payload(), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "--no-verify", "-qm", "row", cwd=self.base)
+        text = self.queue.read_text().replace('"open"', '"done"')
+        self.queue.write_text(text)
+        with self.assertRaisesRegex(SystemExit, "unscripted changes"):
+            new_todo.move(self.queue, text, [text.splitlines()[0]])
+        self.assertIn(rid, self.queue.read_text())
+        self.assertFalse(self.swept().exists())
+
+    def test_a_new_row_may_depend_on_and_derive_from_a_swept_row(self):
+        quote = {"file": "plan.md", "text": "the passage"}
+        first = new_todo.add(self.queue, self.payload(quote=quote), FIXED)
+        self.finish_and_move(first)
+        second = new_todo.add(self.queue, self.payload(origin=first, depends_on=[first]),
+                              FIXED)
+        added = check_todo._rows_by_id(self.queue.read_text())[second]
+        self.assertEqual(added["depends_on"], [first])
+        self.assertEqual(added["quote"], quote)  # inherited from the swept origin
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_a_write_after_an_uncommitted_sweep_retains_head_history(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "rows", cwd=self.base)
+        self.finish_and_move(first)
+        new_todo.update(self.queue, second, {"status": "blocked", "reason": "wait"})
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_a_write_after_a_sweep_with_an_unterminated_retained_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
+        new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_bytes().removesuffix(b"\n")
+        self.queue.write_bytes(before)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "rows without trailing newline", cwd=self.base)
+        new_todo.move(self.queue, before.decode(), [before.decode().splitlines()[0]])
+        new_todo.update(self.queue, second, {"status": "blocked", "reason": "wait"})
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_an_initial_row_still_follows_a_swept_initial_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        with self.assertRaisesRegex(SystemExit, "depends_on"):
+            new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.add(self.queue, self.payload(depends_on=[first]), FIXED)
+
+    def test_an_empty_adopted_queue_cannot_accept_a_legacy_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        with self.assertRaises(SystemExit):
+            new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertEqual(self.queue.read_text(), "")
+
+    def test_a_failed_queue_replace_rolls_back_the_archive(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        replace = new_todo._replace
+        def fail_queue(path, text):
+            if path == self.queue:
+                raise OSError("queue replace failed")
+            replace(path, text)
+        with mock.patch.object(new_todo, "_replace", side_effect=fail_queue):
+            with self.assertRaisesRegex(OSError, "queue replace failed"):
+                new_todo.move(self.queue, before, before.splitlines())
+        self.assertEqual(self.queue.read_text(), before)
+        self.assertFalse(self.swept().exists())
+
+    def test_a_failed_move_preserves_the_existing_archive_bytes(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        second = new_todo.add(self.queue, self.payload(origin=first), FIXED)
+        new_todo.update(self.queue, second, {"status": "done"}, reviewer_ok=True)
+        before, archive = self.queue.read_bytes(), self.swept().read_bytes()
+        replace = new_todo._replace
+        def fail_queue(path, text):
+            if path == self.queue:
+                raise OSError("queue replace failed")
+            replace(path, text)
+        with mock.patch.object(new_todo, "_replace", side_effect=fail_queue):
+            with self.assertRaisesRegex(OSError, "queue replace failed"):
+                new_todo.move(self.queue, before.decode(), before.decode().splitlines())
+        self.assertEqual(self.queue.read_bytes(), before)
+        self.assertEqual(self.swept().read_bytes(), archive)

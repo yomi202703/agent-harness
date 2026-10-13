@@ -360,7 +360,10 @@ class LaneDependencyTests(unittest.TestCase):
         self.write(self.v2(depends_on=list(entries)))
         before = self.path.read_text()
         code, out, err = self.run_main("--reviewer-ok", self.RID)
-        status = json.loads(self.path.read_text())["status"]
+        # On main a finished one-row vine is swept to TODO.done.jsonl.
+        swept = self.path.with_name("TODO.done.jsonl")
+        text = self.path.read_text() or swept.read_text()
+        status = json.loads(text)["status"]
         if code:
             self.assertEqual(self.path.read_text(), before)
         return code, out, err, status
@@ -567,3 +570,254 @@ class ProcessGroupTimeoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VineSweepTests(unittest.TestCase):
+    """d-ah-20261013-122756: finished rows leave the queue by whole vine, moved
+    byte for byte to TODO.done.jsonl, in a scratch repository on main whose
+    rows are written by new_todo.py, so receipts and the gate are real."""
+    UNIT = "d-ah-20261013-122756"
+    OTHER = "d-ah-20261007-021526"
+
+    def setUp(self):
+        import new_todo
+        self.new_todo = new_todo
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        clean = {key: value for key, value in os.environ.items()
+                 if not key.startswith("GIT_")}
+        patcher = mock.patch.dict(os.environ, clean | {"CHECK_TODO_TODAY": "2026-10-13"},
+                                  clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = Path(self.temporary.name).resolve()
+        self.docs = self.root / "docs"
+        units = self.docs / "decisions" / "units"
+        units.mkdir(parents=True)
+        for unit in (self.UNIT, self.OTHER):
+            (units / f"{unit}.md").write_text("# unit\n")
+        (self.docs / "TODO.policy.json").write_text('{"grandfathered": []}')
+        self.path = self.docs / "TODO.jsonl"
+        self.path.write_text("")
+        self.swept = self.docs / "TODO.done.jsonl"
+        self.git("init", "-q", "-b", "main")
+        self.commit("init")
+        self.second = 0
+
+    git = LaneDependencyTests.git
+    run_main = RunTodoDoneTests.run_main
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", message)
+
+    def add(self, decision=None, **fields):
+        from datetime import datetime
+        self.second += 1
+        payload = {"body": "Work", "p": 2, "decision": decision or self.UNIT,
+                   "owned_paths": ["x"], "origin": "test", **fields}
+        return self.new_todo.add(self.path, payload,
+                                 datetime(2026, 10, 13, 9, 0, self.second))
+
+    def ids(self, path):
+        return list(runner.check_todo._rows_by_id(
+            path.read_text() if path.exists() else ""))
+
+    def gate(self):
+        result = subprocess.run(
+            [sys.executable, str(Path(runner.check_todo.__file__).resolve()),
+             str(self.path)], cwd=self.root, capture_output=True, text=True)
+        return result.returncode, result.stderr
+
+    def test_rows_join_by_depends_on_origin_and_shared_decision(self):
+        rows = [
+            {"id": "t-ah-20261013-090001", "decision": self.UNIT},
+            {"id": "t-ah-20261013-090002", "decision": self.OTHER},
+            {"id": "t-ah-20261013-090003", "decision": "d-ah-20261013-000001",
+             "depends_on": ["t-ah-20261013-090002", "lane:x-1"]},
+            {"id": "t-ah-20261013-090004", "decision": "d-ah-20261013-000002",
+             "origin": "t-ah-20261013-090003"},
+            {"id": "t-ah-20261013-090005", "decision": self.UNIT},
+            {"id": "t-ah-20261013-090006", "decision": "d-ah-20261013-000003",
+             "origin": "seat:verifier", "depends_on": ["t-ah-20261001-000000"]},
+        ]
+        text = "".join(json.dumps(row) + "\n" for row in rows)
+        self.assertEqual(runner.vines(text), [
+            ["t-ah-20261013-090001", "t-ah-20261013-090005"],
+            ["t-ah-20261013-090002", "t-ah-20261013-090003", "t-ah-20261013-090004"],
+            ["t-ah-20261013-090006"]])
+
+    def test_the_last_completion_moves_the_whole_vine_in_queue_order(self):
+        first = self.add()
+        second = self.add(depends_on=[first])
+        other = self.add(decision=self.OTHER)
+        self.commit("rows")
+        code, _, err = self.run_main("--reviewer-ok", first)
+        self.assertEqual(code, 0, err)
+        self.assertFalse(self.swept.exists())  # second is still open
+        before = self.path.read_text()
+        code, out, err = self.run_main("--reviewer-ok", second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [other])
+        self.assertEqual(self.ids(self.swept), [first, second])
+        held = {json.loads(line)["id"]: line for line in before.splitlines()}
+        swept = self.swept.read_text().splitlines()
+        self.assertEqual(swept[0], held[first])  # byte for byte
+        self.assertEqual(json.loads(swept[1]),
+                         json.loads(held[second]) | {"status": "done"})
+        self.assertIn("VINES 2, 1 finished, 2 rows moved", out)
+        self.git("add", "-A")  # the completion and the move, one commit
+        code, err = self.gate()
+        self.assertEqual(code, 0, err)
+
+    def test_a_vine_with_a_dropped_row_is_finished(self):
+        first = self.add()
+        second = self.add()
+        self.commit("rows")
+        self.new_todo.drop(self.path, first, {"reason": f"won't do ({self.UNIT})"})
+        self.commit("drop")
+        code, _, err = self.run_main("--reviewer-ok", second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [])
+        self.assertEqual(self.ids(self.swept), [first, second])
+
+    def test_a_lane_queue_is_never_swept(self):
+        first = self.add()
+        self.commit("row")
+        self.git("checkout", "-q", "-b", "lane/unit-1")
+        code, _, err = self.run_main("--reviewer-ok", first)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [first])
+        self.assertFalse(self.swept.exists())
+        self.commit("done on the lane")
+        code, _, err = self.run_main("--sweep")
+        self.assertEqual(code, 2)
+        self.assertIn("not on branch main", err)
+        self.assertFalse(self.swept.exists())
+
+    def test_sweep_moves_finished_vines_without_completing_a_row(self):
+        first = self.add()
+        other = self.add(decision=self.OTHER)
+        self.commit("rows")
+        self.git("checkout", "-q", "-b", "lane/unit-1")
+        self.assertEqual(self.run_main("--reviewer-ok", first)[0], 0)
+        self.commit("done on the lane")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "lane/unit-1")
+        before = self.path.read_text()
+        code, out, err = self.run_main("--sweep", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.path.read_text(), before)
+        self.assertFalse(self.swept.exists())
+        self.assertIn(f"VINE 1 rows SWEEP: {first}", out)
+        self.assertIn(f"VINE 1 rows HELD by 1 unfinished: {other}", out)
+        self.assertIn("VINES 2, 1 finished, 1 rows to move", out)
+        code, out, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [other])
+        self.assertEqual(self.swept.read_text().splitlines(),
+                         [line for line in before.splitlines() if first in line])
+        self.git("add", "-A")
+        code, err = self.gate()
+        self.assertEqual(code, 0, err)
+        self.commit("sweep")
+        code, out, _ = self.run_main("--sweep")
+        self.assertEqual((code, self.swept.read_text().count("\n")), (0, 1))
+        self.assertIn("0 rows moved", out)
+
+    def test_a_later_sweep_appends_after_the_earlier_one(self):
+        first = self.add()
+        other = self.add(decision=self.OTHER)
+        self.commit("rows")
+        self.assertEqual(self.run_main("--reviewer-ok", first)[0], 0)
+        self.commit("first swept")
+        earlier = self.swept.read_text()
+        self.assertEqual(self.run_main("--reviewer-ok", other)[0], 0)
+        self.assertTrue(self.swept.read_text().startswith(earlier))
+        self.assertEqual(self.ids(self.swept), [first, other])
+        self.git("add", "-A")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_a_row_depending_on_a_swept_row_completes(self):
+        first = self.add()
+        self.commit("row")
+        self.assertEqual(self.run_main("--reviewer-ok", first)[0], 0)
+        self.commit("swept")
+        later = self.add(decision=self.OTHER, depends_on=[first])
+        self.commit("later")
+        code, _, err = self.run_main("--reviewer-ok", later)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.swept), [first, later])
+
+    def test_dry_run_and_sweep_are_their_own_mode(self):
+        with self.assertRaises(SystemExit):
+            self.run_main("--dry-run")
+        with self.assertRaises(SystemExit):
+            self.run_main("--sweep", "--reviewer-ok", "t-ah-20261013-090001")
+
+    def test_sweep_preserves_crlf_bytes(self):
+        first = self.add()
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().replace(b"\n", b"\r\n")
+        self.path.write_bytes(before)
+        self.commit("finished CRLF row")
+        code, _, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes(), before)
+        self.git("add", "-A")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_sweep_preserves_an_unterminated_last_row(self):
+        first = self.add()
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().removesuffix(b"\n")
+        self.path.write_bytes(before)
+        self.commit("finished last row")
+        code, _, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes(), before)
+        self.git("add", "-A")
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_completion_preserves_the_bytes_of_already_finished_rows(self):
+        first = self.add(body="Première étape")
+        second = self.add(depends_on=[first])
+        self.new_todo.update(self.path, first, {"status": "done"}, reviewer_ok=True)
+        lines = self.path.read_text().splitlines()
+        lines[0] = json.dumps(json.loads(lines[0]), ensure_ascii=True, separators=(",", ":"))
+        self.path.write_text("\n".join(lines) + "\n")
+        self.commit("formatted finished row")
+        code, _, err = self.run_main("--reviewer-ok", second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.swept.read_bytes().splitlines()[0], lines[0].encode())
+
+    def test_completion_preserves_an_unterminated_finished_sibling(self):
+        first = self.add(p=1)
+        second = self.add()
+        self.new_todo.update(self.path, second, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().removesuffix(b"\n")
+        self.path.write_bytes(before)
+        self.commit("finished sibling without trailing newline")
+        last = before.split(b"\n")[-1]
+        code, _, err = self.run_main("--reviewer-ok", first)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.swept.read_bytes().endswith(last))
+
+    def test_swept_rows_still_connect_live_descendants_into_one_vine(self):
+        first = self.add()
+        self.commit("row")
+        self.assertEqual(self.run_main("--reviewer-ok", first)[0], 0)
+        self.commit("swept ancestor")
+        second = self.add(decision=self.OTHER, origin=first)
+        third_unit = "d-ah-20261013-000001"
+        (self.docs / "decisions" / "units" / f"{third_unit}.md").write_text("# unit\n")
+        third = self.add(decision=third_unit, origin=first)
+        self.commit("descendants")
+        self.new_todo.update(self.path, second, {"status": "done"}, reviewer_ok=True)
+        code, out, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [second, third], out)
+        self.assertEqual(self.ids(self.swept), [first])
+        before = self.path.read_text()
+        with self.assertRaisesRegex(SystemExit, "finished whole vines"):
+            self.new_todo.move(self.path, before, [before.splitlines()[0]])

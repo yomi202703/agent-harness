@@ -10,6 +10,18 @@ reviewer completion gives acceptance the full 10-minute deadline.
 A command runs in its own session; past its deadline the whole process
 group is terminated, then killed, so the deadline holds and no descendant
 outlives it.
+
+Finished rows leave the queue by whole vine (d-ah-20261013-122756). A vine is
+a connected group of rows: two rows are joined when one names the other in
+`depends_on` or `origin`, or when both name the same `decision`. A vine whose
+every row is done or dropped is swept: its rows move, byte for byte and in
+queue order, to the end of TODO.done.jsonl beside the queue, through
+new_todo.move. A reviewer completion sweeps every such vine at its end, so the
+move lands in the commit that records the completion, but only on branch
+main: a row is done on main only once its lane has landed, so a lane's queue
+is never swept. --sweep sweeps without completing a row, on main alone;
+--sweep --dry-run only prints the vines and changes nothing, on any branch.
+A dependency on a swept row resolves in TODO.done.jsonl.
 """
 
 from __future__ import annotations
@@ -29,6 +41,7 @@ import check_todo
 import new_todo
 
 ROOT = Path(__file__).resolve().parents[1]
+MAIN_BRANCH = "main"  # d-ah-20261013-122756: swept only once done on main
 TIMEOUT_S = 60
 ACCEPTANCE_TIMEOUT_S = 600  # d-ah-20261007-022108
 KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
@@ -36,7 +49,7 @@ KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
 
 def rows_of(path: Path) -> list[dict]:
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in check_todo.read_utf8(path).splitlines():
         line = line.strip()
         if line:
             out.append(json.loads(line))
@@ -144,6 +157,7 @@ def unmet_dependencies(path: Path, rows: list[dict], entries: list[str]) -> list
     that row is done; a `lane:<name>` entry by check_todo.py's own lane rule,
     judged in the repository holding the queue (d-ah-20261011-135836)."""
     lanes = check_todo.Lanes(path.resolve().parent)
+    rows = [*rows, *check_todo._rows_by_id(check_todo.read_done(path)).values()]
     unmet = []
     for entry in entries:
         name = check_todo.lane_name(entry)
@@ -155,14 +169,53 @@ def unmet_dependencies(path: Path, rows: list[dict], entries: list[str]) -> list
         status = next((other.get("status") for other in rows
                        if other.get("id") == entry), None)
         if status != "done":
-            state = "not in the queue" if status is None else status
+            state = "not in either file" if status is None else status
             unmet.append(f"{entry} (unfinished row: {state})")
     return unmet
 
 
+def vines(text: str, done_text: str = "") -> list[list[str]]:
+    return check_todo.vines(text, done_text)
+
+
+def on_main(path: Path) -> bool:
+    """True when the repository holding the queue has branch main checked
+    out; outside git, or detached, it is not."""
+    return check_todo._git_line(path.resolve().parent, "symbolic-ref", "-q", "--short",
+                                "HEAD") == MAIN_BRANCH
+
+
+def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
+    """Move every finished vine to TODO.done.jsonl, or with dry_run print
+    every vine. Returns the number of rows moved, or that would be."""
+    file = file or sys.stdout
+    before = check_todo.read_utf8(path)
+    if check_todo.queue_shape(before) != "v2":
+        return 0
+    rows = check_todo._rows_by_id(before)
+    groups = vines(before, check_todo.read_done(path))
+    moving: set[str] = set()
+    for vine in groups:
+        held = [row_id for row_id in vine
+                if rows[row_id].get("status") not in check_todo.TERMINAL]
+        if not held:
+            moving.update(vine)
+        if dry_run:
+            state = "SWEEP" if not held else f"HELD by {len(held)} unfinished"
+            print(f"VINE {len(vine)} rows {state}: {' '.join(vine)}", file=file)
+    lines = [line for line in before.splitlines()
+             if check_todo._rows_by_id(line).keys() & moving]
+    finished = sum(1 for vine in groups if moving.issuperset(vine))
+    print(f"VINES {len(groups)}, {finished} finished, {len(lines)} rows "
+          f"{'to move' if dry_run else 'moved'} to {check_todo.DONE_NAME}", file=file)
+    if lines and not dry_run:
+        new_todo.move(path, before, lines)
+    return len(lines)
+
+
 def complete(path: Path, row_id: str) -> int:
     """Apply reviewer ok only when the optional command passes."""
-    before = path.read_text(encoding="utf-8")
+    before = check_todo.read_utf8(path)
     rows = rows_of(path)
     matches = [row for row in rows if row.get("id") == row_id]
     if len(matches) != 1 or "status" not in matches[0]:
@@ -183,7 +236,7 @@ def complete(path: Path, row_id: str) -> int:
         if state != "satisfied":
             print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)
             return 2 if state in {"unevaluated", "timed_out"} else 1
-    if path.read_text(encoding="utf-8") != before:
+    if check_todo.read_utf8(path) != before:
         print(f"{path}: queue changed during acceptance; reviewer ok was not applied", file=sys.stderr)
         return 2
     try:
@@ -192,6 +245,14 @@ def complete(path: Path, row_id: str) -> int:
         print(f"{path}: {error}", file=sys.stderr)
         return 2
     print(f"DONE {row_id}: reviewer ok and acceptance passed or absent")
+    if not on_main(path):
+        return 0
+    try:
+        sweep(path)
+    except (SystemExit, OSError, ValueError) as error:
+        print(f"{path}: {row_id} is done but its vine was not swept: {error}; "
+              "run --sweep once the cause is fixed", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -204,7 +265,17 @@ def main(argv: list[str] | None = None) -> int:
              "wants the queue's staleness to fail something")
     parser.add_argument("--reviewer-ok", metavar="ROW",
                         help="apply the reviewer's ok after optional acceptance passes")
+    parser.add_argument("--sweep", action="store_true",
+                        help="move every finished vine to TODO.done.jsonl without "
+                             "completing a row; on branch main only")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --sweep: print every vine and what would move; "
+                             "write nothing")
     args = parser.parse_args(argv)
+    if args.dry_run and not args.sweep:
+        parser.error("--dry-run belongs to --sweep")
+    if args.sweep and (args.reviewer_ok or args.exit_on_satisfied):
+        parser.error("--sweep runs alone")
     path = Path(args.path)
     # The working file is what runs here, so it is what is validated; the
     # staged view is the commit's business, not this command's.
@@ -217,6 +288,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.reviewer_ok:
         return complete(path, args.reviewer_ok)
+    if args.sweep:
+        if not args.dry_run and not on_main(path):
+            print(f"refusing to sweep: {path} is not on branch {MAIN_BRANCH}, and a "
+                  "vine is swept only once its rows are done on main", file=sys.stderr)
+            return 2
+        try:
+            sweep(path, dry_run=args.dry_run)
+        except (SystemExit, OSError, ValueError) as error:
+            print(f"{path}: {error}", file=sys.stderr)
+            return 2
+        return 0
     satisfied, unevaluated = report(path)
     if unevaluated:
         return 2
