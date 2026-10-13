@@ -845,3 +845,37 @@ class SweptRowsTests(CleanEnv):
         with self.assertRaises(SystemExit):
             new_todo.add(self.queue, ruled(row()), FIXED)
         self.assertEqual(self.queue.read_text(), "")
+
+    def test_a_failed_queue_replace_rolls_back_the_archive(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        replace = new_todo._replace
+        def fail_queue(path, text):
+            if path == self.queue:
+                raise OSError("queue replace failed")
+            replace(path, text)
+        with mock.patch.object(new_todo, "_replace", side_effect=fail_queue):
+            with self.assertRaisesRegex(OSError, "queue replace failed"):
+                new_todo.move(self.queue, before, before.splitlines())
+        self.assertEqual(self.queue.read_text(), before)
+        self.assertFalse(self.swept().exists())
+
+    def test_a_failed_move_preserves_the_existing_archive_bytes(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        second = new_todo.add(self.queue, self.payload(origin=first), FIXED)
+        new_todo.update(self.queue, second, {"status": "done"}, reviewer_ok=True)
+        before, archive = self.queue.read_bytes(), self.swept().read_bytes()
+        replace = new_todo._replace
+        def fail_queue(path, text):
+            if path == self.queue:
+                raise OSError("queue replace failed")
+            replace(path, text)
+        with mock.patch.object(new_todo, "_replace", side_effect=fail_queue):
+            with self.assertRaisesRegex(OSError, "queue replace failed"):
+                new_todo.move(self.queue, before.decode(), before.decode().splitlines())
+        self.assertEqual(self.queue.read_bytes(), before)
+        self.assertEqual(self.swept().read_bytes(), archive)

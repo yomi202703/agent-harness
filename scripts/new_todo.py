@@ -267,6 +267,7 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     head = _scripted_head(queue, before)
     after = "".join(chunk for line, chunk in zip(held, chunks) if line not in leaving)
     done = check_todo.done_path(queue)
+    done_existed = done.exists()
     separator = "\n" if swept and not swept.endswith("\n") else ""
     swept_after = swept + separator + "".join(chunk for line, chunk in zip(held, chunks) if line in leaving)
     policy, problem = check_todo.load_policy(queue.parent)
@@ -281,12 +282,25 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     current = check_todo.read_utf8(queue) if queue.exists() else ""
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
+    if check_todo.read_done(queue) != swept:
+        raise SystemExit("done file changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
     check_todo.record_move(queue, check_todo.git_view(queue), after, swept_after)
     # The done file first: a stop between the two writes leaves a row in both
     # files, which the id check names, rather than in neither.
-    _replace(done, swept_after)
-    _replace(queue, after)
+    try:
+        _replace(done, swept_after)
+        _replace(queue, after)
+    except BaseException:
+        # Restore the queue first, so a rollback failure leaves the archive
+        # copy available. An ordinary write error leaves both inputs intact.
+        if check_todo.read_utf8(queue) != before:
+            _replace(queue, before)
+        if done_existed:
+            _replace(done, swept)
+        else:
+            done.unlink(missing_ok=True)
+        raise
 
 
 def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool = False) -> None:
