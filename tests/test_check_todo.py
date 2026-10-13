@@ -2164,8 +2164,14 @@ class MoveGuardTests(unittest.TestCase):
     setUp = WaitsTests.setUp
     git = WaitsTests.git
     commit = WaitsTests.commit
-    add = WaitsTests.add
     gate = WaitsTests.gate
+
+    def add(self, **fields):
+        # Ordinary move tests use separate vines; shared-unit coverage is explicit.
+        other = "d-ah-20261013-122756"
+        (self.docs / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        fields.setdefault("decision", UNIT if self.second == 0 else other)
+        return WaitsTests.add(self, **fields)
 
     @property
     def swept(self) -> Path:
@@ -2175,9 +2181,9 @@ class MoveGuardTests(unittest.TestCase):
         return next(line for line in self.queue.read_text().splitlines()
                     if json.loads(line)["id"] == row_id)
 
-    def done_and_committed(self) -> tuple[str, str]:
+    def done_and_committed(self, *, joined=False) -> tuple[str, str]:
         first = self.add()
-        second = self.add()
+        second = self.add(**({"decision": UNIT} if joined else {}))
         self.commit("rows")
         self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
         self.commit("done")
@@ -2290,3 +2296,39 @@ class MoveGuardTests(unittest.TestCase):
         issues = checker.check_text(self.queue, queue_text, policy,
                                     self.line_of(second) + "\n").violations
         self.assertTrue(any("is also in" in issue for issue in issues), issues)
+
+    def test_a_move_cannot_split_a_vine_or_move_an_open_row(self):
+        first, second = self.done_and_committed(joined=True)
+        head = self.queue.read_text()
+        line = self.line_of(first)
+        after = self.line_of(second) + "\n"
+        checker.record_write(self.queue, head, after)
+        view = checker.git_view(self.queue)
+        from dataclasses import replace
+        result = checker.check_staged(self.queue, replace(
+            view, staged_queue=after, staged_done=line + "\n"))
+        self.assertTrue(any("finished whole vines" in v for v in result.violations), result)
+        with self.assertRaisesRegex(SystemExit, "finished whole vines"):
+            self.new_todo.move(self.queue, head, [line])
+        open_line = self.line_of(second)
+        with self.assertRaisesRegex(SystemExit, "finished whole vines"):
+            self.new_todo.move(self.queue, head, [open_line])
+
+    def test_a_move_cannot_reverse_queue_order(self):
+        first, second = self.done_and_committed()
+        self.new_todo.update(self.queue, second, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, "queue order"):
+            self.new_todo.move(self.queue, before, list(reversed(before.splitlines())))
+
+    def test_the_done_file_stays_append_only_after_the_queue_is_empty(self):
+        first = self.add()
+        self.commit("row")
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.new_todo.move(self.queue, self.queue.read_text(), [self.line_of(first)])
+        self.commit("swept")
+        self.swept.write_text("")
+        self.git("add", "-A", "docs")
+        code, _, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn("append-only", err)

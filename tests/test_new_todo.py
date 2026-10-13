@@ -750,7 +750,7 @@ class SweptRowsTests(CleanEnv):
         super().setUp()
         self.queue = self.base / "TODO.jsonl"
         enable_policy(self.base)
-        self.git("init", "-q", cwd=self.base)
+        self.git("init", "-q", "-b", "main", cwd=self.base)
         self.git("config", "core.hooksPath", str(self.base / "fixture-hooks"), cwd=self.base)
         self.queue.write_text("")
         self.git("add", ".", cwd=self.base)
@@ -778,7 +778,9 @@ class SweptRowsTests(CleanEnv):
 
     def test_move_appends_the_line_byte_for_byte_and_removes_it(self):
         first = new_todo.add(self.queue, self.payload(body="Première étape"), FIXED)
-        second = new_todo.add(self.queue, self.payload(origin=first), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
         line = self.finish_and_move(first)
         self.assertEqual(self.swept().read_text(encoding="utf-8"), line + "\n")
         self.assertEqual(list(check_todo._rows_by_id(self.queue.read_text())), [second])
@@ -816,7 +818,9 @@ class SweptRowsTests(CleanEnv):
 
     def test_a_write_after_an_uncommitted_sweep_retains_head_history(self):
         first = new_todo.add(self.queue, self.payload(), FIXED)
-        second = new_todo.add(self.queue, self.payload(origin="seat:other"), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
         self.git("add", ".", cwd=self.base)
         self.git("commit", "-qm", "rows", cwd=self.base)
         self.finish_and_move(first)

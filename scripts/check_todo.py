@@ -913,6 +913,38 @@ def done_id_issues(path: Path, text: str, done_text: str) -> list[str]:
     return issues
 
 
+def vines(text: str) -> list[list[str]]:
+    """The queue's rows as vines, each a list of ids in queue order, the
+    vines ordered by their first row. Only ids the queue holds join rows."""
+    rows = _rows_by_id(text)
+    parent = {row_id: row_id for row_id in rows}
+
+    def find(row_id: str) -> str:
+        while parent[row_id] != row_id:
+            parent[row_id] = parent[parent[row_id]]
+            row_id = parent[row_id]
+        return row_id
+
+    def join(one: str, other: str) -> None:
+        parent[find(one)] = find(other)
+
+    by_decision: dict[str, str] = {}
+    for row_id, row in rows.items():
+        named = list(row["depends_on"]) if _is_string_list(
+            row.get("depends_on")) else []
+        named.append(row.get("origin"))
+        for other in named:
+            if isinstance(other, str) and other in rows:
+                join(row_id, other)
+        decision = row.get("decision")
+        if isinstance(decision, str):
+            join(row_id, by_decision.setdefault(decision, row_id))
+    out: dict[str, list[str]] = {}
+    for row_id in rows:
+        out.setdefault(find(row_id), []).append(row_id)
+    return list(out.values())
+
+
 def moved_lines(head_done: str | None, staged_done: str | None) -> tuple[list[str], str | None]:
     """The lines a commit appends to TODO.done.jsonl, and why the change is
     not such an append (None when it is). The file only grows at its end, by
@@ -985,6 +1017,28 @@ def record_write(path: Path, head: str | None, text: str) -> None:
     if receipt is not None:
         receipt.parent.mkdir(exist_ok=True)
         receipt.write_text("script-issued queue write\n", encoding="utf-8")
+
+
+def move_receipt_path(path: Path, view: "GitView", text: str, done: str) -> Path | None:
+    """Bind a move's archive bytes/order as well as the remaining queue."""
+    base = receipt_path(path, view.head_queue, text)
+    if base is None:
+        return None
+    digest = hashlib.sha256(json.dumps(
+        [base.name, view.head_done, done], ensure_ascii=False).encode()).hexdigest()
+    return base.with_name("move-" + digest)
+
+
+def record_move(path: Path, view: "GitView", text: str, done: str) -> None:
+    receipt = move_receipt_path(path, view, text, done)
+    if receipt is not None:
+        receipt.parent.mkdir(exist_ok=True)
+        receipt.write_text("script-issued whole-vine move\n", encoding="utf-8")
+
+
+def has_move_receipt(path: Path, view: "GitView", text: str, done: str) -> bool:
+    receipt = move_receipt_path(path, view, text, done)
+    return receipt is not None and receipt.is_file()
 
 
 def check_text(path: Path, text: str, policy: Policy | None,
@@ -1139,6 +1193,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
         staged_label = path.with_name(f"{path.name} (staged)")
         issues.extend(check_text(staged_label, view.staged_queue, staged_policy,
                                  view.staged_done or "").violations)
+        if queue_before_move(view) != view.staged_queue:
+            issues.extend(check_text(staged_label, queue_before_move(view) or "",
+                                     staged_policy, view.head_done or "").violations)
     head_rows = _rows_by_id(view.head_queue or "")
     queue_rows = _rows_by_id(view.staged_queue)
     # A row moved to TODO.done.jsonl is judged as the queue held it before
@@ -1156,6 +1213,12 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
         staged_rows = {**moved_rows, **queue_rows}
         removed = set(head_rows) - set(queue_rows)
     if moved or removed:
+        for vine in vines(queue_before_move(view) or ""):
+            if removed.intersection(vine) and (
+                    not removed.issuperset(vine)
+                    or any(staged_rows[row_id].get("status") not in TERMINAL
+                           for row_id in vine)):
+                issues.append(f"{path}: rows move only as finished whole vines")
         if len(moved_rows) != len(moved) or set(moved_rows) != removed:
             issues.append(
                 f"{path}: a row leaves the queue only by moving its line unchanged "
@@ -1168,6 +1231,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
               and not has_write_receipt(path, view.head_queue, queue_before_move(view))):
             issues.append(f"{path}: a line moved to {done_label} must be the queue's "
                           "line byte for byte, as HEAD holds it or a queue script wrote it")
+        elif not has_move_receipt(path, view, view.staged_queue, view.staged_done or ""):
+            issues.append(f"{path}: moved lines must stay byte for byte in queue order, "
+                          "with the whole-vine move receipt")
     if inventory:
         # Marker addition is the exception's trigger, regardless of queue
         # shape. Receipts never authorise changing its row set or state.

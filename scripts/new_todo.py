@@ -178,6 +178,8 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     moved_text = "".join(line + "\n" for line in moved)
     moved_rows = check_todo._rows_by_id(moved_text)
     if moved:
+        if not check_todo.has_move_receipt(queue, view, before, swept):
+            raise SystemExit("swept rows have no move receipt; nothing was written")
         before_move = before + moved_text
         if (check_todo.unordered_lines(before_move) != check_todo.unordered_lines(head)
                 and not check_todo.has_write_receipt(queue, head, before_move)):
@@ -211,6 +213,7 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     check_todo.record_write(queue, head, after)
     if moved:
         check_todo.record_write(queue, head, after + moved_text)
+        check_todo.record_move(queue, view, after, swept)
     _replace(queue, after)
 
 
@@ -241,8 +244,20 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
         raise SystemExit("the queue holds a line break other than \\n; nothing was written")
     if not lines or any(line not in held for line in lines):
         raise SystemExit("a move takes lines the queue holds; nothing was written")
-    head = _scripted_head(queue, before)
     leaving = set(lines)
+    if lines != [line for line in held if line in leaving]:
+        raise SystemExit("a move preserves queue order; nothing was written")
+    rows = check_todo._rows_by_id(before)
+    moving = set(check_todo._rows_by_id("\n".join(lines)))
+    for vine in check_todo.vines(before):
+        if moving.intersection(vine) and (
+                not moving.issuperset(vine)
+                or any(rows[row_id].get("status") not in check_todo.TERMINAL
+                       for row_id in vine)):
+            raise SystemExit("a move takes finished whole vines; nothing was written")
+    if check_todo._git_line(queue.resolve().parent, "symbolic-ref", "-q", "--short", "HEAD") != "main":
+        raise SystemExit("a vine moves only on branch main; nothing was written")
+    head = _scripted_head(queue, before)
     after = "".join(line + "\n" for line in held if line not in leaving)
     done = check_todo.done_path(queue)
     swept = check_todo.read_done(queue)
@@ -252,6 +267,9 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     policy, problem = check_todo.load_policy(queue.parent)
     if problem:
         raise SystemExit(problem)
+    original = check_todo.check_text(queue, before, policy, swept)
+    if original.returncode:
+        raise SystemExit("\n".join(original.errors + original.violations))
     result = check_todo.check_text(queue, after, policy, swept_after)
     if result.returncode:
         raise SystemExit("\n".join(result.errors + result.violations))
@@ -259,6 +277,7 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
+    check_todo.record_move(queue, check_todo.git_view(queue), after, swept_after)
     # The done file first: a stop between the two writes leaves a row in both
     # files, which the id check names, rather than in neither.
     _replace(done, swept_after)

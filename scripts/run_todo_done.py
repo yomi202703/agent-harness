@@ -175,35 +175,7 @@ def unmet_dependencies(path: Path, rows: list[dict], entries: list[str]) -> list
 
 
 def vines(text: str) -> list[list[str]]:
-    """The queue's rows as vines, each a list of ids in queue order, the
-    vines ordered by their first row. Only ids the queue holds join rows."""
-    rows = check_todo._rows_by_id(text)
-    parent = {row_id: row_id for row_id in rows}
-
-    def find(row_id: str) -> str:
-        while parent[row_id] != row_id:
-            parent[row_id] = parent[parent[row_id]]
-            row_id = parent[row_id]
-        return row_id
-
-    def join(one: str, other: str) -> None:
-        parent[find(one)] = find(other)
-
-    by_decision: dict[str, str] = {}
-    for row_id, row in rows.items():
-        named = list(row["depends_on"]) if check_todo._is_string_list(
-            row.get("depends_on")) else []
-        named.append(row.get("origin"))
-        for other in named:
-            if isinstance(other, str) and other in rows:
-                join(row_id, other)
-        decision = row.get("decision")
-        if isinstance(decision, str):
-            join(row_id, by_decision.setdefault(decision, row_id))
-    out: dict[str, list[str]] = {}
-    for row_id in rows:
-        out.setdefault(find(row_id), []).append(row_id)
-    return list(out.values())
+    return check_todo.vines(text)
 
 
 def on_main(path: Path) -> bool:
