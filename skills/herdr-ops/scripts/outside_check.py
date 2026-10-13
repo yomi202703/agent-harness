@@ -15,9 +15,11 @@ WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
 MCP servers, CLAUDE.md discovery or slash commands; GitHub is withheld until a check enforces its
 limit on every request. Opus receives its complete prompt over stdin.
 ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
-its issued id; no model is set. Its current argv-only transport fails closed
-at the OS limit, reporting measured byte counts and the required shared-client
-prompt-file route; it never caps or truncates material.
+its issued id; no model is set. The transport preflight measures the returned
+command's argv and its inherited environment, independently of material size.
+The current argv-prompt client fails closed at the OS limit with byte counts
+and the required shared-client prompt-file route. A prompt-file client passes
+the same preflight without changing this check; material is never truncated.
 
 The answer must be the JSON object of SCHEMA with `complete` true. A client
 that fails, times out or answers `complete` false is `outside_incomplete`;
@@ -274,7 +276,12 @@ def ask_chatgpt(text, timeout, out_dir):
     client = load_chatgpt()
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
-    command = client.send_command(message, Path(out_dir) / "chatgpt-meta.json", timeout, ask=ask)
+    try:
+        command = client.send_command(message, Path(out_dir) / "chatgpt-meta.json", timeout, ask=ask)
+    except OSError as exc:
+        # A prompt-file client prepares the file before returning argv. A
+        # refused write is a machinery error just like a refused process start.
+        raise Incomplete(f"chatgpt-app could not prepare its send: {exc}") from None
     transport = TransportLimit(text, message, command)
     counts = transport.details
     # Use the OS's own aggregate limit, not a chosen material cap. The kernel

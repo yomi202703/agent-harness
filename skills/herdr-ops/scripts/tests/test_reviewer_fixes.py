@@ -1,7 +1,10 @@
 """Regression replays for reviewer-fixes round 2, using only sacrificial lanes."""
 import errno
+import json
 import os
 from pathlib import Path
+import tempfile
+from types import ModuleType
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -190,10 +193,101 @@ class TransportTests(RoundFixture):
         self.assertFalse(any("transport marker" in argument for argument in call["argv"]))
 
 
+def fake_chatgpt_client(prompt_file=False):
+    """Both shared-client shapes, with no app import or process invocation."""
+    client = ModuleType("fake_chatgpt_client")
+    client.commands = []
+
+    def send_command(message, meta_path, timeout, ask=None):
+        command = ["python-fake", str(ask or "ask-fake.py"), "--timeout", str(int(timeout)),
+                   "--meta", str(meta_path)]
+        if prompt_file:
+            path = str(meta_path) + ".prompt"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(message.encode("utf-8"))
+            command += ["--prompt-file", path]
+        else:
+            command.append(message)
+        client.commands.append(command)
+        return command
+
+    client.send_command = send_command
+    client.fetch_command = lambda conversation, ask=None: ["python-fake", "ask-fake.py", "fetch", conversation]
+    client.conversation_id = lambda out: out.strip()
+    client.read_fetch = json.loads
+    client.latest_reply = lambda data: data["turns"][-1]["assistant"]
+    client.parse_reply = json.loads
+    client.exit_hole = lambda code, err: "fake client failure"
+    return client
+
+
+class ClientTransportTests(TestCase):
+    def test_both_client_shapes_measure_the_returned_argv_and_environment(self):
+        limit = 8192
+        # Byte count matters: this prompt exceeds the limit in UTF-8, not characters.
+        text = "三" * 3000 + "\nEND_OF_MATERIAL\n"
+        environment = {"LANG": "ja_JP.UTF-8", "TEST_VALUE": "三"}
+        for prompt_file in (False, True):
+            with self.subTest(prompt_file=prompt_file), tempfile.TemporaryDirectory() as directory:
+                client = fake_chatgpt_client(prompt_file)
+                reply = json.dumps({"complete": True, "findings": []})
+                def process(command, **kwargs):
+                    if "fetch" in command:
+                        return 0, json.dumps({"turns": [{"assistant": reply}]}), ""
+                    self.assertEqual(command, client.commands[0])
+                    self.assertNotIn(text, command)
+                    path = Path(command[command.index("--prompt-file") + 1])
+                    self.assertEqual(path.read_bytes(), O.prompt(text).encode())
+                    return 0, "conversation-fake", ""
+                with patch.object(O, "load_chatgpt", return_value=client), \
+                        patch.object(O.os, "sysconf", return_value=limit), \
+                        patch.dict(os.environ, environment, clear=True), \
+                        patch.object(O, "run_process", side_effect=process) as runner:
+                    if prompt_file:
+                        raw, answer = O.ask_chatgpt(text, 1, directory)
+                        self.assertEqual((raw, answer), (reply, json.loads(reply)))
+                        self.assertEqual(runner.call_count, 2)
+                    else:
+                        with self.assertRaises(O.TransportLimit) as caught:
+                            O.ask_chatgpt(text, 1, directory)
+                        counts = caught.exception.details
+                        self.assertEqual(counts["material_bytes"], len(text.encode()))
+                        self.assertEqual(counts["prompt_bytes"], len(O.prompt(text).encode()))
+                        self.assertEqual(counts["argv_bytes"], sum(len(os.fsencode(a)) + 1 for a in client.commands[0]))
+                        self.assertEqual(counts["environment_bytes"], sum(
+                            len(os.fsencode(k)) + len(os.fsencode(v)) + 2 for k, v in environment.items()))
+                        self.assertEqual(counts["argv_limit_bytes"], limit)
+                        self.assertEqual(counts["next"], O.CHATGPT_TRANSPORT_NEXT)
+                        runner.assert_not_called()
+
+    def test_environment_can_exceed_the_limit_even_with_a_prompt_file(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(O, "load_chatgpt", return_value=fake_chatgpt_client(True)), \
+                patch.object(O.os, "sysconf", return_value=8192), \
+                patch.dict(os.environ, {"TEST_LARGE_ENV": "x" * 8192}, clear=True), \
+                patch.object(O, "run_process") as runner:
+            with self.assertRaises(O.TransportLimit) as caught:
+                O.ask_chatgpt("small material", 1, directory)
+            self.assertGreater(caught.exception.details["environment_bytes"], 8192)
+            runner.assert_not_called()
+
+    def test_prompt_file_write_failure_is_an_incomplete_check(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(O, "load_chatgpt", return_value=fake_chatgpt_client(True)), \
+                patch.object(O, "run_process") as runner:
+            # A deterministic filesystem refusal, independent of the test user's permissions.
+            Path(directory, "chatgpt-meta.json.prompt").mkdir()
+            with self.assertRaises(O.Incomplete):
+                O.ask_chatgpt("whole material", 1, directory)
+            runner.assert_not_called()
+
+
 class KernelTransportTests(TestCase):
     def test_e2big_below_aggregate_limit_still_names_the_transport_and_counts(self):
         text = "三" * 50
-        with patch.object(O, "run_process", side_effect=OSError(errno.E2BIG, "argument too large")):
+        with patch.object(O, "load_chatgpt", return_value=fake_chatgpt_client()), \
+                patch.object(O, "run_process", side_effect=OSError(errno.E2BIG, "argument too large")):
             with self.assertRaises(O.Incomplete) as caught:
                 O.ask_chatgpt(text, 1, "/tmp/unused-transport-test")
         self.assertIn("argv transport limit", str(caught.exception))
