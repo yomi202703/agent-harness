@@ -176,7 +176,8 @@ def related_files(worktree, commit, changed, base=None):
         for other, body in texts.items():
             if path.endswith(".py") and stem in imports(body):
                 callers.append(other)
-            elif name not in GENERIC_NAMES and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", body):
+            elif qualified_mention(path, body) or (name not in GENERIC_NAMES
+                    and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", body)):
                 callers.append(other)
         for other in sorted(set(called + callers), key=lambda p: (Path(p).parent != Path(path).parent, p)):
             if other not in changed and other not in related:
