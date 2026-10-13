@@ -7,14 +7,14 @@ A conversation needs a window, and a window belongs to an app instance. Every ru
 ## Three ways to have more than one conversation
 
 - Another window in the running app: `ask.py new-window` opens one through the app's File menu and prints its target id. This is the only route that touches the screen, and it puts the screen back. Cheap, shares one process, and on a workspace account it is the route that can refuse (see `faq.md`).
-- Another instance: `ask.py up --port 9335 --profile DIR` starts a second app with its own Chromium profile and debug port, driven with `--port 9335`. It comes up already signed in, because the ChatGPT session does not live in the Chromium profile, so the profile directory is scratch. A second instance needs its own `--user-data-dir`: without one, `open -n` hands the arguments to the app already running.
+- Another instance: `ask.py up --port 9335 --profile DIR` starts a second app with its own Chromium profile and debug port, driven with `--port 9335`. The ChatGPT session does not live in the Chromium profile, so the profile directory is scratch; it lives in CODEX_HOME. A hand-started instance like this runs on the owner's `~/.codex` and comes up signed in, sharing the owner's new-chat draft, so only a send pinned to its port uses it. A managed port (9336-9339) is never started this way: `ask.py up --port N` starts it on its own home as growth does, and `--profile` naming a managed profile exits 2. A second instance needs its own `--user-data-dir`: without one, `open -n` hands the arguments to the app already running.
 - Another instance with no screen: add `--headless` to that launch. The instance has no window, no menu bar and no AeroSpace room, and CDP drives it the same. Reach for this when a run must not touch what the owner is looking at.
 
 Windows are cheap and share a process; an instance is a whole Chromium at roughly 1.5GB but is independent of the others. When `new-window` refuses, an instance is the way through.
 
 ## Growth, which is the default
 
-A run that finds every window busy starts a headless managed instance rather than queueing, prints one line to stderr naming the port, and claims a window there. Managed instances live on ports 9336-9339 with profiles under `~/Library/Caches/chatgpt-app/instance-<port>`, two of them at a time.
+An unpinned run takes windows only on managed instances started on their own homes, never in the owner's app; one that finds every such window busy starts a headless managed instance rather than queueing, prints one line to stderr naming the port, and claims a window there. Managed instances live on ports 9336-9339 with profiles under `~/Library/Caches/chatgpt-app/instance-<port>`, two of them at a time. Each runs on its own CODEX_HOME, `~/.local/state/chatgpt-app/homes/home-<port>` (0700, outside the purgeable cache), which the owner signs in once with `ask.py signin --port <port>`; its draft state is removed before every start (ui-contract.md, each managed port's own CODEX_HOME).
 
 - `--max-instances N` moves that ceiling; `--no-grow` refuses to grow at all and waits instead.
 - `--wait N` bounds how long a run queues for a window before exit 6.

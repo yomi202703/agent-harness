@@ -18,7 +18,7 @@ Nothing was sent. The window the run claimed had a conversation id, turns or a t
 
 ## Exit 9, the sent conversation failed its check
 
-The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; the answer to the step that clicks was lost or timed out, so a click may have happened ("may have sent"); or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE), could not be proven finished or whole (one tree, see the fetch entry below), held more than one prompt on its selected branch, or held a prompt other than the one typed. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. The prompt is compared exactly, whitespace included, with the text the graph stores (finding 4:3); no normalisation was measured. If every send fails on the prompt comparison, the app stores typed text differently (a trimmed trailing newline, say): measure that one difference, name it in `issue()` with a test, and refuse every other.
+The prompt was sent, or may have been, and no id was issued, so nothing can fetch it. A first click that did not register left a page that was no longer an empty new chat, so the retry was not typed; the answer to the step that clicks was lost or timed out, so a click may have happened ("may have sent"); or, after the reply settled, the conversation had no saved id, had an id this script issued before, or its graph, read as the same snapshot a fetch reads (asked for up to a minute, since the page settles before the server reports COMPLETE, and for up to 15 minutes more while a turn the owner added after the send's is still being written), could not be proven finished or whole (one tree, see the fetch entry below), or its first prompt on the selected branch, the send's own, was not the one typed. Prompts after the send's are the owner's, typed in their own app, which shows the conversation live (measured 2026-10-13); they are not counted. When the check's snapshot did not pass at the first try, a `chatgpt-app: the check's snapshot ...` line on stderr counts why each try failed (stream status, update_time or current_node moved, a read failed, the send's turn not finished), with no id or text. The rendered page is not the evidence: it shows only a few turns. Each says the send landed somewhere other than a new conversation of its own (d-ah-20261010-155932). The ERROR line names which; report it to the owner rather than resending, since the prompt already reached the account. The prompt is compared exactly, whitespace included, with the text the graph stores (finding 4:3); no normalisation was measured. If every send fails on the prompt comparison, the app stores typed text differently (a trimmed trailing newline, say): measure that one difference, name it in `issue()` with a test, and refuse every other.
 
 ## A send exits 5 and prints no id
 
@@ -49,7 +49,27 @@ Read the `alive_elsewhere` field before you believe the `reason`. `status` answe
 
 ## Exit 3, not signed in
 
-The window is showing a login prompt. Sign in once in the app by hand; the app keeps the session, and a second instance inherits it.
+The window is showing a login prompt. A managed instance (9336-9339) runs on its own CODEX_HOME (`~/.local/state/chatgpt-app/homes/home-<port>`), not the owner's `~/.codex`, so it has its own sign-in. The owner signs in once per managed port in use, and again when that session expires, with `ask.py signin --port N`. That opens a visible instance on that home and quits it once a composer shows; the NEXT line names the port. A run never signs in by itself. The owner's app is signed in by hand in the app.
+
+## Exit 8 with "the composer already holds text"
+
+A new chat restores the saved new-chat draft of its CODEX_HOME. A managed instance's home has its draft state removed before every start (ui-contract.md, each managed port's own CODEX_HOME), so on one of those the text was left since that start: a refused or killed send on that instance. It reaches no other instance and not the owner's app, and it stays in that port's home only until the next instance there starts. On the owner's app, where a send runs only when pinned there, it is the owner's own draft, which is left as it is.
+
+## A send's prompt shows up in the owner's new chat, or the owner's draft blocks every send
+
+Before 2026-10-13 every managed instance ran on the owner's `~/.codex` and shared its one new-chat draft. If this happens now, check `ps` for a managed instance (`--user-data-dir=~/Library/Caches/chatgpt-app/instance-<port>`) started without `--env CODEX_HOME=` (`launch_command`), or the viewer (9340), which still runs on the owner's home. Since review round 2 (2026-10-13) an unpinned send never runs in the owner's app, and no claim uses a managed port whose instance `start_managed` did not start, so neither route should be able to do this; a send pinned to the owner's port (`--port 9334`) still runs there.
+
+## A send waits or exits saying a port "was not started on its own home"
+
+The instance on that managed port was started some other way than `start_managed` (by hand with `up --port N --profile ...` before that was refused, or by an ask.py from before homes), so it runs on the owner's `~/.codex` and no claim takes it. Quit it with `ask.py down --port N` once nothing uses it; the next send grows a fresh one on its own home.
+
+## `render-check` exits 1 with `differences`
+
+The reply's markdown source and the app's rendering of it differ in the feature named: text, code, lists or links, with the first differing place from each side. Decide whether it is the app (a rendering that drops or changes content) or the reader in `render_check.py` (markdown it does not cover), and record it in ui-contract.md (the reply's markdown and its rendering).
+
+## `render-check` exits 1 saying the rendered turn "does not carry the fetched answer's message id"
+
+Nothing was compared: the viewer's last rendered turn could not be shown to be the fetched answer's rendering. Either it is another turn (the viewer showed an older or newer answer), or the app no longer puts the graph's message ids on its rendered answer (`data-chatgpt-selection-message-id`, `data-chatgpt-search-message-ids`, read from the 26.1007.30912 bundle, not yet seen live). If every run says this, record which in ui-contract.md before changing `render_check.js_rendered_tree`.
 
 ## A send exits 5 and nothing ever generated, although it registered
 
