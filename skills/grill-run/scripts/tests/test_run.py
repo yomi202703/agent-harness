@@ -205,11 +205,17 @@ def test_more_than_three_rounds_history_all_rules_and_ready(spine):
     assert runner.report(result)["message"].startswith("全行")
 
 
-def test_semantic_repeat_stops_on_first_occurrence(case):
-    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1", label="left_behind")])
+def test_semantic_repeat_goes_to_the_controller_then_the_owner(case):
+    """d-ah-20261013-124703 R5: the first left_behind on an item is the controller's approach
+    change (a new reviewer brief, no writer); the second on that item waits for the owner."""
+    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1", label="left_behind"),
+                      changes("defect still present again", same_theme_as="2:1", label="left_behind", root="1:1")])
     runner = case.runner()
     assert work(runner)["status"] == "waiting_owner"
-    assert len(case.calls("round")) == 2
+    assert len(case.calls("round")) == 3
+    progress = runner.round_progress(ROW)
+    assert progress["orchestrated"] == ["1:1"] and progress["spent"] == 3
+    assert [c["after_round"] for c in progress["approach_changes"]] == [2]
     assert runner.selected()[0]["reason"].startswith("repeat: left_behind")
 
 
@@ -844,10 +850,16 @@ def test_prerequisite_admitted_by_reviewer_and_dependency_written_by_queue_scrip
     assert list((git_dir / "todo-writes").glob("*"))
 
 
-def test_real_round_adapter_extends_generated_prompt_and_extracts_report_protocol(tmp_path):
+@pytest.mark.parametrize("roles", [("writer",), ("reviewer",), ("writer", "reviewer")])
+def test_real_round_adapter_extends_generated_prompt_and_extracts_report_protocol(tmp_path, roles):
     tool = tmp_path / "round.py"
-    report = tmp_path / "report.md"
-    report.write_text("grill-prerequisite: " + json.dumps(finding()) + "\n")
+    reports, expected = {}, []
+    for role in roles:
+        report = tmp_path / (role + "-report.md")
+        prerequisite = finding("Prerequisite found by " + role)
+        report.write_text("grill-prerequisite: " + json.dumps(prerequisite) + "\n")
+        reports[role] = {"report": str(report)}
+        expected.append(prerequisite)
     tool.write_text('''import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -855,7 +867,7 @@ from types import SimpleNamespace
 def task_text(args, previous, record):
     return "Row id, queue, units, report protocol\\n"
 def drive(args, directory):
-    return {"writer": {"report": ''' + repr(str(report)) + '''}}
+    return ''' + repr(reports) + '''
 def main():
     args = SimpleNamespace()
     record = drive(args, Path("."))
@@ -867,7 +879,7 @@ def main():
     proc = subprocess.run([sys.executable, str(SCRIPTS / "round_adapter.py")], text=True,
         capture_output=True, check=True, env=dict(os.environ, GRILL_ROUND_TOOL=str(tool), GRILL_HISTORY=str(history)))
     result = json.loads(proc.stdout)
-    assert result["prerequisites"] == [finding()]
+    assert result["prerequisites"] == expected
     assert "one" in result["prompt"] and "two" in result["prompt"]
     assert LOOP_RULES in result["prompt"]
 
@@ -2183,3 +2195,286 @@ def test_stale_ready_exit_three_with_branch_moving_during_check_is_not_ready(cas
         return result
     runner.executor = moving
     assert runner.readiness(mutate=False) == (False, "main or branch moved during readiness checks")
+
+
+# d-ah-20261010-161500 as amended by d-ah-20261013-124703, through the real
+# run.py, round_adapter.py and round.py. Only herdr worker operations are fake
+# (spawn, deliver, wait, pane close); review_summary.py and outside_check.py
+# run as they do in production, against fake outside clients.
+REAL_ROUND_FAKES = r'''
+SCRIPTS = Path(%(scripts)r)
+_REPORTS = {}
+_original_call = call
+_original_run_child = run_child
+
+
+def run_child(script, args):
+    if script == "outside_check.py" and %(argv_client)r:
+        proc = subprocess.run([sys.executable, %(outside_wrapper)r, *map(str, args)],
+                              capture_output=True, text=True)
+        return proc.returncode, proc.stdout
+    return _original_run_child(script, args)
+
+
+def _log(entry):
+    path = Path(os.environ["FAKE_WORKERS_LOG"])
+    entries = json.loads(path.read_text()) if path.exists() else []
+    entries.append(entry)
+    path.write_text(json.dumps(entries))
+    return entries
+
+
+def call(script, *args):
+    args = [str(a) for a in args]
+    entries = _log([script, *args])
+    if script == "pin_check.py":
+        return {}
+    if script == "spawn.py":
+        name = args[args.index("--name") + 1]
+        report = Path(args[args.index("--created-file") + 1]).parent / name / "report.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        _REPORTS["p-" + name] = report
+        return dict(model=None, attempt_id="a-" + name, report=str(report),
+                    status_file=str(report) + ".status", pane_id="p-" + name)
+    if script == "deliver.py":
+        report = _REPORTS[args[args.index("--target") + 1]]
+        if "--reviewer" in args:
+            reviews = json.loads(Path(os.environ["FAKE_WORKERS"]).read_text())
+            n = sum(e[0] == "deliver.py" and "--reviewer" in e for e in entries) - 1
+            report.write_text(reviews[min(n, len(reviews) - 1)])
+        else:
+            report.write_text("writer done\n")
+        return {}
+    if script == "cleanup.py":
+        return {"closed": []}
+    return _original_call(script, *args)
+
+
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+    return cutoff + 1
+'''
+
+FAKE_OPUS = r'''#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.stdin.read()
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write("opus\n")
+answers = json.load(open(os.path.join(here, "opus.json")))
+answer = answers.pop(0) if answers else {"complete": True, "findings": []}
+json.dump(answers, open(os.path.join(here, "opus.json"), "w"))
+if answer == "fail":
+    sys.exit(1)
+print(json.dumps({"type": "result", "is_error": False, "structured_output": answer}))
+'''
+
+FAKE_ASK = r'''import json, os, sys
+from pathlib import Path
+here = os.path.dirname(os.path.abspath(__file__))
+if sys.argv[1] == "fetch":
+    print(json.dumps({"turns": [{"assistant": json.dumps({"complete": True, "findings": []})}]}))
+    sys.exit(0)
+args = sys.argv[1:]
+prompt = (Path(args[args.index("--prompt-file") + 1]).read_text(encoding="utf-8")
+          if "--prompt-file" in args else args[-1])
+Path(here, "prompt.txt").write_text(prompt, encoding="utf-8")
+Path(here, "argv.json").write_text(json.dumps(args))
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write("chatgpt\n")
+print("conv-fake")
+'''
+
+
+def real_round(case, tmp_path, monkeypatch, reviews, opus=(), *, argv_client=False):
+    actual = SCRIPTS.parents[1] / "herdr-ops/scripts/round.py"
+    outside_wrapper = tmp_path / "argv-outside-check.py"
+    if argv_client:
+        # This scenario is explicitly about the legacy argv limit, regardless
+        # of which transport the installed shared client currently implements.
+        outside_wrapper.write_text("import sys\nsys.path.insert(0, " + repr(str(actual.parent)) + ")\n"
+            "import outside_check as O\nclient = O.load_chatgpt()\n"
+            "def send(message, meta_path, timeout, ask=None):\n"
+            "    return [sys.executable, str(ask), '--timeout', str(int(timeout)), '--meta', str(meta_path), message]\n"
+            "client.send_command = send\nO.load_chatgpt = lambda: client\nO.main()\n")
+    tool = tmp_path / "real-round.py"
+    tool.write_text("import sys\nsys.path.insert(0, " + repr(str(actual.parent)) + ")\n"
+                    + actual.read_text().replace("from __future__ import annotations\n", "")
+                    + REAL_ROUND_FAKES % {"scripts": str(actual.parent), "argv_client": argv_client,
+                                          "outside_wrapper": str(outside_wrapper)})
+    wrapper = tmp_path / "real-round-entry.py"
+    wrapper.write_text("import os, runpy, sys\nsys.path.insert(0, " + repr(str(SCRIPTS))
+        + ")\nos.environ['HERDR_ENV'] = '1'\nos.environ['GRILL_ROUND_TOOL'] = " + repr(str(tool))
+        + "\nrunpy.run_path(" + repr(str(SCRIPTS / "round_adapter.py")) + ", run_name='__main__')\n")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "claude").write_text(FAKE_OPUS.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+    (outside / "claude").chmod(0o755)
+    (outside / "ask.py").write_text(FAKE_ASK)
+    (outside / "opus.json").write_text(json.dumps(list(opus)))
+    (tmp_path / "reviews.json").write_text(json.dumps(reviews))
+    monkeypatch.setenv("HERDR_OPS_CLAUDE_BIN", str(outside / "claude"))
+    monkeypatch.setenv("HERDR_OPS_CHATGPT_ASK", str(outside / "ask.py"))
+    monkeypatch.setenv("FAKE_WORKERS", str(tmp_path / "reviews.json"))
+    monkeypatch.setenv("FAKE_WORKERS_LOG", str(tmp_path / "workers.json"))
+    case.commands["round"] = [sys.executable, str(wrapper)]
+    return lambda: (json.loads((tmp_path / "workers.json").read_text()),
+                    (outside / "outside.log").read_text().split() if (outside / "outside.log").exists() else [])
+
+
+def review(*findings, verdict="changes-needed"):
+    return "verdict: " + verdict + "\nchecks: none named\ndiffstat: 0 files, +0 -0\n" + "".join(f + "\n" for f in findings)
+
+
+def spawned(workers):
+    """The roles each round.py invocation spawned, in order, and whether each was a writer."""
+    return [(e[e.index("--name") + 1][0], "--write" in e) for e in workers if e[0] == "spawn.py"]
+
+
+def test_real_round_writer_once_left_behind_to_controller_then_owner(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [
+        review("- [minor] code.txt:1 Defect."),
+        review("- [minor] code.txt:1 Defect remains, needs the owner. same_theme_as: 1:1 left_behind"),
+        review("- [minor] code.txt:2 Defect again at its root. same_theme_as: 2:1 left_behind")])
+    runner = case.runner()
+    assert work(runner)["status"] == "waiting_owner"
+    workers, outside = calls()
+    progress = runner.round_progress(ROW)
+    # One writer, in loop round 1 only; every round a fixing reviewer spawned as a writer.
+    assert spawned(workers) == [("w", True), ("r", True), ("r", True), ("r", True)]
+    assert outside == ["opus", "chatgpt", "opus"]
+    # Round 2's first left_behind went to the controller: a new reviewer brief, no writer.
+    assert progress["orchestrated"] == ["1:1"]
+    assert progress["approach_changes"][0]["after_round"] == 2
+    third = Path(progress["attempts"][2]["directory"]) / "round-1/task.txt"
+    assert progress["approach_changes"][0]["text"] in third.read_text()
+    # Round 3's left_behind on the same item goes to the owner.
+    assert progress["spent"] == 3
+    assert "again after the controller's approach change on 1:1" in runner.selected()[0]["reason"]
+    records = [json.loads((Path(a["directory"]) / "round-1.json").read_text()) for a in progress["attempts"]]
+    assert [r["loop_round"] for r in records] == [1, 2, 3]
+    assert [r["roles"] for r in records] == [["writer", "reviewer"], ["reviewer"], ["reviewer"]]
+
+
+def test_real_round_incomplete_outside_check_blocks_without_spending_then_done(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")], opus=["fail"])
+    runner = case.runner()
+    result = runner.run()
+    assert result.state == "BLOCKED"
+    assert "outside check machinery error" in result.reason
+    progress = runner.round_progress(ROW)
+    assert progress["spent"] == 0 and progress["history"] == []
+    assert len(progress["attempts"]) == 1  # never retried, never read as no findings
+    assert runner.selected()[0]["status"] == "blocked"
+    workers, outside = calls()
+    assert outside == ["opus"]
+    # The owner unblocks the row; the next attempt is still loop round 1 and done on one commit.
+    case.git("checkout", "--", ".")
+    rows = runner.rows()
+    rows[0].update(status="open")
+    case.seed(rows)
+    runner = case.runner()
+    runner.state["queue_hash"] = __import__("hashlib").sha256(case.queue.read_bytes()).hexdigest()
+    assert work(runner)["status"] == "done"
+    record = json.loads((Path(runner.round_progress(ROW)["attempts"][-1]["directory"]) / "round-1.json").read_text())
+    assert (record["done"], record["loop_round"], record["exit_code"]) == (True, 1, 0)
+
+
+def test_real_round_repeated_acceptance_escalates_from_fresh_directories(case, tmp_path, monkeypatch):
+    case.seed([row(acceptance="python3 -c \"exit(print('FAILED tests/test_x.py::test_y - defect') or 1)\"")])
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    runner = case.runner()
+    for _ in range(3):
+        runner.work_row(ROW)
+    progress = runner.round_progress(ROW)
+    assert runner.selected()[0]["status"] == "waiting_owner"
+    assert progress["spent"] == 3
+    assert progress["orchestrated"] == ["1:1"]
+    assert "again after the controller's approach change on 1:1" in runner.selected()[0]["reason"]
+    records = [json.loads((Path(a["directory"]) / "round-1.json").read_text()) for a in progress["attempts"]]
+    assert records[1]["open_items"][0]["same_theme_as"] == "1:1"
+    assert records[2]["left_behind_items"][0]["root"] == "1:1"
+    for record in records[1:]:
+        brief = (Path(record["paths"]["directory"]) / "task.txt").read_text()
+        assert "Open items handed to this round's reviewer" in brief
+        assert "FAILED tests/test_x.py::test_y - defect" in brief
+    workers, outside = calls()
+    assert spawned(workers) == [("w", True), ("r", True), ("r", True), ("r", True)]
+    assert outside == ["opus", "chatgpt", "opus"]
+
+
+def test_real_round_transport_limit_blocks_without_spending_a_round(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")], argv_client=True)
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1  # continuing the loop into ChatGPT, in a fresh directory
+    (case.repo / "code.txt").write_text("transport marker " + "x" * os.sysconf("SC_ARG_MAX"))
+    case.git("add", "code.txt")
+    case.git("commit", "-m", "Large text change")
+    runner.work_row(ROW)
+    assert runner.selected()[0]["status"] == "blocked"
+    assert progress["spent"] == 1 and progress["history"] == []
+    assert len(progress["attempts"]) == 1
+    reason = runner.selected()[0]["reason"]
+    assert "argv transport limit" in reason
+    assert str(os.sysconf("SC_ARG_MAX")) in reason
+    assert "chatgpt-app prompt-file route is required" in reason
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    assert outside == []
+
+
+def test_real_round_shared_client_oversized_material_follows_its_transport(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    from external import load_tool
+    client = load_tool(SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py", "oversized_chatgpt_client")
+    probe = client.send_command("probe", tmp_path / "probe-meta.json", 1, ask="ask-fake.py")
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1
+    (case.repo / "code.txt").write_text("transport marker " + "x" * os.sysconf("SC_ARG_MAX"))
+    case.git("add", "code.txt")
+    case.git("commit", "-m", "Large text change")
+    runner.work_row(ROW)
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    if "--prompt-file" not in probe:
+        assert runner.selected()[0]["status"] == "blocked"
+        assert progress["spent"] == 1 and outside == []
+        return
+    assert runner.selected()[0]["status"] == "done"
+    assert progress["spent"] == 2 and outside == ["chatgpt"]
+    record = json.loads((Path(progress["attempts"][0]["directory"]) / "round-1.json").read_text())
+    assert record["done"] and record["outside"]["complete"]
+    material = Path(record["outside"]["material"]).read_text()
+    prompt = (tmp_path / "outside/prompt.txt").read_text()
+    assert len(prompt.encode()) > os.sysconf("SC_ARG_MAX")
+    assert material in prompt
+    args = json.loads((tmp_path / "outside/argv.json").read_text())
+    path = Path(args[args.index("--prompt-file") + 1])
+    assert path.read_bytes() == prompt.encode()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert prompt not in args
+
+
+def test_real_round_later_reviewer_can_request_a_prerequisite(case, tmp_path, monkeypatch):
+    prerequisite = finding("Build the missing prerequisite")
+    report = (review("- [blocking] code.txt:1 Needs a prerequisite.", verdict="blocking")
+              + "grill-prerequisite: " + json.dumps(prerequisite) + "\n")
+    calls = real_round(case, tmp_path, monkeypatch, [report])
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1  # a later loop round has only the fixing reviewer
+    runner.work_row(ROW)
+    original = next(r for r in runner.selected() if r["id"] == ROW)
+    assert original["status"] == "open"
+    assert len(original["depends_on"]) == 1
+    derived = next(r for r in runner.selected() if r["id"] == original["depends_on"][0])
+    assert derived["origin"] == ROW and derived["status"] == "open"
+    assert case.calls("derive")[0]["request"]["finding"]["claim"] == prerequisite["claim"]
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    assert outside == ["chatgpt"]
+    record = json.loads((Path(progress["attempts"][0]["directory"]) / "round-1.json").read_text())
+    assert Path(record["reviewer"]["report"]).read_text() == report
+    assert record["findings"][0]["finding"] == "- [blocking] code.txt:1 Needs a prerequisite."
+    assert record["prerequisites"] == [prerequisite]

@@ -44,6 +44,16 @@ class RoundOutcome:
     prerequisites: list
     repeated: bool
     question: str
+    roots: tuple = ()
+
+
+# round.py's machinery errors on the outside check (d-ah-20261010-161500 R6):
+# the loop stops at once and spends no round.
+OUTSIDE_ERRORS = ("outside_incomplete", "outside_unreadable")
+
+
+class OutsideError(RunError):
+    """The round's outside check did not complete or could not be read."""
 
 
 @dataclass(frozen=True)
@@ -398,9 +408,12 @@ class Runner:
             if self.contract:
                 env.update(GRILL_SPEC_SNAPSHOT=str(self.directory / "admitted-spec.json"),
                            GRILL_SPEC_REF=json.dumps(self.contract.reference))
+            # The loop round continues across attempt directories: a writer
+            # works loop round 1 only (d-ah-20261013-124703).
             args = ["--lane", self.lane, "--worktree", self.repo, "--branch", self.branch,
                     "--base", self.state["base"], "--unit", self.unit, "--row", row_id,
-                    "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000)]
+                    "--round-dir", directory, "--timeout-ms", int(self.deadlines["round"] * 1000),
+                    "--round-offset", progress["spent"]]
             try:
                 proc = self.call("round", args, kind="round", env=env)
             finally:
@@ -418,13 +431,18 @@ class Runner:
             if not isinstance(error, dict):
                 raise StepError("round error is not an object")
             outcome = result.get("stop_state") or error.get("stop_state")
+            if error.get("code") in OUTSIDE_ERRORS:
+                raise OutsideError("outside check machinery error, no round spent: " + str(error.get("message"))
+                                   + " NEXT: " + str(error.get("next", "Inspect the outside-check error.")))
             needs_answer = outcome == "needs_decision" or proc.returncode == 12
-            if not needs_answer and (proc.returncode not in (0, 10, 11, 13) or outcome in ("died", "exhausted", "terminal")):
+            if not needs_answer and (proc.returncode not in (0, 10, 11, 13, 14) or outcome in ("died", "exhausted", "terminal")):
                 raise StepError("round failure: " + str(result))
-            # Exit 13 is a completed review whose verdict stands beside a left_behind mark.
+            # Exits 13 and 14 are completed rounds whose verdict stands beside a left_behind mark.
             expected = "needs_decision" if needs_answer else {0: "ok", 10: "changes-needed", 11: "blocking"}.get(
                 proc.returncode, result.get("verdict"))
-            findings = result.get("findings", [] if needs_answer else None)
+            # A round's open items (outside findings, failing acceptance tests,
+            # unfixed reviewer findings) are what the next round is handed.
+            findings = result.get("open_items", result.get("findings", [] if needs_answer else None))
             if (not isinstance(findings, list) or (not needs_answer and (result.get("verdict") != expected
                     or expected not in ("ok", "changes-needed", "blocking")))
                     or not isinstance(result.get("prerequisites", []), list)):
@@ -447,16 +465,27 @@ class Runner:
             # an introduced or moved repeat goes to the next round.
             left_behind = any(isinstance(f, dict) and f.get("label") == "left_behind" for f in findings)
             if not needs_answer and (result.get("left_behind", left_behind) is not left_behind
-                                     or (proc.returncode == 13) is not left_behind):
+                                     or (proc.returncode in (13, 14)) is not left_behind):
                 raise StepError("round's left_behind exit, flag and labels disagree")
+            items = result.get("left_behind_items", [dict(root=f["same_theme_as"]) for f in findings
+                                if isinstance(f, dict) and f.get("label") == "left_behind"])
+            if not isinstance(items, list) or not all(isinstance(i, dict) and isinstance(i.get("root"), str)
+                                                      and i["root"].strip() for i in items) or (bool(items) is not left_behind):
+                raise StepError("round's left_behind items name no root")
             prerequisites = [self.normalise_finding(f) for f in result.get("prerequisites", [])]
-            return RoundOutcome(expected, findings, prerequisites, left_behind, question)
+            return RoundOutcome(expected, findings, prerequisites, left_behind, question,
+                                tuple(sorted({i["root"] for i in items})))
 
         key = "round:" + row_id + ":" + str(progress["cycle"])
         try:
             result = self.retry_step(key, round_attempt)
         except StepError as error:
             self.wait(row_id, "round failure after retry: " + str(error))
+            return
+        except OutsideError as error:
+            # R6: a machinery error, never no findings; the row blocks, no round is spent.
+            self.completion_failure = str(error)
+            self.update(row_id, {"status": "blocked", "reason": self.completion_failure})
             return
         except RunError:
             if self.state.get("guard_failure"):
@@ -466,14 +495,34 @@ class Runner:
         findings = result.findings
         if result.verdict == "needs_decision":
             if findings:
-                progress["history"].append({"round": progress["cycle"], "findings": findings})
+                # A question's evidence, not a round's open items: it takes no round id.
+                progress["history"].append({"round": progress["cycle"], "kind": "question", "findings": findings})
             self.wait(row_id, result.question)
             self.save()
             return
         progress["spent"] += 1
+        loop_round = progress["spent"]
         if result.repeated:
-            progress["history"].append({"round": progress["cycle"], "findings": findings})
-            self.wait(row_id, "repeat: left_behind, an earlier finding's defect is still there after its fix")
+            # R5 as amended: the first left_behind on an item goes to the
+            # controller, which changes the approach by a new reviewer brief and
+            # never starts a writer again; a second on that item goes to the owner.
+            orchestrated = progress.setdefault("orchestrated", [])
+            again = sorted(set(result.roots) & set(orchestrated))
+            if again:
+                progress["history"].append({"round": loop_round, "findings": findings})
+                self.wait(row_id, "repeat: left_behind again after the controller's approach change on "
+                          + ", ".join(again) + "; the owner decides it")
+                self.save()
+                return
+            orchestrated.extend(result.roots)
+            brief = ("Approach change after loop round " + str(loop_round) + ": the open items "
+                     + ", ".join(result.roots) + " were left behind after a reviewer was handed them. Do not "
+                     "repeat the earlier fix: find where the defect originates and fix it there at every "
+                     "sibling site, or report it unfixed with the reason when it needs the owner or an "
+                     "irreversible act. A further left_behind on these items goes to the owner.")
+            progress.setdefault("approach_changes", []).append(
+                dict(after_round=loop_round, kind="reviewer_brief", roots=list(result.roots), text=brief))
+            progress["history"].append({"round": loop_round, "findings": findings, "approach_change": brief})
             self.save()
             return
         prerequisites = result.prerequisites
@@ -494,7 +543,7 @@ class Runner:
                 dependencies.append(self.add_row(verdict_row.row))
             self.update(row_id, {"depends_on": dependencies})
             findings = findings + ["New prerequisites must finish before this row: " + ", ".join(dependencies)]
-            progress["history"].append({"round": progress["cycle"], "findings": findings})
+            progress["history"].append({"round": loop_round, "findings": findings})
             self.save()
             return
         if result.verdict == "ok":
@@ -510,7 +559,7 @@ class Runner:
                 self.save()
                 return
             findings = [self.state.pop("acceptance_finding")]
-        progress["history"].append({"round": progress["cycle"], "findings": findings})
+        progress["history"].append({"round": loop_round, "findings": findings})
         self.save()
 
     def complete(self, row):

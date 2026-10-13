@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Run a round's read-only outside check on one commit (d-ah-20261010-161500 R2).
+
+Required: --worktree --base --commit --row --unit --round --out-dir.
+The client is fixed by the loop round: odd rounds a bare Opus, even rounds
+ChatGPT (round 1 Opus, round 2 ChatGPT, then alternating). Neither has
+earlier context. Both get the same collected material: the row, the decision
+unit, the diff base..commit, the full text at the commit of every changed
+file, and the tracked files that call into or are called by them (Python
+imports both ways and literal mentions of a changed file's name in code).
+Every collected related file is included in full; no size cap drops material.
+
+The bare agent runs `claude -p` in an empty directory with WebSearch and
+WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
+MCP servers, CLAUDE.md discovery or slash commands; GitHub is withheld until a check enforces its
+limit on every request. Opus receives its complete prompt over stdin.
+ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
+its issued id; no model is set. The transport preflight measures the returned
+command's argv and its inherited environment, independently of material size.
+The shared client carries the prompt in a file. An argv-prompt client fails
+closed at the OS limit with byte counts; a prompt-file client passes the same
+preflight for oversized material. Its argv and environment remain subject to
+OS limits; material is never truncated.
+
+The answer must be the JSON object of SCHEMA with `complete` true. A client
+that fails, times out or answers `complete` false is `outside_incomplete`;
+an answer that cannot be parsed into that shape is `outside_unreadable`.
+Both are machinery errors that stop the loop and are never read as no
+findings (R6). Findings come back in review_summary's finding shape.
+
+Test seams: HERDR_OPS_CLAUDE_BIN names the claude binary and
+HERDR_OPS_CHATGPT_ASK the ask.py the client runs; run_process is the one
+process boundary.
+"""
+from __future__ import annotations
+
+import argparse
+import errno
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+import _common as C
+import _worker_failure as F
+
+VERB = "outside_check"
+SCRIPTS = Path(__file__).resolve().parent
+CHATGPT_CLIENT = SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py"
+CODE_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".toml")
+# Names every tree repeats; a mention of one is not a call.
+GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py", "conftest.py",
+                 "TODO.jsonl", "run.py", "main.py", "client.py"}
+DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+OPUS_TOOLS = "WebSearch,WebFetch"
+OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
+# GitHub is withheld outright; every other fetch is refused by dontAsk.
+OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit",
+                   "Glob", "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
+                   "WebFetch(domain:api.github.com)", "WebFetch(domain:raw.githubusercontent.com)",
+                   "WebFetch(domain:gist.github.com)")
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings"],
+          "properties": {"complete": {"type": "boolean"}, "findings": {"type": "array", "items": {
+              "type": "object", "additionalProperties": False,
+              "required": ["severity", "path", "line", "finding"],
+              "properties": {"severity": {"enum": ["blocking", "minor"]}, "path": {"type": "string"},
+                             "line": {"type": "integer", "minimum": 1}, "finding": {"type": "string"}}}}}}
+
+
+class Incomplete(Exception):
+    pass
+
+
+CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required when the prompt is in argv. "
+                          "Keep this check incomplete without spending a round. "
+                          "If --prompt-file is already in use, inspect the argv and inherited environment "
+                          "byte counts and reduce oversized options or environment entries before retrying.")
+
+
+class TransportLimit(Incomplete):
+    """The returned argv or inherited environment exceeds OS capacity; never cap material."""
+
+    def __init__(self, text, message, command):
+        limit = os.sysconf("SC_ARG_MAX")
+        argv_bytes = sum(len(os.fsencode(arg)) + 1 for arg in command)
+        environment_bytes = sum(len(os.fsencode(key)) + len(os.fsencode(value)) + 2
+                                for key, value in os.environ.items())
+        self.details = {"transport": "chatgpt-argv", "material_bytes": len(text.encode()),
+                        "prompt_bytes": len(message.encode()), "argv_bytes": argv_bytes,
+                        "environment_bytes": environment_bytes, "argv_limit_bytes": limit,
+                        "next": CHATGPT_TRANSPORT_NEXT}
+        super().__init__(f"chatgpt-app argv transport limit: material {len(text.encode())} bytes, "
+                         f"prompt {len(message.encode())} bytes; argv {argv_bytes} bytes + "
+                         f"environment {environment_bytes} bytes; OS SC_ARG_MAX {limit} bytes. "
+                         "The returned command and inherited environment cannot be delivered within OS transport limits.")
+
+
+class Unreadable(Exception):
+    pass
+
+
+def client_for(loop_round):
+    """R2's fixed order: round 1 bare Opus, round 2 ChatGPT, then alternating."""
+    return "opus" if loop_round % 2 == 1 else "chatgpt"
+
+
+def run_process(argv, *, stdin=None, timeout, cwd=None):
+    """The one process boundary: (exit code, stdout, stderr)."""
+    proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
+                          cwd=cwd, check=False)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def git(worktree, *args):
+    proc = subprocess.run(["git", "-C", str(worktree), *args], capture_output=True, text=True, check=False)
+    if proc.returncode:
+        raise Incomplete(f"git {args[0]} failed: {proc.stderr.strip()[:200]}")
+    return proc.stdout
+
+
+def show(worktree, commit, path):
+    proc = subprocess.run(["git", "-C", str(worktree), "show", f"{commit}:{path}"],
+                          capture_output=True, check=False)
+    if proc.returncode:
+        return None
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def imports(text):
+    names = set()
+    for match in re.finditer(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w., ]+))", text, re.M):
+        for module in (match[1] or match[2] or "").split(","):
+            module = module.strip().split(" ")[0]
+            if module:
+                names.add(module.split(".")[-1])
+                names.add(module.split(".")[0])
+    return names
+
+
+
+def qualified_mention(path, text):
+    """Qualified literal paths remain evidence even for generic client.py names."""
+    parts = Path(path).parts
+    return any(re.search(r"(?<![\w./-])" + re.escape("/".join(parts[index:])) + r"(?![\w./-])", text)
+               for index in range(len(parts) - 1))
+
+
+def related_files(worktree, commit, changed, base=None):
+    """Tracked files calling into or called by the changed files, nearest first."""
+    tracked = [p for p in git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines() if p]
+    texts = {}
+    for path in tracked:
+        if path.endswith(CODE_SUFFIXES):
+            text = show(worktree, commit, path)
+            if text is not None:
+                texts[path] = text
+    stems = {}
+    for path in tracked:
+        if path.endswith(".py"):
+            stems.setdefault(Path(path).stem, []).append(path)
+    related = []
+    for path in changed:
+        name, stem = Path(path).name, Path(path).stem
+        text = texts.get(path) or show(worktree, commit, path)
+        if text is None and base:
+            text = show(worktree, base, path)
+        text = text or ""
+        called = [p for module in sorted(imports(text)) for p in stems.get(module, [])]
+        called += [p for p in tracked if p.endswith(CODE_SUFFIXES) and (
+            qualified_mention(p, text) or (Path(p).name not in GENERIC_NAMES and Path(p).name != name
+                and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)))]
+        callers = []
+        for other, body in texts.items():
+            if path.endswith(".py") and stem in imports(body):
+                callers.append(other)
+            elif qualified_mention(path, body) or (name not in GENERIC_NAMES
+                    and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", body)):
+                callers.append(other)
+        for other in sorted(set(called + callers), key=lambda p: (Path(p).parent != Path(path).parent, p)):
+            if other not in changed and other not in related:
+                related.append(other)
+    return related, texts
+
+
+def material(worktree, base, commit, row, unit):
+    """The collected material, as one text, and its summary."""
+    queue = show(worktree, commit, "docs/TODO.jsonl") or ""
+    rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
+    matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
+    decision = show(worktree, commit, f"docs/decisions/units/{unit}.md")
+    if len(matches) != 1 or decision is None:
+        raise Incomplete("the row or its decision unit is not readable at the judged commit")
+    diff = git(worktree, "diff", f"{base}..{commit}")
+    changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
+    deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
+    related, texts = related_files(worktree, commit, changed, base)
+    parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
+             f"DECISION ({unit}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
+    for path in changed:
+        revision = base if path in deleted else commit
+        text = show(worktree, revision, path)
+        if text is None:
+            raise Incomplete(f"changed file {path} cannot be delivered as full text")
+        label = "DELETED FILE" if path in deleted else "CHANGED FILE"
+        parts.append(f"{label} {path} (full text at {revision}):\n" + text)
+    for path in related:
+        text = texts.get(path) or show(worktree, commit, path)
+        if text is None:
+            raise Incomplete(f"related file {path} is not readable at the judged commit")
+        parts.append(f"RELATED FILE {path} (calls into or is called by a changed file):\n" + text)
+    return "\n\n".join(parts), {"changed": changed, "related": related, "omitted": []}
+
+
+def prompt(text):
+    return ("You are an outside check of one commit on a lane. You have no earlier context and you only "
+            "read; you cannot change anything. Review the change below against its row and decision: "
+            "correctness, the row's requirements and acceptance, and any unchanged caller or callee "
+            "the change breaks. Web search and the arXiv API are available; no repository access.\n"
+            "Answer with exactly one JSON object and nothing else: "
+            '{"complete": true, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
+            '"line": <line >= 1>, "finding": "<one sentence>"}]}. '
+            "Set complete to true only when you read all the material; no finding is an empty array.\n\n"
+            + text)
+
+
+def opus_argv(binary):
+    # --setting-sources controls settings, not ~/.claude/CLAUDE.md. Safe mode
+    # disables instruction discovery while keeping normal authentication.
+    # https://code.claude.com/docs/en/cli-reference (--safe-mode)
+    return [binary, "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
+            "--model", "opus", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
+            "--disallowedTools", *OPUS_DISALLOWED, "--permission-mode", "dontAsk",
+            "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+            "--no-session-persistence"]
+
+
+def ask_opus(text, timeout):
+    binary = os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude"
+    with tempfile.TemporaryDirectory(prefix="ho-outside-") as empty:
+        try:
+            code, out, err = run_process(opus_argv(binary), stdin=prompt(text), timeout=timeout, cwd=empty)
+        except subprocess.TimeoutExpired:
+            raise Incomplete(f"bare Opus gave no answer within {timeout:.0f}s") from None
+        except OSError as exc:
+            raise Incomplete(f"bare Opus could not start: {exc}") from None
+    if code:
+        raise Incomplete(f"bare Opus exited {code}: {err.strip()[-300:]}")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise Unreadable("bare Opus printed no JSON result") from None
+    if isinstance(data, list):
+        data = next((d for d in reversed(data) if isinstance(d, dict) and d.get("type") == "result"), None)
+    if not isinstance(data, dict):
+        raise Unreadable("bare Opus printed no result object")
+    if data.get("is_error"):
+        raise Incomplete("bare Opus reported an error")
+    if isinstance(data.get("structured_output"), dict):
+        return out, data["structured_output"]
+    try:
+        return out, json.loads(data.get("result"))
+    except (TypeError, ValueError):
+        raise Unreadable("bare Opus result carries no JSON object") from None
+
+
+def load_chatgpt():
+    spec = importlib.util.spec_from_file_location("herdr_ops_chatgpt_client", CHATGPT_CLIENT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ask_chatgpt(text, timeout, out_dir):
+    client = load_chatgpt()
+    ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
+    message = prompt(text)
+    try:
+        command = client.send_command(message, Path(out_dir) / "chatgpt-meta.json", timeout, ask=ask)
+    except OSError as exc:
+        # A prompt-file client prepares the file before returning argv. A
+        # refused write is a machinery error just like a refused process start.
+        raise Incomplete(f"chatgpt-app could not prepare its send: {exc}") from None
+    transport = TransportLimit(text, message, command)
+    counts = transport.details
+    # Use the OS's own aggregate limit, not a chosen material cap. The kernel
+    # also accounts for pointer/alignment overhead and may have a smaller
+    # per-argument limit; E2BIG below catches those cases without truncating.
+    if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
+        raise transport
+    try:
+        code, out, err = run_process(command, timeout=timeout + 60)
+        if code:
+            raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
+        conversation = client.conversation_id(out)
+        if not conversation:
+            raise Incomplete("chatgpt-app send printed no conversation id")
+        code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s") from None
+    except OSError as exc:
+        if exc.errno == errno.E2BIG:
+            raise transport from None
+        raise Incomplete(f"chatgpt-app could not start: {exc}") from None
+    if code:
+        raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
+    reply = client.latest_reply(client.read_fetch(out))
+    if not reply.strip():
+        raise Incomplete("chatgpt-app conversation has no reply")
+    return reply, client.parse_reply(reply)
+
+
+def findings_of(answer):
+    """review_summary-shaped findings from a readable, complete answer."""
+    if not isinstance(answer, dict) or type(answer.get("complete")) is not bool \
+            or not isinstance(answer.get("findings"), list):
+        raise Unreadable("the answer is not an object with complete and findings")
+    rows = []
+    for item in answer["findings"]:
+        if (not isinstance(item, dict) or item.get("severity") not in ("blocking", "minor")
+                or not isinstance(item.get("path"), str) or not re.fullmatch(r"\S+", item["path"])
+                or type(item.get("line")) is not int or item["line"] < 1
+                or not isinstance(item.get("finding"), str) or not item["finding"].strip()):
+            raise Unreadable("a finding lacks severity, path, line or text")
+        sentence = " ".join(item["finding"].split())
+        rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence}")
+    if not answer["complete"]:
+        raise Incomplete("the outside check answered that it did not complete")
+    return rows
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ("worktree", "base", "commit", "row", "unit", "out-dir"):
+        parser.add_argument("--" + flag, required=True)
+    parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
+    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    args = parser.parse_args(argv)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    C.set_trace_path(str(out_dir / "outside.json"))
+    C.begin()
+    client = client_for(args.round)
+    result = {"client": client, "commit": args.commit, "complete": False}
+    extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
+    try:
+        text, summary = material(args.worktree, args.base, args.commit, args.row, args.unit)
+        (out_dir / "material.md").write_text(text, encoding="utf-8")
+        result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
+        timeout = args.timeout_ms / 1000
+        raw, answer = ask_opus(text, timeout) if client == "opus" else ask_chatgpt(text, timeout, out_dir)
+        (out_dir / "answer.txt").write_text(raw, encoding="utf-8")
+        result["answer"] = str(out_dir / "answer.txt")
+        result["findings"] = findings_of(answer)
+    except TransportLimit as exc:
+        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
+                     extra={**extra, **result, **exc.details})
+    except Incomplete as exc:
+        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result})
+    except Unreadable as exc:
+        C.emit_error(VERB, "outside_unreadable", str(exc), exit_code=2, extra={**extra, **result})
+    result["complete"] = True
+    path = out_dir / "outside.json"
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    C.emit_result(VERB, result)
+
+
+if __name__ == "__main__":
+    main()

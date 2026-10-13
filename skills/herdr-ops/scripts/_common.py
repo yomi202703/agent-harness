@@ -113,6 +113,9 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 
 NEXT = {
     "round_busy": "Keep the running round; inspect its record.",
+    "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
+    "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
+    "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
     "round_error": "Inspect the round record and ledger before retrying.",
     "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
@@ -231,13 +234,32 @@ def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str 
     ) + task
 
 
-def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None, prior_findings=None) -> str:
+# d-ah-20261010-161500 R1/R3 as amended by d-ah-20261013-124703: the round's
+# reviewer is a writer in the lane worktree that fixes what it finds and
+# reports only what it left unfixed; the read-only reviewer stays for callers
+# outside the round.
+FIXING_REVIEWER = (
+    "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + " "
+    "Do not touch herdr.\n"
+    "Read `git diff {base}..{branch}` and the commit messages in that range. "
+    "Judge correctness against the task below and run the checks it names. "
+    "Fix every finding you can within the row's requirements and acceptance, and every open item "
+    "handed to you below, committing each fix by path. Report as a finding only what you left "
+    "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
+    "or one that needs the owner or an irreversible act. Never drop a finding.\n"
+)
+
+
+def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
+                           prior_findings=None, fixing: bool = False) -> str:
     return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+        FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
         "The report and status files are the only permitted writes.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
+    ) + (
         "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, "
         "text outside <...> is literal:\n"
         "line 1: verdict: <ok, changes-needed or blocking>\n"

@@ -100,7 +100,10 @@ A refused round stops as `BLOCKED`, preserving the evidence.
 its generated task with all controller findings and the three invariant/fix
 rules. It does not edit that tool. A worker can request a prerequisite by
 appending `grill-prerequisite: ` and one JSON object to its report, with `claim`,
-`evidence`, `affected_scope`, and `proposed_action`. An independent derivability
+`evidence`, `affected_scope`, and `proposed_action`. The adapter collects requests
+from both the writer and fixing reviewer, including rounds with no writer. It
+passes the review headers and findings separately to the bounded validator and
+preserves the full worker report and requests in the round record. An independent derivability
 review must approve it before the controller adds a priority-1 row with the
 origin row id and updates `depends_on`. An underived request waits for the owner.
 
@@ -166,9 +169,15 @@ Narrow readings used where the design leaves a protocol unspecified:
   ties use row id; inherited priority is computed without rewriting the row.
 - A matching unfinished row, including an owner wait, is linked rather than
   duplicated. Unknown `same_theme_as` references are refused as holes, as is a
-  mark without exactly one label (left_behind, introduced or moved). Only a
-  left_behind mark (round.py exit 13, or a seat on a done row) makes a row
-  `waiting_owner`; introduced and moved go to the next round or a new open row.
+  mark without exactly one label (left_behind, introduced or moved). A round's
+  first left_behind on an item (round.py exit 14) is the controller's: it
+  records an approach-change reviewer brief in `approach_changes` and history,
+  passes it to the next round through the adapter, and keeps the row open. A
+  second left_behind on the same root (exit 13, or a seat on a done row) makes
+  the row `waiting_owner`; introduced and moved go to the next round or a new
+  open row. Each launch passes `--round-offset` (rounds spent), so only loop
+  round 1 spawns a writer; an outside check machinery error marks the row
+  `blocked` without spending a round.
 - An added row interrupts a final sweep; after work it restarts at subject.
   First-pass progress is retained across added rows and owner answers.
 - Unverified/malformed seat output is a hole, never evidence of an empty seat.

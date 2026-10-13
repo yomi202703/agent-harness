@@ -450,5 +450,26 @@ Cases added after the base:
 | `test_review_summary.py::ThemeTests::test_a_mark_without_a_label_or_with_another_label_is_refused` | direct-call unit | `parse_report` refuses an unlabelled mark and any other label as malformed |
 | `test_round.py::RoundTests::test_unlabelled_repeat_refused` | direct-call unit | `F.call`: round.py stops on review_summary's refusal of an unlabelled mark |
 | `test_round.py::RoundTests::test_introduced_or_moved_repeat_goes_to_the_next_round` | direct-call unit | `F.call`: introduced and moved repeats keep their verdict exits and the next round starts |
-| `test_round.py::RoundTests::test_left_behind_stops_for_the_owner_until_owner_continue` | direct-call unit | `F.call`: a left_behind round exits 13 and the next round is refused until `--owner-continue` |
+| `test_round.py::RoundTests::test_first_left_behind_goes_to_orchestrator_second_to_owner` | direct-call unit | `F.call`: a first left_behind exits 14 and the next round is refused until `--approach-brief`; a second on the same item exits 13 and the next round is refused until `--owner-continue` (d-ah-20261013-124703) |
+| `test_round.py::RoundLoopTests::test_no_round_after_the_first_spawns_a_writer` | direct-call unit | `F.call`: loop round 1 spawns a writer, closes its pane, then a fixing reviewer with `--write`; rounds after it (and a later directory under `--round-offset`) spawn only the reviewer |
+| `test_round.py::RoundLoopTests::test_outside_check_order_material_and_tools` | direct-call unit | `F.call` with outside_check.py through the fake claude and ask binaries: bare Opus, then ChatGPT, alternating; the material carries row, decision, diff, changed files in full and calling and called files; the bare agent's argv grants web search and arXiv only and withholds GitHub |
+| `test_round.py::RoundLoopTests::test_open_items_are_handed_to_the_next_reviewer_and_repeat_as_left_behind` | direct-call unit | `F.call`: outside findings, failing acceptance tests with output and unfixed findings reach the next reviewer's task; a handed test still failing is left_behind |
+| `test_round.py::RoundLoopTests::test_incomplete_or_unreadable_outside_check_stops_without_spending_a_round` | direct-call unit | `F.call`: each incomplete or unreadable answer from either client stops the round as died, never as no findings, and `--retry` reruns only the check |
+| `test_round.py::RoundLoopTests::test_done_only_on_one_clean_commit_with_no_finding_and_passing_acceptance` | direct-call unit | `F.call`: done needs one commit with a complete check, no finding, passing acceptance and no open item |
+| `test_round.py::RoundLoopTests::test_round_state_persists_across_a_resumed_process` | real-process test | round.py runs as fresh processes (`F.run`); loop round, handed items and escalation are read back from disk |
 | `test_round.py::RoundTests::test_row_quotation_and_reviewer_duty_reach_both_briefs` | direct-call unit | `F.call`: a row's `quote` (file and text) and the reviewer's duty to raise every change whose basis is not in it and every too-vague citation reach the writer's and reviewer's briefs; a row without one carries neither (d-ah-20261007-111159, row t-ah-20261011-130756) |
+| `test_reviewer_fixes.py::ClientTransportTests::test_both_client_shapes_measure_the_returned_argv_and_environment` | direct-call unit | fake client modules for argv-prompt and prompt-file sends: the same oversized UTF-8 material fails with byte counts and NEXT under the explicitly injected argv shape, and reaches the fake runner whole under the file shape |
+| `test_reviewer_fixes.py::ClientTransportTests::test_environment_can_exceed_the_limit_even_with_a_prompt_file` | direct-call unit | inherited environment bytes still count when the material is carried in a file; no process starts on overflow |
+| `test_reviewer_fixes.py::ClientTransportTests::test_prompt_file_write_failure_is_an_incomplete_check` | direct-call unit | a refused prompt-file write is an incomplete outside check, never an uncaught filesystem exception |
+| `test_reviewer_fixes.py::CompleteMaterialTests::test_changed_generic_client_collects_its_qualified_path_caller` | direct-call unit | changing a generic client.py collects an unchanged caller mentioning its qualified path and includes that caller in full |
+| `test_reviewer_fixes.py::TransportTests::test_oversized_chatgpt_prompt_stops_with_counts_and_prompt_file_next` | direct-call unit | explicitly injected argv-prompt client: oversized material stops before send with counts and recovery guidance, independent of the installed client |
+| `test_reviewer_fixes.py::TransportTests::test_real_shared_client_oversized_material_follows_its_transport` | direct-call unit | installed shared client through the fake ask process: oversized material blocks under legacy argv; under prompt-file it reaches the fake ask whole in a mode 0600 file and completes the round |
+
+The fake ask reads `--prompt-file` when present and otherwise reads the argv
+prompt. The material/order test verifies the resulting text in either shape.
+Prompt-file environment overflow still stops before process start; NEXT directs
+inspection of the returned argv and environment rather than waiting for a
+shared-client change to land.
+
+The direct-call reset scanner checks AST environment accesses, so recovery
+guidance mentioning the environment is not mistaken for an import-time read.

@@ -18,9 +18,11 @@ LOOP_RULES = """Loop rules:
 """
 
 PREREQUISITE_PROTOCOL = ("If the unit derives a prerequisite that needs its own row, append a line to the "
-    "writer report: grill-prerequisite: followed by one JSON object with claim, evidence, "
+    "worker report: grill-prerequisite: followed by one JSON object with claim, evidence, "
     "affected_scope (relative paths), and proposed_action. The controller independently reviews "
-    "derivability and alone adds the row and dependency. Never edit the queue.\n")
+    "derivability and alone adds the row and dependency. For the fixing reviewer, these request "
+    "lines accompany the bounded review; they are extracted separately from its headers and findings. "
+    "Never edit the queue.\n")
 
 
 def load_tool(path, name):
@@ -33,9 +35,12 @@ def load_tool(path, name):
 
 
 def extend_prompt(text, history, reason=""):
+    changes = [item["approach_change"] for item in history if isinstance(item, dict) and item.get("approach_change")]
     return (text + "\n" + LOOP_RULES + PREREQUISITE_PROTOCOL
             + "\nController findings (all earlier rounds):\n" + json.dumps(history, ensure_ascii=False)
-            + "\nRow reason and owner answers:\n" + reason + "\n")
+            + "\nRow reason and owner answers:\n" + reason + "\n"
+            + ("\nThe controller's approach changes (new reviewer briefs):\n" + "\n".join(changes) + "\n"
+               if changes else ""))
 
 
 def install_contract(tool, snapshot, reference):
@@ -65,14 +70,17 @@ def main():
     drive = tool.drive
     def collect(args, directory):
         record = drive(args, directory)
-        report = record.get("writer", {}).get("report")
         prerequisites = []
-        if report and Path(report).is_file():
-            for line in Path(report).read_text().splitlines():
-                if line.startswith("grill-prerequisite: "):
-                    prerequisites.append(json.loads(line.split(": ", 1)[1]))
+        for role in ("writer", "reviewer"):
+            report = record.get(role, {}).get("report")
+            if report and Path(report).is_file():
+                for line in Path(report).read_text().splitlines():
+                    if line.startswith("grill-prerequisite: "):
+                        prerequisites.append(json.loads(line.split(": ", 1)[1]))
         if prerequisites:
             record["prerequisites"] = prerequisites
+            if hasattr(tool, "R") and record.get("paths", {}).get("record"):
+                tool.R.atomic_json(record["paths"]["record"], record)
         return record
     tool.drive = collect
     # New directories have no local history. Keep the existing review validator's
@@ -85,6 +93,8 @@ def main():
             # location-bearing review_summary entries.
             reviews = []
             for item in earlier:
+                if item.get("kind") == "question":
+                    continue
                 located = [f for f in item["findings"] if isinstance(f, dict) and "finding" in f]
                 if located:
                     reviews.append(dict(round=item["round"], findings=located))
@@ -123,6 +133,19 @@ def main():
             original_call = tool.call
             def call(script, *args):
                 nonlocal role_deadline
+                if script == "review_summary.py" and "--report" in args:
+                    # The controller protocol is outside the bounded review.
+                    # Keep the original worker report whole for extraction and
+                    # give the validator only its headers and findings.
+                    args = list(args)
+                    index = args.index("--report") + 1
+                    report = Path(args[index])
+                    lines = report.read_bytes().splitlines(keepends=True)
+                    review = [line for line in lines if not line.startswith(b"grill-prerequisite: ")]
+                    if review != lines:
+                        filtered = report.with_name(report.name + ".review")
+                        filtered.write_bytes(b"".join(review))
+                        args[index] = filtered
                 if script == "spawn.py":
                     role_deadline = time.time() + float(os.environ["GRILL_ROUND_SECONDS"])
                     phase("spawn", role_deadline)
@@ -132,15 +155,18 @@ def main():
                     args = (*args, "--prior-findings", directory / "round-1/prior-findings.json")
                 if (script == "deliver.py" and "--reviewer" in args
                         and "GRILL_SPEC_SNAPSHOT" in os.environ):
-                    report = (active_record or {}).get("writer", {}).get("report")
-                    if not report:
+                    record = active_record or {}
+                    report = record.get("writer", {}).get("report")
+                    # A writer works loop round 1 only (d-ah-20261013-124703);
+                    # a later round's reviewer has no writer report to assess.
+                    if not report and "writer" in record.get("roles", ["writer"]):
                         raise RunError("spec reviewer requires the writer verification report")
                     args = list(args)
                     index = args.index("--task-file") + 1
                     source = Path(args[index])
                     reviewer_task = source.with_name("reviewer-task.txt")
-                    reviewer_task.write_text(source.read_text() + "\nWriter verification evidence (read and assess "
-                        "independently; assertions alone are not evidence):\n" + str(report) + "\n")
+                    reviewer_task.write_text(source.read_text() + ("\nWriter verification evidence (read and assess "
+                        "independently; assertions alone are not evidence):\n" + str(report) + "\n" if report else ""))
                     args[index] = reviewer_task
                 return original_call(script, *args)
             tool.call = call

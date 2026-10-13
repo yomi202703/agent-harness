@@ -39,9 +39,13 @@ python3 "$S/round.py" --lane "$LANE" --worktree "$WORKTREE" --branch "$BRANCH" \
   --base "$BASE_COMMIT" --unit "$UNIT" --row "$ROW" --round-dir "$RUN"
 ```
 
-One invocation runs one writer/reviewer round; writer kind defaults to codex
-(`--writer-kind claude` reverses the pair). Use the same round directory for
-revision rounds: all earlier findings are included in both workers' task.
+One invocation runs one round; writer kind defaults to codex
+(`--writer-kind claude` reverses the pair). Loop round 1 spawns a writer, closes
+its pane, then a fixing reviewer; every later round spawns only the fixing
+reviewer, as a writer in the lane worktree, handed the previous round's open
+items (d-ah-20261013-124703). Use the same round directory for revision rounds;
+a caller that moves rounds across directories passes `--round-offset` (rounds
+already spent) so the loop round stays counted.
 The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
 queue and its decision-unit directory. There is no caller-written task file.
 Before any keyed answer is sent, `deliver.py --resolve-key` durably saves its
@@ -76,16 +80,30 @@ spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; exhausted
 rows go to the owner. `--timeout-ms` defaults to 3600000 per writer/reviewer;
 timeout recovery does not allocate a new round.
-Exit 0 means ok, 10 changes-needed, 11 blocking, 12 needs_decision, 13
-left_behind (the owner decides), 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
+Exit 0 means done, 10 changes-needed, 11 blocking (failing acceptance
+included), 12 needs_decision, 13 left_behind for the owner, 14 a first
+left_behind for the orchestrator, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
 batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
 
 ## Readers and writers
 
-`round.py` spawns a writer with `--write` on the supplied lane, then a reader
-with `--cwd` there and the opposite family. It validates the review and closes
+`round.py` spawns a writer with `--write` on the supplied lane in loop round 1
+only, closes that pane, then spawns the fixing reviewer of the opposite family
+with `--write` there; it fixes, commits and reports only what it left unfixed.
+After it, `review_summary.py` validates the report, `outside_check.py` runs the
+read-only outside check on the reviewer's last commit (bare Opus on odd loop
+rounds, ChatGPT on even; row, decision, diff, changed files in full, calling and
+called files; the bare agent gets web search and arXiv only, no GitHub), then
+the row's acceptance runs in the worktree. ChatGPT's shared client carries the
+whole prompt by file; the preflight measures its returned argv and inherited
+environment, so oversized material can pass while OS transport limits still
+fail closed. An incomplete or unreadable check
+stops the round as `died` without spending it; `--retry` reruns the check once.
+Open items are reviewer findings, outside findings, failing acceptance tests
+with their output and a dirty worktree; done (exit 0) needs one commit with a
+complete check, no finding, passing acceptance and no open item. It closes
 only that round's tabs. The worktree survives. Read its validated result, never
 run `git diff` on a writer branch or read raw test output. Choose another round
 for `changes-needed` or `blocking`. The reviewer marks follow-ons of earlier
@@ -93,8 +111,11 @@ findings with `same_theme_as: R:I <label>`, the label left_behind (the earlier
 defect is still there), introduced (a new defect the fix created) or moved (the
 earlier defect at another site); an unlabelled mark is refused. The record keeps
 id and label beside exact path/line `prior` links and counts marked findings in
-`repeats`. Only left_behind is a recurrence (d-ah-20261010-130955): the round
-exits 13 and the next round is refused until the owner's word is passed as
+`repeats`. Only left_behind is a recurrence (d-ah-20261010-130955). The first
+on an item exits 14: the next round is refused until the orchestrator passes a
+new reviewer brief as `--approach-brief FILE` (a split or a decision change is
+the orchestrator's, outside `round.py`). A second left_behind on that item exits
+13 and the next round is refused until the owner's word is passed as
 `--owner-continue`. An introduced or moved repeat is the caller's next round.
 Questions return to the caller without an answer or tab cleanup; inspect the
 record and ledger before continuing. Merging is the owner's act.

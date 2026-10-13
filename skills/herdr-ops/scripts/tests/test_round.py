@@ -27,7 +27,9 @@ def launched_kind(call):
     return Path(shlex.split(call[3])[1]).read_text().split()[2]
 
 
-class RoundTests(unittest.TestCase):
+class RoundFixture(unittest.TestCase):
+    """A sacrificial lane, its committed queue and unit, and the fake herdr and outside clients."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="ho-round-")
         self.addCleanup(self.tmp.cleanup)
@@ -43,20 +45,50 @@ class RoundTests(unittest.TestCase):
         self.queue = self.lane / "docs/TODO.jsonl"
         self.queue.parent.mkdir()
         self.row = {"id": "todo-test", "decision": "d-test", "body": "Fix the assigned behavior.",
-                    "p": 1, "status": "open", "acceptance": "python3 -m unittest"}
-        self.queue.write_text(json.dumps(self.row) + "\n")
+                    "p": 1, "status": "open", "acceptance": "python3 -c pass"}
+        unit = self.lane / "docs/decisions/units/d-test.md"
+        unit.parent.mkdir(parents=True)
+        unit.write_text("# d-test\n\n- choice: Fix the assigned behavior.\n")
+        self.write_queue(self.row)
         self.run_dir = self.root / "rounds"
+
+    def write_queue(self, row):
+        """The queue as the lane commits it: the outside check reads the row at the judged commit."""
+        self.queue.write_text(json.dumps(row) + "\n")
+        self.commit("Queue")
+
+    def commit(self, message, path=None, text=None):
+        if path:
+            (self.lane / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.lane / path).write_text(text)
+        subprocess.run(["git", "-C", str(self.lane), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(self.lane), "-c", "core.hooksPath=/dev/null", "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", message],
+                       check=True)
+        return subprocess.check_output(["git", "-C", str(self.lane), "rev-parse", "HEAD"], text=True).strip()
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.repo), *args], check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def fake(self, verdict="ok", finding=None, question=None, reviewer_question=None):
+    def writer_round(self):
+        """Whether the next round run in self.run_dir is loop round 1, the only one with a writer."""
+        def complete(path):
+            try:
+                return json.loads(path.read_text()).get("stage") == "complete"
+            except (ValueError, AttributeError):
+                return False
+        return not any(complete(path) for path in self.run_dir.glob("round-*.json"))
+
+    def fake(self, verdict="ok", finding=None, question=None, reviewer_question=None, writer=None):
         review = f"verdict: {verdict}\nchecks: unit=pass\ndiffstat: 1 files, +1 -0\n"
         if finding:
             review += finding + "\n"
+        writer = self.writer_round() if writer is None else writer
         entries = [{"match": ["status", "--json"], "stdout": json.dumps(F.STATUS_OK)}]
         for index, role in enumerate(("w", "r"), 1):
+            if role == "w" and not writer:
+                continue
             pane, tab = f"w8T:p{index+10}", f"w8T:t{index+10}"
             prompt = {"match": ["agent", "prompt", pane], "stdout": F.agent_info("idle")}
             q = question if role == "w" else reviewer_question
@@ -69,8 +101,14 @@ class RoundTests(unittest.TestCase):
                 prompt,
                 {"match": ["agent", "wait", pane], "stdout": F.agent_info("working")},
             ])
+        if writer:
+            # The writer's pane closes before the reviewer starts (R1).
+            entries.extend([
+                {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t11", "w8T:tOther"])},
+                {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther"])},
+            ])
         entries.extend([
-            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t11", "w8T:t12", "w8T:tOther"])},
+            {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:t12", "w8T:tOther"])},
             {"match": ["tab", "close"], "stdout": F.TAB_CLOSE_OK, "count": -1},
             {"match": ["tab", "list"], "stdout": F.tab_list(["w8T:tOther"])},
         ])
@@ -124,6 +162,9 @@ class RoundTests(unittest.TestCase):
         self.assertEqual((code, out["error"]["stop_state"]), (2, "died"))
         return fake
 
+
+
+class RoundTests(RoundFixture):
     def test_died_state_refuses_resume_even_with_exit_twelve_and_counts_retry(self):
         fake = self.blocked_delivery()
         before = self.record(1)
@@ -210,12 +251,12 @@ class RoundTests(unittest.TestCase):
         for change in ({"id": "other"}, {"status": "done"}, {"status": "waiting_owner"},
                        {"status": "blocked"}, {"status": None}, {"decision": "other"}):
             with self.subTest(change=change):
-                self.queue.write_text(json.dumps({**self.row, **change}) + "\n")
+                self.write_queue({**self.row, **change})
                 fake = self.fake()
                 code, out = self.run_round(fake)
                 self.assertEqual((code, out["error"]["code"]), (2, "round_row"))
                 self.assertEqual(fake.calls(), [])
-        self.queue.write_text(json.dumps(self.row) + "\n")
+        self.write_queue(self.row)
         code, out = self.run_round(self.fake(), "--task-file", "caller-brief")
         self.assertEqual((code, out["error"]["code"]), (2, "round_usage"))
         code, out = self.run_round(self.fake())
@@ -231,7 +272,7 @@ class RoundTests(unittest.TestCase):
         # not in the row's quotation, so the quotation must reach its brief.
         quote = {"file": "docs/decisions/units/d-test.md",
                  "text": "A row quotes, verbatim, the passage\nit builds."}
-        self.queue.write_text(json.dumps({**self.row, "quote": quote}) + "\n")
+        self.write_queue({**self.row, "quote": quote})
         code, out = self.run_round(self.fake())
         self.assertEqual(code, 0, out)
         for role in ("writer", "reviewer"):
@@ -240,7 +281,7 @@ class RoundTests(unittest.TestCase):
             self.assertIn("verbatim, from docs/decisions/units/d-test.md", brief)
             self.assertIn("find every change whose basis is not in the row's quotation and every "
                           "citation too vague to decide that, and raise each as a finding", brief)
-        self.queue.write_text(json.dumps(self.row) + "\n")
+        self.write_queue(self.row)
         code, out = self.run_round(self.fake())
         self.assertEqual(code, 0, out)
         brief = Path(self.record(2)["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
@@ -835,7 +876,16 @@ cli.R.atomic_json=write""")
         self.assertEqual([c[-1] for c in calls if c[:2] == ["tab", "close"]], ["w8T:t11", "w8T:t12"])
         self.assertTrue(self.lane.exists())
         ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
-        self.assertEqual([e["write"] for e in ledger["created"]], [True, False])
+        # Both are writers in the lane worktree: the reviewer fixes what it finds (R1).
+        self.assertEqual([e["write"] for e in ledger["created"]], [True, True])
+        self.assertEqual(record["writer"]["closed"]["closed"], ["w8T:t11"])
+        self.assertLess(calls.index(["tab", "close", "w8T:t11"]),
+                        [i for i, c in enumerate(calls) if c[:2] == ["tab", "create"]][1])
+        self.assertEqual(record["outside"]["client"], "opus")
+        self.assertEqual(record["outside"]["commit"], record["acceptance"]["commit"])
+        self.assertEqual(record["outside"]["commit"], record["judged_commit"])
+        self.assertTrue(record["done"])
+        self.assertEqual([c["client"] for c in fake.outside_calls()], ["opus"])
         events = [json.loads(line) for line in (Path(record["paths"]["directory"]) / "events.jsonl").read_text().splitlines()]
         self.assertEqual(len([e for e in events if e["kind"] == "result"]), 2)
 
@@ -854,10 +904,12 @@ cli.R.atomic_json=write""")
         self.assertIn("same_theme_as", brief)
         task = Path(two["paths"]["task"]).read_text()
         self.assertIn(finding, task)
-        for role in ("writer", "reviewer"):
-            self.assertNotEqual(one[role]["attempt_id"], two[role]["attempt_id"])
-            self.assertNotEqual(one[role]["report"], two[role]["report"])
-            self.assertIn(task, Path(two[role]["report"]).parent.joinpath("brief.txt").read_text())
+        # d-ah-20261013-124703: round 2 has a fresh reviewer and no writer.
+        self.assertEqual((one["roles"], two["roles"]), (["writer", "reviewer"], ["reviewer"]))
+        self.assertNotIn("attempt_id", two["writer"])
+        self.assertNotEqual(one["reviewer"]["attempt_id"], two["reviewer"]["attempt_id"])
+        self.assertNotEqual(one["reviewer"]["report"], two["reviewer"]["report"])
+        self.assertIn(task, Path(two["reviewer"]["report"]).parent.joinpath("brief.txt").read_text())
         code, out = self.run_round(self.fake("blocking", "- [blocking] src/a.py:12 Still broken."))
         self.assertEqual(code, 11, out)
         self.assertEqual(self.record(3)["findings"][0]["prior"], ["1:1", "2:1"])
@@ -888,7 +940,8 @@ cli.R.atomic_json=write""")
         fake = self.fake(reviewer_question="needs-decision: Which check?")
         code, out = self.run_round(fake)
         self.assertEqual(code, 12, out)
-        self.assertFalse(any(c[:2] == ["tab", "close"] for c in fake.calls()))
+        # Only the writer's pane, closed before the reviewer started.
+        self.assertEqual([c for c in fake.calls() if c[:2] == ["tab", "close"]], [["tab", "close", "w8T:t11"]])
         self.run_dir = self.root / "malformed"
         code, out = self.run_round(self.fake(verdict="invalid"))
         self.assertEqual((code, out["error"]["code"]), (2, "review_malformed"))
@@ -971,13 +1024,19 @@ cli.R.atomic_json=write""")
         self.assertEqual(code, 10, out)
         record = self.record(1)
         for findings in ([{"finding": "not a location", "prior": []}], ["not a location"]):
-            record["findings"] = findings
-            (self.run_dir / "round-1.json").write_text(json.dumps(record))
-            fake = self.fake()
-            code, out = self.run_round(fake)
-            self.assertEqual((code, out["error"]["code"]), (2, "round_history"))
-            self.assertIn("next", out["error"])
-            self.assertEqual(fake.calls(), [])
+            # A legacy record keeps findings only; a current one also keeps open items.
+            for items in (None, findings):
+                record.pop("open_items", None)
+                record["findings"] = findings
+                if items is not None:
+                    record["open_items"] = [{"source": "reviewer", "finding": "not a location", "id": "1:1"}]
+                (self.run_dir / "round-1.json").write_text(json.dumps(record))
+                (self.run_dir / "stop.json").unlink(missing_ok=True)
+                fake = self.fake(writer=False)
+                code, out = self.run_round(fake)
+                self.assertEqual((code, out["error"]["code"]), (2, "round_history"))
+                self.assertIn("next", out["error"])
+                self.assertEqual(fake.calls(), [])
 
     def test_reviewer_wait_uses_writer_cutoff_and_ignores_writer_terminal_event(self):
         ledger = self.root / "ledger.json"
@@ -1001,7 +1060,8 @@ cli.R.atomic_json=write""")
         self.assertEqual(two["findings"][0]["prior"], [])
         self.assertEqual(out["result"]["repeats"], 1)
         code, out = self.run_round(self.fake("ok", "- [minor] c.py:2 Empty input again. same_theme_as: 1:1 introduced"))
-        self.assertEqual(code, 0, out)  # repeat count never decides an exit code
+        # An unfixed finding is an open item whatever its label; a repeat count never decides an exit code.
+        self.assertEqual(code, 10, out)
         three = self.record(3)
         writer_task = Path(three["paths"]["task"]).read_text()
         self.assertIn("Fix empty input.", writer_task)
@@ -1011,7 +1071,7 @@ cli.R.atomic_json=write""")
         self.assertIn('"id": "2:1"', brief)
         self.assertIn("different paths or lines", brief)
         self.assertEqual(three["repeats"], 1)
-        self.assertGreater(two["reviewer"]["last_seq"], two["writer"]["last_seq"])
+        self.assertNotIn("last_seq", two["writer"])  # no writer after loop round 1
         self.assertEqual(two["reviewer"]["last_seq"], two["wait_seq"])
 
     def test_unknown_repeat_id_refused(self):
@@ -1040,28 +1100,49 @@ cli.R.atomic_json=write""")
         self.assertEqual(code, 0, out)
         self.assertNotIn("owner_continued", self.record(4))
 
-    def test_left_behind_stops_for_the_owner_until_owner_continue(self):
+    def test_first_left_behind_goes_to_orchestrator_second_to_owner(self):
+        """R5 as amended: the session changes the approach once; the same item again is the owner's."""
         refused = self.fake()
-        code, out = self.run_round(refused, "--owner-continue")
-        self.assertEqual((code, out["error"]["code"]), (2, "round_owner_continue"))
+        for flag in (["--owner-continue"], ["--approach-brief", str(self.root / "brief.txt")]):
+            code, out = self.run_round(refused, *flag)
+            self.assertEqual(code, 2, out)
+            self.assertIn(out["error"]["code"], ("round_owner_continue", "round_approach_brief"))
         self.assertEqual(refused.calls(), [])
         code, out = self.run_round(self.fake("changes-needed", "- [minor] a.py:1 Fix empty input."))
         self.assertEqual(code, 10, out)
         code, out = self.run_round(self.fake("ok", "- [minor] a.py:1 Empty input still crashes. same_theme_as: 1:1 left_behind"))
-        self.assertEqual(code, 13, out)
+        self.assertEqual(code, 14, out)
         two = self.record(2)
-        self.assertEqual((two["stage"], two["stop_state"], two["verdict"], two["left_behind"], two["exit_code"]),
-                         ("complete", None, "ok", True, 13))
-        self.assertIn("owner", two["next"])
-        self.assertEqual(out["result"]["left_behind"], True)
-        refused = self.fake()
-        code, out = self.run_round(refused)
-        self.assertEqual((code, out["error"]["code"]), (2, "round_left_behind"))
-        self.assertEqual(refused.calls(), [])
+        self.assertEqual((two["stage"], two["stop_state"], two["left_behind"], two["exit_code"], two["escalation"]),
+                         ("complete", None, True, 14, {"to": "orchestrator", "roots": ["1:1"]}))
+        self.assertIn("--approach-brief", two["next"])
+        for flag in ([], ["--owner-continue"]):
+            refused = self.fake()
+            code, out = self.run_round(refused, *flag)
+            self.assertEqual(code, 2, out)
+            self.assertEqual(refused.calls(), [])
         self.assertFalse((self.run_dir / "round-3.json").exists())
+        brief = self.root / "brief.txt"
+        brief.write_text("Fix empty input where the parser reads it, not at the caller.")
+        code, out = self.run_round(self.fake("ok", "- [minor] b.py:7 Empty input still crashes. same_theme_as: 2:1 left_behind"),
+                                   "--approach-brief", str(brief))
+        self.assertEqual(code, 13, out)
+        three = self.record(3)
+        self.assertEqual(three["approach_change"]["text"], brief.read_text())
+        self.assertEqual(three["approach_change"]["after_round"], 2)
+        self.assertIn(brief.read_text(), Path(three["reviewer"]["report"]).parent.joinpath("brief.txt").read_text())
+        self.assertEqual(three["roles"], ["reviewer"])
+        self.assertEqual(three["escalation"], {"to": "owner", "roots": ["1:1"]})
+        self.assertIn("owner", three["next"])
+        refused = self.fake()
+        for flag in ([], ["--approach-brief", str(brief)]):
+            code, out = self.run_round(refused, *flag)
+            self.assertEqual(code, 2, out)
+        self.assertEqual(refused.calls(), [])
         code, out = self.run_round(self.fake(), "--owner-continue")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.record(3)["owner_continued"], 2)
+        four = self.record(4)
+        self.assertEqual((four["owner_continued"], four["roles"], four["done"]), (3, ["reviewer"], True))
 
     def test_needs_decision_requires_matching_answer_record_not_receipt_or_exit_code(self):
         fake = self.fake(question="needs-decision: [key=scope] Which scope?")
@@ -1117,3 +1198,220 @@ cli.R.atomic_json=write""")
                     self.assertEqual(fake.calls(), [])
                     self.assertEqual(path.read_bytes() if path.exists() else None, before)
                 self.assertFalse((self.run_dir / "round-2.json").exists())
+
+
+def opus(*findings, complete=True):
+    return {"answer": {"complete": complete, "findings": [
+        {"severity": severity, "path": path, "line": line, "finding": text} for severity, path, line, text in findings]}}
+
+
+def chatgpt(*findings, complete=True):
+    return {"reply": json.dumps(opus(*findings, complete=complete)["answer"])}
+
+
+class RoundLoopTests(RoundFixture):
+    """d-ah-20261010-161500 R1 to R8 as amended by d-ah-20261013-124703, through the real round.py."""
+
+    def acceptance_file(self, text):
+        """A row acceptance whose outcome the test sets: prints the file, fails unless it says pass."""
+        state = self.root / "acceptance-state"
+        state.write_text(text)
+        self.write_queue({**self.row, "acceptance": f"python3 -c \"import pathlib,sys; t=pathlib.Path({str(state)!r})"
+                          f".read_text(); print(t); sys.exit(0 if t == 'pass' else 1)\""})
+        return state
+
+    def test_no_round_after_the_first_spawns_a_writer(self):
+        records, kinds = [], []
+        for number in (1, 2, 3):
+            fake = self.fake("changes-needed", f"- [minor] src/a.py:{number} Still open.")
+            code, out = self.run_round(fake)
+            self.assertEqual(code, 10, out)
+            record = self.record(number)
+            records.append(record)
+            kinds.append([launched_kind(c) for c in launches(fake.calls())])
+            ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
+            self.assertEqual([e["write"] for e in ledger["created"]], [True] * len(record["roles"]))
+            brief = Path(record["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+            self.assertIn("You are the fixing reviewer: a writer in the lane worktree.", brief)
+            self.assertNotIn("You are a reader", brief)
+        self.assertEqual(kinds, [["codex", "claude"], ["claude"], ["claude"]])
+        self.assertEqual([r["roles"] for r in records], [["writer", "reviewer"], ["reviewer"], ["reviewer"]])
+        self.assertEqual([r["loop_round"] for r in records], [1, 2, 3])
+        self.assertTrue(all("attempt_id" not in r["writer"] for r in records[1:]))
+        # A controller's later directory continues the loop: no writer, the order carries on.
+        self.run_dir = self.root / "offset"
+        fake = self.fake(writer=False)
+        code, out = self.run_round(fake, "--round-offset", "3")
+        self.assertEqual(code, 0, out)
+        record = self.record(1)
+        self.assertEqual((record["loop_round"], record["roles"], record["outside"]["client"]), (4, ["reviewer"], "chatgpt"))
+        self.assertEqual([launched_kind(c) for c in launches(fake.calls())], ["claude"])
+        code, out = self.run_round(self.fake(writer=False), "--round-offset", "1")
+        self.assertEqual((code, out["error"]["code"]), (2, "round_identity"))
+
+    def test_outside_check_order_material_and_tools(self):
+        (self.lane / "src").mkdir()
+        (self.lane / "src/parse.py").write_text("def parse(text):\n    return text\n")
+        (self.lane / "src/caller.py").write_text("from parse import parse\n\nprint(parse('x'))\n")
+        (self.lane / "src/other.py").write_text("print('unrelated')\n")
+        self.base = self.commit("Base with a caller")
+        self.commit("Change parse", "src/parse.py", "def parse(text):\n    return text.strip()\n")
+        clients = []
+        for number in (1, 2, 3):
+            fake = self.fake()
+            code, out = self.run_round(fake)
+            calls = fake.outside_calls()
+            clients += [c["client"] for c in calls if c["client"] != "chatgpt-fetch"]
+            prompt = calls[0]["stdin"]
+            if calls[0]["client"] == "chatgpt":
+                argv = calls[0]["argv"]
+                prompt = (Path(argv[argv.index("--prompt-file") + 1]).read_text()
+                          if "--prompt-file" in argv else argv[-1])
+                self.assertEqual(prompt, calls[0]["stdin"])
+            for text in ('"id": "todo-test"', "DECISION (d-test):", "- choice: Fix the assigned behavior.",
+                         "DIFF ", "CHANGED FILE src/parse.py", "return text.strip()",
+                         "RELATED FILE src/caller.py", "from parse import parse", "no earlier context"):
+                self.assertIn(text, prompt)
+            self.assertNotIn("unrelated", prompt)
+            record = self.record(number)
+            self.assertEqual(record["outside"]["related"], ["src/caller.py"])
+            self.assertEqual(record["outside"]["commit"], record["judged_commit"])
+            if calls[0]["client"] == "opus":
+                argv = calls[0]["argv"]
+                self.assertEqual(argv[argv.index("--tools") + 1], "WebSearch,WebFetch")
+                allowed = argv[argv.index("--allowedTools") + 1:argv.index("--disallowedTools")]
+                self.assertEqual(allowed, ["WebSearch", "WebFetch(domain:export.arxiv.org)"])
+                denied = argv[argv.index("--disallowedTools") + 1:argv.index("--permission-mode")]
+                for tool in ("Agent", "Task", "Bash", "Read", "WebFetch(domain:github.com)",
+                             "WebFetch(domain:api.github.com)"):
+                    self.assertIn(tool, denied)
+                self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+                self.assertEqual(argv[argv.index("--model") + 1], "opus")
+                self.assertIn("--strict-mcp-config", argv)
+            else:
+                self.assertNotIn("--effort", calls[0]["argv"])  # ChatGPT as configured: no model, no effort
+                self.assertEqual([c["client"] for c in calls], ["chatgpt", "chatgpt-fetch"])
+            self.assertEqual(code, 0, out)
+            # The next round judges a commit this one did not.
+            self.commit(f"Round {number} fix", "src/parse.py", f"def parse(text):\n    return text.strip()  # {number}\n")
+        self.assertEqual(clients, ["opus", "chatgpt", "opus"])
+
+    def test_open_items_are_handed_to_the_next_reviewer_and_repeat_as_left_behind(self):
+        self.acceptance_file("FAILED tests/test_x.py::test_y - boom")
+        fake = self.fake("changes-needed", "- [minor] src/a.py:3 Needs the owner's scope.")
+        fake.outside("opus", [opus(("blocking", "src/b.py", 9, "Caller breaks on empty input."))])
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 11, out)
+        one = self.record(1)
+        self.assertEqual([(i["id"], i["source"]) for i in one["open_items"]],
+                         [("1:1", "reviewer"), ("1:2", "outside"), ("1:3", "acceptance")])
+        self.assertEqual(one["open_items"][2]["test"], "tests/test_x.py::test_y")
+        self.assertIn("boom", one["open_items"][2]["output"])
+        self.assertFalse(one["done"])
+        self.assertEqual(one["exit_code"], 11)
+        # Round 2: the reviewer fixes the outside finding; the test still fails.
+        fake = self.fake("ok")
+        fake.outside("chatgpt", [chatgpt()])
+        code, out = self.run_round(fake)
+        self.assertEqual(code, 14, out)
+        two = self.record(2)
+        brief = Path(two["reviewer"]["report"]).parent.joinpath("brief.txt").read_text()
+        self.assertIn("Open items handed to this round's reviewer", brief)
+        for text in ('"id": "1:1"', '"id": "1:2"', '"id": "1:3"', "Caller breaks on empty input.",
+                     "Needs the owner's scope.", "boom"):
+            self.assertIn(text, brief)
+        self.assertEqual(two["open_items"], [{
+            "source": "acceptance", "test": "tests/test_x.py::test_y",
+            "finding": f"acceptance test tests/test_x.py::test_y fails on {two['judged_commit'][:12]}",
+            "output": "FAILED tests/test_x.py::test_y - boom\n", "same_theme_as": "1:3", "label": "left_behind",
+            "id": "2:1"}])
+        self.assertEqual(two["escalation"], {"to": "orchestrator", "roots": ["1:3"]})
+        self.assertEqual(two["roles"], ["reviewer"])
+
+    def test_incomplete_or_unreadable_outside_check_stops_without_spending_a_round(self):
+        cases = [("opus exits", {"exit": 1, "stdout": ""}, "outside_incomplete"),
+                 ("opus error", {"stdout": json.dumps({"type": "result", "is_error": True, "result": "x"})},
+                  "outside_incomplete"),
+                 ("not complete", opus(complete=False), "outside_incomplete"),
+                 ("not json", {"stdout": "I reviewed it and it looks fine."}, "outside_unreadable"),
+                 ("bad finding", {"answer": {"complete": True, "findings": [{"severity": "minor"}]}},
+                  "outside_unreadable")]
+        for name, answer, code_name in cases:
+            with self.subTest(name=name):
+                self.run_dir = self.root / name.replace(" ", "-")
+                fake = self.fake()
+                fake.outside("opus", [answer])
+                code, out = self.run_round(fake)
+                self.assertEqual((code, out["error"]["code"], out["error"]["stop_state"]), (2, code_name, "died"))
+                record = self.record(1)
+                self.assertEqual((record["stage"], record["outside"]["complete"], record.get("done")),
+                                 ("outside_check", False, None))
+                self.assertNotIn("open_items", record)  # never read as no findings
+                self.assertNotIn("acceptance", [k for k, v in record.items() if v])
+                # The counted retry resumes at the outside check: no spawn, same round.
+                recovery = self.fake(writer=False)
+                code, out = self.run_round(recovery, "--retry")
+                self.assertEqual(code, 0, out)
+                after = self.record(1)
+                self.assertEqual((after["round"], after["retry_count"], len(after["outside_attempts"])), (1, 1, 2))
+                self.assertEqual([c for c in recovery.calls() if c[:2] in (["tab", "create"], ["agent", "prompt"])], [])
+                self.assertFalse((self.run_dir / "round-2.json").exists())
+        # ChatGPT's holes in round 2 stop the same way.
+        for name, answer, code_name in (("send", {"send_exit": 3}, "outside_incomplete"),
+                                        ("reply", {"reply": "no json here"}, "outside_unreadable")):
+            with self.subTest(client="chatgpt", name=name):
+                self.run_dir = self.root / ("chatgpt-" + name)
+                code, out = self.run_round(self.fake("changes-needed", "- [minor] src/a.py:1 Open."))
+                self.assertEqual(code, 10, out)
+                fake = self.fake()
+                fake.outside("chatgpt", [answer])
+                code, out = self.run_round(fake)
+                self.assertEqual((code, out["error"]["code"]), (2, code_name))
+                self.assertEqual(self.record(2)["outside"]["client"], "chatgpt")
+                self.assertEqual(self.record(2)["stage"], "outside_check")
+
+    def test_done_only_on_one_clean_commit_with_no_finding_and_passing_acceptance(self):
+        for name in ("outside finding", "acceptance fails", "dirty worktree", "reviewer unfixed"):
+            with self.subTest(name=name):
+                self.run_dir = self.root / name.replace(" ", "-")
+                state = self.acceptance_file("fail" if name == "acceptance fails" else "pass")
+                fake = self.fake(*(("changes-needed", "- [minor] src/a.py:1 Left.") if name == "reviewer unfixed" else ()))
+                if name == "outside finding":
+                    fake.outside("opus", [opus(("minor", "src/a.py", 2, "Edge case."))])
+                stray = self.lane / "stray.txt"
+                if name == "dirty worktree":
+                    stray.write_text("uncommitted")
+                code, out = self.run_round(fake)
+                stray.unlink(missing_ok=True)
+                record = self.record(1)
+                self.assertIn(code, (10, 11), out)
+                self.assertFalse(record["done"])
+                self.assertEqual(len(record["open_items"]), 1)
+                state.write_text("pass")
+        self.run_dir = self.root / "done"
+        code, out = self.run_round(self.fake())
+        self.assertEqual(code, 0, out)
+        record = self.record(1)
+        self.assertTrue(record["done"] and record["clean"] and record["acceptance"]["passed"])
+        self.assertEqual(record["outside"]["findings"], [])
+
+    def test_round_state_persists_across_a_resumed_process(self):
+        code, out = self.run_round(self.fake("changes-needed", "- [minor] src/a.py:1 Open."))
+        self.assertEqual(code, 10, out)
+        fake = self.fake()
+        fake.outside("chatgpt", [{"send_exit": 1}])
+        code, out = self.run_round(fake)
+        self.assertEqual((code, out["error"]["stop_state"]), (2, "died"))
+        recovery = self.fake(writer=False)
+        recovery.outside("chatgpt", [chatgpt(("minor", "src/a.py", 4, "Still open after the fix."))])
+        # Process: the resumed controller knows only what the stopped round left on disk.
+        code, out = self.run_round(recovery, "--retry", run=F.run)
+        self.assertEqual(code, 10, out)
+        two = self.record(2)
+        self.assertEqual((two["round"], two["loop_round"], two["outside"]["client"], two["roles"]),
+                         (2, 2, "chatgpt", ["reviewer"]))
+        self.assertEqual([c["client"] for c in recovery.outside_calls()], ["chatgpt", "chatgpt-fetch"])
+        self.assertEqual(two["open_items"][0]["finding"], "- [minor] src/a.py:4 Still open after the fix.")
+        code, out = self.run_round(self.fake(), run=F.run)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.record(3)["loop_round"], self.record(3)["outside"]["client"]), (3, "opus"))
