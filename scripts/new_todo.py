@@ -151,7 +151,8 @@ def sorted_queue(text: str) -> str:
         row = json.loads(line)
         return row["p"], row["id"]
     chunks = sorted(text.splitlines(keepends=True), key=rank)
-    return "".join(chunk if chunk.endswith("\n") else chunk + "\n" for chunk in chunks)
+    return "".join(chunk if chunk.endswith("\n") or index == len(chunks) - 1
+                   else chunk + "\n" for index, chunk in enumerate(chunks))
 
 
 def write_queue(queue: Path, before: str, after: str) -> None:
@@ -183,7 +184,8 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     if moved:
         if not check_todo.has_move_receipt(queue, view, before, swept):
             raise SystemExit("swept rows have no move receipt; nothing was written")
-        before_move = before + moved_text
+        separator = "\n" if before and not before.endswith("\n") else ""
+        before_move = before + separator + moved_text
         if (check_todo.unordered_lines(before_move) != check_todo.unordered_lines(head)
                 and not check_todo.has_write_receipt(queue, head, before_move)):
             raise SystemExit("swept rows have unscripted changes; nothing was written")
@@ -215,7 +217,8 @@ def write_queue(queue: Path, before: str, after: str) -> None:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
     if moved:
-        check_todo.record_write(queue, head, after + moved_text)
+        separator = "\n" if after and not after.endswith("\n") else ""
+        check_todo.record_write(queue, head, after + separator + moved_text)
         check_todo.record_move(queue, view, after, swept)
     _replace(queue, after)
 

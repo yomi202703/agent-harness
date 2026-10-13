@@ -828,6 +828,21 @@ class SweptRowsTests(CleanEnv):
         self.git("add", ".", cwd=self.base)
         self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
 
+    def test_a_write_after_a_sweep_with_an_unterminated_retained_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        other = "d-ah-20261013-122756"
+        (self.base / "decisions" / "units" / f"{other}.md").write_text("# unit\n")
+        second = new_todo.add(self.queue, self.payload(decision=other), FIXED)
+        new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        before = self.queue.read_bytes().removesuffix(b"\n")
+        self.queue.write_bytes(before)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "rows without trailing newline", cwd=self.base)
+        new_todo.move(self.queue, before.decode(), [before.decode().splitlines()[0]])
+        new_todo.update(self.queue, second, {"status": "blocked", "reason": "wait"})
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
     def test_an_initial_row_still_follows_a_swept_initial_row(self):
         first = new_todo.add(self.queue, self.payload(), FIXED)
         self.finish_and_move(first)

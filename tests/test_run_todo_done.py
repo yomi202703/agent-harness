@@ -791,6 +791,18 @@ class VineSweepTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.swept.read_bytes().splitlines()[0], lines[0].encode())
 
+    def test_completion_preserves_an_unterminated_finished_sibling(self):
+        first = self.add(p=1)
+        second = self.add()
+        self.new_todo.update(self.path, second, {"status": "done"}, reviewer_ok=True)
+        before = self.path.read_bytes().removesuffix(b"\n")
+        self.path.write_bytes(before)
+        self.commit("finished sibling without trailing newline")
+        last = before.split(b"\n")[-1]
+        code, _, err = self.run_main("--reviewer-ok", first)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.swept.read_bytes().endswith(last))
+
     def test_swept_rows_still_connect_live_descendants_into_one_vine(self):
         first = self.add()
         self.commit("row")
