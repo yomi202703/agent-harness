@@ -1,91 +1,89 @@
 # Controller: row state machine, event policy, budgets, records, ready list
 
-Status: design for row t-ah-20261006-162130 under d-ah-20261006-162027, written before any code; the first cut is
-t-ah-20261006-162134 (harness/farm/controller.py). Records choices only. A point an existing unit settles is cited,
-not restated; a choice no unit settles is marked **O<n>** and listed for the owner in the last section.
+Status: pre-code design for t-ah-20261006-162130 / d-ah-20261006-162027; first cut t-ah-20261006-162134,
+`harness/farm/controller.py`. Settled rules are cited; proposals and unresolved choices are **O<n>** in §7.
 
 ## 1. Frame
 
-The controller is a script (d-ah-20261006-162027). It claims an executable row (d-ah-20261006-162029), drives
-rounds through herdr-ops `round.py`, and keeps no state that cannot be rebuilt from disk. A round is the
-reviewer-fixes loop: a writer in round 1 only, a fixing reviewer from round 2, and a read-only outside check
-whose validated envelope (`review_summary.py`) decides the round (d-ah-20261010-161500, d-ah-20261013-124703).
-Authority is fixed: the owner lands, approves irreversible acts and decides a `left_behind` recurrence
-(d-ah-20261006-150646, d-ah-20261010-130955; first `left_behind` per d-ah-20261010-161500 R5); the controller adds
-only its three escalations: a row that cannot start, a row `exhausted` after K rounds, a state it cannot recover.
+The script claims executable rows (d-ah-20261006-162029) and reconstructs state from disk. Target: reviewer-fixes
+R1–R7 amended by d-ah-20261013-124703 (writer only round 1). Current `skills/herdr-ops/scripts/round.py` still
+runs writer/read-only reviewer each round; this target awaits rollout. Authority: d-ah-20261006-150646,
+d-ah-20261010-130955, amended for first `left_behind` by d-ah-20261010-161500 R5 (**O6**). Controller escalations
+add only cannot-start, exhausted-at-K and cannot-recover (d-ah-20261006-162027); landing/irreversible acts stay owner-only.
 
 ## 2. Row state machine
 
 | state | meaning | leaves to |
 | --- | --- | --- |
-| `pending` | open executable row on main, not claimed | `claimed` when eligible (work-packet S4: open, admitted decision, every `depends_on` landed); `waiting-dependency` otherwise |
+| `pending` | open executable row on main, not claimed | `claimed` when eligible (work-packet S4); unmet dependencies → `waiting-dependency`, occupied paths → `waiting-collision` |
 | `waiting-dependency` | a `depends_on` row is not landed on main | `pending` when it lands; `blocked-authority` on a cycle |
-| `claimed` | claim file written atomically (temp + rename, refused if present) | `writing` once `open_lane.py` anchors the generated contract; `waiting-collision` on a collision refusal; `blocked-authority` (cannot start) on any other refusal, e.g. red_at_base or an ungeneratable contract |
-| `waiting-collision` | `open_lane.py` refused on a live lane's paths | `claimed` (retry open) when a lane ref under `refs/heads/lane/` closes or lands; a blocking lane in `ready@sha` is listed as a merge event (d-ah-20261006-162028), not a failure |
+| `claimed` | under the scheduler lock, refuse an existing claim, then publish it (work-packet S1) | `writing` once `open_lane.py` anchors the generated contract; `waiting-collision` on collision/capacity refusal; `blocked-authority` (cannot start) on other refusals, e.g. red_at_base or ungeneratable contract |
+| `waiting-collision` | paths/capacity occupied or open refused | `pending` if unclaimed, else `claimed` to retry when capacity/path reservation clears; blocking ready lane is a merge event (d-ah-20261006-162028) |
 | `writing` | round 1: writer, then fixing reviewer, on the lane branch | `precheck` on a valid report, clean worktree and recorded head |
 | `revision` | round n >= 2: fixing reviewer handed the open items (d-ah-20261013-124703) | `precheck`, as `writing` |
-| `precheck` | the row's `done` run on the head, typed outcome (verification-cost V2, V3) | `reviewing` on passed; red output becomes an open item and the round ends not approved; error is machinery (section 3) |
-| `reviewing` | outside check on the same head; envelope read through `review_summary.py` | `ready@sha` on approve with `integrate.sh --check-only` 0; `revision` on changes-needed or blocking while rounds < K; `exhausted` at K; `blocked-authority` on `needs_decision` or `left_behind` |
+| `precheck` | row's `acceptance` (formerly `done`) on recorded head; verification-cost V2, V3 | `reviewing` on passed; substantive red/absent becomes an open item: charge once, then `revision` below K or `exhausted` at K; machinery follows §3 |
+| `reviewing` | outside check on that head; envelope via `review_summary.py` | R6 satisfied: `integrate.sh --check-only` 0 → current `ready@sha`, 3 → stale `ready@sha`; findings/open items → charge once, `revision` below K or `exhausted` at K; authority questions/`left_behind` → `blocked-authority` |
 | `ready@sha` | ready against main M (d-ah-20261006-162028); no clock | `validating` only on the owner's landing word; listed as stale when main has moved (integrate exit 3) |
-| `validating` | `integrate.sh` builds and checks the merge candidate under the lock | `landed` on exit 0; stays on exit 4 (lock held, retried, nothing spent); `revision` on exit 5 with the candidate output as an open item, counted as a round |
+| `validating` | owner-authorized `integrate.sh` checks candidate under the lock | `landed` on exit 0; stays on exit 4 (lock wait, nothing spent); exit 5: output becomes open item, charge once, `revision` below K or `exhausted` at K (§4, O7); exit 1/unknown: freeze for reconciliation |
 | `landed` | main carries the candidate | terminal; row marked done on main (work-packet S9), `close_lane.py` |
 | `transient-failure` | a step failed for a reason outside the row (section 3) | the interrupted state on a retry; `blocked-authority` (cannot recover) when the transient budget is spent |
-| `blocked-authority` | a judgement the script cannot make; holder is the session or the owner per the Authority tiers | the interrupted state when the answer is recorded; the answer starts a new round and rewrites nothing (grill-run v2 design, "An owner answer starts a new round") |
+| `blocked-authority` | script cannot decide; session/owner holder per Authority tiers | recorded answer resumes the interrupted state; if work must change, a new round carries it without rewriting history or resetting budgets (grill-run v2 §6); landing needs authorization for the chosen SHA |
 | `exhausted` | K substantive rounds without approval | owner: another K rounds, a split, or `abandoned` |
 | `abandoned` | owner's word only; `close_lane.py --abandon` | terminal |
 
-A field-less row is never claimed; it waits for the planner (d-ah-20261006-162029), not the owner.
-`abandoned` and `blocked-authority` are reachable from every non-terminal state.
+Field-less rows wait for the planner (162029). Owner abandonment and authority stops are reachable from any nonterminal state.
+Ready requires R6 on **one unchanged commit, clean worktree**: completed outside check, no findings, passed
+acceptance, no open items (reviewer-unfixed included). List exit 3 stale immediately when main moved before approval.
+Gate refusals/uncertain landing → `blocked-authority`; reconcile main/receipts before retry.
 
 ## 3. Event policy for outcomes that never reach a reviewer
 
-Timeouts are detection only: a deadline passing kills nothing and decides nothing. It triggers a liveness probe
-(`agent get`, `pane process-info`, the run ledger; herdr-ops model.md §2), and the probe's finding decides, as
-`wait_any.py`'s nonterminal `stalled_suspect` already does. Worker failures are classified by `_worker_failure.py`.
+Timeouts are detection only: probe (`agent get`, `pane process-info`, ledger; herdr-ops model.md §2), never kill
+or replace on elapsed time. `wait_any.py` supplies `stalled_suspect`; `_worker_failure.py` classifies failures.
+Recoverable events → `transient-failure`; machinery stops/unrecoverable events → `blocked-authority`. **O8**.
 
 | event | detected by | policy | budget |
 | --- | --- | --- | --- |
-| writer dies without report | probe finds the pane gone (WORKER_GONE) | keep the branch's commits; dirty tree handled as below; spawn a fresh worker for the same round, brief naming the dead attempt's record | 1 transient |
-| timeout | deadline passes | probe: working, append a stall record and keep waiting; gone, as died; idle with no report held (`protocol_violation`), close only the tab this run created (`cleanup.py`) and treat as died | none for the deadline itself |
-| dirty worktree | `git status` after a worker ends | save `git diff` and the untracked list into the attempt record, then restore the tracked paths to the head, so no unreviewed and uncommitted change is carried or lost (**O4**) | 1 transient |
-| malformed report or envelope | work-packet T5 check; `review_summary.py` refusal | a retryable failure of the whole step attempt (d-ah-20261007-180152); an exception inside the controller's own completion machinery stops at once and spends no round (d-ah-20261010-113044) | 1 transient |
-| flaky acceptance | precheck outcomes disagree on one tree | re-run once; two reds is a substantive red; red then passed is flaky: recorded, not green; a second flake of the same command is cannot-recover; a V2 `timeout` outcome is treated as one flake | 1 transient |
-| vendor unavailable | spawn or delivery TRANSIENT codes; chatgpt-app unavailable | wait with backoff on a cheap probe, never a spawn; never swap the reviewer to the same family as the writer (d-ah-20261006-162029); escalate after a wall-clock bound (**O3**) | none |
-| controller crash | restart | rebuild from the claim file, the attempt records and the herdr run ledger (`pending.py`); a recorded worker that is live or unprobed is waited on (`wait_any.py` replay), never replaced; an attempt record is written before each spawn so a spawn without a record cannot occur | none |
+| writer dies without report | pane gone (WORKER_GONE), report/status rechecked | preserve commits; handle dirt below; retire only run-owned tabs (`cleanup.py`); same-round replacement receives prior records | 1 transient |
+| timeout | deadline passes | working/unprobed: keep waiting; gone: death policy; idle alone: `stalled_suspect`, inspect report/status/questions; replace only on confirmed failure, never elapsed time alone | none for deadline |
+| dirty worktree | status after worker ends | archive index and worktree separately (`git diff --cached --binary HEAD`, `git diff --binary`), status, untracked bytes/modes; verify archive before any restore of either layer; hold `blocked-authority` pending **O4**, then recover same step | 1 transient on retry |
+| malformed report or envelope | work-packet T5; `review_summary.py` | retry whole worker-report step, including validation (d-ah-20261007-180152); outside check incomplete/unreadable: stop immediately, no retry-as-approval (R6); controller completion exception: same stop (d-ah-20261010-113044) | 1 transient for worker report; none for machinery stop |
+| flaky acceptance | same tree/command/environment disagree | bypass cached result for one diagnostic rerun (V1); consistent reds → §2 substantive red; disagreement or V2 timeout → `transient-failure`, never green; if its retry is spent → cannot-recover | 1 transient |
+| vendor unavailable | spawn/delivery TRANSIENT; chatgpt-app unavailable | cheap probe/backoff, no replacement spawn; preserve R2's outside-check order and writer/fixing-reviewer family split (162029); escalate at wall-clock bound (**O3**) | none |
+| controller crash | restart acquires controller lock | reconcile spawn intent, ledger (`pending.py`), report/status and replayed `wait_any.py` events; wait on live/unprobed workers, including ledger entries absent from controller completion records; ambiguous spawn → `blocked-authority`, never blindly respawn | none for reconciliation |
 | branch moved | the lane head differs from the head recorded after the last step, by a commit no recorded worker made | freeze the row: no reset, no adoption; `blocked-authority` (cannot recover). Main moving is not this event: it only makes `ready@M` stale (d-ah-20261006-162028) | none |
 
 ## 4. Budgets
 
-Two counters, never mixed. **Substantive rounds, K = 3** (d-ah-20261006-162027): one per outside-check verdict
-other than approve, per precheck red, and per `validating` exit 5. **Transient retries**: one per step per round,
-as `round.py --retry` and d-ah-20261007-130600 keep one retry for a failure, death or timeout; a second
-transient failure in the same step is cannot-recover. Deadline passes, vendor waits, lock waits and collision
-waits spend neither. **O1**, **O2**.
+Separate counters: **K = 3** (162027), charge each unapproved round once (outside findings, reviewer-unfixed,
+precheck red/absent); validating exit 5 charges a candidate-failure cycle (**O7**). All use §2's K guard; replay
+never charges twice. **Transient**: propose one retry/step/round (**O2**); existing `round.py --retry` is once
+per whole round, never multiplied by caller. Second failure → cannot-recover. Deadline/vendor/lock/collision
+waits spend neither. Round numbers/check order persist (R7); only recorded owner grant resets counters (**O1**).
 
 ## 5. Per-attempt records
 
-Until `refs/farm/control` exists (d-ah-20261006-173813; t-ah-20261006-173947, t-ah-20261006-173948), state lives
-outside every worktree at `~/.local/state/farm-controller/<row-id>/` (**O5**): `claim.json` (row id, lane, round,
-attempt, worker identity, controller pid and start), an append-only `events.jsonl` of state transitions, and one
-directory per attempt, `r<round>-<step>-a<n>/`, written atomically, never edited, holding:
+Until `refs/farm/control` (d-ah-20261006-173813; rows 173947/173948), use external
+`~/.local/state/farm-controller/<row-id>/` (**O5**). Serialized scheduler/controller locks and claims prevent
+duplicates (work-packet S1, S10). Persist claim in append-only `events.jsonl` before lane/spawn; `claim.json` is a checkpoint.
+In each `r<round>-<step>-a<n>/`: immutable atomic **intent.json before spawn** (identity/start, ledger/name,
+packet/brief, input head, counters before); separate immutable bindings/probes; atomic **completion.json after
+step** (end, output head, result, counters after). Missing completion means unfinished, not unspawned. Link by
+intent/spend ids. Together retain:
 
-- row id, lane, round, step (writer, fixing-reviewer, precheck, outside-check, validate), attempt; both budget
-  counters before and after;
-- work packet hash and brief path (work-packet T1), and the paths of every earlier attempt report given in it;
-- worker identity: vendor, model pin, herdr run and ledger path, tab and pane id, start and end times;
-- base sha, head before and after, the commits made, and the dirty-tree patch when one was saved;
-- the report path and its validation result; the envelope verbatim, with finding ids, `same_theme_as` labels and
-  the open items handed on;
-- every acceptance run: argv, tree id, typed outcome, duration, log path (verification-cost V1);
-- every liveness probe with its finding, the normalized `failure_event`, the stop cause and the next state.
+- row/lane/round/step/attempt, budgets before/after; packet hash, brief and all prior report paths (work-packet T1);
+- vendor/model pin, herdr run/ledger, tab/pane, start/end;
+- base/main/head/tree ids, fix commits, staged/unstaged patches and untracked archive;
+- report/validation, verbatim envelope, finding ids/`same_theme_as` labels, open items handed on;
+- acceptance argv/environment/tree, typed outcome, duration/log (verification-cost V1);
+- probes, normalized `failure_event`, stop/next state, keyed answers and approach changes (R7).
 
-A row exhausted after three rounds is then read from disk alone: which items each round carried, which closed,
-which returned and with what label, and whether a round repeated an approach an earlier record shows reverted
-(the retrigger of d-ah-20261006-162027).
+Disk alone explains three spent rounds: carried/closed/returned items and labels, failed checks, fix commits,
+approach changes/reversions, retries and every spend (162027 retrigger; reviewer-fixes R7).
 
 ## 6. Owner-facing ready list
 
-One file, `ready.md` beside the row directories, rewritten after every transition and printed by one command.
+Derived `ready.md` beside row directories, atomically rebuilt after every transition/restart and printed by one command.
 Section 1, ready to land: per lane, row id, lane, head sha, the main M it is certified against, stale or current,
 the envelope and receipt paths, and what it blocks (rows in `waiting-collision` on its paths, rows in
 `waiting-dependency` on it); ordered by rows blocked, then `p`, then id. Section 2, waiting on the owner:
@@ -94,14 +92,14 @@ record path. Rows held by the session do not appear. Nothing else reaches the ow
 
 ## 7. Open points for the owner
 
-- **O1.** K = 3 (d-ah-20261006-162027) against "no round cap" in d-ah-20261007-130600 and d-ah-20261010-161500 R8,
-  restated by d-ah-20261013-124703; no relation supersedes either. This design keeps K = 3, since it is the only
-  unit governing the controller, and `exhausted` reaches the owner rather than stopping work silently.
-- **O2.** Whether a row needs a total transient ceiling across rounds beyond one retry per step per round.
+- **O1.** Controller K = 3 (162027) versus no cap (d-ah-20261007-130600, 161500 R8, 124703): no relation resolves
+  their controller scope. Retain this row's K proposal and owner exhaustion escalation pending resolution.
+- **O2.** Per-step retry budgets versus `round.py`'s existing per-round retry; whether a row also needs a total ceiling.
 - **O3.** The wall-clock bound after which an unavailable vendor goes to the owner; none exists today.
-- **O4.** Whether restoring tracked paths after saving the patch counts as an irreversible act.
-- **O5.** The state directory until the control ref exists, and moving claims and events there once it does.
+- **O4.** Authority to restore index/worktree after verified archival; until settled, freeze and retain originals.
+- **O5.** Proposed state directory/record layout; migration to control-ref events when built (173947/173948).
 - **O6.** The first `left_behind` goes to the orchestrator (d-ah-20261010-161500 R5), which for a herdr-ops round is
   the session; that adds a third role to the two d-ah-20261006-162027 leaves the session. This design routes it to
   the session as `blocked-authority`, and the second `left_behind` on the same item to the owner.
 - **O7.** Whether a `validating` exit 5 spends a substantive round, as chosen here, or is counted apart.
+- **O8.** Proposed §3 recovery choices beyond cited rules (flaky checks, vendor backoff, ambiguous spawn); §6 ranking.
