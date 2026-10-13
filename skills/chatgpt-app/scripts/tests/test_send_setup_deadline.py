@@ -191,6 +191,83 @@ def test_metadata_fifo_cannot_delay_return_after_the_check(
     assert app.issued() == ['c-0001']
 
 
+@pytest.mark.parametrize('site', ['open', 'write-before', 'write-after',
+                                  'close', 'unlock', 'metadata'])
+@pytest.mark.parametrize('interruption', ['alarm', 'timeout'])
+def test_issued_record_interruption_never_advises_resending(
+        app, monkeypatch, capsys, tmp_path, site, interruption):
+    # The CLI alarm and run_prompt's TimeoutError handler use different
+    # state holders. Both must become conservative before any append I/O,
+    # including when a write/close/unlock stalls after the row is visible.
+    real_open, real_flock = open, ask.fcntl.flock
+    writing = False
+    metadata = str(tmp_path / 'metadata.json') if site == 'metadata' else None
+
+    def interrupt():
+        if interruption == 'alarm':
+            REAL_SLEEP(1.4)  # interrupted by the CLI's actual one-second timer
+            pytest.fail('the CLI deadline did not interrupt record I/O')
+        raise TimeoutError('interrupted issued-record I/O')
+
+    class Record:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def write(self, text):
+            if site == 'write-before':
+                interrupt()
+            result = self.handle.write(text)
+            self.handle.flush()
+            if site == 'write-after':
+                interrupt()
+            return result
+
+        def __exit__(self, exc_type, exc, tb):
+            self.handle.close()
+            if site == 'close' and exc_type is None:
+                interrupt()
+
+    def record_open(path, mode='r', *args, **kwargs):
+        nonlocal writing
+        if metadata is not None and path == metadata and mode == 'w':
+            interrupt()
+        if path == ask.ISSUED_PATH and mode == 'a':
+            writing = True
+            if site == 'open':
+                interrupt()
+            return Record(real_open(path, mode, *args, **kwargs))
+        return real_open(path, mode, *args, **kwargs)
+
+    def unlock(fd, op):
+        if site == 'unlock' and writing and op == ask.fcntl.LOCK_UN:
+            interrupt()
+        return real_flock(fd, op)
+
+    monkeypatch.setattr(ask, 'open', record_open, raising=False)
+    monkeypatch.setattr(ask.fcntl, 'flock', unlock)
+    if interruption == 'alarm':
+        out = _send(monkeypatch, capsys, *(['--meta', metadata] if metadata else []))
+        next_move = out.err.splitlines()[-1]
+    else:
+        clock = ask.SendClock(1)
+        assert ask.run_prompt(app.page, {'id': 'W1', 'port': 9336},
+                              PROMPT, clock=clock, meta_path=metadata) == 5
+        out = capsys.readouterr()
+        next_move = ask.main.next_move or ask.NEXT_MOVE[5]
+    assert out.out == ''
+    assert app.page.typed == [PROMPT]  # one send, never clicked again
+    assert app.issued() == ([] if site in ('open', 'write-before') else ['c-0001'])
+    assert "in the send's check stage" in out.err
+    record_state = 'recorded' if metadata else 'may already be recorded'
+    assert f'its id {record_state}, but no id was printed' in out.err
+    assert 'no id was issued' not in out.err
+    assert 'do not resend' in next_move
+    assert 'rerun' not in next_move
+
+
 def test_a_descendant_holding_command_pipes_does_not_extend_cleanup(
         monkeypatch, tmp_path):
     monkeypatch.setattr(ask.subprocess, 'Popen', REAL_POPEN)

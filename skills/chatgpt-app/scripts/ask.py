@@ -426,9 +426,13 @@ TIMED_OUT = {
               "before sending it again"),
     "sent": ("the prompt was sent, but no id was issued",
              None),
+    "recording": ("the prompt was sent and its id may already be recorded, "
+                  "but no id was printed",
+                  "do not resend; report this timeout to the owner, since "
+                  "its id may already be recorded but was not printed"),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
-                "the prompt was sent and checked; report this timeout to the "
-                "owner before resending, since its id was recorded but not printed"),
+                "do not resend; report this timeout to the owner, since "
+                "its id was recorded but not printed"),
 }
 
 
@@ -2903,7 +2907,7 @@ def _snapshot_note(attempt, started, whys, passed):
           f"tries that failed: {kinds}", file=sys.stderr)
 
 
-def issue(ws, conv, prompt, port, target_id):
+def issue(ws, conv, prompt, port, target_id, clock=None):
     """Check what a send produced and record its id. A refusal, or None.
 
     The proof is the conversation's own graph, not the rendered page, which
@@ -2938,6 +2942,11 @@ def issue(ws, conv, prompt, port, target_id):
                     f"landed in an existing conversation")
         if conversation_id(ws) != conv:
             return "the window changed conversation during the check"
+        # From the append's open through its write, close and lock release,
+        # expiry cannot prove that no record was written. Both timeout
+        # handlers must retain that uncertainty before any of that I/O.
+        if clock is not None:
+            clock.left = _run_prompt.left = "recording"
         with open(ISSUED_PATH, "a", encoding="utf-8") as handle:
             handle.write(json.dumps({
                 "conversation_id": conv,
@@ -4043,7 +4052,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     after = read_state(ws)
     clock.enter("check")
     conv = saved_conversation_id(ws)
-    refusal = issue(ws, conv, prompt, where, target.get("id"))
+    refusal = issue(ws, conv, prompt, where, target.get("id"), clock=clock)
     if refusal and late_now():
         return timed_out(clock, "sent", where)
     if refusal:
@@ -4052,7 +4061,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
               file=sys.stderr)
         return 9
     target["conversation_id"] = conv
-    clock.left = "checked"
+    clock.left = _run_prompt.left = "checked"
     if meta_path:
         with open(meta_path, "w", encoding="utf-8") as handle:
             json.dump({
