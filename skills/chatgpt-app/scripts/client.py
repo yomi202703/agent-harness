@@ -51,18 +51,45 @@ EXIT_MEANING = {
 }
 
 
+def prompt_path_for(meta_path):
+    """Where send_command writes the prompt: beside --meta, named after it."""
+    return f"{meta_path}.prompt"
+
+
 def send_command(prompt, meta_path, timeout, effort=None, ask=None,
                  python=None):
     """argv for one send: a new conversation, its id on stdout, --meta.
 
     `effort` None leaves ask.py's default, which is 極高 (`max`). There is no
     way to name a window or a conversation: ask.py opens a new one every time.
+
+    The prompt is written to `prompt_path_for(meta_path)`, readable by its
+    owner only, and the argv names it with --prompt-file; it is never an
+    argument (2026-10-13). An argument is bounded by the OS: one argv of at
+    most 1048576 bytes here (ARG_MAX on macOS), and 131072 bytes for one
+    argument on Linux, so the R2 outside check's 1.8 MB of material failed
+    with E2BIG before ask.py started. Always, not above a size: one route
+    for every send, so the route large material needs is the one every
+    ordinary send exercises, there is no per-OS threshold to keep right, and
+    the prompt never shows in the process table. A file, not stdin, because
+    a caller runs this argv as it is and passes no input. The caller owns
+    the directory --meta is in, as it already does for --meta itself.
     """
+    path = prompt_path_for(meta_path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # The creation mode does not restrict an already existing prompt file.
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(prompt.encode("utf-8"))
     cmd = [python or sys.executable, str(ask or ASK)]
     cmd += ["--timeout", str(int(timeout)), "--meta", str(meta_path)]
     if effort:
         cmd += ["--effort", effort]
-    cmd.append(prompt)
+    cmd += ["--prompt-file", path]
     return cmd
 
 

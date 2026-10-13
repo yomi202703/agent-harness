@@ -14,10 +14,12 @@ def test_ask_is_the_sibling_ask_py_even_through_a_link(tmp_path):
     assert os.path.isfile(client.ASK)
 
 
-def test_send_is_a_new_chat_with_meta_and_default_effort():
-    cmd = client.send_command("p", "/m.json", 42, ask="/x/ask.py", python="python3")
-    assert cmd == ["python3", "/x/ask.py", "--timeout", "42", "--meta", "/m.json", "p"]
-    assert "--effort" in client.send_command("p", "/m", 1, effort="high")
+def test_send_is_a_new_chat_with_meta_and_default_effort(tmp_path):
+    meta = str(tmp_path / "m.json")
+    cmd = client.send_command("p", meta, 42, ask="/x/ask.py", python="python3")
+    assert cmd == ["python3", "/x/ask.py", "--timeout", "42", "--meta", meta,
+                   "--prompt-file", meta + ".prompt"]
+    assert "--effort" in client.send_command("p", meta, 1, effort="high")
     for gone in ("--new", "--continue", "--temporary", "--window"):
         assert gone not in cmd
 
@@ -139,3 +141,57 @@ def test_unescaped_quote_repair_leaves_prose_outside_the_object_alone():
 def test_a_comma_inside_a_string_is_not_read_as_a_closer():
     assert client.parse_reply('{"a": "b,c"}') == {"a": "b,c"}
     assert client.parse_reply('{"a": ["x", 1, true]}') == {"a": ["x", 1, True]}
+
+
+# --- the prompt travels in a file, never in argv (2026-10-13) ----------------
+
+def test_the_prompt_is_a_file_beside_meta_and_never_an_argument(tmp_path):
+    meta = tmp_path / "meta.json"
+    prompt = "line one\n\n  ü and a trailing newline\n"
+    cmd = client.send_command(prompt, meta, 60)
+    path = cmd[cmd.index("--prompt-file") + 1]
+    assert path == client.prompt_path_for(meta)
+    with open(path, "rb") as handle:
+        assert handle.read() == prompt.encode()
+    assert os.stat(path).st_mode & 0o777 == 0o600
+    assert prompt not in cmd
+
+
+def test_reusing_a_prompt_file_restricts_its_permissions_before_writing(
+        tmp_path, monkeypatch):
+    meta = tmp_path / "meta.json"
+    path = tmp_path / "meta.json.prompt"
+    path.write_text("old prompt")
+    path.chmod(0o644)
+    real_fdopen = client.os.fdopen
+
+    def owner_only_fdopen(fd, *args, **kwargs):
+        assert os.fstat(fd).st_mode & 0o777 == 0o600
+        return real_fdopen(fd, *args, **kwargs)
+
+    monkeypatch.setattr(client.os, "fdopen", owner_only_fdopen)
+    client.send_command("replacement prompt", meta, 60)
+    assert path.read_text() == "replacement prompt"
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_send_above_the_argv_limit_starts(tmp_path):
+    # The R2 outside check's material was 1778257 bytes: as an argument it
+    # failed with E2BIG before ask.py ran. A stand-in ask.py reads the
+    # prompt the way the argv names it and reports its size and digest.
+    import hashlib
+    import subprocess
+    stub = tmp_path / "ask.py"
+    stub.write_text(
+        "import hashlib, sys\n"
+        "a = sys.argv[1:]\n"
+        "data = (open(a[a.index('--prompt-file') + 1], 'rb').read()\n"
+        "        if '--prompt-file' in a else a[-1].encode())\n"
+        "print(len(data), hashlib.sha256(data).hexdigest())\n")
+    prompt = "+ a diff line, 差分\n" * 90000
+    assert len(prompt.encode()) > 1778257
+    cmd = client.send_command(prompt, tmp_path / "meta.json", 60, ask=stub)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.split() == [str(len(prompt.encode())),
+                                   hashlib.sha256(prompt.encode()).hexdigest()]

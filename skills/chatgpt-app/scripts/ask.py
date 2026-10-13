@@ -8,6 +8,8 @@ Usage:
     python3 ask.py new-window                # open one more window, print its id
     python3 ask.py close-window ID           # close one window
     python3 ask.py "prompt"                  # send in a new chat; stdout is its id
+    python3 ask.py --prompt-file PATH        # the same, the prompt read from PATH
+                                             # ('-': stdin), so no argv limit applies
     python3 ask.py fetch CONV                # JSON: that conversation, one finished snapshot
     python3 ask.py show CONV                 # put that conversation on the owner's screen
     python3 ask.py --show "prompt"           # send, then show the conversation
@@ -2195,6 +2197,16 @@ NEW_CHAT_STATE = {"composer": True, "temporary": False, "user_turns": 0,
 GUARD = "window.__chatgptAppSendGuard"
 SEND_TRIES = 10              # evaluations that look for the send button
 SEND_EVERY_S = 0.5
+# The prompt goes into the page whole, as a string literal inside one
+# Runtime.evaluate message, once per send step; nothing chunks it. Chromium's
+# DevTools server reads at most 100 MiB per WebSocket message
+# (kReceiveBufferSizeForDevTools, content/browser/devtools/
+# devtools_http_handler.cc) and closes the connection on a larger one. Read
+# from Chromium's source, not measured on the app (2026-10-13).
+CDP_MESSAGE_MAX = 100 * 1024 * 1024
+# What a step's own body adds to the message prompt_refusal() builds without
+# it; the largest body, the insertion's, is under 1 KiB.
+STEP_BODY_ROOM = 64 * 1024
 
 
 def _js_snapshot():
@@ -2858,6 +2870,54 @@ def wait_signed_in(ws, tries=40, port=None):
     sys.exit(1)
 
 
+def prompt_refusal(prompt):
+    """Why `prompt` cannot be inserted whole, or None.
+
+    Each send step carries the whole prompt in one CDP message, so the
+    message a step sends must fit what the DevTools server reads
+    (CDP_MESSAGE_MAX). Measured here as cdp.WS.cmd encodes it, escapes and
+    all: a character outside ASCII travels as a `\\uXXXX` escape inside the
+    expression, seven bytes. A prompt that does not fit is refused before
+    any instance is claimed; it is never cut to fit (2026-10-13).
+    """
+    step = _js_send_step("0" * 16, "send_guard_insert", prompt, "")
+    message = json.dumps({"id": 0, "method": "Runtime.evaluate", "params": {
+        "expression": step, "returnByValue": True, "awaitPromise": True,
+        "userGesture": True}})
+    size = len(message.encode()) + STEP_BODY_ROOM
+    if size <= CDP_MESSAGE_MAX:
+        return None
+    return (f"the prompt is {len(prompt.encode())} bytes, and each step "
+            f"that inserts or sends it would be one CDP message of about "
+            f"{size} bytes, above the {CDP_MESSAGE_MAX} a DevTools server "
+            f"reads; the prompt is never cut, so nothing was sent")
+
+
+def read_prompt_file(path):
+    """(prompt, None) from `path`, '-' for stdin, or (None, why).
+
+    The bytes are the prompt exactly, a trailing newline included: issue()
+    compares the stored prompt with no normalisation (finding 4:3). They must
+    be UTF-8, and there must be some.
+    """
+    try:
+        if path == "-":
+            raw = sys.stdin.buffer.read()
+        else:
+            with open(path, "rb") as handle:
+                raw = handle.read()
+    except OSError as exc:
+        return None, f"--prompt-file {path}: {exc.strerror or exc}"
+    try:
+        prompt = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return None, (f"--prompt-file {path}: not UTF-8 at byte "
+                      f"{exc.start}")
+    if not prompt:
+        return None, f"--prompt-file {path}: empty, so there is no prompt"
+    return prompt, None
+
+
 def insert_prompt(ws, prompt, token, retry=False):
     """Focus the composer and put the prompt in it, in one checked step.
 
@@ -3096,6 +3156,7 @@ def main(argv=None):
     max_instances = DEFAULT_MAX_INSTANCES
     port = PORT
     pinned = False
+    prompt_file = None
     # Flags are read wherever they appear, so `up --port 9335` and
     # `--port 9335 up` mean the same thing; what is left is the subcommand or
     # the prompt.
@@ -3124,6 +3185,18 @@ def main(argv=None):
                 return 2
         elif flag == "--meta":
             meta_path = args.pop(0)
+        elif flag == "--prompt-file":
+            if prompt_file is not None:
+                print("--prompt-file is given once: one prompt per send",
+                      file=sys.stderr)
+                main.next_move = PROMPT_SOURCE_NEXT
+                return 2
+            if not args:
+                print("--prompt-file takes PATH ('-' for stdin)",
+                      file=sys.stderr)
+                main.next_move = PROMPT_SOURCE_NEXT
+                return 2
+            prompt_file = args.pop(0)
         elif flag == "--window":
             window = args.pop(0)
         elif flag == "--port":
@@ -3141,6 +3214,13 @@ def main(argv=None):
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
     args = rest
+    if prompt_file is not None and args:
+        # Exactly one source: the file is the prompt, so anything left is a
+        # second prompt or a subcommand that takes none.
+        print(f"--prompt-file gives the send its prompt, so {args[0]!r} "
+              f"cannot also be given", file=sys.stderr)
+        main.next_move = PROMPT_SOURCE_NEXT
+        return 2
     if args and args[0] == "reap":
         return reap()
     if args and args[0] in ("fetch", "read", "show", "render-check"):
@@ -3380,7 +3460,7 @@ def main(argv=None):
         print(f"ERROR: the app refused to close {matches[0]['id'][:8]}",
               file=sys.stderr)
         return 1
-    if not args:
+    if not args and prompt_file is None:
         print('usage: ask.py up | signin --port N | status | windows | '
               'instances | '
               'new-window | close-window ID | fetch CONV | show CONV | '
@@ -3388,13 +3468,26 @@ def main(argv=None):
               'down | [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
               '[--effort none|medium|high|max|keep] '
-              '[--max-instances N] [--no-grow] [--meta PATH] "prompt"',
-              file=sys.stderr)
+              '[--max-instances N] [--no-grow] [--meta PATH] '
+              '"prompt" | --prompt-file PATH', file=sys.stderr)
         return 2
-    if len(args) != 1:
+    if prompt_file is not None:
+        prompt, why = read_prompt_file(prompt_file)
+        if why:
+            print(f"ERROR: {why}", file=sys.stderr)
+            main.next_move = PROMPT_SOURCE_NEXT
+            return 2
+    elif len(args) != 1:
         print("one prompt per send, as a single argument", file=sys.stderr)
         return 2
-    prompt = args[0]
+    else:
+        prompt = args[0]
+    refusal = prompt_refusal(prompt)
+    if refusal:
+        print(f"ERROR: {refusal}", file=sys.stderr)
+        main.next_move = ("send less material in one prompt; nothing was "
+                          "sent and no instance was touched")
+        return 2
     if window and not pinned:
         # The window id says which instance it is on; the caller need not.
         found, _target = find_window(window)
@@ -3584,6 +3677,12 @@ REMOVED_FLAGS = {
                    "be issued or fetched",
     "--new": "every send is a new conversation; drop the flag",
 }
+
+
+# The NEXT line for a prompt given twice or a prompt file that gives none.
+PROMPT_SOURCE_NEXT = ("give the prompt once: as the one argument, or by "
+                      "--prompt-file PATH ('-' for stdin) holding UTF-8 text, "
+                      "never both")
 
 
 # What the caller does about each failure, printed as the last stderr line so

@@ -993,3 +993,86 @@ def test_show_after_first_turn_keeps_an_already_open_generating_viewer(monkeypat
     monkeypatch.setattr(ask, "conversation_id", lambda ws: "shown-conv")
     monkeypatch.setattr(ask, "read_state", lambda ws: {"user_turns": 1, "generating": True})
     assert ask.open_conversation(object(), "shown-conv")
+
+
+# --- the prompt's source: an argument, or --prompt-file (2026-10-13) --------
+
+@pytest.mark.parametrize("argv, why", [
+    (["--prompt-file"], "--prompt-file takes PATH"),
+    (["--prompt-file", "{f}", "a second prompt"], "cannot also be given"),
+    (["--prompt-file", "{f}", "--prompt-file", "{f}"], "given once"),
+    (["--prompt-file", "{f}", "fetch", "c-1"], "cannot also be given"),
+    (["--prompt-file", "{missing}"], "--prompt-file"),
+    (["--prompt-file", "{empty}"], "empty"),
+    (["--prompt-file", "{latin1}"], "not UTF-8 at byte 3"),
+], ids=["no-path", "two-sources", "two-files", "with-subcommand", "missing", "empty",
+        "not-utf8"])
+def test_a_prompt_source_given_twice_or_unreadable_is_a_usage_error(
+        monkeypatch, capsys, tmp_path, argv, why):
+    paths = {"f": tmp_path / "p.txt", "missing": tmp_path / "none.txt",
+             "empty": tmp_path / "empty.txt", "latin1": tmp_path / "l.txt"}
+    paths["f"].write_text("a prompt from a file")
+    paths["empty"].write_bytes(b"")
+    paths["latin1"].write_bytes(b"abc\xe9")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: pytest.fail("claimed"))
+    monkeypatch.setattr(sys, "argv", ["ask.py"] + [
+        a.format(**{k: str(v) for k, v in paths.items()}) for a in argv])
+    assert ask.run() == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    err = captured.err
+    assert why in err
+    assert err.rstrip().splitlines()[-1].startswith("NEXT: give the prompt once")
+    assert "a prompt from a file" not in err
+
+
+def test_a_prompt_file_is_the_prompt_byte_for_byte(monkeypatch, tmp_path):
+    # A trailing newline is part of it: issue() compares without
+    # normalisation (finding 4:3), so nothing here strips one.
+    path = tmp_path / "p.txt"
+    path.write_bytes("line one\n\n  indented ü\n".encode())
+    sent = []
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9336}, _FakeLock(9336, "AAAA1111")))
+    monkeypatch.setattr(ask, "run_prompt", lambda ws, target, prompt, **k: (
+        sent.append(prompt), 0)[1])
+    monkeypatch.setattr(ask, "mark_used", lambda p: None)
+    assert ask.main(["--prompt-file", str(path)]) == 0
+    assert sent == ["line one\n\n  indented ü\n"]
+
+
+def test_a_cdp_message_above_the_argv_limit_travels_whole_both_ways():
+    # The insertion is one Runtime.evaluate message holding the whole prompt,
+    # and the check reads the graph back holding it again: both are frames
+    # with a 64-bit length. No chunking and no cut, either way.
+    import socket
+    import struct
+    import threading
+    # A socketpair: no network, and the fixture leaves it alone.
+    ours, peer = socket.socketpair()
+    ws = cdp.WS.__new__(cdp.WS)
+    ws.sock, ws._buf, ws._id, ws.deadline = ours, b"", 0, None
+    text = json.dumps({"expression": "差分\n" * 400000})
+    assert len(text.encode()) > 1048576
+    got = {}
+
+    def read_masked():
+        buf = b""
+        while len(buf) < 14 or len(buf) < 14 + struct.unpack(">Q", buf[2:10])[0]:
+            buf += peer.recv(1 << 20)
+        assert buf[0] == 0x81 and buf[1] == 0x80 | 127
+        mask, body = buf[10:14], buf[14:]
+        got["text"] = bytes(b ^ mask[i % 4] for i, b in enumerate(body)).decode()
+    reader = threading.Thread(target=read_masked)
+    reader.start()
+    ws._send_frame(text)
+    reader.join(30)
+    assert got["text"] == text
+    data = text.encode()
+    sender = threading.Thread(target=lambda: peer.sendall(
+        bytes([0x81, 127]) + struct.pack(">Q", len(data)) + data))
+    sender.start()
+    assert ws._recv_frame() == text
+    sender.join(30)
+    ours.close()
+    peer.close()
