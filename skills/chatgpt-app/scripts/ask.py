@@ -3191,6 +3191,11 @@ def main(argv=None):
                       file=sys.stderr)
                 main.next_move = PROMPT_SOURCE_NEXT
                 return 2
+            if not args:
+                print("--prompt-file takes PATH ('-' for stdin)",
+                      file=sys.stderr)
+                main.next_move = PROMPT_SOURCE_NEXT
+                return 2
             prompt_file = args.pop(0)
         elif flag == "--window":
             window = args.pop(0)

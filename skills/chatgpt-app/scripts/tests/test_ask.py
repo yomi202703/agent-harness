@@ -998,13 +998,14 @@ def test_show_after_first_turn_keeps_an_already_open_generating_viewer(monkeypat
 # --- the prompt's source: an argument, or --prompt-file (2026-10-13) --------
 
 @pytest.mark.parametrize("argv, why", [
+    (["--prompt-file"], "--prompt-file takes PATH"),
     (["--prompt-file", "{f}", "a second prompt"], "cannot also be given"),
     (["--prompt-file", "{f}", "--prompt-file", "{f}"], "given once"),
     (["--prompt-file", "{f}", "fetch", "c-1"], "cannot also be given"),
     (["--prompt-file", "{missing}"], "--prompt-file"),
     (["--prompt-file", "{empty}"], "empty"),
     (["--prompt-file", "{latin1}"], "not UTF-8 at byte 3"),
-], ids=["two-sources", "two-files", "with-subcommand", "missing", "empty",
+], ids=["no-path", "two-sources", "two-files", "with-subcommand", "missing", "empty",
         "not-utf8"])
 def test_a_prompt_source_given_twice_or_unreadable_is_a_usage_error(
         monkeypatch, capsys, tmp_path, argv, why):
@@ -1017,7 +1018,9 @@ def test_a_prompt_source_given_twice_or_unreadable_is_a_usage_error(
     monkeypatch.setattr(sys, "argv", ["ask.py"] + [
         a.format(**{k: str(v) for k, v in paths.items()}) for a in argv])
     assert ask.run() == 2
-    err = capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    err = captured.err
     assert why in err
     assert err.rstrip().splitlines()[-1].startswith("NEXT: give the prompt once")
     assert "a prompt from a file" not in err
