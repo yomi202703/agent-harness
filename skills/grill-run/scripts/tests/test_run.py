@@ -2346,3 +2346,26 @@ def test_real_round_incomplete_outside_check_blocks_without_spending_then_done(c
     assert work(runner)["status"] == "done"
     record = json.loads((Path(runner.round_progress(ROW)["attempts"][-1]["directory"]) / "round-1.json").read_text())
     assert (record["done"], record["loop_round"], record["exit_code"]) == (True, 1, 0)
+
+
+def test_real_round_repeated_acceptance_escalates_from_fresh_directories(case, tmp_path, monkeypatch):
+    case.seed([row(acceptance="python3 -c \"exit(print('FAILED tests/test_x.py::test_y - defect') or 1)\"")])
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    runner = case.runner()
+    for _ in range(3):
+        runner.work_row(ROW)
+    progress = runner.round_progress(ROW)
+    assert runner.selected()[0]["status"] == "waiting_owner"
+    assert progress["spent"] == 3
+    assert progress["orchestrated"] == ["1:1"]
+    assert "again after the controller's approach change on 1:1" in runner.selected()[0]["reason"]
+    records = [json.loads((Path(a["directory"]) / "round-1.json").read_text()) for a in progress["attempts"]]
+    assert records[1]["open_items"][0]["same_theme_as"] == "1:1"
+    assert records[2]["left_behind_items"][0]["root"] == "1:1"
+    for record in records[1:]:
+        brief = (Path(record["paths"]["directory"]) / "task.txt").read_text()
+        assert "Open items handed to this round's reviewer" in brief
+        assert "FAILED tests/test_x.py::test_y - defect" in brief
+    workers, outside = calls()
+    assert spawned(workers) == [("w", True), ("r", True), ("r", True), ("r", True)]
+    assert outside == ["opus", "chatgpt", "opus"]

@@ -244,8 +244,6 @@ def quotation(args):
 
 def handed_items(previous, record):
     """The previous loop round's open items, which this round's reviewer is handed."""
-    if not previous:
-        return []
     prefix = f"{loop_round(record) - 1}:"
     return [row for row in prior_findings(previous) if row["id"].startswith(prefix)]
 
