@@ -42,6 +42,14 @@ class CDPError(OSError):
     """An endpoint failed, with the port and route retained for the caller."""
 
 
+class SendDeadline(BaseException):
+    """The CLI's OS timer expired, including in synchronous local I/O.
+
+    Not an OSError: a best-effort read must not swallow this and start more
+    work. Only the outer send boundary handles it.
+    """
+
+
 # The deadline of the run in progress (bounded()), as time.monotonic(), or
 # None. While one is set, every HTTP endpoint call and every WebSocket send,
 # read and connect in this process ends by it, a connection made inside it
@@ -221,7 +229,7 @@ class WS:
             while b"\r\n\r\n" not in buf:
                 self._arm()
                 buf += self.sock.recv(1)
-        except TimeoutError:
+        except (TimeoutError, SendDeadline):
             self.drop()
             raise
 
@@ -306,7 +314,7 @@ class WS:
                 m = json.loads(self._recv_frame())
                 if m.get("id") == self._id:
                     return m
-        except TimeoutError:
+        except (TimeoutError, SendDeadline):
             self.drop()
             raise
 
