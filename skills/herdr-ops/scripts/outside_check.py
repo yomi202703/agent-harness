@@ -12,7 +12,7 @@ Every collected related file is included in full; no size cap drops material.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
-MCP servers or slash commands; GitHub is withheld until a check enforces its
+MCP servers, CLAUDE.md discovery or slash commands; GitHub is withheld until a check enforces its
 limit on every request. ChatGPT is the chatgpt-app client as configured: the
 send, then the fetch by the id it issued; no model is set.
 
@@ -181,7 +181,10 @@ def prompt(text):
 
 
 def opus_argv(binary):
-    return [binary, "-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
+    # --setting-sources controls settings, not ~/.claude/CLAUDE.md. Safe mode
+    # disables instruction discovery while keeping normal authentication.
+    # https://code.claude.com/docs/en/cli-reference (--safe-mode)
+    return [binary, "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
             "--model", "opus", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
             "--disallowedTools", *OPUS_DISALLOWED, "--permission-mode", "dontAsk",
             "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",

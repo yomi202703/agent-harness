@@ -86,3 +86,15 @@ class RelatedMaterialTests(RoundFixture):
         self.assertIn("END_OF_CALLEE = True", material)
         self.assertEqual(material.count("related material "), 40000)
         self.assertIn(material, fake.outside_calls()[0]["stdin"])
+
+
+class BareContextTests(RoundFixture):
+    def test_opus_disables_claude_md_discovery_explicitly(self):
+        fake = self.fake()
+        code, _ = self.run_round(fake)
+        self.assertEqual(code, 0)
+        argv = fake.outside_calls()[0]["argv"]
+        self.assertIn("--safe-mode", argv)
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
+        self.assertIn("--disable-slash-commands", argv)
+        self.assertIn("--strict-mcp-config", argv)
