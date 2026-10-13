@@ -1,0 +1,11 @@
+# TODO row t-ah-20261013-181921 (d-ah-20261010-161500): chatgpt-app sends a 1.2 MB prompt in reasonable time, and --timeout bounds the whole send.
+lane = "large-insert-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "a CDP call that never answers blocks the send past --timeout at base"
