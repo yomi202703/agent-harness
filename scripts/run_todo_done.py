@@ -174,8 +174,8 @@ def unmet_dependencies(path: Path, rows: list[dict], entries: list[str]) -> list
     return unmet
 
 
-def vines(text: str) -> list[list[str]]:
-    return check_todo.vines(text)
+def vines(text: str, done_text: str = "") -> list[list[str]]:
+    return check_todo.vines(text, done_text)
 
 
 def on_main(path: Path) -> bool:
@@ -193,7 +193,7 @@ def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
     if check_todo.queue_shape(before) != "v2":
         return 0
     rows = check_todo._rows_by_id(before)
-    groups = vines(before)
+    groups = vines(before, check_todo.read_done(path))
     moving: set[str] = set()
     for vine in groups:
         held = [row_id for row_id in vine

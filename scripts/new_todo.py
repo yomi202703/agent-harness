@@ -255,7 +255,8 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
         raise SystemExit("a move preserves queue order; nothing was written")
     rows = check_todo._rows_by_id(before)
     moving = set(check_todo._rows_by_id("\n".join(lines)))
-    for vine in check_todo.vines(before):
+    swept = check_todo.read_done(queue)
+    for vine in check_todo.vines(before, swept):
         if moving.intersection(vine) and (
                 not moving.issuperset(vine)
                 or any(rows[row_id].get("status") not in check_todo.TERMINAL
@@ -266,7 +267,6 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
     head = _scripted_head(queue, before)
     after = "".join(chunk for line, chunk in zip(held, chunks) if line not in leaving)
     done = check_todo.done_path(queue)
-    swept = check_todo.read_done(queue)
     separator = "\n" if swept and not swept.endswith("\n") else ""
     swept_after = swept + separator + "".join(chunk for line, chunk in zip(held, chunks) if line in leaving)
     policy, problem = check_todo.load_policy(queue.parent)

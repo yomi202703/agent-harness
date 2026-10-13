@@ -918,10 +918,12 @@ def done_id_issues(path: Path, text: str, done_text: str) -> list[str]:
     return issues
 
 
-def vines(text: str) -> list[list[str]]:
+def vines(text: str, done_text: str = "") -> list[list[str]]:
     """The queue's rows as vines, each a list of ids in queue order, the
-    vines ordered by their first row. Only ids the queue holds join rows."""
-    rows = _rows_by_id(text)
+    vines ordered by their first row. Swept rows still join descendants,
+    but only ids the live queue holds are returned."""
+    live = _rows_by_id(text)
+    rows = {**_rows_by_id(done_text), **live}
     parent = {row_id: row_id for row_id in rows}
 
     def find(row_id: str) -> str:
@@ -945,7 +947,7 @@ def vines(text: str) -> list[list[str]]:
         if isinstance(decision, str):
             join(row_id, by_decision.setdefault(decision, row_id))
     out: dict[str, list[str]] = {}
-    for row_id in rows:
+    for row_id in live:
         out.setdefault(find(row_id), []).append(row_id)
     return list(out.values())
 
@@ -1224,7 +1226,7 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
         staged_rows = {**moved_rows, **queue_rows}
         removed = set(head_rows) - set(queue_rows)
     if moved or removed:
-        for vine in vines(queue_before_move(view) or ""):
+        for vine in vines(queue_before_move(view) or "", view.head_done or ""):
             if removed.intersection(vine) and (
                     not removed.issuperset(vine)
                     or any(staged_rows[row_id].get("status") not in TERMINAL

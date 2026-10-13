@@ -790,3 +790,22 @@ class VineSweepTests(unittest.TestCase):
         code, _, err = self.run_main("--reviewer-ok", second)
         self.assertEqual(code, 0, err)
         self.assertEqual(self.swept.read_bytes().splitlines()[0], lines[0].encode())
+
+    def test_swept_rows_still_connect_live_descendants_into_one_vine(self):
+        first = self.add()
+        self.commit("row")
+        self.assertEqual(self.run_main("--reviewer-ok", first)[0], 0)
+        self.commit("swept ancestor")
+        second = self.add(decision=self.OTHER, origin=first)
+        third_unit = "d-ah-20261013-000001"
+        (self.docs / "decisions" / "units" / f"{third_unit}.md").write_text("# unit\n")
+        third = self.add(decision=third_unit, origin=first)
+        self.commit("descendants")
+        self.new_todo.update(self.path, second, {"status": "done"}, reviewer_ok=True)
+        code, out, err = self.run_main("--sweep")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [second, third], out)
+        self.assertEqual(self.ids(self.swept), [first])
+        before = self.path.read_text()
+        with self.assertRaisesRegex(SystemExit, "finished whole vines"):
+            self.new_todo.move(self.path, before, [before.splitlines()[0]])
