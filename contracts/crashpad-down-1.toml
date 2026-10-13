@@ -1,0 +1,11 @@
+# TODO row t-ah-20261011-124202: chatgpt-app quits leave no Crashpad helpers behind; `down` (the viewer included) reaps the instance's own helper pair the way stop_instance does.
+lane = "crashpad-down-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "down does not reap the instance's crash helpers at base"
