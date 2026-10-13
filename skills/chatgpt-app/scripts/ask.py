@@ -96,6 +96,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cdp import (CDPError, CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
@@ -208,6 +209,26 @@ LOCAL_PREFIX = "local-chatgpt:"
 CONVERSATION_FAILED = r"会話を読み込めませんでした|couldn.t load"
 NEW_WINDOW_ITEM = "新しいウィンドウ"
 NEW_WINDOW_ITEM_EN = "New Window"
+# The app has two product modes, ChatGPT and Codex (measured on 26.1007.30912,
+# 2026-10-13; reference/ui-contract.md, the app's mode). A sidebar button,
+# labelled モード切り替え、現在のモード: <mode> (Switch mode, current mode:
+# <mode>) and showing the mode's name, opens a menu of the two; a page in
+# Codex mode has a composer but no ChatGPT model picker, so no send can run
+# there. A hidden copy of the button for the other mode stays in the DOM, so
+# only a visible one is read. The mode is the app-wide setting MODE_SETTING,
+# kept in the home's config.toml under [desktop] and read at start:
+# CHATGPT_MODE_VALUE is ChatGPT mode, and a home with no value (a fresh one)
+# comes up in Codex mode.
+MODE_TRIGGER_LABEL = r"モード切り替え|Switch mode"
+MODE_CODEX = "Codex"
+MODE_CHATGPT = "ChatGPT"
+MODE_ITEM = '[role="menu"] [role="menuitem"]'
+MODE_SETTING = "conversationDetailMode"
+CHATGPT_MODE_VALUE = "STEPS_PROSE"
+# The menu item switched the page within a second (2026-10-13).
+MODE_SWITCH_S = 15
+# Opening the mode menu and finding its item, before MODE_SWITCH_S starts.
+MODE_MENU_S = 3
 
 
 def _js_state():
@@ -223,7 +244,15 @@ def _js_state():
         new RegExp(%s).test((b.innerText || '').trim()));
       const turns = document.querySelectorAll('%s');
       const tail = turns[turns.length - 1];
+      // The visible mode button names the page's mode; Codex only when no
+      // ChatGPT picker is there too, null when it cannot be told.
+      const modes = [...document.querySelectorAll('button')].filter(b =>
+        b.offsetParent !== null
+        && new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+      const mode = modes.length === 1 ? (modes[0].innerText || '').trim() : null;
       return JSON.stringify({
+        app_mode: mode === %s && !picker ? 'codex'
+          : mode === %s ? 'chatgpt' : null,
         last_turn: tail ? tail.getAttribute('data-turn-key') : null,
         last_answered: !!tail && !!tail.querySelector('%s'),
         composer: !!document.querySelector('%s'),
@@ -239,7 +268,9 @@ def _js_state():
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
     })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), EFFORT_ATTR,
-               json.dumps(RETRY_LABEL), TURN, ASSISTANT_BLOCK, COMPOSER,
+               json.dumps(RETRY_LABEL), TURN, json.dumps(MODE_TRIGGER_LABEL),
+               json.dumps(MODE_CODEX), json.dumps(MODE_CHATGPT),
+               ASSISTANT_BLOCK, COMPOSER,
                json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, USER_TURN, TURN,
                ASSISTANT_BLOCK,
                json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
@@ -327,6 +358,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
                        f"kills the app.")
     subprocess.run(launch_command(port, profile, headless, home, foreground),
                    check=False)
+    codex = 0
     for _ in range(wait_s):
         time.sleep(1)
         target = port_alive(port) and main_target(port)
@@ -342,6 +374,11 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
             # Up, but its home is not signed in: the claim refuses it with
             # the signin command rather than waiting out wait_s here.
             return True, f"up on CDP port {port}, showing the sign-in screen"
+        # Up in Codex mode: no picker will come, so three reads in a row
+        # end the wait; the claim switches the page or refuses it by name.
+        codex = codex + 1 if state.get("app_mode") == "codex" else 0
+        if codex >= 3:
+            return True, f"up on CDP port {port}, in the app's Codex mode"
     if port_alive(port) and main_target(port):
         return True, (f"up on CDP port {port}, but its window was not ready "
                       f"within {wait_s}s")
@@ -385,9 +422,93 @@ def window_live(state):
     timeout (measured 2026-09-19). Such a page stops rendering its header, so
     the model picker reads empty while a live window always shows a label on
     it (a model name before 26.924, the reasoning effort since). A window that
-    is still booting reads the same way for about ten seconds.
+    is still booting reads the same way for about ten seconds. So does a
+    page in the app's Codex mode, which read_state names (`app_mode`) and a
+    claim never takes for a leftover page (switch_to_chatgpt).
     """
     return bool(state.get("composer")) and bool(state.get("picker"))
+
+
+def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
+    """Bring a managed page in Codex mode into ChatGPT mode. (state, why).
+
+    Through the app's own mode button: a pointerdown opens its menu (a
+    click does not), and the menu item named MODE_CHATGPT is clicked, as
+    measured 2026-10-13 on a managed instance. The mode is app-wide, so
+    every window of that instance changes with it, and the app writes it to
+    the home's config.toml. Done only once the page reads ChatGPT mode with
+    a live picker; `why` is None then and names what failed otherwise. The
+    owner's app is never passed here.
+
+    Bounded by the clock, not only by counts: the whole switch ends within
+    MODE_MENU_S + wait_s seconds, every CDP send and read included (WS.until),
+    since a page that stops answering would otherwise hold the claim on one
+    read forever. A connection that drops or does not answer ends it with a
+    `why` that says so, and the caller refuses the page by its mode.
+    """
+    deadline = time.monotonic() + MODE_MENU_S + wait_s
+    until = getattr(ws, "until", None)
+    try:
+        with until(deadline) if until else contextlib.nullcontext():
+            return _switch_to_chatgpt(ws, wait_s, deadline)
+    except TimeoutError:
+        return {}, (f"the page did not answer within "
+                    f"{MODE_MENU_S + wait_s}s of the switch starting")
+    except OSError as exc:
+        return {}, (f"its connection to the page failed during the switch "
+                    f"({type(exc).__name__}: {exc})")
+
+
+def _switch_to_chatgpt(ws, wait_s, deadline):
+    opened = ws.evaluate(r"""(() => {
+      const b = [...document.querySelectorAll('button')].filter(b =>
+        b.offsetParent !== null
+        && new RegExp(%s).test(b.getAttribute('aria-label') || ''));
+      if (b.length !== 1) return 'no mode button';
+      b[0].dispatchEvent(new PointerEvent('pointerdown',
+        {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse'}));
+      return 'opened';
+    })()""" % json.dumps(MODE_TRIGGER_LABEL))
+    if opened != "opened":
+        return {}, f"its mode menu did not open ({opened})"
+    picked = None
+    for _ in range(MODE_MENU_S * 2):
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.5)
+        picked = ws.evaluate(r"""(() => {
+          const i = [...document.querySelectorAll('%s')].filter(i =>
+            ((i.innerText || '').trim().split('\n')[0] || '') === %s);
+          if (i.length !== 1) return 'no ' + %s + ' item';
+          i[0].click();
+          return 'picked';
+        })()""" % (MODE_ITEM, json.dumps(MODE_CHATGPT), json.dumps(MODE_CHATGPT)))
+        if picked == "picked":
+            break
+    if picked != "picked":
+        return {}, f"its mode menu showed {picked}"
+    state = {}
+    for _ in range(wait_s * 2):
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.5)
+        state = read_state(ws)
+        if state.get("app_mode") == "chatgpt" and window_live(state):
+            return state, None
+    return state, (f"it did not read ChatGPT mode with a model picker "
+                   f"within {wait_s}s of choosing it")
+
+
+def mode_next(port, managed):
+    """The NEXT line for a page refused for its Codex mode."""
+    if managed:
+        return (f"quit that instance with `ask.py down --port {port}` and "
+                f"rerun: every start writes ChatGPT mode into its home's "
+                f"config.toml. If it repeats, the app moved its mode button; "
+                f"repair it as reference/ui-contract.md (the app's mode) says")
+    return ("send with no --port or --window, so it runs on a managed "
+            "instance; this script never switches the mode of the owner's "
+            "own app")
 
 
 class WindowLock:
@@ -465,6 +586,7 @@ def prepare_home(port):
     sign-in and everything else in the home are kept. The homes and their
     parent are the owner's alone (0700), and a home that is a link is
     refused rather than followed, so no other directory is ever wiped.
+    ChatGPT mode is then written into its config.toml (set_chatgpt_mode).
     """
     home = managed_home(port)
     os.makedirs(home, mode=0o700, exist_ok=True)
@@ -476,7 +598,76 @@ def prepare_home(port):
         path = os.path.join(home, name)
         if _draft_state_file(name) and not os.path.isdir(path):
             os.unlink(path)
+    why = set_chatgpt_mode(home)
+    if why:
+        # Not fatal: the claim still switches the page by its mode button,
+        # or refuses it by name (switch_to_chatgpt).
+        print(f"chatgpt-app: {why}", file=sys.stderr)
     return home
+
+
+def set_chatgpt_mode(home):
+    """Write ChatGPT mode into `home`'s config.toml before its instance starts.
+
+    The app reads [desktop] MODE_SETTING once at start, and a home with no
+    value comes up in Codex mode, where no send can run (measured
+    2026-10-13). Only that one key is written: the file is edited as text,
+    parsed again, and written (0600, by rename) only when everything else in
+    it parses as it did; otherwise it is left as it was. None, or why not.
+    """
+    path = os.path.join(home, "config.toml")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        text = ""
+    except OSError as exc:
+        return f"could not read {path}: {exc}"
+    try:
+        before = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return f"{path} is not TOML this script can edit ({exc})"
+    desktop = before.get("desktop")
+    if desktop is not None and not isinstance(desktop, dict):
+        return f"{path} holds `desktop` as something other than a table"
+    if (desktop or {}).get(MODE_SETTING) == CHATGPT_MODE_VALUE:
+        return None
+    entry = f'{MODE_SETTING} = "{CHATGPT_MODE_VALUE}"\n'
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    start = next((i for i, line in enumerate(lines)
+                  if re.match(r"\s*\[\s*desktop\s*\]\s*(#.*)?$", line)), None)
+    if start is None:
+        lines += (["\n"] if lines else []) + ["[desktop]\n", entry]
+    else:
+        end = next((i for i in range(start + 1, len(lines))
+                    if re.match(r"\s*\[", lines[i])), len(lines))
+        hit = next((i for i in range(start + 1, end) if re.match(
+            r'\s*"?%s"?\s*=' % MODE_SETTING, lines[i])), None)
+        if hit is None:
+            lines.insert(start + 1, entry)
+        else:
+            lines[hit] = entry
+    edited = "".join(lines)
+    expected = dict(before, desktop=dict(desktop or {},
+                                         **{MODE_SETTING: CHATGPT_MODE_VALUE}))
+    try:
+        if tomllib.loads(edited) != expected:
+            raise ValueError("the edit changed more than its one key")
+    except (tomllib.TOMLDecodeError, ValueError) as exc:
+        return f"could not set ChatGPT mode in {path}: {exc}"
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(edited)
+        os.replace(tmp, path)
+    except OSError as exc:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        return f"could not write {path}: {exc}"
+    return None
 
 
 def _home_record(port):
@@ -1018,6 +1209,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     owner's windows are never navigated away from what the owner is reading.
     """
     claim.signed_out = None
+    claim.wrong_mode = None
     deadline = time.time() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
@@ -1151,6 +1343,27 @@ def _claim_from(port, windows, window):
             lock.release()
             _claim_from.signed_out = True
             continue
+        if state.get("app_mode") == "codex":
+            # Not a leftover page and not busy: a page in the app's Codex
+            # mode, named or not. A managed instance on its own home is
+            # switched, under this window's lock and before any effort is
+            # set; the owner's app never is. Waiting, opening a window or
+            # growing would not change it, so a page that stays in Codex
+            # mode ends the claim.
+            managed = port in MANAGED_PORTS and on_home(port)
+            why = "it is not a managed instance, so its mode is left alone"
+            if managed:
+                state, why = switch_to_chatgpt(ws)
+            if why:
+                lock.release()
+                claim.wrong_mode = (port, managed)
+                _claim_from.refused = (
+                    f"window {target['id'][:8]} on port {port} is in the "
+                    f"app's Codex mode, not ChatGPT mode, and was not "
+                    f"switched: {why}; nothing was sent")
+                return None
+            print(f"chatgpt-app: switched window {target['id'][:8]} on port "
+                  f"{port} from Codex mode to ChatGPT mode", file=sys.stderr)
         if not window_live(state) and not window:
             lock.release()
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
@@ -1186,6 +1399,7 @@ _claim_from.reason = None
 _claim_from.refused = None
 _claim_from.signed_out = False
 claim.signed_out = None
+claim.wrong_mode = None
 
 
 def instance_pid(port=PORT):
@@ -2957,6 +3171,10 @@ def main(argv=None):
             if signed_out:
                 main.next_move = signin_next(signed_out)
                 return 3
+            wrong_mode = getattr(claim, "wrong_mode", None)
+            if wrong_mode:
+                main.next_move = mode_next(*wrong_mode)
+                return 1
             main.next_move = (f"retry `ask.py {'read --all' if whole else 'fetch'} "
                               f"ID` later; never resend the prompt to get its reply")
             return 6 if "busy" in str(err) else 1
@@ -2986,6 +3204,10 @@ def main(argv=None):
             if signed_out:
                 main.next_move = signin_next(signed_out)
                 return 3
+            wrong_mode = getattr(claim, "wrong_mode", None)
+            if wrong_mode:
+                main.next_move = mode_next(*wrong_mode)
+                return 1
             main.next_move = "retry `ask.py render-check ID` later"
             return 1
         print(json.dumps(out, ensure_ascii=False))
@@ -3193,6 +3415,10 @@ def main(argv=None):
             if signed_out:
                 main.next_move = signin_next(signed_out)
                 return 3
+            wrong_mode = getattr(claim, "wrong_mode", None)
+            if wrong_mode:
+                main.next_move = mode_next(*wrong_mode)
+                return 1
             return 6 if "busy" in str(target) else 1
         try:
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,

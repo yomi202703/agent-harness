@@ -142,7 +142,8 @@ def test_prepare_home_wipes_only_the_draft_state_and_is_owner_only(tmp_path):
 
 def test_prepare_home_creates_an_empty_owner_only_home():
     home = ask.prepare_home(9337)
-    assert os.listdir(home) == []
+    # Empty but for ChatGPT mode (test_app_mode.py, the persisted setting).
+    assert os.listdir(home) == ["config.toml"]
     assert stat.S_IMODE(os.stat(home).st_mode) == 0o700
     assert stat.S_IMODE(os.stat(ask.HOMES_DIR).st_mode) == 0o700
 

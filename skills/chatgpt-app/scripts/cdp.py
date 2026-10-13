@@ -25,10 +25,12 @@ replies at the same time, 70s wall against 117s for the same pair run one
 after the other.
 """
 import base64
+import contextlib
 import json
 import os
 import socket
 import struct
+import time
 import urllib.request
 
 PORT = int(os.environ.get("CHATGPT_APP_CDP_PORT", "9334"))
@@ -125,6 +127,31 @@ class WS:
             buf += self.sock.recv(1)
         self._buf = b""
         self._id = 0
+        # time.monotonic() past which a send or read raises TimeoutError;
+        # None, the default, waits as long as the page takes (until()).
+        self.deadline = None
+
+    def _arm(self):
+        """Bound the next socket call by the deadline, if one is set."""
+        if self.deadline is None:
+            return
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the page did not answer before the deadline")
+        self.sock.settimeout(left)
+
+    @contextlib.contextmanager
+    def until(self, deadline):
+        """Every call inside ends by `deadline` (monotonic) or raises
+        TimeoutError; the socket waits unbounded again afterwards. A frame
+        cut short leaves the stream unreadable, so a caller that met the
+        deadline drops this connection."""
+        self.deadline = deadline
+        try:
+            yield self
+        finally:
+            self.deadline = None
+            self.sock.settimeout(None)
 
     def _send_frame(self, data):
         data = data.encode()
@@ -140,12 +167,14 @@ class WS:
             header.append(0x80 | 127)
             header += struct.pack(">Q", ln)
         header += mask
+        self._arm()
         self.sock.sendall(bytes(header) + bytes(
             b ^ mask[i % 4] for i, b in enumerate(data)))
 
     def _recv_frame(self):
         def rd(n):
             while len(self._buf) < n:
+                self._arm()
                 chunk = self.sock.recv(4096)
                 if not chunk:
                     raise ConnectionError("CDP socket closed")
@@ -166,6 +195,7 @@ class WS:
         self._send_frame(json.dumps(
             {"id": self._id, "method": method, "params": params or {}}))
         while True:
+            self._arm()
             m = json.loads(self._recv_frame())
             if m.get("id") == self._id:
                 return m
