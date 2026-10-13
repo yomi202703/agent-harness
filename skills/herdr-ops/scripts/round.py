@@ -6,7 +6,10 @@ Required: --lane --worktree --branch --base --unit --row --round-dir.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
 Both briefs name the queue and units, and include all earlier findings and
-recorded needs_decision answers. Caller-written task files are not accepted.
+recorded needs_decision answers. A row carrying `quote` puts its file and
+text in both briefs, with the reviewer's duty to raise every change whose
+basis is not in it and every citation too vague to decide that
+(d-ah-20261007-111159). Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Reviewers append the optional
 `same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
@@ -142,8 +145,27 @@ def assignment(args):
             "Do not edit the TODO queue; report work for the reviewer to assess.\n")
 
 
+REVIEW_QUOTATION = ("Reviewer: find every change whose basis is not in the row's quotation "
+                    "and every citation too vague to decide that, and raise each as a finding.\n")
+
+
+def quotation(args):
+    """The row's quotation and the reviewer's duty toward it, or "" when the
+    row carries none. Read apart from assignment, which a caller may replace."""
+    queue = Path(args.worktree) / "docs/TODO.jsonl"
+    for line in queue.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line) if line.strip() else None
+        if isinstance(row, dict) and row.get("id") == args.row:
+            quote = row.get("quote")
+            if not isinstance(quote, dict):
+                return ""
+            return (f"\nThis row builds the passage it quotes, verbatim, from {quote.get('file')}:\n"
+                    + json.dumps(quote, ensure_ascii=False) + "\n" + REVIEW_QUOTATION)
+    return ""
+
+
 def task_text(args, previous, record):
-    text = assignment(args)
+    text = assignment(args) + quotation(args)
     findings = prior_findings(previous)
     if findings:
         text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"

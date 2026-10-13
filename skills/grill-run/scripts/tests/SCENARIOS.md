@@ -449,3 +449,14 @@ its id and now passes through `Runner.inspect`'s explicit `lanes=`.
 | `tests/test_run_todo_done.py::ProcessGroupTimeoutTests::test_a_grandchild_past_the_deadline_is_killed_and_does_not_hold_the_call` | same id | U | — | not in owned paths; unchanged |
 | `tests/test_run_todo_done.py::ProcessGroupTimeoutTests::test_a_group_that_ignores_sigterm_is_killed_after_the_grace` | same id | U | — | not in owned paths; unchanged |
 | `tests/test_run_todo_done.py::ProcessGroupTimeoutTests::test_the_audit_path_reports_a_real_runaway_as_slow` | same id | U | — | not in owned paths; unchanged |
+
+## Row quotation and per-phase admission (row t-ah-20261011-130756)
+
+New tests, no base id (d-ah-20261007-111159). They run under the `case`
+fixture and drive one Runner step directly; no new process spine.
+
+| test | scenario |
+|---|---|
+| `test_run.py::test_a_unit_is_admitted_with_one_row_per_phase_in_depends_on_order` | three initial rows chained by `depends_on` are admitted and the first is runnable; a third depending on the first instead of the second, and a unit whose only row has `origin`, are BLOCKED before any external call |
+| `test_run.py::test_a_derived_row_inherits_its_origin_rows_quotation` | with `quote_from` on, a row derived from a row inherits that row's `quote`, a seat's row inherits the unit's first quoting initial row's, the disposable validation resolves the quotation from the repository root and refuses one not found, and the queue writer records the inherited quote |
+| `test_run.py::test_a_contract_brief_still_carries_the_row_quotation` | with round.py's `assignment` replaced as `install_contract` does, the task text still carries the row's quotation and the reviewer's duty |

@@ -13,7 +13,7 @@ as well, whatever the claim directory says.
 
 Usage, from anywhere:
 
-    python3 scripts/new_todo.py add [--queue docs/TODO.jsonl] < row.json
+    python3 scripts/new_todo.py add [--queue docs/TODO.jsonl] [--quote-file PATH --quote TEXT] < row.json
     python3 scripts/new_todo.py backfill [--queue docs/TODO.jsonl]
     python3 scripts/new_todo.py update --id ROW [--queue docs/TODO.jsonl] < changes.json
     python3 scripts/new_todo.py renew --id ROW [--queue docs/TODO.jsonl] <<< '{"kept": "why"}'
@@ -25,6 +25,17 @@ first, validates the queue as it would stand with the row appended (policy
 included, so a row with no `decision` is refused where the policy requires
 one), and writes rows sorted by (p, id). A refused row costs nothing but the
 claimed second. The id is printed on stdout.
+
+A row's quotation (d-ah-20261007-111159) is given with `--quote-file PATH
+--quote TEXT`, written as `quote`, and checked by check_todo.quote_problem, the
+validator's own check. A row of an adopted queue whose policy holds
+`quote_from` is refused without one where check_todo.quote_applies says the
+rule applies; where it does not, a given quotation is written unchecked, as
+check_todo.py leaves it. A row with `origin` naming a row of the queue inherits that row's
+quote unless one is given; the stdin row may carry `quote` itself instead of
+the flags, never both. A unit's initial rows (no `origin`) may be several:
+each after the first lists the unit's previous initial row in `depends_on`
+(check_todo.admission_problem); every other further row carries `origin`.
 
 A v2 row is written with `checked` set to today. `renew` is the way an
 expired row stays (d-ah-20261011-124733): it reads exactly `{"kept": "..."}`,
@@ -262,14 +273,24 @@ def _one_row(queue: Path, row_id_value: str) -> tuple[str, list[dict], dict]:
     return before, rows, matches[0]
 
 
-def add(queue: Path, row: object, now: datetime) -> str:
-    """Append `row` under a freshly claimed id; return the id."""
+def add(queue: Path, row: object, now: datetime,
+        quote: dict | None = None) -> str:
+    """Append `row` under a freshly claimed id; return the id.
+
+    `quote` is the `{"file", "text"}` quotation `--quote-file` and `--quote`
+    give.
+    """
     if not isinstance(row, dict):
         raise SystemExit("the row on stdin must be a JSON object")
     if "id" in row:
         raise SystemExit(
             "the row carries an 'id'; the id is allocated here, so write the "
             "row without one")
+    if quote is not None:
+        if "quote" in row:
+            raise SystemExit("the row carries 'quote' and --quote-file/--quote "
+                             "give one too; give it once")
+        row = {**row, "quote": quote}
     before = queue.read_text(encoding="utf-8") if queue.exists() else ""
     text = before
     if text and not text.endswith("\n"):
@@ -294,11 +315,27 @@ def add(queue: Path, row: object, now: datetime) -> str:
             raise SystemExit("status dropped is written by drop, with a reason naming its unit")
         if "owned_paths" not in row:
             raise SystemExit("new v2 rows require owned_paths")
-        if "origin" not in row and any(
-                old.get("decision") == row.get("decision")
-                for old in check_todo._rows_by_id(text).values()):
-            raise SystemExit("a unit is admitted with exactly one row; further rows require origin")
+        existing = check_todo._rows_by_id(text)
+        origin_row = existing.get(row.get("origin"))
+        if "quote" not in row and origin_row is not None and "quote" in origin_row:
+            row["quote"] = origin_row["quote"]
+    elif "quote" in row:
+        raise SystemExit("quote is a field of an adopted v2 queue's rows")
     new_id = claim(claim_dir(queue.parent), queue_ids(text), now)
+    if v2:
+        problem = check_todo.admission_problem({**existing, new_id: row}, new_id)
+        if problem is not None:
+            raise SystemExit(f"{problem}; nothing was written")
+        applies = check_todo.quote_applies({"id": new_id, **row}, policy)
+        if "quote" in row and applies:
+            problem = check_todo.quote_problem(queue, row)
+            if problem is not None:
+                raise SystemExit(f"{problem}; nothing was written")
+        elif applies:
+            raise SystemExit(
+                f"row {new_id} is at or after quote_from {policy.quote_from}: give "
+                "the passage it builds with --quote-file PATH --quote TEXT; "
+                "nothing was written")
     line = compose(new_id, row)
     result = check_todo.check_text(queue, text + line + "\n", policy)
     if result.violations:
@@ -403,8 +440,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--queue", type=Path, default=Path("docs/TODO.jsonl"),
                         help="the queue file (default: docs/TODO.jsonl)")
     parser.add_argument("--id", dest="row_id", help="the row to update, renew or drop")
+    parser.add_argument("--quote-file", metavar="PATH",
+                        help="add: the repo-relative file the row quotes")
+    parser.add_argument("--quote", metavar="TEXT",
+                        help="add: the verbatim passage of --quote-file the row builds")
     args = parser.parse_args(argv)
     queue = args.queue.resolve()
+    if (args.quote_file is None) != (args.quote is None):
+        parser.error("--quote-file and --quote are given together")
+    if args.quote is not None and args.mode != "add":
+        parser.error("--quote-file and --quote belong to add")
     if args.mode in ("add", "update", "renew", "drop"):
         try:
             row = json.loads(sys.stdin.read())
@@ -421,7 +466,9 @@ def main(argv: list[str] | None = None) -> int:
                 renew(queue, args.row_id, row, date.today())
             print(args.row_id)
         else:
-            print(add(queue, row, datetime.now()))
+            quote = (None if args.quote is None
+                     else {"file": args.quote_file, "text": args.quote})
+            print(add(queue, row, datetime.now(), quote))
         return 0
     if not queue.is_file():
         raise SystemExit(f"{queue} does not exist")

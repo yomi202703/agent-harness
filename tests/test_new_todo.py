@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -249,12 +250,14 @@ class V2WriterTests(CleanEnv):
                 "owned_paths": ["scripts/**"], **fields}
 
     def test_add_defaults_open_and_enforces_one_row_admission(self):
+        # One row per phase (d-ah-20261007-111159): a second initial row is
+        # admitted only when it lists the first in depends_on.
         rid = new_todo.add(self.queue, self.payload(), FIXED)
         self.assertEqual(json.loads(self.queue.read_text())["status"], "open")
         self.git("add", ".", cwd=self.base)
         self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
         before = self.queue.read_text()
-        with self.assertRaisesRegex(SystemExit, "exactly one row"):
+        with self.assertRaisesRegex(SystemExit, f"must list {rid}"):
             new_todo.add(self.queue, self.payload(), FIXED)
         self.assertEqual(self.queue.read_text(), before)
         new_todo.add(self.queue, self.payload(origin=rid), FIXED)
@@ -608,6 +611,129 @@ class DropTests(CleanEnv):
         self.assertEqual(result.returncode, 2)
         self.assertIn("drop requires --id", result.stderr)
         self.assertEqual(self.queue.read_text(), before)
+
+
+
+class QuoteAddTests(CleanEnv):
+    """add's quotation and per-phase admission (d-ah-20261007-111159)."""
+
+    QUOTE_FROM = "t-ah-20260901-000000"
+    UNIT_FILE = f"decisions/units/{UNIT}.md"
+
+    def setUp(self):
+        super().setUp()
+        self.queue = self.base / "TODO.jsonl"
+        enable_policy(self.base)
+        (self.base / "decisions/units" / f"{UNIT}.md").write_text(
+            "# u\n\nA row does not describe its work in its own words:\n"
+            "it quotes, verbatim, the passage. Design: plan/d.md\n")
+        (self.base / "plan").mkdir()
+        (self.base / "plan/d.md").write_text("Phase 1. The queue.\nPhase 2. round.py.\n")
+        (self.base / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [], "quote_from": self.QUOTE_FROM}))
+        self.queue.write_text("")
+        self.quote = {"file": self.UNIT_FILE, "text": "it quotes, verbatim, the passage."}
+
+    def payload(self, **fields):
+        return {"body": "Work", "p": 2, "decision": UNIT, "status": "open",
+                "owned_paths": ["scripts/**"], **fields}
+
+    def rows(self):
+        return [json.loads(line) for line in self.queue.read_text().splitlines()]
+
+    def refused(self, call, expected):
+        before = self.queue.read_text()
+        with self.assertRaisesRegex(SystemExit, expected):
+            call()
+        self.assertEqual(self.queue.read_text(), before)
+
+    def test_a_row_the_rule_applies_to_needs_a_quote(self):
+        self.refused(lambda: new_todo.add(self.queue, self.payload(), FIXED),
+                     "--quote-file PATH --quote TEXT")
+        rid = new_todo.add(self.queue, self.payload(), FIXED, self.quote)
+        self.assertEqual(self.rows()[0]["quote"], self.quote)
+        self.assertEqual(self.rows()[0]["id"], rid)
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_the_quote_is_checked_by_check_todo_itself(self):
+        for quote in ({"file": self.UNIT_FILE, "text": "it quotes the passage"},
+                      {"file": "plan/missing.md", "text": "x"},
+                      {"file": "TODO.policy.json", "text": "grandfathered"},
+                      {"file": "/abs.md", "text": "x"}):
+            with self.subTest(quote=quote):
+                expected = check_todo.quote_problem(
+                    self.queue, {"decision": UNIT, "quote": quote})
+                self.assertIsNotNone(expected)
+                self.refused(lambda: new_todo.add(self.queue, self.payload(), FIXED, quote),
+                             re.escape(expected))
+        with mock.patch.object(check_todo, "quote_problem", return_value="sentinel refusal"):
+            self.refused(lambda: new_todo.add(self.queue, self.payload(), FIXED, self.quote),
+                         "sentinel refusal")
+        wrapped = {"file": "plan/d.md", "text": "The queue. Phase 2."}
+        new_todo.add(self.queue, self.payload(), FIXED, wrapped)
+
+    def test_one_way_in_and_the_cli_flags(self):
+        self.refused(lambda: new_todo.add(self.queue, self.payload(quote=self.quote),
+                                          FIXED, self.quote), "give it once")
+        new_todo.add(self.queue, self.payload(quote=self.quote), FIXED)
+        for flags in (["--quote-file", self.UNIT_FILE], ["--quote", "x"]):
+            with self.subTest(flags=flags), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    new_todo.main(["add", "--queue", str(self.queue), *flags])
+                self.assertEqual(caught.exception.code, 2)
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(json.dumps(self.payload(
+                origin="seat:test")))), redirect_stdout(out):
+            new_todo.main(["add", "--queue", str(self.queue), "--quote-file", "plan/d.md",
+                           "--quote", "Phase 2. round.py."])
+        row = check_todo._rows_by_id(self.queue.read_text())[out.getvalue().strip()]
+        self.assertEqual(row["quote"], {"file": "plan/d.md", "text": "Phase 2. round.py."})
+
+    def test_an_origin_row_inherits_its_origin_rows_quote_unless_given(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED, self.quote)
+        derived = new_todo.add(self.queue, self.payload(origin=first), FIXED)
+        given = {"file": "plan/d.md", "text": "Phase 1."}
+        own = new_todo.add(self.queue, self.payload(origin=first), FIXED, given)
+        rows = check_todo._rows_by_id(self.queue.read_text())
+        self.assertEqual(rows[derived]["quote"], self.quote)
+        self.assertEqual(rows[own]["quote"], given)
+        # A seat origin names no row, so there is nothing to inherit.
+        self.refused(lambda: new_todo.add(self.queue, self.payload(origin="seat:s"), FIXED),
+                     "--quote-file")
+
+    def test_rows_before_quote_from_and_queues_without_it_are_exempt(self):
+        (self.base / "TODO.policy.json").write_text(json.dumps({"grandfathered": []}))
+        new_todo.add(self.queue, self.payload(), FIXED)
+        (self.base / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [], "quote_from": "t-ah-20991231-000000"}))
+        new_todo.add(self.queue, self.payload(origin="seat:s"), FIXED)
+        self.assertNotIn("quote", self.rows()[0])
+
+    def test_an_exempt_rows_quotation_is_written_unchecked(self):
+        stale = {"file": "gone.md", "text": "anything"}
+        (self.base / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [], "quote_from": "t-ah-20991231-000000"}))
+        new_todo.add(self.queue, self.payload(), FIXED, stale)
+        (self.base / "TODO.policy.json").write_text(json.dumps({"grandfathered": []}))
+        new_todo.add(self.queue, self.payload(origin="seat:s"), FIXED, stale)
+        self.assertEqual([r["quote"] for r in self.rows()], [stale, stale])
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_a_unit_is_admitted_with_one_row_per_phase_in_one_order(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED, self.quote)
+        phase = {"file": "plan/d.md", "text": "Phase 2. round.py."}
+        self.refused(lambda: new_todo.add(self.queue, self.payload(), FIXED, phase),
+                     f"must list {first}")
+        second = new_todo.add(self.queue, self.payload(depends_on=[first]), FIXED, phase)
+        self.refused(lambda: new_todo.add(self.queue, self.payload(depends_on=[first]),
+                                          FIXED, phase), f"must list {second}")
+        third = new_todo.add(self.queue, self.payload(depends_on=[second]), FIXED, phase)
+        self.assertEqual(len({first, second, third}), 3)
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_a_legacy_row_cannot_carry_a_quote(self):
+        self.refused(lambda: new_todo.add(self.queue, ruled(row()), FIXED, self.quote),
+                     "adopted v2 queue")
 
 
 if __name__ == "__main__":

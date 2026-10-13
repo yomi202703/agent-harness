@@ -577,6 +577,64 @@ def test_invalid_queue_and_multiple_initial_rows_refused(spine):
     assert case.calls() == []
 
 
+UNIT_QUOTE = {"file": "docs/decisions/units/" + UNIT + ".md", "text": "Build code.txt with checks."}
+
+
+def quoting(case, rows, quote_from="t-ah-20261001-000000"):
+    """Turn the row-quotation rule on (d-ah-20261007-111159) and seed rows."""
+    (case.repo / "docs/TODO.policy.json").write_text(
+        json.dumps({"grandfathered": [], "quote_from": quote_from}))
+    case.git("add", "docs/TODO.policy.json")
+    case.seed(rows)
+
+
+def test_a_unit_is_admitted_with_one_row_per_phase_in_depends_on_order(case):
+    first, second, third = ROW, "t-ah-20261007-022125", "t-ah-20261007-022126"
+    # Refusals first: admission is judged only before the first checkpoint.
+    case.seed([row(first), row(second, depends_on=[first]), row(third, depends_on=[first])])
+    view = case.runner().run(inspect_only=True)
+    assert view.state == "BLOCKED" and f"{third} must list {second}" in view.reason
+    case.seed([row(first, origin="seat:subject")])
+    view = case.runner().run(inspect_only=True)
+    assert (view.state, view.reason) == ("BLOCKED", "admission requires one or more initial rows")
+    case.seed([row(first), row(second, depends_on=[first]), row(third, depends_on=[second])])
+    runner = case.runner()
+    assert runner.admission_problem() is None
+    view = runner.run(inspect_only=True)
+    assert (view.state, view.row) == ("RUNNABLE", first)
+    assert case.calls() == []
+
+
+def test_a_derived_row_inherits_its_origin_rows_quotation(case):
+    phase = {"file": UNIT_QUOTE["file"], "text": "Seats authorised."}
+    second = "t-ah-20261007-022125"
+    quoting(case, [row(quote=UNIT_QUOTE), row(second, depends_on=[ROW], quote=phase)])
+    runner = case.runner()
+    assert runner.row_payload("Fix", origin=second)["quote"] == phase
+    # A seat names no row: its row quotes the unit's first initial row's passage.
+    seat_row = runner.row_payload("Fix", origin="seat:subject")
+    assert seat_row["quote"] == UNIT_QUOTE
+    runner.validate_row(seat_row)
+    with pytest.raises(StepError):
+        runner.validate_row({**seat_row, "quote": {**UNIT_QUOTE, "text": "Not in the unit."}})
+    added = runner.add("Fix", origin=second)
+    assert {r["id"]: r for r in runner.rows()}[added]["quote"] == phase
+
+
+def test_a_contract_brief_still_carries_the_row_quotation(case, tmp_path):
+    from round_adapter import load_tool
+    from types import SimpleNamespace
+    tool = load_tool(str(SCRIPTS.parents[1] / "herdr-ops/scripts/round.py"), "grill_quote_round")
+    tool.assignment = lambda args: "Generated contract task.\n"
+    case.write_rows([row(quote=UNIT_QUOTE)])
+    args = SimpleNamespace(worktree=str(case.repo), row=ROW, round_dir=str(tmp_path / "rounds"))
+    (tmp_path / "rounds").mkdir()
+    text = tool.task_text(args, [], {})
+    assert text.startswith("Generated contract task.")
+    assert json.dumps(UNIT_QUOTE) in text
+    assert "every change whose basis is not in the row's quotation" in text
+
+
 def test_alarm_guard_fails_a_test_that_cancels_rearms_extends_or_catches_the_inherited_alarm(tmp_path):
     # The contract acceptance bounds the run by an alarm inherited through
     # exec; the autouse guard fails any test that takes it away, and puts it back.

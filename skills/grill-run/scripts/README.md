@@ -10,8 +10,14 @@ python3 skills/grill-run/scripts/inspect_unit.py d-ah-YYYYMMDD-NNNNNN --repo /pa
 The default lane is `unit-<unit id>`, with branch `lane/unit-<unit id>`.
 `--lane` selects an existing lane instead. The controller creates no worktree,
 lands nothing, and requires a clean worktree at entry. Admission review and
-lane provisioning remain the caller's prerequisites; this command refuses more
-than one initial row (rows with `origin` are runtime additions).
+lane provisioning remain the caller's prerequisites. Admission takes one or
+more initial rows (rows without `origin`; rows with `origin` are runtime
+additions), each after the first, by id, listing the one before it in
+`depends_on` (`check_todo.admission_problem`); anything else is refused. A row
+the controller adds inherits the `quote` of its origin row, or, for a seat,
+of the unit's first quoting initial row, and is validated in a disposable
+copy of the repository's shape so the quotation resolves as it would in the
+queue.
 
 Choose `--no-seats` at run start to skip all six seats, both the first pass and
 every final sweep:

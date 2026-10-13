@@ -451,3 +451,4 @@ Cases added after the base:
 | `test_round.py::RoundTests::test_unlabelled_repeat_refused` | direct-call unit | `F.call`: round.py stops on review_summary's refusal of an unlabelled mark |
 | `test_round.py::RoundTests::test_introduced_or_moved_repeat_goes_to_the_next_round` | direct-call unit | `F.call`: introduced and moved repeats keep their verdict exits and the next round starts |
 | `test_round.py::RoundTests::test_left_behind_stops_for_the_owner_until_owner_continue` | direct-call unit | `F.call`: a left_behind round exits 13 and the next round is refused until `--owner-continue` |
+| `test_round.py::RoundTests::test_row_quotation_and_reviewer_duty_reach_both_briefs` | direct-call unit | `F.call`: a row's `quote` (file and text) and the reviewer's duty to raise every change whose basis is not in it and every too-vague citation reach the writer's and reviewer's briefs; a row without one carries neither (d-ah-20261007-111159, row t-ah-20261011-130756) |
