@@ -2008,6 +2008,15 @@ class QuoteTests(unittest.TestCase):
         self.set_policy()
         self.assertEqual(self.validate(self.v2(quote=None)).returncode, 0)
 
+    def test_an_exempt_rows_quotation_is_not_checked(self) -> None:
+        stale = {"file": "gone.md", "text": "anything"}
+        self.assertEqual(self.validate(self.v2("t-ah-20261009-235959", quote=stale)).returncode,
+                         0)
+        self.set_policy()
+        self.assertEqual(self.validate(self.v2(quote=stale)).returncode, 0)
+        self.set_policy(QUOTE_FROM)
+        self.assert_refused("neither the row's unit", self.v2(quote=stale))
+
     def test_a_legacy_queue_behaves_as_before(self) -> None:
         legacy = {"id": "t-ah-20261011-000000", "body": "Work", "p": 2,
                   "done": "test -f x", "decision": UNIT}
@@ -2040,6 +2049,22 @@ class QuoteTests(unittest.TestCase):
                     (self.repo / name).write_text("A unit is admitted\n")
                 self.assert_refused("neither the row's unit",
                                     self.v2(quote={"file": name, "text": "A unit is admitted"}))
+
+    def test_a_longer_name_does_not_name_its_prefix(self) -> None:
+        units = self.docs / "decisions" / "units"
+        (self.repo / "plan").mkdir(exist_ok=True)
+        (self.repo / "plan/d.md").write_text("A unit is admitted\n", encoding="utf-8")
+        quote = {"file": "plan/d.md", "text": "A unit is admitted"}
+        for mention in ("plan/d.md.backup", "plan/d.md.d/x", "plan/d.md-old", "plan/d.mdx",
+                        "xplan/d.md", "plan/d.md/"):
+            with self.subTest(mention=mention):
+                (units / f"{UNIT}.md").write_text(f"Lands with {mention} here.\n",
+                                                  encoding="utf-8")
+                self.assert_refused("neither the row's unit", self.v2(quote=quote))
+        for mention in ("plan/d.md.", "plan/d.md, then", "`plan/d.md`", "(plan/d.md)"):
+            with self.subTest(mention=mention):
+                (units / f"{UNIT}.md").write_text(f"Lands with {mention}\n", encoding="utf-8")
+                self.assertEqual(self.validate(self.v2(quote=quote)).returncode, 0)
 
     def test_a_missing_file_and_text_not_found_are_refused(self) -> None:
         (self.repo / DESIGN).unlink()

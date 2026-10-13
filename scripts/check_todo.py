@@ -65,7 +65,8 @@ a v2 queue whose TODO.policy.json holds `quote_from`, a row id: every row whose
 id sorts at or after it, and is not done or dropped, carries `quote`:
 {"file": "<repo-relative path>", "text": "<verbatim passage>"}. Earlier rows
 are exempt, and a terminal row is never checked for it, since the file it
-quoted may have moved on. The repository root is the queue's directory, or
+quoted may have moved on; a quotation an exempt row carries is not checked
+either, nor is one in a queue without the key. The repository root is the queue's directory, or
 its parent when that directory is `docs/`. The file must be the row's own unit
 (the units directory beside the queue, <decision>.md) or a path written in that
 unit's text, the design it lands with; it must exist and hold the text. The
@@ -308,7 +309,9 @@ def quote_problem(path: Path, row: dict) -> str | None:
             unit_text = unit.read_text(encoding="utf-8")
         except (OSError, UnicodeError, ValueError):
             return f"key 'quote' file {name!r} is not {unit_name}, and that unit cannot be read"
-        mention = re.compile(r"(?<![\w./-])" + re.escape(name) + r"(?![\w/-])")
+        # A dot may end a sentence after the path but not continue its name:
+        # a unit naming plan/d.md.backup does not name plan/d.md.
+        mention = re.compile(r"(?<![\w./-])" + re.escape(name) + r"(?![\w/-]|\.[\w./-])")
         if mention.search(unit_text) is None:
             return (f"key 'quote' file {name!r} is neither the row's unit {unit_name} "
                     "nor a path written in that unit's text")
@@ -464,11 +467,11 @@ def _check_row(
             problem = drop_reason_problem(row.get("reason"), path.parent / UNITS_DIR)
             if problem is not None:
                 issues.append(_line_issue(path, line_number, problem))
-        if "quote" in row and row.get("status") not in TERMINAL:
+        if "quote" in row and quote_applies(row, policy):
             problem = quote_problem(path, row)
             if problem is not None:
                 issues.append(_line_issue(path, line_number, problem))
-        elif "quote" not in row and quote_applies(row, policy):
+        elif quote_applies(row, policy):
             issues.append(_line_issue(path, line_number,
                 f"missing key 'quote': the row's id is at or after quote_from "
                 f"{policy.quote_from} in {policy.path.name}, so it quotes the "

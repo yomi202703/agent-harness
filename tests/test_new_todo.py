@@ -709,6 +709,16 @@ class QuoteAddTests(CleanEnv):
         new_todo.add(self.queue, self.payload(origin="seat:s"), FIXED)
         self.assertNotIn("quote", self.rows()[0])
 
+    def test_an_exempt_rows_quotation_is_written_unchecked(self):
+        stale = {"file": "gone.md", "text": "anything"}
+        (self.base / "TODO.policy.json").write_text(json.dumps(
+            {"grandfathered": [], "quote_from": "t-ah-20991231-000000"}))
+        new_todo.add(self.queue, self.payload(), FIXED, stale)
+        (self.base / "TODO.policy.json").write_text(json.dumps({"grandfathered": []}))
+        new_todo.add(self.queue, self.payload(origin="seat:s"), FIXED, stale)
+        self.assertEqual([r["quote"] for r in self.rows()], [stale, stale])
+        self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
     def test_a_unit_is_admitted_with_one_row_per_phase_in_one_order(self):
         first = new_todo.add(self.queue, self.payload(), FIXED, self.quote)
         phase = {"file": "plan/d.md", "text": "Phase 2. round.py."}

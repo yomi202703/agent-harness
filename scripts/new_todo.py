@@ -30,7 +30,8 @@ A row's quotation (d-ah-20261007-111159) is given with `--quote-file PATH
 --quote TEXT`, written as `quote`, and checked by check_todo.quote_problem, the
 validator's own check. A row of an adopted queue whose policy holds
 `quote_from` is refused without one where check_todo.quote_applies says the
-rule applies. A row with `origin` naming a row of the queue inherits that row's
+rule applies; where it does not, a given quotation is written unchecked, as
+check_todo.py leaves it. A row with `origin` naming a row of the queue inherits that row's
 quote unless one is given; the stdin row may carry `quote` itself instead of
 the flags, never both. A unit's initial rows (no `origin`) may be several:
 each after the first lists the unit's previous initial row in `depends_on`
@@ -325,11 +326,12 @@ def add(queue: Path, row: object, now: datetime,
         problem = check_todo.admission_problem({**existing, new_id: row}, new_id)
         if problem is not None:
             raise SystemExit(f"{problem}; nothing was written")
-        if "quote" in row:
+        applies = check_todo.quote_applies({"id": new_id, **row}, policy)
+        if "quote" in row and applies:
             problem = check_todo.quote_problem(queue, row)
             if problem is not None:
                 raise SystemExit(f"{problem}; nothing was written")
-        elif check_todo.quote_applies({"id": new_id, **row}, policy):
+        elif applies:
             raise SystemExit(
                 f"row {new_id} is at or after quote_from {policy.quote_from}: give "
                 "the passage it builds with --quote-file PATH --quote TEXT; "
