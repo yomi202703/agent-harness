@@ -724,7 +724,12 @@ def round_verdict(record):
 
 
 def stop(record, exc):
+    transport_next = exc.error.get("next") if exc.error.get("transport") == "chatgpt-argv" else None
     exc.stop_state, exc.error, exc.exit_code = F.persist_stop(record, exc.error, exc.event)
+    if transport_next:
+        # A retry cannot repair this shared-client transport. Keep its remedy
+        # visible on the round envelope as well as the outside-check error.
+        exc.error["next"] = transport_next
 
 
 def ledger_for(record):

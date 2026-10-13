@@ -1,6 +1,11 @@
 """Regression replays for reviewer-fixes round 2, using only sacrificial lanes."""
+import errno
+import os
+from pathlib import Path
+from unittest import TestCase
 from unittest.mock import patch
 
+import outside_check as O
 import round as Q
 from tests.test_round import RoundFixture
 
@@ -145,3 +150,53 @@ class CompleteMaterialTests(RoundFixture):
         code, result = self.run_round(self.fake())
         self.assertEqual(code, 2)
         self.assertEqual(result["error"]["code"], "outside_incomplete")
+
+
+class TransportTests(RoundFixture):
+    def large_material(self):
+        self.commit("Large change", "src/large.py", "# transport marker " + "x" * os.sysconf("SC_ARG_MAX") + "\n")
+
+    def test_oversized_chatgpt_prompt_stops_with_counts_and_prompt_file_next(self):
+        self.large_material()
+        fake = self.fake(writer=False)
+        code, result = self.run_round(fake, "--round-offset", "1")
+        self.assertEqual(code, 2)
+        error = result["error"]
+        self.assertEqual(error["code"], "outside_incomplete")
+        self.assertIn("argv transport limit", error["message"])
+        record = self.record(1)
+        directory = Path(record["outside_attempts"][-1])
+        material = (directory / "material.md").read_text()
+        for count in (len(material.encode()), len(O.prompt(material).encode()), os.sysconf("SC_ARG_MAX")):
+            self.assertIn(str(count), error["message"])
+        self.assertIn("chatgpt-app prompt-file route is required", error["next"])
+        self.assertEqual(fake.outside_calls(), [])
+        self.assertEqual(record["stage"], "outside_check")
+        self.assertFalse(record["outside"]["complete"])
+        self.assertNotIn("open_items", record)
+        self.assertNotIn("done", record)
+
+    def test_oversized_opus_prompt_is_delivered_whole_over_stdin(self):
+        self.large_material()
+        fake = self.fake()
+        code, _ = self.run_round(fake)
+        self.assertEqual(code, 0)
+        record = self.record(1)
+        material = Path(record["outside"]["material"]).read_text()
+        expected = O.prompt(material)
+        self.assertGreater(len(expected.encode()), os.sysconf("SC_ARG_MAX"))
+        call = fake.outside_calls()[0]
+        self.assertEqual(call["stdin"], expected)
+        self.assertFalse(any("transport marker" in argument for argument in call["argv"]))
+
+
+class KernelTransportTests(TestCase):
+    def test_e2big_below_aggregate_limit_still_names_the_transport_and_counts(self):
+        text = "三" * 50
+        with patch.object(O, "run_process", side_effect=OSError(errno.E2BIG, "argument too large")):
+            with self.assertRaises(O.Incomplete) as caught:
+                O.ask_chatgpt(text, 1, "/tmp/unused-transport-test")
+        self.assertIn("argv transport limit", str(caught.exception))
+        self.assertIn(str(len(text.encode())), str(caught.exception))
+        self.assertIn(str(len(O.prompt(text).encode())), str(caught.exception))
+        self.assertIn(str(os.sysconf("SC_ARG_MAX")), str(caught.exception))

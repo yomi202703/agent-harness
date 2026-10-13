@@ -13,8 +13,11 @@ Every collected related file is included in full; no size cap drops material.
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
 MCP servers, CLAUDE.md discovery or slash commands; GitHub is withheld until a check enforces its
-limit on every request. ChatGPT is the chatgpt-app client as configured: the
-send, then the fetch by the id it issued; no model is set.
+limit on every request. Opus receives its complete prompt over stdin.
+ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
+its issued id; no model is set. Its current argv-only transport fails closed
+at the OS limit, reporting measured byte counts and the required shared-client
+prompt-file route; it never caps or truncates material.
 
 The answer must be the JSON object of SCHEMA with `complete` true. A client
 that fails, times out or answers `complete` false is `outside_incomplete`;
@@ -29,6 +32,7 @@ process boundary.
 from __future__ import annotations
 
 import argparse
+import errno
 import importlib.util
 import json
 import os
@@ -65,6 +69,28 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complet
 
 class Incomplete(Exception):
     pass
+
+
+CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required. Keep this check incomplete without "
+                          "spending a round; resume only after that shared-client route lands.")
+
+
+class TransportLimit(Incomplete):
+    """The shared client's argv route cannot carry this material; never cap it."""
+
+    def __init__(self, text, message, command):
+        limit = os.sysconf("SC_ARG_MAX")
+        argv_bytes = sum(len(os.fsencode(arg)) + 1 for arg in command)
+        environment_bytes = sum(len(os.fsencode(key)) + len(os.fsencode(value)) + 2
+                                for key, value in os.environ.items())
+        self.details = {"transport": "chatgpt-argv", "material_bytes": len(text.encode()),
+                        "prompt_bytes": len(message.encode()), "argv_bytes": argv_bytes,
+                        "environment_bytes": environment_bytes, "argv_limit_bytes": limit,
+                        "next": CHATGPT_TRANSPORT_NEXT}
+        super().__init__(f"chatgpt-app argv transport limit: material {len(text.encode())} bytes, "
+                         f"prompt {len(message.encode())} bytes; argv {argv_bytes} bytes + "
+                         f"environment {environment_bytes} bytes; OS SC_ARG_MAX {limit} bytes. "
+                         "The whole prompt cannot be delivered by the current shared client.")
 
 
 class Unreadable(Exception):
@@ -247,9 +273,17 @@ def load_chatgpt():
 def ask_chatgpt(text, timeout, out_dir):
     client = load_chatgpt()
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
+    message = prompt(text)
+    command = client.send_command(message, Path(out_dir) / "chatgpt-meta.json", timeout, ask=ask)
+    transport = TransportLimit(text, message, command)
+    counts = transport.details
+    # Use the OS's own aggregate limit, not a chosen material cap. The kernel
+    # also accounts for pointer/alignment overhead and may have a smaller
+    # per-argument limit; E2BIG below catches those cases without truncating.
+    if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
+        raise transport
     try:
-        code, out, err = run_process(client.send_command(prompt(text), Path(out_dir) / "chatgpt-meta.json",
-                                                         timeout, ask=ask), timeout=timeout + 60)
+        code, out, err = run_process(command, timeout=timeout + 60)
         if code:
             raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
         conversation = client.conversation_id(out)
@@ -259,6 +293,8 @@ def ask_chatgpt(text, timeout, out_dir):
     except subprocess.TimeoutExpired:
         raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s") from None
     except OSError as exc:
+        if exc.errno == errno.E2BIG:
+            raise transport from None
         raise Incomplete(f"chatgpt-app could not start: {exc}") from None
     if code:
         raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
@@ -310,6 +346,9 @@ def main(argv=None):
         (out_dir / "answer.txt").write_text(raw, encoding="utf-8")
         result["answer"] = str(out_dir / "answer.txt")
         result["findings"] = findings_of(answer)
+    except TransportLimit as exc:
+        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
+                     extra={**extra, **result, **exc.details})
     except Incomplete as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result})
     except Unreadable as exc:

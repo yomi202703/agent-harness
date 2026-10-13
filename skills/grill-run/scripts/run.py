@@ -432,7 +432,8 @@ class Runner:
                 raise StepError("round error is not an object")
             outcome = result.get("stop_state") or error.get("stop_state")
             if error.get("code") in OUTSIDE_ERRORS:
-                raise OutsideError("outside check machinery error, no round spent: " + str(error.get("message")))
+                raise OutsideError("outside check machinery error, no round spent: " + str(error.get("message"))
+                                   + " NEXT: " + str(error.get("next", "Inspect the outside-check error.")))
             needs_answer = outcome == "needs_decision" or proc.returncode == 12
             if not needs_answer and (proc.returncode not in (0, 10, 11, 13, 14) or outcome in ("died", "exhausted", "terminal")):
                 raise StepError("round failure: " + str(result))

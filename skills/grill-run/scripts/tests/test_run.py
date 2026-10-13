@@ -2369,3 +2369,24 @@ def test_real_round_repeated_acceptance_escalates_from_fresh_directories(case, t
     workers, outside = calls()
     assert spawned(workers) == [("w", True), ("r", True), ("r", True), ("r", True)]
     assert outside == ["opus", "chatgpt", "opus"]
+
+
+def test_real_round_transport_limit_blocks_without_spending_a_round(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1  # continuing the loop into ChatGPT, in a fresh directory
+    (case.repo / "code.txt").write_text("transport marker " + "x" * os.sysconf("SC_ARG_MAX"))
+    case.git("add", "code.txt")
+    case.git("commit", "-m", "Large text change")
+    runner.work_row(ROW)
+    assert runner.selected()[0]["status"] == "blocked"
+    assert progress["spent"] == 1 and progress["history"] == []
+    assert len(progress["attempts"]) == 1
+    reason = runner.selected()[0]["reason"]
+    assert "argv transport limit" in reason
+    assert str(os.sysconf("SC_ARG_MAX")) in reason
+    assert "chatgpt-app prompt-file route is required" in reason
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    assert outside == []
