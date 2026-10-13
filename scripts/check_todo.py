@@ -1192,7 +1192,7 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     if view.staged_queue is None:
         if inventory and view.head_queue is not None:
             return Result(violations=(f"{path}: inventory queue must be retained",))
-        if view.head_queue is not None and queue_shape(view.head_queue) == "v2":
+        if view.head_queue is not None and head_shape == "v2":
             return Result(violations=(f"{path}: adopted v2 queue must be retained",))
         return Result()
     if (staged_policy is None and head_policy is None

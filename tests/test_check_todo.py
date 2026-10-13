@@ -2332,3 +2332,14 @@ class MoveGuardTests(unittest.TestCase):
         code, _, err = self.gate()
         self.assertEqual(code, 1)
         self.assertIn("append-only", err)
+
+    def test_an_empty_swept_queue_cannot_be_deleted_from_the_index(self):
+        first = self.add()
+        self.commit("row")
+        self.new_todo.update(self.queue, first, {"status": "done"}, reviewer_ok=True)
+        self.new_todo.move(self.queue, self.queue.read_text(), [self.line_of(first)])
+        self.commit("swept")
+        from dataclasses import replace
+        result = checker.check_staged(self.queue, replace(
+            checker.git_view(self.queue), staged_queue=None))
+        self.assertTrue(any("must be retained" in v for v in result.violations), result)
