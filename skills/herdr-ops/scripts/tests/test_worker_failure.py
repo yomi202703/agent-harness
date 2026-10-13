@@ -14,6 +14,9 @@ from tests import test_round as fixtures
 
 class FailureRoundTests(unittest.TestCase):
     setUp = fixtures.RoundTests.setUp
+    write_queue = fixtures.RoundTests.write_queue
+    commit = fixtures.RoundTests.commit
+    writer_round = fixtures.RoundTests.writer_round
     git = fixtures.RoundTests.git
     fake = fixtures.RoundTests.fake
     run_round = fixtures.RoundTests.run_round

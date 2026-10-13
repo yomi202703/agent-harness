@@ -113,6 +113,9 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 
 NEXT = {
     "round_busy": "Keep the running round; inspect its record.",
+    "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
+    "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
+    "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
     "round_error": "Inspect the round record and ledger before retrying.",
     "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
