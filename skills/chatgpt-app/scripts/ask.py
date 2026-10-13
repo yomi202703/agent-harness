@@ -884,9 +884,23 @@ def stop_instance(port, wipe=False, wait_s=15):
     between two equal reads of its start time to the microsecond
     (_signal_if_helper). A listed pid given to any other process is spared,
     whenever that happened (findings 5:2, 6:3, 7:2, 8:2, 9:1).
+
+    The viewer is never quit here, so no automated route (reaper, retire,
+    quit_if_free, signin) touches it; only `down` quits it, through
+    _quit_with_helpers.
     """
     if port not in MANAGED_PORTS:
         return
+    _quit_with_helpers(port, wipe=wipe, wait_s=wait_s)
+
+
+def _quit_with_helpers(port, wipe=False, wait_s=15):
+    """Quit the instance on `port` and stop its own crash helpers, as
+    stop_instance describes, without its guard: `down` quits the viewer
+    through this too. Returns the pid signalled, or None.
+
+    The helpers are matched by this port's own profile (_is_crash_helper),
+    so the owner's app's and every other profile's are left alone."""
     pid = instance_pid(port)
     since = _start_time(pid) if pid else None
     helpers = instance_helpers(port, pid) if since else []
@@ -903,6 +917,7 @@ def stop_instance(port, wipe=False, wait_s=15):
             _signal_if_helper(hp, port, since)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
+    return pid
 
 
 def reap_once(idle_s=IDLE_SECONDS):
@@ -3116,9 +3131,7 @@ def main(argv=None):
                 print(f"ERROR: the app on port {scan} was not started by this "
                       "script; quit it yourself (Cmd+Q)", file=sys.stderr)
                 return 1
-            pid = instance_pid(scan)
-            if pid:
-                subprocess.run(["kill", "-TERM", str(pid)], check=False)
+            if _quit_with_helpers(scan):
                 stopped.append(scan)
         print(json.dumps({"stopped": stopped}))
         return 0

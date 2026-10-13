@@ -2019,21 +2019,23 @@ class ProcessTable:
     a table of processes, for stop_instance. Once the instance is down,
     every read of a start time is the signal step's."""
 
-    def __init__(self, cache, t0):
-        profile = os.path.join(cache, "instance-9336")
+    def __init__(self, cache, t0, port=9336):
+        profile = os.path.join(cache, f"instance-{port}")
+        other = "instance-9336" if port == ask.VIEWER_PORT else "instance-9340"
         helper = ("/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework"
                   ".framework/Helpers/browser_crashpad_handler --monitor-self "
                   "--database={}/Crashpad --handshake-fd=5")
         self.rows = {
             500: ((t0, 100), "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT "
-                             f"--user-data-dir={profile} --remote-debugging-port=9336 "
+                             f"--user-data-dir={profile} --remote-debugging-port={port} "
                              "--headless=new"),
             501: ((t0, 200_000), helper.format(profile)),
             502: ((t0 + 1, 300), helper.format(profile)),
             # An orphan of an earlier instance on the same profile.
             400: ((t0 - 3600, 0), helper.format(profile)),
-            # The viewer's helper and another instance's.
-            600: ((t0 + 5, 0), helper.format(os.path.join(cache, "instance-9340"))),
+            # The viewer's helper (a worker's, when this is the viewer) and
+            # another instance's.
+            600: ((t0 + 5, 0), helper.format(os.path.join(cache, other))),
             700: ((t0 + 5, 0), helper.format(os.path.join(cache, "instance-9337"))),
             # A prefix of the profile path is not the profile, nor is a
             # database that only begins with this one's.
@@ -2110,6 +2112,65 @@ def test_the_fetch_cleanup_stops_its_instance_and_only_its_crash_helpers(
     assert len(json.loads(capsys.readouterr().out)["turns"]) == 2
     assert table.killed == [500, 501, 502]
     assert set(table.rows) == {400, 600, 700, 800, 900, 950}
+
+
+OWNER_HELPER = ("/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework"
+                ".framework/Helpers/browser_crashpad_handler --monitor-self "
+                "--database=~/Library/Application Support/Codex/"
+                "Crashpad --handshake-fd=5")
+
+
+def _down_table(monkeypatch, tmp_path, port):
+    """The table for `port`'s instance, with the owner's app's own pair
+    beside it, started after the instance; `port` alone is alive."""
+    monkeypatch.setattr(ask, "CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(ask.time, "sleep", lambda _s: None)
+    table = ProcessTable(ask.CACHE_DIR, T0, port=port)
+    table.rows[300] = ((T0 + 2, 0), OWNER_HELPER)
+    table.rows[301] = ((T0 + 2, 0), OWNER_HELPER.replace(
+        "--monitor-self ", "--no-periodic-tasks ").replace("fd=5", "fd=4"))
+    table.use(monkeypatch)
+    monkeypatch.setattr(ask, "port_alive",
+                        lambda p=None: p == port and 500 in table.rows)
+    return table
+
+
+def test_down_stops_the_instance_and_only_its_crash_helpers(
+        monkeypatch, tmp_path, capsys):
+    table = _down_table(monkeypatch, tmp_path, WORKER)
+    assert ask.main(["down", "--port", str(WORKER)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"stopped": [WORKER]}
+    assert table.killed == [500, 501, 502]
+    assert set(table.rows) == {300, 301, 400, 600, 700, 800, 900, 950}
+
+
+def test_a_bare_down_stops_each_instance_and_only_its_crash_helpers(
+        monkeypatch, tmp_path, capsys):
+    table = _down_table(monkeypatch, tmp_path, WORKER)
+    assert ask.main(["down"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"stopped": [WORKER]}
+    assert table.killed == [500, 501, 502]
+    assert set(table.rows) == {300, 301, 400, 600, 700, 800, 900, 950}
+
+
+def test_down_on_the_viewer_stops_only_the_viewers_crash_helpers(
+        monkeypatch, tmp_path, capsys):
+    table = _down_table(monkeypatch, tmp_path, ask.VIEWER_PORT)
+    assert ask.main(["down", "--port", str(ask.VIEWER_PORT)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"stopped": [ask.VIEWER_PORT]}
+    # 600 is a worker's helper here, 300/301 the owner's app's pair.
+    assert table.killed == [500, 501, 502]
+    assert set(table.rows) == {300, 301, 400, 600, 700, 800, 900, 950}
+
+
+def test_down_refuses_the_owners_app_and_signals_nothing(
+        monkeypatch, tmp_path, capsys):
+    table = _down_table(monkeypatch, tmp_path, WORKER)
+    table.rows[500] = (table.rows[500][0],
+                       "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT")
+    assert ask.main(["down", "--port", str(WORKER)]) == 1
+    assert "not started by this script" in capsys.readouterr().err
+    assert table.killed == []
 
 
 def _reused(table, pid, start=None, command=None):
