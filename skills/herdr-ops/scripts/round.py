@@ -81,7 +81,6 @@ STOP_STATES = {"needs_decision", "died", "exhausted", "terminal"}
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
-OUTPUT_TAIL = 4000
 LEGACY_ROLES = ["writer", "reviewer"]
 # Stages after the workers; resuming at one spawns nobody.
 AFTER_WORKERS = ("review_summary", "outside_check", "acceptance_run", "cleanup")
@@ -613,9 +612,45 @@ def run_acceptance(command, worktree, timeout_s):
 
 def failing_tests(output):
     """Test ids pytest's or unittest's summary names as failed or errored."""
-    tests = re.findall(r"^(?:FAILED|ERROR) (\S+)", output, re.M)
-    tests += [f"{m[1]} ({m[0]})" for m in re.findall(r"^(?:FAIL|ERROR): (\S+) \(([^)]+)\)", output, re.M)]
+    tests = re.findall(r"^(?:FAILED|ERROR) (?!\()(\S+)", output, re.M)
+    tests += [f"{m[0]} ({m[1]})" for m in re.findall(r"^(?:FAIL|ERROR): (\S+) \(([^)]+)\)", output, re.M)]
     return list(dict.fromkeys(tests))
+
+
+
+def failure_output(test, output):
+    """Keep a test's complete pytest/unittest failure sections and summary.
+
+    Unknown or ambiguous formats retain the whole command output rather than
+    losing evidence. The complete command log is also saved as acceptance.txt.
+    """
+    lines = output.splitlines(keepends=True)
+    pytest_label = ".".join(test.split("::")[1:])
+    unittest_label = test
+    starts = []
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r"_+ (.+?) _+\s*", line)
+        if match:
+            label = re.sub(r"^ERROR at (?:setup|teardown) of ", "", match[1])
+            starts.append((index, label))
+        else:
+            match = re.match(r"^(?:FAIL|ERROR): (\S+) \(([^)]+)\)", line)
+            if match:
+                starts.append((index, f"{match[1]} ({match[2]})"))
+    selected = []
+    for number, (start, label) in enumerate(starts):
+        if label not in (pytest_label, unittest_label):
+            continue
+        end = starts[number + 1][0] if number + 1 < len(starts) else len(lines)
+        for index in range(start + 1, end):
+            if re.match(r"^=+ short test summary info =+", lines[index]) or re.match(r"^Ran \d+ tests?", lines[index]):
+                end = index
+                break
+        selected.append("".join(lines[start:end]))
+    if not selected:
+        return output
+    summary = [line for line in lines if re.match(r"^(?:FAILED|ERROR) " + re.escape(test) + r"(?:\s|$)", line)]
+    return "".join(selected + summary)
 
 
 def acceptance(args, record, save):
@@ -652,7 +687,7 @@ def judge(args, previous, record):
     for test in record["acceptance"]["failed"]:
         item = {"source": "acceptance", "test": test,
                 "finding": f"acceptance test {test} fails on {record['judged_commit'][:12]}",
-                "output": output[-OUTPUT_TAIL:]}
+                "output": failure_output(test, output)}
         if test in handed:
             # R4: the same test still failing after a round that was handed it.
             item.update(same_theme_as=handed[test], label="left_behind")

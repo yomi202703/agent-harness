@@ -26,3 +26,47 @@ class CleanCommitTests(RoundFixture):
         with patch.object(Q, "row_of", side_effect=moved):
             code, result = self.run_round(self.fake())
         self.assertEqual((code, result["error"]["code"]), (2, "round_commit_moved"))
+
+
+class FailureOutputTests(RoundFixture):
+    def test_each_failed_test_keeps_its_whole_traceback(self):
+        output = ("================ FAILURES ================\n"
+                  "________________ test_first ________________\n"
+                  "FIRST-TRACEBACK\n" + "first detail\n" * 600 +
+                  "________________ test_second[empty] ________________\n"
+                  "SECOND-TRACEBACK\n" + "second detail\n" * 600 +
+                  "================ short test summary info ================\n"
+                  "FAILED tests/test_x.py::test_first - first error\n"
+                  "FAILED tests/test_x.py::test_second[empty] - second error\n")
+        with patch.object(Q, "run_acceptance", return_value=(1, output)):
+            code, result = self.run_round(self.fake())
+        self.assertEqual(code, 11)
+        items = self.record(1)["open_items"]
+        self.assertEqual(len(items), 2)
+        self.assertIn("FIRST-TRACEBACK", items[0]["output"])
+        self.assertEqual(items[0]["output"].count("first detail"), 600)
+        self.assertNotIn("SECOND-TRACEBACK", items[0]["output"])
+        self.assertIn("SECOND-TRACEBACK", items[1]["output"])
+        self.assertEqual(items[1]["output"].count("second detail"), 600)
+        self.assertNotIn("FIRST-TRACEBACK", items[1]["output"])
+
+    def test_unrecognized_failure_format_keeps_all_output(self):
+        output = "EARLY ERROR\n" + "detail\n" * 900
+        with patch.object(Q, "run_acceptance", return_value=(1, output)):
+            code, _ = self.run_round(self.fake())
+        self.assertEqual(code, 11)
+        self.assertEqual(self.record(1)["open_items"][0]["output"], output)
+
+    def test_unittest_failures_keep_separate_blocks(self):
+        output = ("FAIL: test_a (suite.Case.test_a)\n----------------\nA-TRACE\n"
+                  "======================================================================\n"
+                  "ERROR: test_b (suite.Case.test_b)\n----------------\nB-TRACE\n"
+                  "----------------------------------------------------------------------\nRan 2 tests\nFAILED (failures=1, errors=1)\n")
+        with patch.object(Q, "run_acceptance", return_value=(1, output)):
+            code, _ = self.run_round(self.fake())
+        self.assertEqual(code, 11)
+        first, second = self.record(1)["open_items"]
+        self.assertIn("A-TRACE", first["output"])
+        self.assertNotIn("B-TRACE", first["output"])
+        self.assertIn("B-TRACE", second["output"])
+        self.assertNotIn("A-TRACE", second["output"])
