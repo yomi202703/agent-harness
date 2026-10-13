@@ -1,0 +1,11 @@
+# TODO row t-ah-20261013-124836: a managed chatgpt-app instance is brought into ChatGPT mode before it is claimed; a Codex-mode page gets a specific refusal, not the leftover-page wait.
+lane = "chatgpt-mode-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**"]
+
+[[acceptance]]
+name = "chatgpt-app"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "a Codex-mode page is classified as a closed window leftover at base"
