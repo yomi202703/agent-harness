@@ -8,7 +8,7 @@ earlier context. Both get the same collected material: the row, the decision
 unit, the diff base..commit, the full text at the commit of every changed
 file, and the tracked files that call into or are called by them (Python
 imports both ways and literal mentions of a changed file's name in code).
-Related files past RELATED_CAP bytes are named, not included.
+Every collected related file is included in full; no size cap drops material.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
@@ -43,7 +43,6 @@ import _worker_failure as F
 VERB = "outside_check"
 SCRIPTS = Path(__file__).resolve().parent
 CHATGPT_CLIENT = SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py"
-RELATED_CAP = 400_000
 CODE_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".toml")
 # Names every tree repeats; a mention of one is not a call.
 GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py", "conftest.py",
@@ -161,18 +160,12 @@ def material(worktree, base, commit, row, unit):
              f"DECISION ({unit}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
     for path in changed:
         parts.append(f"CHANGED FILE {path} (full text at {commit}):\n" + (show(worktree, commit, path) or ""))
-    included, omitted, size = [], [], 0
     for path in related:
-        text = texts.get(path) or show(worktree, commit, path) or ""
-        if size + len(text) > RELATED_CAP:
-            omitted.append(path)
-            continue
-        size += len(text)
-        included.append(path)
+        text = texts.get(path) or show(worktree, commit, path)
+        if text is None:
+            raise Incomplete(f"related file {path} is not readable at the judged commit")
         parts.append(f"RELATED FILE {path} (calls into or is called by a changed file):\n" + text)
-    if omitted:
-        parts.append("RELATED FILES NOT INCLUDED (size cap):\n" + "\n".join(omitted))
-    return "\n\n".join(parts), {"changed": changed, "related": included, "omitted": omitted}
+    return "\n\n".join(parts), {"changed": changed, "related": related, "omitted": []}
 
 
 def prompt(text):

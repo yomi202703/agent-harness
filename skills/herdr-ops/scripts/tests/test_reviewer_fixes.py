@@ -70,3 +70,19 @@ class FailureOutputTests(RoundFixture):
         self.assertNotIn("B-TRACE", first["output"])
         self.assertIn("B-TRACE", second["output"])
         self.assertNotIn("A-TRACE", second["output"])
+
+
+class RelatedMaterialTests(RoundFixture):
+    def test_related_files_are_delivered_whole_without_a_cap(self):
+        self.base = self.commit("Callee", "src/callee.py", "#" + "related material " * 40000 + "\nEND_OF_CALLEE = True\n")
+        self.commit("Caller", "src/caller.py", "import callee\nprint(callee.END_OF_CALLEE)\n")
+        fake = self.fake()
+        code, _ = self.run_round(fake)
+        self.assertEqual(code, 0)
+        outside = self.record(1)["outside"]
+        self.assertEqual(outside["omitted"], [])
+        self.assertIn("src/callee.py", outside["related"])
+        material = __import__('pathlib').Path(outside["material"]).read_text()
+        self.assertIn("END_OF_CALLEE = True", material)
+        self.assertEqual(material.count("related material "), 40000)
+        self.assertIn(material, fake.outside_calls()[0]["stdin"])
