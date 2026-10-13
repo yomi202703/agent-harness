@@ -24,7 +24,7 @@ add only cannot-start, exhausted-at-K and cannot-recover (d-ah-20261006-162027);
 | `precheck` | row's `acceptance` (formerly `done`) on recorded head; verification-cost V2, V3 | `reviewing` on passed; substantive red/absent becomes an open item: charge once, then `revision` below K or `exhausted` at K; machinery follows §3 |
 | `reviewing` | outside check on that head; envelope via `review_summary.py` | R6 satisfied: `integrate.sh --check-only` 0 → current `ready@sha`, 3 → stale `ready@sha`; findings/open items → charge once, `revision` below K or `exhausted` at K; authority questions/`left_behind` → `blocked-authority` |
 | `ready@sha` | ready against main M (d-ah-20261006-162028); no clock | `validating` only on the owner's landing word; listed as stale when main has moved (integrate exit 3) |
-| `validating` | owner-authorized `integrate.sh` checks candidate under the lock | `landed` on exit 0; stays on exit 4 (lock wait, nothing spent); exit 5: output becomes open item, charge once, `revision` below K or `exhausted` at K (§4, O7); exit 1/unknown: freeze for reconciliation |
+| `validating` | owner-authorized `integrate.sh` checks candidate under the lock | `landed` on exit 0; stays on exit 4 (lock wait, nothing spent); exit 5: classify by §4 before any spend; substantive → `revision` below K or `exhausted` at K (**O7**), infrastructure → `transient-failure`, ambiguous → `blocked-authority`; exit 1/unknown: freeze for reconciliation |
 | `landed` | main carries the candidate | terminal; row marked done on main (work-packet S9), `close_lane.py` |
 | `transient-failure` | a step failed for a reason outside the row (section 3) | the interrupted state on a retry; `blocked-authority` (cannot recover) when the transient budget is spent |
 | `blocked-authority` | script cannot decide; session/owner holder per Authority tiers | recorded answer resumes the interrupted state; if work must change, a new round carries it without rewriting history or resetting budgets (grill-run v2 §6); landing needs authorization for the chosen SHA |
@@ -56,10 +56,15 @@ Recoverable events → `transient-failure`; machinery stops/unrecoverable events
 ## 4. Budgets
 
 Separate counters: **K = 3** (162027), charge each unapproved round once (outside findings, reviewer-unfixed,
-precheck red/absent); validating exit 5 charges a candidate-failure cycle (**O7**). All use §2's K guard; replay
-never charges twice. **Transient**: propose one retry/step/round (**O2**); existing `round.py --retry` is once
-per whole round, never multiplied by caller. Second failure → cannot-recover. Deadline/vendor/lock/collision
-waits spend neither. Round numbers/check order persist (R7); only recorded owner grant resets counters (**O1**).
+precheck red/absent). Exit 5 alone never spends K: `integrate.py`'s `build_candidate`, `run_acceptance` and
+`remove_checkout` share it (`integrate.sh` forwards it). Inspect stdout/stderr and the candidate receipt, if created.
+Proven candidate defects (merge conflict, unsupported entry, acceptance-induced mutation, typed red/absent on an
+intact candidate) → substantive open item and one candidate-failure cycle charge (**O7**); checkout setup/cleanup
+failures or command/environment errors → `transient-failure`, reconcile owned scratch before same-step retry;
+missing/mixed/ambiguous evidence → `blocked-authority`, no spend. **Transient**: propose one retry/step/round
+(**O2**); `round.py --retry` remains once per whole round, never multiplied. Second failure → cannot-recover.
+§2's K guard and durable spend ids prevent double charges on replay. Deadline/vendor/lock/collision waits spend
+neither. Round/check order persists (R7); only recorded owner grant resets counters (**O1**).
 
 ## 5. Per-attempt records
 
@@ -67,15 +72,14 @@ Until `refs/farm/control` (d-ah-20261006-173813; rows 173947/173948), use extern
 `~/.local/state/farm-controller/<row-id>/` (**O5**). Serialized scheduler/controller locks and claims prevent
 duplicates (work-packet S1, S10). Persist claim in append-only `events.jsonl` before lane/spawn; `claim.json` is a checkpoint.
 In each `r<round>-<step>-a<n>/`: immutable atomic **intent.json before spawn** (identity/start, ledger/name,
-packet/brief, input head, counters before); separate immutable bindings/probes; atomic **completion.json after
-step** (end, output head, result, counters after). Missing completion means unfinished, not unspawned. Link by
-intent/spend ids. Together retain:
+packet/brief, input head, counters before); immutable bindings/probes; atomic **completion.json after step**
+(end, output head, result, counters after). Missing completion means unfinished, not unspawned. Link intent/spend ids; retain:
 
 - row/lane/round/step/attempt, budgets before/after; packet hash, brief and all prior report paths (work-packet T1);
 - vendor/model pin, herdr run/ledger, tab/pane, start/end;
 - base/main/head/tree ids, fix commits, staged/unstaged patches and untracked archive;
 - report/validation, verbatim envelope, finding ids/`same_theme_as` labels, open items handed on;
-- acceptance argv/environment/tree, typed outcome, duration/log (verification-cost V1);
+- acceptance argv/environment/tree, typed outcome, duration/log (V1); integration argv/exit/stdout/stderr/receipt, classification evidence;
 - probes, normalized `failure_event`, stop/next state, keyed answers and approach changes (R7).
 
 Disk alone explains three spent rounds: carried/closed/returned items and labels, failed checks, fix commits,
@@ -101,5 +105,5 @@ record path. Rows held by the session do not appear. Nothing else reaches the ow
 - **O6.** The first `left_behind` goes to the orchestrator (d-ah-20261010-161500 R5), which for a herdr-ops round is
   the session; that adds a third role to the two d-ah-20261006-162027 leaves the session. This design routes it to
   the session as `blocked-authority`, and the second `left_behind` on the same item to the owner.
-- **O7.** Whether a `validating` exit 5 spends a substantive round, as chosen here, or is counted apart.
+- **O7.** Whether a proven substantive candidate failure spends K as proposed in §4 or is counted apart; infrastructure exit 5 never spends K.
 - **O8.** Proposed §3 recovery choices beyond cited rules (flaky checks, vendor backoff, ambiguous spawn); §6 ranking.
