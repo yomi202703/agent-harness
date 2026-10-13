@@ -42,7 +42,8 @@ EXIT_MEANING = {
        "not prove one finished snapshot of the conversation",
     2: "usage error",
     3: "not signed in",
-    5: "reply had not settled (no id was issued)",
+    5: "the send or its reply did not finish within --timeout (no id was "
+       "printed)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
     8: "the page was not an empty new chat (nothing was sent)",

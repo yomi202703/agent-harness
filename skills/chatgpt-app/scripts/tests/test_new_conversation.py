@@ -220,6 +220,7 @@ class StandInPage:
         self.button_after = 0        # looks for the send button before it renders
         self.refuse_insert = False   # the composer does not take inserted text
         self.insert_cap = None       # the composer keeps only this many characters
+        self.native = 0              # insertion work units (page_steps.js)
         self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
@@ -397,6 +398,7 @@ class StandInPage:
             posts[str(n)] = self.for_steps()
             self.selection_to = None    # a move, made once, by that handler
         took(done)
+        self.native += done["native"]
         for edit in done["inserted"]:
             self.inserted.append((self.conv if edit["into"] == "composer"
                                   else edit["into"], edit["text"]))
@@ -616,6 +618,7 @@ def app(monkeypatch, tmp_path):
         pytest.fail("unmocked network or subprocess call")
 
     monkeypatch.setattr(cdp.urllib.request, "urlopen", unmocked)
+    monkeypatch.setattr(cdp, "_http_open", unmocked)
     monkeypatch.setattr(cdp.socket, "create_connection", unmocked)
     monkeypatch.setattr(ask.subprocess, "run", unmocked)
     monkeypatch.setattr(ask.subprocess, "Popen", unmocked)
@@ -1549,17 +1552,30 @@ def test_a_stream_that_never_completes_issues_nothing(app, capsys):
 
 def test_a_reply_still_streaming_at_the_timeout_issues_nothing(app, capsys,
                                                               monkeypatch, tmp_path):
+    # --timeout bounds the whole send: the reply's wait is what is left of
+    # it, ending early enough for the reads that report the reply.
+    clock = [1000.0]
+    monkeypatch.setattr(ask.time, "monotonic", lambda: clock[0])
+
     def streaming(page):
         page.streaming = True
+        real = page.state
+
+        def slow():
+            clock[0] += 1        # each read costs less than the 3 s report reserve
+            return real()
+        page.state = slow
     app.page.after_send = streaming
     meta = tmp_path / "meta.json"
-    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--timeout", "0", "--meta",
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--timeout", "60", "--meta",
                                           str(meta), PROMPT])
     assert ask.run() == 5
     captured = capsys.readouterr()
     assert captured.out == "", "no id is printed before the reply settles"
     assert app.issued() == [] and not meta.exists()
+    assert "TIMEOUT after 60s; the reply had not settled" in captured.err
     assert "c-0001 exists on the account unissued" in captured.err
+    assert "chatgpt-app: stage reply" in captured.err
     assert captured.err.splitlines()[-1] == f"NEXT: {ask.NEXT_MOVE[5]}"
     # Unissued means unfetchable.
     assert ask.main(["fetch", "c-0001"]) == 10

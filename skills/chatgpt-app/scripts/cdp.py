@@ -26,6 +26,7 @@ after the other.
 """
 import base64
 import contextlib
+import http.client
 import json
 import os
 import socket
@@ -41,11 +42,96 @@ class CDPError(OSError):
     """An endpoint failed, with the port and route retained for the caller."""
 
 
+class SendDeadline(BaseException):
+    """The CLI's OS timer expired, including in synchronous local I/O.
+
+    Not an OSError: a best-effort read must not swallow this and start more
+    work. Only the outer send boundary handles it.
+    """
+
+
+# The deadline of the run in progress (bounded()), as time.monotonic(), or
+# None. While one is set, every HTTP endpoint call and every WebSocket send,
+# read and connect in this process ends by it, a connection made inside it
+# included, so a caller sets it once rather than on each socket.
+_bound = None
+
+
+@contextlib.contextmanager
+def bounded(deadline):
+    """Every CDP call inside ends by `deadline` (monotonic) or raises
+    TimeoutError; an inner deadline can only be earlier (WS.until)."""
+    global _bound
+    outer = _bound
+    _bound = deadline if outer is None else min(outer, deadline)
+    try:
+        yield
+    finally:
+        _bound = outer
+
+
+def _left(own=None):
+    """Seconds left before the nearer of `own` and bounded()'s deadline,
+    None when neither is set; TimeoutError once it has passed."""
+    ends = [d for d in (own, _bound) if d is not None]
+    if not ends:
+        return None
+    left = min(ends) - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("the page did not answer before the deadline")
+    return left
+
+
+class _DeadlineSocket(socket.socket):
+    """Re-arm even the reads hidden in HTTPResponse's buffered file.
+
+    urllib's timeout is an idle timeout, so a peer can extend it forever
+    by dripping headers, body bytes or chunk delimiters. SocketIO calls
+    recv_into for each underlying read, including inside read()/readline().
+    """
+
+    def _arm(self):
+        left = _left()
+        self.settimeout(5 if left is None else min(5, left))
+
+    def recv_into(self, *args):
+        self._arm()
+        return super().recv_into(*args)
+
+    def sendall(self, *args):
+        self._arm()
+        return super().sendall(*args)
+
+
+class _DeadlineHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        super().connect()
+        self.sock = _DeadlineSocket(fileno=self.sock.detach())
+
+
+class _DeadlineHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_DeadlineHTTPConnection, request)
+
+
+def _http_open(url, timeout):
+    if _bound is None:
+        return urllib.request.urlopen(url, timeout=timeout)
+    # CDP endpoints are loopback HTTP; no proxy is part of this route.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         _DeadlineHTTPHandler())
+    return opener.open(url, timeout=timeout)
+
+
 def http_json(path, port=PORT):
     try:
-        with urllib.request.urlopen(
-                f"http://127.0.0.1:{port}{path}", timeout=5) as response:
-            return json.load(response)
+        left = _left()
+        with _http_open(
+                f"http://127.0.0.1:{port}{path}",
+                timeout=5 if left is None else min(5, left)) as response:
+            result = json.load(response)
+            _left()
+            return result
     except (OSError, ValueError) as exc:
         raise CDPError(f"CDP port {port} endpoint {path}: {exc}") from exc
 
@@ -89,10 +175,13 @@ def main_target(port=PORT):
 def close_target(target_id, port=PORT):
     """Close one window (HTTP /json/close). True if the app accepted it."""
     try:
-        with urllib.request.urlopen(
+        left = _left()
+        with _http_open(
                 f"http://127.0.0.1:{port}/json/close/{target_id}",
-                timeout=5) as resp:
-            return b"closing" in resp.read().lower()
+                timeout=5 if left is None else min(5, left)) as resp:
+            result = b"closing" in resp.read().lower()
+            _left()
+            return result
     except Exception:
         return False
 
@@ -100,10 +189,12 @@ def close_target(target_id, port=PORT):
 def activate_target(target_id, port=PORT):
     """Bring one window to the front, so a System Events click lands on it."""
     try:
-        with urllib.request.urlopen(
+        left = _left()
+        with _http_open(
                 f"http://127.0.0.1:{port}/json/activate/{target_id}",
-                timeout=5) as resp:
+                timeout=5 if left is None else min(5, left)) as resp:
             resp.read()
+            _left()
         return True
     except Exception:
         return False
@@ -115,43 +206,63 @@ class WS:
         hostport, path = url[5:].split("/", 1)
         self.path = "/" + path
         host, port = hostport.split(":")
-        self.sock = socket.create_connection((host, int(port)))
-        key = base64.b64encode(os.urandom(16)).decode()
-        self.sock.sendall((
-            f"GET {self.path} HTTP/1.1\r\nHost: {hostport}\r\n"
-            "Upgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
-        ).encode())
-        buf = b""
-        while b"\r\n\r\n" not in buf:
-            buf += self.sock.recv(1)
+        # time.monotonic() past which a send or read raises TimeoutError;
+        # None, the default, leaves only bounded()'s, if any (until()).
+        self.deadline = None
+        # Set once a call met a deadline: the socket is closed then, since a
+        # frame cut short leaves the stream unreadable, and every later call
+        # raises TimeoutError at once without touching the page.
+        self.timed_out = False
         self._buf = b""
         self._id = 0
-        # time.monotonic() past which a send or read raises TimeoutError;
-        # None, the default, waits as long as the page takes (until()).
-        self.deadline = None
+        try:
+            self.sock = socket.create_connection((host, int(port)),
+                                                 timeout=_left())
+            key = base64.b64encode(os.urandom(16)).decode()
+            self._arm()
+            self.sock.sendall((
+                f"GET {self.path} HTTP/1.1\r\nHost: {hostport}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode())
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                self._arm()
+                buf += self.sock.recv(1)
+        except (TimeoutError, SendDeadline):
+            self.drop()
+            raise
+
+    def drop(self):
+        """Close the connection for good after a call met its deadline."""
+        self.timed_out = True
+        sock = getattr(self, "sock", None)
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
 
     def _arm(self):
-        """Bound the next socket call by the deadline, if one is set."""
-        if self.deadline is None:
-            return
-        left = self.deadline - time.monotonic()
-        if left <= 0:
-            raise TimeoutError("the page did not answer before the deadline")
-        self.sock.settimeout(left)
+        """Bound the next socket call by the nearer deadline, if one is set."""
+        self.sock.settimeout(_left(self.deadline))
 
     @contextlib.contextmanager
     def until(self, deadline):
         """Every call inside ends by `deadline` (monotonic) or raises
-        TimeoutError; the socket waits unbounded again afterwards. A frame
-        cut short leaves the stream unreadable, so a caller that met the
-        deadline drops this connection."""
-        self.deadline = deadline
+        TimeoutError; afterwards the deadline it replaced is back. A deadline
+        set outside it, here or by bounded(), still holds inside, and the
+        nearer one ends the call. A frame cut short leaves the stream
+        unreadable, so a call that met a deadline drops this connection
+        (timed_out)."""
+        outer = self.deadline
+        self.deadline = deadline if outer is None else min(outer, deadline)
         try:
             yield self
         finally:
-            self.deadline = None
-            self.sock.settimeout(None)
+            self.deadline = outer
+            if not self.timed_out:
+                self.sock.settimeout(None)
 
     def _send_frame(self, data):
         data = data.encode()
@@ -191,14 +302,21 @@ class WS:
         return rd(ln).decode("utf-8", "replace")
 
     def cmd(self, method, params=None):
+        if self.timed_out:
+            raise TimeoutError("the connection was dropped when an earlier "
+                               "call met its deadline")
         self._id += 1
-        self._send_frame(json.dumps(
-            {"id": self._id, "method": method, "params": params or {}}))
-        while True:
-            self._arm()
-            m = json.loads(self._recv_frame())
-            if m.get("id") == self._id:
-                return m
+        try:
+            self._send_frame(json.dumps(
+                {"id": self._id, "method": method, "params": params or {}}))
+            while True:
+                self._arm()
+                m = json.loads(self._recv_frame())
+                if m.get("id") == self._id:
+                    return m
+        except (TimeoutError, SendDeadline):
+            self.drop()
+            raise
 
     def evaluate(self, expr, await_promise=True):
         r = self.cmd("Runtime.evaluate", {
