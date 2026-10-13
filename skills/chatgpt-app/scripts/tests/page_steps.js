@@ -37,13 +37,17 @@
 // execCommand took 1.0 s at 30 kB, 16 s at 100 kB and 140 s at 300 kB, and
 // the paste 0.9 s at 1.2 MB (reference/ui-contract.md).
 //
-// The paste (a ClipboardEvent dispatched on the composer) is read as
-// prosemirror-view 1.38.1's parseFromClipboard reads it: text/html wins
-// over text/plain; html is one <p> per line, its text kept exactly when an
-// element carries data-pm-slice and whitespace runs folded to one space
-// otherwise; plain text alone folds each run of newlines into one paragraph
-// break, losing blank lines. Only this markup is known; any other fails the
-// test.
+// The paste (a ClipboardEvent dispatched on the composer) is read as the
+// app's own paste handler reads it with the composer in plain-text mode,
+// which every managed instance runs (ask.py PLAIN_TEXT_SETTING; 26.1007.30912
+// bundle and sends, 2026-10-13): only text/plain counts, and a paste without
+// it inserts nothing, text/html or not; text/plain of 5000 UTF-16 units or
+// more becomes a "Pasted text" file attachment (`attached`), not composer
+// text; anything shorter has each CR or CRLF turned into a newline and goes
+// in as one literal paragraph per line, every space and empty line kept,
+// replacing a selection of the composer's whole contents and otherwise
+// joining its text at the end (an open slice at the caret the last paste
+// left).
 "use strict";
 
 class Pause {
@@ -58,6 +62,7 @@ function run(req) {
   const events = [];
   let clicked = false;
   const inserted = [];
+  const attached = [];
   let native = 0;
   // One paragraph separator's work on a document of `n` paragraphs.
   const separator = n => {
@@ -171,36 +176,24 @@ function run(req) {
       sel = Object.assign(whole(current()), {also: other});
     } else if (to === "none") sel = null;
   };
-  // ProseMirror's handling of a paste into composer `e` (above).
-  const unescape = t => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
+  // The app's handling of a paste into composer `e` (above).
   const pasted = (e, data) => {
-    const html = data.getData("text/html"), plain = data.getData("text/plain");
-    let lines;
-    if (html) {
-      const one = /<p( data-pm-slice="1 1 \[\]")?>([^<]*)<\/p>/g;
-      lines = [];
-      let keep = false, at = 0, m;
-      while ((m = one.exec(html)) && m.index === at) {
-        keep = keep || !!m[1];
-        lines.push(unescape(m[2]));
-        at = one.lastIndex;
-      }
-      if (at !== html.length) throw new Error("unknown pasted html: " + html.slice(at, at + 60));
-      lines = lines.map(l => keep ? l.replace(/\r\n?|\n/g, " ")
-        : l.replace(/[ \t\r\n\f]+/g, " ").replace(/^ /, ""));
-    } else if (plain) {
-      lines = plain.split(/(?:\r\n?|\n)+/);
-    } else return;
-    native += lines.length;
+    const plain = data.getData("text/plain");
+    if (!plain) return;
+    if (plain.length >= 5000) { attached.push(plain.length); return; }
+    const text = plain.replace(/\r\n?/g, "\n");
+    native += text.split("\n").length;
     if (page.refuse_insert) return;
-    const text = lines.join("\n");
     const all = sel && sel.node === e && sel.start === 0
       && sel.end === e.childNodes.length;
     let now = all || page.composer.text === "" ? text : page.composer.text + text;
     if (typeof page.insert_cap === "number") now = now.slice(0, page.insert_cap);
     page.composer.text = now;
-    inserted.push({into: "composer", text});
+    sel = {node: e, start: e.childNodes.length, end: e.childNodes.length};
+    // Pieces pasted one after another into the composer are one insertion.
+    const last = inserted[inserted.length - 1];
+    if (last && last.into === "composer" && last.paste) last.text += text;
+    else inserted.push({into: "composer", text, paste: true});
   };
   class DataTransfer {
     constructor() { this.items = {}; }
@@ -282,7 +275,8 @@ function run(req) {
   // `window.X` and bare globals are one object in a page.
   Object.defineProperty(window, "document", {value: document});
   const seen = () => ({
-    events, clicked, inserted, native,
+    events, clicked, native, attached,
+    inserted: inserted.map(({into, text}) => ({into, text})),
     composer: page.composer ? page.composer.text : null,
     other: page.other === undefined ? null : page.other,
     active: page.active,

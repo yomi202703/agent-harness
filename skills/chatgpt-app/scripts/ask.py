@@ -231,6 +231,17 @@ MODE_CHATGPT = "ChatGPT"
 MODE_ITEM = '[role="menu"] [role="menuitem"]'
 MODE_SETTING = "conversationDetailMode"
 CHATGPT_MODE_VALUE = "STEPS_PROSE"
+# The composer's plain-text mode, the same kind of [desktop] key. Off (the
+# app's default), the composer turns its document into the prompt with a
+# markdown serializer whenever the document holds a link, a mark or a block
+# other than a paragraph, and that serializer escapes the pasted literal
+# text: measured 2026-10-13 on 26.1007.30912, a prompt holding a URL was
+# stored with `\``, `\*`, `\(`, a leading space as `&#x20;` and the URL
+# turned into a markdown link. On, the prompt is the document's plain text
+# (bundle: `getText`, `composerPlainTextMode` "keeps code, Markdown, and
+# links as literal text"). Both keys are written by set_chatgpt_mode.
+PLAIN_TEXT_SETTING = "composerPlainTextMode"
+DESKTOP_SETTINGS = {MODE_SETTING: CHATGPT_MODE_VALUE, PLAIN_TEXT_SETTING: True}
 
 
 def late():
@@ -843,7 +854,8 @@ def prepare_home(port):
     sign-in and everything else in the home are kept. The homes and their
     parent are the owner's alone (0700), and a home that is a link is
     refused rather than followed, so no other directory is ever wiped.
-    ChatGPT mode is then written into its config.toml (set_chatgpt_mode).
+    ChatGPT mode and the composer's plain-text mode are then written into
+    its config.toml (set_chatgpt_mode).
     """
     home = managed_home(port)
     os.makedirs(home, mode=0o700, exist_ok=True)
@@ -864,13 +876,16 @@ def prepare_home(port):
 
 
 def set_chatgpt_mode(home):
-    """Write ChatGPT mode into `home`'s config.toml before its instance starts.
+    """Write DESKTOP_SETTINGS into `home`'s config.toml before its instance
+    starts: ChatGPT mode and the composer's plain-text mode.
 
     The app reads [desktop] MODE_SETTING once at start, and a home with no
     value comes up in Codex mode, where no send can run (measured
-    2026-10-13). Only that one key is written: the file is edited as text,
-    parsed again, and written (0600, by rename) only when everything else in
-    it parses as it did; otherwise it is left as it was. None, or why not.
+    2026-10-13). Without PLAIN_TEXT_SETTING the composer can store a prompt
+    other than the one typed (its comment above). Only those keys are
+    written: the file is edited as text, parsed again, and written (0600, by
+    rename) only when everything else in it parses as it did; otherwise it
+    is left as it was. None, or why not.
     """
     path = os.path.join(home, "config.toml")
     try:
@@ -887,31 +902,34 @@ def set_chatgpt_mode(home):
     desktop = before.get("desktop")
     if desktop is not None and not isinstance(desktop, dict):
         return f"{path} holds `desktop` as something other than a table"
-    if (desktop or {}).get(MODE_SETTING) == CHATGPT_MODE_VALUE:
+    if all((desktop or {}).get(k) == v for k, v in DESKTOP_SETTINGS.items()):
         return None
-    entry = f'{MODE_SETTING} = "{CHATGPT_MODE_VALUE}"\n'
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
-    start = next((i for i, line in enumerate(lines)
-                  if re.match(r"\s*\[\s*desktop\s*\]\s*(#.*)?$", line)), None)
-    if start is None:
-        lines += (["\n"] if lines else []) + ["[desktop]\n", entry]
-    else:
+    for key, value in DESKTOP_SETTINGS.items():
+        if (desktop or {}).get(key) == value:
+            continue
+        entry = f"{key} = {json.dumps(value)}\n"
+        start = next((i for i, line in enumerate(lines)
+                      if re.match(r"\s*\[\s*desktop\s*\]\s*(#.*)?$", line)),
+                     None)
+        if start is None:
+            lines += (["\n"] if lines else []) + ["[desktop]\n", entry]
+            continue
         end = next((i for i in range(start + 1, len(lines))
                     if re.match(r"\s*\[", lines[i])), len(lines))
         hit = next((i for i in range(start + 1, end) if re.match(
-            r'\s*"?%s"?\s*=' % MODE_SETTING, lines[i])), None)
+            r'\s*"?%s"?\s*=' % key, lines[i])), None)
         if hit is None:
             lines.insert(start + 1, entry)
         else:
             lines[hit] = entry
     edited = "".join(lines)
-    expected = dict(before, desktop=dict(desktop or {},
-                                         **{MODE_SETTING: CHATGPT_MODE_VALUE}))
+    expected = dict(before, desktop=dict(desktop or {}, **DESKTOP_SETTINGS))
     try:
         if tomllib.loads(edited) != expected:
-            raise ValueError("the edit changed more than its one key")
+            raise ValueError("the edit changed more than its keys")
     except (tomllib.TOMLDecodeError, ValueError) as exc:
         return f"could not set ChatGPT mode in {path}: {exc}"
     tmp = f"{path}.tmp-{os.getpid()}"
@@ -931,6 +949,19 @@ def _home_record(port):
     return os.path.join(LOCK_DIR, f"home-{port}.json")
 
 
+def desktop_settings(home):
+    """The DESKTOP_SETTINGS keys as `home`'s config.toml holds them now:
+    {key: value or None}, every value None when the file cannot be read."""
+    try:
+        with open(os.path.join(home, "config.toml"), "rb") as handle:
+            desktop = tomllib.load(handle).get("desktop")
+    except (OSError, tomllib.TOMLDecodeError):
+        desktop = None
+    if not isinstance(desktop, dict):
+        desktop = {}
+    return {key: desktop.get(key) for key in DESKTOP_SETTINGS}
+
+
 def start_managed(port, wait_s=40, headless=True, foreground=False):
     """Start `port`'s managed instance on its own home. (ok, message).
 
@@ -938,8 +969,10 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
     `signin` all come here, under the allocation lock, with the port down
     and no process on its profile. The home is emptied of drafts first
     (prepare_home), and whatever comes up is recorded by pid and start time
-    (_home_record), which is what on_home later asks for: an instance on a
-    managed port that this route did not start is never taken by a claim.
+    (_home_record), with the DESKTOP_SETTINGS its config.toml held when it
+    started, which is what on_home later asks for: an instance on a managed
+    port that this route did not start, or that started without those
+    settings, is never taken by a claim.
     """
     record = _home_record(port)
     os.makedirs(LOCK_DIR, exist_ok=True)
@@ -948,15 +981,17 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
     except FileNotFoundError:
         pass
     os.makedirs(CACHE_DIR, exist_ok=True)
+    home = prepare_home(port)
+    settings = desktop_settings(home)
     ok, msg = launch(port, wait_s=wait_s, profile=managed_profile(port),
-                     headless=headless, home=prepare_home(port),
-                     foreground=foreground)
+                     headless=headless, home=home, foreground=foreground)
     pid = port_alive(port) and instance_pid(port)
     since = _start_time(pid) if pid else None
     if since:
         tmp = f"{record}.tmp-{os.getpid()}"
         with open(tmp, "w") as handle:
-            json.dump({"pid": pid, "start": list(since)}, handle)
+            json.dump({"pid": pid, "start": list(since),
+                       "settings": settings}, handle)
         os.replace(tmp, record)
     return ok, msg
 
@@ -968,7 +1003,12 @@ def on_home(port):
     port, and that pid's start time to the microsecond, must both be the
     recorded ones. An instance started any other way (by hand, or by an
     older ask.py before homes existed) runs on the owner's ~/.codex and
-    shares the owner's new-chat draft, so it is never taken.
+    shares the owner's new-chat draft, so it is never taken. Nor is one
+    whose home did not hold DESKTOP_SETTINGS when it started (an older
+    ask.py, or a config.toml set_chatgpt_mode could not edit): the app reads
+    them at start, and without the plain-text composer a prompt can be
+    stored other than as typed, and the insertion's paste is not the one it
+    was measured on (insert_prompt).
     """
     try:
         with open(_home_record(port)) as handle:
@@ -979,7 +1019,8 @@ def on_home(port):
     if not pid or not isinstance(record, dict) or record.get("pid") != pid:
         return False
     since = _start_time(pid)
-    return since is not None and list(since) == record.get("start")
+    return (since is not None and list(since) == record.get("start")
+            and record.get("settings") == DESKTOP_SETTINGS)
 
 
 def managed_ports(alive_only=True):
@@ -1057,8 +1098,9 @@ def up_managed(port):
             if on_home(port):
                 return True, f"already up on CDP port {port}, on its own home"
             return False, (f"port {port} is up but was not started on its own "
-                           f"home by this script, so no claim takes it; quit "
-                           f"it with `ask.py down --port {port}` and rerun")
+                           f"home by this script, or not with its plain-text "
+                           f"composer, so no claim takes it; quit it with "
+                           f"`ask.py down --port {port}` and rerun")
         if signing_in(port):
             return False, f"a signin is running on port {port}"
         if profile_in_use(port):
@@ -1483,9 +1525,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if port_alive(scan) and scan in MANAGED_PORTS \
                         and not signing_in(scan):
                     reason = (f"the instance on port {scan} was not started "
-                              f"on its own home by this script, so it is "
-                              f"never used; quit it with `ask.py down --port "
-                              f"{scan}`")
+                              f"on its own home by this script, or not with "
+                              f"its plain-text composer, so it is never used; "
+                              f"quit it with `ask.py down --port {scan}`")
                     if pinned or window:
                         # Named, and waiting will not move it to its home.
                         return None, reason, None
@@ -2457,7 +2499,8 @@ GUARD = "window.__chatgptAppSendGuard"
 SEND_TRIES = 10              # evaluations that look for the send button
 SEND_EVERY_S = 0.5
 # The prompt goes into the page whole, as a string literal inside one
-# Runtime.evaluate message, once per send step; nothing chunks it. Chromium's
+# Runtime.evaluate message, once per send step; only the insertion's pastes
+# inside the page split it (PASTE_CHUNK). Chromium's
 # DevTools server reads at most 100 MiB per WebSocket message
 # (kReceiveBufferSizeForDevTools, content/browser/devtools/
 # devtools_http_handler.cc) and closes the connection on a larger one. Read
@@ -2466,6 +2509,12 @@ CDP_MESSAGE_MAX = 100 * 1024 * 1024
 # What a step's own body adds to the message prompt_refusal() builds without
 # it; the largest body, the insertion's, is under 1 KiB.
 STEP_BODY_ROOM = 64 * 1024
+# The most UTF-16 code units one paste hands the composer. The app's paste
+# handler offers a text/plain paste of 5000 units or more to its pasted-text
+# handlers, and the ChatGPT composer's handler turns it into a "Pasted text"
+# file attachment instead of composer text (26.1007.30912 bundle,
+# 2026-10-13), so the insertion pastes the prompt in pieces below that.
+PASTE_CHUNK = 4000
 
 
 def _js_snapshot():
@@ -3210,23 +3259,27 @@ def insert_prompt(ws, prompt, token, retry=False):
     composer are checked once more after the selection, and the live
     selection is found to be one range inside the composer (a handler may
     have moved it to another editor; finding 9:2); only then does it insert
-    (d-ah-20261011-121027). The text goes in as one paste: a `paste`
-    ClipboardEvent dispatched on the composer, its DataTransfer holding
-    text/html of one `<p>` per line of the prompt, the first marked
-    `data-pm-slice="1 1 []"`, which ProseMirror parses once into one
-    transaction, keeping every space as it is (the slice marker turns on
-    its whitespace-preserving parse), an empty `<p>` an empty line and the
-    first and last paragraphs joined to the composer's empty one
-    (reference/ui-contract.md, 2026-10-13). It carries no text/plain:
-    ProseMirror's own plain-text parse folds a run of newlines into one
-    paragraph break, losing blank lines. It replaces
-    `document.execCommand('insertText')` with the whole prompt, which
-    Chromium runs as one insertion and one paragraph separator per line,
-    each with selection, layout and whitespace work on a growing document,
-    and which stores leading and doubled spaces as U+00A0 (2026-10-11).
-    Native insertion is a suspected cause of the
-    1,200,129-byte send stalls (2026-10-13), whose outstanding call was
-    not established by the investigation.
+    (d-ah-20261011-121027). The text goes in as `paste` ClipboardEvents
+    dispatched on the composer, each DataTransfer holding text/plain only,
+    the prompt cut into pieces of at most PASTE_CHUNK UTF-16 units (never
+    inside a surrogate pair); between pieces the same evaluation proves the
+    page again and finds the live selection still in the composer. The
+    managed instance runs the composer in plain-text mode
+    (PLAIN_TEXT_SETTING; on_home takes no instance started without it),
+    where the app's own paste handler splits the text on newlines into one
+    literal paragraph per line, every space and empty line kept, the open
+    first and last paragraphs joined at the selection, and the prompt the
+    app stores is that document's plain text (26.1007.30912 bundle and
+    sends, 2026-10-13; reference/ui-contract.md). In that mode the handler
+    ignores a paste with no text/plain, so the text/html paste used until
+    2026-10-13 (one `<p>` per line, `data-pm-slice`) inserts nothing there;
+    without the mode, that paste was taken exactly but the composer turned
+    the document into the prompt with a markdown serializer whenever it
+    held a link, escaping the literal text (exit 9, 2026-10-13).
+    `document.execCommand('insertText')` with the whole prompt, the route
+    before the paste, runs Chromium's insertion line by line on a growing
+    document and stored leading and doubled spaces as U+00A0 (2026-10-11);
+    it is a suspected cause of the 1,200,129-byte send stalls (2026-10-13).
     The step succeeds only if the composer then holds exactly the prompt.
     On any refusal the composer is left as it is:
     text the step did not prove its own prompt is never replaced or deleted.
@@ -3247,17 +3300,21 @@ def insert_prompt(ws, prompt, token, retry=False):
       const placed = select() || (text() === '' ? null : 'not empty')
         || held(false);
       if (placed) { drop(); return out({ok: false, why: placed}); }
-      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      const data = new DataTransfer();
-      data.setData('text/html', PROMPT.split('\n').map((line, i) =>
-        (i ? '<p>' : '<p data-pm-slice="1 1 []">') + esc(line) + '</p>')
-        .join(''));
-      e.dispatchEvent(new ClipboardEvent('paste',
-        {clipboardData: data, bubbles: true, cancelable: true}));
+      for (let at = 0; at < PROMPT.length;) {
+        let end = Math.min(at + %d, PROMPT.length);
+        const unit = PROMPT.charCodeAt(end - 1);
+        if (end < PROMPT.length && unit >= 0xD800 && unit <= 0xDBFF) end -= 1;
+        const data = new DataTransfer();
+        data.setData('text/plain', PROMPT.slice(at, end));
+        e.dispatchEvent(new ClipboardEvent('paste',
+          {clipboardData: data, bubbles: true, cancelable: true}));
+        at = end;
+        const moved = at < PROMPT.length && (proof() || held(false));
+        if (moved) { drop(); return out({ok: false, why: moved}); }
+      }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false"))
+      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK))
     if why:
         return False, f"{why} before the prompt was typed"
     return True, None

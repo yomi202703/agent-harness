@@ -320,9 +320,14 @@ def test_a_large_indented_prompt_goes_in_with_work_linear_in_its_lines(
     assert app.page.native <= 2 * lines, app.page.native
 
 
-FIDELITY = ("  two leading spaces\nend  doubled  spaces \n\n\nafter two "
-            "blank lines\n\ta tab, a literal no-break space and "
-            "  mixed\n<b>&amp;</b> \"quoted\" &lt;\n\n")
+# Whitespace inside the prompt only: the app trims a prompt's ends
+# (test_new_conversation.JS_TRIM). The markdown shapes are literal text in
+# the plain-text composer, stored as typed (2026-10-13).
+FIDELITY = ("Begin:\n  two leading spaces\nend  doubled  spaces \n\n\nafter "
+            "two blank lines\n\ta tab, a literal no-break space and "
+            "  mixed\n<b>&amp;</b> \"quoted\" &lt;\n\n"
+            "## a heading, `code`, *stars*, [a](https://example.com/a_b)\n"
+            "```\nfenced\n```\n| a | b |\n|---|---|\n- item\n日本語の行.")
 
 
 def test_spaces_blank_lines_and_a_no_break_space_go_in_exactly(
@@ -334,15 +339,43 @@ def test_spaces_blank_lines_and_a_no_break_space_go_in_exactly(
     assert app.account.conversations["c-0001"][0]["user"] == FIDELITY
 
 
-def test_the_paste_is_one_marked_slice_of_one_paragraph_a_line(app):  # noqa: F811
-    # Without the slice marker ProseMirror folds whitespace; with text/plain
-    # alone it folds blank lines (page_steps.js). The step's markup is what
-    # keeps them.
+def test_the_paste_is_text_plain_in_pieces_below_the_attachment_size(
+        app, capsys):  # noqa: F811
+    # In plain-text mode the app's paste handler ignores a paste with no
+    # text/plain, and turns one of 5000 units or more into a "Pasted text"
+    # attachment (page_steps.js). 12,001 characters go in as pieces of at
+    # most PASTE_CHUNK, the composer holding them as one text.
     source = inspect.getsource(ask.insert_prompt)
-    assert "data-pm-slice=\"1 1 []\"" in source
-    assert "setData('text/html'" in source
-    assert "text/plain'" not in source
+    body = source.split('"""', 2)[2]
+    assert "setData('text/plain'" in body and "text/html" not in body
     assert "execCommand('insertText', false" not in source
+    assert ask.PASTE_CHUNK < 5000
+    prompt = ("0123456789" * 1200) + "."
+    assert ask.main([prompt]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.attached == []
+    assert app.page.inserted == [(None, prompt)]
+    assert app.account.conversations["c-0001"][0]["user"] == prompt
+
+
+def test_a_piece_never_splits_a_surrogate_pair(app, capsys):  # noqa: F811
+    # An astral character across a piece boundary would paste two lone
+    # surrogates; the boundary moves back one unit instead.
+    prompt = "x" * (ask.PASTE_CHUNK - 1) + "\U0001F600" + "y" * 10
+    assert ask.main([prompt]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.inserted == [(None, prompt)]
+
+
+def test_a_single_paste_of_the_whole_prompt_would_become_an_attachment(
+        app, capsys, monkeypatch):  # noqa: F811
+    # The stand-in holds the app's limit: one paste of 5000 units is not
+    # composer text, so the composer stays empty and nothing is sent.
+    monkeypatch.setattr(ask, "PASTE_CHUNK", 10**6)
+    rc = ask.main(["z" * 5000])
+    captured = capsys.readouterr()
+    assert rc == 8 and "did not take the prompt exactly" in captured.err
+    assert app.page.attached == [5000] and app.page.typed == []
 
 
 # --- cdp: one deadline over every call --------------------------------------

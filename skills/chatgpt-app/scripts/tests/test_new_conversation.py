@@ -33,6 +33,12 @@ UNSET = object()
 # id the app made itself (`local-chatgpt:<uuid>`), on its sidebar row too.
 LOCAL = "local-chatgpt:"
 INVENTED = "0f1e2d3c-4b5a-4968-8776-655443322110"
+# What JavaScript's String.prototype.trim removes: the app builds the user
+# message from `prompt.trim()` (26.1007.30912 bundle, `zsi`), and a send of a
+# prompt with leading or trailing whitespace was stored without it
+# (2026-10-13), so the stand-in server stores what the app would.
+JS_TRIM = (" \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+           "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 
 
 class PageSteps:
@@ -221,6 +227,7 @@ class StandInPage:
         self.refuse_insert = False   # the composer does not take inserted text
         self.insert_cap = None       # the composer keeps only this many characters
         self.native = 0              # insertion work units (page_steps.js)
+        self.attached = []           # lengths of pastes turned into attachments
         self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
@@ -399,6 +406,7 @@ class StandInPage:
             self.selection_to = None    # a move, made once, by that handler
         took(done)
         self.native += done["native"]
+        self.attached += done["attached"]
         for edit in done["inserted"]:
             self.inserted.append((self.conv if edit["into"] == "composer"
                                   else edit["into"], edit["text"]))
@@ -605,7 +613,8 @@ class StandInPage:
             else:
                 self.href = cdp.CONVERSATION_URL + self.conv
         self.highlighted = True
-        self.add_turn(text, f"reply to: {text}")
+        stored = text.strip(JS_TRIM)
+        self.add_turn(stored, f"reply to: {stored}")
         if self.after_send:
             self.after_send(self)
         return True
@@ -704,7 +713,9 @@ ARGV_MAX = 1048576
 def _large_prompt():
     line = "+    return compare(left, right)  # 差分 line %06d\n"
     count = ARGV_MAX // len((line % 0).encode()) + 100
-    return "Review this diff.\n" + "".join(line % n for n in range(count))
+    # No trailing newline: the app stores a prompt trimmed (JS_TRIM).
+    return ("Review this diff.\n"
+            + "".join(line % n for n in range(count))).rstrip("\n")
 
 
 def test_a_prompt_above_the_argv_limit_is_sent_whole_from_a_file(
@@ -2107,9 +2118,27 @@ def test_a_stored_prompt_that_differs_in_whitespace_is_refused(app, capsys,
 
 
 def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
-    assert ask.main([INDENTED]) == 0
+    prompt = INDENTED + "end."
+    assert ask.main([prompt]) == 0
     assert capsys.readouterr().out == "c-0001\n"
-    assert app.page.typed == [INDENTED] and app.issued() == ["c-0001"]
+    assert app.page.typed == [prompt] and app.issued() == ["c-0001"]
+
+
+@pytest.mark.parametrize("prompt", [
+    INDENTED,                                  # a file's trailing newline
+    "  indented first line\nend.",             # leading spaces
+    "\ufeffa byte-order mark first",
+], ids=["trailing-newline", "leading-spaces", "bom"])
+def test_a_prompt_the_app_trims_is_typed_exactly_and_never_issued(
+        app, capsys, prompt):
+    # The app builds the user message from `prompt.trim()` (JS_TRIM), so
+    # what it stores is not what was typed: the check refuses, and nothing
+    # makes it compare a trimmed prompt (2026-10-13).
+    rc = ask.main([prompt])
+    captured = capsys.readouterr()
+    assert rc == 9 and captured.out == ""
+    assert "its first is not the prompt this send typed" in captured.err
+    assert app.page.typed == [prompt] and app.issued() == []
 
 
 # --- round 4: the fetch's cleanup reaps its own instance's crash helpers ------

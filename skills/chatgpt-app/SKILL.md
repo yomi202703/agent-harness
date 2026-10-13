@@ -16,6 +16,7 @@ Every send opens a new conversation, waits for the reply, checks it, and prints 
 
 - The prompt: English, whatever the conversation's language, with the owner's own words quoted as they wrote them. Ask for one JSON object only when a program parses the reply; otherwise ask for no format.
 - `--prompt-file PATH` (`-` for stdin) in place of the argument when the prompt is large: an argument above the OS argv limit (1 MiB) never starts (2026-10-13).
+- No leading or trailing whitespace, a file's final newline included: the app stores the prompt trimmed, so such a prompt is sent and answered but exits 9 with no id (2026-10-13). Markdown, code, links, inner blank lines and indentation are stored as typed.
 - `--timeout N` (seconds, default 300) when the task needs longer thought or the prompt is large. It bounds the whole send, from prompt loading and window discovery to the final check and requested showing (2026-10-13); a send that has not finished by then exits 5 and prints no id. Its stderr names the stage and what completed; follow its NEXT line before resending.
 - `--show` only when the owner asked to see the conversation; never on your own. Anything else on the owner's screen: `reference/owner-view.md`.
 
@@ -29,3 +30,4 @@ On a non-zero exit, stderr says what happened and ends with a `NEXT:` line; do t
 - `reference/faq.md`, `reference/parallel.md`, `reference/ui-contract.md` - for repairing this skill or placing runs by hand; a caller does not need them.
 - `ask.py render-check <id>` compares an issued conversation's last answer, as markdown source, with the app's rendering of it (read-only; `reference/ui-contract.md`).
 - A skill that calls this from code goes through `scripts/client.py`, which holds the send and fetch argv, `--meta`, `--effort` and the exit codes.
+- `scripts/tests/test_e2e_real_app.py` sends real conversations through ask.py and runs only with `CHATGPT_APP_E2E=1` (d-ah-20261013-223844); a change to how a prompt is loaded, inserted, sent or checked is done only when it passes, its receipt naming the conversation ids it prints.
