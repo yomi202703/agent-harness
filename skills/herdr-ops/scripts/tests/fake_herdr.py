@@ -166,8 +166,13 @@ if sys.argv[1] == "fetch":
         fh.write(json.dumps({"client": "chatgpt-fetch", "argv": sys.argv[1:]}) + "\\n")
     print(json.dumps({"turns": [{"user": "prompt", "assistant": answer.get("reply", "")}]}))
     sys.exit(answer.get("fetch_exit", 0))
+if "--prompt-file" in sys.argv:
+    with open(sys.argv[sys.argv.index("--prompt-file") + 1], encoding="utf-8") as fh:
+        prompt = fh.read()
+else:
+    prompt = sys.argv[-1]
 with open(os.path.join(here, "outside.log"), "a") as fh:
-    fh.write(json.dumps({"client": "chatgpt", "argv": sys.argv[1:-1], "stdin": sys.argv[-1]}) + "\\n")
+    fh.write(json.dumps({"client": "chatgpt", "argv": sys.argv[1:], "stdin": prompt}) + "\\n")
 path = os.path.join(here, "chatgpt-answers.json")
 answers = json.load(open(path)) if os.path.exists(path) else []
 answer = answers.pop(0) if answers else {"reply": json.dumps({"complete": True, "findings": []})}

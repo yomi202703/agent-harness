@@ -1263,6 +1263,11 @@ class RoundLoopTests(RoundFixture):
             calls = fake.outside_calls()
             clients += [c["client"] for c in calls if c["client"] != "chatgpt-fetch"]
             prompt = calls[0]["stdin"]
+            if calls[0]["client"] == "chatgpt":
+                argv = calls[0]["argv"]
+                prompt = (Path(argv[argv.index("--prompt-file") + 1]).read_text()
+                          if "--prompt-file" in argv else argv[-1])
+                self.assertEqual(prompt, calls[0]["stdin"])
             for text in ('"id": "todo-test"', "DECISION (d-test):", "- choice: Fix the assigned behavior.",
                          "DIFF ", "CHANGED FILE src/parse.py", "return text.strip()",
                          "RELATED FILE src/caller.py", "from parse import parse", "no earlier context"):
