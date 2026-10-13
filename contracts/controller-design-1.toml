@@ -1,0 +1,20 @@
+# Lane for t-ah-20261006-162130: the one-page controller design (d-ah-20261006-162027).
+lane = "controller-design-1"
+owned_paths = [
+  "_dev/plan/controller-design.md",
+]
+forbidden_paths = [
+  "harness/**",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "scripts/**",
+  "skills/**",
+  "tests/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "design"
+command = ["grep", "-q", "waiting-collision", "_dev/plan/controller-design.md"]
+red_at_base = "_dev/plan/controller-design.md does not exist at base"
