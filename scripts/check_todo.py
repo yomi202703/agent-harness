@@ -992,7 +992,7 @@ def check_text(path: Path, text: str, policy: Policy | None,
     """Validate a queue's text as if it were the file at ``path``;
     `done_text` is its swept rows, read where a dependency resolves."""
     lines = text.splitlines()
-    shape = queue_shape(text)
+    shape = queue_shape(text + done_text)
     violations: list[str] = []
     for line_number, line in enumerate(lines, start=1):
         violations.extend(_check_row(path, line_number, line, policy, shape))
@@ -1094,9 +1094,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     # adopted HEAD keeps the guard active even if its policy is absent.
     if view.undecodable_policy:
         return Result(errors=view.undecodable_policy + view.undecodable_queue)
-    head_shape = queue_shape(view.head_queue or "")
+    head_shape = queue_shape((view.head_queue or "") + (view.head_done or ""))
     # Judged before any move, so a sweep that empties the queue keeps it v2.
-    staged_shape = queue_shape(queue_before_move(view) or "")
+    staged_shape = queue_shape((queue_before_move(view) or "") + (view.staged_done or ""))
     if view.undecodable_queue and (working_policy
                                    or head_shape == "v2"
                                    or view.staged_policy is not None
@@ -1228,7 +1228,8 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             if row.get("status") in TERMINAL:
                 issues.append(f"{path}: new v2 row {row_id} cannot be admitted "
                               f"{row.get('status')}")
-            problem = admission_problem(staged_rows, row_id)
+            problem = admission_problem({**_rows_by_id(view.staged_done or ""),
+                                         **staged_rows}, row_id)
             if problem is not None:
                 issues.append(f"{path}: {problem}")
         if controlled_change and not has_write_receipt(path, view.head_queue,

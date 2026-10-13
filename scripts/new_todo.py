@@ -164,12 +164,25 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     policy, problem = check_todo.load_policy(queue.parent)
     if problem:
         raise SystemExit(problem)
-    result = check_todo.check_text(queue, after, policy, check_todo.read_done(queue))
+    swept = check_todo.read_done(queue)
+    result = check_todo.check_text(queue, after, policy, swept)
     if result.returncode:
         raise SystemExit("\n".join(result.errors + result.violations))
     after = sorted_queue(after)
     # Refuse immutable changes, removals and adoption rollback before writing.
     head_rows, after_rows = check_todo._rows_by_id(head or ""), check_todo._rows_by_id(after)
+    view = check_todo.git_view(queue)
+    moved, problem = check_todo.moved_lines(view.head_done, swept)
+    if problem:
+        raise SystemExit(problem)
+    moved_text = "".join(line + "\n" for line in moved)
+    moved_rows = check_todo._rows_by_id(moved_text)
+    if moved:
+        before_move = before + moved_text
+        if (check_todo.unordered_lines(before_move) != check_todo.unordered_lines(head)
+                and not check_todo.has_write_receipt(queue, head, before_move)):
+            raise SystemExit("swept rows have unscripted changes; nothing was written")
+        after_rows = {**moved_rows, **after_rows}
     before_rows = check_todo._rows_by_id(before)
     for key, row in before_rows.items():
         if row.get("status") == "done" and after_rows.get(key, {}).get("status") != "done":
@@ -196,6 +209,8 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     if current != before:
         raise SystemExit("queue changed while preparing write; retry")
     check_todo.record_write(queue, head, after)
+    if moved:
+        check_todo.record_write(queue, head, after + moved_text)
     _replace(queue, after)
 
 
@@ -350,7 +365,8 @@ def add(queue: Path, row: object, now: datetime,
         raise SystemExit(
             f"no {check_todo.POLICY_NAME} beside {queue}; rows carry ids only "
             "where a policy enables them, and `backfill` writes the first one")
-    v2 = check_todo.queue_shape(text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
+    done_text = check_todo.read_done(queue)
+    v2 = check_todo.queue_shape(text + done_text) == "v2" or bool(check_todo.V2_MARKERS.intersection(row)) or "done" not in row
     if v2:
         if check_todo.RENEW_FIELDS.intersection(row):
             raise SystemExit("checked is set here and kept by renew; write the row without them")
@@ -371,7 +387,7 @@ def add(queue: Path, row: object, now: datetime,
     taken = queue_ids(text) | queue_ids(check_todo.read_done(queue))
     new_id = claim(claim_dir(queue.parent), taken, now)
     if v2:
-        problem = check_todo.admission_problem({**existing, new_id: row}, new_id)
+        problem = check_todo.admission_problem({**swept, **existing, new_id: row}, new_id)
         if problem is not None:
             raise SystemExit(f"{problem}; nothing was written")
         applies = check_todo.quote_applies({"id": new_id, **row}, policy)

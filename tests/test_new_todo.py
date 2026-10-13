@@ -751,6 +751,7 @@ class SweptRowsTests(CleanEnv):
         self.queue = self.base / "TODO.jsonl"
         enable_policy(self.base)
         self.git("init", "-q", cwd=self.base)
+        self.git("config", "core.hooksPath", str(self.base / "fixture-hooks"), cwd=self.base)
         self.queue.write_text("")
         self.git("add", ".", cwd=self.base)
         self.git("commit", "--no-verify", "-qm", "init", cwd=self.base)
@@ -769,7 +770,9 @@ class SweptRowsTests(CleanEnv):
     def test_the_id_claim_steps_past_an_id_in_the_done_file(self):
         self.swept().write_text(json.dumps(
             {"id": "t-ah-20260920-143012", "body": "Old", "p": 2, "status": "done",
-             "decision": UNIT, "owned_paths": ["x"]}) + "\n")
+             "decision": UNIT, "owned_paths": ["x"], "origin": "seat:old"}) + "\n")
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "history", cwd=self.base)
         self.assertEqual(new_todo.add(self.queue, self.payload(), FIXED),
                          "t-ah-20260920-143013")
 
@@ -810,3 +813,31 @@ class SweptRowsTests(CleanEnv):
         self.assertEqual(added["depends_on"], [first])
         self.assertEqual(added["quote"], quote)  # inherited from the swept origin
         self.assertEqual(check_todo.check_file(self.queue, staged=False).returncode, 0)
+
+    def test_a_write_after_an_uncommitted_sweep_retains_head_history(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        second = new_todo.add(self.queue, self.payload(origin="seat:other"), FIXED)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "rows", cwd=self.base)
+        self.finish_and_move(first)
+        new_todo.update(self.queue, second, {"status": "blocked", "reason": "wait"})
+        self.git("add", ".", cwd=self.base)
+        self.assertEqual(check_todo.check_file(self.queue).returncode, 0)
+
+    def test_an_initial_row_still_follows_a_swept_initial_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        with self.assertRaisesRegex(SystemExit, "depends_on"):
+            new_todo.add(self.queue, self.payload(), FIXED)
+        new_todo.add(self.queue, self.payload(depends_on=[first]), FIXED)
+
+    def test_an_empty_adopted_queue_cannot_accept_a_legacy_row(self):
+        first = new_todo.add(self.queue, self.payload(), FIXED)
+        self.finish_and_move(first)
+        self.git("add", ".", cwd=self.base)
+        self.git("commit", "-qm", "swept", cwd=self.base)
+        with self.assertRaises(SystemExit):
+            new_todo.add(self.queue, ruled(row()), FIXED)
+        self.assertEqual(self.queue.read_text(), "")
