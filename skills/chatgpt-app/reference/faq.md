@@ -6,7 +6,13 @@ Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py w
 
 ## Contents
 
-By exit code: 1 (ends at once; a fetch not returned; Codex mode), 3 (not signed in), 5 (timed out; nothing generated), 6 (busy), 7 (effort), 8 (not an empty new chat; composer holds text), 9 (check failed), 10 (id not issued). Then the app's own states: a leftover page, `status` saying `alive: false`, an off-home port, a prompt in the owner's draft, `render-check` differences, attestation and workspace-policy pages, drifted selectors, queueing, the screen moving, `show`/`read`, idle instances.
+By exit code: 1 (ends at once; a fetch not returned; Codex mode), 2 (a prompt too large or given twice), 3 (not signed in), 5 (timed out; nothing generated), 6 (busy), 7 (effort), 8 (not an empty new chat; composer holds text), 9 (check failed), 10 (id not issued). Then the app's own states: a leftover page, `status` saying `alive: false`, an off-home port, a prompt in the owner's draft, `render-check` differences, attestation and workspace-policy pages, drifted selectors, queueing, the screen moving, `show`/`read`, idle instances.
+
+## A large prompt: E2BIG, or exit 2 naming the prompt's size (2026-10-13)
+
+A prompt passed as an argument is bounded by the OS before ask.py starts: one argv of at most 1048576 bytes on macOS (`getconf ARG_MAX`), 131072 bytes for one argument on Linux. The R2 outside check's material was 1778257 bytes, so its send failed with `OSError: [Errno 7] Argument list too long` (E2BIG) and ask.py never ran. `--prompt-file PATH` reads the prompt from PATH, `-` for stdin, with no such bound, and `client.send_command` always uses it: it writes the prompt beside `--meta` as `<meta>.prompt`, mode 0600. The argument form is unchanged. The file's bytes are the prompt exactly, a trailing newline included, since the send's check compares without normalisation; they must be UTF-8 and not empty. A prompt given both ways, or `--prompt-file` twice or with a subcommand, is exit 2 with a NEXT line.
+
+The prompt is never cut. It is inserted whole by the same checked steps as any prompt, and each step carries all of it in one CDP message, as a JSON string escaped twice (about 7 bytes for each non-ASCII character). Chromium's DevTools server reads at most 100 MiB in one message (`kReceiveBufferSizeForDevTools`, read from Chromium's source and not measured on the app), so a prompt whose step would exceed that is refused with exit 2 before any instance is claimed, the ERROR line giving its size. A composer that keeps less than the whole prompt is refused before the click with "the composer did not take the prompt exactly" (exit 8), and a stored prompt that differs from the typed one is refused after the reply (exit 9). Whether the app's composer and its server take a prompt of 1-2 MB is unmeasured; the owner's confirming send measures it (`ui-contract.md`, the composer).
 
 ## The run ended in about a second with exit 1
 

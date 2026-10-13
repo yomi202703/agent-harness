@@ -8,6 +8,7 @@ reads the way the app's own Request.safeGet does (d-ah-20261011-022923).
 Nothing here replaces a check function, so a refusal that passes here is the
 check refusing.
 """
+import io
 import json
 import os
 import re
@@ -218,6 +219,7 @@ class StandInPage:
         self.enter_sends = False     # Enter in this document's composer sends
         self.button_after = 0        # looks for the send button before it renders
         self.refuse_insert = False   # the composer does not take inserted text
+        self.insert_cap = None       # the composer keeps only this many characters
         self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
@@ -361,6 +363,7 @@ class StandInPage:
             "selection": self.selection_to,
             "button": not self.button_after,
             "refuse_insert": self.refuse_insert,
+            "insert_cap": self.insert_cap,
             "refuse_delete": self.refuse_delete,
         }
 
@@ -685,6 +688,87 @@ def test_two_sends_get_two_conversations(app, capsys):
     # The second send found the window holding the first conversation and
     # reset it to an empty chat rather than typing into it.
     assert app.page.navigations == [cdp.MAIN_URL]
+
+
+# --- a prompt above the OS argv limit (t-ah-20261013-161047) -----------------
+# The R2 outside check's material was 1778257 bytes, above the 1048576-byte
+# argv of macOS, so it cannot be an argument. --prompt-file reads it from a
+# file or stdin and it goes through the same insertion and checks, whole.
+
+ARGV_MAX = 1048576
+
+
+def _large_prompt():
+    line = "+    return compare(left, right)  # 差分 line %06d\n"
+    count = ARGV_MAX // len((line % 0).encode()) + 100
+    return "Review this diff.\n" + "".join(line % n for n in range(count))
+
+
+def test_a_prompt_above_the_argv_limit_is_sent_whole_from_a_file(
+        app, capsys, tmp_path):
+    prompt = _large_prompt()
+    assert len(prompt.encode()) > ARGV_MAX
+    path = tmp_path / "prompt.txt"
+    path.write_bytes(prompt.encode())
+    assert ask.main(["--prompt-file", str(path)]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.inserted == [(None, prompt)], "inserted once, whole"
+    assert app.page.typed == [prompt] and app.issued() == ["c-0001"]
+    assert app.account.conversations["c-0001"][0]["user"] == prompt
+
+
+def test_a_prompt_above_the_argv_limit_is_sent_whole_from_stdin(
+        app, capsys, monkeypatch):
+    prompt = _large_prompt()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(
+        buffer=io.BytesIO(prompt.encode())))
+    assert ask.main(["--prompt-file", "-"]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [prompt] and app.issued() == ["c-0001"]
+
+
+def test_a_composer_that_keeps_part_of_a_large_prompt_sends_nothing(
+        app, capsys, tmp_path):
+    # A composer that cut the text to a length limit holds a prefix of the
+    # prompt: refused before the click, never sent cut.
+    prompt = _large_prompt()
+    app.page.insert_cap = len(prompt) - 1000
+    path = tmp_path / "prompt.txt"
+    path.write_bytes(prompt.encode())
+    rc = ask.main(["--prompt-file", str(path)])
+    captured = capsys.readouterr()
+    assert rc == 8 and captured.out == ""
+    assert "did not take the prompt exactly" in captured.err
+    assert prompt not in captured.err and "差分" not in captured.err
+    assert app.page.typed == [] and app.issued() == []
+
+
+def test_a_prompt_too_large_for_one_cdp_message_is_refused_not_cut(
+        app, capsys, monkeypatch, tmp_path):
+    # Each step carries the whole prompt in one Runtime.evaluate message; the
+    # escapes make it larger than the prompt: about 1 MiB here becomes about
+    # 2.4 MB, seven bytes a character. Over the limit, nothing is
+    # claimed or typed. The real limit is 100 MiB; a small one stands in.
+    monkeypatch.setattr(ask, "CDP_MESSAGE_MAX", 2 * ARGV_MAX)
+    prompt = "差" * (ARGV_MAX // 3 + 1000)     # just over 1 MiB as UTF-8
+    path = tmp_path / "prompt.txt"
+    path.write_bytes(prompt.encode())
+    rc = ask.main(["--prompt-file", str(path)])
+    captured = capsys.readouterr()
+    assert rc == 2 and captured.out == ""
+    assert f"the prompt is {len(prompt.encode())} bytes" in captured.err
+    assert "never cut" in captured.err and "差" not in captured.err
+    assert ask.main.next_move and "nothing was sent" in ask.main.next_move
+    assert app.touched == [] and app.page.inserted == []
+    # The same prompt fits the real limit.
+    monkeypatch.setattr(ask, "CDP_MESSAGE_MAX", 100 * 1024 * 1024)
+    assert ask.prompt_refusal(prompt) is None
+
+
+def test_the_argv_prompt_still_sends_as_before(app, capsys):
+    assert ask.main(["--timeout", "60", PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.typed == [PROMPT]
 
 
 # --- refused before the send: the page is not an empty new chat --------------

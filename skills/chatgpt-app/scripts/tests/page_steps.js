@@ -158,8 +158,13 @@ function run(req) {
       const old = into === "other" ? page.other || "" : page.composer.text;
       const all = sel.also || sel.start === 0
         && sel.end === (sel.to || sel.node).childNodes.length;
-      const now = cmd === "insertText" ? (all ? text : old + text)
+      let now = cmd === "insertText" ? (all ? text : old + text)
         : (all ? "" : old.slice(0, -1));
+      // A composer that keeps only its first `insert_cap` characters, as
+      // one with a length limit would (2026-10-13).
+      if (into === "composer" && cmd === "insertText"
+          && typeof page.insert_cap === "number")
+        now = now.slice(0, page.insert_cap);
       if (into === "other") page.other = now;
       else page.composer.text = now;
       if (cmd === "insertText") inserted.push({into, text});
