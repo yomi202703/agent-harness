@@ -390,7 +390,7 @@ def test_an_http_endpoint_call_is_bounded_by_the_deadline(monkeypatch):
     def urlopen(url, timeout=None):
         asked.append(timeout)
         raise OSError("refused")
-    monkeypatch.setattr(cdp.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(cdp, "_http_open", urlopen)
     with cdp.bounded(time.monotonic() + 1):
         with pytest.raises(cdp.CDPError):
             cdp.http_json("/json/list", 9)

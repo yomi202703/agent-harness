@@ -26,6 +26,7 @@ after the other.
 """
 import base64
 import contextlib
+import http.client
 import json
 import os
 import socket
@@ -73,13 +74,56 @@ def _left(own=None):
     return left
 
 
+class _DeadlineSocket(socket.socket):
+    """Re-arm even the reads hidden in HTTPResponse's buffered file.
+
+    urllib's timeout is an idle timeout, so a peer can extend it forever
+    by dripping headers, body bytes or chunk delimiters. SocketIO calls
+    recv_into for each underlying read, including inside read()/readline().
+    """
+
+    def _arm(self):
+        left = _left()
+        self.settimeout(5 if left is None else min(5, left))
+
+    def recv_into(self, *args):
+        self._arm()
+        return super().recv_into(*args)
+
+    def sendall(self, *args):
+        self._arm()
+        return super().sendall(*args)
+
+
+class _DeadlineHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        super().connect()
+        self.sock = _DeadlineSocket(fileno=self.sock.detach())
+
+
+class _DeadlineHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_DeadlineHTTPConnection, request)
+
+
+def _http_open(url, timeout):
+    if _bound is None:
+        return urllib.request.urlopen(url, timeout=timeout)
+    # CDP endpoints are loopback HTTP; no proxy is part of this route.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         _DeadlineHTTPHandler())
+    return opener.open(url, timeout=timeout)
+
+
 def http_json(path, port=PORT):
     try:
         left = _left()
-        with urllib.request.urlopen(
+        with _http_open(
                 f"http://127.0.0.1:{port}{path}",
                 timeout=5 if left is None else min(5, left)) as response:
-            return json.load(response)
+            result = json.load(response)
+            _left()
+            return result
     except (OSError, ValueError) as exc:
         raise CDPError(f"CDP port {port} endpoint {path}: {exc}") from exc
 
@@ -123,10 +167,13 @@ def main_target(port=PORT):
 def close_target(target_id, port=PORT):
     """Close one window (HTTP /json/close). True if the app accepted it."""
     try:
-        with urllib.request.urlopen(
+        left = _left()
+        with _http_open(
                 f"http://127.0.0.1:{port}/json/close/{target_id}",
-                timeout=5) as resp:
-            return b"closing" in resp.read().lower()
+                timeout=5 if left is None else min(5, left)) as resp:
+            result = b"closing" in resp.read().lower()
+            _left()
+            return result
     except Exception:
         return False
 
@@ -134,10 +181,12 @@ def close_target(target_id, port=PORT):
 def activate_target(target_id, port=PORT):
     """Bring one window to the front, so a System Events click lands on it."""
     try:
-        with urllib.request.urlopen(
+        left = _left()
+        with _http_open(
                 f"http://127.0.0.1:{port}/json/activate/{target_id}",
-                timeout=5) as resp:
+                timeout=5 if left is None else min(5, left)) as resp:
             resp.read()
+            _left()
         return True
     except Exception:
         return False

@@ -618,6 +618,7 @@ def app(monkeypatch, tmp_path):
         pytest.fail("unmocked network or subprocess call")
 
     monkeypatch.setattr(cdp.urllib.request, "urlopen", unmocked)
+    monkeypatch.setattr(cdp, "_http_open", unmocked)
     monkeypatch.setattr(cdp.socket, "create_connection", unmocked)
     monkeypatch.setattr(ask.subprocess, "run", unmocked)
     monkeypatch.setattr(ask.subprocess, "Popen", unmocked)
@@ -1561,7 +1562,7 @@ def test_a_reply_still_streaming_at_the_timeout_issues_nothing(app, capsys,
         real = page.state
 
         def slow():
-            clock[0] += 10       # each read of a streaming page, 10 s on
+            clock[0] += 1        # each read costs less than the 3 s report reserve
             return real()
         page.state = slow
     app.page.after_send = streaming

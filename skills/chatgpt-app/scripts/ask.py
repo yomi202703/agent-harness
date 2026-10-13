@@ -240,6 +240,12 @@ def late():
     return cdp._bound is not None and time.monotonic() >= cdp._bound
 
 
+def pause(seconds):
+    """A polling pause cannot outlast the whole send's remaining budget."""
+    left = cdp._left()
+    time.sleep(seconds if left is None else min(seconds, left))
+
+
 class SendClock:
     """One send's deadline, --timeout seconds from its start, and its stages.
 
@@ -448,7 +454,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
     for _ in range(wait_s):
         if late():
             break
-        time.sleep(1)
+        pause(1)
         target = port_alive(port) and main_target(port)
         if not target:
             continue
@@ -563,7 +569,7 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
     for _ in range(MODE_MENU_S * 2):
         if time.monotonic() >= deadline:
             break
-        time.sleep(0.5)
+        pause(0.5)
         picked = ws.evaluate(r"""(() => {
           const i = [...document.querySelectorAll('%s')].filter(i =>
             ((i.innerText || '').trim().split('\n')[0] || '') === %s);
@@ -579,7 +585,7 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
     for _ in range(wait_s * 2):
         if time.monotonic() >= deadline:
             break
-        time.sleep(0.5)
+        pause(0.5)
         state = read_state(ws)
         if state.get("app_mode") == "chatgpt" and window_live(state):
             return state, None
@@ -599,6 +605,24 @@ def mode_next(port, managed):
             "own app")
 
 
+def exclusive_lock(handle):
+    """Wait for an exclusive flock only within the send's remaining budget.
+
+    Outside a send, retain the ordinary blocking lock. During a send use
+    nonblocking attempts, checking the absolute deadline before each one.
+    """
+    if cdp._bound is None:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        return
+    while True:
+        left = cdp._left()
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            pause(min(0.02, left))
+
+
 class WindowLock:
     """An flock on one window, held for as long as a run uses it.
 
@@ -616,7 +640,13 @@ class WindowLock:
         os.makedirs(LOCK_DIR, exist_ok=True)
         handle = open(self.path, "a+")
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | (0 if block else fcntl.LOCK_NB))
+            if block:
+                exclusive_lock(handle)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except TimeoutError:
+            handle.close()
+            raise
         except OSError:
             handle.close()
             return False
@@ -973,7 +1003,7 @@ def signin(port, wait_s=SIGNIN_WAIT_S):
             if state.get("composer"):
                 stop_instance(port)
                 return 0, f"port {port} is signed in"
-            time.sleep(2)
+            pause(2)
         if port_alive(port):
             stop_instance(port)
         return 3, f"port {port} was not signed in"
@@ -1188,7 +1218,7 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
     for _ in range(wait_s * 2):
         if not port_alive(port):
             break
-        time.sleep(0.5)
+        pause(0.5)
     if helpers and not port_alive(port):
         for hp in helpers:
             # A helper can exit on its own before its step; that is the
@@ -1202,9 +1232,8 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
 def reap_once(idle_s=IDLE_SECONDS):
     """Quit each managed instance idle for `idle_s`. Returns the ports quit.
 
-    The backstop, not the ordinary route: a send whose id is issued quits
-    its own instance (see main). What is left for this is an instance whose
-    run failed, timed out, or was named by its caller.
+    Sends leave shutdown to this detached reaper so it cannot delay their
+    return past --timeout. A fetch still quits its free instance directly.
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
@@ -1238,7 +1267,7 @@ def reap(idle_s=IDLE_SECONDS, every_s=60):
     try:
         while managed_ports():
             reap_once(idle_s)
-            time.sleep(every_s)
+            pause(every_s)
     finally:
         me.release()
     return 0
@@ -1388,7 +1417,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                           "Start it explicitly: python3 scripts/ask.py up"), None
         if time.monotonic() >= deadline or late():
             return None, reason, None
-        time.sleep(2)
+        pause(2)
 
 
 def _takeable(port):
@@ -1589,7 +1618,7 @@ def dismiss_policy(ws, tries=3):
           if (!b) return false; b.click(); return true; })()""" % json.dumps(RETRY_LABEL))
         if not clicked:
             return bool(read_state(ws).get("composer"))
-        time.sleep(4)
+        pause(4)
     state = read_state(ws)
     return bool(state.get("composer")) and not state.get("policy")
 
@@ -1610,7 +1639,7 @@ def reset_chat(ws, wait_s=15):
     for _ in range(wait_s * 2):
         if late():
             return False
-        time.sleep(0.5)
+        pause(0.5)
         try:
             st = read_state(ws)
         except (OSError, ValueError):
@@ -1642,7 +1671,7 @@ def open_window(port=PORT, wait_s=25):
                       "permission missing, or the app refused another window)")
     target = None
     for _ in range(wait_s * 2):
-        time.sleep(0.5)
+        pause(0.5)
         fresh = [t for t in chat_targets(port) if t["id"] not in before]
         if fresh:
             target = fresh[0]
@@ -1653,7 +1682,7 @@ def open_window(port=PORT, wait_s=25):
     for _ in range(wait_s):
         if read_state(ws).get("composer"):
             return target, "ok"
-        time.sleep(1)
+        pause(1)
     if dismiss_policy(ws):
         return target, "ok (workspace policy retried)"
     close_target(target["id"], port)
@@ -1714,7 +1743,7 @@ def saved_conversation_id(ws, wait_s=10):
         conv = conversation_id(ws)
         if conv:
             return conv
-        time.sleep(0.5)
+        pause(0.5)
     return None
 
 
@@ -1736,7 +1765,7 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
     failed = r"""new RegExp(%s).test(document.body.innerText)""" % json.dumps(
         CONVERSATION_FAILED)
     for _ in range(wait_s * 2):
-        time.sleep(0.5)
+        pause(0.5)
         try:
             if ws.evaluate("globalThis.__chatgptAppPreviousDocument === true") is not False:
                 continue
@@ -2246,7 +2275,7 @@ def issued_lock():
     """Hold the issued record's lock: a check and its write are one step."""
     os.makedirs(os.path.dirname(ISSUED_PATH), exist_ok=True)
     with open(ISSUED_PATH + ".lock", "a+") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        exclusive_lock(handle)
         try:
             yield
         finally:
@@ -2469,7 +2498,7 @@ def disarm_guard(ws, token):
     refused could not: an evaluation whose answer never came back. Best
     effort: an answer that does not come back here is left to the record's
     own timer, and so is a connection dropped at the deadline."""
-    if getattr(ws, "timed_out", False):
+    if late() or getattr(ws, "timed_out", False):
         return
     try:
         ws.evaluate("(() => { const g = %s; if (g && g.token === %s) { "
@@ -2519,7 +2548,7 @@ def _abandon(ws, token, prompt):
     _js_abandon, then the bare removal, then the record's own timer. On a
     connection dropped at the send's deadline neither is started: the
     record's timer removes it."""
-    if getattr(ws, "timed_out", False):
+    if late() or getattr(ws, "timed_out", False):
         return
     try:
         ws.evaluate(_js_abandon(token, prompt))
@@ -2636,7 +2665,7 @@ def wait_registered(ws, wait_s=REGISTER_WAIT_S):
     for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
         if late() or getattr(ws, "timed_out", False):
             return False
-        time.sleep(REGISTER_EVERY_S)
+        pause(REGISTER_EVERY_S)
         if send_registered(ws):
             return True
     return False
@@ -2703,7 +2732,7 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
     budget, owner_budget, attempt, err = tries, owner_tries, 0, None
     while budget > 0 and owner_budget > 0 and not late():
         if attempt:
-            time.sleep(every_s)
+            pause(every_s)
         attempt += 1
         graph, err, why = _snapshot(ws, conv)
         turn = prompts = None
@@ -2967,7 +2996,7 @@ def wait_signed_in(ws, tries=40, port=None):
                 print("NOT_SIGNED_IN: sign in to ChatGPT once in the app "
                       "window, then retry.", file=sys.stderr)
             sys.exit(3)
-        time.sleep(1)
+        pause(1)
     print("ERROR: ChatGPT composer not found (not signed in, or the UI "
           "changed; re-probe the selectors in ask.py).", file=sys.stderr)
     sys.exit(1)
@@ -3050,9 +3079,12 @@ def insert_prompt(ws, prompt, token, retry=False):
     `document.execCommand('insertText')` with the whole prompt, which
     Chromium runs as one insertion and one paragraph separator per line,
     each with selection, layout and whitespace work on a growing document,
-    and which stores leading and doubled spaces as U+00A0 (2026-10-11); a
-    1,200,129-byte indented prompt never came back from it (2026-10-13).
-    The step succeeds only if the composer then holds exactly the prompt. On any refusal the composer is left as it is:
+    and which stores leading and doubled spaces as U+00A0 (2026-10-11).
+    Native insertion is a suspected cause of the
+    1,200,129-byte send stalls (2026-10-13), whose outstanding call was
+    not established by the investigation.
+    The step succeeds only if the composer then holds exactly the prompt.
+    On any refusal the composer is left as it is:
     text the step did not prove its own prompt is never replaced or deleted.
 
     A `retry`, after a first click that did not register, finds the
@@ -3107,7 +3139,7 @@ def click_send(ws, token, prompt):
     """
     for attempt in range(SEND_TRIES):
         if attempt:
-            time.sleep(SEND_EVERY_S)
+            pause(SEND_EVERY_S)
         if late():
             # No step is outstanding and none clicked: nothing was sent.
             return False, "the send's deadline passed before the click"
@@ -3175,7 +3207,7 @@ def ensure_effort(ws, level=DEFAULT_EFFORT):
         return False
     done = False
     for _ in range(8):
-        time.sleep(0.4)
+        pause(0.4)
         now = ws.evaluate(r"""(() => {
           const s = document.querySelector('%s'); if (!s) return null;
           s.focus(); return +s.getAttribute('aria-valuenow'); })()""" % EFFORT_SLIDER)
@@ -3190,7 +3222,7 @@ def ensure_effort(ws, level=DEFAULT_EFFORT):
         elif now > want:
             ws.key("ArrowLeft", "ArrowLeft", 37)
     ws.key("Escape", "Escape", 27)
-    time.sleep(0.3)
+    pause(0.3)
     return done and read_state(ws).get("effort") == level
 
 
@@ -3203,7 +3235,7 @@ def read_model(ws):
     _open_picker(ws)
     name = None
     for _ in range(6):
-        time.sleep(0.25)
+        pause(0.25)
         name = ws.evaluate(r"""(() => {
           const i = document.querySelector('%s');
           return i ? i.innerText.split('\n')[0].trim() : null; })()""" % MODEL_ITEM)
@@ -3255,7 +3287,7 @@ def poll_reply(ws, base_assistant, timeout, base_turn=None, deadline=None):
         else:
             stable = 0
         last = text
-        time.sleep(2)
+        pause(2)
     # Only text from a turn this send produced. `last` is empty whenever no
     # new assistant turn ever appeared, and the old fallback then read the
     # open conversation's existing last message and returned it as the reply --
@@ -3647,14 +3679,8 @@ def main(argv=None):
             main.next_move = next_show
         else:
             print(f"chatgpt-app: shown {json.dumps(out)}", file=sys.stderr)
-    # The reply has settled and the id is issued, so the instance has nothing
-    # left to hold: `fetch ID` opens it again. A named place stays up because
-    # its caller means to come back to it.
-    done_port = target.get("port", port)
-    if (rc == 0 and done_port in MANAGED_PORTS and not (pinned or window)
-            and quit_if_free(done_port)):
-        print(f"chatgpt-app: reply settled; quit the instance on port "
-              f"{done_port}", file=sys.stderr)
+    # _send started the detached idle reaper. Shutdown is left to it:
+    # endpoint reads and process teardown must not extend this send's return.
     return rc
 
 
@@ -3703,7 +3729,13 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             print(f"chatgpt-app: port {stuck} hit the attestation challenge "
                   f"(the prompt never reached a model); replacing that "
                   f"instance and sending once more", file=sys.stderr)
-            retire(stuck)
+            clock.enter("claim")
+            try:
+                retire(stuck)
+            except (TimeoutError, CDPError):
+                if not late():
+                    raise
+                return timed_out(clock, "nothing", stuck), None
             continue
         print(f"ERROR: port {stuck} hit the app's attestation challenge and "
               f"the prompt never reached a model"
