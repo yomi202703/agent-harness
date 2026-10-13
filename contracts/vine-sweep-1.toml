@@ -1,0 +1,16 @@
+# TODO row t-ah-20261013-122819 (d-ah-20261013-122756): finished rows leave docs/TODO.jsonl by whole vine, moved byte for byte to docs/TODO.done.jsonl by run_todo_done.py; the staged guard admits only such a move; readers of done rows read both files. skills/grill-run/** is held by lane reviewer-fixes-1, so this lane leaves it alone and reports if it needs it.
+lane = "vine-sweep-1"
+owned_paths = ["scripts/run_todo_done.py", "scripts/check_todo.py", "scripts/new_todo.py", "tests/test_run_todo_done.py", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "todo-tools"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_run_todo_done.py", "tests/test_check_todo.py", "tests/test_new_todo.py"]
+red_at_base = "the vine sweep and move-guard tests do not exist at base"
+
+[[acceptance]]
+name = "queue"
+command = ["python3", "scripts/check_todo.py", "docs/TODO.jsonl"]
+red_at_base = "not red at base; it shows the live queue still passes with the new guard"
