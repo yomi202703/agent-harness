@@ -1,0 +1,11 @@
+# TODO row t-ah-20261013-153309 (d-ah-20261013-122756): check_repo_shape names docs/TODO.done.jsonl so the docs/ governance shape admits the file the vine sweep creates.
+lane = "done-shape-1"
+owned_paths = ["scripts/check_repo_shape.py", "tests/test_check_repo_shape.py"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "skills/**"]
+
+[[acceptance]]
+name = "repo-shape"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_repo_shape.py"]
+red_at_base = "a repository holding docs/TODO.done.jsonl fails the shape check at base"
