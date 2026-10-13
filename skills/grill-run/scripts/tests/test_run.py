@@ -850,10 +850,16 @@ def test_prerequisite_admitted_by_reviewer_and_dependency_written_by_queue_scrip
     assert list((git_dir / "todo-writes").glob("*"))
 
 
-def test_real_round_adapter_extends_generated_prompt_and_extracts_report_protocol(tmp_path):
+@pytest.mark.parametrize("roles", [("writer",), ("reviewer",), ("writer", "reviewer")])
+def test_real_round_adapter_extends_generated_prompt_and_extracts_report_protocol(tmp_path, roles):
     tool = tmp_path / "round.py"
-    report = tmp_path / "report.md"
-    report.write_text("grill-prerequisite: " + json.dumps(finding()) + "\n")
+    reports, expected = {}, []
+    for role in roles:
+        report = tmp_path / (role + "-report.md")
+        prerequisite = finding("Prerequisite found by " + role)
+        report.write_text("grill-prerequisite: " + json.dumps(prerequisite) + "\n")
+        reports[role] = {"report": str(report)}
+        expected.append(prerequisite)
     tool.write_text('''import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -861,7 +867,7 @@ from types import SimpleNamespace
 def task_text(args, previous, record):
     return "Row id, queue, units, report protocol\\n"
 def drive(args, directory):
-    return {"writer": {"report": ''' + repr(str(report)) + '''}}
+    return ''' + repr(reports) + '''
 def main():
     args = SimpleNamespace()
     record = drive(args, Path("."))
@@ -873,7 +879,7 @@ def main():
     proc = subprocess.run([sys.executable, str(SCRIPTS / "round_adapter.py")], text=True,
         capture_output=True, check=True, env=dict(os.environ, GRILL_ROUND_TOOL=str(tool), GRILL_HISTORY=str(history)))
     result = json.loads(proc.stdout)
-    assert result["prerequisites"] == [finding()]
+    assert result["prerequisites"] == expected
     assert "one" in result["prompt"] and "two" in result["prompt"]
     assert LOOP_RULES in result["prompt"]
 
@@ -2390,3 +2396,27 @@ def test_real_round_transport_limit_blocks_without_spending_a_round(case, tmp_pa
     workers, outside = calls()
     assert spawned(workers) == [("r", True)]
     assert outside == []
+
+
+def test_real_round_later_reviewer_can_request_a_prerequisite(case, tmp_path, monkeypatch):
+    prerequisite = finding("Build the missing prerequisite")
+    report = (review("- [blocking] code.txt:1 Needs a prerequisite.", verdict="blocking")
+              + "grill-prerequisite: " + json.dumps(prerequisite) + "\n")
+    calls = real_round(case, tmp_path, monkeypatch, [report])
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1  # a later loop round has only the fixing reviewer
+    runner.work_row(ROW)
+    original = next(r for r in runner.selected() if r["id"] == ROW)
+    assert original["status"] == "open"
+    assert len(original["depends_on"]) == 1
+    derived = next(r for r in runner.selected() if r["id"] == original["depends_on"][0])
+    assert derived["origin"] == ROW and derived["status"] == "open"
+    assert case.calls("derive")[0]["request"]["finding"]["claim"] == prerequisite["claim"]
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    assert outside == ["chatgpt"]
+    record = json.loads((Path(progress["attempts"][0]["directory"]) / "round-1.json").read_text())
+    assert Path(record["reviewer"]["report"]).read_text() == report
+    assert record["findings"][0]["finding"] == "- [blocking] code.txt:1 Needs a prerequisite."
+    assert record["prerequisites"] == [prerequisite]

@@ -100,7 +100,10 @@ A refused round stops as `BLOCKED`, preserving the evidence.
 its generated task with all controller findings and the three invariant/fix
 rules. It does not edit that tool. A worker can request a prerequisite by
 appending `grill-prerequisite: ` and one JSON object to its report, with `claim`,
-`evidence`, `affected_scope`, and `proposed_action`. An independent derivability
+`evidence`, `affected_scope`, and `proposed_action`. The adapter collects requests
+from both the writer and fixing reviewer, including rounds with no writer. It
+passes the review headers and findings separately to the bounded validator and
+preserves the full worker report and requests in the round record. An independent derivability
 review must approve it before the controller adds a priority-1 row with the
 origin row id and updates `depends_on`. An underived request waits for the owner.
 

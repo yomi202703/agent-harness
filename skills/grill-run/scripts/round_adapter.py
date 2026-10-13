@@ -18,9 +18,11 @@ LOOP_RULES = """Loop rules:
 """
 
 PREREQUISITE_PROTOCOL = ("If the unit derives a prerequisite that needs its own row, append a line to the "
-    "writer report: grill-prerequisite: followed by one JSON object with claim, evidence, "
+    "worker report: grill-prerequisite: followed by one JSON object with claim, evidence, "
     "affected_scope (relative paths), and proposed_action. The controller independently reviews "
-    "derivability and alone adds the row and dependency. Never edit the queue.\n")
+    "derivability and alone adds the row and dependency. For the fixing reviewer, these request "
+    "lines accompany the bounded review; they are extracted separately from its headers and findings. "
+    "Never edit the queue.\n")
 
 
 def load_tool(path, name):
@@ -68,14 +70,17 @@ def main():
     drive = tool.drive
     def collect(args, directory):
         record = drive(args, directory)
-        report = record.get("writer", {}).get("report")
         prerequisites = []
-        if report and Path(report).is_file():
-            for line in Path(report).read_text().splitlines():
-                if line.startswith("grill-prerequisite: "):
-                    prerequisites.append(json.loads(line.split(": ", 1)[1]))
+        for role in ("writer", "reviewer"):
+            report = record.get(role, {}).get("report")
+            if report and Path(report).is_file():
+                for line in Path(report).read_text().splitlines():
+                    if line.startswith("grill-prerequisite: "):
+                        prerequisites.append(json.loads(line.split(": ", 1)[1]))
         if prerequisites:
             record["prerequisites"] = prerequisites
+            if hasattr(tool, "R") and record.get("paths", {}).get("record"):
+                tool.R.atomic_json(record["paths"]["record"], record)
         return record
     tool.drive = collect
     # New directories have no local history. Keep the existing review validator's
@@ -128,6 +133,19 @@ def main():
             original_call = tool.call
             def call(script, *args):
                 nonlocal role_deadline
+                if script == "review_summary.py" and "--report" in args:
+                    # The controller protocol is outside the bounded review.
+                    # Keep the original worker report whole for extraction and
+                    # give the validator only its headers and findings.
+                    args = list(args)
+                    index = args.index("--report") + 1
+                    report = Path(args[index])
+                    lines = report.read_bytes().splitlines(keepends=True)
+                    review = [line for line in lines if not line.startswith(b"grill-prerequisite: ")]
+                    if review != lines:
+                        filtered = report.with_name(report.name + ".review")
+                        filtered.write_bytes(b"".join(review))
+                        args[index] = filtered
                 if script == "spawn.py":
                     role_deadline = time.time() + float(os.environ["GRILL_ROUND_SECONDS"])
                     phase("spawn", role_deadline)
