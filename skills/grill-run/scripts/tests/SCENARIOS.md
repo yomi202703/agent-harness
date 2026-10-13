@@ -107,7 +107,8 @@ spine, each at most a few seconds:
 `test_a_seat_finding_on_a_done_row_waits_only_when_left_behind[left_behind-waiting_owner]`,
 `[introduced-open]` and `[moved-open]` (`derive_attempt`, one in-process derive),
 `test_a_seat_theme_without_exactly_one_label_is_refused` (three cases,
-`normalise_finding`). `test_semantic_repeat_stops_on_first_occurrence`,
+`normalise_finding`). `test_semantic_repeat_stops_on_first_occurrence` (renamed for
+row t-ah-20261013-124717, below),
 `test_final_sweep_returning_defect_stops_immediately`,
 `test_open_matching_finding_linked_not_duplicated` and
 `test_acceptance_failure_output_is_carried_in_full` keep their ids; their marks
@@ -157,7 +158,7 @@ its id and now passes through `Runner.inspect`'s explicit `lanes=`.
 | `test_run.py::test_no_seats_inspection_preserves_state_and_readiness_proofs[rows5-proof5-BLOCKED]` | same id | U | — |  |
 | `test_run.py::test_no_seats_inspection_preserves_state_and_readiness_proofs[rows6-proof6-READY_TO_LAND]` | same id | U | — |  |
 | `test_run.py::test_more_than_three_rounds_history_all_rules_and_ready` | same id | S | — |  |
-| `test_run.py::test_semantic_repeat_stops_on_first_occurrence` | same id | D | test_more_than_three_rounds_history_all_rules_and_ready (spine); test_owner_answer_allocates_new_round_preserves_stopped_records_and_findings (spine) |  |
+| `test_run.py::test_semantic_repeat_stops_on_first_occurrence` | renamed `test_semantic_repeat_goes_to_the_controller_then_the_owner` (t-ah-20261013-124717) | D | test_more_than_three_rounds_history_all_rules_and_ready (spine); test_owner_answer_allocates_new_round_preserves_stopped_records_and_findings (spine) |  |
 | `test_run.py::test_worker_failure_death_timeout_retries_once_spends_no_round[failure0]` | same id | D | test_more_than_three_rounds_history_all_rules_and_ready (spine); test_owner_answer_allocates_new_round_preserves_stopped_records_and_findings (spine) |  |
 | `test_run.py::test_worker_failure_death_timeout_retries_once_spends_no_round[failure1]` | same id | D | test_more_than_three_rounds_history_all_rules_and_ready (spine); test_owner_answer_allocates_new_round_preserves_stopped_records_and_findings (spine) |  |
 | `test_run.py::test_worker_failure_death_timeout_retries_once_spends_no_round[failure2]` | same id | D | test_more_than_three_rounds_history_all_rules_and_ready (spine); test_owner_answer_allocates_new_round_preserves_stopped_records_and_findings (spine) |  |
@@ -460,3 +461,18 @@ fixture and drive one Runner step directly; no new process spine.
 | `test_run.py::test_a_unit_is_admitted_with_one_row_per_phase_in_depends_on_order` | three initial rows chained by `depends_on` are admitted and the first is runnable; a third depending on the first instead of the second, and a unit whose only row has `origin`, are BLOCKED before any external call |
 | `test_run.py::test_a_derived_row_inherits_its_origin_rows_quotation` | with `quote_from` on, a row derived from a row inherits that row's `quote`, a seat's row inherits the unit's first quoting initial row's, the disposable validation resolves the quotation from the repository root and refuses one not found, and the queue writer records the inherited quote |
 | `test_run.py::test_a_contract_brief_still_carries_the_row_quotation` | with round.py's `assignment` replaced as `install_contract` does, the task text still carries the row's quotation and the reviewer's duty |
+
+## Writer once, fixing reviewer, outside check (row t-ah-20261013-124717)
+
+Decision d-ah-20261010-161500 as amended by d-ah-20261013-124703. One test
+changed its id; two are new and drive the real run.py, round_adapter.py and
+round.py. Only the herdr worker operations (spawn, deliver, wait, pane close)
+are fakes in the round tool. review_summary.py and outside_check.py run for
+real against fake claude and ChatGPT ask binaries. No real ChatGPT send and no
+claude or codex spawn.
+
+| test | scenario |
+|---|---|
+| `test_run.py::test_semantic_repeat_goes_to_the_controller_then_the_owner` | mode D: the first left_behind (exit 14) is the controller's approach-change reviewer brief; the second on the same root waits for the owner |
+| `test_run.py::test_real_round_writer_once_left_behind_to_controller_then_owner` | real round.py over three loop rounds: one writer in round 1 only, a fixing reviewer spawned as a writer every round, outside check order opus, chatgpt, opus, the controller's brief reaches round 3's task, round 3's left_behind on the same item waits for the owner |
+| `test_run.py::test_real_round_incomplete_outside_check_blocks_without_spending_then_done` | real round.py: a failed bare Opus check marks the row blocked with no round spent and is never read as no findings; after the owner unblocks it, loop round 1 is done on one commit |

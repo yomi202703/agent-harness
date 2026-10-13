@@ -234,6 +234,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--prior-report", action="append", default=[], metavar="PATH",
                         help="earlier attempt report to read in the writer brief (repeatable)")
     parser.add_argument("--prior-findings")
+    parser.add_argument("--fixing", action="store_true",
+                        help="with --reviewer: the reviewer is a writer that fixes what it finds (round.py)")
     parser.add_argument("--base")
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
@@ -286,6 +288,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
         parser.error("--base and --branch require --reviewer")
+    if args.fixing and not args.reviewer:
+        parser.error("--fixing requires --reviewer")
     if args.prior_findings and not args.reviewer:
         parser.error("--prior-findings requires --reviewer")
     try:
@@ -309,7 +313,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         "Read these reports before choosing an approach; they record what earlier "
                         "attempts tried and reverted.\n" +
                         "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
-            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings)
+            text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings,
+                                             args.fixing)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)

@@ -85,8 +85,12 @@ earlier finding and attempted fix to the owner. A recurrence is a mark labelled
 (d-ah-20261010-130955). Every `same_theme_as` mark carries one label, and
 `run.py` refuses one without it; `introduced` (a new defect the fix created) and
 `moved` (the earlier defect at another site) go to the next round, or to a new
-open row from a seat. One left_behind waits for the owner, including a seat
-matching an already done row.
+open row from a seat. In a round, the first left_behind on an item is the
+controller's: it writes a new reviewer brief into the next round and never
+restarts a writer; a second left_behind on that item waits for the owner
+(d-ah-20261013-124703). A seat matching an already done row waits for the owner.
+An incomplete or unreadable outside check marks the row `blocked` and spends no
+round.
 An underived proposal and an exhausted retry also need the owner's answer.
 
 Record only an answer the owner actually gave:

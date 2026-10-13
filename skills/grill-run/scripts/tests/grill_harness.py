@@ -42,10 +42,13 @@ def finding(claim="Fix newly found defect", **kw):
 
 
 def changes(text, **kw):
-    """round.py's changes-needed envelope; a left_behind label exits 13 as round.py does."""
+    """round.py's changes-needed envelope. A left_behind label exits 14 as round.py does in a
+    fresh attempt directory (the orchestrator's turn); the controller judges the hand-off."""
     if kw.get("label") == "left_behind":
-        return dict(exit=13, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)],
-                                         left_behind=True))
+        root = kw.pop("root", kw["same_theme_as"])
+        return dict(exit=14, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)],
+                                         left_behind=True, left_behind_items=[dict(
+                                             id="x", same_theme_as=kw["same_theme_as"], root=root)]))
     return dict(exit=10, result=dict(verdict="changes-needed", findings=[dict(finding=text, **kw)]))
 
 

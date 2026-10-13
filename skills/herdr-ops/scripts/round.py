@@ -1,5 +1,20 @@
 #!/usr/bin/env python3
-"""Run one writer -> opposite-family reader round on an existing lane.
+"""Run one round of the writer-once, fixing-reviewer loop on an existing lane.
+
+d-ah-20261010-161500 (R1 to R8) as amended by d-ah-20261013-124703. The loop
+round is --round-offset plus the directory's round number. Loop round 1
+spawns a writer on the row; every round then spawns a fixing reviewer as a
+writer in the lane worktree, only after the previous pane is closed, handed
+the previous round's open items. No round after the first spawns a writer.
+The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
+ChatGPT in even ones) then judges the reviewer's last commit, and the row's
+acceptance runs on that same commit. A round's open items are the outside
+findings, each failing acceptance test with its output, and every finding the
+reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
+only when, on one commit with a clean worktree, the outside check completed
+with no findings, acceptance passed and no item is open. An outside check
+that did not complete or cannot be read stops the round with stop_state died
+and spends no round: --retry resumes at the outside check on the same record.
 
 Required: --lane --worktree --branch --base --unit --row --round-dir.
 --writer-kind defaults to codex; the reviewer is always the other family.
@@ -14,14 +29,20 @@ Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Reviewers append the optional
 `same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
 the labels left_behind, introduced and moved. `repeats` counts marked findings.
-Only a left_behind finding (a recurrence, d-ah-20261010-130955) stops for the
-owner: the round completes with exit 13, `left_behind` true, and the next round
-in this directory is refused until the owner's decision is passed as
---owner-continue. An introduced or moved repeat is an ordinary finding.
+A failing acceptance test that was handed to this round is labelled
+left_behind by the script. Ids are <loop round>:<index> over the open items.
+An item is followed to its root through left_behind and moved marks. The
+first left_behind on a root goes to the orchestrator (exit 14): the next round
+is refused until the session passes --approach-brief FILE, its new reviewer
+brief (a split or a proposed decision change happens outside this script and
+starts no writer). A left_behind on a root that already went to the
+orchestrator goes to the owner (exit 13): the next round is refused until the
+owner's word is passed as --owner-continue. An introduced or moved repeat is an
+ordinary open item.
 
-Exit codes: 0 ok; 10 changes-needed; 11 blocking; 12 needs_decision;
-13 left_behind (the owner decides); 2 died, exhausted or terminal, with
-code/message/next. Persisted stop_state
+Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
+12 needs_decision; 13 left_behind for the owner; 14 left_behind for the
+orchestrator; 2 died, exhausted or terminal, with code/message/next. Persisted stop_state
 controls recovery: only an answered needs_decision resumes; only died retries.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
@@ -55,8 +76,15 @@ VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
 LEFT_BEHIND_EXIT = 13
+ORCHESTRATOR_EXIT = 14
 STOP_STATES = {"needs_decision", "died", "exhausted", "terminal"}
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
+ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
+OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
+OUTPUT_TAIL = 4000
+LEGACY_ROLES = ["writer", "reviewer"]
+# Stages after the workers; resuming at one spawns nobody.
+AFTER_WORKERS = ("review_summary", "outside_check", "acceptance_run", "cleanup")
 
 
 class RoundParser(argparse.ArgumentParser):
@@ -101,29 +129,79 @@ def call(script, *args):
                F.child_event({}, returncode, script))
 
 
-def location(finding):
+def located(finding):
     match = (re.fullmatch(r"- \[(?:blocking|minor)\] (\S+):([1-9][0-9]*) \S.*", finding)
              if isinstance(finding, str) else None)
-    if match is None:
+    return match.groups() if match else None
+
+
+def location(finding):
+    where = located(finding)
+    if where is None:
         refuse("round_history", "a saved finding has an invalid location",
                "Repair the round record's finding shape before continuing.")
-    return match.groups()
+    return where
+
+
+def loop_round(record):
+    return record.get("loop_round", record["round"])
+
+
+def roles(record):
+    return record.get("roles", LEGACY_ROLES)
+
+
+def items_of(record):
+    """A round's open items; a record before the outside check has its findings."""
+    return record["open_items"] if isinstance(record.get("open_items"), list) else record["findings"]
+
+
+ITEM_KEYS = ("source", "test", "output", "same_theme_as", "label")
+UNLOCATED = ("acceptance", "worktree", "verdict")
 
 
 def prior_findings(previous):
+    """Every earlier open item with its <loop round>:<index> id."""
     rows = []
     for record in previous:
-        for index, old in enumerate(record["findings"], 1):
-            text = old if isinstance(old, str) else old["finding"]
-            location(text)  # refuse malformed history even when the new review has no findings
-            rows.append({"id": f"{record['round']}:{index}", "finding": text})
+        for index, old in enumerate(items_of(record), 1):
+            item = {"finding": old} if isinstance(old, str) else old
+            text = item.get("finding")
+            if item.get("source") in UNLOCATED:
+                if not isinstance(text, str) or not text.strip():
+                    refuse("round_history", "a saved open item has no text",
+                           "Repair the round record's item shape before continuing.")
+            else:
+                location(text)  # refuse malformed history even when the new review has no findings
+            row = {"id": f"{loop_round(record)}:{index}", "finding": text}
+            row.update({key: item[key] for key in ITEM_KEYS if key in item})
+            rows.append(row)
     return rows
 
 
 def annotate(findings, previous):
-    rows = prior_findings(previous)
+    rows = [row for row in prior_findings(previous) if located(row["finding"])]
     return [{**finding, "prior": [row["id"] for row in rows
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
+
+
+def root_of(item_id, rows):
+    """Follow left_behind and moved marks back to the item they repeat."""
+    by_id = {row["id"]: row for row in rows}
+    seen = set()
+    while item_id in by_id and item_id not in seen:
+        seen.add(item_id)
+        row = by_id[item_id]
+        if row.get("label") not in ("left_behind", "moved") or not row.get("same_theme_as"):
+            break
+        item_id = row["same_theme_as"]
+    return item_id
+
+
+def row_of(args):
+    queue = Path(args.worktree) / "docs/TODO.jsonl"
+    rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
 def assignment(args):
@@ -164,11 +242,29 @@ def quotation(args):
     return ""
 
 
+def handed_items(previous, record):
+    """The previous loop round's open items, which this round's reviewer is handed."""
+    if not previous:
+        return []
+    prefix = f"{loop_round(record) - 1}:"
+    return [row for row in prior_findings(previous) if row["id"].startswith(prefix)]
+
+
 def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
     findings = prior_findings(previous)
     if findings:
         text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"
+    handed = handed_items(previous, record)
+    if handed:
+        text += ("\nOpen items handed to this round's reviewer (outside findings, failing acceptance tests "
+                 "with their output, findings reported unfixed). Fix each one, or report it unfixed with "
+                 "its reason and `same_theme_as: <id> left_behind`:\n"
+                 + json.dumps(handed, ensure_ascii=False) + "\n")
+    change = record.get("approach_change")
+    if change:
+        text += (f"\nThe orchestrator changed the approach after loop round {change['after_round']}'s "
+                 "left_behind. Its new reviewer brief:\n" + change["text"] + "\n")
     # Durable answers are the only caller-authored addition to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
@@ -264,6 +360,12 @@ def worker_evidence(ledger, entry):
     return state
 
 
+def worker_role(stage):
+    """The worker a spawn, deliver or wait stage names; None for any other stage."""
+    step, _, role = stage.partition("_")
+    return role if step in ("spawn", "deliver", "wait") and role in ("writer", "reviewer") else None
+
+
 def prepare_retry(args, record, save):
     if record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
@@ -271,8 +373,8 @@ def prepare_retry(args, record, save):
     ledger = record["paths"].get("ledger")
     if ledger and Path(ledger).exists():
         saved = C.load_ledger(ledger)
-        role = record["stage"].split("_", 1)[-1]
-        state = worker_evidence(ledger, record.get(role, {}))
+        role = worker_role(record["stage"])
+        state = worker_evidence(ledger, record.get(role) or {})
         questions = [q for q in state["open_questions"].values() if q["kind"] == "needs_decision"]
         if questions:
             role = next((role for role in ("writer", "reviewer")
@@ -290,10 +392,10 @@ def prepare_retry(args, record, save):
     record.pop("exit_code", None)
     save()  # spend the single retry durably before any external action
     if record["stage"] == "allocated":
-        record["stage"] = "spawn_writer"
-    role = record["stage"].split("_", 1)[-1]
-    entry = record.get(role, {})
-    if (record["stage"] == "spawn_" + role
+        record["stage"] = "spawn_" + roles(record)[0]
+    role = worker_role(record["stage"])
+    entry = record.get(role) or {}
+    if (role and record["stage"] == "spawn_" + role
             and all(entry.get(k) for k in ("attempt_id", "pane_id", "report"))):
         record["stage"] = "wait_" + role
     if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
@@ -359,21 +461,33 @@ def run(args, previous, record, save, resume=False):
         record["writer"].setdefault("last_seq", max((event["seq"] for event in events
             if event["attempt_id"] == record["writer"].get("attempt_id") and event["kind"] == "result"), default=0))
     record["paths"]["prior_findings"] = str(registry)
-    first_role = record["stage"].split("_", 1)[-1] if resume else "writer"
-    for role in ("writer", "reviewer"):
-        if resume and first_role in ("summary", "cleanup"):
+    first_role = (worker_role(record["stage"]) or ("reviewer" if record["stage"] == "pane_close"
+                  else record["stage"])) if resume else roles(record)[0]
+    if record["stage"] == "allocated":
+        first_role = roles(record)[0]
+    for role in roles(record):
+        if resume and first_role in AFTER_WORKERS:
             continue
         if role == "writer" and first_role == "reviewer":
             continue
+        if (role == "reviewer" and "writer" in roles(record) and "closed" not in record["writer"]
+                and record["stage"] in ("wait_writer", "pane_close")):
+            # R1: the reviewer starts only after the writer's pane is closed.
+            record["stage"] = "pane_close"
+            save()
+            record["writer"]["closed"] = call("cleanup.py", "--created-file", ledger,
+                                              "--attempt-id", record["writer"]["attempt_id"])
+            record["stage"] = "spawn_reviewer"
+            save()
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
             kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
             name = f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}"
-            options = ["--write", "--worktree", args.worktree] if role == "writer" else []
+            # Both workers write: the reviewer fixes what it finds in the lane worktree.
             entry = call("spawn.py", "--name", name, "--kind", kind, "--cwd", args.worktree,
-                         "--created-file", ledger, *options)
+                         "--created-file", ledger, "--write", "--worktree", args.worktree)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "report", "status_file", "pane_id")})
             record[role]["deadline"] = time.time() + args.timeout_ms / 1000
@@ -397,9 +511,9 @@ def run(args, previous, record, save, resume=False):
             # Only a counted retry can re-enter delivery after a failed send.
             # An answered needs_decision always resumes at the wait stage.
             entry = record[role]
-            options = ["--writer"] if role == "writer" else ["--reviewer", "--base", args.base,
+            options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base", args.base,
                 "--branch", args.branch]
-            if role == "reviewer" and record["round"] > 1:
+            if role == "reviewer" and (record["round"] > 1 or prior_findings(previous)):
                 options += ["--prior-findings", registry]
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
@@ -420,20 +534,159 @@ def run(args, previous, record, save, resume=False):
         record[role].setdefault("deadline", time.time() + args.timeout_ms / 1000)
         record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint, record[role]["deadline"])
         save()
-    record["stage"] = "review_summary"
-    save()
-    summary = call("review_summary.py", "--report", record["reviewer"]["report"], "--prior-findings", registry)
-    record.update(summary, findings=annotate(summary["findings"], previous))
-    record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
-    record["stage"] = "cleanup"
-    save()
+    if record["stage"] == "cleanup" and "open_items" not in record:
+        record["stage"] = "review_summary"  # a record from before the outside check was judged
+    if record["stage"] not in ("outside_check", "acceptance_run", "cleanup"):
+        record["stage"] = "review_summary"
+        save()
+        summary = call("review_summary.py", "--report", record["reviewer"]["report"], "--prior-findings", registry)
+        record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
+                      findings=annotate(summary["findings"], previous))
+        record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
+        record["stage"] = "outside_check"
+        save()
+    if record["stage"] == "outside_check":
+        outside_check(args, record, save)
+        record["stage"] = "acceptance_run"
+        save()
+    if record["stage"] == "acceptance_run":
+        acceptance(args, record, save)
+        judge(args, previous, record)
+        record["stage"] = "cleanup"
+        save()
+    record["verdict"] = round_verdict(record)
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    record.update(stage="complete", stop_state=None,
-                  exit_code=LEFT_BEHIND_EXIT if record["left_behind"] else EXITS[record["verdict"]])
-    if record["left_behind"]:
-        record["next"] = ("A left_behind finding is a recurrence; the owner decides it "
-                          "(d-ah-20261010-130955). Run the next round with --owner-continue only on their word.")
+    escalation = (record.get("escalation") or {}).get("to")
+    record.update(stage="complete", stop_state=None, exit_code=(
+        LEFT_BEHIND_EXIT if escalation == "owner" else ORCHESTRATOR_EXIT if escalation == "orchestrator"
+        else EXITS[record["verdict"]]))
+    if escalation == "owner":
+        record["next"] = ("A left_behind item that already went to the orchestrator is left behind again; "
+                          "the owner decides it (d-ah-20261010-161500 R5). Run the next round with "
+                          "--owner-continue only on their word.")
+    elif escalation == "orchestrator":
+        record["next"] = ("A first left_behind goes to the orchestrator (R5): change the approach within the "
+                          "row's requirements and acceptance, by a new reviewer brief passed as "
+                          "--approach-brief FILE, a split of the row, or a proposed decision change for the "
+                          "owner. Never start a writer again.")
     save()
+
+
+def head_of(worktree):
+    return W.git(worktree, "rev-parse", "HEAD").stdout.strip()
+
+
+def outside_check(args, record, save):
+    """R2 on the reviewer's last commit; a machinery error stops without spending a round."""
+    commit = head_of(args.worktree)
+    record["judged_commit"] = commit
+    record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    save()
+    previous = record.get("outside") or {}
+    if previous.get("complete") and previous.get("commit") == commit:
+        return
+    out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
+    record.setdefault("outside_attempts", []).append(str(out_dir))
+    try:
+        result = call("outside_check.py", "--worktree", args.worktree, "--base", args.base,
+                      "--commit", commit, "--row", args.row, "--unit", args.unit,
+                      "--round", loop_round(record), "--out-dir", out_dir,
+                      "--timeout-ms", args.outside_timeout_ms)
+    except Refusal as exc:
+        # A machinery error, never no findings: the round stops died and is not
+        # spent; its one --retry resumes here on the same record.
+        record["outside"] = {key: exc.error.get(key) for key in ("client", "commit", "code", "message")}
+        record["outside"]["complete"] = False
+        raise
+    if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
+        record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
+        refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
+               "Fix the cause, then --retry this round once; it resumes at the outside check.",
+               F.TRANSIENT_FAILURE)
+    record["outside"] = result
+
+
+def run_acceptance(command, worktree, timeout_s):
+    """The row's acceptance on the judged commit: (exit code, combined output)."""
+    proc = subprocess.run(command, shell=True, cwd=worktree, capture_output=True, text=True,
+                          timeout=timeout_s, check=False)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def failing_tests(output):
+    """Test ids pytest's or unittest's summary names as failed or errored."""
+    tests = re.findall(r"^(?:FAILED|ERROR) (\S+)", output, re.M)
+    tests += [f"{m[1]} ({m[0]})" for m in re.findall(r"^(?:FAIL|ERROR): (\S+) \(([^)]+)\)", output, re.M)]
+    return list(dict.fromkeys(tests))
+
+
+def acceptance(args, record, save):
+    command = row_of(args).get("acceptance")
+    commit = record["judged_commit"]
+    if not command:
+        record["acceptance"] = {"command": None, "commit": commit, "passed": True, "failed": []}
+        return
+    try:
+        code, output = run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
+    except subprocess.TimeoutExpired:
+        refuse("acceptance_timeout", "acceptance did not finish before its deadline",
+               "Retry this round once with --retry; it resumes at acceptance.", F.TRANSIENT_FAILURE)
+    if head_of(args.worktree) != commit:
+        refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it",
+               "Keep one writer on the lane, then --retry this round once.", F.TRANSIENT_FAILURE)
+    path = Path(record["paths"]["directory"]) / "acceptance.txt"
+    path.write_text(output, encoding="utf-8")
+    failed = [] if code == 0 else (failing_tests(output) or [command])
+    record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
+                            "output": str(path), "failed": failed}
+    record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    save()
+
+
+def judge(args, previous, record):
+    """Open items, their labels and ids, R5's escalation and R6's done."""
+    items = [{"source": "reviewer", **{k: v for k, v in f.items() if k != "prior"}} for f in record["findings"]]
+    if record["review_verdict"] != "ok" and not record["findings"]:
+        items.append({"source": "verdict", "finding": f"the reviewer's verdict is {record['review_verdict']} "
+                      "with no finding reported unfixed"})
+    items += [{"source": "outside", "finding": text} for text in record["outside"]["findings"]]
+    rows = prior_findings(previous)
+    handed = {row["test"]: row["id"] for row in handed_items(previous, record) if row.get("test")}
+    output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
+    for test in record["acceptance"]["failed"]:
+        item = {"source": "acceptance", "test": test,
+                "finding": f"acceptance test {test} fails on {record['judged_commit'][:12]}",
+                "output": output[-OUTPUT_TAIL:]}
+        if test in handed:
+            # R4: the same test still failing after a round that was handed it.
+            item.update(same_theme_as=handed[test], label="left_behind")
+        items.append(item)
+    if not record.get("clean", True):
+        items.append({"source": "worktree", "finding": "the worktree is not clean at the judged commit; "
+                      "commit or remove the changes"})
+    number = loop_round(record)
+    for index, item in enumerate(items, 1):
+        item["id"] = f"{number}:{index}"
+    record["open_items"] = items
+    behind = [item for item in items if item.get("label") == "left_behind"]
+    record["left_behind"] = bool(behind)
+    record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
+                                    "root": root_of(item["same_theme_as"], rows)} for item in behind]
+    orchestrated = {root for old in previous for root in (old.get("escalation") or {}).get("roots", [])}
+    roots = sorted({item["root"] for item in record["left_behind_items"]})
+    if roots:
+        record["escalation"] = {"to": "owner" if orchestrated & set(roots) else "orchestrator", "roots": roots}
+    record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
+                      and record["acceptance"]["passed"] and record.get("clean", True)
+                      and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
+    record["verdict"] = round_verdict(record)
+
+
+def round_verdict(record):
+    """ok only when done; blocking when an open item blocks; else changes-needed."""
+    blocking = any(item["finding"].startswith("- [blocking]") or item["source"] == "acceptance"
+                   for item in record["open_items"])
+    return "ok" if record["done"] else "blocking" if blocking else "changes-needed"
 
 
 def stop(record, exc):
@@ -443,7 +696,8 @@ def stop(record, exc):
 def ledger_for(record):
     """A missing ledger is valid only before the first spawn created it."""
     path = record["paths"].get("ledger")
-    unspawned = record["stage"] in ("allocated", "spawn_writer") and not record["writer"].get("attempt_id")
+    first = roles(record)[0]
+    unspawned = record["stage"] in ("allocated", "spawn_" + first) and not record[first].get("attempt_id")
     if not path or not Path(path).exists():
         if unspawned and not (Path(record["paths"]["directory"]) / "run-owner.json").exists():
             return None
@@ -493,7 +747,7 @@ def history(directory):
         for path in directory.glob("round-*"):
             if path.is_dir() and not (directory / (path.name + ".json")).is_file():
                 raise ValueError(f"missing round record for {path.name}")
-        stages = {"allocated", "review_summary", "cleanup", "complete"} | {
+        stages = {"allocated", "pane_close", "complete", *AFTER_WORKERS} | {
             f"{step}_{role}" for step in ("spawn", "deliver", "wait") for role in ("writer", "reviewer")}
         for old in previous:
             if not isinstance(old, dict):
@@ -514,13 +768,19 @@ def history(directory):
             for key in ("record", "directory"):
                 if not isinstance(old["paths"][key], str):
                     raise ValueError("invalid round path")
+            if roles(old) not in (LEGACY_ROLES, ["reviewer"]) or (
+                    "loop_round" in old and (type(old["loop_round"]) is not int or old["loop_round"] < old["round"]
+                                             or (roles(old) == LEGACY_ROLES) is not (old["loop_round"] == 1))):
+                raise ValueError("invalid round roles or loop round")
+            if "open_items" in old and not isinstance(old["open_items"], list):
+                raise ValueError("invalid round open items")
             worker_roles = []
             if old["stage"].startswith(("wait_", "deliver_")):
                 worker_roles.append(old["stage"].split("_", 1)[1])
-            if old["stage"] == "spawn_reviewer":
+            if old["stage"] in ("spawn_reviewer", "pane_close") and "writer" in roles(old):
                 worker_roles.append("writer")
-            if old["stage"] in ("review_summary", "cleanup", "complete"):
-                worker_roles = ["writer", "reviewer"]
+            if old["stage"] in (*AFTER_WORKERS, "complete"):
+                worker_roles = list(roles(old))
             for role in worker_roles:
                 if not all(isinstance(old[role][k], str) and old[role][k] for k in ("attempt_id", "pane_id", "report")):
                     raise ValueError("invalid round attempt identity")
@@ -548,11 +808,25 @@ def history(directory):
         raise refusal
 
 
+ARG_DEFAULTS = {"owner_continue": False, "approach_brief": None, "round_offset": 0,
+                "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
+
+
+def escalation_of(record):
+    """R5's pending hand-off after a completed round; a legacy left_behind went to the owner."""
+    if record.get("escalation"):
+        return record["escalation"]["to"]
+    return "owner" if record.get("left_behind") is True and "open_items" not in record else None
+
+
 def drive(args, directory):
     with R.lock(directory / "round.lock", blocking=False):
         failure = R.read_json(directory / "stop.json")
         if failure:
             raise Refusal(failure["error"])
+        for name, default in ARG_DEFAULTS.items():  # drive() callers may omit the newer flags
+            if not hasattr(args, name):
+                setattr(args, name, default)
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base, unit=args.unit,
                         row=args.row, worktree=args.worktree)
@@ -561,15 +835,27 @@ def drive(args, directory):
                 refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
             if old["stage"] != "complete" and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
+            if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
+                refuse("round_identity", "--round-offset differs from the directory's loop rounds",
+                       "Pass the round offset the directory was started with.")
         record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
-        recurrence = not record and bool(previous) and previous[-1].get("left_behind") is True
-        owner_continue = getattr(args, "owner_continue", False)  # drive() callers may omit the flag
+        pending = escalation_of(previous[-1]) if not record and previous else None
+        recurrence = pending == "owner"
+        owner_continue = args.owner_continue
         if recurrence and not owner_continue:
             refuse("round_left_behind", f"round {previous[-1]['round']} found a left_behind recurrence",
                    "The owner decides it; pass --owner-continue only on their word.")
         if owner_continue and not recurrence:
             refuse("round_owner_continue", "there is no left_behind round to continue past",
                    "Omit --owner-continue.")
+        if pending == "orchestrator" and not args.approach_brief:
+            refuse("round_left_behind_orchestrator",
+                   f"round {previous[-1]['round']} found a first left_behind; the orchestrator changes the approach",
+                   "Pass the new reviewer brief as --approach-brief FILE, or split the row or propose a "
+                   "decision change to the owner; never start a writer again.")
+        if args.approach_brief and pending != "orchestrator":
+            refuse("round_approach_brief", "there is no first left_behind awaiting the orchestrator",
+                   "Omit --approach-brief.")
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
@@ -625,9 +911,21 @@ def drive(args, directory):
                 refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
-            record = {**identity, "round": number, "stage": "allocated", "stop_state": None, "verdict": None,
+            change = None
+            if args.approach_brief:
+                text = Path(args.approach_brief).read_text(encoding="utf-8")
+                if not text.strip():
+                    refuse("round_approach_brief", "the approach brief is empty", "Write the new reviewer brief.")
+                change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
+                          "roots": previous[-1]["escalation"]["roots"], "path": str(args.approach_brief), "text": text}
+            number_in_loop = args.round_offset + number
+            record = {**identity, "round": number, "loop_round": number_in_loop,
+                      # d-ah-20261013-124703: a writer works loop round 1 only.
+                      "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
+                      "stage": "allocated", "stop_state": None, "verdict": None,
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
                       "left_behind": False, **({"owner_continued": previous[-1]["round"]} if recurrence else {}),
+                      **({"approach_change": change} if change else {}),
                       "writer": {"kind": args.writer_kind, "model": None},
                       "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
@@ -638,8 +936,7 @@ def drive(args, directory):
                 prepare_retry(args, record, save)
             elif args.resume:
                 resume_ready(record)
-                role = record["stage"].split("_", 1)[1]
-                record[role].pop("deadline", None)
+                record[worker_role(record["stage"])].pop("deadline", None)
             save()
             run(args, previous, record, save, resume=args.resume or args.retry)
         except Refusal as exc:
@@ -667,10 +964,20 @@ def main(argv=None):
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
     recovery.add_argument("--owner-continue", action="store_true",
                           help="start the round after a left_behind round, on the owner's decision")
+    recovery.add_argument("--approach-brief", metavar="FILE",
+                          help="the orchestrator's new reviewer brief after a first left_behind (exit 14)")
+    parser.add_argument("--round-offset", type=int, default=0,
+                        help="loop rounds before this directory's first (grill-run's controller); 0 by default")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
+    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS,
+                        help="deadline for the row's acceptance (default 600000)")
+    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS,
+                        help="deadline for the outside check (default 1800000)")
     args = parser.parse_args(argv)
-    if args.timeout_ms <= 0:
-        parser.error("--timeout-ms must be positive")
+    if min(args.timeout_ms, args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
+        parser.error("--timeout-ms, --acceptance-timeout-ms and --outside-timeout-ms must be positive")
+    if args.round_offset < 0:
+        parser.error("--round-offset must not be negative")
     try:
         if os.environ.get("HERDR_ENV") != "1":
             refuse("not_in_herdr", "HERDR_ENV is not 1", "Run inside a herdr pane.")

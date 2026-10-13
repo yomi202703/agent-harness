@@ -137,6 +137,48 @@ def tab_list(tab_ids: list[str]) -> str:
 TAB_CLOSE_OK = ok({"type": "ok"}, "cli:tab:close")
 
 
+# The outside check's clients (outside_check.py), answered from files in the
+# fake's directory: no test reaches a real claude or chatgpt-app. Each call is
+# logged with its argv and stdin; answers are popped in order, and with none
+# queued the check completes with no findings.
+FAKE_CLAUDE_SRC = """#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+stdin = sys.stdin.read()
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write(json.dumps({"client": "opus", "argv": sys.argv[1:], "stdin": stdin}) + "\\n")
+path = os.path.join(here, "opus-answers.json")
+answers = json.load(open(path)) if os.path.exists(path) else []
+answer = answers.pop(0) if answers else {"answer": {"complete": True, "findings": []}}
+json.dump(answers, open(path, "w"))
+if "answer" in answer:
+    answer["stdout"] = json.dumps({"type": "result", "is_error": False, "structured_output": answer["answer"]})
+sys.stdout.write(answer.get("stdout", ""))
+sys.exit(answer.get("exit", 0))
+"""
+FAKE_ASK_SRC = """#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+pending = os.path.join(here, "chatgpt-pending.json")
+if sys.argv[1] == "fetch":
+    answer = json.load(open(pending))
+    with open(os.path.join(here, "outside.log"), "a") as fh:
+        fh.write(json.dumps({"client": "chatgpt-fetch", "argv": sys.argv[1:]}) + "\\n")
+    print(json.dumps({"turns": [{"user": "prompt", "assistant": answer.get("reply", "")}]}))
+    sys.exit(answer.get("fetch_exit", 0))
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write(json.dumps({"client": "chatgpt", "argv": sys.argv[1:-1], "stdin": sys.argv[-1]}) + "\\n")
+path = os.path.join(here, "chatgpt-answers.json")
+answers = json.load(open(path)) if os.path.exists(path) else []
+answer = answers.pop(0) if answers else {"reply": json.dumps({"complete": True, "findings": []})}
+json.dump(answers, open(path, "w"))
+json.dump(answer, open(pending, "w"))
+if answer.get("send_exit"):
+    sys.exit(answer["send_exit"])
+print("conv-fake")
+"""
+
+
 class FakeHerdr:
     def __init__(self, entries: list[dict]):
         self.dir = tempfile.mkdtemp(prefix="ho-fake-")
@@ -144,6 +186,11 @@ class FakeHerdr:
         with open(self.bin, "w", encoding="utf-8") as fh:
             fh.write(FAKE_SRC)
         os.chmod(self.bin, 0o755)
+        for name, source in (("claude-outside", FAKE_CLAUDE_SRC), ("ask-fake.py", FAKE_ASK_SRC)):
+            path = os.path.join(self.dir, name)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(source.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+            os.chmod(path, 0o755)
         self.script = os.path.join(self.dir, "script.json")
         with open(self.script, "w", encoding="utf-8") as fh:
             json.dump(entries, fh)
@@ -165,12 +212,26 @@ class FakeHerdr:
         env["HERDR_OPS_CODEX_THREAD_DEADLINE_S"] = "0"
         # A launch whose process never shows is watched for 3 s, not the live 60.
         env["HERDR_OPS_LAUNCH_OBSERVE_S"] = "3"
+        env["HERDR_OPS_CLAUDE_BIN"] = os.path.join(self.dir, "claude-outside")
+        env["HERDR_OPS_CHATGPT_ASK"] = os.path.join(self.dir, "ask-fake.py")
         for key, value in extra.items():
             if value is None:
                 env.pop(key, None)
             else:
                 env[key] = value
         return env
+
+    def outside(self, client: str, answers: list[dict]) -> None:
+        """Queue the outside check's answers: opus {answer|stdout, exit}, chatgpt {reply, send_exit, fetch_exit}."""
+        with open(os.path.join(self.dir, f"{client}-answers.json"), "w", encoding="utf-8") as fh:
+            json.dump(answers, fh)
+
+    def outside_calls(self) -> list[dict]:
+        path = os.path.join(self.dir, "outside.log")
+        if not os.path.exists(path):
+            return []
+        with open(path, "r", encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
 
     def calls(self) -> list[list[str]]:
         with open(self.log, "r", encoding="utf-8") as fh:

@@ -8,6 +8,9 @@ not treated as an error.
 
 A run that closed cleanly gets `cleaned_at` in its ledger, which takes it off
 pending.py's list. A `close_failed` run keeps no mark and stays listed.
+`--attempt-id` closes only that attempt's tab and leaves the ledger open for
+the next spawn: round.py closes a finished writer's pane this way before its
+fixing reviewer starts (d-ah-20261010-161500 R1).
 
 Worktrees are never touched: a writer's branch has to outlive its tab until the
 owner merges it. The result lists each writer's branch so the delegating agent
@@ -25,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
 import _worker_failure as F  # noqa: E402
+import _run_state as R  # noqa: E402
 
 VERB = "cleanup"
 LIST_TIMEOUT_S = 15
@@ -88,6 +92,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="cleanup.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--attempt-id", help="close only this attempt's tab; the ledger stays open")
     args = parser.parse_args(argv)
     C.set_trace_path(args.created_file)
     C.require_herdr_env()
@@ -109,7 +114,10 @@ def main(argv: list[str] | None = None) -> None:
     close_errors: list[str] = []
     failures = []
     seen: set[str] = set()
-    for entry in ledger.get("created", []):
+    entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
+    if args.attempt_id and len(entries) != 1:
+        C.emit_error(VERB, "attempt_not_found", "--attempt-id must name one ledger attempt", exit_code=2)
+    for entry in entries:
         tab_id = str(entry.get("tab_id"))
         if tab_id in seen:
             continue
@@ -144,7 +152,7 @@ def main(argv: list[str] | None = None) -> None:
     if close_errors or leftover:
         C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}",
                      extra=F.fields(F.combine(failures)))
-    if not args.dry_run:
+    if not args.dry_run and not args.attempt_id:
         ledger["cleaned_at"] = C.now_iso()
         C.write_ledger(args.created_file, ledger)
     C.emit_result(VERB, result)

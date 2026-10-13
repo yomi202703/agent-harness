@@ -33,9 +33,12 @@ def load_tool(path, name):
 
 
 def extend_prompt(text, history, reason=""):
+    changes = [item["approach_change"] for item in history if isinstance(item, dict) and item.get("approach_change")]
     return (text + "\n" + LOOP_RULES + PREREQUISITE_PROTOCOL
             + "\nController findings (all earlier rounds):\n" + json.dumps(history, ensure_ascii=False)
-            + "\nRow reason and owner answers:\n" + reason + "\n")
+            + "\nRow reason and owner answers:\n" + reason + "\n"
+            + ("\nThe controller's approach changes (new reviewer briefs):\n" + "\n".join(changes) + "\n"
+               if changes else ""))
 
 
 def install_contract(tool, snapshot, reference):
@@ -85,6 +88,8 @@ def main():
             # location-bearing review_summary entries.
             reviews = []
             for item in earlier:
+                if item.get("kind") == "question":
+                    continue
                 located = [f for f in item["findings"] if isinstance(f, dict) and "finding" in f]
                 if located:
                     reviews.append(dict(round=item["round"], findings=located))
@@ -132,15 +137,18 @@ def main():
                     args = (*args, "--prior-findings", directory / "round-1/prior-findings.json")
                 if (script == "deliver.py" and "--reviewer" in args
                         and "GRILL_SPEC_SNAPSHOT" in os.environ):
-                    report = (active_record or {}).get("writer", {}).get("report")
-                    if not report:
+                    record = active_record or {}
+                    report = record.get("writer", {}).get("report")
+                    # A writer works loop round 1 only (d-ah-20261013-124703);
+                    # a later round's reviewer has no writer report to assess.
+                    if not report and "writer" in record.get("roles", ["writer"]):
                         raise RunError("spec reviewer requires the writer verification report")
                     args = list(args)
                     index = args.index("--task-file") + 1
                     source = Path(args[index])
                     reviewer_task = source.with_name("reviewer-task.txt")
-                    reviewer_task.write_text(source.read_text() + "\nWriter verification evidence (read and assess "
-                        "independently; assertions alone are not evidence):\n" + str(report) + "\n")
+                    reviewer_task.write_text(source.read_text() + ("\nWriter verification evidence (read and assess "
+                        "independently; assertions alone are not evidence):\n" + str(report) + "\n" if report else ""))
                     args[index] = reviewer_task
                 return original_call(script, *args)
             tool.call = call

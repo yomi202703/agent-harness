@@ -205,11 +205,17 @@ def test_more_than_three_rounds_history_all_rules_and_ready(spine):
     assert runner.report(result)["message"].startswith("全行")
 
 
-def test_semantic_repeat_stops_on_first_occurrence(case):
-    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1", label="left_behind")])
+def test_semantic_repeat_goes_to_the_controller_then_the_owner(case):
+    """d-ah-20261013-124703 R5: the first left_behind on an item is the controller's approach
+    change (a new reviewer brief, no writer); the second on that item waits for the owner."""
+    case.setup(round=[changes("defect"), changes("defect still present", same_theme_as="1:1", label="left_behind"),
+                      changes("defect still present again", same_theme_as="2:1", label="left_behind", root="1:1")])
     runner = case.runner()
     assert work(runner)["status"] == "waiting_owner"
-    assert len(case.calls("round")) == 2
+    assert len(case.calls("round")) == 3
+    progress = runner.round_progress(ROW)
+    assert progress["orchestrated"] == ["1:1"] and progress["spent"] == 3
+    assert [c["after_round"] for c in progress["approach_changes"]] == [2]
     assert runner.selected()[0]["reason"].startswith("repeat: left_behind")
 
 
@@ -2183,3 +2189,160 @@ def test_stale_ready_exit_three_with_branch_moving_during_check_is_not_ready(cas
         return result
     runner.executor = moving
     assert runner.readiness(mutate=False) == (False, "main or branch moved during readiness checks")
+
+
+# d-ah-20261010-161500 as amended by d-ah-20261013-124703, through the real
+# run.py, round_adapter.py and round.py. Only herdr worker operations are fake
+# (spawn, deliver, wait, pane close); review_summary.py and outside_check.py
+# run as they do in production, against fake outside clients.
+REAL_ROUND_FAKES = r'''
+SCRIPTS = Path(%(scripts)r)
+_REPORTS = {}
+_original_call = call
+
+
+def _log(entry):
+    path = Path(os.environ["FAKE_WORKERS_LOG"])
+    entries = json.loads(path.read_text()) if path.exists() else []
+    entries.append(entry)
+    path.write_text(json.dumps(entries))
+    return entries
+
+
+def call(script, *args):
+    args = [str(a) for a in args]
+    entries = _log([script, *args])
+    if script == "pin_check.py":
+        return {}
+    if script == "spawn.py":
+        name = args[args.index("--name") + 1]
+        report = Path(args[args.index("--created-file") + 1]).parent / name / "report.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        _REPORTS["p-" + name] = report
+        return dict(model=None, attempt_id="a-" + name, report=str(report),
+                    status_file=str(report) + ".status", pane_id="p-" + name)
+    if script == "deliver.py":
+        report = _REPORTS[args[args.index("--target") + 1]]
+        if "--reviewer" in args:
+            reviews = json.loads(Path(os.environ["FAKE_WORKERS"]).read_text())
+            n = sum(e[0] == "deliver.py" and "--reviewer" in e for e in entries) - 1
+            report.write_text(reviews[min(n, len(reviews) - 1)])
+        else:
+            report.write_text("writer done\n")
+        return {}
+    if script == "cleanup.py":
+        return {"closed": []}
+    return _original_call(script, *args)
+
+
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+    return cutoff + 1
+'''
+
+FAKE_OPUS = r'''#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.stdin.read()
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write("opus\n")
+answers = json.load(open(os.path.join(here, "opus.json")))
+answer = answers.pop(0) if answers else {"complete": True, "findings": []}
+json.dump(answers, open(os.path.join(here, "opus.json"), "w"))
+if answer == "fail":
+    sys.exit(1)
+print(json.dumps({"type": "result", "is_error": False, "structured_output": answer}))
+'''
+
+FAKE_ASK = r'''import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+if sys.argv[1] == "fetch":
+    print(json.dumps({"turns": [{"assistant": json.dumps({"complete": True, "findings": []})}]}))
+    sys.exit(0)
+with open(os.path.join(here, "outside.log"), "a") as fh:
+    fh.write("chatgpt\n")
+print("conv-fake")
+'''
+
+
+def real_round(case, tmp_path, monkeypatch, reviews, opus=()):
+    actual = SCRIPTS.parents[1] / "herdr-ops/scripts/round.py"
+    tool = tmp_path / "real-round.py"
+    tool.write_text("import sys\nsys.path.insert(0, " + repr(str(actual.parent)) + ")\n"
+                    + actual.read_text().replace("from __future__ import annotations\n", "")
+                    + REAL_ROUND_FAKES % {"scripts": str(actual.parent)})
+    wrapper = tmp_path / "real-round-entry.py"
+    wrapper.write_text("import os, runpy, sys\nsys.path.insert(0, " + repr(str(SCRIPTS))
+        + ")\nos.environ['HERDR_ENV'] = '1'\nos.environ['GRILL_ROUND_TOOL'] = " + repr(str(tool))
+        + "\nrunpy.run_path(" + repr(str(SCRIPTS / "round_adapter.py")) + ", run_name='__main__')\n")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "claude").write_text(FAKE_OPUS.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+    (outside / "claude").chmod(0o755)
+    (outside / "ask.py").write_text(FAKE_ASK)
+    (outside / "opus.json").write_text(json.dumps(list(opus)))
+    (tmp_path / "reviews.json").write_text(json.dumps(reviews))
+    monkeypatch.setenv("HERDR_OPS_CLAUDE_BIN", str(outside / "claude"))
+    monkeypatch.setenv("HERDR_OPS_CHATGPT_ASK", str(outside / "ask.py"))
+    monkeypatch.setenv("FAKE_WORKERS", str(tmp_path / "reviews.json"))
+    monkeypatch.setenv("FAKE_WORKERS_LOG", str(tmp_path / "workers.json"))
+    case.commands["round"] = [sys.executable, str(wrapper)]
+    return lambda: (json.loads((tmp_path / "workers.json").read_text()),
+                    (outside / "outside.log").read_text().split() if (outside / "outside.log").exists() else [])
+
+
+def review(*findings, verdict="changes-needed"):
+    return "verdict: " + verdict + "\nchecks: none named\ndiffstat: 0 files, +0 -0\n" + "".join(f + "\n" for f in findings)
+
+
+def spawned(workers):
+    """The roles each round.py invocation spawned, in order, and whether each was a writer."""
+    return [(e[e.index("--name") + 1][0], "--write" in e) for e in workers if e[0] == "spawn.py"]
+
+
+def test_real_round_writer_once_left_behind_to_controller_then_owner(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [
+        review("- [minor] code.txt:1 Defect."),
+        review("- [minor] code.txt:1 Defect remains, needs the owner. same_theme_as: 1:1 left_behind"),
+        review("- [minor] code.txt:2 Defect again at its root. same_theme_as: 2:1 left_behind")])
+    runner = case.runner()
+    assert work(runner)["status"] == "waiting_owner"
+    workers, outside = calls()
+    progress = runner.round_progress(ROW)
+    # One writer, in loop round 1 only; every round a fixing reviewer spawned as a writer.
+    assert spawned(workers) == [("w", True), ("r", True), ("r", True), ("r", True)]
+    assert outside == ["opus", "chatgpt", "opus"]
+    # Round 2's first left_behind went to the controller: a new reviewer brief, no writer.
+    assert progress["orchestrated"] == ["1:1"]
+    assert progress["approach_changes"][0]["after_round"] == 2
+    third = Path(progress["attempts"][2]["directory"]) / "round-1/task.txt"
+    assert progress["approach_changes"][0]["text"] in third.read_text()
+    # Round 3's left_behind on the same item goes to the owner.
+    assert progress["spent"] == 3
+    assert "again after the controller's approach change on 1:1" in runner.selected()[0]["reason"]
+    records = [json.loads((Path(a["directory"]) / "round-1.json").read_text()) for a in progress["attempts"]]
+    assert [r["loop_round"] for r in records] == [1, 2, 3]
+    assert [r["roles"] for r in records] == [["writer", "reviewer"], ["reviewer"], ["reviewer"]]
+
+
+def test_real_round_incomplete_outside_check_blocks_without_spending_then_done(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")], opus=["fail"])
+    runner = case.runner()
+    result = runner.run()
+    assert result.state == "BLOCKED"
+    assert "outside check machinery error" in result.reason
+    progress = runner.round_progress(ROW)
+    assert progress["spent"] == 0 and progress["history"] == []
+    assert len(progress["attempts"]) == 1  # never retried, never read as no findings
+    assert runner.selected()[0]["status"] == "blocked"
+    workers, outside = calls()
+    assert outside == ["opus"]
+    # The owner unblocks the row; the next attempt is still loop round 1 and done on one commit.
+    case.git("checkout", "--", ".")
+    rows = runner.rows()
+    rows[0].update(status="open")
+    case.seed(rows)
+    runner = case.runner()
+    runner.state["queue_hash"] = __import__("hashlib").sha256(case.queue.read_bytes()).hexdigest()
+    assert work(runner)["status"] == "done"
+    record = json.loads((Path(runner.round_progress(ROW)["attempts"][-1]["directory"]) / "round-1.json").read_text())
+    assert (record["done"], record["loop_round"], record["exit_code"]) == (True, 1, 0)
