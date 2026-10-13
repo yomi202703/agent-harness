@@ -173,7 +173,8 @@ class TransportTests(RoundFixture):
     def test_oversized_chatgpt_prompt_stops_with_counts_and_prompt_file_next(self):
         self.large_material()
         fake = self.fake(writer=False)
-        code, result = self.run_round(fake, "--round-offset", "1")
+        with patch.object(O, "load_chatgpt", return_value=fake_chatgpt_client()):
+            code, result = self.run_round(fake, "--round-offset", "1")
         self.assertEqual(code, 2)
         error = result["error"]
         self.assertEqual(error["code"], "outside_incomplete")
@@ -189,6 +190,29 @@ class TransportTests(RoundFixture):
         self.assertFalse(record["outside"]["complete"])
         self.assertNotIn("open_items", record)
         self.assertNotIn("done", record)
+
+    def test_real_shared_client_oversized_material_follows_its_transport(self):
+        self.large_material()
+        client = O.load_chatgpt()
+        probe = client.send_command("probe", self.root / "probe-meta.json", 1, ask="ask-fake.py")
+        fake = self.fake(writer=False)
+        code, result = self.run_round(fake, "--round-offset", "1")
+        record = self.record(1)
+        if "--prompt-file" not in probe:
+            self.assertEqual((code, result["error"]["code"]), (2, "outside_incomplete"))
+            self.assertEqual(fake.outside_calls(), [])
+            return
+        self.assertEqual(code, 0, result)
+        self.assertTrue(record["done"])
+        call, fetch = fake.outside_calls()
+        path = Path(call["argv"][call["argv"].index("--prompt-file") + 1])
+        expected = O.prompt(Path(record["outside"]["material"]).read_text())
+        self.assertGreater(len(expected.encode()), os.sysconf("SC_ARG_MAX"))
+        self.assertEqual(path.read_bytes(), expected.encode())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(call["stdin"], expected)
+        self.assertNotIn(expected, call["argv"])
+        self.assertEqual(fetch["client"], "chatgpt-fetch")
 
     def test_oversized_opus_prompt_is_delivered_whole_over_stdin(self):
         self.large_material()
@@ -281,6 +305,8 @@ class ClientTransportTests(TestCase):
             with self.assertRaises(O.TransportLimit) as caught:
                 O.ask_chatgpt("small material", 1, directory)
             self.assertGreater(caught.exception.details["environment_bytes"], 8192)
+            self.assertIn("If --prompt-file is already in use", caught.exception.details["next"])
+            self.assertNotIn("lands", caught.exception.details["next"])
             runner.assert_not_called()
 
     def test_prompt_file_write_failure_is_an_incomplete_check(self):

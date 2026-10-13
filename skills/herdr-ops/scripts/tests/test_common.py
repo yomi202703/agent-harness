@@ -156,7 +156,10 @@ class DirectCallStateTests(unittest.TestCase):
                 if isinstance(node, ast.Global):
                     globals_.update((path.stem, name) for name in node.names)
             for node in tree.body:
-                if isinstance(node, (ast.Assign, ast.AnnAssign)) and "environ" in ast.unparse(node):
+                # A string describing the environment is not an environment read.
+                if isinstance(node, (ast.Assign, ast.AnnAssign)) and any(
+                        isinstance(part, ast.Attribute) and part.attr == "environ"
+                        for part in ast.walk(node)):
                     targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                     settings.update((path.stem, t.id) for t in targets)
         self.assertEqual(globals_, {("_common", name) for name in F.RESET_COMMON})

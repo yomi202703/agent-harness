@@ -17,9 +17,10 @@ limit on every request. Opus receives its complete prompt over stdin.
 ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
 its issued id; no model is set. The transport preflight measures the returned
 command's argv and its inherited environment, independently of material size.
-The current argv-prompt client fails closed at the OS limit with byte counts
-and the required shared-client prompt-file route. A prompt-file client passes
-the same preflight without changing this check; material is never truncated.
+The shared client carries the prompt in a file. An argv-prompt client fails
+closed at the OS limit with byte counts; a prompt-file client passes the same
+preflight for oversized material. Its argv and environment remain subject to
+OS limits; material is never truncated.
 
 The answer must be the JSON object of SCHEMA with `complete` true. A client
 that fails, times out or answers `complete` false is `outside_incomplete`;
@@ -73,12 +74,14 @@ class Incomplete(Exception):
     pass
 
 
-CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required. Keep this check incomplete without "
-                          "spending a round; resume only after that shared-client route lands.")
+CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required when the prompt is in argv. "
+                          "Keep this check incomplete without spending a round. "
+                          "If --prompt-file is already in use, inspect the argv and inherited environment "
+                          "byte counts and reduce oversized options or environment entries before retrying.")
 
 
 class TransportLimit(Incomplete):
-    """The shared client's argv route cannot carry this material; never cap it."""
+    """The returned argv or inherited environment exceeds OS capacity; never cap material."""
 
     def __init__(self, text, message, command):
         limit = os.sysconf("SC_ARG_MAX")
@@ -92,7 +95,7 @@ class TransportLimit(Incomplete):
         super().__init__(f"chatgpt-app argv transport limit: material {len(text.encode())} bytes, "
                          f"prompt {len(message.encode())} bytes; argv {argv_bytes} bytes + "
                          f"environment {environment_bytes} bytes; OS SC_ARG_MAX {limit} bytes. "
-                         "The whole prompt cannot be delivered by the current shared client.")
+                         "The returned command and inherited environment cannot be delivered within OS transport limits.")
 
 
 class Unreadable(Exception):

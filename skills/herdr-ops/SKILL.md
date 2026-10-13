@@ -96,7 +96,10 @@ After it, `review_summary.py` validates the report, `outside_check.py` runs the
 read-only outside check on the reviewer's last commit (bare Opus on odd loop
 rounds, ChatGPT on even; row, decision, diff, changed files in full, calling and
 called files; the bare agent gets web search and arXiv only, no GitHub), then
-the row's acceptance runs in the worktree. An incomplete or unreadable check
+the row's acceptance runs in the worktree. ChatGPT's shared client carries the
+whole prompt by file; the preflight measures its returned argv and inherited
+environment, so oversized material can pass while OS transport limits still
+fail closed. An incomplete or unreadable check
 stops the round as `died` without spending it; `--retry` reruns the check once.
 Open items are reviewer findings, outside findings, failing acceptance tests
 with their output and a dirty worktree; done (exit 0) needs one commit with a

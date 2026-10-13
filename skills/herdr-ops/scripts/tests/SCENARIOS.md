@@ -458,7 +458,18 @@ Cases added after the base:
 | `test_round.py::RoundLoopTests::test_done_only_on_one_clean_commit_with_no_finding_and_passing_acceptance` | direct-call unit | `F.call`: done needs one commit with a complete check, no finding, passing acceptance and no open item |
 | `test_round.py::RoundLoopTests::test_round_state_persists_across_a_resumed_process` | real-process test | round.py runs as fresh processes (`F.run`); loop round, handed items and escalation are read back from disk |
 | `test_round.py::RoundTests::test_row_quotation_and_reviewer_duty_reach_both_briefs` | direct-call unit | `F.call`: a row's `quote` (file and text) and the reviewer's duty to raise every change whose basis is not in it and every too-vague citation reach the writer's and reviewer's briefs; a row without one carries neither (d-ah-20261007-111159, row t-ah-20261011-130756) |
-| `test_reviewer_fixes.py::ClientTransportTests::test_both_client_shapes_measure_the_returned_argv_and_environment` | direct-call unit | fake client modules for argv-prompt and prompt-file sends: the same oversized UTF-8 material fails with unchanged byte counts and NEXT before the shared-client route lands, then reaches the fake runner whole via the file |
+| `test_reviewer_fixes.py::ClientTransportTests::test_both_client_shapes_measure_the_returned_argv_and_environment` | direct-call unit | fake client modules for argv-prompt and prompt-file sends: the same oversized UTF-8 material fails with byte counts and NEXT under the explicitly injected argv shape, and reaches the fake runner whole under the file shape |
 | `test_reviewer_fixes.py::ClientTransportTests::test_environment_can_exceed_the_limit_even_with_a_prompt_file` | direct-call unit | inherited environment bytes still count when the material is carried in a file; no process starts on overflow |
 | `test_reviewer_fixes.py::ClientTransportTests::test_prompt_file_write_failure_is_an_incomplete_check` | direct-call unit | a refused prompt-file write is an incomplete outside check, never an uncaught filesystem exception |
 | `test_reviewer_fixes.py::CompleteMaterialTests::test_changed_generic_client_collects_its_qualified_path_caller` | direct-call unit | changing a generic client.py collects an unchanged caller mentioning its qualified path and includes that caller in full |
+| `test_reviewer_fixes.py::TransportTests::test_oversized_chatgpt_prompt_stops_with_counts_and_prompt_file_next` | direct-call unit | explicitly injected argv-prompt client: oversized material stops before send with counts and recovery guidance, independent of the installed client |
+| `test_reviewer_fixes.py::TransportTests::test_real_shared_client_oversized_material_follows_its_transport` | direct-call unit | installed shared client through the fake ask process: oversized material blocks under legacy argv; under prompt-file it reaches the fake ask whole in a mode 0600 file and completes the round |
+
+The fake ask reads `--prompt-file` when present and otherwise reads the argv
+prompt. The material/order test verifies the resulting text in either shape.
+Prompt-file environment overflow still stops before process start; NEXT directs
+inspection of the returned argv and environment rather than waiting for a
+shared-client change to land.
+
+The direct-call reset scanner checks AST environment accesses, so recovery
+guidance mentioning the environment is not mistaken for an import-time read.
