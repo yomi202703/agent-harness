@@ -112,7 +112,7 @@ def imports(text):
     return names
 
 
-def related_files(worktree, commit, changed):
+def related_files(worktree, commit, changed, base=None):
     """Tracked files calling into or called by the changed files, nearest first."""
     tracked = [p for p in git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines() if p]
     texts = {}
@@ -128,7 +128,10 @@ def related_files(worktree, commit, changed):
     related = []
     for path in changed:
         name, stem = Path(path).name, Path(path).stem
-        text = texts.get(path) or show(worktree, commit, path) or ""
+        text = texts.get(path) or show(worktree, commit, path)
+        if text is None and base:
+            text = show(worktree, base, path)
+        text = text or ""
         called = [p for module in sorted(imports(text)) for p in stems.get(module, [])]
         called += [p for p in texts if Path(p).name not in GENERIC_NAMES and Path(p).name != name
                    and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)]
@@ -153,13 +156,18 @@ def material(worktree, base, commit, row, unit):
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its decision unit is not readable at the judged commit")
     diff = git(worktree, "diff", f"{base}..{commit}")
-    changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines()
-               if p and show(worktree, commit, p) is not None]
-    related, texts = related_files(worktree, commit, changed)
+    changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
+    deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
+    related, texts = related_files(worktree, commit, changed, base)
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"DECISION ({unit}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
     for path in changed:
-        parts.append(f"CHANGED FILE {path} (full text at {commit}):\n" + (show(worktree, commit, path) or ""))
+        revision = base if path in deleted else commit
+        text = show(worktree, revision, path)
+        if text is None:
+            raise Incomplete(f"changed file {path} cannot be delivered as full text")
+        label = "DELETED FILE" if path in deleted else "CHANGED FILE"
+        parts.append(f"{label} {path} (full text at {revision}):\n" + text)
     for path in related:
         text = texts.get(path) or show(worktree, commit, path)
         if text is None:

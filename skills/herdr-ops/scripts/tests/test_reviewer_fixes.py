@@ -98,3 +98,33 @@ class BareContextTests(RoundFixture):
         self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
         self.assertIn("--disable-slash-commands", argv)
         self.assertIn("--strict-mcp-config", argv)
+
+
+class CompleteMaterialTests(RoundFixture):
+    def test_deleted_code_still_collects_its_callers_and_callees(self):
+        self.commit("Utility", "src/utility.py", "def utility():\n    return 1\n")
+        self.commit("Callee", "src/callee.py", "from utility import utility\ndef callee():\n    return utility()\n")
+        self.base = self.commit("Caller", "src/caller.py", "from callee import callee\nprint(callee())\n")
+        (self.lane / "src/callee.py").unlink()
+        self.commit("Delete callee")
+        fake = self.fake()
+        code, _ = self.run_round(fake)
+        self.assertEqual(code, 0)
+        outside = self.record(1)["outside"]
+        self.assertIn("src/callee.py", outside["changed"])
+        self.assertCountEqual(outside["related"], ["src/caller.py", "src/utility.py"])
+        material = __import__('pathlib').Path(outside["material"]).read_text()
+        self.assertIn("DELETED FILE src/callee.py", material)
+        self.assertIn("RELATED FILE src/caller.py", material)
+        self.assertIn("RELATED FILE src/utility.py", material)
+
+    def test_unreadable_changed_file_stops_incomplete_instead_of_disappearing(self):
+        (self.lane / "binary.dat").write_bytes(b'\xff\x00\xfe')
+        self.commit("Binary input")
+        code, result = self.run_round(self.fake())
+        self.assertEqual(code, 2)
+        self.assertEqual(result["error"]["code"], "outside_incomplete")
+        record = self.record(1)
+        self.assertFalse(record["outside"]["complete"])
+        self.assertNotIn("open_items", record)
+        self.assertEqual(record["stage"], "outside_check")
