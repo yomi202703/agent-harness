@@ -4,6 +4,10 @@
 
 Every coupling to the app lives in the constants at the top of `scripts/ask.py` and in `scripts/cdp.py`. Repair drift there and nowhere else, and probe the running app rather than chatgpt.com: the site's hooks are not the app's.
 
+## Contents
+
+Re-probe on 26.1007.30912 · The new chat's composer and the shared draft · The app's mode: ChatGPT or Codex · Targets · DOM hooks · Request service · The reply's markdown and its rendering · System Events · Probing
+
 ## Re-probe on 26.1007.30912 (2026-10-11)
 
 The app updated itself to 26.1007.30912 (CFBundleVersion 20156, Chrome/155.0.8059.40) on 2026-10-11 at 02:26. Managed instances started after that ran the new build (crash helpers of 9337 instances started at 02:50 and 10:44 run from `Versions/155.*`), and sends were issued on 9336 and 9337 between 15:19 and 15:39, so the update alone did not stop sends. Every ChatGPT process then ended at about 16:06-16:07 (the owner's app restarted at 16:07:04, the managed 9336 at 16:07:09, the 9337 and 9340 profiles last written at 16:06), which is when the owner's two failures fell. Probed read-only on a fresh headless managed instance (9337, started by `grow()`, stopped by `stop_instance`): the new-chat page's DOM, the loaded `webview/assets` bundle out of `app.asar`, and the request service with invented ids only. No prompt was typed or sent and no existing conversation was opened or read.
@@ -68,6 +72,40 @@ Message predictions: the bundle also renders the app's predicted next message (`
 
 When the base began refusing such markup (replayed 2026-10-12 against the stand-in's DOM model, `tests/page_steps.js`, not on the app): each version's own insert step, as its `insert_prompt` generates it, was run against an empty composer showing the prediction widget (one `<p class="placeholder">` holding the widget and a trailing `<br>`) and against the same composer without the widget. At 7f26521a the step had no empty-composer check: it selected the composer's contents and inserted over them, so it inserted with the widget and without. 93728988 added the check (`text()` must read `''`), and its step is the first to refuse the widget markup as `not empty`, as the base 594b4996 does; both insert into the bare empty markup. So whether a send is refused over a widget depends on the version of this skill as well as on the app: an instance showing a prediction in its empty new chat was sent into by 7f26521a and refused from 93728988 on, whatever the app version. With this change the step inserts with the widget and without.
 
+## The app's mode: ChatGPT or Codex (2026-10-13)
+
+The owner's send of 12:24-12:39 ended at the claim's 900 s deadline with "a closed window's leftover page", after growing 9336 and 9337 and trying File > New Window. Both pages were up, signed in, and in the app's Codex mode: a composer and no ChatGPT model picker, which `window_live` had read as a closed window's page. Since each managed port runs on its own CODEX_HOME (above), a fresh home comes up in Codex mode, while the owner's app had always shown the ChatGPT mode the hooks below were measured on.
+
+Measured on 26.1007.30912, on managed instances only: nothing was typed into a composer and no prompt was sent; the owner's app, `~/.codex` and every `auth.json` were not touched; of each home's `config.toml` only the one key below was read, with the names of the others.
+
+- 12:50, read-only, on the 9336 and 9337 the owner's send had grown: one visible button whose text is `Codex` and aria-label `モード切り替え、現在のモード: Codex`, `aria-haspopup="menu"`; no button labelled as the picker; the composer's `[data-codex-intelligence-trigger]` button, with no aria-label, carrying `data-selected-reasoning-effort="low"`. 9336's home held `conversationDetailMode = "STEPS_COMMANDS"` under `[desktop]` (how it got there is not recorded); 9337's held none. Both quit at about 12:58, not by this measurement.
+- 12:58, 9337 started by `ask.py up --port 9337` (the code before this change): Codex mode again, and `up` waited out its 40 s ("not ready").
+- 12:59, on that instance: a `pointerdown` on the mode button opened a menu of two `menuitem`s, ChatGPT and Codex (Radix: a bare `click` is not what opens it); a `click` on ChatGPT made the page ChatGPT mode within 1 s (picker 中程度, effort `medium`, the visible mode button reading ChatGPT), and the home's `config.toml` then held `conversationDetailMode = "STEPS_PROSE"`.
+- 13:00, stopped with `ask.py down --port 9337` and started again with `up`, that value in place: ChatGPT mode, `up` back in 9.7 s.
+- 13:16, with this change: `ask.py up --port 9336` rewrote that home's `STEPS_COMMANDS` to `STEPS_PROSE` (every other key the same) and came up in ChatGPT mode in 10.6 s. Codex was then chosen with the mode button (the file went back to `STEPS_COMMANDS`, `read_state` read `app_mode: "codex"`, no picker), and `claim(9336, pinned)` switched the page back in 2.2 s and returned a live window, whose lock was released with nothing typed. Stopped with `ask.py down --port 9336`.
+
+The markers (`MODE_TRIGGER_LABEL`, `MODE_CODEX`, `MODE_CHATGPT`, `MODE_ITEM`):
+
+| marker | what it is |
+| --- | --- |
+| mode button | a visible `button` labelled `モード切り替え、現在のモード: <mode>` (the bundle's English: `Switch mode, current mode: {mode}`, `sidebarElectron.productMode.trigger`), its text the mode's name, ChatGPT or Codex. After a switch the other mode's button stays in the DOM, hidden (`offsetParent` null), so only a visible one is read |
+| Codex mode | the visible mode button reads Codex and no button is labelled as the picker. `read_state` returns `app_mode: "codex"` only then |
+| ChatGPT mode | the visible mode button reads ChatGPT; `app_mode: "chatgpt"` |
+| not a marker | `[data-codex-intelligence-trigger]`: in ChatGPT mode the picker itself carries it (with `data-selected-reasoning-effort`), so it is on both modes' pages |
+| mode menu | a pointerdown on the mode button opens `[role="menu"]` holding one `[role="menuitem"]` per mode, the mode's name on its first line |
+
+From the bundle (`app.asar`, read only): the mode is derived, `work` (ChatGPT) when the setting `conversationDetailMode` is `STEPS_PROSE` (or when it is unset and the account's onboarding roles are non-coding), otherwise `codex` (`app-initial-*.js`). The setting's default is `STEPS_COMMANDS` and its storage kind is `configuration` (`app-shared-*.js`); the main process reads such settings at start from the config's `[desktop]` table and moves older copies out of `.codex-global-state.json` (`startup-requirements-*.js`); the mode menu writes it. It is read only when the app lets the account choose: one the app judges an everyday user is always in ChatGPT mode, and one with an unsupported sign-in always in Codex mode.
+
+What this establishes: on this build and this account, a managed home whose `config.toml` holds `[desktop] conversationDetailMode = "STEPS_PROSE"` starts in ChatGPT mode (two starts), and one without it starts in Codex mode (one start, and the incident's two); the mode button switches a running instance within about 2 s and the app keeps the choice in that same key; and `read_state`'s markers tell the two modes apart on the real page. What it does not establish: that a send succeeds after either route (no prompt was sent; the owner's confirming send does that); what put `STEPS_COMMANDS` in 9336's home; whether an account the app does not let choose reads the setting at all (the bundle says not); and whether switching the mode, which is app-wide, disturbs a run in another window of the same instance (the claim switches only a page it holds the lock on, and every window of an instance is in the same mode).
+
+The route now:
+
+- Every start of a managed port writes ChatGPT mode into its home before launch (`prepare_home`, `set_chatgpt_mode`): only that key, the file edited as text and parsed again, written 0600 by rename only when everything else parses as before. A file it cannot edit that way is left as it is, with a line on stderr; the claim below still covers it. The owner's `~/.codex` is never written.
+- `read_state` returns `app_mode` (`codex`, `chatgpt`, or null when no single visible mode button names one), and `windows` shows it.
+- A claim that finds a page in Codex mode, named or not, does not call it a leftover page. On a managed instance on its own home it switches it (`switch_to_chatgpt`: the mode button, the ChatGPT item, then up to `MODE_SWITCH_S` for `app_mode` ChatGPT and a live picker) under that window's lock, before any effort is set. A page that does not switch, and any page of an app this script did not start (the owner's, pinned), ends the claim at once with exit 1 and a reason naming Codex mode: no window is opened, nothing grows, nothing waits. Its NEXT line says `ask.py down --port N` for a managed one, and to drop `--port`/`--window` for the owner's, whose mode is never switched.
+- `launch` stops waiting once three reads in a row see Codex mode, instead of its whole 40 s.
+- A page with no mode named is judged as before: no picker label is a closed window's leftover page, or one still booting.
+
 ## Targets
 
 The app answers the ordinary CDP HTTP endpoints on its debug port. A chat window is a page target whose URL is exactly `app://-/index.html`; the mascot overlay and the detached side panel carry a query and have no composer, so `cdp.chat_targets()` skips them. Target ids are stable while a window lives, which is what `--window` names.
@@ -88,7 +126,7 @@ The app answers the ordinary CDP HTTP endpoints on its debug port. A chat window
 - Temporary chat: a window in one shows a button labelled 一時チャットをオフ or Turn off temporary until the conversation has a turn. A send refuses such a page before typing (`TEMP_ON_LABEL`), since a temporary chat never gets an id to issue.
 - Workspace-policy modal: a retry button labelled Try again, 再試行 or もう一度試す over text naming the workspace policy. `dismiss_policy` presses it.
 - Model picker: the button labelled `ChatGPT モデルを選択` shows the reasoning effort (極高), not the model, since 26.924. Its menu holds the effort slider `[role="slider"]` (stops 0-4: Instant, 中程度, 高, 極高, Pro; arrow keys on the focused slider move one stop) and the models as `menuitemradio`, the checked one carrying `aria-checked="true"` (最新, GPT-5.6 Sol, GPT-5.5). Pro is locked on the owner's plan and landing on it flips the effort to `medium`, so `ensure_effort` stops at 極高. The current effort is also on the composer as `data-selected-reasoning-effort` (`none`, `medium`, `high`, `max`), which is what a run verifies against. Re-probed on 26.928 (2026-10-05, headless instance): the same button label, the same three radios with 最新 checked, slider aria-valuemin 0 / aria-valuemax 4 with 極高 at 3, stops 0-3 landing none, medium, high, max on the composer attribute; the menu also reads 10月14日 に提供終了予定 under the model list, so the radios are expected to change on 2026-10-14 and the picker is to be re-probed then.
-- Liveness: a window whose picker button shows no label is a closed window's leftover page, or one still booting: a fresh instance shows its page target at about 2s and the label at about 10s. `window_live` reads the button for this, a claim skips such a page, and `launch` waits for it before returning so a claim never grows a second instance past a booting one.
+- Liveness: a window whose picker button shows no label is a closed window's leftover page, or one still booting: a fresh instance shows its page target at about 2s and the label at about 10s. `window_live` reads the button for this, a claim skips such a page, and `launch` waits for it before returning so a claim never grows a second instance past a booting one. A page in the app's Codex mode has no picker either, and is told apart by its mode button (2026-10-13, the app's mode, above): it is switched or refused, never skipped as a leftover.
 
 ## Request service (conversation source)
 

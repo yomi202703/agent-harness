@@ -4,6 +4,10 @@
 
 Each entry is a symptom, what it is, and the move. `ask.py status` and `ask.py windows` answer most of the first question; both are read-only and never queue behind a running prompt.
 
+## Contents
+
+By exit code: 1 (ends at once; a fetch not returned; Codex mode), 3 (not signed in), 5 (timed out; nothing generated), 6 (busy), 7 (effort), 8 (not an empty new chat; composer holds text), 9 (check failed), 10 (id not issued). Then the app's own states: a leftover page, `status` saying `alive: false`, an off-home port, a prompt in the owner's draft, `render-check` differences, attestation and workspace-policy pages, drifted selectors, queueing, the screen moving, `show`/`read`, idle instances.
+
 ## The run ended in about a second with exit 1
 
 The only page targets are the mascot overlay and the detached side panel, or no headless instance could start. `ask.py status` says which. An owner's app open without a debug port is not this failure: `ask.py up` and every prompt leave it alone and start a headless instance on 9336-9339, so never ask the owner to quit it.
@@ -50,6 +54,14 @@ Read the `alive_elsewhere` field before you believe the `reason`. `status` answe
 ## Exit 3, not signed in
 
 The window is showing a login prompt. A managed instance (9336-9339) runs on its own CODEX_HOME (`~/.local/state/chatgpt-app/homes/home-<port>`), not the owner's `~/.codex`, so it has its own sign-in. The owner signs in once per managed port in use, and again when that session expires, with `ask.py signin --port N`. That opens a visible instance on that home and quits it once a composer shows; the NEXT line names the port. A run never signs in by itself. The owner's app is signed in by hand in the app.
+
+## Exit 1 saying a window "is in the app's Codex mode" (2026-10-13)
+
+Nothing was sent. The app has two modes, ChatGPT and Codex, chosen with the mode button at the top of its sidebar; a page in Codex mode has a composer but no ChatGPT model picker, so a send cannot run there. A fresh managed home starts in Codex mode, so every start now writes ChatGPT mode into that home's `config.toml` (`[desktop] conversationDetailMode = "STEPS_PROSE"`), and a claim that still finds a managed page in Codex mode switches it with the mode button before it takes the window. This refusal means one of two things. Either the switch did not take (the reason after the colon says which step failed), and the NEXT line says `ask.py down --port N` so the next start writes the mode again. Or the page belongs to an app this script did not start (the owner's, pinned with `--port` or `--window`), which is never switched, and the NEXT line says to send with neither. `ask.py windows --port N` shows each page's `app_mode`. If a managed port repeats this after a fresh start, the app moved its mode button or its setting: `ui-contract.md` (the app's mode) gives each marker and what was measured. That measurement (2026-10-13) showed that the setting and the button each bring a signed-in managed instance on this build into ChatGPT mode; it did not show a send succeeding afterwards, since no prompt was sent.
+
+## A send waited out its whole `--wait` and ended with "a closed window's leftover page"
+
+Up to 2026-10-13 this was what a page in Codex mode looked like to a claim: it skipped the page, opened a window, grew a second instance and waited out its 900 s (the owner's send of 12:24-12:39). Such a page is now named and switched or refused (above). If this still happens, the page names no mode (`app_mode: null`, `live: false` in `ask.py windows`): a window closed with Cmd+W, one still booting, or a mode button the app moved, which `ui-contract.md` says how to re-probe.
 
 ## Exit 8 with "the composer already holds text"
 
