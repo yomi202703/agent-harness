@@ -128,3 +128,20 @@ class CompleteMaterialTests(RoundFixture):
         self.assertFalse(record["outside"]["complete"])
         self.assertNotIn("open_items", record)
         self.assertEqual(record["stage"], "outside_check")
+
+    def test_qualified_client_path_collects_the_shared_client(self):
+        self.base = self.commit("Shared client", "src/client.py", "def send():\n    pass\n")
+        self.commit("Client caller", "src/launch.py", "CLIENT = 'src/client.py'\n")
+        fake = self.fake()
+        code, _ = self.run_round(fake)
+        self.assertEqual(code, 0)
+        self.assertIn("src/client.py", self.record(1)["outside"]["related"])
+
+    def test_unreadable_called_file_is_an_incomplete_check(self):
+        (self.lane / 'src').mkdir()
+        (self.lane / 'src/callee.py').write_bytes(b'\xff\xfe')
+        self.base = self.commit("Unreadable callee")
+        self.commit("New caller", "src/caller.py", "import callee\n")
+        code, result = self.run_round(self.fake())
+        self.assertEqual(code, 2)
+        self.assertEqual(result["error"]["code"], "outside_incomplete")

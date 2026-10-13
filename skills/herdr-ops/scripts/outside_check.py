@@ -112,6 +112,14 @@ def imports(text):
     return names
 
 
+
+def qualified_mention(path, text):
+    """Qualified literal paths remain evidence even for generic client.py names."""
+    parts = Path(path).parts
+    return any(re.search(r"(?<![\w./-])" + re.escape("/".join(parts[index:])) + r"(?![\w./-])", text)
+               for index in range(len(parts) - 1))
+
+
 def related_files(worktree, commit, changed, base=None):
     """Tracked files calling into or called by the changed files, nearest first."""
     tracked = [p for p in git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines() if p]
@@ -122,7 +130,7 @@ def related_files(worktree, commit, changed, base=None):
             if text is not None:
                 texts[path] = text
     stems = {}
-    for path in texts:
+    for path in tracked:
         if path.endswith(".py"):
             stems.setdefault(Path(path).stem, []).append(path)
     related = []
@@ -133,8 +141,9 @@ def related_files(worktree, commit, changed, base=None):
             text = show(worktree, base, path)
         text = text or ""
         called = [p for module in sorted(imports(text)) for p in stems.get(module, [])]
-        called += [p for p in texts if Path(p).name not in GENERIC_NAMES and Path(p).name != name
-                   and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)]
+        called += [p for p in tracked if p.endswith(CODE_SUFFIXES) and (
+            qualified_mention(p, text) or (Path(p).name not in GENERIC_NAMES and Path(p).name != name
+                and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)))]
         callers = []
         for other, body in texts.items():
             if path.endswith(".py") and stem in imports(body):
