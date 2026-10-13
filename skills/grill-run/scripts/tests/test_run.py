@@ -2205,6 +2205,15 @@ REAL_ROUND_FAKES = r'''
 SCRIPTS = Path(%(scripts)r)
 _REPORTS = {}
 _original_call = call
+_original_run_child = run_child
+
+
+def run_child(script, args):
+    if script == "outside_check.py" and %(argv_client)r:
+        proc = subprocess.run([sys.executable, %(outside_wrapper)r, *map(str, args)],
+                              capture_output=True, text=True)
+        return proc.returncode, proc.stdout
+    return _original_run_child(script, args)
 
 
 def _log(entry):
@@ -2260,22 +2269,38 @@ print(json.dumps({"type": "result", "is_error": False, "structured_output": answ
 '''
 
 FAKE_ASK = r'''import json, os, sys
+from pathlib import Path
 here = os.path.dirname(os.path.abspath(__file__))
 if sys.argv[1] == "fetch":
     print(json.dumps({"turns": [{"assistant": json.dumps({"complete": True, "findings": []})}]}))
     sys.exit(0)
+args = sys.argv[1:]
+prompt = (Path(args[args.index("--prompt-file") + 1]).read_text(encoding="utf-8")
+          if "--prompt-file" in args else args[-1])
+Path(here, "prompt.txt").write_text(prompt, encoding="utf-8")
+Path(here, "argv.json").write_text(json.dumps(args))
 with open(os.path.join(here, "outside.log"), "a") as fh:
     fh.write("chatgpt\n")
 print("conv-fake")
 '''
 
 
-def real_round(case, tmp_path, monkeypatch, reviews, opus=()):
+def real_round(case, tmp_path, monkeypatch, reviews, opus=(), *, argv_client=False):
     actual = SCRIPTS.parents[1] / "herdr-ops/scripts/round.py"
+    outside_wrapper = tmp_path / "argv-outside-check.py"
+    if argv_client:
+        # This scenario is explicitly about the legacy argv limit, regardless
+        # of which transport the installed shared client currently implements.
+        outside_wrapper.write_text("import sys\nsys.path.insert(0, " + repr(str(actual.parent)) + ")\n"
+            "import outside_check as O\nclient = O.load_chatgpt()\n"
+            "def send(message, meta_path, timeout, ask=None):\n"
+            "    return [sys.executable, str(ask), '--timeout', str(int(timeout)), '--meta', str(meta_path), message]\n"
+            "client.send_command = send\nO.load_chatgpt = lambda: client\nO.main()\n")
     tool = tmp_path / "real-round.py"
     tool.write_text("import sys\nsys.path.insert(0, " + repr(str(actual.parent)) + ")\n"
                     + actual.read_text().replace("from __future__ import annotations\n", "")
-                    + REAL_ROUND_FAKES % {"scripts": str(actual.parent)})
+                    + REAL_ROUND_FAKES % {"scripts": str(actual.parent), "argv_client": argv_client,
+                                          "outside_wrapper": str(outside_wrapper)})
     wrapper = tmp_path / "real-round-entry.py"
     wrapper.write_text("import os, runpy, sys\nsys.path.insert(0, " + repr(str(SCRIPTS))
         + ")\nos.environ['HERDR_ENV'] = '1'\nos.environ['GRILL_ROUND_TOOL'] = " + repr(str(tool))
@@ -2378,7 +2403,7 @@ def test_real_round_repeated_acceptance_escalates_from_fresh_directories(case, t
 
 
 def test_real_round_transport_limit_blocks_without_spending_a_round(case, tmp_path, monkeypatch):
-    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")], argv_client=True)
     runner = case.runner()
     progress = runner.round_progress(ROW)
     progress["spent"] = 1  # continuing the loop into ChatGPT, in a fresh directory
@@ -2396,6 +2421,39 @@ def test_real_round_transport_limit_blocks_without_spending_a_round(case, tmp_pa
     workers, outside = calls()
     assert spawned(workers) == [("r", True)]
     assert outside == []
+
+
+def test_real_round_shared_client_oversized_material_follows_its_transport(case, tmp_path, monkeypatch):
+    calls = real_round(case, tmp_path, monkeypatch, [review(verdict="ok")])
+    from external import load_tool
+    client = load_tool(SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py", "oversized_chatgpt_client")
+    probe = client.send_command("probe", tmp_path / "probe-meta.json", 1, ask="ask-fake.py")
+    runner = case.runner()
+    progress = runner.round_progress(ROW)
+    progress["spent"] = 1
+    (case.repo / "code.txt").write_text("transport marker " + "x" * os.sysconf("SC_ARG_MAX"))
+    case.git("add", "code.txt")
+    case.git("commit", "-m", "Large text change")
+    runner.work_row(ROW)
+    workers, outside = calls()
+    assert spawned(workers) == [("r", True)]
+    if "--prompt-file" not in probe:
+        assert runner.selected()[0]["status"] == "blocked"
+        assert progress["spent"] == 1 and outside == []
+        return
+    assert runner.selected()[0]["status"] == "done"
+    assert progress["spent"] == 2 and outside == ["chatgpt"]
+    record = json.loads((Path(progress["attempts"][0]["directory"]) / "round-1.json").read_text())
+    assert record["done"] and record["outside"]["complete"]
+    material = Path(record["outside"]["material"]).read_text()
+    prompt = (tmp_path / "outside/prompt.txt").read_text()
+    assert len(prompt.encode()) > os.sysconf("SC_ARG_MAX")
+    assert material in prompt
+    args = json.loads((tmp_path / "outside/argv.json").read_text())
+    path = Path(args[args.index("--prompt-file") + 1])
+    assert path.read_bytes() == prompt.encode()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert prompt not in args
 
 
 def test_real_round_later_reviewer_can_request_a_prerequisite(case, tmp_path, monkeypatch):

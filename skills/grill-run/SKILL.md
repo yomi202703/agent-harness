@@ -90,7 +90,10 @@ controller's: it writes a new reviewer brief into the next round and never
 restarts a writer; a second left_behind on that item waits for the owner
 (d-ah-20261013-124703). A seat matching an already done row waits for the owner.
 An incomplete or unreadable outside check marks the row `blocked` and spends no
-round.
+round. ChatGPT's shared client sends the whole material by prompt file; its
+returned argv and inherited environment still undergo the OS limit preflight.
+On a transport refusal, follow the recorded byte counts and recovery guidance
+before retrying the check.
 An underived proposal and an exhausted retry also need the owner's answer.
 
 Record only an answer the owner actually gave:
