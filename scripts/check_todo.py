@@ -72,6 +72,13 @@ its parent when that directory is `docs/`. The file must be the row's own unit
 unit's text, the design it lands with; it must exist and hold the text. The
 text matches verbatim once every run of whitespace is one space on both sides,
 so a passage wrapped across lines still matches; nothing else is normalised.
+A path is written in the unit's text only where it stands alone: preceded by
+the start of the text, whitespace, an opening bracket or a quote (one of
+( [ { < ' " `), and followed by the end of the text, whitespace, a closing
+bracket or a quote (one of ) ] } > ' " `), or one of . , ; : ! ? that is
+itself followed by the end, whitespace or such a closer. Any other neighbour
+makes it part of a longer name, so plan/d.md.backup, plan/d.md~, plan/d.md#x
+and plan/d.md:12 do not name plan/d.md; a line suffix is not counted.
 `quote` is a task field, immutable like `body`, and `quote_from` cannot be
 removed or changed once committed. Without the key, and in legacy queues, the
 rule is off.
@@ -279,6 +286,14 @@ def quote_applies(row: dict, policy: Policy | None) -> bool:
             and row.get("status") not in TERMINAL)
 
 
+# A path is written in a unit's text only where it stands alone. Both sides
+# are allow-lists, so a character no one thought of reads as part of a longer
+# name and the mention does not count.
+_CLOSERS = r""")\]}>'"`"""
+MENTION_BEFORE = r"""(?:^|(?<=[\s(\[{<'"`]))"""
+MENTION_AFTER = rf"(?=$|[\s{_CLOSERS}]|[.,;:!?](?:$|[\s{_CLOSERS}]))"
+
+
 def collapse(text: str) -> str:
     """Every run of whitespace as one space; the only normalisation."""
     return re.sub(r"\s+", " ", text)
@@ -309,9 +324,7 @@ def quote_problem(path: Path, row: dict) -> str | None:
             unit_text = unit.read_text(encoding="utf-8")
         except (OSError, UnicodeError, ValueError):
             return f"key 'quote' file {name!r} is not {unit_name}, and that unit cannot be read"
-        # A dot may end a sentence after the path but not continue its name:
-        # a unit naming plan/d.md.backup does not name plan/d.md.
-        mention = re.compile(r"(?<![\w./-])" + re.escape(name) + r"(?![\w/-]|\.[\w./-])")
+        mention = re.compile(MENTION_BEFORE + re.escape(name) + MENTION_AFTER)
         if mention.search(unit_text) is None:
             return (f"key 'quote' file {name!r} is neither the row's unit {unit_name} "
                     "nor a path written in that unit's text")

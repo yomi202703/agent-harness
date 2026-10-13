@@ -2056,14 +2056,30 @@ class QuoteTests(unittest.TestCase):
         (self.repo / "plan/d.md").write_text("A unit is admitted\n", encoding="utf-8")
         quote = {"file": "plan/d.md", "text": "A unit is admitted"}
         for mention in ("plan/d.md.backup", "plan/d.md.d/x", "plan/d.md-old", "plan/d.mdx",
-                        "xplan/d.md", "plan/d.md/"):
+                        "xplan/d.md", "plan/d.md/", "plan/d.md~", "plan/d.md#x",
+                        "plan/d.md+1", "plan/d.md:12", "plan/d.md.~", "plan/d.md,x",
+                        "plan/d.md*", "~plan/d.md", "#plan/d.md", "+plan/d.md",
+                        "./plan/d.md", "=plan/d.md", "*plan/d.md"):
             with self.subTest(mention=mention):
                 (units / f"{UNIT}.md").write_text(f"Lands with {mention} here.\n",
                                                   encoding="utf-8")
                 self.assert_refused("neither the row's unit", self.v2(quote=quote))
-        for mention in ("plan/d.md.", "plan/d.md, then", "`plan/d.md`", "(plan/d.md)"):
+        for mention in ("plan/d.md.", "plan/d.md, then", "`plan/d.md`", "(plan/d.md)",
+                        "plan/d.md: the design", "[plan/d.md]", "{plan/d.md}", "<plan/d.md>",
+                        "'plan/d.md'", '"plan/d.md"', "plan/d.md's phases", "`plan/d.md`.",
+                        "(plan/d.md).", "plan/d.md?", "plan/d.md!", "plan/d.md;"):
             with self.subTest(mention=mention):
                 (units / f"{UNIT}.md").write_text(f"Lands with {mention}\n", encoding="utf-8")
+                self.assertEqual(self.validate(self.v2(quote=quote)).returncode, 0)
+
+    def test_a_mention_at_either_end_of_the_unit_counts(self) -> None:
+        units = self.docs / "decisions" / "units"
+        (self.repo / "plan").mkdir(exist_ok=True)
+        (self.repo / "plan/d.md").write_text("A unit is admitted\n", encoding="utf-8")
+        quote = {"file": "plan/d.md", "text": "A unit is admitted"}
+        for text in ("plan/d.md lands it.\n", "Lands with\nplan/d.md", "Lands with plan/d.md."):
+            with self.subTest(text=text):
+                (units / f"{UNIT}.md").write_text(text, encoding="utf-8")
                 self.assertEqual(self.validate(self.v2(quote=quote)).returncode, 0)
 
     def test_a_missing_file_and_text_not_found_are_refused(self) -> None:
