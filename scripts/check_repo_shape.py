@@ -62,8 +62,8 @@ CLIENT_DATA = ("data", "_data")
 # exactly this file and nothing else.
 DATA_MARKER = "README.md"
 DOCS_FILES = frozenset((
-    "docs/TODO.jsonl", "docs/TODO.policy.json", "docs/sources.md",
-    "docs/decisions/README.md",
+    "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
+    "docs/sources.md", "docs/decisions/README.md",
 ))
 DOCS_FILE_PARENTS = frozenset((
     "docs/decisions/units", "docs/decisions/relations", "docs/failures",
