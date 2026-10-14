@@ -89,8 +89,10 @@ def route_commands() -> list[list[str]]:
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
         # committed inside skills/chatgpt-app broke a committed test inside
-        # skills/seats and the route reported green -- seats reaches that
-        # client through the `chatgpt_client.py` symlink. One process per
+        # the seats skill and the route reported green -- seats reached that
+        # client through the `chatgpt_client.py` symlink. (seats stopped being
+        # a skill 2026-10-14, d-ah-20261014-142644; the dispatch grill-run
+        # keeps and its tests run inside grill-run's suite.) One process per
         # suite, not one pytest over all of them: codex-ops and chatgpt-app
         # both hold a `tests/test_client.py` importing `client`, and one
         # process would resolve the name once.

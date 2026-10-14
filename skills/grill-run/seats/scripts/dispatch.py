@@ -252,7 +252,7 @@ def dispatch(*, repo, rev, run_path, runtime_name, dest, manifest_path=gates.DEF
     if merrors:
         for e in merrors:
             print(f"ERROR: manifest: {e}", file=out)
-        print("NEXT: fix skills/seats/manifest.json; every check needs argv, baseline_argv and both fixtures", file=out)
+        print("NEXT: fix skills/grill-run/seats/manifest.json; every check needs argv, baseline_argv and both fixtures", file=out)
         return 1
     launcher = _launcher(runtime)
     try:
