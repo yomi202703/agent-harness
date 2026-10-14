@@ -1,0 +1,28 @@
+# TODO row for d-ah-20261014-175140: chatgpt-app default managed-instance cap two to four.
+lane = "chatgpt-cap4-1"
+owned_paths = [
+  "skills/chatgpt-app/scripts/ask.py",
+  "skills/chatgpt-app/SKILL.md",
+  "skills/chatgpt-app/reference/parallel.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "cap-is-four"
+command = ["grep", "-q", "DEFAULT_MAX_INSTANCES = 4", "skills/chatgpt-app/scripts/ask.py"]
+red_at_base = "the default is 2 at base"
+
+[[acceptance]]
+name = "ask-unit-tests"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests/test_ask.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
