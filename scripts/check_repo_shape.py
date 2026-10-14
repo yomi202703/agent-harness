@@ -19,14 +19,16 @@ The docs shape rule was added by owner choice on 2026-10-07, with no exemption
 for existing paths (d-ah-20261007-005440). It names `docs/specs/` for JSON
 specs, the one location d-ah-20261009-165958 chose for them.
 
-What is deliberately NOT a rule, and why:
+Every entry the shape tree draws is required on disk, empty if there is
+nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
+replaced "measured to hold everywhere" for presence: measured trees described
+what repositories happened to be, not the minimum they should be, and left
+`docs/` and `_dev/` optional. The source directory keeps its existing name, so
+it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
+exploration and never lands (d-ah-20261014-120258), so git must ignore it and
+nothing but its own `.gitignore` may be tracked under it.
 
-  - `docs/TODO.jsonl`, `docs/decisions/units/`. The governance table says when
-    each role is read and written, not that every tree holds one. Three of the
-    nine have no `docs/` and two of those three -- a document shelf and the
-    owner's self-analysis -- are not trees a queue would help.
-
-The data directory is the one rule that is not applied unless asked for, with
+The client data rule is the one rule that is not applied unless asked for, with
 `--client`. It was left out entirely at first, because measured across all nine
 trees "required" described none of them; the owner then ruled that it binds
 client engagements only and that the directory is ignored as a whole
@@ -61,6 +63,23 @@ CLIENT_DATA = ("data", "_data")
 # is how a recipient learns the directory exists at all; lab_akatsuki tracks
 # exactly this file and nothing else.
 DATA_MARKER = "README.md"
+# Every entry the shape tree in harness/global/CLAUDE.md draws, in its order,
+# except README.md, which the orientation rule below answers, and the source
+# directory, which keeps its existing name (d-ah-20261014-121625). A trailing
+# slash is a directory; anything else is a file.
+REQUIRED = (
+    GITIGNORE, ENV_EXAMPLE, ENV,
+    "data/", "data/raw/", "data/received/",
+    "docs/", "docs/TODO.jsonl", "docs/TODO.policy.json",
+    "docs/decisions/", "docs/decisions/README.md",
+    "docs/decisions/units/", "docs/decisions/relations/",
+    "docs/failures/", "docs/sources.md",
+    "_dev/", "_dev/plan/", "_dev/archive/", "_dev/explore/",
+    "tests/", "tests/EVIDENCE.jsonl",
+)
+EXPLORE = "_dev/explore"
+# The one path under it that may be tracked: the ignore that keeps the rest out.
+EXPLORE_IGNORE = "_dev/explore/.gitignore"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
     "docs/sources.md", "docs/decisions/README.md",
@@ -180,6 +199,36 @@ def staged_rewrites(root: Path, prefix: str) -> list[str]:
     return out
 
 
+def missing_entries(root: Path) -> list[str]:
+    """Drawn entries absent on disk, or present as the wrong kind."""
+    out: list[str] = []
+    for entry in REQUIRED:
+        path = root / entry.rstrip("/")
+        present = path.is_dir() if entry.endswith("/") else path.is_file()
+        if not present:
+            out.append(entry)
+    return out
+
+
+def explore_violations(root: Path) -> list[str]:
+    """Exploration is disposable: git ignores it and nothing of it lands."""
+    out: list[str] = []
+    result = git(root, "ls-files", "-z", "--", f"{EXPLORE}/")
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"git ls-files {EXPLORE}/: {result.stderr.strip() or 'failed'}")
+    for path in sorted(p for p in result.stdout.split("\0") if p):
+        if path != EXPLORE_IGNORE:
+            out.append(
+                f"{root}: {path!r} is tracked under {EXPLORE}/. Exploration "
+                "never lands; only its own .gitignore may be tracked there")
+    if (root / EXPLORE).is_dir() and not ignores_contents(root, EXPLORE):
+        out.append(
+            f"{root}: {EXPLORE}/ is not ignored by git, so exploration is one "
+            "`git add` away from landing")
+    return out
+
+
 def client_data_violations(root: Path) -> list[str]:
     """A client engagement keeps its received material in one ignored place.
 
@@ -261,11 +310,20 @@ def check_root(root: Path, client: bool = False) -> Result:
 
     violations: list[str] = []
     try:
-        # Measured 9 of 9 on 2026-10-01. Every other rule here reads it.
+        # Measured 9 of 9 on 2026-10-01. Every other rule here reads it, which
+        # is why it keeps its own message rather than joining the list below.
         if not (root / GITIGNORE).is_file():
             violations.append(
                 f"{root}: no {GITIGNORE}. Every rule below about what a tree "
                 "keeps out of git is unanswerable without one")
+
+        # Every drawn entry, on disk, whether git tracks it or ignores it
+        # (d-ah-20261014-121625). One line per tree, naming what it lacks.
+        missing = [e for e in missing_entries(root) if e != GITIGNORE]
+        if missing:
+            violations.append(
+                f"{root}: missing {len(missing)} drawn shape entr"
+                f"{'y' if len(missing) == 1 else 'ies'}: {', '.join(missing)}")
 
         # Measured 9 of 9 once the rule was written as its purpose. It asked
         # for README.md alone at first and fired on the owner's self-analysis
@@ -285,11 +343,6 @@ def check_root(root: Path, client: bool = False) -> Result:
                 violations.append(
                     f"{root}: {ENV} is present and NOT gitignored. This is the "
                     "one shape in this check that leaks on the next commit")
-            # Measured 3 of 3, and absent in the other six.
-            if not (root / ENV_EXAMPLE).is_file():
-                violations.append(
-                    f"{root}: {ENV} is here and {ENV_EXAMPLE} is not, so the "
-                    "names a new checkout must fill are written down nowhere")
 
         # Measured 9 of 9 clean. The rule holds whether or not .env exists now,
         # because what matters is whether it was ever committed.
@@ -312,6 +365,8 @@ def check_root(root: Path, client: bool = False) -> Result:
                     f"{root}: {DEV}/ is ignored wholesale and no ledger is "
                     f"tracked either ({' or '.join(GOVERNANCE)}), so nothing "
                     "this repository decided is in any history")
+
+        violations.extend(explore_violations(root))
 
         # Client engagements only, and only when asked: a repository that
         # takes no material from a client needs no place to keep it, and
