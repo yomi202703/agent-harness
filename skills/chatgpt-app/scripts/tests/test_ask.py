@@ -525,6 +525,37 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
     assert "could not show" in capsys.readouterr().err
 
 
+def _viewer_exits(conv):
+    sys.exit(1)  # wait_signed_in found no composer on the viewer
+
+
+def _viewer_raises(conv):
+    raise RuntimeError("the viewer broke")
+
+
+@pytest.mark.parametrize("failing_show", [_viewer_exits, _viewer_raises])
+def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
+        monkeypatch, capsys, failing_show):
+    # 2026-10-14: a send passed reply and check and was issued, then show()
+    # reached wait_signed_in, whose sys.exit(1) ended the process before the
+    # id was printed (d-ah-20261014-183707).
+    lock = _FakeLock(9336, "AAAA1111")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9336}, lock))
+    def prompt(ws, target, *args, **kwargs):
+        target["conversation_id"] = "issued-id"
+        return 0
+    monkeypatch.setattr(ask, "run_prompt", prompt)
+    monkeypatch.setattr(ask, "show", failing_show)
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
+    assert ask.run() == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines() == ["issued-id"]
+    assert "ERROR: could not show: " in err
+    nexts = [l for l in err.splitlines() if l.startswith("NEXT:")]
+    assert len(nexts) == 1 and "`ask.py show issued-id`" in nexts[0]
+
+
 # --- show goes by conversation id, whichever instance answered (2026-10-06) --
 # A run claimed a window on the owner's own app (port 9334, debug port on),
 # and --show raised that process: AeroSpace focused its first window, a clean

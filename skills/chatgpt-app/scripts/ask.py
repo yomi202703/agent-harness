@@ -3992,13 +3992,19 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     conv = target.get("conversation_id")
     if show_after and rc == 0 and conv:
         clock.enter("show")
-        # Only the issued id is shown; a window is never rediscovered.
+        # Only the issued id is shown; a window is never rediscovered. The id
+        # is the result, so no failure of showing may cost it: wait_signed_in
+        # ends with sys.exit on a viewer without a composer
+        # (d-ah-20261014-183707).
         try:
             out, err = show(conv)
-        except OSError as exc:
-            out, err = None, str(exc)
-        next_show = (getattr(show, "next_move", None)
-                     or f"retry `ask.py show {conv}`")
+        except SystemExit as stop:
+            out, err = None, f"the viewer step stopped with exit {stop.code}"
+        except Exception as exc:
+            out, err = None, str(exc) or type(exc).__name__
+        next_show = ((getattr(show, "next_move", None)
+                      or "retry `ask.py show CONVERSATION_ID`")
+                     .replace("CONVERSATION_ID", conv))
         if err:
             print(f"ERROR: could not show: {err}", file=sys.stderr)
             main.next_move = next_show
