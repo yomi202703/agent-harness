@@ -120,7 +120,7 @@ LOCK_DIR = os.path.join(tempfile.gettempdir(), "chatgpt-app-windows")
 # its own profile under CACHE_DIR, and `down` will only quit one of these.
 CACHE_DIR = os.path.expanduser("~/Library/Caches/chatgpt-app")
 MANAGED_PORTS = (9336, 9337, 9338, 9339)
-DEFAULT_MAX_INSTANCES = 2
+DEFAULT_MAX_INSTANCES = 4
 # The one instance with a screen this script starts, and only `show` starts
 # it. Outside MANAGED_PORTS on purpose: claim() never sends into it and
 # reset_chat() never navigates it, so what the owner is reading stays put.
