@@ -147,9 +147,10 @@ the row's `blocked` reason; it spends no round and starts none
 (d-ah-20261010-113044).
 Final acceptance failures create a new row because done rows are final.
 
-In seated mode, the first four seats call the existing seats dispatch, one seat
-per run file, using the `mutation-gap` mode at each locus and the installed
-manifest.
+In seated mode, the first four seats call the seat dispatch this skill carries
+in `skills/grill-run/seats/scripts/` (moved there when seats stopped being a
+skill, d-ah-20261014-142644), one seat per run file, using the `mutation-gap`
+mode at each locus and `skills/grill-run/seats/manifest.json`.
 `seats_adapter.py` adds the admitted unit text and each row's acceptance to the
 generated brief. All six seats receive the mechanically collected unit and row
 checks, with the starting head recorded beside that context. The manifest

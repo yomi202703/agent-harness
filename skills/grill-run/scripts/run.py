@@ -641,7 +641,7 @@ class Runner:
             atomic_json(plan, {"kind": "normal", "seats": [spec]})
             context = destination / "context.json"
             atomic_json(context, self.seat_context(head))
-            env = dict(os.environ, GRILL_SEATS_TOOL=str(ROOT / "skills/seats/scripts/dispatch.py"),
+            env = dict(os.environ, GRILL_SEATS_TOOL=str(ROOT / "skills/grill-run/seats/scripts/dispatch.py"),
                        GRILL_SEAT_CONTEXT=str(context))
             result = self.call("seats", ["--repo", self.repo, "--rev", head, "--run", plan,
                               "--runtime", "claude", "--dest", destination / "dispatch"], kind="seat", env=env)

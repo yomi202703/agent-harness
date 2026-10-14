@@ -5,7 +5,8 @@ Run: python3 skills/leak-check/tests/no_writes.py [--large]
 The base scanner is read directly from the admitted revision. Compare complete
 stdout, stderr and status, then repeat the candidate with file writes denied.
 Both allow-default and deny-default outer profiles are exercised, as well as
-the actual seats replay profile (which allows writes inside its copy/scratch).
+the actual grill-run seat replay profile (which allows writes inside its
+copy/scratch).
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
 stderr are inherited pipes. No file descriptor aliases receive exemptions.
@@ -87,7 +88,7 @@ def scan(repo, args, *, scanner=SCAN, denied=False, env=None):
     if denied:
         profile = DENY_DEFAULT_PROFILE if denied == 'deny-default' else PROFILE
         if denied == 'seats':
-            seats = runpy.run_path(str(ROOT / 'skills/seats/scripts/sandbox.py'))
+            seats = runpy.run_path(str(ROOT / 'skills/grill-run/seats/scripts/sandbox.py'))
             profile = seats['profile_text'](ROOT, repo)
         cmd = ['/usr/bin/sandbox-exec', '-p', profile, *cmd]
     return run(cmd, repo, env=env)
@@ -140,7 +141,7 @@ def sandbox_controls(path):
         print(f'SANDBOX: {label}: {len(controls)} negative controls passed', flush=True)
     # Prove this host actually refuses nested sandboxing under both profiles
     # used to catch the regression; a passing scan must take the fallback.
-    seats = runpy.run_path(str(ROOT / 'skills/seats/scripts/sandbox.py'))
+    seats = runpy.run_path(str(ROOT / 'skills/grill-run/seats/scripts/sandbox.py'))
     for profile in (DENY_DEFAULT_PROFILE, seats['profile_text'](ROOT, path)):
         p = run(['/usr/bin/sandbox-exec', '-p', profile,
                  '/usr/bin/sandbox-exec', '-p', PROFILE, '/usr/bin/true'], path)

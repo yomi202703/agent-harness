@@ -62,8 +62,8 @@ class CheckRouteListTests(unittest.TestCase):
     def test_every_skill_test_suite_is_on_the_route(self) -> None:
         """The gap d-ah-20261002-123208 measured: 1483 tests no gate ran.
 
-        A change inside skills/chatgpt-app broke a committed test inside
-        skills/seats and the route reported green. Discovery, not a list, so a
+        A change inside skills/chatgpt-app broke a committed test inside the
+        seats skill and the route reported green. Discovery, not a list, so a
         skill added tomorrow is covered without anyone remembering -- and a
         discovery that finds nothing cannot report a pass, so the floor is
         asserted here.
@@ -75,11 +75,13 @@ class CheckRouteListTests(unittest.TestCase):
         # while scripts/check.py needed no edit at all. What the floor has to
         # say is that discovery found something, because a discovery that finds
         # nothing cannot report a pass. The two names below are the content
-        # check -- seats reaches chatgpt-app's client through a symlink, which
-        # is the path the measured breakage took.
+        # check -- seats reached chatgpt-app's client through a symlink, which
+        # is the path the measured breakage took; since d-ah-20261014-142644
+        # the seat dispatch and its tests live inside grill-run, so grill-run's
+        # suite is the one that has to be found.
         self.assertTrue(suites, "discovery found no skill test suite")
         names = {s.parents[1].name for s in suites}
-        self.assertIn("seats", names)
+        self.assertIn("grill-run", names)
         self.assertIn("chatgpt-app", names)
         route = {" ".join(c) for c in checker.route_commands()}
         for suite in suites:
