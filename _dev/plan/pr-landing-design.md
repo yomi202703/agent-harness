@@ -1,83 +1,99 @@
-# PR landing: a ready lane becomes a pull request, and the owner merges it there
+# PR landing: a ready lane becomes a pull request, and the owner merges it in a landing session
 
-Status: draft spec v0.1, 2026-10-14, for discussion with the owner. There is no decision or row yet. Open points are
-**P<n>** in §8.
+Status: draft spec v0.2, 2026-10-14. v0.1 was reviewed by ChatGPT (owner-shown run, 2026-10-14), which returned a
+larger "PR-first Landing Train" spec; v0.2 keeps its phase 0 and 1 and moves the rest to later rows. There is no
+decision or row yet. Open points are **P<n>** in §9.
 
 ## 1. Owner's words
 
 - 「あと、今後はPRを必須workflowするようにしたいです. kunchenguidを参考にしてください。」
 - 「今,私がこのsessionであなたにmerge判断をせかされているこの状況を仕組かしたいということです.」
+- On deferring batch landing and team readiness: 「見送る、ではなくtodoの次の段階だな.」
+- On GitHub enforcement (§3): 「B. OK」 — stay on the free plan; enforcement is local.
 
 ## 2. What happens now
 
 1. A lane passes review and `integrate.sh --check-only`.
 2. The session writes a summary in chat and asks 「landing してよいですか」.
-3. The owner answers in chat; the session runs `integrate.sh`, which reruns acceptance on the merge and fast-forwards
-   main, then `close_lane.py` and the done-run.
+3. The owner answers in chat; the session runs `integrate.sh` (acceptance on the merge, fast-forward of local main),
+   then `close_lane.py` and the done-run.
 
 The merge decision lives only in the conversation. The owner has to answer while the session waits, every lane is a
 separate prompt, and nothing outside the transcript records what was approved, at which head, on what evidence.
 
-agent-harness has a private GitHub remote (`yomi202703/agent-harness`), but local main is about 1020 commits ahead of
-`origin/main` (2026-10-14, n=1 count): the repository has not been pushed in a long time.
+## 3. Measured constraints (2026-10-14, n=1 each)
 
-## 3. Reference: kunchenguid
+- `yomi202703/agent-harness` is private on a free plan. Branch protection, rulesets and branch rules all answer 403
+  "Upgrade to GitHub Pro or make this repository public". GitHub therefore cannot require a PR, a check, or refuse a
+  push to main. Owner's choice: stay free (option B); every gate in this spec is local and can be bypassed by anyone
+  holding the credential.
+- Commit statuses can be written (`repos/.../commits/<sha>/statuses` answers). A locally run check can be shown on a PR.
+- Actions is enabled, but acceptance needs this machine (real apps, local state), so no required check runs in CI.
+- The `gh` credential the session and workers use is the owner's own account with admin on the repository and
+  scopes `repo, workflow, delete_repo, gist, read:org`. There is no technical separation between worker, session and
+  owner.
+- Local main is 1021 commits ahead of `origin/main` and not diverged (fast-forward possible).
 
-Kun Chen's tools (github.com/kunchenguid), read 2026-10-14:
+## 4. Reference
 
-- **firstmate** (agent distro). The captain talks to one agent; crewmates work in their own worktrees and hand back
-  finished PRs. Hard rule 2: "Never merge a PR without the captain's explicit word." A per-project `yolo` posture is
-  the only standing relaxation. Delivery modes per project: `no-mistakes`, `direct-PR`, `local-only` (approved local
-  merges). A crewmate never addresses the captain; the first mate reports "PR ready for review, captain: <url>
-  (risk, CI)" and the captain merges.
-- **no-mistakes** (git proxy). `git push no-mistakes` runs review, test, docs and lint in a disposable worktree, and only
-  when every gate is green forwards the branch and opens the PR. Intent-touching findings are escalated; mechanical
-  ones are fixed.
+- kunchenguid's firstmate: crew hands back finished PRs; "Never merge a PR without the captain's explicit word"; the
+  first mate reports "PR ready" and moves on. no-mistakes: gates run before the branch is forwarded and the PR opened.
+- ChatGPT's v1.0 review: PR is the unit of understanding; ready is not approval; approval binds to a head SHA;
+  failed or inconclusive never becomes pass; no silent fallback; partial landing is reported as partial.
 
-What carries over: the merge decision is an artifact (a PR) the owner acts on when they choose, not a question in a
-live session; the agent's job ends at "PR ready, with evidence".
+## 5. Phase 0: migration (before any PR)
 
-## 4. What changes
+1. Leak scan of everything `origin/main..main` would publish: every commit's diff and every blob reachable from
+   those commits, including files deleted since. Not only staged files.
+2. The owner reads the scan result and pushes main (fast-forward). Publishing is the owner's act.
+3. From then on `origin/main` is the authoritative main; local main only fast-forwards from it (§6 L6).
 
-- **L1 Ready means a PR.** When a lane is ready (reviewer ok, `integrate.sh --check-only` passes), the session pushes
-  `lane/<lane>` and opens a PR against main. The session never asks for a merge in chat.
-- **L2 The PR body is the evidence.** Generated by a script from records, not written by hand: the row and decision,
-  the owner's quoted words, verdict and findings from `review_summary.py`, acceptance receipts (name, exit, tree), the
-  diffstat, and anything the owner must know (a `harness/global` change, an irreversible step after landing).
-- **L3 The owner's merge is the landing word.** The owner merges (or approves) on GitHub, at any time. The session
-  observes it, and only then runs the farm landing: `integrate.sh` (acceptance on the merge, as now), push of main,
-  `close_lane.py`, the done-run. A PR closed without merging is "not landed"; the lane waits for the owner.
-- **L4 Only this path lands.** A commit reaching main from a lane without a merged or approved PR is refused by a
-  check. Governance commits the session makes on main (decision units, rows, specs) stay direct, as now (P3).
-- **L5 Reporting.** The session reports "PR ready: <url>" once per lane and moves on. Owner questions that are not
-  merge decisions (needs_decision, spec questions) stay in chat.
+## 6. Phase 1: single PR landing
 
-## 5. Not changed
+- **L1 Ready means a PR.** A lane is ready when its reviewer verdict is ok, every acceptance passes and
+  `integrate.sh --check-only` passes. The session then pushes `lane/<lane>` and opens a PR against main with `gh`,
+  naming the repository explicitly. Ready is not approval; nothing asks for a merge.
+- **L2 The PR body comes from records.** A script assembles it from the row, decision and contract, the owner's
+  quoted words, the reviewer verdict and findings (`review_summary.py`), acceptance receipts (name, exit, tree), and
+  the diffstat. Sections: Why, Change, Verification (what each check guarantees, at which head), Limitations, Depends
+  on. A section with no source says so; nothing is invented. The read-only reviewer checks the body against the diff
+  and records before the lane is ready.
+- **L3 Local check as a status.** The session posts the farm result as a commit status (`farm/acceptance`) on the
+  PR head: success only on pass at that exact head; failure, inconclusive or not run are never success.
+- **L4 Landing session.** The owner starts it when they choose ("landing して"). The session lists every ready PR
+  (title, why, what was verified, what was not, head, status) and the owner names which to merge, in which order.
+  For each named PR, in order: re-read the PR from GitHub; refuse if it is not open, its head differs from the listed
+  head, or its status is not success at that head; rerun the farm check against current `origin/main` when main moved;
+  then `gh pr merge <n> --merge --match-head-commit <sha>`. Never `--auto`, `--admin` or a squash.
+- **L5 After a merge.** Read the PR state back from GitHub (a timeout is re-read, never re-sent); fast-forward local
+  main from `origin/main`; `close_lane.py`; the done-run. A PR closed without merging is not landed. If a later PR in
+  the session fails a check, stop there and report the partial landing as partial.
+- **L6 Only this path lands.** A local pre-push hook refuses a push to `main` on the remote, and local main is
+  updated only by fast-forward from `origin/main`. Both are local (§3).
+- **L7 Reporting.** The session reports "PR ready: <url>" once per lane and moves on. Owner questions that are not
+  merge decisions stay in chat.
 
-- Review rounds, the farm's contract, acceptance and integrate checks.
-- Irreversible acts and `left_behind` recurrences stay the owner's, as now.
-- No automatic merge. A `yolo`-like standing relaxation is not part of v0.1.
+Phase 1 is done when one lane goes from writer to merged PR and closed lane without a merge question in chat.
 
-## 6. Preconditions
+## 7. Later rows (next stages, not dropped)
 
-- **Publishing.** A PR needs main and the lane branches on GitHub. Pushing about 1020 unpushed commits publishes
-  them outside this machine; that is the owner's act, and the history has to pass the leak gate first
-  (`leak_scan.sh` over the range, not only staged files).
-- **Other sessions.** Other sessions commit to this main too. Pushing main pushes their commits.
+- **Phase 2, batch preflight.** Speculative cumulative candidates (main+A, main+A+B, ...) checked before the landing
+  session; a failed prefix blocks the rest; the owner chooses an alternative set.
+- **Phase 3, team readiness.** Separate credentials per actor, a narrower worker token, evidence reachable by others,
+  more than one maintainer. Branch protection becomes possible only with a paid plan or a public repository.
 
-## 7. Order
+## 8. Not changed
 
-1. The owner decides P1 to P4.
-2. Leak scan of `origin/main..main`; the owner's push of main.
-3. A lane that builds L1 to L4 (a PR opener, a PR body generator, a watcher for the owner's merge, the check of L4).
-4. From then on every lane lands through a PR.
+- Review rounds, contracts, acceptance and `integrate.sh --check-only`.
+- Irreversible acts and `left_behind` recurrences stay the owner's.
+- No automatic merge.
 
-## 8. Open points
+## 9. Open points
 
-- **P1** GitHub PRs on the private remote, or a local equivalent (a ready file the owner approves with one command,
-  firstmate's `local-only`)? GitHub needs the push of §6.
-- **P2** What counts as the owner's word: GitHub "merge" by the owner, or an approving review that the session then
-  lands through `integrate.sh`? With a merge on GitHub, the farm's acceptance on the merge must run before the button
-  is available (a status check the session posts), or main on GitHub moves without the farm's check.
-- **P3** Do decision units, rows and specs also go through PRs, or stay direct commits on main?
-- **P4** All repositories, or agent-harness first?
+- **P3** Do decision units, rows and specs also go through PRs, or stay direct commits on main? ChatGPT's spec makes
+  them PRs; that also stops the other session's direct commits, which L6 otherwise conflicts with.
+- **P5** Pushing a lane branch to the private remote publishes it outside this machine. Does the owner give a
+  standing permission for lane branches (after the leak gate), or does each push wait for the owner?
+- **P6** Keep using the owner's admin credential for `gh`, or issue a narrower fine-grained token for the session
+  (contents and pull requests on this repository only, no `delete_repo`)? Without protection it cannot stop a push to
+  main, but it limits other damage.
