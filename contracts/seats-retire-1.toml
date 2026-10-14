@@ -1,0 +1,41 @@
+# TODO row for d-ah-20261014-142644: seats stops being a skill; the scripts grill-run's seat phase needs move inside skills/grill-run.
+lane = "seats-retire-1"
+owned_paths = [
+  "skills/seats/**",
+  "skills/grill-run/**",
+  "registry.toml",
+  "scripts/check.py",
+  "tests/test_check_route_list.py",
+  "skills/leak-check/tests/no_writes.py",
+  "skills/grok-ops/reference/grok-manual.md",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "docs/**",
+  "harness/global/**",
+  "harness/generated/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grill-run-suite"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests"]
+
+[[acceptance]]
+name = "route-and-leak-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_route_list.py", "skills/leak-check/tests"]
+
+[[acceptance]]
+name = "seats-gone"
+command = ["test", "!", "-e", "skills/seats"]
+red_at_base = "skills/seats exists at base"
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
