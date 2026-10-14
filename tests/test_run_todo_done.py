@@ -821,3 +821,42 @@ class VineSweepTests(unittest.TestCase):
         before = self.path.read_text()
         with self.assertRaisesRegex(SystemExit, "finished whole vines"):
             self.new_todo.move(self.path, before, [before.splitlines()[0]])
+
+    def test_a_repeated_reviewer_ok_refuses_before_any_acceptance(self):
+        """t-ah-20261013-211010: argparse kept only the last --reviewer-ok, so
+        the first named row was silently ignored. One row per run."""
+        first = self.add(acceptance="test -d .")
+        second = self.add(decision=self.OTHER, acceptance="test -d .")
+        self.commit("rows")
+        before = self.path.read_bytes()
+        with mock.patch.object(runner, "evaluate") as ran:
+            code, out, err = self.run_main("--reviewer-ok", first, "--reviewer-ok", second)
+        self.assertEqual(code, 2, out)
+        ran.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertIn(first, err)
+        self.assertIn(second, err)
+        self.assertIn("NEXT: run one row at a time", err)
+
+    def test_a_second_done_run_on_an_uncommitted_sweep_carries_it(self):
+        """t-ah-20261013-205333: the first run sweeps a vine holding a row HEAD
+        has as dropped; before that sweep is committed, a second run completes
+        another row and carries the earlier sweep into the same commit."""
+        dropped = self.add()
+        first = self.add()
+        second = self.add(decision=self.OTHER)
+        self.commit("rows")
+        self.new_todo.drop(self.path, dropped, {"reason": f"won't do ({self.UNIT})"})
+        self.commit("drop")
+        code, _, err = self.run_main("--reviewer-ok", first)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.swept), [dropped, first])
+        earlier = self.swept.read_text()
+        code, _, err = self.run_main("--reviewer-ok", second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ids(self.path), [])
+        self.assertTrue(self.swept.read_text().startswith(earlier))
+        self.assertEqual(self.ids(self.swept), [dropped, first, second])
+        self.git("add", "-A")  # both completions and both moves, one commit
+        code, err = self.gate()
+        self.assertEqual(code, 0, err)
