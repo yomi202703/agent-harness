@@ -1,0 +1,11 @@
+# TODO row t-ah-20261014-122751 (d-ah-20261014-122731): herdr-ops briefs hold delegated work inside its spec; spec-changing questions go to the owner.
+lane = "herdr-scope-1"
+owned_paths = ["skills/herdr-ops/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**", "scripts/**", "tests/**", "skills/grill-run/**"]
+
+[[acceptance]]
+name = "herdr-ops"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+red_at_base = "no composed writer brief carries the scope rule and no reviewer brief the unasked-change check at base"
