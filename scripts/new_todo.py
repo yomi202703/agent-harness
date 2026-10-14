@@ -190,7 +190,9 @@ def write_queue(queue: Path, before: str, after: str) -> None:
                 and not check_todo.has_write_receipt(queue, head, before_move)):
             raise SystemExit("swept rows have unscripted changes; nothing was written")
         after_rows = {**moved_rows, **after_rows}
-    before_rows = check_todo._rows_by_id(before)
+    # An uncommitted sweep's rows are still the queue's before this write, so
+    # a dropped or done row it moved is judged where it now stands.
+    before_rows = {**moved_rows, **check_todo._rows_by_id(before)}
     for key, row in before_rows.items():
         if row.get("status") == "done" and after_rows.get(key, {}).get("status") != "done":
             raise SystemExit(f"done row {key} is final; a returning defect is a new row")

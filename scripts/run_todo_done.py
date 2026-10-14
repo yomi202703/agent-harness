@@ -3,7 +3,8 @@
 
 Default and --exit-on-satisfied are read-only audits. --reviewer-ok ROW
 is the reviewer's explicit declaration: run that row's optional acceptance,
-then retain the row and set status done through the queue writer. A passing
+then retain the row and set status done through the queue writer. It names
+one row per run; naming it twice refuses before any acceptance runs. A passing
 check alone never completes a row. No red-first check is required.
 Audits allow 60 seconds per row and report timed-out v2 acceptance as SLOW;
 reviewer completion gives acceptance the full 10-minute deadline.
@@ -263,8 +264,9 @@ def main(argv: list[str] | None = None) -> int:
         "--exit-on-satisfied", action="store_true",
         help="exit 1 when a row's done is already true, for a caller that "
              "wants the queue's staleness to fail something")
-    parser.add_argument("--reviewer-ok", metavar="ROW",
-                        help="apply the reviewer's ok after optional acceptance passes")
+    parser.add_argument("--reviewer-ok", metavar="ROW", action="append",
+                        help="apply the reviewer's ok after optional acceptance "
+                             "passes; one row per run")
     parser.add_argument("--sweep", action="store_true",
                         help="move every finished vine to TODO.done.jsonl without "
                              "completing a row; on branch main only")
@@ -286,8 +288,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"refusing to run: {path} does not pass check_todo.py, and this "
               f"command only runs what that validator approved", file=sys.stderr)
         return 2
+    if args.reviewer_ok and len(args.reviewer_ok) > 1:
+        # One row per run: each completion is its own acceptance and its own
+        # sweep, and a later row's failure must not leave an earlier one half
+        # applied (t-ah-20261013-211010).
+        print(f"refusing to run: --reviewer-ok names {len(args.reviewer_ok)} rows "
+              f"({' '.join(args.reviewer_ok)}); nothing was run or written", file=sys.stderr)
+        print(f"NEXT: run one row at a time: {' ; '.join(f'run_todo_done.py {path} --reviewer-ok {row}' for row in args.reviewer_ok)}",
+              file=sys.stderr)
+        return 2
     if args.reviewer_ok:
-        return complete(path, args.reviewer_ok)
+        return complete(path, args.reviewer_ok[0])
     if args.sweep:
         if not args.dry_run and not on_main(path):
             print(f"refusing to sweep: {path} is not on branch {MAIN_BRANCH}, and a "
