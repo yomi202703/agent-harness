@@ -1,0 +1,46 @@
+# Round 3 of the shape work: lane explore-shape-2 (branch keep/explore-shape-2) reviewed ok but its landing was refused because repo-shape-self failed on the fresh candidate checkout, which lacks the gitignored entries; setup-self now creates them first (owner: 開き直す案でOK). TODO row replacing t-ah-20261014-121649 (d-ah-20261014-121625, d-ah-20261014-120258, d-ah-20261014-140538): every global shape entry required; the common .gitignore block; the setup script; _dev/explore/ and tests/EVIDENCE.jsonl; check_test_evidence.py. Carries the commits of lane explore-shape-1 (branch keep/explore-shape-1).
+lane = "explore-shape-3"
+owned_paths = [
+  "harness/global/CLAUDE.md",
+  "harness/global/gitignore.common",
+  "harness/generated/AGENTS.md",
+  ".gitignore",
+  "scripts/check_repo_shape.py",
+  "scripts/check_test_evidence.py",
+  "scripts/setup_repo.py",
+  "tests/test_check_repo_shape.py",
+  "tests/test_check_test_evidence.py",
+  "tests/test_setup_repo.py",
+  "tests/EVIDENCE.jsonl",
+  "_dev/explore/.gitignore",
+  ".env.example",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+  "skills/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "shape-and-evidence-tests"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_repo_shape.py", "tests/test_check_test_evidence.py", "tests/test_setup_repo.py", "tests/test_check_always_loaded.py", "tests/test_check_doc_roles.py"]
+red_at_base = "scripts/check_test_evidence.py does not exist at base"
+
+[[acceptance]]
+name = "setup-self"
+# creates the gitignored entries a fresh checkout lacks; a no-op on a complete repository
+command = ["python3", "scripts/setup_repo.py", "--root", "."]
+red_at_base = "scripts/setup_repo.py does not exist at base"
+
+[[acceptance]]
+name = "repo-shape-self"
+command = ["python3", "scripts/check_repo_shape.py", "--root", "."]
+
+[[acceptance]]
+name = "test-evidence-self"
+command = ["python3", "scripts/check_test_evidence.py", "--root", "."]
+red_at_base = "scripts/check_test_evidence.py does not exist at base"
