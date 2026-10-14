@@ -1,6 +1,6 @@
 # Test reset: herdr-ops and chatgpt-app start over with designed guards
 
-Status: draft spec, 2026-10-14, for discussion with the owner and ChatGPT. There is no decision or row yet. It applies
+Status: draft spec v0.2, 2026-10-14. v0.2 takes in the ChatGPT review of v0.1 (conversation 6acefd2a), all five of its required changes, on the owner's 「OK」. There is no decision or row yet. It applies
 d-ah-20261014-120258 (evidence-driven verification, `_dev/plan/evidence-driven-verification-design.md`) to two
 skills by resetting their tests, in place of that design's pilot (§8 there). Open points are **R<n>** in §9.
 
@@ -36,79 +36,142 @@ starts another round.
 
 ## 3. What changes
 
-- **R-a Delete.** Delete every file under `skills/herdr-ops/scripts/tests/` and `skills/chatgpt-app/scripts/tests/`,
-  except what §5 keeps, in one commit, as one decision. Everything else keeps its tests: the repository `tests/` and
-  the other skills. Git keeps the history, so nothing is lost beyond recall.
-- **R-b Design guards.** Each skill gets a short list of guarantees (§4). The owner approves it, as P3 of the design
-  requires. Only tests that guard one of them, with valid RED evidence and a line in `EVIDENCE.jsonl`, are kept.
-- **R-c Explore freely, keep nothing.** Writers and fixers may write any number of tests while working, in
-  `_dev/explore/` (ignored by git). None reaches main unless admitted as a guard before landing.
-- **R-d Refactor is a step.** Each lane's lifecycle gains a step before landing, after the code is green: tidy the code
-  and design the kept tests from what exploration found (red, green, refactor). It is not a later cleanup.
-- **R-e Reviewers stop asking for more cases.** A reviewer finding of the kind "a test case is missing" or "this
-  combination is not covered" is not a finding. The exception is an accepted defect with no guard, or an approved
-  guarantee with no guard. The reviewer brief says so, and so does `review_summary.py` validation, if a label can mark
-  it.
+- **R-a Delete, but only behind minimal guards.** The old tests are deleted in one commit, as one decision, and only
+  when that commit also brings the minimal guards of §5 and switches acceptance to them. Main never runs a moment
+  without them. The delete list names test files explicitly: `test_*.py` under `skills/herdr-ops/scripts/tests/` and
+  `skills/chatgpt-app/scripts/tests/`. Support files (`__init__.py`, `fake_core.py`, `fake_herdr.py`, `SCENARIOS.md`,
+  `mode_page.js`, `page_steps.js`, any `conftest.py`, `EVIDENCE.jsonl`) are judged one by one, kept where a guard
+  uses them. Everything else keeps its tests: the repository `tests/` and the other skills. Git keeps the history.
+- **R-b Design guards.** Each skill gets a guarantee list (§4), approved by the owner (P3 of the design). Only tests
+  admitted as one of the two kinds below are kept, each with a line in `EVIDENCE.jsonl`.
 
-## 4. First guarantee lists (proposals for the owner)
+  | guard | evidence required |
+  | --- | --- |
+  | regression | a real defect, or an equivalent fault injected; valid RED before the fix, GREEN after |
+  | contract | an approved guarantee, an expected result grounded independently, how it is observed, GREEN |
+
+  Fault injection on a contract guard is extra evidence of detection, recorded apart from a real defect's RED. A
+  contract guard never needs a past defect.
+- **R-c Explore freely, keep nothing.** Writers and fixers may write any number of tests while working, in
+  `_dev/explore/` (ignored by git). None reaches main unless admitted as a guard.
+- **R-d Refactor review is a step; refactoring is not forced.** Each lane, after the code is green:
+  1. guard admission;
+  2. refactor review (required): duplication, needless branches, needless abstraction, in code and tests;
+  3. refactor, only where the review finds a need;
+  4. final verification: the guards pass on the final code, and where production changed how a guard detects its
+     defect, its RED is checked again.
+
+  A production refactor that makes tests faster, such as an injectable clock or poll interval (design §7), is its own
+  change with its own verification.
+- **R-e Findings carry a class, and only grounded classes start a round.**
+
+  | class | ground required | can require a fix |
+  | --- | --- | --- |
+  | `DEFECT` | the guarantee or contract broken, expected and actual behaviour, how to reproduce | yes |
+  | `GUARD_GAP` | the approved guarantee, and why current acceptance would not detect its breach | yes |
+  | `EXPLORE_IDEA` | an input or combination worth trying | no |
+  | `CONTRACT_PROPOSAL` | a property proposed to guarantee | only after the owner approves it |
+
+  "There is no test for X" is an `EXPLORE_IDEA` unless it shows a breach (`DEFECT`) or a missing check of an approved
+  guarantee (`GUARD_GAP`). `review_summary.py` checks the class and its required fields, never the wording: an
+  `EXPLORE_IDEA` cannot be blocking, and a repeat of the same breach does not start another round. A serious safety
+  concern without a reproduction goes to the owner rather than being dropped.
+
+## 4. Guarantee lists (proposals for the owner)
+
+A guarantee is not one test. One state-transition model may check several guarantees; one guarantee may need a check
+at two boundaries.
 
 **chatgpt-app**
 
-1. A send types its prompt only into an empty new chat on a managed instance, never the owner's own app.
-2. The stored prompt equals the prompt sent, after the app's own trim, or no id is issued.
-3. A sent prompt is never resent.
-4. `--timeout` bounds the whole send.
-5. A transient read failure after sending is retried inside the deadline. It never becomes a stored-text mismatch.
-6. fetch returns a conversation only as one settled, unchanged snapshot.
-7. Only ids a send printed are fetched, read or shown.
+1. **Isolation.** A run reads and writes only managed instances and the conversations its own sends issued, never the
+   owner's app or another conversation. When the managed instance cannot be identified, the send stops.
+2. **New chat only.** In new-chat mode, the prompt is typed only into an empty new chat on a managed instance.
+   Continuation, when it lands, states its own target rule.
+3. **Three outcomes.** A send ends as one of: stored and matching (the id is printed), a real stored mismatch (exit 9),
+   or unknown (sent, outcome unproven). Unknown is never reported as a mismatch.
+4. **No automatic resend.** One send operation is never repeated automatically. An unknown outcome is checked
+   against the conversation, not resent.
+5. **One deadline.** `--timeout` bounds the whole send on a monotonic clock: start, typing, sending, checking, showing.
+6. **Bounded retry.** A transient read failure after sending is retried inside the deadline; past it, the outcome is
+   unknown.
+7. **Settled snapshot.** fetch returns a conversation only when two reads agree and the reply is finished; otherwise
+   nothing.
+8. **Issued ids only.** fetch, read and show accept only an id a send issued, by a durable record, not by stdout alone.
 
 **herdr-ops**
 
-1. A worker never receives the same prompt twice.
-2. A finished worker is never run again.
-3. An owner's recorded answer is never lost across resume.
-4. Retries are counted. One retry is allowed, then the owner gets the question.
-5. Cleanup closes only its own ledger's tabs.
-6. Completion is the report file alone.
-7. Every composed brief carries its fixed rules: the scope rule of d-ah-20261014-122731, and the forbidden commands.
+1. **Isolation.** One worker's brief, answers, report, tab and state never reach another worker or another ledger.
+2. **No duplicate dispatch.** One dispatch (worker, task, dispatch id) is delivered at most once, across interruption
+   and resume.
+3. **No rerun of a finished worker.** Finished is a persisted terminal state.
+4. **Owner answers survive.** An answer is persisted before it is acknowledged, and survives resume.
+5. **Counted retry.** The unit counted, and its count across resume, are stated; one retry, then the owner.
+6. **Own tabs only.** cleanup closes a tab only when its identity matches its ledger; when unsure, it does not close.
+7. **Completion is a valid report.** Complete means a report for this run's id, well formed and final. A file that
+   exists, is stale or is half written is not completion.
+8. **Fixed rules in briefs.** Every composed brief carries the scope rule (d-ah-20261014-122731) and the forbidden
+   commands. This guards the brief only; enforcing the commands is the hooks' guarantee, checked by their own tests.
 
-## 5. Acceptance while guards are rebuilt
+## 5. Minimal guards before the delete
 
-- **chatgpt-app.** Proposed: keep `test_e2e_real_app.py`. It caught both real defects of 2026-10-13. Its 11 cases
-  become the first contract guards for guarantees 2 and 7, and run as the e2e acceptance entry. The stand-in tests go.
-- **herdr-ops.** Proposed: `smoke_live.py`, which runs real herdr once, is the acceptance until the guards for §4 are
-  admitted. Each guard is admitted with its own RED evidence and is added to the acceptance as it lands.
+Before the delete commit, a guard (regression or contract, §3 R-b) runs in acceptance for each of these:
+
+- **herdr-ops**, as a state-transition or fault-injection check, may be one file:
+  - interruption just after delivery, then resume: no duplicate dispatch (4.2);
+  - interruption just after an owner answer is saved, then resume: the answer remains (4.4);
+  - cleanup does not close another worker's tab (4.6);
+  - a stale or half-written report is not completion (4.7).
+
+  `smoke_live.py` stays beside them as the real-process boundary check, not alone.
+- **chatgpt-app**: the real-app e2e cases that caught the two defects of 2026-10-13 (link escaping, trailing
+  whitespace), kept as regression guards, plus checks for isolation (4.1) and unknown-not-mismatch (4.3). The full
+  11-case e2e takes about 17 minutes (n=2 runs), past the 600 s acceptance limit (d-ah-20261007-022108). The landing
+  set is the cases that fit; the rest move to a separate deep e2e entry, and which gate requires the deep entry is the
+  owner's decision (R1).
+
+**One inventory, once.** Before the delete, the old tests are sorted coarsely by the guarantee, real defect or boundary
+they hold, and matched against §4. An important uncovered item gets a guard, or the owner retires it. This rescues no
+old test; it records what the delete gives up.
+
+**Collected, not just green.** Acceptance checks that each listed guard was collected and ran and passed: not skipped,
+xfailed or deselected. An `EVIDENCE.jsonl` line alone never makes a guard green. The switched acceptance is checked
+from outside the reset lane, not only by that lane's own run.
 
 ## 6. Order
 
-1. **Recording first.** Land explore-shape-1 (row t-ah-20261014-121649): `_dev/explore/`, `EVIDENCE.jsonl`, and
+1. **Recording.** Land explore-shape-1 (row t-ah-20261014-121649): `_dev/explore/`, `EVIDENCE.jsonl`,
    `check_test_evidence.py`.
-2. **Then the reset.** The owner approves §4. Then delete per R-a, and switch the two skills' acceptance per §5.
-3. **Then rebuild.** One lane per skill: explore in `_dev/explore/`, admit guards with evidence, and run the refactor
-   step.
-4. **Then resume.** The lanes waiting on these skills resume on the new acceptance: herdr-scope-1 (scope rule) and
-   chatgpt-cont-1 (continuation).
+2. **Approval.** The owner approves the §4 lists.
+3. **Inventory** of known real defects and of what the old tests hold (§5).
+4. **Minimal guards** (§5), admitted with their evidence.
+5. **Delete and switch** acceptance, in one commit with step 4's guards active.
+6. **Continue.** One lane per skill keeps exploring and admitting guards, with the refactor step (R-d). Then
+   herdr-scope-1 and chatgpt-cont-1 resume on the new acceptance.
 
 Lanes on other paths go on as they are: explore-shape-1 and todo-done-fix-1.
 
 ## 7. Recording mechanism (summary)
 
-`EVIDENCE.jsonl` in each test directory holds one line per kept test: its guarantee or finding, RED (the revision and
-expected assertion), GREEN (the revision), and the status, VERIFIED or UNVERIFIED. A test added without a line is
-refused. Exploration lives in `_dev/explore/` and cannot be committed. Both are built by row t-ah-20261014-121649.
+`EVIDENCE.jsonl` in each test directory holds one line per kept test: its ground (regression or contract, with its
+name), RED where required, GREEN, and status (VERIFIED or UNVERIFIED). A test added without a line is refused.
+Exploration lives in `_dev/explore/` and cannot be committed. Both are built by row t-ah-20261014-121649.
 
 ## 8. Not done
 
 - Deleting tests in other skills or in the repository `tests/`.
-- Keeping any of the deleted stand-in tests "just in case". A guarantee that needs one gets a designed guard instead.
+- Keeping deleted tests "just in case". A needed guarantee gets a designed guard.
 - A test count target or cap.
+- Judging the reset by test count. It is judged by detection (known defects and guarantee breaches caught), run cost,
+  and upkeep (tests and review rounds touched when one guarantee changes).
 
 ## 9. Open points
 
-- **R1** Does chatgpt-app keep its real-app e2e (§5)? Proposed: yes.
-- **R2** Is `smoke_live.py` an acceptable interim acceptance for herdr-ops, or is a short guard set required before
-  the delete lands?
-- **R3** Are the §4 lists the right guarantees? They are the owner's to approve.
-- **R4** Can `review_summary.py` refuse "missing test case" findings mechanically, or only the brief?
-- **R5** Should the farm stop rerunning the same suite on the same tree (open, receipts, check, landing, done)? It is
-  related but separate; not part of this spec unless the owner adds it.
+- **R1** Which gate requires the chatgpt-app deep e2e (the cases outside the 600 s landing set)?
+- **R2** Approve the §5 minimal guard list.
+- **R3** Approve the §4 guarantee lists.
+- **R4** The R-e classes are added to the reviewer brief and to `review_summary.py` validation, in the reset lane or a
+  lane of its own.
+- **R5** The farm reruns the same suite five times per lane (open, receipts, check, landing, done). Result reuse when
+  the code, tests, dependencies and settings are the same, never for real-app or outside-state tests, is filed as its
+  own row, apart from this spec.
