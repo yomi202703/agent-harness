@@ -1,6 +1,6 @@
 # Test consolidation: tests written to prove a fix, tests kept to guard main
 
-Status: draft spec, 2026-10-14, for the owner's review; no decision unit or row yet. Proposals and unresolved
+Status: superseded 2026-10-14 by _dev/plan/evidence-driven-verification-design.md (d-ah-20261014-120258); frozen. Proposals and unresolved
 choices are **O<n>** in §9.
 
 ## 1. Problem
