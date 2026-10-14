@@ -3,40 +3,28 @@
 
 The required paths and common ignore block come from check_repo_shape.py.
 TODO.policy.json uses the queue validator's empty grandfathered list;
-EVIDENCE.jsonl binds to HEAD, or an unreferenced empty commit in an unborn
-repository. That object gives the evidence validator a valid base without
-changing the branch, index or working files. Empty directories stay on disk;
+EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
+Git resolves that tree in every clone without an object or ref being written,
+and it grandfathers no tests. Empty directories stay on disk;
 setup does not add placeholder files or stage anything.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 
 from check_repo_shape import COMMON_IGNORE, REQUIRED, git
+from check_test_evidence import empty_tree
 
 
 def evidence_base(root: Path) -> str:
     head = git(root, "rev-parse", "--verify", "HEAD^{commit}")
     if head.returncode == 0:
         return head.stdout.strip()
-    # git plumbing only: no initial commit on the owner's branch and no
-    # requirement for the owner's identity to be configured.
-    tree = subprocess.run(
-        ("git", "-C", str(root), "hash-object", "-t", "tree", "-w", "--stdin"),
-        input="", capture_output=True, text=True, check=True).stdout.strip()
-    identity = dict(os.environ, GIT_AUTHOR_NAME="Repository setup",
-                    GIT_AUTHOR_EMAIL="setup@example.invalid",
-                    GIT_COMMITTER_NAME="Repository setup",
-                    GIT_COMMITTER_EMAIL="setup@example.invalid")
-    return subprocess.run(
-        ("git", "-C", str(root), "-c", "commit.gpgsign=false", "commit-tree", tree),
-        input="Empty test evidence base\n", capture_output=True, text=True,
-        env=identity, check=True).stdout.strip()
+    return empty_tree(root)
 
 
 def setup(root: Path) -> None:

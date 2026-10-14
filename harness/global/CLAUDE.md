@@ -29,7 +29,7 @@
 └── source/                           existing name: src/, scripts/, or module directories
 ```
 
-Bring a repository into shape with `scripts/setup_repo.py --root PATH`. (d-ah-20261014-140538)
+Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.py --root PATH`. (d-ah-20261014-140538)
 
 ## Language policy
 

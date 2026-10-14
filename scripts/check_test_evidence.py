@@ -7,6 +7,10 @@ beside it in the `EVIDENCE.jsonl` of its test directory, one line per guard
 sections 4.4 and 5). The first line of the file names the revision from which
 it binds; tests that already existed there are grandfathered.
 
+The base is a commit revision, or Git's empty tree for setup of an unborn
+repository. The empty tree grandfathers nothing and resolves in every clone.
+Other trees are not accepted as bases.
+
 The file:
 
     {"base": "<revision>"}
@@ -125,8 +129,20 @@ def base_tests(root: Path, base: str, directory: str) -> set[str]:
 
 
 def resolves(root: Path, revision: str) -> bool:
-    return git(root, "rev-parse", "--verify", "--quiet",
-               f"{revision}^{{commit}}").returncode == 0
+    return (git(root, "rev-parse", "--verify", "--quiet",
+                f"{revision}^{{commit}}").returncode == 0
+            or revision == empty_tree(root))
+
+
+def empty_tree(root: Path) -> str:
+    """Git's built-in empty tree, in this repository's object format.
+
+    No -w: setup leaves the branch, index and object store alone. Git can
+    ls-tree this value even when the object store has never held it.
+    """
+    return subprocess.run(
+        ("git", "-C", str(root), "hash-object", "-t", "tree", "--stdin"),
+        input="", capture_output=True, text=True, check=True).stdout.strip()
 
 
 def nonempty(value: object) -> bool:
@@ -186,7 +202,8 @@ def check_directory(root: Path, directory: str) -> list[str]:
         return out
     if not resolves(root, base):
         out.append(f"{root}: {shown}:1: base {base!r} is not a commit this "
-                   "clone holds, so nothing can be grandfathered from it")
+                   "clone holds or Git's empty tree, so nothing can be "
+                   "grandfathered from it")
         return out
 
     named: dict[str, int] = {}
