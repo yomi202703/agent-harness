@@ -1,0 +1,23 @@
+# TODO row for d-ah-20261014-183707: a failed --show never loses the issued id.
+lane = "chatgpt-show-id-1"
+owned_paths = [
+  "skills/chatgpt-app/scripts/ask.py",
+  "skills/chatgpt-app/scripts/tests/test_ask.py",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "show-failure-test"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests/test_ask.py", "-k", "show_failure"]
+red_at_base = "no show_failure test exists at base, and the code loses the id"
+
+[[acceptance]]
+name = "ask-unit-tests"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests/test_ask.py"]
