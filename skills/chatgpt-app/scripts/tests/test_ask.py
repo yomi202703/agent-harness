@@ -533,9 +533,23 @@ def _viewer_raises(conv):
     raise RuntimeError("the viewer broke")
 
 
-@pytest.mark.parametrize("failing_show", [_viewer_exits, _viewer_raises])
+def _viewer_deadline(conv):
+    raise cdp.SendDeadline()
+
+
+def _viewer_returns(conv):
+    return {"conversation_id": conv}, None
+
+
+@pytest.mark.parametrize("failing_show,fail_left", [
+    pytest.param(_viewer_exits, None, id="system-exit"),
+    pytest.param(_viewer_raises, None, id="exception"),
+    pytest.param(_viewer_deadline, None, id="send-deadline"),
+    pytest.param(_viewer_returns, 1, id="left-timeout"),
+    pytest.param(_viewer_returns, 2, id="bounded-left-timeout"),
+])
 def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
-        monkeypatch, capsys, failing_show):
+        monkeypatch, capsys, failing_show, fail_left):
     # 2026-10-14: a send passed reply and check and was issued, then show()
     # reached wait_signed_in, whose sys.exit(1) ended the process before the
     # id was printed (d-ah-20261014-183707).
@@ -546,12 +560,33 @@ def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
         target["conversation_id"] = "issued-id"
         return 0
     monkeypatch.setattr(ask, "run_prompt", prompt)
-    monkeypatch.setattr(ask, "show", failing_show)
+    before_show = []
+    def show(conv):
+        before_show.append(capsys.readouterr().out)
+        if fail_left is not None:
+            calls = 0
+            def expired(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls >= fail_left:
+                    raise TimeoutError("the page did not answer before the deadline")
+                return 1
+            # Fail the explicit post-show check or the bounded context's
+            # final check, without changing the successful send's checks.
+            monkeypatch.setattr(cdp, "_left", expired)
+        return failing_show(conv)
+    monkeypatch.setattr(ask, "show", show)
     monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
-    assert ask.run() == 0
+    rc = ask.run()
     out, err = capsys.readouterr()
-    assert out.splitlines() == ["issued-id"]
+    assert rc == 0, f"issued send returned {rc}; stdout={before_show + [out]!r}"
+    assert before_show == ["issued-id\n"]
+    assert out == "", "the issued id is printed exactly once, before show"
     assert "ERROR: could not show: " in err
+    if fail_left is not None:
+        assert "cdp._left()" in err
+    elif failing_show is _viewer_deadline:
+        assert "SendDeadline" in err
     nexts = [l for l in err.splitlines() if l.startswith("NEXT:")]
     assert len(nexts) == 1 and "`ask.py show issued-id`" in nexts[0]
 
