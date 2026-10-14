@@ -8,24 +8,28 @@
 ├── .gitignore
 ├── .env.example
 ├── .env                              secrets; gitignored; never committed
-├── data/                             required; gitignored; create when absent
-│   ├── raw/                          immutable inputs from outside, when any exist
-│   └── received/                     originals and conversation history, when any exist
+├── data/                             inputs from outside; gitignored
+│   ├── raw/                          immutable inputs from outside
+│   └── received/                     originals and conversation history
 ├── docs/                             the one governance directory
 │   ├── TODO.jsonl                    what is next
-│   ├── TODO.policy.json              grandfathered row ids; only where the TODO policy is on
+│   ├── TODO.policy.json              grandfathered row ids
 │   ├── decisions/                    why; append-only
-│   │   ├── README.md                 freeze pointer, once the repo leaves the prose ledger
+│   │   ├── README.md                 freeze pointer
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
 │   ├── failures/                     what went wrong; one record per broken premise
-│   └── sources.md                    origin index; only after a sweep of outside material
-├── _dev/                             drafts, only when the repo has any; never gitignored wholesale
+│   └── sources.md                    origin index of outside material
+├── _dev/                             drafts; never gitignored wholesale
 │   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
-│   └── archive/                      frozen drafts
-├── tests/                            may be empty
+│   ├── archive/                      frozen drafts
+│   └── explore/                      disposable exploration; ignored by git; never lands
+├── tests/                            kept tests (guards)
+│   └── EVIDENCE.jsonl                one line per kept test: its ground and its RED/GREEN evidence
 └── source/                           existing name: src/, scripts/, or module directories
 ```
+
+Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.py --root PATH`. (d-ah-20261014-140538)
 
 ## Language policy
 

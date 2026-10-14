@@ -1,10 +1,12 @@
+/.env
+/data/
+/_dev/explore/
 __pycache__/
 .pytest_cache/
 *.py[cod]
 .obsidian/
 /.worktrees/
 /scratchpad/
-/data/
 /_dev/archive/views/*.perception/
 /_dev/archive/**/*.perception/
 /skills/*/_dev/
