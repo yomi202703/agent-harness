@@ -1,8 +1,9 @@
 # PR landing: a ready lane becomes a pull request, and the owner merges it in a landing session
 
 Status: draft spec v0.2, 2026-10-14. v0.1 was reviewed by ChatGPT (owner-shown run, 2026-10-14), which returned a
-larger "PR-first Landing Train" spec; v0.2 keeps its phase 0 and 1 and moves the rest to later rows. There is no
-decision or row yet. Open points are **P<n>** in §9.
+larger "PR-first Landing Train" spec; v0.2 keeps its phase 0 and 1 and moves the rest to later rows. Settled by
+d-ah-20261014-163212 and d-ah-20261014-163159; rows t-ah-20261014-163314 (phase 0), 163338 (phase 1), 163350
+(phase 2), 163402 (phase 3). §9 records the owner's answers.
 
 ## 1. Owner's words
 
@@ -88,7 +89,11 @@ Phase 1 is done when one lane goes from writer to merged PR and closed lane with
 - Irreversible acts and `left_behind` recurrences stay the owner's.
 - No automatic merge.
 
-## 9. Open points
+## 9. Settled points
+
+Owner, 2026-10-14: 「P3通さない. P5して良い. p6変えましょう」. P3: governance stays direct on main, so the pre-push
+check lets a fast-forward of main through only when every new commit is governance. P5: standing permission for lane
+branch pushes after the leak gate. P6: a fine-grained token from `.env`.
 
 - **P3** Do decision units, rows and specs also go through PRs, or stay direct commits on main? ChatGPT's spec makes
   them PRs; that also stops the other session's direct commits, which L6 otherwise conflicts with.
