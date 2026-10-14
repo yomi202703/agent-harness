@@ -124,11 +124,17 @@ Before the delete commit, a guard (regression or contract, §3 R-b) runs in acce
   - a stale or half-written report is not completion (4.7).
 
   `smoke_live.py` stays beside them as the real-process boundary check, not alone.
-- **chatgpt-app**: the real-app e2e cases that caught the two defects of 2026-10-13 (link escaping, trailing
-  whitespace), kept as regression guards, plus checks for isolation (4.1) and unknown-not-mismatch (4.3). The full
-  11-case e2e takes about 17 minutes (n=2 runs), past the 600 s acceptance limit (d-ah-20261007-022108). The landing
-  set is the cases that fit; the rest move to a separate deep e2e entry, and which gate requires the deep entry is the
-  owner's decision (R1).
+- **chatgpt-app**: the real-app e2e shrinks from 11 cases to 2 (owner, 2026-10-14: 「2」). The 11 cases are one
+  boundary, stored prompt equals prompt sent, crossed with content shapes and with argv or file input; about 17
+  minutes (n=2 runs), mostly the 60 s pause between cases. The two kept:
+  1. one small prompt holding every shape at once (headings, a link, inline and fenced backquotes, lists, a table,
+     Japanese, inner blank lines) with leading and trailing whitespace, BOM and U+3000 around it. It catches both
+     defects of 2026-10-13 (link and backquote escaping, trailing whitespace) as a regression guard;
+  2. one prompt of 5000 characters or more, which the app takes as an attachment, a separate path inside the app.
+
+  argv against file input differs only in loading, before the app, and is checked without the app. Two cases with
+  one pause take about 2 to 3 minutes, inside the 600 s limit (d-ah-20261007-022108), so the e2e runs in landing
+  acceptance and no deep e2e entry is needed. Checks for isolation (4.1) and unknown-not-mismatch (4.3) join them.
 
 **One inventory, once.** Before the delete, the old tests are sorted coarsely by the guarantee, real defect or boundary
 they hold, and matched against §4. An important uncovered item gets a guard, or the owner retires it. This rescues no
@@ -167,7 +173,7 @@ Exploration lives in `_dev/explore/` and cannot be committed. Both are built by 
 
 ## 9. Open points
 
-- **R1** Which gate requires the chatgpt-app deep e2e (the cases outside the 600 s landing set)?
+- **R1** Settled: chatgpt-app keeps two real-app e2e cases in landing acceptance (§5); no deep e2e entry.
 - **R2** Approve the §5 minimal guard list.
 - **R3** Approve the §4 guarantee lists.
 - **R4** The R-e classes are added to the reviewer brief and to `review_summary.py` validation, in the reset lane or a
