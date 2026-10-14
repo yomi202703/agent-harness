@@ -4,6 +4,7 @@ __pycache__/
 .obsidian/
 /.worktrees/
 /scratchpad/
+/data/
 /_dev/archive/views/*.perception/
 /_dev/archive/**/*.perception/
 /skills/*/_dev/
