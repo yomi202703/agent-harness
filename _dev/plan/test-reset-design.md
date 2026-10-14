@@ -1,6 +1,6 @@
 # Test reset: herdr-ops and chatgpt-app start over with designed guards
 
-Status: draft spec v0.2, 2026-10-14. v0.2 takes in the ChatGPT review of v0.1 (conversation 6acefd2a), all five of its required changes, on the owner's 「OK」. There is no decision or row yet. It applies
+Status: draft spec v0.2, 2026-10-14. v0.2 takes in the ChatGPT review of v0.1 (conversation 6acefd2a), all five of its required changes, on the owner's 「OK」. Decided as d-ah-20261014-133351; rows t-ah-20261014-133410 (chatgpt-app), t-ah-20261014-133417 (herdr-ops), t-ah-20261014-133428 (farm reuse, R5). It applies
 d-ah-20261014-120258 (evidence-driven verification, `_dev/plan/evidence-driven-verification-design.md`) to two
 skills by resetting their tests, in place of that design's pilot (§8 there). Open points are **R<n>** in §9.
 
@@ -174,10 +174,9 @@ Exploration lives in `_dev/explore/` and cannot be committed. Both are built by 
 ## 9. Open points
 
 - **R1** Settled: chatgpt-app keeps two real-app e2e cases in landing acceptance (§5); no deep e2e entry.
-- **R2** Approve the §5 minimal guard list.
-- **R3** Approve the §4 guarantee lists.
-- **R4** The R-e classes are added to the reviewer brief and to `review_summary.py` validation, in the reset lane or a
-  lane of its own.
+- **R2** Settled: the §5 minimal guards, owner 「OK」 2026-10-14.
+- **R3** Settled: the §4 guarantee lists, owner 「OK」 2026-10-14.
+- **R4** Settled: the finding classes go into the herdr-ops reset row (t-ah-20261014-133417).
 - **R5** The farm reruns the same suite five times per lane (open, receipts, check, landing, done). Result reuse when
   the code, tests, dependencies and settings are the same, never for real-app or outside-state tests, is filed as its
   own row, apart from this spec.
