@@ -29,6 +29,8 @@
 └── source/                           existing name: src/, scripts/, or module directories
 ```
 
+Bring a repository into shape with `scripts/setup_repo.py --root PATH`. (d-ah-20261014-140538)
+
 ## Language policy
 
 - Write new and substantively rewritten model-facing docs, governance ledgers, and commit messages in English. Do not bulk-translate existing Japanese docs. (d-ah-20260930-031815)

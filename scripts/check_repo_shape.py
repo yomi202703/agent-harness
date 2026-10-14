@@ -26,7 +26,8 @@ what repositories happened to be, not the minimum they should be, and left
 `docs/` and `_dev/` optional. The source directory keeps its existing name, so
 it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
 exploration and never lands (d-ah-20261014-120258), so git must ignore it and
-nothing but its own `.gitignore` may be tracked under it.
+nothing may be tracked under it. Every repository's .gitignore starts with
+the block in harness/global/gitignore.common (d-ah-20261014-140538).
 
 The client data rule is the one rule that is not applied unless asked for, with
 `--client`. It was left out entirely at first, because measured across all nine
@@ -45,6 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+COMMON_IGNORE = ROOT / "harness/global/gitignore.common"
 
 ENV = ".env"
 ENV_EXAMPLE = ".env.example"
@@ -78,8 +80,6 @@ REQUIRED = (
     "tests/", "tests/EVIDENCE.jsonl",
 )
 EXPLORE = "_dev/explore"
-# The one path under it that may be tracked: the ignore that keeps the rest out.
-EXPLORE_IGNORE = "_dev/explore/.gitignore"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
     "docs/sources.md", "docs/decisions/README.md",
@@ -218,10 +218,9 @@ def explore_violations(root: Path) -> list[str]:
         raise RuntimeError(
             f"git ls-files {EXPLORE}/: {result.stderr.strip() or 'failed'}")
     for path in sorted(p for p in result.stdout.split("\0") if p):
-        if path != EXPLORE_IGNORE:
-            out.append(
-                f"{root}: {path!r} is tracked under {EXPLORE}/. Exploration "
-                "never lands; only its own .gitignore may be tracked there")
+        out.append(
+            f"{root}: {path!r} is tracked under {EXPLORE}/. Exploration "
+            "never lands")
     if (root / EXPLORE).is_dir() and not ignores_contents(root, EXPLORE):
         out.append(
             f"{root}: {EXPLORE}/ is not ignored by git, so exploration is one "
@@ -316,6 +315,10 @@ def check_root(root: Path, client: bool = False) -> Result:
             violations.append(
                 f"{root}: no {GITIGNORE}. Every rule below about what a tree "
                 "keeps out of git is unanswerable without one")
+        elif not (root / GITIGNORE).read_bytes().startswith(COMMON_IGNORE.read_bytes()):
+            violations.append(
+                f"{root}: .gitignore does not begin with the common block "
+                "from harness/global/gitignore.common")
 
         # Every drawn entry, on disk, whether git tracks it or ignores it
         # (d-ah-20261014-121625). One line per tree, naming what it lacks.
@@ -385,7 +388,7 @@ def check_root(root: Path, client: bool = False) -> Result:
             violations.append(
                 f"{root}: staged change rewrites {rewritten}. {FROZEN} holds "
                 "frozen drafts; add one, never change one")
-    except RuntimeError as exc:
+    except (RuntimeError, OSError) as exc:
         return Result(errors=(str(exc),))
 
     return Result(tuple(violations))

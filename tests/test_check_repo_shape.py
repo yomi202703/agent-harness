@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # What every fixture ignores, so a test that rewrites .gitignore keeps the
 # drawn `.env` and `data/` out of git and breaks only what it means to break.
-IGNORE = "*.pyc\n.env\ndata/\n"
+IGNORE = checker.COMMON_IGNORE.read_text(encoding="utf-8") + "*.pyc\n"
 
 
 def build_complete(root: Path) -> None:
@@ -37,8 +37,6 @@ def build_complete(root: Path) -> None:
             path.write_text("", encoding="utf-8")
     (root / ".gitignore").write_text(IGNORE, encoding="utf-8")
     (root / "README.md").write_text("# fixture\n", encoding="utf-8")
-    (root / checker.EXPLORE_IGNORE).write_text("*\n!.gitignore\n",
-                                               encoding="utf-8")
 
 
 class RepoFixture(unittest.TestCase):
@@ -85,6 +83,14 @@ class RepoFixture(unittest.TestCase):
 class ShapeTests(RepoFixture):
     def test_a_well_shaped_tree_passes(self) -> None:
         self.assertEqual(self.check().returncode, 0)
+
+    def test_gitignore_must_begin_with_the_verbatim_common_block(self) -> None:
+        block = checker.COMMON_IGNORE.read_text(encoding="utf-8")
+        for broken in ("# comment\n" + block, "".join(reversed(block.splitlines(True))),
+                       block.replace("/.env\n", ".env\n")):
+            with self.subTest(block=broken):
+                self.write(".gitignore", broken)
+                self.assertOneViolation("does not begin with the common block")
 
     def test_a_missing_gitignore_is_a_violation(self) -> None:
         (self.root / ".gitignore").unlink()
@@ -222,7 +228,7 @@ class DocsShapeTests(RepoFixture):
 
 class EnvTests(RepoFixture):
     def test_an_unignored_env_is_a_violation(self) -> None:
-        self.write(".gitignore", "*.pyc\ndata/\n")
+        self.write(".gitignore", IGNORE + "!/.env\n")
         self.write(".env", "TOKEN=x\n")
         result = self.check()
         self.assertEqual(result.returncode, 1)
@@ -357,11 +363,10 @@ class RequiredEntryTests(RepoFixture):
 class ExploreTests(RepoFixture):
     """`_dev/explore/` is disposable and never lands (d-ah-20261014-120258)."""
 
-    def test_its_own_gitignore_is_the_one_tracked_path_allowed(self) -> None:
-        self.assertEqual(self.git("ls-files", "_dev/explore").split(),
-                         ["_dev/explore/.gitignore"])
-        self.write("_dev/explore/probe_test.py", "def test_x(): pass\n")
-        self.assertEqual(self.check().returncode, 0)
+    def test_a_tracked_explore_gitignore_is_refused(self) -> None:
+        self.write("_dev/explore/.gitignore", "*\n!.gitignore\n")
+        self.git("add", "-f", "_dev/explore/.gitignore")
+        self.assertOneViolation("'_dev/explore/.gitignore' is tracked")
 
     def test_a_tracked_file_under_explore_is_refused(self) -> None:
         self.write("_dev/explore/probe_test.py", "def test_x(): pass\n")
@@ -375,14 +380,12 @@ class ExploreTests(RepoFixture):
         self.assertOneViolation("'_dev/explore/deep/notes.md' is tracked")
 
     def test_an_explore_that_git_does_not_ignore_is_refused(self) -> None:
-        self.git("rm", "-q", checker.EXPLORE_IGNORE)
-        (self.root / "_dev/explore").mkdir(exist_ok=True)
+        self.write(".gitignore", IGNORE + "!/_dev/explore/\n!/_dev/explore/**\n")
         self.assertOneViolation("_dev/explore/ is not ignored by git")
 
     def test_an_explore_ignored_from_the_root_gitignore_passes(self) -> None:
-        self.git("rm", "-q", checker.EXPLORE_IGNORE)
-        (self.root / "_dev/explore").mkdir(exist_ok=True)
-        self.write(".gitignore", IGNORE + "/_dev/explore/\n")
+        self.assertFalse((self.root / "_dev/explore/.gitignore").exists())
+        self.write("_dev/explore/probe_test.py", "def test_x(): pass\n")
         self.assertEqual(self.check().returncode, 0)
 
 
@@ -468,7 +471,7 @@ class ClientDataTests(RepoFixture):
 
     def test_the_rule_is_off_without_the_flag(self) -> None:
         self.write("data/received/x.xlsx", "client material\n")
-        self.write(".gitignore", "*.pyc\n.env\n")
+        self.write(".gitignore", IGNORE + "!/data/\n!/data/**\n")
         self.assertEqual(self.check().returncode, 0)
 
     def test_an_ignored_data_directory_with_nothing_tracked_passes(self) -> None:
