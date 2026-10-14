@@ -33,6 +33,12 @@ UNSET = object()
 # id the app made itself (`local-chatgpt:<uuid>`), on its sidebar row too.
 LOCAL = "local-chatgpt:"
 INVENTED = "0f1e2d3c-4b5a-4968-8776-655443322110"
+# What JavaScript's String.prototype.trim removes: the app builds the user
+# message from `prompt.trim()` (26.1007.30912 bundle, `zsi`), and a send of a
+# prompt with leading or trailing whitespace was stored without it
+# (2026-10-13), so the stand-in server stores what the app would.
+JS_TRIM = (" \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+           "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 
 
 class PageSteps:
@@ -103,6 +109,7 @@ class Account:
         self.on_request = None
         self.edit = None
         self.requests = []
+        self.read_failures = {}      # request number -> request-service envelope
 
     def next_id(self):
         self.made += 1
@@ -150,6 +157,8 @@ class Account:
         n = sum(1 for _r, c in self.requests if c == conv)
         if self.on_request:
             self.on_request(self, route, conv, n)
+        if n in self.read_failures:
+            return self.read_failures[n]
         if conv.startswith(LOCAL):
             # Measured on 26.1007.30912 with an invented uuid: the graph
             # route answers 400 for the local form, 404 for an unknown id.
@@ -212,6 +221,7 @@ class StandInPage:
         self.selection_to = None     # where a handler moves the selection:
                                      # "other", "caret" or "none" (finding 9:2)
         self.after_insert = None     # page -> runs once text reached the composer
+        self.after_paste = None      # page -> runs inside each paste's handler
         self.before_send = None      # page -> runs before the send is triggered
         self.before_key = None       # page -> runs as a key is pressed
         self.after_key = None        # page -> runs once a key was handled
@@ -221,6 +231,8 @@ class StandInPage:
         self.refuse_insert = False   # the composer does not take inserted text
         self.insert_cap = None       # the composer keeps only this many characters
         self.native = 0              # insertion work units (page_steps.js)
+        self.attached = []           # lengths of pastes turned into attachments
+        self.pastes = []             # text/plain payload of each paste
         self.refuse_delete = False   # nor a deletion
         self.unreadable = set()      # send steps whose answer never comes back
         self.raises = set()          # send steps whose evaluation times out
@@ -378,7 +390,8 @@ class StandInPage:
         the step left it, and the step is replayed with the page it made."""
         g = self.guard
         pre = self.for_steps()
-        hooks = {"focus": self.after_focus, "select": self.after_select}
+        hooks = {"focus": self.after_focus, "select": self.after_select,
+                 "paste": self.after_paste}
         posts = {}
 
         def took(done):
@@ -399,6 +412,8 @@ class StandInPage:
             self.selection_to = None    # a move, made once, by that handler
         took(done)
         self.native += done["native"]
+        self.attached += done["attached"]
+        self.pastes += done["pastes"]
         for edit in done["inserted"]:
             self.inserted.append((self.conv if edit["into"] == "composer"
                                   else edit["into"], edit["text"]))
@@ -605,7 +620,8 @@ class StandInPage:
             else:
                 self.href = cdp.CONVERSATION_URL + self.conv
         self.highlighted = True
-        self.add_turn(text, f"reply to: {text}")
+        stored = text.strip(JS_TRIM)
+        self.add_turn(stored, f"reply to: {stored}")
         if self.after_send:
             self.after_send(self)
         return True
@@ -704,7 +720,9 @@ ARGV_MAX = 1048576
 def _large_prompt():
     line = "+    return compare(left, right)  # 差分 line %06d\n"
     count = ARGV_MAX // len((line % 0).encode()) + 100
-    return "Review this diff.\n" + "".join(line % n for n in range(count))
+    # No trailing newline: the app stores a prompt trimmed (JS_TRIM).
+    return ("Review this diff.\n"
+            + "".join(line % n for n in range(count))).rstrip("\n")
 
 
 def test_a_prompt_above_the_argv_limit_is_sent_whole_from_a_file(
@@ -1628,6 +1646,70 @@ def test_fetch_reads_two_equal_brackets_around_the_graph(app, capsys):
         (ask.GRAPH_ROUTE, "c-long"), (ask.STREAM_ROUTE, "c-long")]
 
 
+def _rate_limit(retry_after=0):
+    return {"error": "the app request failed: Error (HTTP 429)",
+            "status": 429, "retry_after": retry_after}
+
+
+@pytest.mark.parametrize("at", [1, 2, 3, 4, 5])
+def test_rate_limited_send_read_retries_and_issues_once(app, capsys, at):
+    app.account.read_failures[at] = _rate_limit()
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.issued() == ["c-0001"] and app.account.made == 1
+    assert app.page.typed == [PROMPT]
+    assert len(app.account.requests) == 6
+
+
+def test_rate_limit_until_send_deadline_is_timeout_and_never_resends(
+        app, monkeypatch, capsys):
+    app.account.read_failures = dict.fromkeys(range(1, 100), _rate_limit(300))
+    now = [0.0]
+    monkeypatch.setattr(ask.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ask.time, "sleep", lambda seconds: now.__setitem__(
+        0, now[0] + seconds))
+    assert ask.main(["--timeout", "120", PROMPT]) == 5
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.issued() == []
+    assert "check stage" in captured.err and "the prompt was sent" in captured.err
+    assert app.account.made == 1 and app.page.typed == [PROMPT]
+    assert len(app.account.requests) == 1
+
+
+def test_mismatch_after_rate_limit_is_still_exit_9(app, capsys):
+    app.account.read_failures[1] = _rate_limit()
+    app.page.after_send = lambda page: page.account.conversations[
+        page.conv][0].update(user="changed")
+    assert ask.main([PROMPT]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and app.issued() == []
+    assert "its first is not the prompt this send typed" in captured.err
+    assert app.account.made == 1
+
+
+@pytest.mark.parametrize("at", [1, 2, 3, 4, 5])
+def test_fetch_retries_rate_limit_without_sending(app, capsys, at):
+    whole = _long_conversation(app)
+    app.account.read_failures[at] = _rate_limit(12)
+    assert ask.main(["fetch", "c-long"]) == 0
+    assert json.loads(capsys.readouterr().out)["turns"] == whole
+    assert app.account.made == 0 and app.page.typed == []
+
+
+def test_fetch_read_retry_uses_its_timeout(app, monkeypatch, capsys):
+    _long_conversation(app)
+    app.account.read_failures = dict.fromkeys(range(1, 100), _rate_limit(300))
+    now = [0.0]
+    monkeypatch.setattr(ask.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ask.time, "sleep", lambda seconds: now.__setitem__(
+        0, now[0] + seconds))
+    assert ask.main(["--timeout", "10", "fetch", "c-long"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "timeout" in captured.err.lower()
+    assert now[0] == 10 and len(app.account.requests) == 1
+    assert app.account.made == 0
+
+
 def _fails_closed(app, capsys, command=("fetch",)):
     assert ask.main(list(command) + ["c-long"]) == 1
     captured = capsys.readouterr()
@@ -2091,10 +2173,10 @@ INDENTED = "Steps:\n    1. first\n    2. second\n"
 
 @pytest.mark.parametrize("stored", [
     "Steps:\n1. first\n2. second\n",          # finding 4:3: indentation removed
-    "Steps:\n    1. first\n    2. second",    # the trailing newline dropped
+    "Steps:\n    1. first\n    2.  second",   # an internal space added
     "Steps:\n    1. first\n    2. second\n\n",
     "Steps: 1. first 2. second",
-], ids=["dedented", "no-trailing-newline", "extra-newline", "collapsed"])
+], ids=["dedented", "internal-space", "extra-newline", "collapsed"])
 def test_a_stored_prompt_that_differs_in_whitespace_is_refused(app, capsys,
                                                                stored):
     def stored_as(page):
@@ -2107,9 +2189,48 @@ def test_a_stored_prompt_that_differs_in_whitespace_is_refused(app, capsys,
 
 
 def test_a_stored_prompt_identical_to_the_typed_one_is_issued(app, capsys):
-    assert ask.main([INDENTED]) == 0
+    prompt = INDENTED + "end."
+    assert ask.main([prompt]) == 0
     assert capsys.readouterr().out == "c-0001\n"
-    assert app.page.typed == [INDENTED] and app.issued() == ["c-0001"]
+    assert app.page.typed == [prompt] and app.issued() == ["c-0001"]
+
+
+@pytest.mark.parametrize("prompt", [
+    INDENTED,                                  # a file's trailing newline
+    "  indented first line\nend.",             # leading spaces
+    "\ufeffa byte-order mark first",
+    JS_TRIM + "Begin\n  keep internal indentation\nend." + JS_TRIM,
+], ids=["trailing-newline", "leading-spaces", "bom", "all-js-whitespace"])
+@pytest.mark.parametrize("route", ["argv", "file"])
+def test_a_prompt_the_app_trims_is_trimmed_before_typing_and_issued(
+        app, capsys, tmp_path, prompt, route):
+    expected = prompt.strip(JS_TRIM)
+    argv = [prompt]
+    if route == "file":
+        path = tmp_path / "prompt.txt"
+        path.write_bytes(prompt.encode())
+        argv = ["--prompt-file", str(path)]
+    rc = ask.main(argv)
+    captured = capsys.readouterr()
+    assert rc == 0 and captured.out == "c-0001\n"
+    assert "trimmed" in captured.err and prompt not in captured.err
+    assert app.page.typed == [expected] and app.issued() == ["c-0001"]
+    assert app.account.conversations["c-0001"][0]["user"] == expected
+
+
+@pytest.mark.parametrize("prompt", ["", " \n\t", "\ufeff\u3000"])
+@pytest.mark.parametrize("route", ["argv", "file"])
+def test_empty_after_trim_refuses_before_claiming(
+        app, monkeypatch, capsys, tmp_path, prompt, route):
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: pytest.fail("claimed"))
+    argv = [prompt]
+    if route == "file":
+        path = tmp_path / "prompt.txt"
+        path.write_bytes(prompt.encode())
+        argv = ["--prompt-file", str(path)]
+    assert ask.main(argv) == 2
+    assert capsys.readouterr().out == ""
+    assert app.page.typed == [] and app.account.made == 0
 
 
 # --- round 4: the fetch's cleanup reaps its own instance's crash helpers ------

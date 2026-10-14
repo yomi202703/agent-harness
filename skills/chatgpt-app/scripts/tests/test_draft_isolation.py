@@ -57,8 +57,8 @@ def _started_on_home(*ports):
         PROCS[port] = (40000 + port, (1791, port))
         os.makedirs(ask.LOCK_DIR, exist_ok=True)
         with open(ask._home_record(port), "w") as handle:
-            json.dump({"pid": PROCS[port][0], "start": list(PROCS[port][1])},
-                      handle)
+            json.dump({"pid": PROCS[port][0], "start": list(PROCS[port][1]),
+                       "settings": ask.DESKTOP_SETTINGS}, handle)
 
 
 DRAFT_FILES = [".codex-global-state.json", ".codex-global-state.json.bak",
@@ -474,6 +474,32 @@ def test_start_managed_records_the_instance_it_started(monkeypatch):
     assert not ask.on_home(9336)
     PROCS[9336] = (777, (1791, 6))
     assert not ask.on_home(9336)
+
+
+@pytest.mark.parametrize("settings", [
+    None,                                            # an older ask.py's record
+    {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": None},
+    {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": False},
+    {"conversationDetailMode": "STEPS_PROSE", "composerPlainTextMode": 1},
+], ids=["no-settings", "no-plain-text", "plain-text-off", "integer-not-boolean"])
+def test_an_instance_started_without_the_plain_text_composer_is_not_taken(
+        monkeypatch, settings):
+    # Its composer stores a prompt with a link through a markdown serializer
+    # and swallows the insertion's paste (insert_prompt), so it is not on its
+    # home for a claim; `down` quits it and the next start writes the keys.
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: port == 9336)
+    _started_on_home(9336)
+    assert ask.on_home(9336) and ask.worker_ports() == [9336]
+    with open(ask._home_record(9336)) as handle:
+        record = json.load(handle)
+    if settings is None:
+        del record["settings"]
+    else:
+        record["settings"] = settings
+    with open(ask._home_record(9336), "w") as handle:
+        json.dump(record, handle)
+    assert not ask.on_home(9336)
+    assert 9336 not in ask.worker_ports()
 
 
 def test_up_on_a_managed_port_starts_it_on_its_own_home_under_the_lock(

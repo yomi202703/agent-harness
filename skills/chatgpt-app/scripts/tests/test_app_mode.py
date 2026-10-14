@@ -369,7 +369,9 @@ def _mode(home):
 def test_a_fresh_home_is_started_in_chatgpt_mode(tmp_path):
     home = ask.prepare_home(9336)
     assert home.startswith(ask.HOMES_DIR + os.sep)
-    assert _mode(home) == {"desktop": {"conversationDetailMode": "STEPS_PROSE"}}
+    assert _mode(home) == {"desktop": {"conversationDetailMode": "STEPS_PROSE",
+                                       "composerPlainTextMode": True}}
+    assert ask.desktop_settings(home) == ask.DESKTOP_SETTINGS
     mode = os.stat(os.path.join(home, "config.toml")).st_mode
     assert stat.S_IMODE(mode) == 0o600
 
@@ -379,6 +381,7 @@ def test_a_codex_setting_is_replaced_and_nothing_else_moves(tmp_path):
     os.makedirs(home)
     text = ('notify = ["x"]\n\n[desktop]\nfollowUpQueueMode = "queue"\n'
             'conversationDetailMode = "STEPS_COMMANDS"\n'
+            'composerPlainTextMode = false\n'
             '"ambient-suggestions-enabled" = false\n\n'
             '[plugins."a@b"]\nenabled = true\n')
     with open(os.path.join(home, "config.toml"), "w") as handle:
@@ -387,6 +390,7 @@ def test_a_codex_setting_is_replaced_and_nothing_else_moves(tmp_path):
     got = _mode(home)
     assert got["desktop"] == {"followUpQueueMode": "queue",
                               "conversationDetailMode": "STEPS_PROSE",
+                              "composerPlainTextMode": True,
                               "ambient-suggestions-enabled": False}
     assert got["notify"] == ["x"] and got["plugins"] == {"a@b": {"enabled": True}}
 
@@ -404,6 +408,7 @@ def test_the_setting_is_added_to_a_config_without_it(tmp_path, text):
     assert ask.set_chatgpt_mode(home) is None
     got = _mode(home)
     assert got["desktop"].pop("conversationDetailMode") == "STEPS_PROSE"
+    assert got["desktop"].pop("composerPlainTextMode") is True
     assert got == dict(before, desktop=before.get("desktop", {}))
 
 
@@ -429,7 +434,36 @@ def test_a_home_already_in_chatgpt_mode_is_not_rewritten(tmp_path):
     os.makedirs(home)
     path = os.path.join(home, "config.toml")
     with open(path, "w") as handle:
-        handle.write('[desktop]\nconversationDetailMode = "STEPS_PROSE" # kept\n')
+        handle.write('[desktop]\nconversationDetailMode = "STEPS_PROSE" # kept\n'
+                     'composerPlainTextMode = true\n')
     os.utime(path, (1, 1))
     assert ask.set_chatgpt_mode(home) is None
     assert os.stat(path).st_mtime == 1
+
+
+def test_a_home_in_chatgpt_mode_without_the_plain_text_composer_gets_it(
+        tmp_path):
+    # A home an older ask.py prepared holds the mode alone; the composer's
+    # plain-text mode is added and the mode line is left as it was.
+    home = str(tmp_path / "h")
+    os.makedirs(home)
+    path = os.path.join(home, "config.toml")
+    with open(path, "w") as handle:
+        handle.write('[desktop]\nconversationDetailMode = "STEPS_PROSE" # kept\n')
+    assert ask.desktop_settings(home) == {"conversationDetailMode": "STEPS_PROSE",
+                                          "composerPlainTextMode": None}
+    assert ask.set_chatgpt_mode(home) is None
+    with open(path) as handle:
+        assert '"STEPS_PROSE" # kept' in handle.read()
+    assert ask.desktop_settings(home) == ask.DESKTOP_SETTINGS
+
+
+@pytest.mark.parametrize("value", ["1", "1.0"])
+def test_plain_text_mode_requires_a_boolean_not_an_equal_number(tmp_path, value):
+    home = tmp_path / "home"
+    home.mkdir()
+    path = home / "config.toml"
+    path.write_text('[desktop]\nconversationDetailMode = "STEPS_PROSE"\n'
+                    f'composerPlainTextMode = {value}\n')
+    assert ask.set_chatgpt_mode(str(home)) is None
+    assert ask.desktop_settings(str(home))["composerPlainTextMode"] is True

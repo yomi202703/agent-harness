@@ -109,7 +109,7 @@ ORIGINAL_HTTP_OPEN = cdp._http_open
 ORIGINAL_URLOPEN = cdp.urllib.request.urlopen
 
 
-@pytest.mark.parametrize('site', ['input', 'preflight', 'filesystem',
+@pytest.mark.parametrize('site', ['input', 'trim', 'preflight', 'filesystem',
                                   'process-start', 'bookkeeping', 'show'])
 def test_synchronous_external_work_cannot_escape_the_send_deadline(
         app, monkeypatch, capsys, tmp_path, site):
@@ -124,6 +124,8 @@ def test_synchronous_external_work_cannot_escape_the_send_deadline(
         monkeypatch.setattr(ask, 'read_prompt_file', stall)
         monkeypatch.setattr(sys, 'argv', ['ask.py', '--timeout', '1',
                                          '--prompt-file', '-'])
+    elif site == 'trim':
+        monkeypatch.setattr(ask, 'trim_prompt', stall)
     elif site == 'preflight':
         monkeypatch.setattr(ask, 'prompt_refusal', stall)
     elif site == 'filesystem':

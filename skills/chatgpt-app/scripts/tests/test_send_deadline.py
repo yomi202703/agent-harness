@@ -1,4 +1,4 @@
-"""--timeout bounds the whole send, and a large prompt goes in as one paste
+"""--timeout bounds the whole send, and a large prompt goes in as paste pieces
 (t-ah-20261013-181921).
 
 The deadline tests run the real ask.py over the real cdp.WS: the stand-in
@@ -294,7 +294,7 @@ def test_a_queue_for_a_busy_window_ends_at_the_timeout(
     assert app.page.typed == []
 
 
-# --- the insertion: one paste, not one native edit per line ------------------
+# --- insertion: paste pieces, avoiding a native edit per line ---------------
 
 def _indented(size):
     """An indented file like the owner's (1,200,129 bytes, 2026-10-13)."""
@@ -320,9 +320,14 @@ def test_a_large_indented_prompt_goes_in_with_work_linear_in_its_lines(
     assert app.page.native <= 2 * lines, app.page.native
 
 
-FIDELITY = ("  two leading spaces\nend  doubled  spaces \n\n\nafter two "
-            "blank lines\n\ta tab, a literal no-break space and "
-            "  mixed\n<b>&amp;</b> \"quoted\" &lt;\n\n")
+# Whitespace inside the prompt only: the app trims a prompt's ends
+# (test_new_conversation.JS_TRIM). The markdown shapes are literal text in
+# the plain-text composer, stored as typed (2026-10-13).
+FIDELITY = ("Begin:\n  two leading spaces\nend  doubled  spaces \n\n\nafter "
+            "two blank lines\n\ta tab, a literal no-break space and "
+            "  mixed\n<b>&amp;</b> \"quoted\" &lt;\n\n"
+            "## a heading, `code`, *stars*, [a](https://example.com/a_b)\n"
+            "```\nfenced\n```\n| a | b |\n|---|---|\n- item\n日本語の行.")
 
 
 def test_spaces_blank_lines_and_a_no_break_space_go_in_exactly(
@@ -334,15 +339,68 @@ def test_spaces_blank_lines_and_a_no_break_space_go_in_exactly(
     assert app.account.conversations["c-0001"][0]["user"] == FIDELITY
 
 
-def test_the_paste_is_one_marked_slice_of_one_paragraph_a_line(app):  # noqa: F811
-    # Without the slice marker ProseMirror folds whitespace; with text/plain
-    # alone it folds blank lines (page_steps.js). The step's markup is what
-    # keeps them.
+def test_the_paste_is_text_plain_in_pieces_below_the_attachment_size(
+        app, capsys):  # noqa: F811
+    # In plain-text mode the app's paste handler ignores a paste with no
+    # text/plain, and turns one of 5000 units or more into a "Pasted text"
+    # attachment (page_steps.js). 12,001 characters go in as pieces of at
+    # most PASTE_CHUNK, the composer holding them as one text.
     source = inspect.getsource(ask.insert_prompt)
-    assert "data-pm-slice=\"1 1 []\"" in source
-    assert "setData('text/html'" in source
-    assert "text/plain'" not in source
+    body = source.split('"""', 2)[2]
+    assert "setData('text/plain'" in body and "text/html" not in body
     assert "execCommand('insertText', false" not in source
+    assert ask.PASTE_CHUNK < 5000
+    prompt = ("0123456789" * 1200) + "."
+    assert ask.main([prompt]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.attached == []
+    assert list(map(len, app.page.pastes)) == [4000, 4000, 4000, 1]
+    assert app.page.inserted == [(None, prompt)]
+    assert app.account.conversations["c-0001"][0]["user"] == prompt
+
+
+def test_a_piece_never_splits_a_surrogate_pair(app, capsys):  # noqa: F811
+    # An astral character across a piece boundary would paste two lone
+    # surrogates; the boundary moves back one unit instead.
+    prompt = "x" * (ask.PASTE_CHUNK - 1) + "\U0001F600" + "y" * 10
+    assert ask.main([prompt]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert app.page.inserted == [(None, prompt)]
+    assert app.page.pastes == ["x" * (ask.PASTE_CHUNK - 1), "\U0001F600" + "y" * 10]
+
+
+def test_a_single_paste_of_the_whole_prompt_would_become_an_attachment(
+        app, capsys, monkeypatch):  # noqa: F811
+    # The stand-in holds the app's limit: one paste of 5000 units is not
+    # composer text, so the composer stays empty and nothing is sent.
+    monkeypatch.setattr(ask, "PASTE_CHUNK", 10**6)
+    rc = ask.main(["z" * 5000])
+    captured = capsys.readouterr()
+    assert rc == 8 and "did not take the prompt exactly" in captured.err
+    assert app.page.attached == [5000] and app.page.typed == []
+
+
+@pytest.mark.parametrize("change", ["route", "composer", "document", "selection"])
+def test_each_piece_reproves_the_page_and_selection_before_the_next_paste(
+        app, capsys, change):  # noqa: F811
+    prompt = "x" * ask.PASTE_CHUNK + "must not be pasted"
+    def changed(page):
+        if change == "route":
+            page.href = cdp.MAIN_URL + "?elsewhere"
+        elif change == "composer":
+            page.composer_el = "replacement"
+        elif change == "document":
+            page.guard = None
+        else:
+            page.other_editor = "owner text"
+            page.selection_to = "other"
+    app.page.after_paste = changed
+    assert ask.main([prompt]) == 8
+    assert capsys.readouterr().out == ""
+    assert app.page.inserted == [(None, "x" * ask.PASTE_CHUNK)]
+    assert app.page.typed == [] and app.issued() == []
+    if change == "selection":
+        assert app.page.other_editor == "owner text"
 
 
 # --- cdp: one deadline over every call --------------------------------------

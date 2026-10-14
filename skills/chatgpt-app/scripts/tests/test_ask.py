@@ -1029,11 +1029,10 @@ def test_a_prompt_source_given_twice_or_unreadable_is_a_usage_error(
     assert "a prompt from a file" not in err
 
 
-def test_a_prompt_file_is_the_prompt_byte_for_byte(monkeypatch, tmp_path):
-    # A trailing newline is part of it: issue() compares without
-    # normalisation (finding 4:3), so nothing here strips one.
+def test_a_prompt_file_is_decoded_exactly_then_trimmed_before_sending(monkeypatch, tmp_path):
     path = tmp_path / "p.txt"
     path.write_bytes("line one\n\n  indented ü\n".encode())
+    assert ask.read_prompt_file(str(path)) == ("line one\n\n  indented ü\n", None)
     sent = []
     monkeypatch.setattr(ask, "claim", lambda *a, **k: (
         "ws", {"id": "AAAA1111", "port": 9336}, _FakeLock(9336, "AAAA1111")))
@@ -1041,7 +1040,7 @@ def test_a_prompt_file_is_the_prompt_byte_for_byte(monkeypatch, tmp_path):
         sent.append(prompt), 0)[1])
     monkeypatch.setattr(ask, "mark_used", lambda p: None)
     assert ask.main(["--prompt-file", str(path)]) == 0
-    assert sent == ["line one\n\n  indented ü\n"]
+    assert sent == ["line one\n\n  indented ü"]
 
 
 def test_a_cdp_message_above_the_argv_limit_travels_whole_both_ways():
