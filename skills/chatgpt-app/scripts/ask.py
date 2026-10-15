@@ -79,11 +79,15 @@ prompts never claim and `down` leaves alone unless that port is named.
 Exit codes: 0 id printed (fetch/read: conversation printed) | 1 app or window
 not reachable, or a fetch / read --all could not prove a finished snapshot
 (nothing printed) | 2 usage | 3 not signed in | 5 a send timed out (no id is
-printed or issued; stderr names the stage the deadline met) or a plain
+printed or issued; stderr names the stage the deadline met), or its outcome
+is unknown: the page could not be read after a click that may have sent,
+or the check could not read the stored conversation (no id is issued; never
+resend before checking), or a plain
 read found the reply still being written (it prints what had arrived) |
 6 every window was busy within --wait | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat (nothing was
-sent) | 9 the sent conversation failed its check (no id issued) | 10 the id
+sent) | 9 the sent conversation's stored prompt was read and refused: not
+the prompt typed, or not this send's own conversation (no id issued) | 10 the id
 was not issued by this script. A non-zero exit ends stderr with a `NEXT:`
 line saying what the caller does about it.
 """
@@ -376,6 +380,7 @@ class SendClock:
         self.stage = None
         self.since = self.started
         self.left = "nothing"
+        self.conversation_id = None
         self.port = PORT
         self.defer_id = False
         self.reported_timeout = False
@@ -426,6 +431,14 @@ class SendClock:
                                          0.000001), timer[1])
 
 
+# Every unknown outcome after a possible send requires the owner's check
+# before resending (d-ah-20261015-133924; test-reset-design.md 4.4).
+CHECK_BEFORE_RESEND_NEXT = (
+    "the prompt must not be resent before the owner has checked the "
+    "conversation named above, or that instance's conversations if no id is "
+    "named (fetch takes only an issued id): report the diagnostic to the owner")
+
+
 # What a send that met its deadline says it left behind, by what it had
 # done: (the ERROR line's clause, the NEXT line).
 TIMED_OUT = {
@@ -438,18 +451,14 @@ TIMED_OUT = {
               "then rerun with a longer --timeout"),
     "maybe": ("the click may have sent the prompt, so it was not clicked "
               "again, and no id was issued",
-              "the prompt may have been sent but no id was issued, so there "
-              "is nothing to fetch; report the ERROR line to the owner "
-              "before sending it again"),
+              CHECK_BEFORE_RESEND_NEXT),
     "sent": ("the prompt was sent, but no id was issued",
-             None),
+             CHECK_BEFORE_RESEND_NEXT),
     "recording": ("the prompt was sent and its id may already be recorded, "
                   "but no id was printed",
-                  "do not resend; report this timeout to the owner, since "
-                  "its id may already be recorded but was not printed"),
+                  CHECK_BEFORE_RESEND_NEXT),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
-                "do not resend; report this timeout to the owner, since "
-                "its id was recorded but not printed"),
+                CHECK_BEFORE_RESEND_NEXT),
 }
 
 
@@ -462,6 +471,8 @@ def timed_out(clock, left, port=PORT):
     """
     stage = clock.stage or "claim"
     what, next_move = TIMED_OUT[left]
+    if clock.conversation_id:
+        what += f"; conversation {clock.conversation_id} is known"
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
@@ -2882,7 +2893,8 @@ REGISTER_EVERY_S = 0.5
 
 
 def send_registered(ws):
-    """True once the page shows that the click sent the prompt.
+    """True once the page shows that the click sent the prompt, False while
+    it answers without showing that, None when it cannot be read.
 
     A turn, an answer or a reply generating, or a current sidebar row where
     the new chat had none: since 26.1007.30912 a send first opens a row keyed
@@ -2891,19 +2903,21 @@ def send_registered(ws):
     seconds after its click). A route that moved without a row, as to
     another conversation whose turns have not rendered, is no sign: the
     retry's check refuses that page. One evaluation reads the snapshot; one
-    that cannot be read is no sign either.
+    that cannot be read is no sign either, and says so (None). The page
+    proves a turn exists, never that its text is the prompt: that is the
+    stored conversation's check (issue()).
     """
     try:
         raw = ws.evaluate(r"""(() => JSON.stringify(Object.assign(
           {send_registered: true}, JSON.parse((%s)()))))()""" % _js_snapshot())
     except OSError:
-        return False
+        return None
     try:
         seen = json.loads(raw) if isinstance(raw, str) else None
     except ValueError:
         seen = None
     if not isinstance(seen, dict) or seen.get("send_registered") is not True:
-        return False
+        return None
     st = seen.get("state")
     if isinstance(st, dict) and (st.get("user_turns") or st.get("last_turn")
                                  or st.get("assistant_turns")
@@ -2914,14 +2928,17 @@ def send_registered(ws):
 
 def wait_registered(ws, wait_s=REGISTER_WAIT_S):
     """send_registered(), asked until it holds or `wait_s` has passed, or
-    the send's deadline did."""
+    the send's deadline did. True, or the last read's answer: False when the
+    page answered without the sign, None when it could not be read."""
+    seen = False
     for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
         if late() or getattr(ws, "timed_out", False):
             return False
         pause(REGISTER_EVERY_S)
-        if send_registered(ws):
+        seen = send_registered(ws)
+        if seen:
             return True
-    return False
+    return seen
 
 
 def arm_new_chat_guard(ws):
@@ -3022,7 +3039,12 @@ def _snapshot_note(attempt, started, whys, passed):
 
 
 def issue(ws, conv, prompt, port, target_id, clock=None):
-    """Check what a send produced and record its id. A refusal, or None.
+    """Check what a send produced and record its id. None, or (exit, refusal).
+
+    The exit is 9 only for a refusal made after the stored prompt was read
+    (a stored mismatch, or a conversation that is not this send's own), and
+    5 when the stored conversation could not be read and the outcome is
+    unknown (d-ah-20261015-133924).
 
     The proof is the conversation's own graph, not the rendered page, which
     holds only a few turns (finding 3:2): read as one finished snapshot
@@ -3042,20 +3064,22 @@ def issue(ws, conv, prompt, port, target_id, clock=None):
     sends cannot both issue one id.
     """
     if not conv:
-        return "the conversation has no saved id, so there is nothing to issue"
+        return 5, ("the conversation has no saved id, so its stored prompt "
+                   "could not be read")
     turn, prompts, err = settled_snapshot(ws, conv)
     if err:
-        return (f"conversation {conv} could not be read as one finished "
-                f"snapshot ({err})")
+        return 5, (f"conversation {conv} could not be read as one finished "
+                   f"snapshot ({err})")
     if turn["user"] != prompt:
-        return (f"conversation {conv} holds {prompts} prompts on its selected "
-                f"branch, and its first is not the prompt this send typed")
+        return 9, (f"conversation {conv} holds {prompts} prompts on its "
+                   f"selected branch, and its first is not the prompt this "
+                   f"send typed")
     with issued_lock():
         if conv in issued_ids():
-            return (f"conversation {conv} was issued before, so this send "
-                    f"landed in an existing conversation")
+            return 9, (f"conversation {conv} was issued before, so this send "
+                       f"landed in an existing conversation")
         if conversation_id(ws) != conv:
-            return "the window changed conversation during the check"
+            return 9, "the window changed conversation during the check"
         # From the append's open through its write, close and lock release,
         # expiry cannot prove that no record was written. Both timeout
         # handlers must retain that uncertainty before any of that I/O.
@@ -4176,27 +4200,33 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
             # Never clicked again: an answer the deadline cut off may have
             # been a click (finding 7:4).
             return timed_out(clock, _run_prompt.left, where)
-        if refusal and clicked is None:
-            # The click may have happened: never "nothing was sent", and
-            # never sent again (finding 7:4).
-            print(f"ERROR: {refusal}; the click may have sent the prompt, "
-                  f"so it was not sent again, and no id was issued.",
-                  file=sys.stderr)
-            return 9
-        if refusal and attempt == 1:
+        if refusal and attempt == 1 and clicked is False:
             print(f"ERROR: {refusal}; a send goes only into an empty new chat, "
                   f"so nothing was sent.", file=sys.stderr)
             return 8
-        if refusal:
-            print(f"ERROR: {refusal} after the first click did not register; "
-                  f"the prompt was not sent again, but the first click may "
-                  f"still have sent it, and no id was issued.", file=sys.stderr)
-            return 9
+        # Any other refusal follows a click that may have sent the prompt:
+        # its own lost answer (finding 7:4), or the first click of a retry.
+        # The page settles it (d-ah-20261015-133924): a new user turn is a
+        # registered send; no turn within the bound is a click that did not
+        # register, under the attempt rules here; a page that cannot be read
+        # leaves the outcome unknown. Never clicked a third time.
         clock.enter("register")
-        if wait_registered(ws):
+        seen = wait_registered(ws)
+        if seen:
             break
         if late_now():
             return timed_out(clock, "maybe", where)
+        if refusal and seen is None:
+            clock.done()
+            print(f"ERROR: {refusal}, and the page could not be read to see "
+                  f"whether the prompt reached a conversation; the prompt "
+                  f"may have been sent, it was not sent again, and no id was "
+                  f"issued: the outcome is unknown.", file=sys.stderr)
+            main.next_move = CHECK_BEFORE_RESEND_NEXT
+            return 5
+        if refusal:
+            print(f"chatgpt-app: {refusal}; the page shows no new user turn",
+                  file=sys.stderr)
     else:
         print("ERROR: send did not register (no new user turn).",
               file=sys.stderr)
@@ -4216,7 +4246,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         # Issued only once the reply settled and the check passed: a reply
         # still arriving could still turn into something the check refuses.
         try:
-            conv = conversation_id(ws)
+            conv = clock.conversation_id = conversation_id(ws)
         except OSError:
             conv = None
         where_conv = (f"conversation {conv} exists on the account" if conv
@@ -4227,15 +4257,19 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         return 5
     after = read_state(ws)
     clock.enter("check")
-    conv = saved_conversation_id(ws)
-    refusal = issue(ws, conv, prompt, where, target.get("id"), clock=clock)
-    if refusal and late_now():
+    conv = clock.conversation_id = saved_conversation_id(ws)
+    refused = issue(ws, conv, prompt, where, target.get("id"), clock=clock)
+    if refused and late_now():
         return timed_out(clock, "sent", where)
-    if refusal:
+    if refused:
+        rc, refusal = refused
         clock.done()
-        print(f"ERROR: {refusal}; the prompt was sent, but no id was issued.",
+        print(f"ERROR: {refusal}; the prompt was sent, but no id was issued"
+              + (", and its outcome is unknown." if rc == 5 else "."),
               file=sys.stderr)
-        return 9
+        if rc == 5:
+            main.next_move = CHECK_BEFORE_RESEND_NEXT
+        return rc
     target["conversation_id"] = conv
     clock.left = _run_prompt.left = "checked"
     if meta_path:
@@ -4288,18 +4322,15 @@ NEXT_MOVE = {
     2: "the command line was wrong; the line above says what to change",
     3: "ask the owner to sign in once in the ChatGPT app (a managed port: "
        "`ask.py signin --port N`, N the port named above), then rerun",
-    5: "the send or its reply had not finished. After a send no id was "
-       "issued, so the "
-       "conversation cannot be fetched: rerun the send with a longer "
-       "--timeout. After a read, read again once it settles",
+    5: CHECK_BEFORE_RESEND_NEXT,
     6: "every window stayed busy; rerun later",
     7: "rerun once; if it repeats, --effort keep sends at whatever effort "
        "the picker holds",
     8: "nothing was sent; rerun once, and report the ERROR line to the owner "
        "if it repeats",
-    9: "the prompt was or may have been sent but no id was issued, so there "
-       "is nothing to fetch; report the ERROR line to the owner before "
-       "sending it again",
+    9: "the prompt was sent and its stored conversation was read and refused, "
+       "so no id was issued and there is nothing to fetch; report the ERROR "
+       "line to the owner before sending it again",
     10: "use only an id a send of this script printed on stdout",
 }
 
