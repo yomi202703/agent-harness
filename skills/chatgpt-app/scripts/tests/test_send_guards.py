@@ -7,6 +7,9 @@ answers the conversation reads of the app's request service. No app, no
 process, no network. What the guards hold is in _dev/plan/test-reset-design.md
 section 4: isolation (4.1) and an unknown outcome never reported as a stored
 mismatch (4.3); and section 5: argv and file input load the same prompt.
+The last guards (t-ah-20261013-181921) reach the windows through the real
+cdp.WS on a Socket: a 1.2 MB prompt is pasted within --timeout, and a page
+that stops answering ends the send by it.
 """
 import io
 import json
@@ -184,6 +187,45 @@ class Window:
         if "const turns = [...document.querySelectorAll" in js:
             return "2" if self.conv else ""
         raise AssertionError(f"the stand-in window does not know {js[:90]!r}")
+
+    def kind(self, js):
+        """Which of the send's evaluations `js` is, as `hang` names them."""
+        if "{send_guard_insert: true}" in js:
+            return "insert"
+        if "{send_guard_send: true}" in js:
+            return "click"
+        if "send_registered: true" in js:
+            return "register"
+        if "Request.safeGet" in js:
+            return "check"
+        if "last_turn:" in js and self.clicks:
+            return "reply"
+        return None
+
+    def answer(self, msg):
+        """The page's answer to one CDP message over a Socket, or None if it
+        never comes."""
+        self.asked.append(msg["method"])
+        if self.hang == "hung":
+            return None
+        method, params = msg["method"], msg.get("params") or {}
+        self.cost = 0.0
+        if method == "Runtime.enable":
+            return {"id": msg["id"], "result": {}}
+        if method == "Page.navigate":
+            return {"id": msg["id"], "result": self.cmd(method, params)}
+        assert method == "Runtime.evaluate", method
+        step = self.kind(params["expression"])
+        self.asked[-1] = step or method
+        if self.hang and step == self.hang:
+            self.hang = "hung"
+            return None
+        try:
+            value = self.evaluate(params["expression"])
+        except cdp.CDPError:
+            return None
+        return {"id": msg["id"], "result": {"result": {"type": "string",
+                                                       "value": value}}}
 
     def step(self, name, js):
         """The insertion takes the step's prompt; the send sends it."""
@@ -514,50 +556,6 @@ class Socket:
 
     def close(self):
         self.closed = True
-
-
-def kind(window, js):
-    """Which of the send's evaluations `js` is, as `hang` names them."""
-    if "{send_guard_insert: true}" in js:
-        return "insert"
-    if "{send_guard_send: true}" in js:
-        return "click"
-    if "send_registered: true" in js:
-        return "register"
-    if "Request.safeGet" in js:
-        return "check"
-    if "last_turn:" in js and window.clicks:
-        return "reply"
-    return None
-
-
-def answer(self, msg):
-    """The page's answer to one CDP message, or None if it never comes."""
-    self.asked.append(msg["method"])
-    if self.hang == "hung":
-        return None
-    method, params = msg["method"], msg.get("params") or {}
-    if method == "Runtime.enable":
-        self.cost = 0.0
-        return {"id": msg["id"], "result": {}}
-    if method == "Page.navigate":
-        self.cost = 0.0
-        return {"id": msg["id"], "result": self.cmd(method, params)}
-    assert method == "Runtime.evaluate", method
-    step = kind(self, params["expression"])
-    self.asked[-1] = step or method
-    if self.hang and step == self.hang:
-        self.hang = "hung"
-        return None
-    try:
-        value = self.evaluate(params["expression"])
-    except cdp.CDPError:
-        return None
-    return {"id": msg["id"], "result": {"result": {"type": "string",
-                                                   "value": value}}}
-
-
-Window.answer = answer
 
 
 @pytest.fixture
