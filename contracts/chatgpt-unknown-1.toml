@@ -1,0 +1,35 @@
+# TODO row t-ah-20261015-133940 (d-ah-20261015-133924): a chatgpt-app send whose outcome is not proven is unknown (exit 5) or settled by the page, never a stored mismatch (exit 9). Owner: 「OK」 2026-10-15.
+lane = "chatgpt-unknown-1"
+owned_paths = [
+  "skills/chatgpt-app/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "unknown-guards"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests", "-k", "lost_click_answer or unproven_snapshot"]
+red_at_base = "the two guards named for d-ah-20261015-133924 do not exist at base"
+
+[[acceptance]]
+name = "guards"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "-rs", "skills/chatgpt-app/scripts/tests"]
+
+[[acceptance]]
+name = "test-evidence"
+command = ["python3", "scripts/check_test_evidence.py", "--root", "."]
+
+[[acceptance]]
+name = "real-app-e2e-two-cases"
+# Sends two real conversations on the managed instances; 600 s is the landing deadline (d-ah-20261007-022108)
+command = ["env", "CHATGPT_APP_E2E=1", "perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "-rs", "skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
