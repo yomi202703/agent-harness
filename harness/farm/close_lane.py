@@ -35,8 +35,9 @@ What this refuses, and why each refusal is the point rather than caution:
 
 Closing a lane also closes what was delegated in it: every herdr worker tab
 still open in a run tied to the lane is closed and those runs' scratch is
-removed, keeping their reports, ledgers, events and traces; a run with an open
-question is kept and named (herdr-ops scratch.py, d-ah-20261013-205244).
+removed, keeping their reports, ledgers, events and traces; a run with a live
+worker or an open question is kept and named (herdr-ops scratch.py,
+d-ah-20261013-205244).
 
 What it does not check is whether the lane's work was integrated *through the
 farm* rather than landing some other way. The registry cannot see that, and the
@@ -58,8 +59,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RECEIPT_ROOT = "_dev/farm/"
-# herdr-ops removes what the lane's delegated runs left behind (d-ah-20261013-205244).
-HERDR_SCRATCH = HERE.parents[1] / "skills" / "herdr-ops" / "scripts" / "scratch.py"
+SCRATCH_PATH = Path("skills/herdr-ops/scripts/scratch.py")
 
 
 def _load(name: str):
@@ -378,9 +378,27 @@ def delete_lane_branch(repo: Path, branch: str, target: str,
     return f"branch deleted: {branch}"
 
 
-def close_herdr_runs(repo: Path, lane: str) -> str:
+def herdr_cleanup_script(worktree: Path) -> Path:
+    """Resolve cleanup before removal, outside the worktree being closed."""
+    install = HERE.parents[1]
+    if install.is_relative_to(worktree):
+        # The code can be invoked from the very lane it removes. Use the
+        # installation's main checkout, which survives landed and abandoned
+        # lane closes, rather than the target repository (which may hold no code).
+        result = _git(install, "worktree", "list", "--porcelain")
+        first = result.stdout.splitlines()[0] if result.stdout else ""
+        if result.returncode or not first.startswith("worktree "):
+            raise OSError("cannot locate the cleanup installation's main worktree")
+        install = Path(first[len("worktree "):]).resolve()
+    script = (install / SCRATCH_PATH).resolve()
+    if script.is_relative_to(worktree) or not script.is_file():
+        raise OSError(f"cleanup script must exist outside {worktree}: {script}")
+    return script
+
+
+def close_herdr_runs(repo: Path, lane: str, script: Path) -> str:
     """Close the lane's herdr worker tabs and remove its runs' scratch; a problem, or ""."""
-    argv = [sys.executable, str(HERDR_SCRATCH), "lane", "--lane", lane, "--repo", str(repo)]
+    argv = [sys.executable, str(script), "lane", "--lane", lane, "--repo", str(repo)]
     result = subprocess.run(argv, capture_output=True, text=True)
     if result.returncode == 0:
         return ""
@@ -518,6 +536,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        cleanup_script = herdr_cleanup_script(worktree)
+    except OSError as exc:
+        print(f"close-lane: {exc}", file=sys.stderr)
+        return 1
     branch_status = ""
     if present and not args.keep_worktree:
         # open_lane.py creates exactly this ref. Do not delete a different
@@ -553,7 +576,7 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
             return 1
     closed = record_close(registry, args.lane, when, registry_mod, abandoned)
-    runs_problem = close_herdr_runs(repo, args.lane)
+    runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
     if not args.abandon and present and not args.keep_worktree:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else

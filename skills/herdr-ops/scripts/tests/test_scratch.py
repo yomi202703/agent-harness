@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 
 import _common as C
+import _run_state as R
+import wait_any as A
 from tests import fake_herdr as F
 
 OLD = "2026-10-01T00:00:00+00:00"
@@ -84,6 +86,41 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(result, {"swept": [], "kept": []})
         for directory, outside in ((fresh, fresh_tmp), (unread, unread_tmp), (laned, laned_tmp)):
             self.assert_untouched(directory, outside)
+
+    def test_questions_appended_after_a_saved_snapshot_keep_the_run(self):
+        for saved in ("wait-state.json", "wait-journal.json"):
+            for kind in ("needs-decision", "blocked"):
+                with self.subTest(saved=saved, kind=kind):
+                    name = f"{saved}-{kind}"
+                    directory, outside = self.run_dir(name, "w8T:tA")
+                    ledger = json.loads((directory / "ledger.json").read_text())
+                    entry = ledger["created"][0]
+                    state = R.initial_state(name)
+                    worker = state["workers"].setdefault("a", {"terminal": "result"})
+                    with Path(entry["status_file"]).open("a") as fh:
+                        fh.write("needs-decision: [key=new] earlier question\n")
+                    position, _ = A.status_lines(entry["status_file"], worker)[-1]
+                    R.record_answer(directory, name, {
+                        "question_key": "a:new", "event_id": f"a:status:{position}",
+                        "attempt_id": "a", "kind": "needs_decision"}, "accepted")
+                    value = {"state": state, "events": []} if saved == "wait-journal.json" else state
+                    (directory / saved).write_text(json.dumps(value))
+                    with Path(entry["status_file"]).open("a") as fh:
+                        fh.write(f"{kind}: [key=new] which?\nactivity: collecting context\n")
+                    result = self.sweep([])
+                    self.assertIn(str(directory), [r["run"] for r in result["kept"]])
+                    self.assert_untouched(directory, outside)
+
+    def test_the_sweep_keeps_attempt_traces_beside_reports(self):
+        directory, outside = self.run_dir("trace", "w8T:tA")
+        trace = directory / "w1-a" / "trace.jsonl"
+        trace.write_text('{"stage":"deliver"}\n')
+        result = self.sweep([])
+        self.assertEqual([r["run"] for r in result["swept"]], [str(directory)])
+        self.assertTrue(trace.is_file(), "attempt trace was pruned")
+        self.assertEqual(trace.read_text(), '{"stage":"deliver"}\n')
+        self.assertFalse((directory / "w1-a" / "scratch").exists())
+        self.assertFalse(outside.exists())
 
 
 class BriefTests(unittest.TestCase):

@@ -11,6 +11,7 @@ import importlib.util
 import io
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -987,6 +988,61 @@ class CloseLaneHerdrRunsTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertTrue((mine / "w1-a" / "scratch" / "clone" / "big.bin").is_file())
         self.assertTrue(mine_tmp.is_dir())
+
+    def test_a_working_worker_keeps_the_whole_run_before_any_tab_is_closed(self) -> None:
+        mine, mine_tmp = self.run_for("mine", "w8T:tA", "demo")
+        ledger_path = mine / "ledger.json"
+        ledger = json.loads(ledger_path.read_text())
+        ledger["created"].append({**ledger["created"][0], "name": "w2", "attempt_id": "b",
+                                  "tab_id": "w8T:tB", "pane_id": "w8T:pB"})
+        ledger_path.write_text(json.dumps(ledger))
+        before = {str(p): p.read_bytes() for p in mine.rglob("*") if p.is_file()}
+        listing = json.loads(tab_list(["w8T:t1", "w8T:tA", "w8T:tB"]))
+        listing["result"]["tabs"][-1]["agent_status"] = "working"
+        (self.fake / "script.json").write_text(json.dumps([
+            {"match": ["tab", "list"], "stdout": json.dumps(listing)},
+            {"match": ["tab", "close"], "count": 2,
+             "stdout": json.dumps({"result": {"type": "ok"}})},
+            {"match": ["tab", "list"], "stdout": tab_list(["w8T:t1"])}]))
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            code = self.mod.main(["demo", "--repo", str(self.repo), "--no-commit"])
+        self.assertEqual([c for c in self.calls() if c[:2] == ["tab", "close"]], [])
+        self.assertEqual(code, 1)
+        self.assertIn("working", errors.getvalue())
+        self.assertIn("w8T:tB", errors.getvalue())
+        self.assertEqual({str(p): p.read_bytes() for p in mine.rglob("*") if p.is_file()}, before)
+        self.assertTrue(mine_tmp.is_dir())
+
+    def test_close_from_the_lane_it_removes_uses_cleanup_outside_that_lane(self) -> None:
+        # Both checkouts hold the code, as after a landing. Only temporary
+        # repositories are changed or removed by this regression.
+        for relative in ("harness/farm", "skills/herdr-ops/scripts"):
+            shutil.copytree(ROOT / relative, self.repo / relative,
+                            ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        for args in (("add", "--", "harness/farm", "skills/herdr-ops/scripts"),
+                     ("commit", "-qm", "install cleanup")):
+            subprocess.run(("git", "-C", str(self.repo), "-c", "user.name=t",
+                            "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null",
+                            *args), check=True)
+        subprocess.run(("git", "-C", str(self.worktree), "reset", "--hard", "main"),
+                       check=True, capture_output=True)
+        mine, mine_tmp = self.run_for("mine", "w8T:tA", "demo")
+        (self.fake / "script.json").write_text(json.dumps([
+            {"match": ["tab", "list"], "stdout": tab_list(["w8T:tA"])},
+            {"match": ["tab", "close", "w8T:tA"],
+             "stdout": json.dumps({"result": {"type": "ok"}})},
+            {"match": ["tab", "list"], "stdout": tab_list([])}]))
+        script = self.worktree / "harness/farm/close_lane.py"
+        result = subprocess.run((sys.executable, "-B", str(script), "demo", "--repo", str(self.repo),
+                                 "--no-commit"), cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(script.exists())
+        self.assertEqual([c for c in self.calls() if c[:2] == ["tab", "close"]],
+                         [["tab", "close", "w8T:tA"]])
+        self.assertFalse((mine / "w1-a/scratch").exists())
+        self.assertFalse(mine_tmp.exists())
+        self.assertTrue((mine / "w1-a/report.md").is_file())
 
 
 if __name__ == "__main__":

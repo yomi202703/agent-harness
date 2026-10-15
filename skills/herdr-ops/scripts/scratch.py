@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
 import _worktree as W  # noqa: E402
+import wait_any as A  # noqa: E402
 
 VERB = "scratch"
 SWEEP_AGE_S = 7 * 24 * 3600
@@ -82,21 +83,30 @@ def records(ledger: dict) -> set[str]:
     for entry in ledger.get("created", []):
         report = entry.get("report")
         if report:
-            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch"):
+            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch",
+                         str(Path(report).parent / "trace.jsonl")):
                 kept.add(os.path.realpath(path))
     return kept
 
 
 def open_question(run_dir: Path, ledger: dict) -> str | None:
     """Why the run has a question nobody has answered, or None."""
-    if (run_dir / "wait-state.json").exists() or (run_dir / "wait-journal.json").exists():
-        state, _ = R.snapshot(run_dir, ledger["run_id"])
-        return f"open question {sorted(state['open_questions'])[0]}" if state["open_questions"] else None
+    state, _ = R.snapshot(run_dir, ledger["run_id"], reconcile_answers=False)
     for entry in ledger.get("created", []):
-        lines = C.read_status(entry["report"]) if entry.get("report") else []
-        if lines and C.status_kind(lines[-1]) in C.WAKE_KINDS:
-            return f"open question in {C.status_path(entry['report'])}"
-    return None
+        if not entry.get("report"):
+            continue
+        aid = R.attempt(entry)
+        worker = state["workers"].setdefault(aid, {})
+        status_file = entry.get("status_file") or C.status_path(entry["report"])
+        # Read beyond the saved cursor even for a terminal/cleaned worker:
+        # a report or a later activity line never answers a question.
+        for position, line in A.status_lines(status_file, worker):
+            if C.status_kind(line) in C.WAKE_KINDS:
+                explicit = A.KEY.search(line)
+                key = explicit[1] if explicit else f"line-{position.replace(':', '-')}"
+                state["open_questions"][f"{aid}:{key}"] = {"event_id": f"{aid}:status:{position}"}
+    R.close_answered_questions(run_dir, state)
+    return f"open question {sorted(state['open_questions'])[0]}" if state["open_questions"] else None
 
 
 def temp_roots() -> set[str]:
@@ -165,19 +175,19 @@ def remove_scratch(ledger_path: str, ledger: dict) -> dict:
 
 
 class Tabs:
-    """Live tab ids per workspace, read once per workspace."""
+    """Open tabs and their worker status per workspace."""
 
     def __init__(self):
-        self.live: dict[str | None, set[str]] = {}
+        self.live: dict[str | None, dict[str, dict]] = {}
 
-    def of(self, workspace: str | None, fresh: bool = False) -> set[str]:
+    def of(self, workspace: str | None, fresh: bool = False) -> dict[str, dict]:
         if fresh or workspace not in self.live:
             argv = ["tab", "list"] + (["--workspace", workspace] if workspace else [])
             call = C.run_herdr(argv, LIST_TIMEOUT_S)
             if call["exit"] != 0:
                 raise OSError(f"herdr tab list failed: code={C.error_code(call)}")
             tabs = (call["json"].get("result") or {}).get("tabs") or []
-            self.live[workspace] = {str(t.get("tab_id")) for t in tabs}
+            self.live[workspace] = {str(t["tab_id"]): t for t in tabs}
         return self.live[workspace]
 
 
@@ -188,7 +198,13 @@ def run_tabs(ledger: dict) -> list[str]:
 def close_tabs(ledger: dict, tabs: Tabs) -> tuple[list[str], str | None]:
     """Close the run's open worker tabs; the tabs closed, and why the run is still live."""
     workspace = ledger.get("workspace")
-    open_tabs = [t for t in run_tabs(ledger) if t in tabs.of(workspace)]
+    listed = tabs.of(workspace, fresh=True)
+    open_tabs = [t for t in run_tabs(ledger) if t in listed]
+    # Decide for the whole run before closing even an idle sibling's tab.
+    for tab_id in open_tabs:
+        status = listed[tab_id].get("agent_status")
+        if status not in ("idle", "done"):
+            return [], f"worker tab {tab_id} is {status or 'unknown'}"
     if os.environ.get("HERDR_TAB_ID") in open_tabs:
         return [], f"tab {os.environ['HERDR_TAB_ID']} is the caller's own"
     closed = []
