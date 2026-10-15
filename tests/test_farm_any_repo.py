@@ -125,13 +125,11 @@ class AnyRepositoryTest(unittest.TestCase):
         landed = self.run_command("bash", str(FARM / "integrate.sh"), LANE,
                                   "--repo", str(self.repo))
         self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
-        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD^2").strip(), head)
+        # The landing closes the lane itself: HEAD is the close, on the merge.
+        self.assertIn("CLOSE-LANE-OK", landed.stdout)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD^1^2").strip(), head)
         self.assertTrue((self.repo / "src" / "a.txt").is_file())
 
-        closed = self.run_command(sys.executable, str(FARM / "close_lane.py"), LANE,
-                                  "--repo", str(self.repo))
-        self.assertEqual(closed.returncode, 0, closed.stdout + closed.stderr)
-        self.assertIn("CLOSE-LANE-OK", closed.stdout)
         self.assertEqual(self.git(self.repo, "log", "-1", "--format=%s").strip(),
                          f"farm: close {LANE}")
         self.assertTrue(self.registry_rows()[0].get("closed_at"))
