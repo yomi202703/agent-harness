@@ -429,6 +429,69 @@ class TheOpenRowIsCommitted(OpenLaneTest):
         self.assertFalse((self.root / "wt-alpha").exists())
         self.assertEqual(git(self.repo, "branch", "--list", "lane/alpha"), "")
 
+    def test_a_refused_commit_preserves_concurrent_peer_registry_changes(self):
+        close = self.mod._load("close_lane")
+        original_load = self.mod._load
+        original_git = close._commit_git
+        hook = self.root / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\necho refused by fixture >&2\nexit 1\n",
+                        encoding="utf-8")
+        hook.chmod(0o755)
+        base = git(self.repo, "rev-parse", "HEAD").strip()
+        worktrees = git(self.repo, "worktree", "list", "--porcelain")
+        peer = dict(lane="peer", worktree=str(self.root / "wt-peer"),
+                    contract="contracts/peer.toml", contract_sha256="b" * 64,
+                    base_commit=base, opened_at="2026-10-15T00:00:00Z",
+                    closed_at="2026-10-15T00:01:00Z",
+                    abandoned=[dict(hash="c" * 40, subject="peer work")])
+        # Keep the peer's formatting and metadata, not just LaneEntry fields.
+        committed_peer = json.dumps(peer) + "\n"
+        pending_peer = json.dumps({**peer, "lane": "pending-peer"}) + "\n"
+        peer_head = None
+
+        def commit_peer_then_refuse(repo, env, *args, **kwargs):
+            nonlocal peer_head
+            if args[:4] == ("hook", "run", "--ignore-missing", "pre-commit"):
+                # A separate index models a peer committing after open appended
+                # its row, before the target's pre-commit hook refuses the open.
+                peer_env = {**env, "GIT_INDEX_FILE": str(self.root / "peer-index")}
+                original_git(repo, peer_env, "read-tree", "HEAD")
+                blob = original_git(repo, peer_env, "hash-object", "-w", "--stdin",
+                                    input=committed_peer).strip()
+                original_git(repo, peer_env, "update-index", "--cacheinfo",
+                             "100644", blob, "contracts/lanes.jsonl")
+                tree = original_git(repo, peer_env, "write-tree").strip()
+                peer_head = original_git(repo, peer_env, "commit-tree", tree,
+                                         "-p", base, "-m", "concurrent peer").strip()
+                original_git(repo, peer_env, "update-ref", "refs/heads/main",
+                             peer_head, base)
+                git(repo, "reset", "-q", "HEAD", "--", "contracts/lanes.jsonl")
+                with self.registry_path.open("a", encoding="utf-8") as fh:
+                    fh.write(committed_peer + pending_peer)
+            return original_git(repo, env, *args, **kwargs)
+
+        def load(name):
+            return close if name == "close_lane" else original_load(name)
+
+        with patch.object(self.mod, "_load", side_effect=load), \
+                patch.object(close, "_commit_git", side_effect=commit_peer_then_refuse):
+            code, text = self.open_lane("alpha")
+        self.assertEqual(code, 1, text)
+        self.assertIn("refused by fixture", text)
+        self.assertIsNotNone(peer_head)
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), peer_head)
+        self.assertEqual(git(self.repo, "show", "HEAD:contracts/lanes.jsonl"),
+                         committed_peer)
+        self.assertEqual(self.registry_path.read_text(encoding="utf-8"),
+                         committed_peer + pending_peer)
+        self.assertEqual(git(self.repo, "diff", "--cached"), "")
+        self.assertEqual(git(self.repo, "diff", "--numstat"),
+                         "1\t0\tcontracts/lanes.jsonl\n")
+        self.assertFalse((self.root / "wt-alpha").exists())
+        self.assertEqual(git(self.repo, "worktree", "list", "--porcelain"),
+                         worktrees.replace(base, peer_head))
+        self.assertEqual(git(self.repo, "branch", "--list", "lane/alpha"), "")
+
 
 class FanOutCeiling(OpenLaneTest):
     def test_four_open_lanes_refuse_a_fifth(self):

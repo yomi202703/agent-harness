@@ -231,16 +231,23 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
     return halts
 
 
-def undo_open(repo: Path, registry_path: Path, before: bytes | None,
+def undo_open(repo: Path, registry_path: Path, appended_row: bytes | None,
+              registry_existed: bool,
               worktree: Path, lane: str, base_commit: str) -> list[str]:
-    """Take back a registry row, worktree and branch; return what stayed."""
+    """Take back only this open's row, worktree and branch; return what stayed."""
     left = []
     try:
-        if before is None:
-            registry_path.unlink(missing_ok=True)
-        else:
-            registry_path.write_bytes(before)
-    except OSError as exc:
+        if appended_row is not None:
+            # A peer may have committed or edited the registry since append.
+            # Keep its bytes and metadata rather than restoring a stale snapshot.
+            lines = registry_path.read_bytes().splitlines(keepends=True)
+            lines.remove(appended_row)
+            remaining = b"".join(lines)
+            if remaining or registry_existed:
+                registry_path.write_bytes(remaining)
+            else:
+                registry_path.unlink()
+    except (OSError, ValueError) as exc:
         left.append(f"registry {registry_path}: {exc}")
     removed = _git(repo, "worktree", "remove", "--force", str(worktree))
     if removed.returncode != 0:
@@ -347,17 +354,19 @@ def main(argv: list[str] | None = None) -> int:
               "nothing was written", file=sys.stderr)
         return made.returncode
 
-    before = registry_path.read_bytes() if registry_path.is_file() else None
+    registry_existed = registry_path.is_file()
+    appended_row = None
     try:
         registry_mod.append(registry_path, entry)
+        appended_row = registry_mod._row(entry).encode("utf-8")
         commit = close_mod.commit_row(
             repo, registry_mod.REGISTRY.as_posix(),
             json.loads(registry_mod._row(entry)), f"farm: open {args.lane}",
             append_only=True)
     except (registry_mod.RegistryError, close_mod.CommitError, OSError,
             ValueError) as exc:
-        left = undo_open(repo, registry_path, before, worktree, args.lane,
-                         base_commit)
+        left = undo_open(repo, registry_path, appended_row, registry_existed,
+                         worktree, args.lane, base_commit)
         print(f"open-lane: refusing {args.lane}: the registry row was not "
               f"committed: {exc}", file=sys.stderr)
         if left:
