@@ -1,0 +1,17 @@
+# TODO row t-ah-20261013-205329 (d-ah-20261013-205244): herdr-ops cleans up after itself, enforced by script. The row names harness/farm/tests/**, which does not exist; the farm's close and integrate tests live in tests/, so this contract owns those files instead. Owner: 「merge後にそのセッションを片付けるというのをスクリプトで強制する必要がある.これはherdrの手順だ.自動化できそうだが.」 (2026-10-13) and 「OK」 to starting it (2026-10-15).
+lane = "herdr-cleanup-1"
+owned_paths = ["skills/herdr-ops/**", "harness/farm/close_lane.py", "harness/farm/integrate.sh", "harness/farm/integrate.py", "tests/test_farm_close_lane.py", "tests/test_farm_integrate.py", "tests/EVIDENCE.jsonl"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+
+[[acceptance]]
+name = "farm-close-integrate"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py", "tests/test_farm_integrate.py", "tests/test_farm_any_repo.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
