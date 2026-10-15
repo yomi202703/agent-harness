@@ -7,6 +7,9 @@ answers the conversation reads of the app's request service. No app, no
 process, no network. What the guards hold is in _dev/plan/test-reset-design.md
 section 4: isolation (4.1) and an unknown outcome never reported as a stored
 mismatch (4.3); and section 5: argv and file input load the same prompt.
+The last guards (t-ah-20261013-181921) reach the windows through the real
+cdp.WS on a Socket: a 1.2 MB prompt is pasted within --timeout, and a page
+that stops answering ends the send by it.
 """
 import io
 import json
@@ -23,6 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import ask  # noqa: E402
 import cdp  # noqa: E402
+
+REAL_CONNECT = ask.connect
 
 OWNER = cdp.PORT
 WORKER = ask.MANAGED_PORTS[0]
@@ -73,6 +78,38 @@ class Account:
                          "current_node": "a", "mapping": mapping}}
 
 
+# The insertion's cost, in work units a page does per second: the shape of
+# the 2026-10-13 measurements outside the app (reference/ui-contract.md, the
+# prompt's insertion), not their size. A paste is parsed once, one unit a
+# UTF-16 unit (1.2 MB in about a second, as measured); execCommand('insertText')
+# runs Chromium's TypingCommand, one text insertion and one paragraph
+# separator per line, each walking the paragraphs already in the document.
+UNITS_PER_S = 1_000_000
+# A text/plain paste of this many units or more becomes a "Pasted text"
+# attachment, not composer text (26.1007.30912 bundle, ui-contract.md).
+BIG_PASTE = 5000
+
+
+def insertion(prompt, js):
+    """(the composer's text, seconds) after the insert step `js` puts
+    `prompt` into an empty composer in plain-text mode."""
+    if "execCommand('insertText'" in js:
+        lines = prompt.split("\n")
+        return prompt, sum(i + len(line) for i, line in
+                           enumerate(lines)) / UNITS_PER_S
+    piece = re.search(r"Math\.min\(at \+ (\d+), PROMPT\.length\)", js)
+    assert "new ClipboardEvent('paste'" in js and piece, \
+        "the stand-in does not know this insertion route"
+    if "setData('text/plain'" not in js:
+        return "", 0.0      # plain-text mode reads only text/plain
+    if int(piece.group(1)) >= BIG_PASTE and len(prompt) >= BIG_PASTE:
+        return "", 0.0      # an attachment
+    # The app's handler: one literal paragraph per line, every space, tab,
+    # empty line and U+00A0 kept; CR and CRLF become newlines.
+    return (prompt.replace("\r\n", "\n").replace("\r", "\n"),
+            len(prompt) / UNITS_PER_S)
+
+
 class Window:
     """One chat window: an empty new chat until a send opens a conversation.
 
@@ -92,6 +129,9 @@ class Window:
         self.lose = []
         self.hidden = False          # a "late" click not shown yet
         self.unreadable = False
+        self.cost = 0.0              # seconds the last evaluation took
+        self.hang = None             # what the page stops answering at (Socket)
+        self.asked = []              # each CDP message's step or method (Socket)
 
     def shown(self):
         return None if self.hidden else self.conv
@@ -120,6 +160,7 @@ class Window:
 
     def evaluate(self, js):
         self.evaluations += 1
+        self.cost = 0.0
         if self.unreadable:
             raise cdp.CDPError("the page did not answer")
         if "send_registered: true" in js:
@@ -147,13 +188,54 @@ class Window:
             return "2" if self.conv else ""
         raise AssertionError(f"the stand-in window does not know {js[:90]!r}")
 
+    def kind(self, js):
+        """Which of the send's evaluations `js` is, as `hang` names them."""
+        if "{send_guard_insert: true}" in js:
+            return "insert"
+        if "{send_guard_send: true}" in js:
+            return "click"
+        if "send_registered: true" in js:
+            return "register"
+        if "Request.safeGet" in js:
+            return "check"
+        if "last_turn:" in js and self.clicks:
+            return "reply"
+        return None
+
+    def answer(self, msg):
+        """The page's answer to one CDP message over a Socket, or None if it
+        never comes."""
+        self.asked.append(msg["method"])
+        if self.hang == "hung":
+            return None
+        method, params = msg["method"], msg.get("params") or {}
+        self.cost = 0.0
+        if method == "Runtime.enable":
+            return {"id": msg["id"], "result": {}}
+        if method == "Page.navigate":
+            return {"id": msg["id"], "result": self.cmd(method, params)}
+        assert method == "Runtime.evaluate", method
+        step = self.kind(params["expression"])
+        self.asked[-1] = step or method
+        if self.hang and step == self.hang:
+            self.hang = "hung"
+            return None
+        try:
+            value = self.evaluate(params["expression"])
+        except cdp.CDPError:
+            return None
+        return {"id": msg["id"], "result": {"result": {"type": "string",
+                                                       "value": value}}}
+
     def step(self, name, js):
         """The insertion takes the step's prompt; the send sends it."""
         marker = f"send_guard_{name}"
         if name == "insert":
             # JSON on one line: the prompt's own newlines are escaped.
-            self.composer = json.loads(
-                re.search(r"const PROMPT = (.*);\n", js).group(1))
+            prompt = json.loads(re.search(r"const PROMPT = (.*);\n", js).group(1))
+            self.composer, self.cost = insertion(prompt, js)
+            if self.composer != prompt:
+                return {marker: True, "ok": False, "why": "not taken"}
             return {marker: True, "ok": True}
         if name == "abandon":
             self.composer = ""
@@ -224,7 +306,7 @@ def world(monkeypatch, tmp_path):
             return []
 
     return SimpleNamespace(account=account, windows=windows, up=up, pids=pids,
-                           connected=connected, issued=issued)
+                           connected=connected, issued=issued, now=now)
 
 
 # --- 4.1 isolation -----------------------------------------------------------
@@ -408,3 +490,165 @@ def test_argv_file_and_stdin_send_the_same_trimmed_prompt(
         assert ask.main(argv) == 0, capsys.readouterr().err
     assert world.windows[WORKER].typed == [js_trimmed] * 3
     assert len(world.issued()) == 3
+
+
+# --- the send over the real CDP client ---------------------------------------
+
+class Socket:
+    """A chat window's DevTools socket under the stand-in clock.
+
+    The real cdp.WS talks to it. The window answers each message after the
+    seconds its evaluation took (Window.cost), or never once it reaches
+    `hang` (a renderer busy for good). A read waits for the answer no longer
+    than the timeout cdp.WS set, moving the clock by what it waited, and
+    raises TimeoutError as a socket does; a read or write with no timeout
+    inside a send fails the test, since nothing would end it.
+    """
+
+    def __init__(self, window, now):
+        self.window, self.now = window, now
+        self.timeout = None
+        self.pending = b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
+        self.ready = now[0]
+        self.upgraded = False
+        self.closed = False
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def _bounded(self):
+        assert not self.closed, "a dropped connection is used again"
+        if self.timeout is None:
+            pytest.fail("a CDP socket call with no deadline inside a send")
+
+    def sendall(self, data):
+        self._bounded()
+        if not self.upgraded:
+            self.upgraded = True
+            return
+        ln = data[1] & 0x7f
+        at = {126: 4, 127: 10}.get(ln, 2)
+        mask, body = data[at:at + 4], data[at + 4:]
+        key = (mask * (len(body) // 4 + 1))[:len(body)]
+        msg = json.loads((int.from_bytes(body, "big") ^ int.from_bytes(
+            key, "big")).to_bytes(len(body), "big").decode())
+        value = self.window.answer(msg)
+        if value is None:                     # never answers
+            self.ready = float("inf")
+            return
+        frame = json.dumps(value).encode()
+        n = len(frame)
+        head = bytes([0x81, n]) if n < 126 else (
+            bytes([0x81, 126]) + n.to_bytes(2, "big") if n < 65536
+            else bytes([0x81, 127]) + n.to_bytes(8, "big"))
+        self.pending += head + frame
+        self.ready = max(self.ready, self.now[0]) + self.window.cost
+
+    def recv(self, n):
+        self._bounded()
+        wait = self.ready - self.now[0]
+        if wait > self.timeout:
+            self.now[0] += self.timeout
+            raise TimeoutError("timed out")
+        self.now[0] += max(wait, 0)
+        out, self.pending = self.pending[:n], self.pending[n:]
+        return out
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def page(world, monkeypatch):
+    """`world`, with ask's own connect: every window is reached through a
+    real cdp.WS on a Socket."""
+    sockets = []
+
+    def create_connection(address, timeout=None):
+        assert address[1] in world.up
+        sockets.append(Socket(world.windows[address[1]], world.now))
+        return sockets[-1]
+
+    monkeypatch.setattr(cdp.socket, "create_connection", create_connection)
+    monkeypatch.setattr(ask, "chat_targets", lambda port: [
+        {"id": f"W{port}", "url": cdp.MAIN_URL,
+         "webSocketDebuggerUrl": f"ws://127.0.0.1:{port}/devtools/page/W{port}"}
+    ] if port in world.up else [])
+
+    def connect(target):
+        world.connected.append(int(target["id"][1:]))
+        return REAL_CONNECT(target)
+
+    monkeypatch.setattr(ask, "connect", connect)
+    world.sockets = sockets
+    return world
+
+
+def big_prompt():
+    """A prompt shaped like the owner's 1,200,129-byte indented file of
+    2026-10-13 (about 24,000 two-line blocks, 51,070 lines), with leading
+    and doubled spaces, a literal U+00A0 and blank lines in every block."""
+    blocks = [f"    item{i:05d}:  value {i}\n        note  {i}  ends\n"
+              + ("\n" if i % 8 == 0 else "") for i in range(24000)]
+    return "Read this file.\n\n" + "".join(blocks) + "Done."
+
+
+STAGE = re.compile(r"^chatgpt-app: stage (\w+) (\d+\.\d) s$", re.M)
+
+
+def test_a_large_prompt_is_pasted_whole_within_the_timeout(page, capsys, tmp_path):
+    # t-ah-20261013-181921: the owner's two sends of a 1,200,129-byte file
+    # never returned (2026-10-13); one execCommand('insertText') with the
+    # whole prompt runs Chromium's insertion line by line on a growing
+    # document. The insertion is a paste the composer parses once.
+    prompt = big_prompt()
+    assert len(prompt.encode()) > 1_100_000 and prompt.count("\n") > 50_000
+    path = tmp_path / "big.txt"
+    path.write_text(prompt, encoding="utf-8")
+    start = page.now[0]
+    rc = ask.main(["--timeout", "600", "--prompt-file", str(path)])
+    captured = capsys.readouterr()
+    assert rc == 0, f"exit {rc}: {captured.err[-600:]}"
+    assert page.windows[WORKER].typed == [prompt], "the composer took it exactly"
+    assert page.account.conversations["c-0001"] == prompt
+    assert captured.out == "c-0001\n"
+    stages = dict(STAGE.findall(captured.err))
+    assert {"claim", "insert", "click", "register", "reply"} <= set(stages), \
+        captured.err
+    assert float(stages["insert"]) < 5, stages
+    assert page.now[0] - start < 600
+    assert "item00001" not in captured.err and "Read this file" not in captured.err, \
+        "stderr carries no prompt text"
+
+
+@pytest.mark.parametrize("hang,stage,what,clicks", [
+    ("insert", "insert", "the composer may hold the prompt", 0),
+    ("click", "click", "the click may have sent the prompt", 1),
+    ("register", "register", "the click may have sent the prompt", 1),
+    ("reply", "reply", "the prompt was sent", 1),
+    ("check", "check", "the prompt was sent", 1),
+])
+def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
+        page, capsys, hang, stage, what, clicks):
+    # t-ah-20261013-181921: --timeout clocked only the reply's poll and a
+    # CDP call had no deadline, so one evaluation could block a send for
+    # ever. At --timeout the send exits 5 naming the stage, with a NEXT
+    # line; the connection is dropped and nothing more is asked of the
+    # page, and a click whose answer was cut off is never repeated.
+    window = page.windows[WORKER]
+    window.hang = hang
+    start = page.now[0]
+    rc = ask.main(["--timeout", "60", PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 5, f"exit {rc}: {captured.err}"
+    assert f"TIMEOUT after 60s, in the send's {stage} stage" in captured.err, \
+        captured.err
+    assert what in captured.err, captured.err
+    assert ask.main.next_move, "a NEXT line follows"
+    assert window.hang == "hung", "the page stopped answering where asked"
+    assert window.asked[-1] == hang, f"nothing asked after the hang: {window.asked}"
+    assert page.now[0] - start <= 60, "the send ended by its deadline"
+    assert window.asked.count("click") == clicks, "a cut-off click is never repeated"
+    assert all(s.closed for s in page.sockets if s.window is window
+               and s.ready == float("inf")), "the connection is dropped"
+    assert captured.out == "" and page.issued() == []
