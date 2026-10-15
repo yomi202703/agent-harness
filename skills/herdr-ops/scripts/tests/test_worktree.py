@@ -42,8 +42,8 @@ def make_repo(base: Path, gitignore="data/\n.env\n.venv/\n", farm=False, marker=
         (repo / "data" / "README.md").write_text("marker\n")
         git(repo, "add", "-f", "data/README.md")
     if farm:
-        (repo / "harness" / "farm").mkdir(parents=True)
-        (repo / "harness" / "farm" / "keep").write_text("")
+        (repo / "contracts").mkdir()
+        (repo / "contracts" / "lanes.jsonl").write_text("")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "init")
     return repo

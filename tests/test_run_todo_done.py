@@ -369,7 +369,7 @@ class LaneDependencyTests(unittest.TestCase):
         return code, out, err, status
 
     def close_lane(self, name: str, closed: bool) -> None:
-        farm = self.root / "harness" / "farm"
+        farm = self.root / "contracts"
         farm.mkdir(parents=True, exist_ok=True)
         lane = {"lane": name, **({"closed_at": "2026-10-11T00:00:00Z"} if closed else {})}
         (farm / "lanes.jsonl").write_text(json.dumps(lane) + "\n")
