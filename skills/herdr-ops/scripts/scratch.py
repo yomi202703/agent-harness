@@ -18,7 +18,7 @@ Scratch is everything under the run directory that is not a record, plus each
 path a worker declared, one per line, in `<report>.scratch`, when that path
 lies inside a temporary directory (/tmp or the system's). Records are kept in
 every case: the run directory's own files (ledger, events, trace, wait state,
-answers, locks) and each attempt's report and status file. A run with a live
+answers, locks) and each attempt's report, status and trace files. A run with a live
 worker or an open question is never touched by either way; anything this
 cannot read about a run counts as a reason to keep it.
 """
@@ -37,7 +37,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _run_state as R  # noqa: E402
 import _worktree as W  # noqa: E402
-import wait_any as A  # noqa: E402
 
 VERB = "scratch"
 SWEEP_AGE_S = 7 * 24 * 3600
@@ -100,10 +99,9 @@ def open_question(run_dir: Path, ledger: dict) -> str | None:
         status_file = entry.get("status_file") or C.status_path(entry["report"])
         # Read beyond the saved cursor even for a terminal/cleaned worker:
         # a report or a later activity line never answers a question.
-        for position, line in A.status_lines(status_file, worker):
+        for position, line in R.status_lines(status_file, worker):
             if C.status_kind(line) in C.WAKE_KINDS:
-                explicit = A.KEY.search(line)
-                key = explicit[1] if explicit else f"line-{position.replace(':', '-')}"
+                key = R.status_key(position, line)
                 state["open_questions"][f"{aid}:{key}"] = {"event_id": f"{aid}:status:{position}"}
     R.close_answered_questions(run_dir, state)
     return f"open question {sorted(state['open_questions'])[0]}" if state["open_questions"] else None
