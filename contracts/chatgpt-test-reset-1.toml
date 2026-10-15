@@ -15,6 +15,7 @@ on_deviation = "stop_and_report"
 name = "guards"
 # 600 s is detection only
 command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "-rs", "skills/chatgpt-app/scripts/tests"]
+red_at_base = "test_send_setup_deadline.py:53 still expects exit 5 after the show-stage deadline, which d-ah-20261014-183707 (landed at 81309ea6) changed to exit 0 with the id printed; this lane deletes that file"
 
 [[acceptance]]
 name = "old-tests-gone"
