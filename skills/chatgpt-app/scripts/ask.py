@@ -431,6 +431,14 @@ class SendClock:
                                          0.000001), timer[1])
 
 
+# Every unknown outcome after a possible send requires the owner's check
+# before resending (d-ah-20261015-133924; test-reset-design.md 4.4).
+CHECK_BEFORE_RESEND_NEXT = (
+    "the prompt must not be resent before the owner has checked the "
+    "conversation named above, or that instance's conversations if no id is "
+    "named (fetch takes only an issued id): report the diagnostic to the owner")
+
+
 # What a send that met its deadline says it left behind, by what it had
 # done: (the ERROR line's clause, the NEXT line).
 TIMED_OUT = {
@@ -443,24 +451,14 @@ TIMED_OUT = {
               "then rerun with a longer --timeout"),
     "maybe": ("the click may have sent the prompt, so it was not clicked "
               "again, and no id was issued",
-              "the prompt may have been sent; it must not be resent before "
-              "the owner has checked that instance's conversations: report "
-              "this timeout to the owner"),
+              CHECK_BEFORE_RESEND_NEXT),
     "sent": ("the prompt was sent, but no id was issued",
-             "the prompt was sent; it must not be resent before the owner "
-             "has checked the conversation named above, or that instance's "
-             "conversations if no id is named (fetch takes only an issued "
-             "id): report this timeout to the owner"),
+             CHECK_BEFORE_RESEND_NEXT),
     "recording": ("the prompt was sent and its id may already be recorded, "
                   "but no id was printed",
-                  "the prompt must not be resent before the owner has "
-                  "checked the conversation named above; report this "
-                  "timeout, since its id may already be recorded but was "
-                  "not printed"),
+                  CHECK_BEFORE_RESEND_NEXT),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
-                "the prompt must not be resent before the owner has "
-                "checked the conversation named above; report this "
-                "timeout, since its id was recorded but not printed"),
+                CHECK_BEFORE_RESEND_NEXT),
 }
 
 
@@ -4224,7 +4222,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
                   f"whether the prompt reached a conversation; the prompt "
                   f"may have been sent, it was not sent again, and no id was "
                   f"issued: the outcome is unknown.", file=sys.stderr)
-            main.next_move = UNREAD_PAGE_NEXT
+            main.next_move = CHECK_BEFORE_RESEND_NEXT
             return 5
         if refusal:
             print(f"chatgpt-app: {refusal}; the page shows no new user turn",
@@ -4270,7 +4268,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
               + (", and its outcome is unknown." if rc == 5 else "."),
               file=sys.stderr)
         if rc == 5:
-            main.next_move = UNKNOWN_CHECK_NEXT
+            main.next_move = CHECK_BEFORE_RESEND_NEXT
         return rc
     target["conversation_id"] = conv
     clock.left = _run_prompt.left = "checked"
@@ -4294,16 +4292,6 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
 
 
 _run_prompt.left = "nothing"
-# The NEXT lines of a send whose outcome is unknown (d-ah-20261015-133924):
-# never resent automatically (test-reset-design.md 4.4).
-UNREAD_PAGE_NEXT = ("the prompt may have been sent and no id was issued; it "
-                    "must not be resent before the owner has checked that "
-                    "instance's conversations: report the ERROR line to the "
-                    "owner")
-UNKNOWN_CHECK_NEXT = ("the prompt was sent and no id was issued; it must not "
-                      "be resent before the owner has checked the "
-                      "conversation the ERROR line names (fetch takes only an "
-                      "issued id): report that line to the owner")
 # Seconds of the deadline kept back from the reply's wait for the reads that
 # report a reply still arriving (at most half of what is left).
 REPORT_RESERVE_S = 3
@@ -4334,10 +4322,7 @@ NEXT_MOVE = {
     2: "the command line was wrong; the line above says what to change",
     3: "ask the owner to sign in once in the ChatGPT app (a managed port: "
        "`ask.py signin --port N`, N the port named above), then rerun",
-    5: "the prompt may have been sent; it must not be resent before the "
-       "owner has checked the conversation named above, or that instance's "
-       "conversations if no id is named (fetch takes only an issued id). "
-       "After a read, read again once it settles",
+    5: CHECK_BEFORE_RESEND_NEXT,
     6: "every window stayed busy; rerun later",
     7: "rerun once; if it repeats, --effort keep sends at whatever effort "
        "the picker holds",
