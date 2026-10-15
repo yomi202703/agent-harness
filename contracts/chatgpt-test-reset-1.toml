@@ -1,0 +1,36 @@
+# TODO row t-ah-20261014-133410 (d-ah-20261014-133351, _dev/plan/test-reset-design.md sections 3 to 6): reset the chatgpt-app tests behind minimal guards. Owner: 「OK」 to start it (2026-10-15).
+lane = "chatgpt-test-reset-1"
+owned_paths = [
+  "skills/chatgpt-app/**",
+]
+forbidden_paths = [
+  "harness/farm/lanes.jsonl",
+  "contracts/**",
+  "registry.toml",
+  "docs/**",
+]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "guards"
+# 600 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "-rs", "skills/chatgpt-app/scripts/tests"]
+
+[[acceptance]]
+name = "old-tests-gone"
+command = ["python3", "-c", "import pathlib,sys; d=pathlib.Path('skills/chatgpt-app/scripts/tests'); old=['test_app_mode.py','test_ask.py','test_client.py','test_deadline_boundaries.py','test_draft_isolation.py','test_e2e_contract.py','test_e2e_real_app.py','test_new_conversation.py','test_prompt_trim.py','test_render_check.py','test_request_retry.py','test_send_deadline.py','test_send_setup_deadline.py']; left=[n for n in old if (d/n).exists()]; print('left:', left, 'evidence:', (d/'EVIDENCE.jsonl').is_file()); sys.exit(1 if left or not (d/'EVIDENCE.jsonl').is_file() else 0)"]
+red_at_base = "the old test files exist and there is no EVIDENCE.jsonl at base"
+
+[[acceptance]]
+name = "test-evidence"
+command = ["python3", "scripts/check_test_evidence.py", "--root", "."]
+
+[[acceptance]]
+name = "real-app-e2e-two-cases"
+# Sends two real conversations on the managed instances; 600 s is the landing deadline (d-ah-20261007-022108)
+command = ["env", "CHATGPT_APP_E2E=1", "perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "-rs", "skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py"]
+red_at_base = "test_e2e_two_cases.py does not exist at base"
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
