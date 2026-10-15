@@ -215,6 +215,22 @@ class Runner:
     def head(self):
         return self.git("rev-parse", "HEAD").stdout.strip()
 
+    def dirty(self):
+        """The `git status` entries other than the lane's own receipt directory,
+        which the farm writes untracked and integrate.py's clean check passes over;
+        every other untracked or modified path counts. --untracked-files=all lists
+        a new directory as its files, so a stray file beside the receipts shows."""
+        receipts = "_dev/farm/receipts/" + self.lane + "/"
+        records = iter(self.git("status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0"))
+        dirty = []
+        for record in records:
+            if not record:
+                continue
+            paths = [record[3:]] + ([next(records, "")] if set(record[:2]) & set("RC") else [])
+            if not all(p.startswith(receipts) for p in paths):
+                dirty.append(record)
+        return dirty
+
     def landing_repo(self):
         """The main worktree of the lane's repository, the one whose main the lane
         lands on: integrate.sh reads its contracts/lanes.jsonl and takes its HEAD
@@ -822,7 +838,7 @@ class Runner:
                 continue
             def final_acceptance_attempt():
                 result = self.executor(row["acceptance"], cwd=self.repo, timeout=self.deadlines["acceptance"], shell=True)
-                if self.head() != head or self.git("status", "--porcelain").stdout.strip():
+                if self.head() != head or self.dirty():
                     raise StepError("head/worktree changed during acceptance")
                 return Acceptance(result.returncode == 0, result.stdout + result.stderr)
             try:
@@ -844,7 +860,7 @@ class Runner:
             return False, "current-main integration/merge-tree check failed"
         if self.git("rev-parse", self.main_ref).stdout.strip() != main or self.head() != head:
             return False, "main or branch moved during readiness checks"
-        if self.git("status", "--porcelain").stdout.strip():
+        if self.dirty():
             return False, "worktree changed during readiness checks"
         self.check_contract_completion()
         if integrated.returncode == STALE_READY:

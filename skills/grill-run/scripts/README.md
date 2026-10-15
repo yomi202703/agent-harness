@@ -205,7 +205,11 @@ The ready gate reruns every acceptance on HEAD, executes
 repository (the first `git worktree list` entry, whose registry holds the row
 `open_lane.py` committed on main), and requires a clean
 `git merge-tree --write-tree <current-main-object> <lane-branch>`. It checks that
-main and HEAD have not moved during those checks. The Japanese ready message
+main and HEAD have not moved during those checks and that the worktree is still
+clean after each acceptance and after the gate. Those two clean checks pass over
+the lane's own receipt directory `_dev/farm/receipts/<lane>/`, which the farm
+writes untracked and `integrate.py`'s clean check passes over too; any other
+untracked or modified path, elsewhere under `_dev/farm/` included, fails them. The Japanese ready message
 includes added-row counts by origin in the JSON result.
 
 `--commands FILE.json` replaces named subprocess commands with argv arrays for
