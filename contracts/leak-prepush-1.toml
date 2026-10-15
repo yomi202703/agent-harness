@@ -1,0 +1,13 @@
+# TODO row t-ah-20261014-163314 (d-ah-20261014-163212): show whether the pre-push leak scan reads every blob reachable from the commits a push of main would publish, deleted files included, and make it do so if not. The push itself is the owner's act and outside this lane. Owner: 「2OK」 (2026-10-15).
+lane = "leak-prepush-1"
+owned_paths = ["skills/leak-check/leak_scan.sh", "skills/leak-check/leak_scan.py", "skills/leak-check/hooks/**", "skills/leak-check/tests/**", "skills/leak-check/SKILL.md", "skills/leak-check/reference/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**", "skills/leak-check/scripts/collect.py"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "leak-check-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "bash", "skills/leak-check/tests/run_all.sh"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]

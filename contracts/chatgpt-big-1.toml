@@ -1,0 +1,13 @@
+# TODO row t-ah-20261013-181921 (d-ah-20261010-161500): chatgpt-app sends a 1.2 MB prompt in reasonable time and --timeout bounds the whole send. The real-app confirmation is the owner's send of the same file, after landing. Owner: 「3OK」 (2026-10-15).
+lane = "chatgpt-big-1"
+owned_paths = ["skills/chatgpt-app/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "chatgpt-app-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
