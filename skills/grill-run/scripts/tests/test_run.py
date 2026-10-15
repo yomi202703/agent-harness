@@ -17,7 +17,7 @@ from grill_harness import ROW, SCRIPTS, UNIT, Case, Runner, admit, changes, find
 from inspect_unit import EXITS, SEATS, inspect_unit, ranked_operable
 from round_adapter import LOOP_RULES, extend_prompt
 from run import DEADLINES, RunError, StepError, invoke, main
-from spec_contract import sha256
+from spec_contract import ScopeError, sha256
 
 
 def inspect(rows, **kw):
@@ -417,10 +417,11 @@ command = ["true"]
 """
 
 
-def test_a_farm_opened_lane_reaches_the_passing_check_only_gate(tmp_path, monkeypatch):
-    """open_lane.py commits the lane's registry row on main after the lane's
-    base, so only the main worktree's contracts/lanes.jsonl holds it: run.py
-    must give integrate.sh that repository as --repo, not the lane worktree."""
+def farm_lane(tmp_path, monkeypatch):
+    """A lane opened by open_lane.py in a real repository, one commit of work on it
+    and the acceptance receipt the farm leaves untracked in _dev/farm/receipts/<lane>/.
+    Returns the main worktree, the lane worktree, a Runner on the lane and the
+    list that collects each integrate.sh --check-only result."""
     install = SCRIPTS.parents[2]
     config = tmp_path / "gitconfig"
     config.write_text("[core]\n\thooksPath = /dev/null\n[user]\n\tname = Farm Fixture\n\temail = farm@example.invalid\n"
@@ -430,35 +431,33 @@ def test_a_farm_opened_lane_reaches_the_passing_check_only_gate(tmp_path, monkey
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "absent"))
     repo, lane = (tmp_path / "repo").resolve(), (tmp_path / ("lane-" + FARM_LANE)).resolve()
-    git = lambda cwd, *args: subprocess.run(["git", "-C", str(cwd), *args], text=True,
-                                            capture_output=True, check=True).stdout
     repo.mkdir()
-    git(repo, "init", "-q")
+    farm_git(repo, "init", "-q")
     (repo / "docs/decisions/units").mkdir(parents=True)
     (repo / "docs/decisions/units" / (UNIT + ".md")).write_text("# Unit\nBuild src/a.txt.\n")
-    (repo / "docs/TODO.jsonl").write_text(json.dumps(row(status="done")) + "\n")
+    (repo / "docs/TODO.jsonl").write_text(json.dumps(row(status="done", acceptance="python3 -c 'pass'")) + "\n")
+    (repo / "docs/TODO.policy.json").write_text('{"grandfathered": []}')
     (repo / "contracts").mkdir()
     (repo / "contracts" / (FARM_LANE + ".toml")).write_text(FARM_CONTRACT)
     (repo / "contracts/lanes.jsonl").write_text("")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "base")
-    # The receipts integrate reads are untracked; the ready gate wants a clean tree.
-    (repo / ".git/info/exclude").write_text("/_dev/farm/\n")
+    farm_git(repo, "add", "-A")
+    farm_git(repo, "commit", "-q", "-m", "base")
 
     opened = subprocess.run([sys.executable, str(install / "harness/farm/open_lane.py"), FARM_LANE,
                              "--repo", str(repo), "--worktree", str(lane), "--independent-of"],
                             text=True, capture_output=True)
     assert opened.returncode == 0, opened.stdout + opened.stderr
-    assert git(repo, "log", "-1", "--format=%s").strip() == "farm: open " + FARM_LANE
+    assert farm_git(repo, "log", "-1", "--format=%s").strip() == "farm: open " + FARM_LANE
     assert FARM_LANE not in (lane / "contracts/lanes.jsonl").read_text()
     (lane / "src").mkdir()
     (lane / "src/a.txt").write_text("work\n")
-    git(lane, "add", "src/a.txt")
-    git(lane, "commit", "-q", "-m", "lane work")
+    farm_git(lane, "add", "src/a.txt")
+    farm_git(lane, "commit", "-q", "-m", "lane work")
     receipts = lane / "_dev/farm/receipts" / FARM_LANE
     receipts.mkdir(parents=True)
     subprocess.run(["bash", str(install / "harness/verify/run.sh"), "--out", str(receipts / "check.json"),
                     "--", "true"], cwd=lane, check=True, capture_output=True)
+    assert farm_git(lane, "status", "--porcelain").strip() == "?? _dev/"  # nothing ignores the receipts
 
     integrations = []
 
@@ -467,12 +466,89 @@ def test_a_farm_opened_lane_reaches_the_passing_check_only_gate(tmp_path, monkey
         if isinstance(argv, list) and argv[-1:] == ["--check-only"]:
             integrations.append(result)
         return result
-    runner = Runner(lane, UNIT, lane=FARM_LANE, executor=executor)
+    return repo, lane, Runner(lane, UNIT, lane=FARM_LANE, executor=executor), integrations
+
+
+def farm_git(cwd, *args):
+    return subprocess.run(["git", "-C", str(cwd), *args], text=True, capture_output=True, check=True).stdout
+
+
+def test_a_farm_opened_lane_reaches_the_passing_check_only_gate(tmp_path, monkeypatch):
+    """open_lane.py commits the lane's registry row on main after the lane's
+    base, so only the main worktree's contracts/lanes.jsonl holds it: run.py
+    must give integrate.sh that repository as --repo, not the lane worktree.
+    The lane's own receipts stay untracked, as the farm leaves them, and the
+    clean checks of acceptance and readiness pass over them as integrate does."""
+    repo, lane, runner, integrations = farm_lane(tmp_path, monkeypatch)
     assert runner.readiness(mutate=False) == (True, "")
     [integrated] = integrations
     assert integrated.args[integrated.args.index("--repo") + 1] == str(repo)
     assert integrated.returncode == 3, integrated.stdout + integrated.stderr  # main moved by the open commit
-    assert runner.stale_ready["main"] == git(repo, "rev-parse", "main").strip()
+    assert runner.stale_ready["main"] == farm_git(repo, "rev-parse", "main").strip()
+
+
+@pytest.mark.parametrize("stray", [
+    "?? src/stray.txt",
+    "?? _dev/farm/stray.txt",
+    f"?? _dev/farm/receipts/{FARM_LANE}0/check.json",
+    " M src/a.txt",
+], ids=["untracked-owned", "untracked-farm", "other-lane-receipts", "modified"])
+def test_a_farm_lane_with_anything_beyond_its_receipts_is_refused(tmp_path, monkeypatch, stray):
+    """Only the lane's own receipt directory is passed over; any other untracked
+    or modified path still fails readiness, including one integrate would pass
+    because it sits elsewhere under _dev/farm/."""
+    repo, lane, runner, integrations = farm_lane(tmp_path, monkeypatch)
+    path = stray[3:]
+    (lane / path).parent.mkdir(parents=True, exist_ok=True)
+    (lane / path).write_text("stray\n")
+    assert stray in farm_git(lane, "status", "--porcelain", "--untracked-files=all").splitlines()
+    ready, reason = runner.readiness(mutate=False)
+    assert not ready, reason
+
+
+@pytest.mark.parametrize("stray", [
+    "src/stray.txt",
+    "_dev/farm/stray.txt",
+    f"_dev/farm/receipts/{FARM_LANE}0/check.json",
+    "src/a.txt",
+], ids=["untracked-owned", "untracked-farm", "other-lane-receipts", "modified"])
+def test_entry_and_resume_allow_only_the_lanes_receipts(tmp_path, monkeypatch, stray):
+    """Start and resume through run(), with the real farm receipts and gate;
+    any other untracked or modified path must still fail at entry."""
+    repo, lane, original, integrations = farm_lane(tmp_path, monkeypatch)
+    runner = Runner(lane, UNIT, lane=FARM_LANE, no_seats=True, executor=original.executor)
+    result = runner.run(inspect_only=True)
+    assert result.state == "READY_TO_LAND", result.reason
+    resumed = Runner(lane, UNIT, lane=FARM_LANE, executor=original.executor)
+    assert resumed.run(inspect_only=True).state == "READY_TO_LAND"
+    assert len(integrations) == 2
+    (lane / stray).parent.mkdir(parents=True, exist_ok=True)
+    (lane / stray).write_text("stray\n")
+    result = resumed.run(inspect_only=True)
+    assert (result.state, result.reason) == ("BLOCKED", "worktree/index must be clean at entry")
+    assert len(integrations) == 2
+
+
+@pytest.mark.parametrize("stray", [
+    "new/stray.txt",
+    "_dev/farm/stray.txt",
+    "_dev/farm/receipts/{lane}0/check.json",
+])
+def test_spec_completion_allows_only_the_lanes_untracked_receipts(case, stray):
+    """Receipts are runtime artifacts; other untracked paths remain subject
+    to the admitted spec, including siblings and undeclared new files."""
+    admit(case)
+    runner = case.runner()
+    runner.prepare_contract()
+    receipt = case.repo / "_dev/farm/receipts" / runner.lane / "nested/check.json"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text("{}\n")
+    runner.check_contract_completion()
+    path = stray.format(lane=runner.lane)
+    (case.repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (case.repo / path).write_text("stray\n")
+    with pytest.raises(ScopeError, match=re.escape(path)):
+        runner.check_contract_completion()
 
 
 @pytest.mark.parametrize("spec", [False, True], ids=["legacy", "spec"])
