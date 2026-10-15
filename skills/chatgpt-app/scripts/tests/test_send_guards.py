@@ -47,8 +47,6 @@ class Account:
     def request(self, route, conv):
         if self.read_failure:
             return self.read_failure
-        if conv not in self.conversations:
-            return {"error": "the app request failed: Error (HTTP 404)"}
         if route == ask.STREAM_ROUTE:
             return {"body": {"status": ask.STREAM_COMPLETE}}
 
@@ -83,7 +81,6 @@ class Window:
         self.composer = ""
         self.typed = []              # what the send button sent
         self.evaluations = 0
-        self.guard = None
 
     def snapshot(self):
         return {"href": (cdp.CONVERSATION_URL + self.conv) if self.conv
@@ -115,44 +112,32 @@ class Window:
                                                    args["conversation_id"]))
         if "send_guard: true" in js:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
-            snap = self.snapshot()
-            armed = not self.conv
-            self.guard = token if armed else None
-            return json.dumps(dict(snap, send_guard=True, token=token,
-                                   armed=armed))
-        step = re.search(r"\{(send_guard_(?:insert|send|abandon)): true\}", js)
+            return json.dumps(dict(self.snapshot(), send_guard=True,
+                                   token=token, armed=not self.conv))
+        step = re.search(r"\{send_guard_(insert|send): true\}", js)
         if step:
             return json.dumps(self.step(step.group(1), js))
         if "send_registered: true" in js:
             return json.dumps(dict(self.snapshot(), send_registered=True))
-        if "if (g && g.token ===" in js:
-            self.guard = None
-            return None
         if "last_turn:" in js:
             return json.dumps(self.state())
         if 'aria-current="page"' in js:
             return self.row()
-        if js == "location.href":
-            return self.snapshot()["href"]
         if "const turns = [...document.querySelectorAll" in js:
             return "2" if self.conv else ""
         raise AssertionError(f"the stand-in window does not know {js[:90]!r}")
 
-    def step(self, marker, js):
-        """A send step, done only on the document the send armed."""
-        if not (self.guard and json.dumps(self.guard) in js):
-            return {marker: True, "ok": False, "why": "gone"}
-        prompt = json.loads(re.search(r"const PROMPT = (\".*?(?<!\\)\");",
-                                      js, re.S).group(1))
-        if marker == "send_guard_insert":
-            self.composer = prompt
+    def step(self, name, js):
+        """The insertion takes the step's prompt; the send sends it."""
+        marker = f"send_guard_{name}"
+        if name == "insert":
+            # JSON on one line: the prompt's own newlines are escaped.
+            self.composer = json.loads(
+                re.search(r"const PROMPT = (.*);\n", js).group(1))
             return {marker: True, "ok": True}
-        if marker == "send_guard_abandon":
-            self.composer, self.guard = "", None
-            return {marker: True, "ok": True, "cleared": True}
         self.typed.append(self.composer)
         self.conv = self.account.create(self.composer)
-        self.composer, self.guard = "", None
+        self.composer = ""
         return {marker: True, "ok": True, "sent": True}
 
 
@@ -173,10 +158,7 @@ def world(monkeypatch, tmp_path):
                        ("HOMES_DIR", "state/homes")):
         monkeypatch.setattr(ask, name, str(tmp_path / path))
     monkeypatch.setattr(ask, "start_reaper", lambda: None)
-    monkeypatch.setattr(ask, "quit_if_free", lambda port: False)
     monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap"))
-    monkeypatch.setattr(ask, "open_window", lambda port=None, wait_s=25: (
-        None, "no window appeared"))
     now = [1000.0]
     monkeypatch.setattr(ask.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(ask.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
@@ -188,14 +170,14 @@ def world(monkeypatch, tmp_path):
     # The worker is the instance start_managed recorded on its own home: its
     # pid and start time, read by on_home itself.
     pids = {WORKER: 4242}
-    monkeypatch.setattr(ask, "instance_pid", lambda port=OWNER: pids.get(port))
+    monkeypatch.setattr(ask, "instance_pid", lambda port: pids.get(port))
     monkeypatch.setattr(ask, "_start_time", lambda pid: (7, 7) if pid else None)
     os.makedirs(ask.LOCK_DIR)
     with open(ask._home_record(WORKER), "w") as handle:
         json.dump({"pid": 4242, "start": [7, 7],
                    "settings": dict(ask.DESKTOP_SETTINGS)}, handle)
 
-    monkeypatch.setattr(ask, "port_alive", lambda port=OWNER: port in up)
+    monkeypatch.setattr(ask, "port_alive", lambda port: port in up)
     monkeypatch.setattr(ask, "chat_targets", lambda port: (
         [{"id": f"W{port}", "url": cdp.MAIN_URL}] if port in up else []))
 
