@@ -304,17 +304,39 @@ def test_a_lost_click_answer_is_settled_by_the_page(
         assert "must not be resent before" in ask.main.next_move
 
 
-def test_an_unproven_snapshot_is_unknown_not_a_mismatch(world, capsys):
+@pytest.mark.parametrize("pending,timeout", [
+    ("stream", 600),
+    ("stream", 30),
+    ("429", 120),
+    ("reply", 300),
+], ids=["tries exhausted", "stream deadline", "429 deadline", "reply pending"])
+def test_an_unproven_snapshot_is_unknown_not_a_mismatch(
+        world, capsys, monkeypatch, pending, timeout):
     # d-ah-20261015-133924 (b): the check's tries ran out, well inside the
     # deadline, on a stream never reported complete, and the send reported a
     # stored mismatch (exit 9) without a stored prompt found different.
-    world.account.stream = "IN_PROGRESS"
-    rc = ask.main(["--timeout", "600", PROMPT])
+    if pending == "429":
+        world.account.read_failure = {
+            "error": "the app request failed: Error (HTTP 429)", "status": 429,
+            "retry_after": 0}
+    elif pending == "reply":
+        monkeypatch.setattr(ask, "poll_reply", lambda *a, **k: ("2", False))
+    else:
+        world.account.stream = "IN_PROGRESS"
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", str(timeout), PROMPT])
+    rc = ask.run()
     captured = capsys.readouterr()
     assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
-    assert "unknown" in captured.err and "c-0001" in captured.err
-    assert "TIMEOUT" not in captured.err, "the deadline was not met"
-    assert "must not be resent before" in ask.main.next_move
+    assert "c-0001" in captured.err, captured.err
+    if timeout == 600:
+        assert "unknown" in captured.err
+        assert "TIMEOUT" not in captured.err, "the deadline was not met"
+    else:
+        assert "TIMEOUT" in captured.err
+    next_line = captured.err.splitlines()[-1]
+    assert next_line.startswith("NEXT: ")
+    assert "must not be resent before the owner has checked" in next_line
+    assert "rerun" not in next_line and "longer --timeout" not in next_line
     assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
 

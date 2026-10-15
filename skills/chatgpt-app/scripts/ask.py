@@ -380,6 +380,7 @@ class SendClock:
         self.stage = None
         self.since = self.started
         self.left = "nothing"
+        self.conversation_id = None
         self.port = PORT
         self.defer_id = False
         self.reported_timeout = False
@@ -442,18 +443,24 @@ TIMED_OUT = {
               "then rerun with a longer --timeout"),
     "maybe": ("the click may have sent the prompt, so it was not clicked "
               "again, and no id was issued",
-              "the prompt may have been sent but no id was issued, so there "
-              "is nothing to fetch; report the ERROR line to the owner "
-              "before sending it again"),
+              "the prompt may have been sent; it must not be resent before "
+              "the owner has checked that instance's conversations: report "
+              "this timeout to the owner"),
     "sent": ("the prompt was sent, but no id was issued",
-             None),
+             "the prompt was sent; it must not be resent before the owner "
+             "has checked the conversation named above, or that instance's "
+             "conversations if no id is named (fetch takes only an issued "
+             "id): report this timeout to the owner"),
     "recording": ("the prompt was sent and its id may already be recorded, "
                   "but no id was printed",
-                  "do not resend; report this timeout to the owner, since "
-                  "its id may already be recorded but was not printed"),
+                  "the prompt must not be resent before the owner has "
+                  "checked the conversation named above; report this "
+                  "timeout, since its id may already be recorded but was "
+                  "not printed"),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
-                "do not resend; report this timeout to the owner, since "
-                "its id was recorded but not printed"),
+                "the prompt must not be resent before the owner has "
+                "checked the conversation named above; report this "
+                "timeout, since its id was recorded but not printed"),
 }
 
 
@@ -466,6 +473,8 @@ def timed_out(clock, left, port=PORT):
     """
     stage = clock.stage or "claim"
     what, next_move = TIMED_OUT[left]
+    if clock.conversation_id:
+        what += f"; conversation {clock.conversation_id} is known"
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
@@ -4239,7 +4248,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         # Issued only once the reply settled and the check passed: a reply
         # still arriving could still turn into something the check refuses.
         try:
-            conv = conversation_id(ws)
+            conv = clock.conversation_id = conversation_id(ws)
         except OSError:
             conv = None
         where_conv = (f"conversation {conv} exists on the account" if conv
@@ -4250,7 +4259,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         return 5
     after = read_state(ws)
     clock.enter("check")
-    conv = saved_conversation_id(ws)
+    conv = clock.conversation_id = saved_conversation_id(ws)
     refused = issue(ws, conv, prompt, where, target.get("id"), clock=clock)
     if refused and late_now():
         return timed_out(clock, "sent", where)
@@ -4325,10 +4334,10 @@ NEXT_MOVE = {
     2: "the command line was wrong; the line above says what to change",
     3: "ask the owner to sign in once in the ChatGPT app (a managed port: "
        "`ask.py signin --port N`, N the port named above), then rerun",
-    5: "the send or its reply had not finished. After a send no id was "
-       "issued, so the "
-       "conversation cannot be fetched: rerun the send with a longer "
-       "--timeout. After a read, read again once it settles",
+    5: "the prompt may have been sent; it must not be resent before the "
+       "owner has checked the conversation named above, or that instance's "
+       "conversations if no id is named (fetch takes only an issued id). "
+       "After a read, read again once it settles",
     6: "every window stayed busy; rerun later",
     7: "rerun once; if it repeats, --effort keep sends at whatever effort "
        "the picker holds",
