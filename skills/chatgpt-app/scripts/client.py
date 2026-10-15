@@ -42,12 +42,13 @@ EXIT_MEANING = {
        "not prove one finished snapshot of the conversation",
     2: "usage error",
     3: "not signed in",
-    5: "the send or its reply did not finish within --timeout (no id was "
-       "printed)",
+    5: "the send or its reply did not finish within --timeout, or its outcome "
+       "is unknown (no id was printed; do not resend before checking)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
     8: "the page was not an empty new chat (nothing was sent)",
-    9: "the sent conversation failed its new-conversation check (no id issued)",
+    9: "the sent conversation's stored prompt was read and refused (no id "
+       "issued)",
     10: "the conversation id was not issued by ask.py",
 }
 

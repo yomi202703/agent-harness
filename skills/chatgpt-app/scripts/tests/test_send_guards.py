@@ -36,6 +36,7 @@ class Account:
         self.conversations = {}      # id -> the one user prompt it holds
         self.made = 0
         self.read_failure = None     # an envelope every read answers instead
+        self.stream = ask.STREAM_COMPLETE
 
     def create(self, prompt):
         self.made += 1
@@ -48,7 +49,7 @@ class Account:
         if self.read_failure:
             return self.read_failure
         if route == ask.STREAM_ROUTE:
-            return {"body": {"status": ask.STREAM_COMPLETE}}
+            return {"body": {"status": self.stream}}
 
         def message(mid, role, text, **more):
             return {"id": mid, "author": {"role": role}, "status": ask.FINISHED,
@@ -73,7 +74,13 @@ class Account:
 
 
 class Window:
-    """One chat window: an empty new chat until a send opens a conversation."""
+    """One chat window: an empty new chat until a send opens a conversation.
+
+    `lose` lists how the next send steps lose their answer, one entry per
+    click: "clicked" (the click sent), "not clicked", "late" (the click sent,
+    but the page shows it only after the registration reads) or "unreadable"
+    (the click sent, and the page answers nothing from then on).
+    """
 
     def __init__(self, account):
         self.account = account
@@ -81,17 +88,24 @@ class Window:
         self.composer = ""
         self.typed = []              # what the send button sent
         self.evaluations = 0
+        self.clicks = 0              # send steps evaluated
+        self.lose = []
+        self.hidden = False          # a "late" click not shown yet
+        self.unreadable = False
+
+    def shown(self):
+        return None if self.hidden else self.conv
 
     def snapshot(self):
-        return {"href": (cdp.CONVERSATION_URL + self.conv) if self.conv
+        return {"href": (cdp.CONVERSATION_URL + self.shown()) if self.shown()
                 else cdp.MAIN_URL, "row": self.row(),
                 "state": {k: self.state()[k] for k in ask.NEW_CHAT_STATE}}
 
     def row(self):
-        return ask.CONVERSATION_PREFIX + self.conv if self.conv else None
+        return ask.CONVERSATION_PREFIX + self.shown() if self.shown() else None
 
     def state(self):
-        turns = 1 if self.conv else 0
+        turns = 1 if self.shown() else 0
         return {"app_mode": "chatgpt", "last_turn": "k1" if turns else None,
                 "last_answered": bool(turns), "composer": True, "login": False,
                 "temporary": False, "picker": "極高", "effort": "max",
@@ -106,6 +120,11 @@ class Window:
 
     def evaluate(self, js):
         self.evaluations += 1
+        if self.unreadable:
+            raise cdp.CDPError("the page did not answer")
+        if "send_registered: true" in js:
+            return json.dumps(dict(self.snapshot(), send_registered=True))
+        self.hidden = False
         if "Request.safeGet" in js:
             args = json.loads(re.search(r"const ARGS = (\{.*?\});", js).group(1))
             return json.dumps(self.account.request(args["route"],
@@ -114,11 +133,12 @@ class Window:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             return json.dumps(dict(self.snapshot(), send_guard=True,
                                    token=token, armed=not self.conv))
-        step = re.search(r"\{send_guard_(insert|send): true\}", js)
+        step = re.search(r"\{send_guard_(insert|send|abandon): true\}", js)
         if step:
-            return json.dumps(self.step(step.group(1), js))
-        if "send_registered: true" in js:
-            return json.dumps(dict(self.snapshot(), send_registered=True))
+            got = self.step(step.group(1), js)
+            return None if got is None else json.dumps(got)
+        if "clearTimeout(g.timer)" in js:     # disarm_guard
+            return None
         if "last_turn:" in js:
             return json.dumps(self.state())
         if 'aria-current="page"' in js:
@@ -135,10 +155,18 @@ class Window:
             self.composer = json.loads(
                 re.search(r"const PROMPT = (.*);\n", js).group(1))
             return {marker: True, "ok": True}
-        self.typed.append(self.composer)
-        self.conv = self.account.create(self.composer)
-        self.composer = ""
-        return {marker: True, "ok": True, "sent": True}
+        if name == "abandon":
+            self.composer = ""
+            return {marker: True, "ok": True, "cleared": True}
+        self.clicks += 1
+        lost = self.lose.pop(0) if self.lose else None
+        if lost != "not clicked":
+            self.typed.append(self.composer)
+            self.conv = self.account.create(self.composer)
+            self.composer = ""
+        self.hidden = lost == "late"
+        self.unreadable = lost == "unreadable"
+        return None if lost else {marker: True, "ok": True, "sent": True}
 
 
 @pytest.fixture
@@ -238,6 +266,55 @@ def test_reads_failing_until_the_deadline_are_unknown_not_a_mismatch(world, caps
     captured = capsys.readouterr()
     assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
     assert "the prompt was sent" in captured.err
+    assert captured.out == "" and world.issued() == []
+    assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
+
+
+@pytest.mark.parametrize("lose,rc,typed,clicks", [
+    # A turn appears: the send continues as a registered one.
+    (["clicked"], 0, 1, 1),
+    # The first click shows only after the registration reads, so the
+    # retry's new-chat check refuses the page; the page then shows the turn.
+    (["late"], 0, 1, 1),
+    # The page answers and shows no turn: the existing attempt rules, a
+    # checked retry after the first click, never a third click.
+    (["not clicked"], 0, 1, 2),
+    (["not clicked", "not clicked"], 1, 0, 2),
+    # The page cannot be read: unknown, never a mismatch, never resent.
+    (["unreadable"], 5, 1, 1),
+], ids=["turn appears", "retry refused, turn appears", "no turn, retry sends",
+        "no turn twice", "page unreadable"])
+def test_a_lost_click_answer_is_settled_by_the_page(
+        world, capsys, lose, rc, typed, clicks):
+    # d-ah-20261015-133924 (a): a lost click answer, or a retry refused after
+    # a first click that did not register, returned 9 at once without
+    # looking whether the prompt reached the conversation.
+    window = world.windows[WORKER]
+    window.lose = list(lose)
+    got = ask.main([PROMPT])
+    captured = capsys.readouterr()
+    assert got == rc, f"exit {got}, not {rc}: {captured.err}"
+    assert window.typed == [PROMPT] * typed and window.clicks == clicks
+    if rc == 0:
+        assert captured.out == "c-0001\n" and world.issued() == ["c-0001"]
+        return
+    assert captured.out == "" and world.issued() == []
+    if rc == 5:
+        assert "the prompt may have been sent" in captured.err
+        assert "must not be resent before" in ask.main.next_move
+
+
+def test_an_unproven_snapshot_is_unknown_not_a_mismatch(world, capsys):
+    # d-ah-20261015-133924 (b): the check's tries ran out, well inside the
+    # deadline, on a stream never reported complete, and the send reported a
+    # stored mismatch (exit 9) without a stored prompt found different.
+    world.account.stream = "IN_PROGRESS"
+    rc = ask.main(["--timeout", "600", PROMPT])
+    captured = capsys.readouterr()
+    assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
+    assert "unknown" in captured.err and "c-0001" in captured.err
+    assert "TIMEOUT" not in captured.err, "the deadline was not met"
+    assert "must not be resent before" in ask.main.next_move
     assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
 
