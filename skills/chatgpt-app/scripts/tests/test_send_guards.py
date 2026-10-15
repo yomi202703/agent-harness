@@ -254,6 +254,28 @@ def test_a_stored_prompt_that_differs_is_a_mismatch(world, capsys, monkeypatch):
     assert world.windows[WORKER].typed == [PROMPT]
 
 
+def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
+        world, capsys, monkeypatch):
+    # The original viewer failure was sys.exit(1) in wait_signed_in
+    # (d-ah-20261014-183707). No real viewer is opened here.
+    before_show = []
+
+    def failing_show(conv):
+        assert world.issued() == [conv], "the send issued its id before show"
+        before_show.append(capsys.readouterr().out)
+        raise SystemExit(1)
+
+    monkeypatch.setattr(ask, "show", failing_show)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--show", PROMPT])
+    rc = ask.run()
+    captured = capsys.readouterr()
+    assert rc == 0, f"issued send returned {rc}; stdout={before_show + [captured.out]!r}"
+    assert before_show == ["c-0001\n"]
+    assert captured.out == "", "the issued id is printed exactly once, before show"
+    assert "ERROR: could not show:" in captured.err
+    assert "NEXT: retry `ask.py show c-0001`" in captured.err
+
+
 # --- argv and file input load the same prompt --------------------------------
 
 # Every content shape the real-app e2e sends, and around it whitespace that
