@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "harness" / "farm" / "integrate.py"
@@ -229,6 +230,30 @@ class IntegrateTest(unittest.TestCase):
         code = self.mod.main(["demo", "--repo", str(self.repo), "--check-only"])
         self.assertEqual(code, 0)
         self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), before)
+
+    def test_a_landing_closes_its_lane(self):
+        # Landing runs close_lane.py beside it, and close_lane herdr-ops'
+        # scratch.py; give the throwaway repository both, and keep the
+        # machine's git hooks out of its commits.
+        farm = self.repo / "harness" / "farm"
+        (farm / "close_lane.py").write_text(
+            (REPO / "harness" / "farm" / "close_lane.py").read_text(encoding="utf-8"),
+            encoding="utf-8")
+        (self.repo / "skills").symlink_to(REPO / "skills")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "farm: close_lane")
+        self.lane_commit("feat: work", "src/b.py", "y = 2\n")
+        self.write_receipt()
+        absent = str(self.root / "absent-gitconfig")
+        with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": absent, "GIT_CONFIG_SYSTEM": absent}):
+            code = self.mod.main(["demo", "--repo", str(self.repo)])
+        self.assertEqual(code, 0)
+        self.assertTrue((self.repo / "src" / "b.py").is_file())
+        self.assertEqual(git(self.repo, "log", "-1", "--format=%s").strip(), "farm: close demo")
+        rows = [json.loads(line) for line in git(
+            self.repo, "show", "HEAD:contracts/lanes.jsonl").splitlines() if line.strip()]
+        self.assertTrue(rows[0].get("closed_at"))
+        self.assertFalse(self.worktree.exists())
 
     def test_a_refused_lane_exits_1(self):
         self.lane_commit("feat: stray", "docs/x.md", "hi\n")

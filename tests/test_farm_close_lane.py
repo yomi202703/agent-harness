@@ -867,5 +867,127 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertIn("hook changed the private index", errors.getvalue())
 
 
+HERDR_OPS = ROOT / "skills" / "herdr-ops" / "scripts"
+
+
+def tab_list(tab_ids: list[str]) -> str:
+    return json.dumps({"id": "cli:tab:list", "result": {"type": "tab_list", "tabs": [
+        {"tab_id": t, "workspace_id": "w8T", "label": t, "number": i + 1, "pane_count": 1,
+         "focused": False, "agent_status": "idle"} for i, t in enumerate(tab_ids)]}}) + "\n"
+
+
+class CloseLaneHerdrRunsTest(unittest.TestCase):
+    """Closing a lane closes its runs' worker tabs and removes their scratch.
+
+    herdr is herdr-ops' fake (tests/fake_core.py) run as the executable, and
+    every run sits in a throwaway directory listed in the throwaway
+    repository's own lane index, the way spawn.py lists it.
+    """
+
+    def setUp(self) -> None:
+        self.mod = load_module(SCRIPT, "farm_close_lane")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.repo = self.base / "repo"
+        self.worktree = self.base / "lane-demo"
+        for args in (("init", "-q", "-b", "main", str(self.repo)),
+                     ("-C", str(self.repo), "commit", "-q", "--allow-empty", "-m", "base"),
+                     ("-C", str(self.repo), "worktree", "add", "-q", "-b", "lane/demo",
+                      str(self.worktree))):
+            subprocess.run(("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                            "-c", "core.hooksPath=/dev/null", *args), check=True)
+        self.registry = self.repo / "contracts/lanes.jsonl"
+        self.registry.parent.mkdir()
+        self.registry.write_text(json.dumps({
+            "lane": "demo", "worktree": str(self.worktree), "contract": "contracts/demo.toml",
+            "contract_sha256": "a" * 64, "base_commit": "b" * 40,
+            "opened_at": "2026-09-30T00:00:00Z"}) + "\n", encoding="utf-8")
+        sys.path.insert(0, str(HERDR_OPS))
+        self.addCleanup(sys.path.remove, str(HERDR_OPS))
+        import scratch
+        self.scratch = scratch
+        self.fake = self.base / "fake"
+        self.fake.mkdir()
+        herdr = self.fake / "herdr"
+        herdr.write_text(f"#!{sys.executable}\nimport os, sys\nsys.path.insert(0, "
+                         f"{str(HERDR_OPS / 'tests')!r})\nimport fake_core\nsys.exit(fake_core.main("
+                         "sys.argv[1:], os.environ, sys.stdout, sys.stderr))\n", encoding="utf-8")
+        herdr.chmod(0o755)
+        (self.fake / "calls.log").write_text("")
+        env = {"HERDR_BIN_PATH": str(herdr), "FAKE_HERDR_SCRIPT": str(self.fake / "script.json"),
+               "FAKE_HERDR_LOG": str(self.fake / "calls.log"), "HERDR_TAB_ID": "w8T:t1",
+               "HERDR_OPS_RUNS_ROOT": str(self.base / "runs")}
+        patcher = patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_for(self, name: str, tab: str, lane: str) -> tuple[Path, Path]:
+        directory = self.base / "runs" / name
+        attempt = directory / "w1-a"
+        (attempt / "scratch" / "clone").mkdir(parents=True)
+        (attempt / "scratch" / "clone" / "big.bin").write_text("x" * 4096)
+        (attempt / "brief.txt").write_text("brief\n")
+        report = attempt / "report.md"
+        report.write_text("done\n")
+        (attempt / "report.md.status").write_text("paused: tests until done\n")
+        outside = self.base / f"tmp-{name}"
+        outside.mkdir()
+        (attempt / "report.md.scratch").write_text(f"{outside}\n")
+        tied = {"name": lane, "repo": str(self.repo)}
+        ledger = directory / "ledger.json"
+        ledger.write_text(json.dumps({"run_id": name, "workspace": "w8T", "created": [{
+            "tab_id": tab, "pane_id": tab.replace(":t", ":p"), "name": "w1", "attempt_id": "a",
+            "report": str(report), "status_file": f"{report}.status", "lane": tied}]}))
+        (directory / "trace.jsonl").write_text("{}\n")
+        (directory / "events.jsonl").write_text("")
+        self.scratch.record_lane_run(tied, str(ledger))
+        return directory, outside
+
+    def calls(self) -> list[list[str]]:
+        return [json.loads(line) for line in
+                (self.fake / "calls.log").read_text().splitlines() if line.strip()]
+
+    def test_closing_a_lane_closes_its_worker_tabs_and_removes_their_scratch(self) -> None:
+        mine, mine_tmp = self.run_for("mine", "w8T:tA", "demo")
+        other, other_tmp = self.run_for("other", "w8T:tB", "other")
+        (self.fake / "script.json").write_text(json.dumps([
+            {"match": ["tab", "list", "--workspace", "w8T"],
+             "stdout": tab_list(["w8T:t1", "w8T:tA", "w8T:tB"])},
+            {"match": ["tab", "close", "w8T:tA"],
+             "stdout": json.dumps({"id": "cli:tab:close", "result": {"type": "ok"}}) + "\n"},
+            {"match": ["tab", "list", "--workspace", "w8T"],
+             "stdout": tab_list(["w8T:t1", "w8T:tB"])}]))
+        self.assertEqual(self.mod.main(["demo", "--repo", str(self.repo), "--registry",
+                                        str(self.registry), "--no-commit"]), 0)
+
+        self.assertEqual([c for c in self.calls() if c[:2] == ["tab", "close"]],
+                         [["tab", "close", "w8T:tA"]])
+        self.assertFalse((mine / "w1-a" / "scratch").exists())
+        self.assertFalse((mine / "w1-a" / "brief.txt").exists())
+        self.assertFalse(mine_tmp.exists())
+        for kept in ("ledger.json", "trace.jsonl", "events.jsonl", "w1-a/report.md",
+                     "w1-a/report.md.status"):
+            self.assertTrue((mine / kept).is_file(), kept)
+        self.assertIn("scratch_removed_at", json.loads((mine / "ledger.json").read_text()))
+        self.assertTrue((other / "w1-a" / "scratch" / "clone" / "big.bin").is_file())
+        self.assertTrue(other_tmp.is_dir())
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_run_with_an_open_question_is_kept_and_the_close_says_so(self) -> None:
+        mine, mine_tmp = self.run_for("mine", "w8T:tA", "demo")
+        (mine / "w1-a" / "report.md.status").write_text("needs-decision: which?\n")
+        (self.fake / "script.json").write_text("[]")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.mod.main(["demo", "--repo", str(self.repo), "--registry",
+                                            str(self.registry), "--no-commit"]), 1)
+        self.assertIn("runs_kept", errors.getvalue())
+        self.assertIn("closed_at", self.registry.read_text())
+        self.assertEqual(self.calls(), [])
+        self.assertTrue((mine / "w1-a" / "scratch" / "clone" / "big.bin").is_file())
+        self.assertTrue(mine_tmp.is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()

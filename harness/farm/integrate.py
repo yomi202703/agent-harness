@@ -54,6 +54,8 @@ Exit codes:
   5  the candidate conflicts, holds an entry landing cannot materialise, fails
      acceptance, its checkout is not exactly the candidate tree, or that
      checkout cannot be shown removed; main is unchanged
+  6  landed, but closing the lane (close_lane.py, which a landing runs
+     itself) did not finish
 """
 from __future__ import annotations
 
@@ -64,6 +66,7 @@ import fcntl
 import hashlib
 import importlib.util
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -206,6 +209,7 @@ EXIT_REFUSED = 1
 EXIT_STALE = 3
 EXIT_BUSY = 4
 EXIT_CANDIDATE = 5
+EXIT_UNCLOSED = 6
 
 LOCK_NAME = "farm-integrate.lock"
 
@@ -755,7 +759,20 @@ def land(repo: Path, lane: str) -> int:
         new_main = main_head(repo)
         print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
         report_stale(repo, lane, new_main)
-        return EXIT_READY
+        return close_landed(repo, lane)
+
+
+def close_landed(repo: Path, lane: str) -> int:
+    """A landed lane is closed here, not by whoever remembers to (d-ah-20261013-205244)."""
+    target = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").strip()
+    argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo),
+            "--target", target]
+    sys.stdout.flush()
+    if subprocess.run(argv).returncode != 0:
+        print(f"integrate: {lane} landed, but closing it did not finish; after "
+              f"fixing the cause named above, run: {shlex.join(argv)}", file=sys.stderr)
+        return EXIT_UNCLOSED
+    return EXIT_READY
 
 
 def main(argv: list[str] | None = None) -> int:
