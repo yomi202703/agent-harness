@@ -129,7 +129,7 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     fixgate_mod = _load("fixgate")
 
     issues: list[str] = []
-    registry_path = repo / "harness" / "farm" / "lanes.jsonl"
+    registry_path = registry_mod.registry_path(repo)
     try:
         entry = registry_mod.find(registry_path, lane)
     except registry_mod.RegistryError as exc:
@@ -644,7 +644,7 @@ def report_stale(repo: Path, landed: str, main: str) -> None:
     """
     registry_mod = _load("registry")
     try:
-        entries = registry_mod.open_lanes(repo / "harness" / "farm" / "lanes.jsonl")
+        entries = registry_mod.open_lanes(registry_mod.registry_path(repo))
     except registry_mod.RegistryError:
         return
     for entry in entries:
@@ -705,9 +705,9 @@ def land(repo: Path, lane: str) -> int:
         print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
               f"{main[:12]} + {lane} {head[:12]}", flush=True)
 
+        registry_mod = _load("registry")
         contract = _load("contract").load(
-            repo / _load("registry").find(
-                repo / "harness" / "farm" / "lanes.jsonl", lane).contract)
+            repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
         receipts_mod = _load("receipts")
         results, integrity = run_acceptance(repo, commit, contract.acceptance)
         path = candidate_receipt_path(repo, lane)

@@ -101,8 +101,8 @@ def lane_repo(tmp_path):
     git("checkout", "-q", "-b", "lane/open-1")
     git("commit", "-q", "--allow-empty", "-m", "lane work")
     git("checkout", "-q", "-")
-    (tmp_path / "harness/farm").mkdir(parents=True)
-    (tmp_path / "harness/farm/lanes.jsonl").write_text(
+    (tmp_path / "contracts").mkdir(parents=True)
+    (tmp_path / "contracts/lanes.jsonl").write_text(
         json.dumps({"lane": "gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
     import inspect_unit as module
     return module._check_todo().Lanes(tmp_path)
@@ -127,8 +127,8 @@ def test_a_runner_judges_a_lane_dependency_in_the_repository_it_was_given(case):
     """Runner.inspect passes lanes bound to its queue's directory: a lane
     closed only in the --repo worktree's lanes.jsonl, unknown to this
     checkout, lets the row run."""
-    (case.repo / "harness/farm").mkdir(parents=True)
-    (case.repo / "harness/farm/lanes.jsonl").write_text(
+    (case.repo / "contracts").mkdir(parents=True)
+    (case.repo / "contracts/lanes.jsonl").write_text(
         json.dumps({"lane": "scratch-gone-1", "closed_at": "2026-10-11T00:00:00Z"}) + "\n")
     case.seed([row(depends_on=["lane:scratch-gone-1"])])
     result = case.runner().inspect()

@@ -134,7 +134,28 @@ def sync_index(repo: Path, paths: list[str]) -> None:
 
 
 def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> str:
-    """Commit only this row and contract, rebasing the tree on each CAS retry.
+    """Commit only this lane's close row and its contract."""
+    registry_path, contract_path = paths
+    close_row = recorded_row(repo / registry_path, closed, registry_mod)
+    body = ""
+    if "abandoned" in close_row:
+        body = ("\nAbandon this lane on the owner's word. Recover its "
+                "unlanded commits by hash:\n"
+                + "".join(f"{c['hash']} {c['subject']}\n"
+                          for c in close_row["abandoned"]))
+    return commit_row(repo, registry_path, close_row, f"farm: close {closed.lane}",
+                      body=body, contract_path=contract_path)
+
+
+def commit_row(repo: Path, registry_path: str, row: dict, subject: str,
+               body: str = "", contract_path: str | None = None,
+               append_only: bool = False) -> str:
+    """Commit one registry row, and a contract if named, and nothing else.
+
+    The row replaces the committed row of its lane, or is appended when the
+    lane has none; with append_only a committed row of that lane refuses, which
+    is open_lane.py's case. The tree is rebuilt from the branch tip on each
+    compare-and-swap retry, so a concurrent commit is kept, not overwritten.
 
     commit-tree does not invoke commit hooks. Run the configured hooks ourselves
     with the private index, including the dispatcher and its overwrite guard.
@@ -142,54 +163,52 @@ def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> st
     must not expand this commit's path set by staging additional changes.
     """
     ref = branch_ref(repo)
-    registry_path, contract_path = paths
-    with tempfile.TemporaryDirectory(prefix="farm-close-index-") as temporary:
+    line = json.dumps(row, sort_keys=True) + "\n"
+    with tempfile.TemporaryDirectory(prefix="farm-registry-index-") as temporary:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(temporary) / "index"),
                "GIT_EDITOR": ":"}
         message = Path(temporary) / "COMMIT_EDITMSG"
         for attempt in range(10):
             if branch_ref(repo) != ref:
-                raise CommitError("HEAD switched branches during close")
+                raise CommitError("HEAD switched branches during the commit")
             old = _commit_git(repo, env, "rev-parse", ref).strip()
             _commit_git(repo, env, "read-tree", old)
             exists = _commit_git(repo, env, "ls-tree", old, "--", registry_path)
             head_rows = (_commit_git(repo, env, "show", f"{old}:{registry_path}")
                          if exists else "")
-            close_row = recorded_row(repo / registry_path, closed, registry_mod)
-            row = json.dumps(close_row, sort_keys=True) + "\n"
             lines = head_rows.splitlines(keepends=True)
             found = False
-            for i, line in enumerate(lines):
-                if line.strip() and json.loads(line).get("lane") == closed.lane:
-                    lines[i] = row
+            for i, existing in enumerate(lines):
+                if existing.strip() and json.loads(existing).get("lane") == row["lane"]:
+                    if append_only:
+                        raise CommitError(f"lane {row['lane']!r} is already "
+                                          f"registered in {ref}:{registry_path}")
+                    lines[i] = line
                     found = True
             if not found:
                 if lines and not lines[-1].endswith("\n"):
                     lines[-1] += "\n"
-                lines.append(row)
+                lines.append(line)
             blob = _commit_git(repo, env, "hash-object", "-w", "--stdin",
                                input="".join(lines)).strip()
             mode = exists.split()[0] if exists else "100644"
             _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
                         mode, blob, registry_path)
-            contract_blob = _commit_git(repo, env, "hash-object", "-w", "--",
-                                        contract_path).strip()
-            mode = "100755" if (repo / contract_path).stat().st_mode & 0o111 else "100644"
-            old_contract = _commit_git(repo, env, "ls-tree", old, "--", contract_path)
             changed_paths = [registry_path]
-            if not old_contract or old_contract.split()[:3] != [mode, "blob", contract_blob]:
-                changed_paths.append(contract_path)
-            _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
-                        mode, contract_blob, contract_path)
+            if contract_path is not None:
+                contract_blob = _commit_git(repo, env, "hash-object", "-w", "--",
+                                            contract_path).strip()
+                mode = ("100755" if (repo / contract_path).stat().st_mode & 0o111
+                        else "100644")
+                old_contract = _commit_git(repo, env, "ls-tree", old, "--",
+                                           contract_path)
+                if (not old_contract
+                        or old_contract.split()[:3] != [mode, "blob", contract_blob]):
+                    changed_paths.append(contract_path)
+                _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
+                            mode, contract_blob, contract_path)
             tree = _commit_git(repo, env, "write-tree").strip()
-            body = ""
-            if "abandoned" in close_row:
-                body = ("\nAbandon this lane on the owner's word. Recover its "
-                        "unlanded commits by hash:\n"
-                        + "".join(f"{c['hash']} {c['subject']}\n"
-                                  for c in close_row["abandoned"]))
-            message.write_text(f"farm: close {closed.lane}\n" + body,
-                               encoding="utf-8")
+            message.write_text(f"{subject}\n" + body, encoding="utf-8")
             for hook, hook_args in (("pre-commit", ()),
                                     ("prepare-commit-msg", (str(message), "message")),
                                     ("commit-msg", (str(message),))):
@@ -201,10 +220,9 @@ def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> st
             new = _commit_git(repo, env, "commit-tree", tree, "-p", old,
                               "-F", str(message)).strip()
             if branch_ref(repo) != ref:
-                raise CommitError("HEAD switched branches during close")
+                raise CommitError("HEAD switched branches during the commit")
             try:
-                _commit_git(repo, env, "update-ref", "-m", f"farm: close {closed.lane}",
-                            ref, new, old)
+                _commit_git(repo, env, "update-ref", "-m", subject, ref, new, old)
             except CommitError:
                 if _commit_git(repo, env, "rev-parse", ref).strip() != old:
                     continue
@@ -214,10 +232,10 @@ def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> st
                 _commit_git(repo, env, "hook", "run", "--ignore-missing", "post-commit")
             except CommitError as exc:
                 # Like git commit, a post-commit hook cannot undo a commit.
-                print(f"close-lane: WARNING: commit {new} succeeded; {exc}",
+                print(f"farm: WARNING: commit {new} succeeded; {exc}",
                       file=sys.stderr)
             return new
-    raise CommitError("HEAD kept moving; close recorded but not committed")
+    raise CommitError(f"HEAD kept moving; {subject!r} was not committed")
 
 
 def _is_receipt_path(status_line: str) -> bool:
@@ -359,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
                     "worktree away.")
     parser.add_argument("lane")
     parser.add_argument("--repo", default=".")
-    parser.add_argument("--registry", help="default: <repo>/harness/farm/lanes.jsonl")
+    parser.add_argument("--registry", help="default: <repo>/contracts/lanes.jsonl")
     parser.add_argument("--target", default="main",
                         help="the branch the lane's commits must already be in")
     parser.add_argument("--now", help="ISO8601, for tests")
@@ -384,7 +402,8 @@ def main(argv: list[str] | None = None) -> int:
 
     registry_mod = _load("registry")
     repo = Path(args.repo).resolve()
-    registry = Path(args.registry) if args.registry else repo / "harness/farm/lanes.jsonl"
+    registry = (Path(args.registry) if args.registry
+                else registry_mod.registry_path(repo))
 
     try:
         entry = registry_mod.find(registry, args.lane)

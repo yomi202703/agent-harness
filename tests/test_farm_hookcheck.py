@@ -50,13 +50,10 @@ class HookCheckTest(unittest.TestCase):
         git(self.root, "config", "user.email", "t@example.invalid")
         git(self.root, "config", "user.name", "t")
         git(self.root, "config", "commit.gpgsign", "false")
-        farm = self.root / "harness" / "farm"
-        farm.mkdir(parents=True)
-        for name in ("registry", "attest", "hookcheck"):
-            (farm / f"{name}.py").write_text(
-                (REPO / "harness" / "farm" / f"{name}.py").read_text(
-                    encoding="utf-8"), encoding="utf-8")
-        self.registry_path = farm / "lanes.jsonl"
+        # farm のコードは repo に置かない。repo が持つのは contracts/ の data だけ
+        # (d-ah-20261015-132529)。hookcheck は自分の隣の registry.py を読む。
+        self.registry_path = self.root / "contracts" / "lanes.jsonl"
+        self.registry_path.parent.mkdir()
         self.registry_path.write_text("", encoding="utf-8")
         (self.root / "a.txt").write_text("1\n", encoding="utf-8")
         git(self.root, "add", "-A")
@@ -74,7 +71,7 @@ class HookCheckTest(unittest.TestCase):
 
     def register(self, lane: str) -> None:
         registry = self.mod._load(
-            self.root / "harness" / "farm" / "registry.py", "farm_registry")
+            REPO / "harness" / "farm" / "registry.py", "farm_registry")
         registry.append(self.registry_path, registry.LaneEntry(
             lane=lane, worktree=str(self.root / "w"),
             contract=f"contracts/{lane}.toml", contract_sha256="a" * 64,
@@ -93,7 +90,7 @@ class HookCheckTest(unittest.TestCase):
         head = self.branch_with_commit("lane/demo", "b.txt")
         self.register("demo")
         attest = self.mod._load(
-            self.root / "harness" / "farm" / "attest.py", "farm_attest")
+            REPO / "harness" / "farm" / "attest.py", "farm_attest")
         attest.mint(self.root / "_dev" / "farm" / "attest", head, now=time.time())
         self.assertEqual(self.mod.main(["x", str(self.root), head]), 0)
 
@@ -118,9 +115,9 @@ class HookCheckTest(unittest.TestCase):
     def test_a_lane_branch_missing_from_the_registry_is_still_lane_work(self):
         """registry が空でも lane ref があれば lane work。
 
-        open-lane が追記する entry は commit されないので、`git reset --hard` が
-        registry を commit 済みの空の姿へ戻す。lane の判定を registry に頼ると、
-        その reset だけで門が開く。
+        open-lane は追記した entry を main に commit するが、`git reset --hard` で
+        その commit より前へ戻せば registry は空の姿に戻る。lane の判定を
+        registry に頼ると、その reset だけで門が開く。
         """
         head = self.branch_with_commit("lane/demo", "b.txt")
         self.assertEqual(self.mod.main(["x", str(self.root), head]), 1)
@@ -195,17 +192,26 @@ class ReplayTest(HookCheckTest):
 
     hooksPath には `reference-transaction` だけを置く。`scripts/git-hooks` を
     そのまま指すと pre-commit 系まで付いてきて、他所の repo では refuse する。
+    hook は install root の hookcheck を呼ぶので、install root の形
+    (scripts/git-hooks/ と harness/farm/) を repo の外に組む。
     """
 
     def setUp(self):
         super().setUp()
-        hooks = Path(self.tmp.name) / "hooks"
-        hooks.mkdir()
+        install = Path(self.tmp.name) / "install"
+        hooks = install / "scripts" / "git-hooks"
+        hooks.mkdir(parents=True)
         hook = hooks / "reference-transaction"
         hook.write_text(
             (REPO / "scripts" / "git-hooks" / "reference-transaction").read_text(
                 encoding="utf-8"), encoding="utf-8")
         hook.chmod(0o755)
+        farm = install / "harness" / "farm"
+        farm.mkdir(parents=True)
+        for name in ("registry", "attest", "hookcheck"):
+            (farm / f"{name}.py").write_text(
+                (REPO / "harness" / "farm" / f"{name}.py").read_text(
+                    encoding="utf-8"), encoding="utf-8")
         git(self.root, "config", "core.hooksPath", str(hooks))
 
     def merge(self, ref: str, message: str) -> subprocess.CompletedProcess:
@@ -219,14 +225,14 @@ class ReplayTest(HookCheckTest):
     def test_a_consumed_attestation_cannot_be_replayed(self):
         """mint → merge → reset → 同じ lane を merge。2 度目は拒否。
 
-        reset は registry も戻す ── open-lane が書く entry は commit されないので
-        HEAD~1 の tree にある空の lanes.jsonl が上書きしてくる。lane の判定が
+        reset は registry も戻す ── lane を登録する前の commit まで戻れば、
+        その tree にある空の lanes.jsonl が上書きしてくる。lane の判定が
         registry ではなく ref store に載っていることを、この経路で確かめる。
         """
         lane_head = self.branch_with_commit("lane/demo", "b.txt")
         self.register("demo")
         attest = self.mod._load(
-            self.root / "harness" / "farm" / "attest.py", "farm_attest")
+            REPO / "harness" / "farm" / "attest.py", "farm_attest")
         attest.mint(self.root / "_dev" / "farm" / "attest", lane_head,
                     now=time.time())
 

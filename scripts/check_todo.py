@@ -43,7 +43,7 @@ untouched rows without failing, so a commit that leaves the queue alone is
 never refused for one; outside git it names them all and passes. A
 `depends_on` entry is a row id or `lane:<name>`; a lane is met once the tip of
 branch `lane/<name>` is an ancestor of HEAD, or, with that branch gone, once
-the lane's row in harness/farm/lanes.jsonl carries `closed_at`, and is unmet
+the lane's row in contracts/lanes.jsonl carries `closed_at`, and is unmet
 otherwise, outside git included. The repository is the one holding the
 queue, found from its directory alone: GIT_DIR and GIT_WORK_TREE as a hook
 exports them do not move it. Whether a row is waiting is derived from
@@ -163,9 +163,9 @@ TODAY_ENV = "CHECK_TODO_TODAY"
 CITED_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])t-[a-z0-9]+-\d{8}-\d{6}(?![A-Za-z0-9_-])")
 PROSE_FIELDS = ("body", "reason")
 LANE_PREFIX = "lane:"
-# Lane names as harness/farm/lanes.jsonl writes them (e.g. todo-expiry-1).
+# Lane names as contracts/lanes.jsonl writes them (e.g. todo-expiry-1).
 LANE_RE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*")
-LANES_FILE = Path("harness") / "farm" / "lanes.jsonl"
+LANES_FILE = Path("contracts") / "lanes.jsonl"
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
 # Each token here either moves the exit status away from the check itself or
 # lets the check touch something it was not handed.  A ``done`` is read for one

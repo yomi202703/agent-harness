@@ -11,15 +11,24 @@
 # matters without saying so. That is not a hypothetical: the first version
 # walked the lines here and let a second merge through.
 #
-# Missing python, a missing hookcheck, or a directory that is not a work tree
-# all return 0. A hook that misfires here breaks every git operation in the
-# repository, so anything it cannot read, it does not judge.
+# hookcheck.py is the install root's, beside this hook, as the pre-commit
+# dispatcher runs governance_gate.py: the farm's code lives in agent-harness
+# alone and acts on every repository, and a repository holding
+# contracts/lanes.jsonl is a farm repository wherever it sits
+# (d-ah-20261015-132529).
+#
+# Missing python, a missing hookcheck, a repository without
+# contracts/lanes.jsonl, or a directory that is not a work tree all return 0.
+# A hook that misfires here breaks every git operation in the repository, so
+# anything it cannot read, it does not judge.
 #
 # Emergency bypass: git -c core.hooksPath=/dev/null <command>
 [ "$1" = "prepared" ] || exit 0
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 [ -n "$ROOT" ] || exit 0
-[ -f "$ROOT/harness/farm/hookcheck.py" ] || exit 0
+[ -f "$ROOT/contracts/lanes.jsonl" ] || exit 0
+install="$(cd "$(dirname "$0")/../.." && pwd)" || exit 0
+[ -f "$install/harness/farm/hookcheck.py" ] || exit 0
 
-exec python3 "$ROOT/harness/farm/hookcheck.py" --transaction "$ROOT"
+exec python3 "$install/harness/farm/hookcheck.py" --transaction "$ROOT"

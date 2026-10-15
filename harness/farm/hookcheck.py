@@ -8,6 +8,11 @@ a merge whose second parent sits on no lane branch is not a lane integration.
 
 What counts as a lane is read from the ref store, not from the registry file:
 see lane_refs.
+
+The farm's code is installed once and acts on every repository, so this file
+loads registry.py and attest.py from its own directory and judges the
+repository it is handed: one that holds `contracts/lanes.jsonl` is a farm
+repository, and one without it is not judged (d-ah-20261015-132529).
 """
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ import sys
 import time
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
 LANE_REF_PREFIX = "refs/heads/lane/"
 _SHA = re.compile(r"\A[0-9a-f]{40}\Z")
 
@@ -40,12 +46,12 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def lane_refs(root: Path) -> list[str]:
     """Every live branch in the lane namespace, read from the ref store.
 
-    Deliberately not read from `harness/farm/lanes.jsonl`. The registry is a
+    Deliberately not read from `contracts/lanes.jsonl`. The registry is a
     file in the work tree, so `git reset --hard`, `git checkout` and `git stash`
-    all revert it, and open-lane never commits the entry it appends ── which
-    means a reset past the point where the lane was registered leaves an empty
-    registry and the gate reads "this repository has no lanes" and allows the
-    merge. That is exactly how a consumed attestation could be replayed: reset
+    all revert it, and open-lane commits the entry it appends on main ── which
+    means a reset of main past the commit that registered the lane leaves a
+    registry without it and the gate reads "this repository has no lanes" and
+    allows the merge. That is exactly how a consumed attestation could be replayed: reset
     main, merge the same lane head again, pass. The ref store is not work-tree
     state and no ordinary reset touches it, so the question "is this a lane
     head" is asked of git rather than of a file the replay has already undone.
@@ -104,16 +110,15 @@ def second_parents(root: Path, lines: list[str], branch: str) -> list[str]:
 
 
 def check_commit(root: Path, commit: str) -> int:
-    farm = root / "harness" / "farm"
-    registry_path = farm / "lanes.jsonl"
+    registry = _load(HERE / "registry.py", "farm_registry")
+    registry_path = registry.registry_path(root)
     if not registry_path.is_file():
         return 0
-    registry = _load(farm / "registry.py", "farm_registry")
-    attest = _load(farm / "attest.py", "farm_attest")
+    attest = _load(HERE / "attest.py", "farm_attest")
     # Read only to refuse a registry nobody can parse. The lane set itself comes
     # from the ref store, not from here: an empty registry is not evidence that
-    # the repository has no lanes, because a reset restores the committed empty
-    # file over the entry open-lane appended.
+    # the repository has no lanes, because a reset of main restores a
+    # registry committed before the entry open-lane appended.
     try:
         registry.read(registry_path)
     except registry.RegistryError as exc:

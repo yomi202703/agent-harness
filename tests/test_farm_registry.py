@@ -119,7 +119,7 @@ class CloseTest(RegistryTest):
         self.assertTrue(self.mod.read(self.path)[0].is_open)
 
     def test_the_live_registry_reads_and_its_closed_lanes_are_readable(self):
-        live = Path(__file__).resolve().parents[1] / "harness" / "farm" / "lanes.jsonl"
+        live = Path(__file__).resolve().parents[1] / "contracts" / "lanes.jsonl"
         entries = self.mod.read(live)
         self.assertGreater(len(entries), 0)
         self.assertEqual(

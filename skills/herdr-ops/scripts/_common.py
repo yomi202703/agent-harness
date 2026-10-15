@@ -154,7 +154,9 @@ NEXT = {
     "codex_refused": "codex-ops refused the argv (version, model or effort off its pin); read its message and "
                      "reference/ops/recipe-kinds.md. Nothing was created.",
     "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
-    "farm_lane_required": "A writer needs a farm lane: pass --worktree <lane> (reference/ops/recipe-writer.md).",
+    "farm_lane_required": "A writer needs a farm lane: open one with ~/harness/agent-harness/harness/farm/"
+                          "open_lane.py --repo <repository> and pass --worktree <lane> "
+                          "(reference/ops/recipe-writer.md).",
     "bad_worktree": "--worktree must name an existing farm lane worktree (reference/ops/recipe-writer.md).",
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
     "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
@@ -186,7 +188,8 @@ NEXT = {
     "dirty": "The worktree has uncommitted changes: show the owner; never discard them yourself.",
     "no_branch": "worktrees.py list names the deleg/* branches that exist.",
     "no_into": "Pass --into <base branch>; HEAD is detached so there is no default.",
-    "not_deleg": "Only deleg/* branches close here; a farm lane closes with close_lane.py.",
+    "not_deleg": "Only deleg/* branches close here; a farm lane closes with "
+                 "~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>.",
     "smoke_repo_refused": "Use a marked smoke repository clean on main with no deleg/* branches; review the named leftovers with the owner, or choose a new --repo path.",
     "not_live": "Set HERDR_OPS_LIVE=1 to run the live smoke on purpose; it spends panes.",
     "pin_failed": "Read pin_check.py's envelope inside the message and follow its next.",

@@ -3,8 +3,10 @@ cleanup.py import it.
 
 A writing worker gets a worktree of its own on a `deleg/*` branch, cut from
 the main tree's HEAD (d-ah-20261003-084905, d-ah-20261003-085908). In a
-repository that holds `harness/farm/`, the worktree is a farm lane the caller
-opened with `open_lane.py` and passes in; this module never cuts one there.
+farm repository, one holding the lane registry `contracts/lanes.jsonl`, the
+worktree is a farm lane the caller opened with
+`~/harness/agent-harness/harness/farm/open_lane.py --repo <repository>` and
+passes in; this module never cuts one there (d-ah-20261015-132529).
 
 What git does not carry is linked in from the main tree: each name in LINKED
 that the main tree's git ignores. A directory is not linked as a whole. The
@@ -74,8 +76,12 @@ def main_root(cwd: str | Path) -> Path:
     raise WorktreeError("git_failed", f"git worktree list printed no worktree in {cwd}")
 
 
+FARM_REGISTRY = Path("contracts") / "lanes.jsonl"
+OPEN_LANE = "~/harness/agent-harness/harness/farm/open_lane.py"
+
+
 def is_farm(root: Path) -> bool:
-    return (root / "harness" / "farm").is_dir()
+    return (root / FARM_REGISTRY).is_file()
 
 
 def worktree_base() -> Path:
@@ -200,7 +206,8 @@ def prepare_writer(cwd: str, name: str, given: str | None) -> dict:
     elif is_farm(root):
         raise WorktreeError(
             "farm_lane_required",
-            f"{root} holds harness/farm; open a lane with open_lane.py and pass its path as --worktree",
+            f"{root} holds {FARM_REGISTRY.as_posix()}; open a lane with {OPEN_LANE} --repo {root} "
+            "and pass its path as --worktree",
         )
     else:
         info = cut(root, name)

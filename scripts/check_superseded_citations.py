@@ -22,7 +22,7 @@ What is out of scope, and why each one is history rather than an oversight:
     under `_dev/archive/`, and the dated plans in `_dev/archive/superpowers/`.
   - The former archive locations under `docs/archive/` and `docs/superpowers/`
     remain excluded when inspecting an older tree.
-  - Contracts named by closed rows in `harness/farm/lanes.jsonl` record why a
+  - Contracts named by closed rows in `contracts/lanes.jsonl` record why a
     finished lane was shaped as it was. They are history, like decision units;
     contracts of open lanes and contracts absent from the registry stay live.
 
@@ -44,7 +44,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELATIONS = Path("docs/decisions/relations")
-LANES = Path("harness/farm/lanes.jsonl")
+LANES = Path("contracts/lanes.jsonl")
 
 SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
 OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
