@@ -196,9 +196,10 @@ class Runner:
         self.contract.unchanged(self.repo)
         # Queue changes belong to the controller's existing safety protocol;
         # workers touching it are refused by round_touched_queue separately.
-        data = self.git("diff", "--name-only", "--no-renames", "-z", self.state["base"]).stdout
-        data += self.git("ls-files", "--others", "--exclude-standard", "-z").stdout
-        paths = [p for p in data.split("\0") if p and p != "docs/TODO.jsonl"]
+        paths = self.git("diff", "--name-only", "--no-renames", "-z", self.state["base"]).stdout.split("\0")
+        untracked = self.git("ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")
+        paths += [p for p in untracked if not self.is_receipt_path(p)]
+        paths = [p for p in paths if p and p != "docs/TODO.jsonl"]
         existing = set(self.git("ls-tree", "-r", "--name-only", "-z", self.state["base"]).stdout.split("\0"))
         self.contract.check_paths(paths, existing)
 
@@ -215,19 +216,21 @@ class Runner:
     def head(self):
         return self.git("rev-parse", "HEAD").stdout.strip()
 
+    def is_receipt_path(self, path):
+        return path.startswith("_dev/farm/receipts/" + self.lane + "/")
+
     def dirty(self):
         """The `git status` entries other than the lane's own receipt directory,
         which the farm writes untracked and integrate.py's clean check passes over;
         every other untracked or modified path counts. --untracked-files=all lists
         a new directory as its files, so a stray file beside the receipts shows."""
-        receipts = "_dev/farm/receipts/" + self.lane + "/"
         records = iter(self.git("status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0"))
         dirty = []
         for record in records:
             if not record:
                 continue
             paths = [record[3:]] + ([next(records, "")] if set(record[:2]) & set("RC") else [])
-            if not all(p.startswith(receipts) for p in paths):
+            if not all(self.is_receipt_path(p) for p in paths):
                 dirty.append(record)
         return dirty
 
@@ -896,7 +899,7 @@ class Runner:
             self.select_seat_mode()
             if self.git("branch", "--show-current").stdout.strip() != self.branch:
                 return Inspection("BLOCKED", reason="worktree must be on " + self.branch)
-            if self.git("status", "--porcelain").stdout.strip():
+            if self.dirty():
                 return Inspection("BLOCKED", reason="worktree/index must be clean at entry")
             validation = self.call("check", [self.queue])
             if validation.returncode:

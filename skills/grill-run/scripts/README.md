@@ -9,7 +9,8 @@ python3 skills/grill-run/scripts/inspect_unit.py d-ah-YYYYMMDD-NNNNNN --repo /pa
 
 The default lane is `unit-<unit id>`, with branch `lane/unit-<unit id>`.
 `--lane` selects an existing lane instead. The controller creates no worktree,
-lands nothing, and requires a clean worktree at entry. Admission review and
+lands nothing, and requires a clean worktree at entry, except for the lane's
+own receipt directory `_dev/farm/receipts/<lane>/`. Admission review and
 lane provisioning remain the caller's prerequisites. Admission takes one or
 more initial rows (rows without `origin`; rows with `origin` are runtime
 additions), each after the first, by id, listing the one before it in
@@ -206,8 +207,8 @@ repository (the first `git worktree list` entry, whose registry holds the row
 `open_lane.py` committed on main), and requires a clean
 `git merge-tree --write-tree <current-main-object> <lane-branch>`. It checks that
 main and HEAD have not moved during those checks and that the worktree is still
-clean after each acceptance and after the gate. Those two clean checks pass over
-the lane's own receipt directory `_dev/farm/receipts/<lane>/`, which the farm
+clean after each acceptance and after the gate. As at entry, these clean checks
+pass over the lane's own receipt directory `_dev/farm/receipts/<lane>/`, which the farm
 writes untracked and `integrate.py`'s clean check passes over too; any other
 untracked or modified path, elsewhere under `_dev/farm/` included, fails them. The Japanese ready message
 includes added-row counts by origin in the JSON result.
@@ -272,7 +273,8 @@ limits lasting changes; it does not limit reading. Runtime effects and temporary
 verification artifacts follow requirements, constraints and environment.
 Completion rechecks the admitted hash and uses a NUL-delimited, rename-disabled
 git changed-path list against the run base (including staged, unstaged and
-untracked lasting files), so additions, deletions and both
+untracked lasting files, except untracked receipts in
+`_dev/farm/receipts/<lane>/`), so additions, deletions and both
 rename paths are checked. Controller-owned queue edits remain under the existing
 queue guard; workers cannot use that exception. The checks run before row
 completion and before/after final readiness checks. Changing/removing `spec_ref`
