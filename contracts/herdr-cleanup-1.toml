@@ -1,6 +1,6 @@
-# TODO row t-ah-20261013-205329 (d-ah-20261013-205244): herdr-ops cleans up after itself, enforced by script. The row names harness/farm/tests/**, which does not exist; the farm's close and integrate tests live in tests/, so this contract owns those files instead. Owner: 「merge後にそのセッションを片付けるというのをスクリプトで強制する必要がある.これはherdrの手順だ.自動化できそうだが.」 (2026-10-13) and 「OK」 to starting it (2026-10-15).
+# TODO row t-ah-20261013-205329 (d-ah-20261013-205244): herdr-ops cleans up after itself, enforced by script. The row names harness/farm/tests/**, which does not exist; the farm's close and integrate tests live in tests/, so this contract owns those files instead. Owner: 「merge後にそのセッションを片付けるというのをスクリプトで強制する必要がある.これはherdrの手順だ.自動化できそうだが.」 (2026-10-13), 「OK」 to starting it, and 「OK」 to owning tests/test_farm_any_repo.py so it asserts the landing closed the lane (writer question any-repo-test, option a) (2026-10-15).
 lane = "herdr-cleanup-1"
-owned_paths = ["skills/herdr-ops/**", "harness/farm/close_lane.py", "harness/farm/integrate.sh", "harness/farm/integrate.py", "tests/test_farm_close_lane.py", "tests/test_farm_integrate.py", "tests/EVIDENCE.jsonl"]
+owned_paths = ["skills/herdr-ops/**", "harness/farm/close_lane.py", "harness/farm/integrate.sh", "harness/farm/integrate.py", "tests/test_farm_close_lane.py", "tests/test_farm_integrate.py", "tests/EVIDENCE.jsonl", "tests/test_farm_any_repo.py"]
 forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
 on_deviation = "stop_and_report"
 
