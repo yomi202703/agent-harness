@@ -12,6 +12,10 @@ pending.py's list. A `close_failed` run keeps no mark and stays listed.
 the next spawn: round.py closes a finished writer's pane this way before its
 fixing reviewer starts (d-ah-20261010-161500 R1).
 
+Closing a run under the runs root also runs scratch.py's age sweep, which
+removes the scratch of runs tied to no lane a week after their cleanup
+(d-ah-20261013-205244); the result counts it under `sweep`.
+
 Worktrees are never touched: a writer's branch has to outlive its tab until the
 owner merges it. The result lists each writer's branch so the delegating agent
 can review it, and `reader_wrote` lists status lines that appeared in a
@@ -29,6 +33,7 @@ import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import _run_state as R  # noqa: E402
+import scratch  # noqa: E402
 
 VERB = "cleanup"
 LIST_TIMEOUT_S = 15
@@ -155,7 +160,22 @@ def main(argv: list[str] | None = None) -> None:
     if not args.dry_run and not args.attempt_id:
         ledger["cleaned_at"] = C.now_iso()
         C.write_ledger(args.created_file, ledger)
+        swept = sweep_runs(args.created_file)
+        if swept is not None:
+            result["sweep"] = swept
     C.emit_result(VERB, result)
+
+
+def sweep_runs(ledger_path: str) -> dict | None:
+    """Run the age sweep after closing a run under the runs root; never fails the close."""
+    root = os.path.realpath(C.runs_root())
+    if not os.path.realpath(ledger_path).startswith(root + os.sep):
+        return None
+    try:
+        found = scratch.sweep(root)
+    except (OSError, ValueError) as exc:
+        return {"error": str(exc)}
+    return {"swept": len(found["swept"]), "kept": len(found["kept"])}
 
 
 if __name__ == "__main__":

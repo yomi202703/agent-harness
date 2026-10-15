@@ -6,6 +6,10 @@ shares a tab with its parent and `tab close` would take the parent down. The
 tab id is written to the ledger before `agent start` runs, so a start that
 times out still leaves a tab cleanup.py can close.
 
+A run spawned into a farm lane (`--worktree`, or a `--cwd` inside one)
+records the lane on its entry, and scratch.py removes its scratch when the
+lane closes (d-ah-20261013-205244).
+
 `--write` makes the worker a writer: it runs in a worktree of its own
 (`_worktree.py`), cut here from HEAD on a `deleg/*` branch, or passed in with
 `--worktree` (a farm lane, which this script never cuts). The worktree
@@ -41,6 +45,7 @@ import _worker_failure as F  # noqa: E402
 import _worktree as W  # noqa: E402
 import _start as S  # noqa: E402
 import flags  # noqa: E402
+import scratch  # noqa: E402
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -244,6 +249,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             cwd = writer["worktree"]
         elif W.repo_root(cwd) is not None:
             status_before = W.porcelain(cwd)
+        # A run in a farm lane keeps its scratch until the lane closes; listed
+        # before any tab exists, so close_lane.py finds every tab it created.
+        lane = W.farm_lane(cwd) if args.write or args.cwd else None
+        if lane is not None:
+            scratch.record_lane_run(lane, args.created_file)
 
         # Persist the identity before reserving ownership so failed allocation
         # can retry with this same ledger rather than an orphan reservation.
@@ -292,6 +302,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             entry["writer"] = writer
         if status_before is not None:
             entry["status_before"] = status_before
+        if lane is not None:
+            entry["lane"] = lane
         ledger.setdefault("created", []).append(entry)
         lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
         C.write_ledger(args.created_file, ledger)
