@@ -525,6 +525,72 @@ def test_show_flag_shows_after_the_reply_and_keeps_its_exit_code(monkeypatch, ca
     assert "could not show" in capsys.readouterr().err
 
 
+def _viewer_exits(conv):
+    sys.exit(1)  # wait_signed_in found no composer on the viewer
+
+
+def _viewer_raises(conv):
+    raise RuntimeError("the viewer broke")
+
+
+def _viewer_deadline(conv):
+    raise cdp.SendDeadline()
+
+
+def _viewer_returns(conv):
+    return {"conversation_id": conv}, None
+
+
+@pytest.mark.parametrize("failing_show,fail_left", [
+    pytest.param(_viewer_exits, None, id="system-exit"),
+    pytest.param(_viewer_raises, None, id="exception"),
+    pytest.param(_viewer_deadline, None, id="send-deadline"),
+    pytest.param(_viewer_returns, 1, id="left-timeout"),
+    pytest.param(_viewer_returns, 2, id="bounded-left-timeout"),
+])
+def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
+        monkeypatch, capsys, failing_show, fail_left):
+    # 2026-10-14: a send passed reply and check and was issued, then show()
+    # reached wait_signed_in, whose sys.exit(1) ended the process before the
+    # id was printed (d-ah-20261014-183707).
+    lock = _FakeLock(9336, "AAAA1111")
+    monkeypatch.setattr(ask, "claim", lambda *a, **k: (
+        "ws", {"id": "AAAA1111", "port": 9336}, lock))
+    def prompt(ws, target, *args, **kwargs):
+        target["conversation_id"] = "issued-id"
+        return 0
+    monkeypatch.setattr(ask, "run_prompt", prompt)
+    before_show = []
+    def show(conv):
+        before_show.append(capsys.readouterr().out)
+        if fail_left is not None:
+            calls = 0
+            def expired(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls >= fail_left:
+                    raise TimeoutError("the page did not answer before the deadline")
+                return 1
+            # Fail the explicit post-show check or the bounded context's
+            # final check, without changing the successful send's checks.
+            monkeypatch.setattr(cdp, "_left", expired)
+        return failing_show(conv)
+    monkeypatch.setattr(ask, "show", show)
+    monkeypatch.setattr(ask.sys, "argv", ["ask.py", "--show", "x"])
+    rc = ask.run()
+    out, err = capsys.readouterr()
+    assert rc == 0, f"issued send returned {rc}; stdout={before_show + [out]!r}"
+    assert before_show == ["issued-id\n"]
+    assert out == "", "the issued id is printed exactly once, before show"
+    assert "ERROR: could not show: " in err
+    if fail_left is not None:
+        assert "cdp._left()" in err
+    elif failing_show is _viewer_deadline:
+        assert "SendDeadline" in err
+    nexts = [l for l in err.splitlines() if l.startswith("NEXT:")]
+    assert len(nexts) == 1 and "`ask.py show issued-id`" in nexts[0]
+
+
 # --- show goes by conversation id, whichever instance answered (2026-10-06) --
 # A run claimed a window on the owner's own app (port 9334, debug port on),
 # and --show raised that process: AeroSpace focused its first window, a clean

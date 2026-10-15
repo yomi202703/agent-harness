@@ -3931,6 +3931,7 @@ def main(argv=None):
     clock = SendClock(timeout, started)
     main.clock = clock
     clock.defer_id = True
+    clock.printed_id = None
     clock.stage = "input" if prompt_file is not None else "claim"
     with send_output(clock):
         try:
@@ -3938,7 +3939,15 @@ def main(argv=None):
                 return _send_input(clock, args, prompt_file, port, window, pinned,
                                    show_after, wait, max_instances, timeout,
                                    meta_path, effort)
-        except (cdp.SendDeadline, TimeoutError, CDPError):
+        except (cdp.SendDeadline, TimeoutError, CDPError) as exc:
+            if clock.printed_id:
+                # Even bounded()'s final _left() is after the result: expiry
+                # here cannot turn an issued, printed id into a failed send.
+                reason = str(exc) or type(exc).__name__
+                print(f"ERROR: could not show: post-issue deadline check "
+                      f"(cdp._left()): {reason}", file=sys.stderr)
+                main.next_move = f"retry `ask.py show {clock.printed_id}`"
+                return 0
             if time.monotonic() < clock.deadline:
                 raise
             if clock.reported_timeout:
@@ -3990,15 +3999,24 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     if target is None:
         return rc
     conv = target.get("conversation_id")
+    if rc == 0 and conv:
+        print(conv, flush=True)
+        clock.printed_id = conv
     if show_after and rc == 0 and conv:
-        clock.enter("show")
-        # Only the issued id is shown; a window is never rediscovered.
+        # Only the issued id is shown; a window is never rediscovered. The id
+        # is the result, so no failure of showing may cost it: wait_signed_in
+        # ends with sys.exit on a viewer without a composer
+        # (d-ah-20261014-183707).
         try:
+            clock.enter("show")
             out, err = show(conv)
-        except OSError as exc:
-            out, err = None, str(exc)
-        next_show = (getattr(show, "next_move", None)
-                     or f"retry `ask.py show {conv}`")
+        except SystemExit as stop:
+            out, err = None, f"the viewer step stopped with exit {stop.code}"
+        except (cdp.SendDeadline, Exception) as exc:
+            out, err = None, str(exc) or type(exc).__name__
+        next_show = ((getattr(show, "next_move", None)
+                      or "retry `ask.py show CONVERSATION_ID`")
+                     .replace("CONVERSATION_ID", conv))
         if err:
             print(f"ERROR: could not show: {err}", file=sys.stderr)
             main.next_move = next_show
@@ -4008,7 +4026,6 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     # endpoint reads and process teardown must not extend this send's return.
     if rc == 0 and conv:
         cdp._left()
-        print(conv, flush=True)
     return rc
 
 
