@@ -220,27 +220,43 @@ def finish(ledger_path: str, ledger: dict, result: dict) -> str | None:
     return None
 
 
+def settle(ledger_path: str, live, done: list[dict], kept: list[dict]) -> None:
+    """Keep the run for an open question or a live worker, else remove its scratch.
+
+    `live(ledger, entry)` names a live worker, or None; anything unreadable is a
+    reason to keep the run.
+    """
+    entry = {"run": str(R.run_dir(ledger_path))}
+    try:
+        ledger = C.load_ledger(ledger_path)
+        reason = open_question(R.run_dir(ledger_path), ledger) or live(ledger, entry)
+        if reason is None:
+            reason = finish(ledger_path, ledger, entry)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        reason = f"unreadable: {exc}"
+    (kept if reason else done).append({**entry, **({"reason": reason} if reason else {})})
+
+
 def close_lane_runs(repo: Path, lane: str) -> dict:
     tabs = Tabs()
     cleaned: list[dict] = []
     kept: list[dict] = []
+
+    def close(ledger: dict, entry: dict) -> str | None:
+        entry["closed"], reason = close_tabs(ledger, tabs)
+        return reason
+
     for ledger_path in lane_ledgers(repo, lane):
         try:
             ledger = C.load_ledger(ledger_path)
-            if ledger is None or not any(t.get("name") == lane and t.get("repo") == str(repo)
-                                         for t in lanes_of(ledger)):
-                continue  # gone, or listed for another repository's lane of that name
-            run_dir = R.run_dir(ledger_path)
-            reason = open_question(run_dir, ledger)
-            closed: list[str] = []
-            if reason is None:
-                closed, reason = close_tabs(ledger, tabs)
-            entry = {"run": str(run_dir), "closed": closed}
-            if reason is None:
-                reason = finish(ledger_path, ledger, entry)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            entry, reason = {"run": str(R.run_dir(ledger_path))}, f"unreadable: {exc}"
-        (kept if reason else cleaned).append({**entry, **({"reason": reason} if reason else {})})
+        except (OSError, ValueError):
+            ledger = {}
+        # A ledger gone, or listed for another repository's lane of that name,
+        # is not this lane's; an unreadable one is kept and named by settle.
+        if ledger is None or ledger and not any(
+                t.get("name") == lane and t.get("repo") == str(repo) for t in lanes_of(ledger)):
+            continue
+        settle(ledger_path, close, cleaned, kept)
     return {"lane": lane, "repo": str(repo), "cleaned": cleaned, "kept": kept}
 
 
@@ -261,23 +277,22 @@ def sweep(root: str | Path, now: _dt.datetime | None = None) -> dict:
     tabs = Tabs()
     swept: list[dict] = []
     kept: list[dict] = []
+
+    def live(ledger: dict, entry: dict) -> str | None:
+        found = [t for t in run_tabs(ledger) if t in tabs.of(ledger.get("workspace"))]
+        return f"worker tab(s) still open: {', '.join(found)}" if found else None
+
     for run_dir in sorted(p for p in Path(root).iterdir() if p.is_dir() and not p.is_symlink()):
         try:
             ledger_path = run_ledger(run_dir)
             ledger = C.load_ledger(ledger_path) if ledger_path else None
-            if (not R.is_ledger(ledger) or lanes_of(ledger) or ledger.get("scratch_removed_at")
-                    or not ledger.get("cleaned_at") or age_s(ledger["cleaned_at"], now) < SWEEP_AGE_S):
-                continue
-            reason = open_question(run_dir, ledger)
-            if reason is None:
-                live = [t for t in run_tabs(ledger) if t in tabs.of(ledger.get("workspace"))]
-                reason = f"worker tab(s) still open: {', '.join(live)}" if live else None
-            entry = {"run": str(run_dir)}
-            if reason is None:
-                reason = finish(ledger_path, ledger, entry)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            entry, reason = {"run": str(run_dir)}, f"unreadable: {exc}"
-        (kept if reason else swept).append({**entry, **({"reason": reason} if reason else {})})
+            due = (R.is_ledger(ledger) and not lanes_of(ledger) and not ledger.get("scratch_removed_at")
+                   and ledger.get("cleaned_at") and age_s(ledger["cleaned_at"], now) >= SWEEP_AGE_S)
+        except (OSError, ValueError, TypeError) as exc:
+            kept.append({"run": str(run_dir), "reason": f"unreadable: {exc}"})
+            continue
+        if due:
+            settle(ledger_path, live, swept, kept)
     return {"swept": swept, "kept": kept}
 
 
