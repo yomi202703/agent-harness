@@ -1,0 +1,13 @@
+# TODO row t-ah-20261015-152344 (d-ah-20261015-132529): grill-run gives integrate the repository whose main the lane lands on, not the lane worktree, so a farm-opened lane can reach the passing check-only gate. Owner: 「grillrunのやつはtodoにしよう.というか優先的に解決するべきだ」 and, on EVIDENCE.jsonl for skill test directories, 「作る」 (2026-10-15).
+lane = "grill-repo-1"
+owned_paths = ["skills/grill-run/scripts/run.py", "skills/grill-run/scripts/inspect_unit.py", "skills/grill-run/scripts/tests/**", "skills/grill-run/scripts/README.md", "skills/grill-run/SKILL.md"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**", "harness/farm/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests/test_run.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
