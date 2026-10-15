@@ -1,0 +1,13 @@
+# TODO row t-ah-20261015-173952 (d-ah-20261015-132529): grill-run's clean checks ignore the lane's own receipt directory exactly as integrate does, so a farm lane with untracked receipts can reach READY_TO_LAND. Owner: 「1外す」 (2026-10-15).
+lane = "grill-receipts-1"
+owned_paths = ["skills/grill-run/scripts/run.py", "skills/grill-run/scripts/tests/**", "skills/grill-run/scripts/README.md"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**", "harness/farm/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grill-run-tests"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1200", "python3", "-m", "pytest", "-q", "skills/grill-run/scripts/tests/test_run.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
