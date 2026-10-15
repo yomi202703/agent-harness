@@ -201,7 +201,9 @@ Narrow readings used where the design leaves a protocol unspecified:
   the independent reviewer and queue writer still decide admission and shape.
 
 The ready gate reruns every acceptance on HEAD, executes
-`integrate.sh --check-only`, and requires a clean
+`integrate.sh --check-only` with `--repo` set to the main worktree of the lane's
+repository (the first `git worktree list` entry, whose registry holds the row
+`open_lane.py` committed on main), and requires a clean
 `git merge-tree --write-tree <current-main-object> <lane-branch>`. It checks that
 main and HEAD have not moved during those checks. The Japanese ready message
 includes added-row counts by origin in the JSON result.

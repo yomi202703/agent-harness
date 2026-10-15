@@ -215,6 +215,16 @@ class Runner:
     def head(self):
         return self.git("rev-parse", "HEAD").stdout.strip()
 
+    def landing_repo(self):
+        """The main worktree of the lane's repository, the one whose main the lane
+        lands on: integrate.sh reads its contracts/lanes.jsonl and takes its HEAD
+        as main. The lane worktree's registry predates the row open_lane commits
+        on main, so it never holds the lane."""
+        first = self.git("worktree", "list", "--porcelain").stdout.split("\n", 1)[0]
+        if not first.startswith("worktree "):
+            raise RunError("git worktree list names no main worktree")
+        return Path(first[len("worktree "):])
+
     def rows(self):
         return [json.loads(line) for line in self.queue.read_text().splitlines() if line.strip()]
 
@@ -828,7 +838,7 @@ class Runner:
                              owned_paths=row.get("owned_paths"), acceptance=row["acceptance"])
                 return False, "acceptance failed on the final head"
         main = self.git("rev-parse", self.main_ref).stdout.strip()
-        integrated = self.call("integrate", [self.lane, "--repo", self.repo, "--check-only"])
+        integrated = self.call("integrate", [self.lane, "--repo", self.landing_repo(), "--check-only"])
         merged = self.git("merge-tree", "--write-tree", main, self.branch, check=False)
         if integrated.returncode not in (0, STALE_READY) or merged.returncode:
             return False, "current-main integration/merge-tree check failed"

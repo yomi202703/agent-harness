@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from grill_harness import ROW, SCRIPTS, UNIT, Case, admit, changes, finding, row, seat_checkpoint, work
+from grill_harness import ROW, SCRIPTS, UNIT, Case, Runner, admit, changes, finding, row, seat_checkpoint, work
 from inspect_unit import EXITS, SEATS, inspect_unit, ranked_operable
 from round_adapter import LOOP_RULES, extend_prompt
 from run import DEADLINES, RunError, StepError, invoke, main
@@ -403,6 +403,76 @@ def test_stale_main_merge_conflict_refuses_ready_even_with_integrate_success(cas
     assert runner.run().exit_code == 22
     assert len(case.calls("integrate")) == 1
     assert case.git("merge-tree", "--write-tree", "main", runner.branch, check=False).returncode != 0
+
+
+FARM_LANE = "demo-1"
+FARM_CONTRACT = f"""lane = "{FARM_LANE}"
+owned_paths = ["src/**"]
+forbidden_paths = ["contracts/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "check"
+command = ["true"]
+"""
+
+
+def test_a_farm_opened_lane_reaches_the_passing_check_only_gate(tmp_path, monkeypatch):
+    """open_lane.py commits the lane's registry row on main after the lane's
+    base, so only the main worktree's contracts/lanes.jsonl holds it: run.py
+    must give integrate.sh that repository as --repo, not the lane worktree."""
+    install = SCRIPTS.parents[2]
+    config = tmp_path / "gitconfig"
+    config.write_text("[core]\n\thooksPath = /dev/null\n[user]\n\tname = Farm Fixture\n\temail = farm@example.invalid\n"
+                      "[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n")
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "absent"))
+    repo, lane = (tmp_path / "repo").resolve(), (tmp_path / ("lane-" + FARM_LANE)).resolve()
+    git = lambda cwd, *args: subprocess.run(["git", "-C", str(cwd), *args], text=True,
+                                            capture_output=True, check=True).stdout
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "docs/decisions/units").mkdir(parents=True)
+    (repo / "docs/decisions/units" / (UNIT + ".md")).write_text("# Unit\nBuild src/a.txt.\n")
+    (repo / "docs/TODO.jsonl").write_text(json.dumps(row(status="done")) + "\n")
+    (repo / "contracts").mkdir()
+    (repo / "contracts" / (FARM_LANE + ".toml")).write_text(FARM_CONTRACT)
+    (repo / "contracts/lanes.jsonl").write_text("")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    # The receipts integrate reads are untracked; the ready gate wants a clean tree.
+    (repo / ".git/info/exclude").write_text("/_dev/farm/\n")
+
+    opened = subprocess.run([sys.executable, str(install / "harness/farm/open_lane.py"), FARM_LANE,
+                             "--repo", str(repo), "--worktree", str(lane), "--independent-of"],
+                            text=True, capture_output=True)
+    assert opened.returncode == 0, opened.stdout + opened.stderr
+    assert git(repo, "log", "-1", "--format=%s").strip() == "farm: open " + FARM_LANE
+    assert FARM_LANE not in (lane / "contracts/lanes.jsonl").read_text()
+    (lane / "src").mkdir()
+    (lane / "src/a.txt").write_text("work\n")
+    git(lane, "add", "src/a.txt")
+    git(lane, "commit", "-q", "-m", "lane work")
+    receipts = lane / "_dev/farm/receipts" / FARM_LANE
+    receipts.mkdir(parents=True)
+    subprocess.run(["bash", str(install / "harness/verify/run.sh"), "--out", str(receipts / "check.json"),
+                    "--", "true"], cwd=lane, check=True, capture_output=True)
+
+    integrations = []
+
+    def executor(argv, **options):
+        result = invoke(argv, **options)
+        if isinstance(argv, list) and argv[-1:] == ["--check-only"]:
+            integrations.append(result)
+        return result
+    runner = Runner(lane, UNIT, lane=FARM_LANE, executor=executor)
+    assert runner.readiness(mutate=False) == (True, "")
+    [integrated] = integrations
+    assert integrated.args[integrated.args.index("--repo") + 1] == str(repo)
+    assert integrated.returncode == 3, integrated.stdout + integrated.stderr  # main moved by the open commit
+    assert runner.stale_ready["main"] == git(repo, "rev-parse", "main").strip()
 
 
 @pytest.mark.parametrize("spec", [False, True], ids=["legacy", "spec"])
