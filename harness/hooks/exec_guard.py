@@ -130,8 +130,9 @@ RULES: list[tuple[str, re.Pattern[str], str]] = [
             r"\bgit\s+(?:-[^\s]+\s+)*(?:merge|rebase)\b(?!-)"
             r"(?!\s+--(?:abort|continue|quit|skip))", re.I),
         "integrates without the contract gate; lane work goes through "
-        "harness/farm/integrate.sh, which checks the contract hash, the diff "
-        "scope and the receipts before anything moves",
+        "~/harness/agent-harness/harness/farm/integrate.sh --repo <repository>, "
+        "which checks the contract hash, the diff scope and the receipts before "
+        "anything moves",
     ),
 ]
 

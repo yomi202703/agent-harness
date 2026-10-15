@@ -2,10 +2,11 @@
 """Where a lane's contract hash is anchored.
 
 The hash cannot live in the contract, because then it is compared against
-itself: widen owned_paths, recompute, pass. It lives here, in a file that is
-committed when the lane opens, so changing it after the fact is a commit that
-`git log -p harness/farm/lanes.jsonl` shows. This detects a rewrite; it does
-not prevent one. Prevention would need an identity the lane does not have,
+itself: widen owned_paths, recompute, pass. It lives in the target
+repository's `contracts/lanes.jsonl` (REGISTRY), beside the contracts it
+anchors, in a file open_lane.py commits when the lane opens, so changing it
+after the fact is a commit that `git log -p contracts/lanes.jsonl` shows. This
+detects a rewrite; it does not prevent one. Prevention would need an identity the lane does not have,
 which is a larger change than this stage.
 
 Append-only on purpose: a lane name is registered once. Allowing a second
@@ -31,6 +32,11 @@ import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+# Relative to the repository the farm acts on (`--repo`), never to the farm's
+# own code: the code is installed once and every repository holds its own data
+# (d-ah-20261015-132529).
+REGISTRY = Path("contracts") / "lanes.jsonl"
 
 FIELDS = ("lane", "worktree", "contract", "contract_sha256", "base_commit", "opened_at")
 # Absent on every row written before 2026-10-01, and absent on an open lane, so
@@ -59,6 +65,11 @@ def store_path(path) -> str:
     if text.startswith(home + os.sep):
         return "~" + text[len(home):]
     return text
+
+
+def registry_path(repo: Path) -> Path:
+    """The lane registry of the repository at `repo`."""
+    return repo / REGISTRY
 
 
 def worktree_path(entry) -> Path:

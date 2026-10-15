@@ -12,17 +12,24 @@ where the gate sits:
 
   the set of open lanes is read from the ref store, `git for-each-ref
   refs/heads/lane/`, through `hookcheck.lane_refs`. Never from
-  `harness/farm/lanes.jsonl`. The registry is a work-tree file that
-  `git reset --hard` rewinds, and open-lane does not commit what it appends, so
-  a gate counting lanes there reads "no lanes" after a reset and opens
-  (d-ah-20260805-008). The registry is still read, but only so a corrupt one
-  refuses, and as a hint for where a lane's contract file lives.
+  `contracts/lanes.jsonl`. The registry is a file that `git reset --hard`
+  rewinds past the commit that registered a lane, so a gate counting lanes
+  there reads "no lanes" after such a reset and opens (d-ah-20260805-008). The
+  registry is still read, but only so a corrupt one refuses, and as a hint for
+  where a lane's contract file lives.
 
   every check runs and every failing one is printed. A gate that stops at the
   first problem makes the caller run it once per defect.
 
   nothing is written until every check has passed. The registry is append-only,
   so an entry written before a refusal has to be removed by hand.
+
+Once the checks pass, open-lane cuts the worktree and branch, appends the
+lane's row to `contracts/lanes.jsonl` of `--repo` and commits that row alone on
+the branch HEAD names, through close_lane.py's path-limited commit and the
+repository's own commit hooks (d-ah-20261015-140655). The main tree is left
+with no registry change, as after a close. A commit that fails takes the row,
+the worktree and the branch back with it, so a refused open leaves nothing.
 
 `--independent-of` is the inversion the stage is for: the caller does not
 assert "these look parallelisable", it names every lane it has checked against.
@@ -32,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -223,6 +231,28 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
     return halts
 
 
+def undo_open(repo: Path, registry_path: Path, before: bytes | None,
+              worktree: Path, lane: str, base_commit: str) -> list[str]:
+    """Take back a registry row, worktree and branch; return what stayed."""
+    left = []
+    try:
+        if before is None:
+            registry_path.unlink(missing_ok=True)
+        else:
+            registry_path.write_bytes(before)
+    except OSError as exc:
+        left.append(f"registry {registry_path}: {exc}")
+    removed = _git(repo, "worktree", "remove", "--force", str(worktree))
+    if removed.returncode != 0:
+        left.append(f"worktree {worktree}: {removed.stderr.strip()}")
+    # Deleted only at the commit it was cut from, so a branch someone moved in
+    # the meantime is kept rather than lost.
+    deleted = _git(repo, "update-ref", "-d", f"refs/heads/lane/{lane}", base_commit)
+    if deleted.returncode != 0:
+        left.append(f"branch lane/{lane}: {deleted.stderr.strip()}")
+    return left
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane")
@@ -260,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     base_commit = base.stdout.strip()
 
-    registry_path = repo / "harness" / "farm" / "lanes.jsonl"
+    registry_path = registry_mod.registry_path(repo)
     lanes, dirty, registry_error = gather(repo, contract_mod, registry_mod,
                                           args.lane, registry_path)
 
@@ -296,30 +326,52 @@ def main(argv: list[str] | None = None) -> int:
               "no branch", file=sys.stderr)
         return 1
 
+    close_mod = _load("close_lane")
+    try:
+        close_mod.branch_ref(repo)
+    except close_mod.CommitError as exc:
+        print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+        return 1
+
     entry = registry_mod.LaneEntry(
         lane=args.lane,
         worktree=registry_mod.store_path(Path(args.worktree).resolve()),
         contract=contract_rel, contract_sha256=digest, base_commit=base_commit,
         opened_at=args.now or datetime.now(timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"))
+    worktree = registry_mod.worktree_path(entry)
+    made = _git(repo, "worktree", "add", "-q", "-b", f"lane/{args.lane}",
+                str(worktree), base_commit)
+    if made.returncode != 0:
+        print(f"open-lane: cannot create the worktree: {made.stderr.strip()}; "
+              "nothing was written", file=sys.stderr)
+        return made.returncode
+
+    before = registry_path.read_bytes() if registry_path.is_file() else None
     try:
         registry_mod.append(registry_path, entry)
-    except registry_mod.RegistryError as exc:
-        print(f"open-lane: {exc}", file=sys.stderr)
+        commit = close_mod.commit_row(
+            repo, registry_mod.REGISTRY.as_posix(),
+            json.loads(registry_mod._row(entry)), f"farm: open {args.lane}",
+            append_only=True)
+    except (registry_mod.RegistryError, close_mod.CommitError, OSError,
+            ValueError) as exc:
+        left = undo_open(repo, registry_path, before, worktree, args.lane,
+                         base_commit)
+        print(f"open-lane: refusing {args.lane}: the registry row was not "
+              f"committed: {exc}", file=sys.stderr)
+        if left:
+            print("open-lane: could not take back: " + "; ".join(left),
+                  file=sys.stderr)
+        else:
+            print("open-lane: nothing was left: no registry entry, no worktree, "
+                  "no branch", file=sys.stderr)
         return 1
-
-    made = subprocess.run(
-        ("git", "-C", str(repo), "worktree", "add", "-q", "-b",
-         f"lane/{args.lane}", str(registry_mod.worktree_path(entry)), base_commit))
-    if made.returncode != 0:
-        print("open-lane: the registry entry was written but the worktree was "
-              "not created; remove the entry by hand before retrying, since "
-              "the registry is append-only", file=sys.stderr)
-        return made.returncode
 
     print(f"open-lane: {args.lane} at {entry.worktree}")
     print(f"  contract {contract_rel} anchored at {digest[:12]}")
     print(f"  base {base_commit[:12]}")
+    print(f"  registry row committed as {commit[:12]}")
     print(f"  checked against {len(lanes)} open lane(s)")
     return 0
 

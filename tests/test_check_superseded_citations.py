@@ -130,7 +130,7 @@ class ScopeTests(TreeFixture):
             {"lane": "empty-close", "contract": "contracts/empty-close.toml",
              "closed_at": ""},
         ]
-        self.write("harness/farm/lanes.jsonl",
+        self.write("contracts/lanes.jsonl",
                    "".join(json.dumps(row) + "\n" for row in rows))
         result = self.check()
         self.assertEqual(result.returncode, 1)
@@ -145,7 +145,7 @@ class ScopeTests(TreeFixture):
 
     def test_a_malformed_lane_registry_is_an_error_not_a_pass(self) -> None:
         self.write("contracts/closed.toml", "# d-ah-20260101-001\n")
-        self.write("harness/farm/lanes.jsonl", "not json\n")
+        self.write("contracts/lanes.jsonl", "not json\n")
         result = subprocess.run((sys.executable, str(SCRIPT), "--root", str(self.root)),
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)

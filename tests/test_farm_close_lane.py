@@ -52,7 +52,7 @@ class CloseLaneTest(unittest.TestCase):
         self.worktree = self.base / "lane-demo"
         self.git(self.repo, "worktree", "add", "-q", "-b", "lane/demo",
                  str(self.worktree))
-        self.registry = self.repo / "harness/farm/lanes.jsonl"
+        self.registry = self.repo / "contracts/lanes.jsonl"
         self.registry.parent.mkdir(parents=True)
         self.registry.write_text(json.dumps({
             "lane": "demo", "worktree": str(self.worktree),
@@ -60,7 +60,6 @@ class CloseLaneTest(unittest.TestCase):
             "base_commit": "b" * 40, "opened_at": "2026-09-30T00:00:00Z",
         }, sort_keys=True) + "\n", encoding="utf-8")
         self.contract = self.repo / "contracts/demo.toml"
-        self.contract.parent.mkdir()
         self.contract.write_text('lane = "demo"\n', encoding="utf-8")
 
     def git(self, repo: Path, *args: str) -> str:
@@ -526,10 +525,10 @@ class CommitCloseLaneTest(CloseLaneTest):
 
     def head_rows(self):
         return [json.loads(line) for line in self.git(
-            self.repo, "show", "HEAD:harness/farm/lanes.jsonl").splitlines()]
+            self.repo, "show", "HEAD:contracts/lanes.jsonl").splitlines()]
 
     def track_open(self, contract=True):
-        self.git(self.repo, "add", "harness/farm/lanes.jsonl")
+        self.git(self.repo, "add", "contracts/lanes.jsonl")
         if contract:
             self.git(self.repo, "add", "contracts/demo.toml")
         self.git(self.repo, "commit", "-qm", "open lane")
@@ -603,9 +602,9 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertEqual([r["lane"] for r in self.head_rows()], ["demo"])
         self.assertEqual(len(self.rows()), 2)
         self.assertEqual(self.git(self.repo, "diff", "--cached", "--",
-                                  "harness/farm/lanes.jsonl", "contracts/demo.toml"), "")
+                                  "contracts/lanes.jsonl", "contracts/demo.toml"), "")
         self.assertIn('"other"', self.git(self.repo, "diff", "--",
-                                          "harness/farm/lanes.jsonl"))
+                                          "contracts/lanes.jsonl"))
         self.assertEqual(before, self.git(self.repo, "ls-files", "-s", "README.md"))
         self.assertEqual((self.repo / "README.md").read_text(), "unstaged peer work\n")
         self.assertEqual(self.git(self.repo, "show", "HEAD:README.md"), "base\n")
@@ -653,11 +652,11 @@ class CommitCloseLaneTest(CloseLaneTest):
                     original(repo, peer_env, "read-tree", old)
                     peer = {**self.rows()[0], "lane": "peer"}
                     peer.pop("closed_at")
-                    rows = original(repo, peer_env, "show", f"{old}:harness/farm/lanes.jsonl")
+                    rows = original(repo, peer_env, "show", f"{old}:contracts/lanes.jsonl")
                     blob = original(repo, peer_env, "hash-object", "-w", "--stdin",
                                     input=rows + json.dumps(peer) + "\n").strip()
                     original(repo, peer_env, "update-index", "--cacheinfo", "100644", blob,
-                             "harness/farm/lanes.jsonl")
+                             "contracts/lanes.jsonl")
                     tree = original(repo, peer_env, "write-tree").strip()
                     commit = original(repo, peer_env, "commit-tree", tree, "-p", old,
                                       "-m", "concurrent peer").strip()
@@ -681,7 +680,7 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertNotEqual(before, self.git(self.repo, "rev-parse", "HEAD"))
         self.assertEqual(sleep.call_count, 10)
         self.assertIn("WARNING: commit succeeded", errors.getvalue())
-        self.assertIn("reset -q HEAD -- harness/farm/lanes.jsonl", errors.getvalue())
+        self.assertIn("reset -q HEAD -- contracts/lanes.jsonl", errors.getvalue())
         self.assertTrue(lock.exists())
 
     def test_index_sync_retries_until_lock_released(self):
@@ -719,7 +718,7 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.hook("post-commit", 'git rev-parse HEAD > post.head\n')
         self.hook("reference-transaction", 'printf "%s\\n" "$1" >> transactions\n')
         self.assertEqual(self.run_close(), 0)
-        self.assertEqual((self.repo / "pre.paths").read_text(), "harness/farm/lanes.jsonl\n")
+        self.assertEqual((self.repo / "pre.paths").read_text(), "contracts/lanes.jsonl\n")
         self.assertNotEqual((self.repo / "private.index").read_text(), str(self.repo / ".git/index"))
         self.assertTrue((self.repo / "prepared").exists())
         self.assertTrue((self.repo / "checked").exists())
@@ -763,9 +762,9 @@ class CommitCloseLaneTest(CloseLaneTest):
         self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),
                          self.contract.read_text())
         self.assertEqual(self.git(self.repo, "diff", "--cached", "--",
-                                  "harness/farm/lanes.jsonl", "contracts/demo.toml"), "")
+                                  "contracts/lanes.jsonl", "contracts/demo.toml"), "")
         self.assertIn('"other"', self.git(self.repo, "diff", "--",
-                                          "harness/farm/lanes.jsonl"))
+                                          "contracts/lanes.jsonl"))
         refusal = io.StringIO()
         with redirect_stderr(refusal):
             self.assertEqual(self.run_close(), 2)
@@ -790,7 +789,7 @@ class CommitCloseLaneTest(CloseLaneTest):
     def test_recovery_commits_missing_contract_with_row_already_in_head(self):
         self.track_open(contract=False)
         self.assertEqual(self.run_close("--no-commit", "--keep-worktree"), 0)
-        self.git(self.repo, "add", "harness/farm/lanes.jsonl")
+        self.git(self.repo, "add", "contracts/lanes.jsonl")
         self.git(self.repo, "commit", "-qm", "record close only")
         self.assertEqual(self.run_close("--commit-only"), 0)
         self.assertEqual(self.git(self.repo, "show", "HEAD:contracts/demo.toml"),

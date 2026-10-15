@@ -6,7 +6,8 @@ The registry is the ref store, `refs/heads/deleg/`, never a file
 (d-ah-20261003-085907), and `close` removes a worktree only once its branch is
 merged, or when `--discard` says the owner dropped it. A dirty worktree is
 refused either way. Farm lanes (`lane/*`) are closed by
-`harness/farm/close_lane.py`, never here.
+`~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>`, never
+here.
 
 Git only; no herdr call, so it runs outside a herdr pane too.
 """
@@ -72,7 +73,8 @@ def main(argv: list[str] | None = None) -> None:
 
         branch = args.branch
         if not branch.startswith(W.BRANCH_PREFIX):
-            C.emit_error(VERB, "not_deleg", f"{branch} is not a {W.BRANCH_PREFIX}* branch; farm lanes close with close_lane.py",
+            C.emit_error(VERB, "not_deleg", f"{branch} is not a {W.BRANCH_PREFIX}* branch; farm lanes close with "
+                         "~/harness/agent-harness/harness/farm/close_lane.py",
                          exit_code=2)
         if branch not in W.deleg_branches(root):
             C.emit_error(VERB, "no_branch", f"{branch} does not exist in {root}")

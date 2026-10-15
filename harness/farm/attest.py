@@ -43,7 +43,8 @@ def consume(dir: Path, commit: str, now: float, ttl: int = TTL_SECONDS) -> str |
         return str(exc)
     if not path.is_file():
         return (f"no attestation for {commit[:12]}; integrate through "
-                "harness/farm/integrate.sh rather than merging directly")
+                "~/harness/agent-harness/harness/farm/integrate.sh rather than "
+                "merging directly")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         minted = float(data["minted_at"])

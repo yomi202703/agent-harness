@@ -89,4 +89,4 @@ python3 "$S/worktrees.py" list --repo "$REPO"
 python3 "$S/worktrees.py" close --repo "$REPO" --branch "$WRITER_BRANCH"
 ```
 
-Farm lanes close with `harness/farm/close_lane.py`.
+Farm lanes close with `~/harness/agent-harness/harness/farm/close_lane.py --repo "$REPO"`.

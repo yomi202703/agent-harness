@@ -265,13 +265,15 @@ def _build(root: Path, source: Path) -> _Replay:
     stub.chmod(0o755)
     env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
 
-    farm = repo / "harness" / "farm"
+    # The farm's code sits in an install root outside the repository, which
+    # holds only its data in contracts/ (d-ah-20261015-132529).
+    farm = root / "install" / "harness" / "farm"
     farm.mkdir(parents=True)
     for name in FARM_MODULES:
         shutil.copyfile(source / "harness" / "farm" / f"{name}.py",
                         farm / f"{name}.py")
-    (farm / "lanes.jsonl").write_text("", encoding="utf-8")
     (repo / "contracts").mkdir()
+    (repo / "contracts" / "lanes.jsonl").write_text("", encoding="utf-8")
 
     state = _Replay(root=root, repo=repo, source=source, env=env,
                     registry=_load_registry(farm))
@@ -279,13 +281,13 @@ def _build(root: Path, source: Path) -> _Replay:
     state.git(repo, "config", "user.email", "replay@example.invalid")
     state.git(repo, "config", "user.name", "replay")
     state.git(repo, "config", "commit.gpgsign", "false")
-    state.git(repo, "add", "--", "harness", "contracts")
+    state.git(repo, "add", "--", "contracts")
     state.git(repo, "commit", "-q", "--allow-empty", "-m", "base")
 
     # Only reference-transaction. Pointing at scripts/git-hooks whole would
     # bring the pre-commit hooks, which refuse outside this repository.
-    hooks = root / "hooks"
-    hooks.mkdir()
+    hooks = root.joinpath("install", *HOOK[:-1])
+    hooks.mkdir(parents=True)
     hook = hooks / "reference-transaction"
     shutil.copyfile(hook_source, hook)
     hook.chmod(0o755)
@@ -340,7 +342,7 @@ def _open_lane(state: _Replay, event) -> None:
     worktree = state.root / "lanes" / event.name
     digest = _contract_sha(state, event.name)
     state.registry.append(
-        state.repo / "harness" / "farm" / "lanes.jsonl",
+        state.repo / "contracts" / "lanes.jsonl",
         state.registry.LaneEntry(
             lane=event.name, worktree=str(worktree),
             contract=f"contracts/{event.name}.toml", contract_sha256=digest,
@@ -353,7 +355,7 @@ def _open_lane(state: _Replay, event) -> None:
 
 def _contract_sha(state: _Replay, lane: str) -> str:
     spec = importlib.util.spec_from_file_location(
-        "farm_contract_replay", state.repo / "harness" / "farm" / "contract.py")
+        "farm_contract_replay", state.root / "install" / "harness" / "farm" / "contract.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -429,7 +431,7 @@ def _rewrite_contract(state: _Replay, event) -> None:
 def _run_integrate(state: _Replay, lane: str, *extra: str
                    ) -> subprocess.CompletedProcess:
     return subprocess.run(
-        (sys.executable, str(state.repo / "harness" / "farm" / "integrate.py"),
+        (sys.executable, str(state.root / "install" / "harness" / "farm" / "integrate.py"),
          lane, "--repo", str(state.repo)) + extra,
         capture_output=True, text=True, env=state.env, cwd=str(state.repo))
 

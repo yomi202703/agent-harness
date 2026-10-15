@@ -69,10 +69,12 @@ class OpenLaneTest(unittest.TestCase):
         git(self.repo, "config", "user.email", "t@example.invalid")
         git(self.repo, "config", "user.name", "t")
         git(self.repo, "config", "commit.gpgsign", "false")
+        # open は registry の行を commit するので、hook はこの repo の空の
+        # hooksPath に限る。利用者の global hook を temp repo で走らせない。
+        (self.root / "hooks").mkdir()
+        git(self.repo, "config", "core.hooksPath", str(self.root / "hooks"))
         (self.repo / "contracts").mkdir()
-        farm = self.repo / "harness" / "farm"
-        farm.mkdir(parents=True)
-        self.registry_path = farm / "lanes.jsonl"
+        self.registry_path = self.repo / "contracts" / "lanes.jsonl"
         self.registry_path.write_text("", encoding="utf-8")
         (self.repo / "src").mkdir()
         (self.repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
@@ -374,6 +376,58 @@ class LanesComeFromTheRefStore(OpenLaneTest):
         code, text = self.open_lane("alpha")
         self.assertEqual(code, 1)
         self.assertIn("registry", text)
+
+
+class TheOpenRowIsCommitted(OpenLaneTest):
+    """open は追記した registry の行を、それだけ main に commit する
+    (d-ah-20261015-140655)。commit が拒まれたら行も worktree も branch も残さない。"""
+
+    def status(self) -> str:
+        return git(self.repo, "status", "--porcelain", "--untracked-files=all")
+
+    def test_the_row_is_committed_alone_and_the_main_tree_is_clean(self):
+        base = git(self.repo, "rev-parse", "HEAD").strip()
+        code, text = self.open_lane("alpha")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.status(), "")
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD~1").strip(), base)
+        self.assertEqual(git(self.repo, "log", "-1", "--format=%s").strip(),
+                         "farm: open alpha")
+        self.assertEqual(git(self.repo, "diff", "--name-only", "HEAD~1", "HEAD"),
+                         "contracts/lanes.jsonl\n")
+        rows = [json.loads(line) for line in git(
+            self.repo, "show", "HEAD:contracts/lanes.jsonl").splitlines()]
+        self.assertEqual([(r["lane"], r["base_commit"]) for r in rows],
+                         [("alpha", base)])
+        # lane は登録 commit の前から切る。base_commit と一致する。
+        self.assertEqual(git(self.repo, "rev-parse", "lane/alpha").strip(), base)
+
+    def test_a_refused_commit_leaves_nothing_behind(self):
+        hook = self.root / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\necho refused by fixture >&2\nexit 1\n",
+                        encoding="utf-8")
+        hook.chmod(0o755)
+        head = git(self.repo, "rev-parse", "HEAD").strip()
+        worktrees = git(self.repo, "worktree", "list", "--porcelain")
+        code, text = self.open_lane("alpha")
+        self.assertEqual(code, 1, text)
+        self.assertIn("refused by fixture", text)
+        self.assertIn("nothing was left", text)
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), head)
+        self.assertEqual(self.registry_lanes(), [])
+        self.assertEqual(self.status(), "")
+        self.assertFalse((self.root / "wt-alpha").exists())
+        self.assertEqual(git(self.repo, "worktree", "list", "--porcelain"), worktrees)
+        self.assertEqual(git(self.repo, "branch", "--list", "lane/alpha"), "")
+
+    def test_a_detached_head_refuses_before_anything_is_written(self):
+        git(self.repo, "checkout", "-q", "--detach")
+        code, text = self.open_lane("alpha")
+        self.assertEqual(code, 1, text)
+        self.assertIn("detached HEAD", text)
+        self.assertEqual(self.registry_lanes(), [])
+        self.assertFalse((self.root / "wt-alpha").exists())
+        self.assertEqual(git(self.repo, "branch", "--list", "lane/alpha"), "")
 
 
 class FanOutCeiling(OpenLaneTest):

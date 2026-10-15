@@ -74,7 +74,7 @@ class IntegrateTest(unittest.TestCase):
                                                            encoding="utf-8")
         (self.repo / "src").mkdir()
         (self.repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
-        (farm / "lanes.jsonl").write_text("", encoding="utf-8")
+        (self.repo / "contracts" / "lanes.jsonl").write_text("", encoding="utf-8")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "base")
         self.base = git(self.repo, "rev-parse", "HEAD").strip()
@@ -85,7 +85,7 @@ class IntegrateTest(unittest.TestCase):
         git(self.worktree, "config", "user.email", "t@example.invalid")
         git(self.worktree, "config", "user.name", "t")
 
-        self.registry_path = farm / "lanes.jsonl"
+        self.registry_path = self.repo / "contracts" / "lanes.jsonl"
         contract_mod = self.mod._load("contract")
         self.sha = contract_mod.sha256_of(self.repo / "contracts" / "demo.toml")
         registry_mod = self.mod._load("registry")
@@ -131,7 +131,7 @@ class IntegrateTest(unittest.TestCase):
         self.assertIn("registry", found[0])
 
     def close_lane(self, when: str = "2026-10-01T12:00:00Z") -> None:
-        registry = self.repo / "harness" / "farm" / "lanes.jsonl"
+        registry = self.repo / "contracts" / "lanes.jsonl"
         rows = [json.loads(line) for line in
                 registry.read_text(encoding="utf-8").splitlines() if line.strip()]
         for row in rows:

@@ -87,7 +87,7 @@ class CandidateTest(unittest.TestCase):
                 contract(lane), encoding="utf-8")
         (self.repo / "src").mkdir()
         (self.repo / "src" / "base.txt").write_text("base\n", encoding="utf-8")
-        (farm / "lanes.jsonl").write_text("", encoding="utf-8")
+        (self.repo / "contracts" / "lanes.jsonl").write_text("", encoding="utf-8")
         (self.repo / ".gitignore").write_text("_dev/\n", encoding="utf-8")
         self.git(self.repo, "add", "-A")
         self.git(self.repo, "commit", "-q", "-m", "base")
@@ -102,7 +102,7 @@ class CandidateTest(unittest.TestCase):
             self.git(self.repo, "worktree", "add", "-q", "-b", f"lane/{lane}",
                      str(worktree), self.base)
             self.worktrees[lane] = worktree
-            self.registry.append(farm / "lanes.jsonl", self.registry.LaneEntry(
+            self.registry.append(self.repo / "contracts" / "lanes.jsonl", self.registry.LaneEntry(
                 lane=lane, worktree=str(worktree),
                 contract=f"contracts/{lane}.toml",
                 contract_sha256=contract_mod.sha256_of(
