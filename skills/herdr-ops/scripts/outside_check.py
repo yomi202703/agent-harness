@@ -106,7 +106,16 @@ class Unreadable(Exception):
 
 
 def client_for(loop_round):
-    """R2's fixed order: round 1 bare Opus, round 2 ChatGPT, then alternating."""
+    """R2's fixed order: round 1 bare Opus, round 2 ChatGPT, then alternating.
+
+    HERDR_OPS_OUTSIDE=opus holds every round on bare Opus while the ChatGPT
+    send is broken (d-ah-20261016-165641); any other value is refused.
+    """
+    forced = os.environ.get("HERDR_OPS_OUTSIDE")
+    if forced is not None:
+        if forced != "opus":
+            raise Incomplete(f"HERDR_OPS_OUTSIDE must be opus, not {forced!r}")
+        return "opus"
     return "opus" if loop_round % 2 == 1 else "chatgpt"
 
 
