@@ -2912,6 +2912,19 @@ def _js_snapshot():
              json.dumps(list(NEW_CHAT_STATE)), CONVERSATION_ROW)
 
 
+def _js_guard_record(ready, snapshot):
+    """The one arming/replacement/expiry protocol; callers supply readiness proof."""
+    return r"""
+      const old = %s;
+      if (old) { clearTimeout(old.timer); delete %s; }
+      if (%s) {
+        const g = {token: TOKEN, armed: %s};
+        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
+        %s = g;
+      }
+    """ % (GUARD, GUARD, ready, snapshot, GUARD, GUARD, GUARD)
+
+
 def _js_arm_guard(token):
     """Read one snapshot and, only if it is an empty new chat, arm the send.
 
@@ -2930,23 +2943,17 @@ def _js_arm_guard(token):
     return r"""(() => {
       const TOKEN = %s, MAIN = %s, WANT = %s;
       const snap = %s;
-      const old = %s;
-      if (old) { clearTimeout(old.timer); delete %s; }
       const armed = snap();
       const seen = JSON.parse(armed), s = seen.state;
       const empty = seen.href === MAIN && seen.row === null && !!s
         && typeof s === 'object' && !Array.isArray(s)
         && Object.keys(WANT).every(k => k in s && s[k] === WANT[k]);
-      if (empty) {
-        const g = {token: TOKEN, armed};
-        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
-        %s = g;
-      }
+      %s
       return JSON.stringify(Object.assign({send_guard: true, token: TOKEN,
                                            armed: empty}, seen));
     })()""" % (json.dumps(token), json.dumps(MAIN_URL),
-               json.dumps(NEW_CHAT_STATE), _js_snapshot(), GUARD, GUARD,
-               GUARD, GUARD, GUARD)
+               json.dumps(NEW_CHAT_STATE), _js_snapshot(),
+               _js_guard_record("empty", "armed"))
 
 
 def _js_send_step(token, marker, prompt, body):
@@ -3326,8 +3333,6 @@ def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
     js = r"""(() => {
       const TOKEN = %s, CONV = %s, KEY = %s, ANYWHERE = %s;
       const seen = JSON.parse((%s)()), s = seen.state;
-      const old = %s;
-      if (old) { clearTimeout(old.timer); delete %s; }
       const keys = [...document.querySelectorAll(%s)]
         .filter(t => t.querySelector(%s))
         .map(t => t.getAttribute('data-turn-key'));
@@ -3337,18 +3342,15 @@ def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
         && (seen.row === null || seen.row === %s + CONV)
         && s && s.composer === true && s.generating === false
         && s.temporary === false && typeof s.last_turn === 'string' && same;
-      if (armed) {
-        const g = {token: TOKEN, armed: JSON.stringify(seen)};
-        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
-        %s = g;
-      }
+      %s
       return JSON.stringify(Object.assign({reply_guard: true, token: TOKEN,
                                           armed: !!armed, same}, seen));
     })()""" % (json.dumps(token), json.dumps(conv), json.dumps(last_user_id),
                json.dumps(bool(anywhere)),
-               _js_snapshot(), GUARD, GUARD, json.dumps(TURN),
+               _js_snapshot(), json.dumps(TURN),
                json.dumps(USER_TURN), json.dumps(CONVERSATION_URL),
-               json.dumps(CONVERSATION_PREFIX), GUARD, GUARD, GUARD)
+               json.dumps(CONVERSATION_PREFIX),
+               _js_guard_record("armed", "JSON.stringify(seen)"))
     seen = armed_guard(ws, token, js, "reply_guard")
     if seen is None or seen.get("armed") is not True:
         disarm_guard(ws, token)
@@ -3621,6 +3623,11 @@ def attested(ws):
 FETCH_EVERY_S = 30
 
 
+def fetch_history_turns(graph):
+    turns, err = selected_turns(graph)
+    return turns, None, err
+
+
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                        max_instances=DEFAULT_MAX_INSTANCES,
                        timeout=DEFAULT_TIMEOUT):
@@ -3667,46 +3674,44 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                               file=sys.stderr)
                         pause(FETCH_EVERY_S)
                     attempt += 1
-                    graph, err, why = _snapshot(ws, conv)
-                    if graph is not None and err is None:
-                        turns, err = selected_turns(graph)
-                        if err is None:
-                            err = remember_history(conv, graph)
-                            if (proof_unread(err)
-                                    and replied(conv) is not False):
-                                # A local file fault contradicts nothing, so
-                                # it is no refusal; but the continued branch
-                                # is unproven, so nothing is printed (34:2).
-                                fetch_conversation.unread = True
-                                return None, err, scan, target.get("id"), False
-                            if (err and not err.startswith(PROOF_UNSAVED)
-                                    and replied(conv) is not False):
-                                # A continued conversation that contradicts
-                                # its saved proof: asking again cannot help.
-                                fetch_conversation.refused = True
-                                return None, err, scan, target.get("id"), False
-                            if err and err.startswith(PROOF_UNSAVED):
-                                print(f"chatgpt-app: {err}; fetch again "
-                                      f"before a reply", file=sys.stderr)
-                            elif proof_unread(err):
-                                # A local file fault, no refusal: a reply
-                                # exits 8 until it is repaired (35:2).
-                                print(f"chatgpt-app: {err}; report it to the "
-                                      f"owner; a reply to it sends nothing "
-                                      f"until that file is repaired",
-                                      file=sys.stderr)
-                            elif err:
-                                # Another fetch never replaces that proof.
-                                print(f"chatgpt-app: {err}; a reply to it is "
-                                      f"refused", file=sys.stderr)
-                            # A conversation never replied to returns as it
-                            # stands, the owner's own edits included; its
-                            # unchanged proof still refuses a later reply.
-                            return {"conversation_id": conv, "turns": turns,
-                                    "settled": True}, None, scan, \
-                                target.get("id"), False
-                        why = ("a turn not finished" if pending_turn(err)
-                               else None)
+                    turns, _count, err, why, proof_failed = checked_snapshot(
+                        ws, conv, fetch_history_turns)
+                    if err is None or proof_failed:
+                        if (proof_unread(err)
+                                and replied(conv) is not False):
+                            # A local file fault contradicts nothing, so
+                            # it is no refusal; but the continued branch
+                            # is unproven, so nothing is printed (34:2).
+                            fetch_conversation.unread = True
+                            return None, err, scan, target.get("id"), False
+                        if (err and not err.startswith(PROOF_UNSAVED)
+                                and replied(conv) is not False):
+                            # A continued conversation that contradicts
+                            # its saved proof: asking again cannot help.
+                            fetch_conversation.refused = True
+                            return None, err, scan, target.get("id"), False
+                        if err and err.startswith(PROOF_UNSAVED):
+                            print(f"chatgpt-app: {err}; fetch again "
+                                  f"before a reply", file=sys.stderr)
+                        elif proof_unread(err):
+                            # A local file fault, no refusal: a reply
+                            # exits 8 until it is repaired (35:2).
+                            print(f"chatgpt-app: {err}; report it to the "
+                                  f"owner; a reply to it sends nothing "
+                                  f"until that file is repaired",
+                                  file=sys.stderr)
+                        elif err:
+                            # Another fetch never replaces that proof.
+                            print(f"chatgpt-app: {err}; a reply to it is "
+                                  f"refused", file=sys.stderr)
+                        # A conversation never replied to returns as it
+                        # stands, the owner's own edits included; its
+                        # unchanged proof still refuses a later reply.
+                        return {"conversation_id": conv, "turns": turns,
+                                "settled": True}, None, scan, \
+                            target.get("id"), False
+                    elif why == "turn policy failed":
+                        why = "a turn not finished" if pending_turn(err) else None
                     if why is None or why == "a read failed":
                         return None, (f"conversation {conv} was not returned: "
                                       f"{err}"), scan, target.get("id"), False
