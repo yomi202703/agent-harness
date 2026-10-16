@@ -11,7 +11,8 @@ python3 "$S/deliver.py" --target w1 --task-file "$RUN/task.txt" --report "$RUN/r
 `scripts/_common.py:PROTOCOL_TEMPLATE` is the single source of the report/status
 protocol. `deliver.py` composes it with the task, saves `<report dir>/brief.txt`,
 and sends that text. `--report` must be an absolute, already expanded path;
-completion remains the final report file. `--text-file` sends a raw brief
+completion is the report published through `publish_report.py`, bound to its
+ledger entry and sealed (`_reports.complete`), not the bare report file. `--text-file` sends a raw brief
 unchanged for re-prompts or an existing orchestra brief.
 
 ## (a1) Writer brief addition
@@ -75,10 +76,11 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | wait_report | `needs_decision` | the worker appended `needs-decision:` to `<report>.status`. Answer `line` yourself within the authority tiers (d-ah-20261006-150646), the owner only for a merge, an irreversible act or a repeated theme; send the answer with `deliver.py`; rerun the wait with `--status-from <status_lines>`. An orchestra relays a child's question in its own status file the same way. |
 | wait_report | `worker_blocked` | the worker appended `blocked:`. Decide from `line` whether the worker can go on, within the same tiers; show the owner only what the tiers assign them. Resume as for `needs_decision`, or clean up. |
 | wait_report | `blocked` | as for deliver. |
-| wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no file landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
-| wait_report | `protocol_violation` | the worker went `idle`/`done` for `--hold-ms` (3 s) with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. For a worker with declared background jobs use wait_any instead: a pane reads `done` while work it backgrounded is still running (contract §5). Rebrief it as an orchestra, (a2). |
-| wait_report | `--created-file`, `--subagent-hold-ms` | argparse rejects them as unknown (exit 2, usage on stderr, empty stdout); both went with the ledger-selected long hold. |
-| wait_report | `timeout` | only reachable when the caller passed `--timeout-ms`; no file within it. Do not treat as complete, and do not treat it as a verdict on the worker either: a worker that stopped reaches `died`, `blocked` or `protocol_violation` on its own, so a bound that expired means the pane was still reading `working` when it did. That is not the same as knowing the worker is making progress — herdr reports the pane, not the task. Read the pane, then decide whether to keep waiting (rerun `wait_report.py` with no bound) or clean up. |
+| wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no sealed report landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
+| wait_report | `protocol_violation` | the worker went `idle`/`done` for `--hold-ms` (3 s) with no published report, or, with one published, past `--hold-ms` plus the seal's idle settle and one poll without sealing. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. For a worker with declared background jobs use wait_any instead: a pane reads `done` while work it backgrounded is still running (contract §5). Rebrief it as an orchestra, (a2). |
+| wait_report | `--subagent-hold-ms` | argparse rejects it as unknown (exit 2, usage on stderr, empty stdout); it went with the ledger-selected long hold. |
+| wait_report | `report_identity_missing` | JSON exit 2: no single ledger entry binds `--report` and the target. Pass `--created-file` naming the ledger when it is not beside the report or in its parent directory. |
+| wait_report | `timeout` | only reachable when the caller passed `--timeout-ms`; no sealed report within it. Do not treat as complete, and do not treat it as a verdict on the worker either: a worker that stopped reaches `died`, `blocked` or `protocol_violation` on its own, so a bound that expired means the pane was still reading `working` when it did. That is not the same as knowing the worker is making progress — herdr reports the pane, not the task. Read the pane, then decide whether to keep waiting (rerun `wait_report.py` with no bound) or clean up. |
 | wait_report | `error` | `agent get` failed with a code other than `agent_not_found`; the message carries it. Not a timeout. |
 | cleanup | `close_failed` | a `tab close` errored or the tab is still listed. Run `cleanup.py` once more; if the id is still in `leftover`, give the owner the id. |
 
