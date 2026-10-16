@@ -458,6 +458,25 @@ def test_an_exited_launch_seals_its_report_however_herdr_shows_the_exit_and_a_co
     assert 'TERMINAL_REFUSAL' in C.NEXT['close_failed'] and 'no rerun' in C.NEXT['close_failed'], \
         'a refused ownership check under close_failed is not rerun'
 
+
+def test_a_gone_worker_without_a_launch_line_seals_and_pending_finishes_a_gone_pre_g7_worker(monkeypatch, tmp_path):
+    """G7: a published report whose worker herdr shows gone is final, with or without a launch line."""
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: pytest.fail('no launch to read: %r' % argv))
+    entry = worker(tmp_path, 'started-now')
+    publish(entry)
+    gone = {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+    assert P.complete(entry, gone), 'a worker without a launch line that is gone seals its published report'
+    old = {k: v for k, v in worker(tmp_path, 'pre-g7').items() if k not in ('task_id', 'dispatch_id')}
+    Path(old['report'] + '.identity.json').unlink()
+    Path(old['report']).write_text('The work is complete.\n')
+    calls = []
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: calls.append(argv) or gone)
+    assert not pending.worker_row(old, R.initial_state(old['run_id']))['active'], \
+        'pending finishes a pre-G7 worker whose report is published and whose worker is gone'
+    assert calls == [['agent', 'get', old['pane_id']]], calls
+    assert not pending.worker_row(old, R.initial_state(old['run_id']), cleaned=True)['active']
+    assert len(calls) == 1, 'a sealed or cleaned worker is not observed again'
+
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
     """G3: the ledger binds the report file, whichever path names it."""
     real = tmp_path / 'real'
@@ -617,8 +636,9 @@ def test_counted_retry_and_done_bind_a_single_judged_commit(monkeypatch, tmp_pat
     """G5 and Part 2 Q2(a): unknown/failed work cannot become done."""
     entry = worker(tmp_path)
     publish(entry)
+    silent = worker(tmp_path, 'silent')
     ledger = tmp_path / 'run' / 'ledger.json'
-    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry, silent]})
     monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry, 'idle'))
     monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: pytest.fail('a published report was respawned'))
     record = {'retry_count': 0, 'stage': 'deliver_writer', 'reviewer': {},
@@ -626,15 +646,20 @@ def test_counted_retry_and_done_bind_a_single_judged_commit(monkeypatch, tmp_pat
               'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
     ROUND.prepare_retry(None, record, lambda: None)
     assert record['stage'] == 'wait_writer' and record['writer']['attempt_id'] == entry['attempt_id']
-    # An unsealed report on a gone pane can never be sealed: respawn, not wait.
+    # A published report whose worker is gone is sealed by that exit: wait, not respawn.
     gone = {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
     monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: gone)
-    respawned = []
-    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: respawned.append(a))
     record.update(retry_count=0, stage='deliver_writer',
                   writer={k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')})
     ROUND.prepare_retry(None, record, lambda: None)
-    assert record['stage'] == 'spawn_writer' and respawned, 'an unsealable report spent the retry on a wait'
+    assert record['stage'] == 'wait_writer' and P.complete(entry), 'a gone worker\'s published report is kept'
+    # No published report on a gone pane: respawn, not wait.
+    respawned = []
+    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: respawned.append(a))
+    record.update(retry_count=0, stage='deliver_writer',
+                  writer={k: silent[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')})
+    ROUND.prepare_retry(None, record, lambda: None)
+    assert record['stage'] == 'spawn_writer' and respawned, 'a gone worker with no report spent the retry on a wait'
     record = {'retry_count': 0}
     F.persist_stop(record, {'code': 'controller_died'}, F.TRANSIENT_FAILURE)
     assert record['stop_state'] == 'died'
