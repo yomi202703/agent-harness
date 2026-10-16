@@ -10,15 +10,13 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
-import os
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -101,17 +99,6 @@ class LaneFixture(unittest.TestCase):
                 "subject": subject,
             })
         return commits
-
-    def assert_abandon_refused(self, *extra: str) -> None:
-        before = self.registry.read_bytes()
-        tip = self.git(self.repo, "rev-parse", "lane/demo")
-        self.assertEqual(self.run_close("--abandon", *extra), 1)
-        self.assertEqual(self.registry.read_bytes(), before)
-        self.assertTrue(self.worktree.is_dir())
-        self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo"), tip)
-
-
-HERDR_OPS = ROOT / "skills" / "herdr-ops" / "scripts"
 
 
 class CloseLaneClaudeProjectTest(LaneFixture):
@@ -458,12 +445,6 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         problem = self.mod.close_claude_project(self.worktree, "retry-command")
         self.assertIn("cannot establish project ownership", problem)
         self.assertNotIn("retry-command", problem)
-
-
-def tab_list(tab_ids: list[str]) -> str:
-    return json.dumps({"id": "cli:tab:list", "result": {"type": "tab_list", "tabs": [
-        {"tab_id": t, "workspace_id": "w8T", "label": t, "number": i + 1, "pane_count": 1,
-         "focused": False, "agent_status": "idle"} for i, t in enumerate(tab_ids)]}}) + "\n"
 
 
 if __name__ == "__main__":
