@@ -1,0 +1,1258 @@
+# SPEC v3 — Spec-Driven Execution
+**TODO は仕様への参照。仕様が実装の唯一の作業指示となる。**
+
+- Version: 3.0
+- Date: 2026-10-16
+- Authority: Owner decision
+- Status: Authoritative
+- Target: Personal coding-agent harness（Claude Code / Codex / herdr）
+- Replaces: TODO v2 の作業定義方式、および必須 Design → Implementation フロー
+- Preserves: Decision Ledger、Farm Lane、Owner-only Landing、SPEC v0.2 の Reconciliation
+
+## Scope
+
+本仕様は、harness の作業単位を TODO row から Markdown Spec に変更する。
+
+実装する変更は以下のとおり。
+
+1. Spec を唯一の実装指示とする。
+2. TODO row を Spec への参照と最小限の実行状態に縮小する。
+3. Design 段階と、その成果物を要求する制約を完全に削除する。
+4. Decision Ledger を仕様の採用と意思決定の履歴に限定する。
+5. SPEC v0.2 の統合時 Reconciliation を維持する。
+6. Human Input Queue を Owner 権限が必要な操作に限定する。
+7. 既存 TODO v2 を機械的に移行する。
+8. Agent が Owner への質問を作成する代わりに実装を進めることを標準動作にする。
+
+成功条件は、**Owner が Spec を採用した後、追加の Design、Phase 分割、質問票、仕様の再記述を経ずにコードの変更が始まること**である。
+
+## Owned paths
+
+本仕様自体の実装で変更可能な範囲は以下とする。
+
+- `docs/TODO.jsonl`
+- `docs/specs/**`
+- `docs/archive/TODO.v2.jsonl`
+- `docs/decisions/units/**`
+- `scripts/todo_v3.py`
+- `scripts/**`
+- `skills/**/scripts/**`
+
+既存の TODO、Farm、Dispatch、Integrate、Human Input Queue の実装が上記以外にある場合、Controller が実装箇所を特定して所有パスを追加する。
+
+追加時は既存 Lane とのパス競合を確認する。Owner の確認は不要。
+
+`_dev/plan/**` 内の既存ファイルは変更対象としない。
+
+## Acceptance
+
+`python3 scripts/todo_v3.py validate`
+
+このコマンドは v3 の構造的不変条件を検証する。実行フローの意味的な正しさは後述の完了条件でも確認する。
+
+## Non-goals
+
+- 新しい Design、Implementation Plan、Phase Plan の導入。
+- TODO のための別の作業管理階層の追加。
+- 既存 Decision Ledger 約500件の全面的な再構成。
+- 既存 `_dev/plan/` ファイル112件の書き直し。
+- Spec を新しいフォーマットへ全面的に整形すること。
+- 仕様の完全性を証明する複雑な Validator の開発。
+- すべての判断を Owner に確認すること。
+- 全リポジトリのコードや履歴を外部の ChatGPT に送信すること。
+- 本変更に伴う大規模なテストスイートの追加。
+
+## Agent discretion
+
+Owner が留保した権限を除き、実装上の判断は Agent と Controller に委譲する。
+
+Spec に書かれていない実装詳細は、Agent が合理的な選択を行う。
+
+原則として以下を優先する。
+
+1. Spec の明示的な要求。
+2. 既存の Owner 決定。
+3. 既存システムとの互換性。
+4. 最小の変更範囲。
+5. 単純で可逆的な実装。
+
+判断が必要になった場合、Agent は次の順序で行動する。
+
+1. 採用する方針を決める。
+2. 実装する。
+3. 選択理由と必要な注意点を報告する。
+
+**質問の作成、回答待ち、Design の追加を通常の選択肢としない。**
+
+Owner に判断を戻すのは、Landing、不可逆操作、過去に修正した不具合の再発の3種類のみとする。
+
+---
+
+### 1. 基本原則
+
+#### 1.1 作業の単位
+
+新しい作業単位は Spec である。
+
+```text
+Owner
+  │
+  ▼
+Spec
+  │
+  ▼
+TODO row
+  │
+  ▼
+Farm Lane
+  │
+  ▼
+Implementation
+  │
+  ▼
+Acceptance
+  │
+  ▼
+Owner Landing
+  │
+  ▼
+Reconciliation
+```
+
+従来の次の経路は廃止する。
+
+```text
+TODO
+  → Design
+  → Design Review
+  → Phase 分割
+  → Phase Design
+  → 質問
+  → Owner 回答
+  → Implementation
+```
+
+新しい経路では、Spec を読んだ Agent は直接実装に着手する。
+
+Design の作成やレビューは実装開始条件ではない。
+
+#### 1.2 権限
+
+| 対象 | 決定者 |
+|---|---|
+| 新しい目的・要求の採用 | Owner |
+| Spec の新規採用 | Owner |
+| Spec 内の未指定事項 | Agent |
+| 実装方法・ライブラリ・内部構造 | Agent |
+| 技術的なパス・Acceptance の調整 | Controller |
+| Lane の割り当て | Controller |
+| 実装上の依存関係の更新 | Controller |
+| 統合時 Reconciliation | Controller |
+| Spec から残作業を派生させること | Controller |
+| Landing | Owner |
+| 不可逆操作 | Owner |
+| 修正済み不具合の再発に対する方針 | Owner |
+
+Controller が作成する派生 Spec は、既存の Owner 採用済み Spec の要求範囲を超えてはならない。
+
+新しい要求や目的の変更は、派生 Spec として処理できない。
+
+---
+
+### 2. Spec の定義
+
+#### 2.1 保存場所
+
+Spec は次のディレクトリに保存する。
+
+`docs/specs/`
+
+**1 Spec = 1 Markdown ファイル。**
+
+ファイル名には内容を表す slug を使用する。
+
+例：
+
+- `docs/specs/todo-reconciliation-v02.md`
+- `docs/specs/todo-v3.md`
+- `docs/specs/ocr-duplicate-detection.md`
+
+Spec ID を管理する別の台帳は作らない。
+
+ファイルパスが Spec の識別子となる。
+
+Spec の正本は Git にコミットされた Markdown ファイルとする。
+
+#### 2.2 ChatGPT の回答
+
+ChatGPT が作成した Markdown Spec は、そのまま Spec として採用できる。
+
+別の Agent に書き直させない。
+
+翻訳、要約、Design 化、Phase 分割も要求しない。
+
+実行に必要な項目が既に含まれる場合は、回答を変更せず保存する。
+
+不足する実行項目がある場合は、同じ Markdown ファイルに最小限の実行ヘッダーを追加する。
+
+元の回答は `## Source text` 以下にそのまま配置し、内容を改変しない。
+
+実行ヘッダーと元の本文が矛盾する場合は、Owner が採用した元の要求を優先する。
+
+ただし、新しい Owner 決定が古い手順を明示的に廃止している場合は、新しい決定を優先する。
+
+**Spec を別の仕様書へ変換する処理は禁止する。**
+
+#### 2.3 最低限必要な項目
+
+実行可能な Spec には、次の5見出しを設ける。
+
+| 見出し | 必要な内容 |
+|---|---|
+| `## Scope` | 何を実現するか。成功時の観測可能な状態も含む |
+| `## Owned paths` | 変更可能なファイル・ディレクトリの glob |
+| `## Acceptance` | 完了確認に使う1つのコマンド |
+| `## Non-goals` | 今回実現しないこと |
+| `## Agent discretion` | Agent が自律的に決める範囲 |
+
+見出し以外の構成は自由とする。
+
+詳細仕様、データ構造、アルゴリズム、UI、エラー処理、移行方法などは必要に応じて本文に記述する。
+
+長い Spec でも問題ない。
+
+**長い Spec を短い Design ファイルに変換してはならない。**
+
+#### 2.4 Acceptance
+
+Acceptance は1つの実行コマンドとする。
+
+複数のテストや確認が必要な場合は、1つのスクリプトにまとめてもよい。
+
+ただし、Acceptance のために巨大なテスト基盤を作らない。
+
+原則として、変更箇所に直接関係する検証を選択する。
+
+既存の10分の実行上限を超える Acceptance は、そのまま実行条件として固定しない。
+
+Controller は、要求を実質的に検証できる、より小さいコマンドへ変更できる。
+
+変更時には理由と省略した検証範囲を Execution notes に記録する。
+
+Acceptance を短縮することと、検証を実質的に無効化することは区別する。
+
+`true` や単なる成功メッセージの出力を Acceptance として扱わない。
+
+#### 2.5 Spec が不完全な場合
+
+Spec が全実装詳細を定義している必要はない。
+
+未指定事項に対する Agent の動作は次のとおり。
+
+- 技術選択が未指定：Agent が選ぶ。
+- ファイル構造が未指定：既存コードを調査して決める。
+- エラー処理が未指定：既存規約と最小の安全な挙動を採用する。
+- 複数の実装案が成立：推奨案を1つ選ぶ。
+- 対象パスが不足：Controller に所有パスの追加を要求し、その後実装する。
+- Acceptance が重すぎる：Controller が実質的に同等の軽量な確認方法を選ぶ。
+- 外部リソースが利用不能：代替方法を試し、不可能な場合だけ具体的な理由で `blocked` とする。
+
+いずれも Design ファイルや Owner 質問を作成する理由にはならない。
+
+ただし、不可逆操作は実行せず Owner に判断を戻す。
+
+Git で通常復元できるコード変更やファイル削除は、それだけでは不可逆操作に該当しない。
+
+本番データの破壊、復元不能な外部変更、金銭的な確定行為などは不可逆操作として扱う。
+
+#### 2.6 Spec の変更
+
+Owner が採用した目的・要求は Agent が勝手に変更できない。
+
+変更の扱いを以下に分ける。
+
+**実装上の変更**
+
+`Owned paths`、`Acceptance` の調整は Controller が行える。
+
+変更理由を Execution notes に記録する。
+
+**進捗情報**
+
+Agent は `## Execution notes` を追加・更新できる。
+
+**要求そのものの変更**
+
+`Scope`、`Non-goals`、Owner が採用した本文の意味を変更する場合は、新しい Owner 決定を必要とする。
+
+原則として新しい Spec を採用し、旧 Spec との `supersedes` 関係を Decision Ledger に記録する。
+
+#### 2.7 Execution notes
+
+Agent は必要に応じて Spec 内に次の見出しを追加する。
+
+`## Execution notes`
+
+ここには簡潔に以下を記録する。
+
+- 実装した内容。
+- 重要な技術判断と理由。
+- Acceptance の実行結果。
+- 残作業。
+- 関連する commit または Lane。
+
+Execution notes は新たな要求を定義しない。
+
+作業過程の全文や Agent 間の議論を保存する必要はない。
+
+---
+
+### 3. TODO v3
+
+#### 3.1 保存場所
+
+既存のファイルを継続使用する。
+
+`docs/TODO.jsonl`
+
+JSONL 形式は変更しない。
+
+ただし、row の役割を変更する。
+
+**TODO は作業内容を記述しない。Spec を指すだけにする。**
+
+#### 3.2 Row fields
+
+| Field | 用途 |
+|---|---|
+| `id` | 既存形式 `t-ah-YYYYMMDD-HHMMSS` の一意な行ID |
+| `spec` | 実行する Markdown Spec のリポジトリ相対パス |
+| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` |
+| `p` | 優先度。1が最高、3が最低 |
+| `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
+| `reason` | 停止・破棄などの理由。不要な場合は空文字 |
+
+以上の6フィールドを v3 の完全な row schema とする。
+
+新しい通常 row の初期値は次のとおり。
+
+- `status`: `open`
+- `p`: 2
+- `depends_on`: 空
+- `reason`: 空
+
+#### 3.3 v2 から削除する項目
+
+| v2 Field | v3 での扱い |
+|---|---|
+| `body` | Spec 本文へ移動 |
+| `quote` | 削除。逐語一致検証も廃止 |
+| `decision` | Row から削除。権限の根拠は Ledger と Git 履歴で保持 |
+| `origin` | 削除。採用時の provenance に移動 |
+| `owned_paths` | Spec に移動 |
+| `acceptance` | Spec に移動 |
+| `checked` | 削除 |
+| `kept` | 削除 |
+
+`reason` は継続するが、要求や Design を書く場所として使わない。
+
+#### 3.4 期限切れ
+
+7日間の `checked` / `kept` 更新制度を廃止する。
+
+Spec と TODO row は自動失効しない。
+
+Agent は期限更新のために作業を中断しない。
+
+不要になった row は Controller が `dropped` とし、理由を残す。
+
+新たな優先順位を決めるための定期的な再確認処理は設けない。
+
+#### 3.5 優先順位
+
+`p` は実行順のヒントであり、実行の許可条件ではない。
+
+Controller は次の順序で Lane を選択する。
+
+1. 実行可能な `open` row。
+2. 必要な依存が完了しているもの。
+3. 他 Lane と所有パスが競合していないもの。
+4. `p` が高いもの。
+5. 同順位なら古い row。
+
+パス競合がある row は実行候補として残し、別の実行可能な row を進める。
+
+パス競合だけを理由に `waiting_owner` にしない。
+
+#### 3.6 依存関係
+
+`depends_on` は実際の実装依存だけを表す。
+
+許可される例は、別の row が追加する API、データ構造、実装結果を前提とする場合である。
+
+以下は禁止する。
+
+- Design 完了待ち。
+- Review 完了待ち。
+- 質問への回答待ち。
+- 期限更新待ち。
+- 同じ Spec 内の Phase 間依存。
+- 単なるファイル競合を表す依存。
+
+依存先が `done` になれば実行できる。
+
+依存先が `dropped` の場合、Controller が依存関係を再評価する。
+
+代替実装が可能なら依存を解除する。
+
+依存関係の変更に Owner の承認は不要とする。
+
+#### 3.7 Status
+
+**open**
+
+未完了であり、実行対象となる状態。
+
+Farm Lane で実行中かどうかは既存の Lane 管理で判定する。
+
+同じ row を重複 dispatch しない。
+
+**waiting_owner**
+
+次の3種類だけに使用する。
+
+- Landing の承認待ち。
+- 不可逆操作の承認待ち。
+- 修正済み不具合の再発に関する判断待ち。
+
+**blocked**
+
+必要なリソースや実行条件が客観的に欠け、Controller と Agent が代替手段を試しても進められない状態。
+
+単なる仕様の曖昧さは `blocked` の理由にならない。
+
+**done**
+
+Owner が Landing を承認し、統合後の Reconciliation で Spec の要求が満たされたと確認された状態。
+
+Acceptance 成功だけでは `done` にしない。
+
+**dropped**
+
+中止、置換、重複統合などによって、その row 自体を今後実行しない状態。
+
+部分実装後に残作業を別 Spec に移す場合も、元の Spec を満たしていなければ `done` ではなく `dropped` とする。
+
+#### 3.8 Row と Spec の対応
+
+**1 Spec = 1 Row。**
+
+1つの Spec を Phase 1、Phase 2、Phase 3 の TODO に分割しない。
+
+1つの row に対して同時に実行できる Farm Lane は1つとする。
+
+大きな Spec は、同じ row のまま複数回の実装・統合に分けて進められる。
+
+その場合は Reconciliation の `CONTINUE` を使用する。
+
+独立した残作業が発生した場合だけ `REMAINDER` により新しい Spec と row を作成する。
+
+#### 3.9 Row を追加できる主体
+
+新しい要求を表す Root Spec は、Owner の採用によってのみ作成できる。
+
+Owner が「この Spec を実行する」と明示した時点で、Controller は Spec の登録と TODO row の追加を行う。
+
+追加の確認は行わない。
+
+例外として、Controller は統合時の Reconciliation に限り、既存 Spec から派生する Spec と row を追加できる。
+
+派生 Spec は元 Spec の未完了要求だけを扱う。
+
+新しい目的を追加してはならない。
+
+**実装前の Phase 分割を理由に row を追加することは禁止する。**
+
+---
+
+### 4. Spec admission と Decision Ledger
+
+#### 4.1 Admission
+
+新しい Root Spec の採用条件は Owner の明示的な意思表示とする。
+
+Controller は次の処理を行う。
+
+1. Markdown Spec を `docs/specs/` に配置する。
+2. 不足する実行ヘッダーだけを追加する。
+3. 対応する TODO row を1件追加する。
+4. Decision Ledger に採用を記録する。
+5. Farm Lane に dispatch できる状態にする。
+
+この間に Design 生成や別 Agent による仕様の再検討を挟まない。
+
+Owner が ChatGPT の回答を Spec として採用した場合、その回答を正本として扱う。
+
+#### 4.2 Ledger の役割
+
+Decision Ledger は存続する。
+
+ただし、役割を次に限定する。
+
+- Owner が何を採用したか。
+- なぜ採用したか。
+- 何を退けたか。
+- どの判断によって置き換えられたか。
+- どの出来事が再検討を必要とするか。
+- 判断の provenance。
+
+**Ledger は作業指示書ではない。**
+
+実装すべき内容は Spec に置く。
+
+#### 4.3 新しい Decision Unit
+
+Root Spec を採用するとき、原則として1つの Decision Unit を追加する。
+
+その Unit は次の事実だけを記録する。
+
+- Choice: `docs/specs/<file>.md` を実装の正本として採用。
+- Why: 採用理由を簡潔に記述。
+- Rejected: 明示的に退けた代替案があれば記述。
+- Provenance: Owner の指示と日時。
+- Version: 採用時の Git commit またはファイルハッシュ。
+- Relations: 必要な `supersedes` 等。
+
+Spec 本文を Ledger に転載しない。
+
+従来の Ledger schema が必須とする項目は、必要最小限の値で満たす。
+
+#### 4.4 新しい Unit を作らない場合
+
+以下では Decision Unit を追加しない。
+
+- Agent の実装上の判断。
+- 使用ライブラリの選択。
+- 内部 API の設計。
+- Acceptance の技術的な調整。
+- Execution notes の更新。
+- Farm Lane の作成。
+- Reconciliation による残作業の派生。
+
+これらは Git 履歴、Execution notes、または統合履歴で追跡する。
+
+#### 4.5 派生 Spec の権限
+
+派生 Spec には、親 Spec と発生元の統合 commit を記載する。
+
+派生 Spec の権限は親 Spec から継承する。
+
+新しい Decision Unit は不要とする。
+
+ただし、Owner が目的を変更した場合は新しい Unit を作成し、`supersedes` などの関係で旧判断につなぐ。
+
+既存の約500 Decision Unit は保持する。
+
+全面的な移行や再記述は行わない。
+
+---
+
+### 5. Farm Lane と実装フロー
+
+#### 5.1 Dispatch
+
+Controller は実行可能な row を選び、`spec` が指す Markdown を Farm Lane に渡す。
+
+Lane contract の内容は Spec から取得する。
+
+- Owned paths
+- Acceptance
+- Spec path
+- Row ID
+
+同じ要求を contract に再記述しない。
+
+既存の Worktree、Terminal Multiplexer、Worker 起動方式を継続使用する。
+
+#### 5.2 Worker の開始動作
+
+Worker は次の順序で作業する。
+
+1. Spec を読む。
+2. 関連コードを調査する。
+3. 必要な実装方針を自分で決める。
+4. コードを変更する。
+5. Acceptance を実行する。
+6. Execution notes と実装結果を残す。
+7. Controller に完了を報告する。
+
+Design ファイル作成は含まれない。
+
+Spec 内に未解決の詳細があっても、通常は手順3で決定する。
+
+#### 5.3 Worker の出力
+
+Worker の通常の成果物は以下とする。
+
+- コード差分。
+- Acceptance の結果。
+- 必要最小限の Execution notes。
+- Landing に向けた変更概要。
+
+質問票、長文の計画書、Phase Design は成果物として要求しない。
+
+独立した Writer → Reviewer の複数ラウンドは必須にしない。
+
+#### 5.4 パスの追加
+
+Worker が Spec の `Owned paths` に含まれないファイルの変更を必要とした場合、Controller に追加を要求する。
+
+Controller は既存 Lane との競合を調べる。
+
+競合がなければ Spec と Lane contract の所有パスを更新する。
+
+競合がある場合、そのパスの解放まで該当変更を延期する。
+
+別の実行可能な作業があれば進める。
+
+Owner への質問は作成しない。
+
+Spec 自身の Execution notes の編集は、その row に暗黙に許可する。
+
+TODO と Decision Ledger の変更は Controller が担当する。
+
+#### 5.5 Landing
+
+Landing 権限は従来どおり Owner に限定する。
+
+Worker の完了報告は Landing の承認ではない。
+
+Controller は Acceptance 結果、差分、パス検査結果をまとめ、Owner に Landing を提案する。
+
+Owner が承認した場合だけ既存の integrate 処理を実行する。
+
+Landing していないコードを根拠に TODO row を `done` にしない。
+
+---
+
+### 6. SPEC v0.2 — Reconciliation
+
+2026-10-15 に Owner が採用した SPEC v0.2 の Reconciliation は維持する。
+
+ただし、対象が長文 TODO body から Spec に変わる。
+
+Reconciliation は **Landing 後のイベント** として実行する。
+
+単独の事前 Design 作業にはしない。
+
+#### 6.1 DONE
+
+条件：
+
+Landing された変更により Spec の要求が満たされた。
+
+処理：
+
+- 元 row を `done` にする。
+- 新しい row は作らない。
+- 統合 commit を履歴に残す。
+
+#### 6.2 REMAINDER
+
+条件：
+
+Spec の一部が Landing され、未実装部分を独立した作業として切り出せる。
+
+処理：
+
+1. 未実装部分だけを記述した派生 Spec を作る。
+2. 派生 Spec を指す新しい row を作る。
+3. 元 row は `dropped` とする。
+4. 元 row の `reason` に部分 Landing と派生先を記録する。
+5. 元 row に依存する未完了 row の依存先を再評価する。
+
+元 Spec が完全に実現されていないため、元 row を `done` としてはならない。
+
+派生 Spec は新しい要求を追加できない。
+
+#### 6.3 CONSOLIDATE
+
+条件：
+
+複数の未完了 Spec が重複し、1つの実行単位にまとめられる。
+
+処理：
+
+- 既存 Spec の1つで残る要求をすべて表せる場合は、それを存続させる。
+- 表せない場合は、既存の要求の和集合だけを持つ派生 Spec を作る。
+- 重複した row は `dropped` とする。
+- 依存関係を存続 row に付け替える。
+- 統合元を provenance として残す。
+
+新しい目的を作らない。
+
+#### 6.4 CONTINUE
+
+条件：
+
+Landing で作業が前進したが、元 Spec の残作業を同じ実行単位として継続するのが適切。
+
+処理：
+
+- 元 row を `open` に戻す。
+- Spec は維持する。
+- Execution notes に Landing 済みの範囲を記録する。
+- 次回は未完了部分から再開する。
+
+新しい row は作らない。
+
+#### 6.5 Reconciliation の判断権限
+
+どの outcome を適用するかは Controller が決定する。
+
+通常の Reconciliation に Owner の追加承認は不要とする。
+
+Owner の承認が必要なのは Landing 自体、不可逆操作、修正済み不具合の再発に関わる判断だけである。
+
+---
+
+### 7. Human Input Queue
+
+Human Input Queue は存続するが、役割を縮小する。
+
+Spec に不足している設計情報を集めるためには使用しない。
+
+#### 7.1 許可する入力要求
+
+Human Input Queue に追加できる項目は3種類だけとする。
+
+| Type | 内容 |
+|---|---|
+| `LANDING` | Landing の承認 |
+| `IRREVERSIBLE` | 不可逆操作の承認 |
+| `RECURRENCE` | 修正済み不具合の再発に関する判断 |
+
+その他の技術的な質問は Human Input Queue に入れない。
+
+#### 7.2 Recipient
+
+上記3種類の判断権限を持つ Recipient は Owner とする。
+
+Recipient の概念自体は残すが、通常の技術判断を別の人間へ配送するために使用しない。
+
+#### 7.3 Batch
+
+Batch 処理は維持する。
+
+複数の Landing 候補などが存在する場合は、Owner がまとめて確認できる形にする。
+
+1件ごとに独立した長文説明を作らない。
+
+各項目には以下だけを含める。
+
+- 対象 Spec / row。
+- 必要な判断。
+- Controller の推奨。
+- 判断に必要な証拠または参照先。
+
+#### 7.4 廃止する用途
+
+以下を Human Input Queue から排除する。
+
+- Design の質問。
+- 実装案の選択。
+- ライブラリの選択。
+- 命名の相談。
+- Spec に書かれていない細部の確認。
+- Phase 開始の承認。
+- Review 完了確認。
+- TODO の7日期限更新。
+- Agent が選択可能な代替案の比較依頼。
+
+従来の17問の Owner 質問票のような動作を禁止する。
+
+Agent は推奨案を自分で採用し、結果として報告する。
+
+#### 7.5 再発の扱い
+
+過去に Landing 済みの修正と同じ不具合が再び発生したことが確認された場合は `RECURRENCE` とする。
+
+Agent は原因調査と可逆的な検証までは継続できる。
+
+再発に対する修正方針の確定は Owner に戻す。
+
+単なる新規バグや、初回修正の実装途中に発見した問題は原則として再発に該当しない。
+
+---
+
+### 8. Design layer の完全撤廃
+
+#### 8.1 新規作成の禁止
+
+以下の成果物を要求してはならない。
+
+- `_dev/plan/<topic>-design.md`
+- `_dev/plan/<topic>-impl.md`
+- Phase 単位の Design ファイル。
+- 実装開始のためだけの Review 文書。
+- Spec を言い換えた Implementation Plan。
+
+これらのファイルを作成しなければ実装できない、という条件をコードから削除する。
+
+#### 8.2 既存112ファイル
+
+現在の112ファイル、36,914行は **そのまま残す**。
+
+一括削除も、一括アーカイブも行わない。
+
+理由は、削除や移動だけで大きな差分が発生し、今回の目的である実装開始を遅らせるためである。
+
+ただし、これらは今後の実装に対して権威を持たない。
+
+既存 Plan は必要に応じて過去の参考資料として閲覧できる。
+
+Spec と Plan が矛盾する場合は Spec を優先する。
+
+#### 8.3 大きな Spec
+
+大きな Spec に対しても Design を作成しない。
+
+Agent は実装順序を自分で決める。
+
+長期間にわたる場合は、元 Spec の `## Execution notes` に進捗と残作業を記録する。
+
+作業状態を引き継ぐための別ファイルは作らない。
+
+複数回 Landing が必要な場合は `CONTINUE` または `REMAINDER` を使用する。
+
+#### 8.4 既存の必須条件の削除
+
+Controller は既存コードから以下の条件を取り除く。
+
+- Design ファイルの存在確認。
+- Design Review の完了確認。
+- Phase Plan の存在確認。
+- Implementation Plan の存在確認。
+- 質問への回答完了を要求する一般的な Gate。
+
+ただし、Owner-only Landing、不可逆操作、再発に対する Gate は残す。
+
+---
+
+### 9. Validation
+
+Validator は少数に保つ。
+
+v3 固有の構造検査は次の1つのプログラムに集約する。
+
+`scripts/todo_v3.py`
+
+既存の類似 Validator は、v3 の運用に必要ない場合は実行経路から外す。
+
+#### 9.1 通常の検証
+
+実行コマンド：
+
+`python3 scripts/todo_v3.py validate`
+
+検証対象：
+
+1. TODO row の必須6フィールドが存在する。
+2. `id` が一意である。
+3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。
+4. 同じ Spec を複数の row が指していない。
+5. Spec に5つの必須見出しが存在する。
+6. 必須セクションが空でない。
+7. `Acceptance` が1つのコマンドとして記述されている。
+8. `Owned paths` が解析可能な glob を含む。
+9. `status` と `p` が許可された値である。
+10. `depends_on` に自己参照や循環がない。
+
+Markdown の見出しは完全一致で判定する。
+
+ChatGPT の原文を保持する `Source text` の内部は構造検査の対象にしない。
+
+Acceptance のコマンドは単一のコマンド呼び出しとする。シェル上で複数コマンドを連結する記述は認めない。
+
+#### 9.2 Lane の検証
+
+実装済み Lane については次の形式で検証する。
+
+`python3 scripts/todo_v3.py validate --lane <lane-id>`
+
+通常の検証に加え、次を確認する。
+
+- Lane に紐づく row と Spec が存在する。
+- Commit に含まれる変更ファイルが `Owned paths` に収まる。
+- Rename の移動元と移動先が所有範囲に収まる。
+- Spec 自身の Execution notes の変更は許可する。
+- ほかの稼働 Lane と所有範囲が競合していない。
+
+変更パスの取得には Git の差分情報を使用する。
+
+既存の Farm Lane 管理を参照し、新しい Lock Manager は作らない。
+
+#### 9.3 Validator に実装しないこと
+
+以下は機械的な Gate としない。
+
+- Spec の文章品質。
+- 設計が最適かどうか。
+- Agent の技術選択が最善かどうか。
+- Non-goals の意味的な解釈。
+- 実装が将来のすべてのケースに対応するか。
+- Decision Ledger 全文との自然言語的一致。
+- Spec の十分性を判断する LLM Review。
+- Owner 質問がすべて解消されたかどうか。
+
+これらを理由に新しい Design または Review 段階を追加してはならない。
+
+#### 9.4 検証と Landing の関係
+
+Validator は構造と変更境界を検証する。
+
+Acceptance は実装内容を検証する。
+
+Owner は Landing を判断する。
+
+この3つの責務を混在させない。
+
+Validator の成功だけで仕様達成と判定しない。
+
+一方で、Validator が自然言語の品質を判断できないことを理由に実装を停止しない。
+
+---
+
+### 10. TODO v2 → v3 Migration
+
+Migration は専用コマンド1つで完了する。
+
+`python3 scripts/todo_v3.py migrate`
+
+手動で80行を書き直さない。
+
+#### 10.1 移行方針
+
+**v2 の全80行を保存し、未完了 row だけを v3 の実行キューへ移行する。**
+
+完了済み・破棄済み row は履歴として保存するが、v3 の実行キューには持ち込まない。
+
+理由は、過去の完了履歴よりも、現在実行すべき仕事を小さく保つことを優先するためである。
+
+#### 10.2 バックアップ
+
+最初に既存 `docs/TODO.jsonl` の完全なコピーを作成する。
+
+保存先：
+
+`docs/archive/TODO.v2.jsonl`
+
+すべての v2 フィールドを保持する。
+
+以後の v3 運用では、このアーカイブを変更しない。
+
+#### 10.3 Spec の機械的生成
+
+対象は以下の status を持つ row とする。
+
+- `open`
+- `waiting_owner`
+- `blocked`
+
+各 row から次の Spec を生成する。
+
+`docs/specs/<row-id>.md`
+
+内容の変換規則：
+
+| v2 | v3 Spec |
+|---|---|
+| `body` | `Source text` に原文のまま配置 |
+| `owned_paths` | `Owned paths` に転記 |
+| `acceptance` | `Acceptance` に転記 |
+| `body` に記された成功条件 | `Scope` が参照する要求としてそのまま保持 |
+| 明示されていない非目標 | 要求外への拡張を禁止する標準 `Non-goals` |
+| 未指定の実装判断 | 標準 `Agent discretion` |
+
+`Scope` には、Source text の要求と完了条件を実現することを明記する。
+
+`Non-goals` には、Source text にない新規目的の追加と Design 成果物の作成を禁止することを記載する。
+
+`Agent discretion` には、本仕様の自律判断規則を適用することを記載する。
+
+本文の要約や LLM による書き直しは実施しない。
+
+`owned_paths` が空の場合は、当初はリポジトリ全体を対象とする排他的な Lane として扱う。
+
+Controller は実装箇所を特定した時点で所有範囲を縮小してよい。
+
+#### 10.4 Row の変換
+
+- `id`: 維持する。
+- `spec`: 新しく作成した Spec パス。
+- `p`: 維持する。
+- `status`: 原則 `open` に戻す。
+- `depends_on`: 空にする。
+- `reason`: 原則空にする。
+
+v2 の `depends_on` は、実装依存と Governance 上の待機が混在しているため、移行時にいったん破棄する。
+
+既存の依存履歴は v2 アーカイブに残る。
+
+実装に必要な依存は、Controller がコードと Spec を確認して再設定する。
+
+これにより、旧 Governance の待機チェーンが v3 にそのまま引き継がれることを防ぐ。
+
+#### 10.5 既存の Owner 待ち
+
+移行時に、現在の Lane 状態と Human Input Queue を参照する。
+
+実際に Landing、不可逆操作、再発判断を待っている row だけ `waiting_owner` を維持する。
+
+それ以外の旧 `waiting_owner` は `open` に戻す。
+
+既存の承認待ち Landing は移行によって自動承認されない。
+
+稼働中の Lane も重複 dispatch しない。
+
+#### 10.6 Design-only Row
+
+成果物が `_dev/plan/**` 内の Design / Plan ファイルだけである旧 row は、v3 では実行しない。
+
+該当 row は `dropped` とし、理由を記録する。
+
+これは要求の中止ではなく、廃止された中間成果物の中止である。
+
+実際の実装要求は、採用済みの Spec に残す。
+
+#### 10.7 SPEC v0.2 の Phase Row
+
+SPEC v0.2 から生成された既存の3つの Phase row は、独立した Owner 採用がない限り、新規の実行単位として扱わない。
+
+Controller は既存の `decision`、`origin`、参照先を使い、同じ Owner 採用済み Spec から派生したことを確認する。
+
+確認できた場合は、元の SPEC v0.2 を指す1つの row に統合する。
+
+Phase row は `dropped` とし、置換先を記録する。
+
+元の SPEC v0.2 の全文がリポジトリ内に存在する場合、それをそのまま Markdown Spec として保存する。
+
+存在しない場合、603行の Design を正本として採用してはならない。v2 row の原文と本仕様の Reconciliation 規則を保持して実行可能な Spec を構成し、元の全文が未収録であることを Execution notes に明示する。
+
+機械的に同一 Spec 由来と確認できない row は、要求の消失を避けるため保持する。
+
+その場合も Design 作成は実行せず、実装を進めながら統合時に `CONSOLIDATE` を適用する。
+
+#### 10.8 Migration の安全性
+
+Migration は次の性質を満たすこと。
+
+- 既存 v2 を上書き消失させない。
+- 中途半端な状態で TODO を公開しない。
+- 再実行しても重複 Spec や重複 row を作らない。
+- 既存 Lane の Owner 権限を変更しない。
+- 112件の既存 Plan ファイルを変更しない。
+- 変換に LLM を必要としない。
+
+移行完了後、Controller は v3 の Validation を実行する。
+
+Migration のための独立した Design Review は行わない。
+
+---
+
+### 11. Event-driven operation
+
+TODO の状態変更はイベントに応じて実行する。
+
+#### 11.1 イベント
+
+| Event | Controller の動作 |
+|---|---|
+| Owner が Spec を採用 | Spec 登録、Ledger 記録、row 追加 |
+| Lane を開始 | 既存 Lane 管理に実行状態を記録 |
+| Worker が Acceptance 成功 | Landing 候補として扱う |
+| Owner が Landing 承認 | Integrate 実行 |
+| Integrate 成功 | Reconciliation 実行 |
+| Reconciliation = DONE | row を `done` |
+| Reconciliation = REMAINDER | 派生 Spec と row を作成 |
+| Reconciliation = CONSOLIDATE | 重複 row を統合 |
+| Reconciliation = CONTINUE | 元 row を `open` |
+| 実装依存が発見される | `depends_on` を更新 |
+| 客観的な実行障害が発生 | `blocked` と理由を設定 |
+| Owner が要求を撤回 | `dropped` |
+| 不可逆操作が必要 | Human Input Queue に追加 |
+| 修正済み不具合が再発 | Human Input Queue に追加 |
+
+状態変更のたびに、全 TODO を自然言語で再評価しない。
+
+影響を受ける row だけを更新する。
+
+#### 11.2 新しい待機チェーンの禁止
+
+次のような行列を生成してはならない。
+
+```text
+仕様確認待ち
+  → Design 待ち
+    → Review 待ち
+      → Phase 分割待ち
+        → 実装待ち
+```
+
+Spec が採用され、実行可能な Lane が存在する場合、次の有効な操作は実装である。
+
+---
+
+### 12. 実装順序
+
+本仕様の実装は、次の順序で行う。
+
+1. `scripts/todo_v3.py` に Migration と Validation を実装する。
+2. TODO 読み取り処理を v3 schema に対応させる。
+3. Dispatch が Spec から Lane contract を生成するよう変更する。
+4. 必須 Design / Plan Gate を削除する。
+5. Owner-only Landing を維持したまま Integrate と Reconciliation を接続する。
+6. Human Input Queue の追加条件を3種類に制限する。
+7. Migration を1回実行する。
+8. Validation を通す。
+9. 実際の Spec row を少なくとも1件、Design を作成せず実装開始できることを確認する。
+
+これは実装順序であり、Phase row の作成を要求するものではない。
+
+途中の Design や Phase 承認は不要とする。
+
+既存実装の具体的な関数名・ファイル名は Worker がリポジトリ内で調査して決定する。
+
+### 13. 完了条件
+
+本仕様の実装が完了したと判断する条件を以下に定める。
+
+**A. Spec admission**
+
+Owner が採用した Markdown Spec から、Controller が1つの TODO row を作成できる。
+
+別の Design ファイルは生成されない。
+
+**B. Dispatch**
+
+TODO row に `body` がなくても、Worker が Spec を読み実装を開始できる。
+
+**C. Agent discretion**
+
+Spec に実装詳細が不足していても、Agent が推奨案を選んで進める。
+
+通常の技術判断は Human Input Queue に追加されない。
+
+**D. Lane isolation**
+
+Spec の Owned paths から既存の Lane ownership を構築できる。
+
+範囲外変更は Landing 前に検出される。
+
+**E. Owner authority**
+
+Acceptance 成功だけでは Landing されない。
+
+Owner の Landing 承認が維持される。
+
+**F. Reconciliation**
+
+DONE / REMAINDER / CONSOLIDATE / CONTINUE が Spec と row に対して動作する。
+
+**G. Migration**
+
+既存80行の v2 TODO が完全にアーカイブされ、未完了要求が v3 Spec に機械的に移行される。
+
+既存の ID と要求本文が失われない。
+
+**H. Design removal**
+
+`_dev/plan/` に Design が存在しないことを理由に、Dispatch や実装が失敗しない。
+
+**I. Execution**
+
+移行後、少なくとも1つの実際の作業で、Spec の採用からコード変更までの間に Design、Phase 分割、Owner 質問を要求しないことを確認する。
+
+Validation の成功だけでなく、この実行経路を確認して完了とする。
+
+---
+
+### 14. リスクと採用するトレードオフ
+
+#### 14.1 Spec の曖昧さ
+
+Agent が実装判断を誤る可能性は残る。
+
+ただし、それを防ぐために全判断を Owner に戻すことはしない。
+
+変更範囲を限定し、技術選択を Execution notes に残し、Landing を Owner が判断する方式を採用する。
+
+#### 14.2 Acceptance の弱体化
+
+軽量な Acceptance は、大規模テストほど広範囲の不具合を検出できない場合がある。
+
+そのため、Acceptance を短くする場合は対象の振る舞いを実際に確認することを要求する。
+
+全スイートの実行を機械的に強制して、実装が進まなくなる状態は避ける。
+
+#### 14.3 Legacy dependencies
+
+v2 の依存関係を移行時に解除するため、一部の実装順序を再調整する可能性がある。
+
+これは、不要な待機を温存するよりも、実行を開始して実際の依存だけを発見する方を選ぶという判断である。
+
+ただし、パス競合の検査と Owner-only Landing は弱めない。
+
+#### 14.4 Spec の巨大化
+
+Spec が大きくなる可能性は許容する。
+
+巨大な Spec 自体よりも、それを Design、Phase、質問票へ再展開することによる重複作業を避ける。
+
+Agent が一度に完了できない場合は、同じ Spec に Execution notes を残して継続する。
+
+#### 14.5 Governance の再増殖
+
+新しい Validator、承認条件、Decision Unit、補助的な作業ファイルを追加するときは、それが実装を進めるために不可欠かを判断する。
+
+便利という理由だけで、新しい実行前 Gate を追加してはならない。
+
+---
+
+### 15. 最終規則
+
+この harness における作業の基本形は、以下とする。
+
+**Owner**
+
+> この Spec を実行する。
+
+**Controller**
+
+> Spec を登録し、TODO row を1件作り、実行可能な Lane に割り当てる。
+
+**Worker**
+
+> Spec を読み、未指定事項を自分で決め、実装し、検証する。
+
+**Controller**
+
+> 結果を確認し、Owner に Landing を提案する。
+
+**Owner**
+
+> Landing を承認または拒否する。
+
+**Controller**
+
+> 統合結果を Reconciliation し、完了または残作業を処理する。
+
+これ以外の中間工程は、必要性が具体的に示されない限り追加しない。
+
+**Spec は実装の準備資料ではない。Spec が実装指示そのものである。**
+
+**TODO は仕様書ではない。TODO は実行すべき Spec を指す。**
+
+**Agent に委譲された判断を、Design や Owner 質問に変換してはならない。**
+
+**実装可能な Spec が存在するなら、次に行う仕事は実装である。**
