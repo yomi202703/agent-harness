@@ -1,0 +1,9 @@
+# TODO row t-ah-20261017-022723 (d-ah-20261017-022706): approach briefs and answers carry only quotations from the row or its unit.
+lane = "herdr-quote-1"
+owned_paths = ["skills/herdr-ops/scripts/round.py", "skills/herdr-ops/scripts/deliver.py", "skills/herdr-ops/scripts/_common.py", "skills/herdr-ops/SKILL.md", "skills/herdr-ops/reference/**", "skills/herdr-ops/scripts/tests/**"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
