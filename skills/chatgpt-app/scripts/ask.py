@@ -2752,9 +2752,15 @@ def pending_reply_error(conv, path):
     msg = _message(path[after]) if _role(path[after]) == "user" else None
     text = _text(msg) if msg is not None else None
     if text is None or prompt_digest(text) != digest:
-        return ("the stored user turn after the saved history is not the "
-                "reply typed"), False
+        return PENDING_REPLY_DIFFERS, False
     return None, True
+
+
+# pending_reply_error's refusal. The turn may be a reply stored otherwise or
+# the owner's own after a click that sent nothing; only the owner can tell
+# them apart, so the NEXT names the mark that releases it (finding 15:7).
+PENDING_REPLY_DIFFERS = ("the stored user turn after the saved history is "
+                         "not the reply typed")
 
 
 # remember_history's error when the proof was proven but not written: the
@@ -4206,7 +4212,7 @@ def main(argv=None):
             return 11
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
-            main.next_move = REFUSED_FETCH_NEXT.format(conv=args[1])
+            main.next_move = refused_fetch_next(args[1], err)
             return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -4243,7 +4249,7 @@ def main(argv=None):
             quit_if_free(done_port)
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
-            main.next_move = REFUSED_FETCH_NEXT.format(conv=args[1])
+            main.next_move = refused_fetch_next(args[1], err)
             return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -4619,6 +4625,12 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
 REPLY_GAINED = "the conversation gained turns after its saved proof"
 
 
+def refused_fetch_next(conv, err):
+    if err == PENDING_REPLY_DIFFERS:
+        return PENDING_REPLY_NEXT.format(conv=conv, mark=replied_file(conv))
+    return REFUSED_FETCH_NEXT.format(conv=conv)
+
+
 def reply_refused_next(conv, refusal):
     if refusal == REPLY_GAINED:
         return f"run `ask.py fetch {conv}` to save its later turns, then reply again"
@@ -4631,21 +4643,28 @@ def reply_before(ws, conv, before):
     and found to contradict the proof (or to have gained turns). A read
     that proved no snapshot (failed, the stream open, the conversation
     moving during it) leaves the history unknown, and a window showing
-    another conversation is not ready: nothing sent, rc 8, never 9."""
+    another conversation is not ready: nothing sent, rc 8, never 9. So is
+    a later turn still being written after an unchanged saved branch (a
+    message not finished, a prompt with no answer yet): it contradicts
+    nothing saved (finding 15:5)."""
     graph, err, _why = _snapshot(ws, conv)
     if err:
         return (f"the conversation could not be read as one finished "
                 f"snapshot ({err})"), 8
+    path, err = history_path(graph)
+    if err:
+        return err, 9
+    if path[:len(before)] != before:
+        return "earlier turns changed from the saved conversation", 9
     turns, err = selected_turns(graph)
-    path, path_err = history_path(graph)
-    if err or path_err:
-        return err or path_err, 9
+    if err and pending_turn(err):
+        return (f"a later turn is still being written ({err})"), 8
+    if err:
+        return err, 9
     if not turns:
         return "earlier turns changed from the saved conversation", 9
     if path != before:
-        if len(path) > len(before) and path[:len(before)] == before:
-            return REPLY_GAINED, 9
-        return "earlier turns changed from the saved conversation", 9
+        return REPLY_GAINED, 9
     if conversation_id(ws) != conv:
         return "the window changed conversation", 8
     return None, None
@@ -5154,6 +5173,12 @@ REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
 REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
                       "read {conv}` and `ask.py show {conv}` still show it as "
                       "it stands; never resend or fetch again to replace it")
+PENDING_REPLY_NEXT = ("report to the owner that the turn after the saved "
+                      "history is not the reply an unknown click typed; "
+                      "`ask.py read {conv}` and `ask.py show {conv}` show it; "
+                      "only if the owner finds that turn is their own and the "
+                      "reply was never sent, emptying the reply mark {mark} "
+                      "lets `ask.py fetch {conv}` save it; never resend")
 PROMPT_SOURCE_NEXT = ("give the prompt once: as the one argument, or by "
                       "--prompt-file PATH ('-' for stdin) holding UTF-8 text, "
                       "never both")

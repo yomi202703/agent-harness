@@ -1706,3 +1706,61 @@ def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
     assert saved == ["root", "u", "a", "u2", "a2"] + (
         ["u3", "a3"] if owner else [])
     assert ask.replied(conv) is True
+
+
+@pytest.mark.parametrize("pending", ["unfinished", "unanswered"])
+def test_a_reply_after_an_owner_turn_still_being_written_is_not_refused(
+        world, capsys, monkeypatch, pending):
+    # Finding 15:5: an unchanged saved branch followed by an owner turn still
+    # being written contradicts nothing saved: nothing sent, exit 8, never 9,
+    # and once it is written the reply goes the gained-turns way.
+    conv = start_conversation(world, capsys)
+    world.account.conversations[conv] = [PROMPT, "the owner's follow-up"]
+    request = world.account.request
+
+    def writing(route_name, requested):
+        got = request(route_name, requested)
+        if route_name == ask.GRAPH_ROUTE:
+            mapping = got["body"]["mapping"]
+            if pending == "unfinished":
+                mapping["a2"]["message"]["status"] = "in_progress"
+            else:
+                mapping["u2"]["children"] = []
+                del mapping["a2"]
+                got["body"]["current_node"] = "u2"
+        return got
+
+    monkeypatch.setattr(world.account, "request", writing)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and "still being written" in captured.err
+    assert "do not retry" not in (ask.main.next_move or "")
+    assert world.windows[WORKER].typed == [PROMPT]
+    monkeypatch.setattr(world.account, "request", request)
+    assert ask.main(["reply", conv, "More context."]) == 9
+    assert "gained turns" in capsys.readouterr().err
+
+
+def test_a_fetch_refusing_an_unknown_reply_names_the_mark_that_releases_it(
+        world, capsys):
+    # Finding 15:7: after a reply exits 5 whose click in fact sent nothing,
+    # the owner's own later turn is refused as not the reply typed; NEXT
+    # names the mark, and once the owner empties it a fetch saves that turn
+    # and a later reply goes ahead.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    win.lose = ["unreadable"]
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
+    capsys.readouterr()
+    win.unreadable = False
+    world.account.conversations[conv][-1] = "the owner's own turn"
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 9
+    assert "not the reply typed" in capsys.readouterr().err
+    assert ask.replied_file(conv) in ask.main.next_move
+    assert "never resend" in ask.main.next_move
+    with open(ask.replied_file(conv), "w", encoding="utf-8"):
+        pass
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    assert "the owner's own turn" in capsys.readouterr().out
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert world.account.conversations[conv][-1] == "One more definition."
