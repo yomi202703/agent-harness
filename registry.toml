@@ -11,7 +11,6 @@ root = "~/.agents/skills"
 claude = "~/.claude/skills"
 codex = "~/.agents/skills"
 codex_legacy = "~/.codex/skills"
-gemini = "~/.gemini/skills"
 pi = "~/.pi/agent/skills"
 
 [skills.work-report]
