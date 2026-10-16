@@ -1176,9 +1176,11 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     # V3 no longer uses policy, quotation, expiry, or v2 admission gates. The
     # index and archive still protect structural validity and scripted writes.
     import todo_v3
+    # The archive sits where todo_v3 writes it, relative to the queue's root.
+    root = todo_v3.queue_root(path)
     try:
-        archive = _git_show(path.parent, "HEAD:./archive/TODO.v2.jsonl")
-        staged_archive = _git_show(path.parent, ":./archive/TODO.v2.jsonl")
+        archive = _git_show(root, f"HEAD:./{todo_v3.ARCHIVE}")
+        staged_archive = _git_show(root, f":./{todo_v3.ARCHIVE}")
     except Undecodable as error:
         return Result(errors=(f"{path}: v2 archive is not UTF-8: {error}",))
     if (queue_shape(view.head_queue or "") == "v3"
