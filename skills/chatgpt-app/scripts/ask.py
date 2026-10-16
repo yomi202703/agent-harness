@@ -3108,6 +3108,14 @@ SEND_STEP_REFUSALS = {
     "not cleared": ("the composer did not come out empty, and what it holds "
                     "is left as it is"),
 }
+# A reply's step proves an issued conversation, not an empty new chat, so
+# its refusals name that conversation (finding 28:5).
+REPLY_STEP_REFUSALS = dict(
+    SEND_STEP_REFUSALS,
+    changed=("the page is no longer the issued conversation the reply armed "
+             "on"),
+    **{"not empty": ("the conversation's composer already holds text, which "
+                     "is left as it is")})
 LOST = "the page's answer to the send step was lost"
 
 
@@ -3137,7 +3145,7 @@ def _abandon(ws, token, prompt):
     disarm_guard(ws, token)
 
 
-def _send_step(ws, token, prompt, marker, body):
+def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
     """Run one send step. (its result, None, False) or (None, why, lost).
 
     Fail closed: an answer that is missing, unreadable or not this step's,
@@ -3158,7 +3166,7 @@ def _send_step(ws, token, prompt, marker, body):
         _abandon(ws, token, prompt)
         return None, LOST, True
     if got.get("ok") is not True:
-        return None, SEND_STEP_REFUSALS.get(
+        return None, refusals.get(
             got.get("why"), "the page refused the send step"), False
     return got, None, False
 
@@ -3289,48 +3297,53 @@ def arm_new_chat_guard(ws):
     return token, None
 
 
-def last_saved_prompt(before):
-    """The text of the last user message in a saved history proof, or None."""
+# The reply guard's refusal when the page's last rendered user turn is not
+# the saved proof's last user message.
+REPLY_TURN_NOT_ISSUED = ("the page's last rendered user turn is not the "
+                         "issued conversation's last saved prompt (by message "
+                         "id)")
+
+
+def last_saved_user_id(before):
+    """The message id of the last user message in a saved history proof,
+    or None."""
     for node in reversed(before or []):
         if _role(node) == "user":
             msg = node.get("message")
-            if isinstance(msg, dict) and isinstance(msg.get("content"), dict):
-                return _text(msg)
-            return None
+            mid = msg.get("id") if isinstance(msg, dict) else None
+            return mid if isinstance(mid, str) and mid else None
     return None
 
 
-def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
+def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
     """Arm the same document/selection guard on this issued conversation.
 
     The route alone can be stale once the owner clicks elsewhere in the
     window (conversation_id), and the app may highlight no sidebar row
     after a navigation (2026-10-16 probe), so the page must also render
-    the issued graph: its last rendered user bubble, whitespace removed,
-    holds the saved proof's last prompt, whitespace removed (finding 24:2).
-    Holds, not equals: a bubble may carry a screen-reader label besides
-    the prompt. That a rendered bubble holds its stored prompt was not yet
-    seen on a live page, so a mismatch fails closed with nothing sent.
-    `anywhere` lets any rendered bubble hold it, for a take-back after
-    the conversation gained turns: it only empties a composer holding
-    exactly the typed reply (_take_back_reply). Both sides are stripped
-    by the page's own \\s, never Python's, whose whitespace set differs
-    (U+0085, U+001C-U+001F, U+FEFF; finding 25:3).
+    the issued graph (finding 24:2): its last rendered user turn, a TURN
+    element holding a USER_TURN bubble, carries a data-turn-key equal to
+    the saved proof's last user message id. The id, not the text: the
+    rendered bubble drops markdown's backquotes and fences and collapses a
+    long prompt behind an expand label, while each user turn's key is the
+    graph's user message id (seen live on 2026-10-16, ui-contract.md;
+    findings 28:2-28:4). `anywhere` lets any rendered user turn carry it,
+    for a take-back after the conversation gained turns: it only empties a
+    composer holding exactly the typed reply (_take_back_reply).
     """
-    if not isinstance(last_prompt, str) or not last_prompt.strip():
-        return None, "the saved proof holds no last prompt to find on the page"
+    if not isinstance(last_user_id, str) or not last_user_id:
+        return None, "the saved proof holds no last prompt id to find on the page"
     token = os.urandom(8).hex()
     js = r"""(() => {
-      const TOKEN = %s, CONV = %s, WANT = %s, ANYWHERE = %s;
+      const TOKEN = %s, CONV = %s, KEY = %s, ANYWHERE = %s;
       const seen = JSON.parse((%s)()), s = seen.state;
       const old = %s;
       if (old) { clearTimeout(old.timer); delete %s; }
-      const want = WANT.replace(/\s+/g, '');
-      const bubbles = [...document.querySelectorAll(%s)].map(
-        b => (b.textContent || '').replace(/\s+/g, ''));
-      const same = want !== '' && (ANYWHERE
-        ? bubbles.some(t => t.includes(want))
-        : bubbles.length > 0 && bubbles[bubbles.length - 1].includes(want));
+      const keys = [...document.querySelectorAll(%s)]
+        .filter(t => t.querySelector(%s))
+        .map(t => t.getAttribute('data-turn-key'));
+      const same = KEY !== '' && (ANYWHERE ? keys.includes(KEY)
+        : keys.length > 0 && keys[keys.length - 1] === KEY);
       const armed = seen.href === %s + CONV
         && (seen.row === null || seen.row === %s + CONV)
         && s && s.composer === true && s.generating === false
@@ -3342,10 +3355,10 @@ def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
       }
       return JSON.stringify(Object.assign({reply_guard: true, token: TOKEN,
                                           armed: !!armed, same}, seen));
-    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(last_prompt),
+    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(last_user_id),
                json.dumps(bool(anywhere)),
-               _js_snapshot(), GUARD, GUARD, json.dumps(USER_TURN),
-               json.dumps(CONVERSATION_URL),
+               _js_snapshot(), GUARD, GUARD, json.dumps(TURN),
+               json.dumps(USER_TURN), json.dumps(CONVERSATION_URL),
                json.dumps(CONVERSATION_PREFIX), GUARD, GUARD, GUARD)
     try:
         raw = ws.evaluate(js)
@@ -3356,8 +3369,7 @@ def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
             or seen.get("token") != token or seen.get("armed") is not True):
         disarm_guard(ws, token)
         if isinstance(seen, dict) and seen.get("same") is False:
-            return None, ("the page's last rendered prompt is not the issued "
-                          "conversation's last saved prompt")
+            return None, REPLY_TURN_NOT_ISSUED
         return None, "the page did not prove the requested conversation ready"
     return token, None
 
@@ -3917,7 +3929,8 @@ def trim_prompt(prompt):
     return trimmed
 
 
-def insert_prompt(ws, prompt, token, retry=False):
+def insert_prompt(ws, prompt, token, retry=False,
+                  refusals=SEND_STEP_REFUSALS):
     """Focus the composer and put the prompt in it, in one checked step.
 
     (True, None) or (False, refusal). The evaluation that focuses and types
@@ -3961,7 +3974,8 @@ def insert_prompt(ws, prompt, token, retry=False):
     A `retry`, after a first click that did not register, finds the
     composer still holding that attempt's prompt. Exactly the prompt, before
     and after the focus, is taken as typed and left as it is; anything else
-    is refused like any non-empty composer.
+    is refused like any non-empty composer. A reply passes
+    REPLY_STEP_REFUSALS, whose words name its issued conversation.
     """
     _got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", r"""
       const HELD = %s && text() === PROMPT;
@@ -3988,13 +4002,14 @@ def insert_prompt(ws, prompt, token, retry=False):
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK))
+      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK),
+        refusals)
     if why:
         return False, f"{why} before the prompt was typed"
     return True, None
 
 
-def click_send(ws, token, prompt):
+def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS):
     """Click the send button, in one checked step. (sent, why).
 
     `sent` is True, False when nothing was sent, or None when a step's
@@ -4033,14 +4048,14 @@ def click_send(ws, token, prompt):
             return out({ok: false, why: kept || 'no button'});
           }
           b.click(); drop(); return out({ok: true, sent: true});"""
-            % (SEND_LABEL, last))
+            % (SEND_LABEL, last), refusals)
         if lost:
             return None, f"{why} at the send"
         if why:
             return False, f"{why} before the prompt was sent"
         if got.get("sent") is True:
             return True, None
-    return False, SEND_STEP_REFUSALS["no button"] + " before the prompt was sent"
+    return False, refusals["no button"] + " before the prompt was sent"
 
 
 def last_assistant_text(ws):
@@ -4819,7 +4834,7 @@ def await_reply_issue(ws, conv, prompt, before, clock):
     return 5, "the new stored user turn could not be proven before the deadline"
 
 
-def _take_back_reply(ws, conv, token, prompt, last_prompt):
+def _take_back_reply(ws, conv, token, prompt, last_user_id):
     """After a refusal between insertion and click: arm again on `conv` and
     empty the composer only if it holds exactly `prompt` (_js_abandon). The
     token armed before the refusal can have expired during the recheck, so
@@ -4829,7 +4844,7 @@ def _take_back_reply(ws, conv, token, prompt, last_prompt):
     disarm_guard(ws, token)
     if late() or getattr(ws, "timed_out", False):
         return False
-    token, refusal = arm_reply_guard(ws, conv, last_prompt, anywhere=True)
+    token, refusal = arm_reply_guard(ws, conv, last_user_id, anywhere=True)
     if refusal:
         return False
     try:
@@ -4892,7 +4907,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # This reply's prompt number on the branch (0 first), from the proof it
     # continues: a fetch may save past it before it settles (finding 14:6).
     clock.reply_own = sum(1 for node in before if _role(node) == "user")
-    last_prompt = last_saved_prompt(before)
+    last_user_id = last_saved_user_id(before)
     # The navigation boots the page again, and a workspace account's policy
     # modal can come up over it as over a new window (finding 17:8).
     opened = open_conversation(ws, conv)
@@ -4919,18 +4934,19 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     model = read_model(ws) if meta_path else None
     state = read_state(ws)
     clock.enter("insert")
-    token, refusal = arm_reply_guard(ws, conv, last_prompt)
+    token, refusal = arm_reply_guard(ws, conv, last_user_id)
     if refusal and late_now():
         return timed_out(clock, "nothing", where)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         return 8
     clock.left = _run_prompt.left = "typed"
-    _typed, refusal = insert_prompt(ws, prompt, token)
+    _typed, refusal = insert_prompt(ws, prompt, token,
+                                    refusals=REPLY_STEP_REFUSALS)
     if late_now():
         # The page may still be inserting: no take-back is tried.
         return timed_out(clock, "typed", where)
-    if refusal and refusal.startswith(SEND_STEP_REFUSALS["not empty"]):
+    if refusal and refusal.startswith(REPLY_STEP_REFUSALS["not empty"]):
         # Refused before any text went in: the composer held text that is
         # not this reply, which no take-back may touch (finding 17:7).
         disarm_guard(ws, token)
@@ -4942,7 +4958,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if refusal:
         # A refused insertion can leave part of the text in this existing
         # conversation's composer, which every later reply would refuse.
-        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
@@ -4954,7 +4970,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if refusal and late_now():
         return timed_out(clock, "typed", where)
     if refusal:
-        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         main.next_move = (reply_refused_next(conv, refusal)
@@ -4966,11 +4982,11 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # The armed record removes itself after a minute, and the recheck can
     # take longer: arm again on the same proof just before the click.
     old_token = token
-    token, refusal = arm_reply_guard(ws, conv, last_prompt)
+    token, refusal = arm_reply_guard(ws, conv, last_user_id)
     if refusal and late_now():
         return timed_out(clock, "typed", where)
     if refusal:
-        taken = _take_back_reply(ws, conv, old_token, prompt, last_prompt)
+        taken = _take_back_reply(ws, conv, old_token, prompt, last_user_id)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
@@ -4979,7 +4995,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 8
     refusal, prior_mark = mark_replied(conv, prompt, len(before))
     if refusal:
-        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
@@ -4987,7 +5003,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 8
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
-    clicked, refusal = click_send(ws, token, prompt)
+    clicked, refusal = click_send(ws, token, prompt,
+                                  refusals=REPLY_STEP_REFUSALS)
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
         unmarked = unmark_replied(conv, prior_mark)

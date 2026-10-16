@@ -18,7 +18,7 @@ The app updated itself to 26.1007.30912 (CFBundleVersion 20156, Chrome/155.0.805
 | `COMPOSER` | still matches: one `.ProseMirror[role="textbox"]` inside a `form` |
 | `SEND_LABEL` | still matches the bundle (`chatgpt.composer.send.ariaLabel` 送信); the button is now absent on an empty composer (it showed there since 26.924) |
 | `STOP_LABEL` | still matches the bundle (`chatgpt.composer.stop.ariaLabel` 停止); not seen live, since nothing generated |
-| `TURN`, `USER_TURN`, `ASSISTANT_BLOCK`, `STREAMING`, `PROGRESS_TONE` | still set by the bundle (`data-turn-key` on the virtualized turn list the conversation page uses, `data-user-message-bubble` on a text prompt, `data-markdown-text-style`, `data-markdown-animated`, `data-markdown-text-tone`); not seen live, since no turn was rendered |
+| `TURN`, `USER_TURN`, `ASSISTANT_BLOCK`, `STREAMING`, `PROGRESS_TONE` | still set by the bundle (`data-turn-key` on the virtualized turn list the conversation page uses, `data-user-message-bubble` on a text prompt, `data-markdown-text-style`, `data-markdown-animated`, `data-markdown-text-tone`); `data-turn-key` and `data-user-message-bubble` seen live on 2026-10-16 (a user turn's key is its graph user message id; Issued-conversation replies), the rest not seen live |
 | `TEMP_ON_LABEL` | still matches: the label is now 一時チャットをオフにする, a superstring; the new chat shows 一時チャット, which does not match |
 | `MODEL_BUTTON_LABEL`, `MODEL_ITEM`, `EFFORT_SLIDER`, `EFFORT_ATTR` | still match: ChatGPT モデルを選択, slider 0-4 at 3, effort `max`; the radios are now GPT-6 (checked), GPT-5.6 Sol, GPT-5.5 |
 | `POLICY_TEXT`, `RETRY_LABEL` | still match the bundle's workspacePolicy strings (ワークスペースのポリシー, 再試行); a separate load-error modal (ワークスペースの設定を読み込めませんでした, 再試行) does not match `POLICY_TEXT`; not seen live |
@@ -224,15 +224,29 @@ user and assistant turn, a composer, and nothing generating, but no highlighted
 sidebar row. `conversation_id` already accepts that route when the row is
 absent. The reply guard accepts an absent row on that exact route too; a row
 naming another conversation refuses. The route can be stale after in-app
-navigation, so the guard also ties the page to the issued graph: the last
-rendered `[data-user-message-bubble]`, whitespace removed, must hold the saved
-proof's last prompt, whitespace removed, both by the page's JavaScript `\s`
-(never Python's, whose set differs at U+0085, U+001C-U+001F and U+FEFF;
-finding 25:3), or nothing is typed (finding 24:2;
-a take-back after gained turns accepts any rendered bubble). That a rendered
-bubble holds its stored prompt is read from the bundle's selector, not yet
-seen on a live page; if every reply refuses with "the page's last rendered
-prompt is not the issued conversation's last saved prompt", record it here. The guard's JavaScript is evaluated under
+navigation, so the guard also ties the page to the issued graph by id: the
+last rendered user turn, a `[data-turn-key]` element holding a
+`[data-user-message-bubble]`, must carry a `data-turn-key` equal to the saved
+proof's last user message id, or nothing is typed (finding 24:2; a take-back
+after gained turns accepts that key on any rendered user turn). The bubble's
+text is not compared (findings 28:2-28:4), from a read-only probe of a live
+page on 2026-10-16, after the real-app rally case at f0538041 refused its
+second reply with exit 8 ("the page's last rendered prompt is not the issued
+conversation's last saved prompt"; conversation
+6ad205ce-d854-83e8-baf0-eb0d37cca017):
+
+- The rendered user bubble is not the saved text: inline backquotes and code
+  fences are dropped (5641 characters shown against 5878 saved; 4331 against
+  4528 with whitespace removed), and the collapsed bubble ends with an expand
+  label ("…展開"). Text comparison cannot work for markdown or long prompts.
+- Each user turn's `[data-turn-key]` element carries `data-turn-key` equal to
+  the graph's user message id: `d9be5fb5-1ac6-46b0-b066-cbf651bc17c2` for the
+  5878-character prompt and `53f2ceb5-27a4-4fec-90a5-8f1e01550234` for the
+  first prompt, both equal to the fetched turns' `user_id`.
+
+If every reply refuses with "the page's last rendered user turn is not the
+issued conversation's last saved prompt (by message id)", record here what
+the turn keys hold instead. The guard's JavaScript is evaluated under
 node with supplied page snapshots in
 `test_the_reply_document_guard_checks_its_actual_javascript`; multi-turn graph
 and send behavior use the stand-in app in `test_send_guards.py`.

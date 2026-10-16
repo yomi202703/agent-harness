@@ -220,15 +220,17 @@ class Window:
         if "reply_guard: true" in js:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             conv = re.search(r'CONV = "([^"]+)"', js).group(1)
-            want = json.loads(re.search(r'WANT = ("(?:[^"\\]|\\.)*")',
-                                        js).group(1))
-            want = re.sub(r"\s+", "", want)
+            key = json.loads(re.search(r'KEY = ("(?:[^"\\]|\\.)*")',
+                                       js).group(1))
             anywhere = "ANYWHERE = true" in js
+            # Each rendered user turn's data-turn-key is its graph user
+            # message id (Account.request: u, u2, u3, ...).
             prompts = self.account.conversations.get(self.shown())
             prompts = prompts if isinstance(prompts, list) else [prompts]
-            shown = [re.sub(r"\s+", "", p) for p in prompts if isinstance(p, str)]
-            same = (any(want in p for p in shown) if anywhere
-                    else bool(shown) and want in shown[-1])
+            keys = ["u" if n == 1 else f"u{n}"
+                    for n, p in enumerate(prompts, 1) if isinstance(p, str)]
+            same = (key in keys if anywhere
+                    else bool(keys) and keys[-1] == key)
             self.reply_armed = self.conv == conv and same
             return json.dumps(dict(self.snapshot(), reply_guard=True,
                                    token=token, armed=self.reply_armed,
@@ -1087,6 +1089,26 @@ def test_a_reply_refuses_a_conversation_change(world, capsys, monkeypatch, when)
     assert win.typed == ([PROMPT, "More context."] if when == "click" else [PROMPT])
 
 
+@pytest.mark.parametrize("name", ["insert", "send"])
+def test_a_reply_step_refusal_names_the_issued_conversation(
+        world, capsys, monkeypatch, name):
+    # A reply's step proves an issued conversation, so a page changed since
+    # arming is not called "no longer the empty new chat" (finding 28:5).
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def changed(step_name, js):
+        if step_name == name:
+            return {f"send_guard_{name}": True, "ok": False, "why": "changed"}
+        return step(step_name, js)
+    monkeypatch.setattr(win, "step", changed)
+    assert ask.main(["reply", conv, "More context."]) == 8
+    err = capsys.readouterr().err
+    assert ask.REPLY_STEP_REFUSALS["changed"] in err
+    assert ask.SEND_STEP_REFUSALS["changed"] not in err
+    assert win.typed == [PROMPT]
+
+
 @pytest.mark.parametrize("lost,expected", [("clicked", 0), ("not clicked", 5),
                                            ("unreadable", 5)])
 def test_a_reply_never_reclicks_an_unknown_outcome(world, capsys, monkeypatch,
@@ -1277,41 +1299,41 @@ def test_a_reply_checks_history_and_exact_storage_at_the_send(
 
 @pytest.mark.parametrize("case,ready", [("selected-row", True), ("no-row", True),
     ("foreign-row", False), ("foreign-route", False), ("generating", False),
-    ("missing-composer", False), ("no-row-foreign-prompt", False),
-    ("selected-row-foreign-prompt", False), ("no-bubble", False),
-    ("labelled-bubble", True), ("take-back-gained", True),
-    ("take-back-foreign", False), ("page-whitespace", True)])
+    ("missing-composer", False), ("no-row-foreign-turn", False),
+    ("selected-row-foreign-turn", False), ("no-turn", False),
+    ("rendered-text-differs", True), ("assistant-turn-last", True),
+    ("take-back-gained", True), ("take-back-foreign", False)])
 def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case, ready):
     # Evaluate the arming JavaScript itself with a supplied page snapshot.
     # The app may render a conversation without a highlighted sidebar row
     # after Page.navigate (live continuation probe, 2026-10-16), and the
-    # route can be stale after in-app navigation, so the last rendered
-    # prompt must be the saved proof's last prompt (finding 24:2).
+    # route can be stale after in-app navigation, so the last rendered user
+    # turn must carry the saved proof's last user message id (finding 24:2).
+    # The rendered bubble's text is not compared: live, it drops markdown's
+    # backquotes and fences and collapses a long prompt (findings 28:2-28:4).
     conv = "issued-conversation"
-    saved = "The issued\n\nlast  prompt."
-    bubbles = ["an earlier prompt", "The issued\nlast prompt."]
-    if case == "no-row-foreign-prompt":
-        bubbles[-1] = "another conversation's prompt"
-    elif case == "selected-row-foreign-prompt":
-        bubbles[-1] = "another conversation's prompt"
-    elif case == "no-bubble":
-        bubbles = []
-    elif case == "labelled-bubble":
-        bubbles[-1] = "You said:The issued last prompt."
+    saved = "d9be5fb5-1ac6-46b0-b066-cbf651bc17c2"
+    # (data-turn-key, holds a user bubble, the bubble's text)
+    turns = [["53f2ceb5-27a4-4fec-90a5-8f1e01550234", True, "first"],
+             [saved, True, "The issued last prompt."]]
+    if case.endswith("foreign-turn"):
+        turns[-1][0] = "another-conversations-user-id"
+    elif case == "no-turn":
+        turns = []
+    elif case == "rendered-text-differs":
+        turns[-1][2] = "The function step_1 in a nested name ...展開"
+    elif case == "assistant-turn-last":
+        # A keyed element with no user bubble is not a user turn.
+        turns.append(["an-assistant-id", False, "OK"])
     elif case == "take-back-gained":
-        bubbles.append("the owner's follow-up")
+        turns.append(["the-owners-follow-up-id", True, "the owner's follow-up"])
     elif case == "take-back-foreign":
-        bubbles = ["another conversation's prompt"]
-    elif case == "page-whitespace":
-        # The page's \s and Python's differ: JavaScript keeps U+0085 and
-        # strips U+FEFF, so both sides strip by the page's (finding 25:3).
-        saved = "The issued\u0085last\ufeffprompt."
-        bubbles[-1] = "The issued\u0085 last\ufeff prompt."
+        turns = [["another-conversations-user-id", True, "x"]]
     seen = {"href": ask.CONVERSATION_URL + conv,
             "row": ask.CONVERSATION_PREFIX + conv,
             "state": {"composer": True, "generating": False,
                       "temporary": False, "last_turn": "earlier-turn"}}
-    if case in ("no-row", "no-row-foreign-prompt"):
+    if case in ("no-row", "no-row-foreign-turn"):
         seen["row"] = None
     elif case == "foreign-row":
         seen["row"] = ask.CONVERSATION_PREFIX + "foreign"
@@ -1325,10 +1347,14 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
                         json.dumps(seen) + "))")
     class ScriptPage:
         def evaluate(self, js):
-            program = ("global.window = global; global.document = "
-                "{querySelectorAll: s => s === " + json.dumps(ask.USER_TURN)
-                + " ? " + json.dumps(bubbles) + ".map(t => ({textContent: t}))"
-                " : []}; const result = eval(" + json.dumps(js)
+            program = ("global.window = global; const TURNS = "
+                + json.dumps(turns) + "; global.document = "
+                "{querySelectorAll: s => s === " + json.dumps(ask.TURN)
+                + " ? TURNS.map(([k, user, text]) => ({"
+                "getAttribute: a => a === 'data-turn-key' ? k : null, "
+                "querySelector: q => user && q === " + json.dumps(ask.USER_TURN)
+                + " ? {textContent: text} : null})) : []}; "
+                "const result = eval(" + json.dumps(js)
                 + "); console.log(JSON.stringify(result)); "
                 "if (window.__chatgptAppSendGuard) "
                 "clearTimeout(window.__chatgptAppSendGuard.timer);")
@@ -1339,8 +1365,8 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
                                      anywhere=case.startswith("take-back"))
     assert bool(token) is ready
     assert (why is None) is ready
-    if case.endswith("foreign-prompt") or case in ("no-bubble", "take-back-foreign"):
-        assert why.startswith("the page's last rendered prompt is not")
+    if case.endswith("foreign-turn") or case in ("no-turn", "take-back-foreign"):
+        assert why == ask.REPLY_TURN_NOT_ISSUED
 
 
 def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
@@ -2059,7 +2085,7 @@ def test_a_reply_whose_click_sent_nothing_leaves_the_reply_mark_as_it_was(
     mark = _reply_mark(conv)
     click = ask.click_send
     monkeypatch.setattr(ask, "click_send",
-                        lambda ws, token, prompt: (False, "no button"))
+                        lambda ws, token, prompt, **kw: (False, "no button"))
     assert ask.main(["reply", conv, "Never sent."]) == 8
     assert capsys.readouterr().out == ""
     assert _reply_mark(conv) == mark
