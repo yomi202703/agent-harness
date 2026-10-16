@@ -556,15 +556,10 @@ def project_migration(root: Path, text: str, *, claim=False,
     return rows, texts
 
 
-def load(root: Path, queue: Path | None = None, *, project=False):
+def load(root: Path, queue: Path | None = None):
     queue = queue or root / QUEUE
-    text = read_utf8(queue)
-    if project and not v3_queue(queue):
-        rows, texts = project_migration(root, text)
-    else:
-        rows, texts = rows_from(text), {}
-    specs = validate_rows(root, rows, texts)
-    return rows, specs
+    rows = rows_from(read_utf8(queue))
+    return rows, validate_rows(root, rows, {})
 
 
 def atomic_write(path: Path, text: str | bytes):
