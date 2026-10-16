@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a prompt to the ChatGPT desktop app in a new conversation; print its id.
+"""Send in a new ChatGPT app chat, or `reply` in an issued one; print its id.
 
 Usage:
     python3 ask.py up                        # launch the app with a debug port
@@ -4669,6 +4669,13 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
             print(f"ERROR: {why}", file=sys.stderr)
             main.next_move = PROMPT_SOURCE_NEXT
             return 2
+    elif reply_id and len(args) != 1:
+        # A reply's prompt follows its id (finding 40:4).
+        print(f"a reply takes one prompt after its id: `ask.py reply "
+              f"{reply_id} --prompt-file PATH|-` or one PROMPT argument; "
+              f"nothing was sent", file=sys.stderr)
+        main.next_move = REPLY_PROMPT_NEXT
+        return 2
     elif len(args) != 1:
         print("one prompt per send, as a single argument", file=sys.stderr)
         return 2
@@ -5498,6 +5505,10 @@ REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
 REPLY_SELECTOR_NEXT = ("drop --window, --port and --all: `ask.py reply ID "
                        "--prompt-file PATH|-` finds the issued conversation "
                        "by its id alone")
+# The NEXT line for `reply ID` given no prompt or more than one (40:4).
+REPLY_PROMPT_NEXT = ("give the reply its prompt once: `ask.py reply ID "
+                     "--prompt-file PATH|-` ('-': stdin), or one PROMPT "
+                     "argument after the id")
 # The NEXT line for `reply ID` with an id no send issued.
 REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
                        "stdout; a new send whose first argument would be the "
