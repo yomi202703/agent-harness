@@ -4624,6 +4624,15 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         main.next_move = reply_refused_next(conv, refusal)
         return 9
+    # The armed record removes itself after a minute, and the recheck can
+    # take longer: arm again on the same proof just before the click.
+    token, refusal = arm_reply_guard(ws, conv)
+    if refusal:
+        print(f"ERROR: {refusal}; nothing sent, and the typed reply may be "
+              f"left in that conversation's composer", file=sys.stderr)
+        main.next_move = ("report the conversation; its composer may hold "
+                          "the reply text, which a later reply refuses")
+        return 8
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_send(ws, token, prompt)

@@ -1311,3 +1311,33 @@ def test_a_reply_whose_registration_proof_is_not_saved_is_unsettled(
     assert ask.main(["reply", conv, "One more definition."]) == 0
     assert world.account.conversations[conv] == [
         PROMPT, "More context.", "One more definition."]
+
+
+def test_a_reply_click_never_meets_a_guard_that_expired_in_the_recheck(
+        world, capsys, monkeypatch):
+    # The armed record removes itself after a minute, and the recheck between
+    # insertion and click can take longer; the click must run on a record
+    # armed after that recheck, not refuse 'gone' with the text left typed.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    evaluate, step = win.evaluate, win.step
+    seen = {"token": None, "inserted": False, "expired": set()}
+    def timed(js):
+        if "reply_guard: true" in js:
+            seen["token"] = re.search(r'const TOKEN = "(\w+)"', js).group(1)
+        elif "Request.safeGet" in js and seen["inserted"]:
+            seen["expired"].add(seen["token"])
+        return evaluate(js)
+    def guarded(name, js):
+        if name == "insert":
+            seen["inserted"] = True
+        token = re.search(r'g\.token !== "(\w+)"', js).group(1)
+        if token in seen["expired"]:
+            return {f"send_guard_{name}": True, "ok": False, "why": "gone"}
+        return step(name, js)
+    monkeypatch.setattr(win, "evaluate", timed)
+    monkeypatch.setattr(win, "step", guarded)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.conversations[conv] == [PROMPT, "More context."]
+    assert win.composer == ""
