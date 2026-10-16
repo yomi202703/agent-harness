@@ -28,6 +28,9 @@ except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness
 
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
+# Litter a replace may take away; .git is not among it, since an owner's
+# clone at a discovery path is owner content (d-ah-20261016-175537).
+DISPOSABLE_NAMES = {".DS_Store", "__pycache__"}
 
 
 def expand_path(value: str, home: Path | None = None) -> Path:
@@ -89,7 +92,7 @@ def runtime_only_files(dest: Path, source: Path) -> list[str]:
     missing: list[str] = []
     for path in sorted(dest.rglob("*"), key=lambda item: item.as_posix()):
         relative = path.relative_to(dest)
-        if any(part in IGNORED_NAMES for part in relative.parts):
+        if any(part in DISPOSABLE_NAMES for part in relative.parts):
             continue
         if path.is_dir() and not path.is_symlink():
             continue

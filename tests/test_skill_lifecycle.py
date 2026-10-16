@@ -180,6 +180,25 @@ class SkillLifecycleTests(unittest.TestCase):
         self.install()
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
+    def test_install_replace_keeps_foreign_git_directory_without_disable_record(self):
+        self.install()
+        registry = self.repo / 'registry.toml'
+        on = registry.read_text()
+        self.manager.set_skill_enabled('demo', False)
+        shutil.rmtree(self.manager.skills.state_root / 'transactions', ignore_errors=True)
+        foreign = self.manager.skills.targets['claude'] / 'demo'
+        foreign.mkdir()
+        # The owner's clone: its only content beyond canonical names is .git.
+        (foreign / '.git').mkdir()
+        head = foreign / '.git' / 'HEAD'
+        head.write_bytes(b'ref: refs/heads/main\n')
+        registry.write_text(on)
+        self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
+        with self.assertRaisesRegex(SkillError, r'collision: .*\.git/HEAD'):
+            self.install()
+        self.assertFalse(foreign.is_symlink())
+        self.assertEqual(head.read_bytes(), b'ref: refs/heads/main\n')
+
     def test_install_replace_keeps_foreign_directory_after_a_disable_recorded_without_kind(self):
         self.install()
         registry = self.repo / 'registry.toml'
