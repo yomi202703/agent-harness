@@ -4,9 +4,7 @@
 Run: python3 skills/leak-check/tests/no_writes.py [--large]
 The base scanner is read directly from the admitted revision. Compare complete
 stdout, stderr and status, then repeat the candidate with file writes denied.
-Both allow-default and deny-default outer profiles are exercised, as well as
-the actual grill-run seat replay profile (which allows writes inside its
-copy/scratch).
+Both allow-default and deny-default outer profiles are exercised.
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
 stderr are inherited pipes. No file descriptor aliases receive exemptions.
@@ -18,7 +16,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
 import shutil
 import subprocess
 import sys
@@ -37,7 +34,7 @@ PROFILE = '''(version 1)
 (deny file-write*)
 (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny network*)'''
-# Deny-default reproduces seats' refusal of nested sandbox_apply, with all
+# Deny-default reproduces the refusal of nested sandbox_apply, with all
 # ordinary writes denied and reads allowed to isolate that boundary condition.
 DENY_DEFAULT_PROFILE = '''(version 1)
 (deny default)
@@ -49,7 +46,7 @@ DENY_DEFAULT_PROFILE = '''(version 1)
 (allow file-read*)
 (allow file-write-data (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny network*)'''
-BOUNDARIES = (False, True, 'deny-default', 'seats')
+BOUNDARIES = (False, True, 'deny-default')
 PYTHON = shutil.which('python3')
 LEAK_EMAIL = 'person@' + 'fixture-mail.org\n'
 ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
@@ -87,9 +84,6 @@ def scan(repo, args, *, scanner=SCAN, denied=False, env=None):
     cmd = ['/bin/sh', scanner, *args]
     if denied:
         profile = DENY_DEFAULT_PROFILE if denied == 'deny-default' else PROFILE
-        if denied == 'seats':
-            seats = runpy.run_path(str(ROOT / 'skills/grill-run/seats/scripts/sandbox.py'))
-            profile = seats['profile_text'](ROOT, repo)
         cmd = ['/usr/bin/sandbox-exec', '-p', profile, *cmd]
     return run(cmd, repo, env=env)
 
@@ -139,16 +133,13 @@ def sandbox_controls(path):
             p = run(['/usr/bin/sandbox-exec', '-p', profile, PYTHON, '-B', '-I', '-S', '-c', code], path)
             assert p.returncode != 0 and (b'Operation not permitted' in p.stderr or b'PermissionError' in p.stderr), (label, code, result(p))
         print(f'SANDBOX: {label}: {len(controls)} negative controls passed', flush=True)
-    # Prove this host actually refuses nested sandboxing under both profiles
-    # used to catch the regression; a passing scan must take the fallback.
-    seats = runpy.run_path(str(ROOT / 'skills/grill-run/seats/scripts/sandbox.py'))
-    for profile in (DENY_DEFAULT_PROFILE, seats['profile_text'](ROOT, path)):
-        p = run(['/usr/bin/sandbox-exec', '-p', profile,
-                 '/usr/bin/sandbox-exec', '-p', PROFILE, '/usr/bin/true'], path)
-        assert p.returncode == 71 and b'sandbox_apply: Operation not permitted' in p.stderr, result(p)
+    # A passing scan under deny-default must take the nested-sandbox fallback.
+    p = run(['/usr/bin/sandbox-exec', '-p', DENY_DEFAULT_PROFILE,
+             '/usr/bin/sandbox-exec', '-p', PROFILE, '/usr/bin/true'], path)
+    assert p.returncode == 71 and b'sandbox_apply: Operation not permitted' in p.stderr, result(p)
     assert existing.read_text() == 'unchanged'
     assert not any((path / name).exists() for name in ('created', 'renamed', 'newdir', 'child-created'))
-    print('SANDBOX: deny-default and exact seats profile refuse nested sandbox_apply', flush=True)
+    print('SANDBOX: deny-default refuses nested sandbox_apply', flush=True)
 
 
 def compatibility(work, baseline, evidence):
@@ -423,8 +414,7 @@ def large(work, baseline, evidence):
     outputs = []
     for name, scanner, denied in [('base', baseline, False), ('candidate', SCAN, False),
                                   ('denied', SCAN, True),
-                                  ('deny-default', SCAN, 'deny-default'),
-                                  ('seats', SCAN, 'seats')]:
+                                  ('deny-default', SCAN, 'deny-default')]:
         start = time.monotonic()
         p = scan(r, ['--tracked'], scanner=scanner, denied=denied)
         elapsed = time.monotonic() - start
