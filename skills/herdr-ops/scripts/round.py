@@ -455,6 +455,17 @@ def prepare_retry(args, record, save):
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
             failure = F.observation(observed)
             sealed = completed_report(ledger, entry, observed)
+            bound = ledger_entry(ledger, entry)
+            if (not sealed and failure == F.WORKER_GONE and published_report(ledger, entry)
+                    and P.launch_held(bound)):
+                # A launch herdr never registered can publish and then sit at its
+                # prompt, never exiting on its own. Closing its own tab ends it,
+                # and that exit seals the published report a respawn would discard.
+                record["retry_close"] = call("cleanup.py", "--created-file", ledger,
+                                             "--attempt-id", entry["attempt_id"])
+                observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+                failure = F.observation(observed)
+                sealed = completed_report(ledger, entry, observed)
             worker_evidence(ledger, entry, observed)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
