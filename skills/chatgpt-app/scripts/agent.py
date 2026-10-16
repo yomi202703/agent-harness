@@ -59,7 +59,8 @@ def worker(identity):
         ask.durable_json(str(directory / "invocation.json"), record)
         return 5
     argv += ["--timeout", str(remaining)]
-    env = dict(os.environ, CHATGPT_APP_INVOCATION_ID=identity)
+    env = dict(os.environ, CHATGPT_APP_INVOCATION_ID=identity,
+               CHATGPT_APP_INVOCATION_DEADLINE=str(record["deadline"]))
     with open(directory / "stdout", "ab", buffering=0) as out, \
             open(directory / "stderr", "ab", buffering=0) as err:
         child = subprocess.Popen([sys.executable, str(HERE / "ask.py"), *argv],

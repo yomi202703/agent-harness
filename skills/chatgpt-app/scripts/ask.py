@@ -4671,6 +4671,13 @@ def main(argv=None):
         return 2
     # Count from main's entry, including prompt loading and window discovery.
     clock = SendClock(timeout, started)
+    inherited = os.environ.get("CHATGPT_APP_INVOCATION_DEADLINE")
+    if inherited is not None:
+        inherited = float(inherited)
+        if not math.isfinite(inherited):
+            raise ValueError("invalid invocation deadline")
+        # Interpreter startup is charged too; this input can only shorten a run.
+        clock.deadline = min(clock.deadline, inherited)
     main.clock = clock
     clock.stage = "input" if prompt_file is not None else "claim"
     with send_output(clock):
