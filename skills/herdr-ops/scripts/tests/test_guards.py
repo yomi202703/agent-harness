@@ -206,6 +206,16 @@ def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished
     assert P.complete(entry), 'scratch cleanup must preserve completion metadata'
     Path(entry['report']).write_text('changed since judgement')
     assert not P.complete(entry), 'seal must bind the exact report bytes'
+    # A ledger written before G7 has no dispatch or identity request; its
+    # directly written report still finishes only on an observed bound agent.
+    old = {k: v for k, v in worker(tmp_path, 'legacy').items() if k not in ('task_id', 'dispatch_id')}
+    Path(old['report'] + '.identity.json').unlink()
+    Path(old['report']).write_text('The work is complete.\n')
+    assert P.prepared(old) and not P.complete(old), 'a legacy report is not final unobserved'
+    assert not P.complete(old, agent(old, 'done', name='foreign-worker'))
+    assert P.complete(old, agent(old)), 'an in-flight pre-G7 attempt can still finish'
+    assert not pending.worker_row(old, fresh)['active']
+    assert not P.prepared({**old, 'dispatch_id': 'new'}), 'a G7 dispatch never falls back to the file'
 
 
 def test_cleanup_refuses_a_foreign_tab_even_if_its_id_is_in_the_ledger(monkeypatch, tmp_path):
