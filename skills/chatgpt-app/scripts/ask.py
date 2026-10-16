@@ -4496,7 +4496,9 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               "nothing sent", file=sys.stderr)
         main.next_move = "report the unreadable saved conversation proof"
         return 9
-    if not before:
+    # A registered reply saves its user message before the answer; until a
+    # fetch extends the proof through that answer, the branch is unsettled.
+    if not before or _role(before[-1]) != "assistant":
         print("ERROR: the issued conversation has no settled saved history; "
               "fetch it before replying", file=sys.stderr)
         main.next_move = f"run `ask.py fetch {conv}`; report a missing history proof"

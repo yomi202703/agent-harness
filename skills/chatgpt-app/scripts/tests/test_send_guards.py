@@ -972,6 +972,33 @@ def test_a_reply_issues_before_its_answer_settles_and_fetch_finishes_it(
     assert ask.issued_record(conv)["history"][-1]["id"] == "a2"
 
 
+def test_a_reply_after_an_unsettled_reply_asks_for_a_fetch_first(
+        world, capsys, monkeypatch):
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def writing(name, js):
+        got = step(name, js)
+        if name == "send":
+            world.account.writing = 1000
+        return got
+    monkeypatch.setattr(win, "step", writing)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 11
+    capsys.readouterr()
+    monkeypatch.setattr(win, "step", step)
+    world.account.writing = 0
+    assert ask.main(["reply", conv, "One more definition."]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "fetch it before replying" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert win.typed == [PROMPT, "More context."]
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert world.account.conversations[conv] == [
+        PROMPT, "More context.", "One more definition."]
+
+
 def test_an_older_issued_conversation_gets_its_history_from_fetch(world, capsys):
     conv = world.account.create(PROMPT)
     os.makedirs(os.path.dirname(ask.ISSUED_PATH), exist_ok=True)
