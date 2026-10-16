@@ -5012,12 +5012,21 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
             if unmarked:
                 print(f"chatgpt-app: {unmarked}", file=sys.stderr)
             return timed_out(clock, "typed", where)
-        print(f"ERROR: {refusal}; nothing sent"
+        # A step refused before its click ('changed', 'gone', 'no composer',
+        # 'not the prompt') leaves the typed reply in this existing
+        # conversation's composer, which every later reply would refuse as
+        # a draft not its own: take it back as after any refusal past the
+        # insertion (finding 29:2). The emptied 'no button' case reads empty.
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}"
               + (f"; {unmarked}" if unmarked else ""), file=sys.stderr)
         if unmarked:
             main.next_move = (f"report that the reply mark of {conv} may "
                               f"refuse the owner's later turns; then "
                               f"{NEXT_MOVE[8]}")
+        if not taken:
+            main.next_move = (f"{REPLY_LEFT_NEXT}; then "
+                              f"{main.next_move or NEXT_MOVE[8]}")
         return 8
     if late_now():
         # Never clicked again: an answer the deadline cut off may have been

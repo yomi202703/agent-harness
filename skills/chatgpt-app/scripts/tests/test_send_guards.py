@@ -1107,6 +1107,33 @@ def test_a_reply_step_refusal_names_the_issued_conversation(
     assert ask.REPLY_STEP_REFUSALS["changed"] in err
     assert ask.SEND_STEP_REFUSALS["changed"] not in err
     assert win.typed == [PROMPT]
+    # The refused step left the typed reply in that conversation's
+    # composer; it is taken back, so a rerun is not refused as a draft
+    # (finding 29:2).
+    assert win.composer == ""
+    assert "nothing sent" in err and "may be left" not in err
+
+
+@pytest.mark.parametrize("why", ["changed", "gone", "no composer"])
+def test_a_reply_click_refusal_whose_take_back_fails_says_the_reply_is_left(
+        world, capsys, monkeypatch, why):
+    # Finding 29:2: when the take-back after a refused click step cannot
+    # prove the conversation, the caller is told the reply may be left.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def refused(step_name, js):
+        if step_name == "send":
+            win.conv = world.account.create("Unrelated conversation.")
+            return {"send_guard_send": True, "ok": False, "why": why}
+        return step(step_name, js)
+    monkeypatch.setattr(win, "step", refused)
+    assert ask.main(["reply", conv, "More context."]) == 8
+    err = capsys.readouterr().err
+    assert win.composer == "More context."
+    assert "may be left in that conversation's composer" in err
+    assert ask.main.next_move.startswith(
+        "report to the owner that that conversation's composer")
 
 
 @pytest.mark.parametrize("lost,expected", [("clicked", 0), ("not clicked", 5),
