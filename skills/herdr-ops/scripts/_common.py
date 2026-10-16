@@ -183,6 +183,8 @@ NEXT = {
                           "visible; re-deliver the protocol once, or show the owner.",
     "close_failed": "Some ledger tabs are still open: run cleanup.py once more, then show the owner the ids; never "
                     "close a tab by id yourself.",
+    "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
+                 "then run scratch.py lane --lane <lane> --repo <repository> again.",
     "unmerged": "The branch has commits not in --into. Merging is the owner's act: show them branch, worktree and "
                 "diff stat and stop; --discard only on their word.",
     "dirty": "The worktree has uncommitted changes: show the owner; never discard them yourself.",
@@ -216,7 +218,10 @@ PROTOCOL_TEMPLATE = (
     "Questions may use `needs-decision: [key=<slug>] <question>` or "
     "`blocked: [key=<slug>] <why>`; use distinct keys for distinct questions. "
     "Before ending a turn with a job still running, append "
-    "`paused: <job> until <condition>`; append activity when you resume."
+    "`paused: <job> until <condition>`; append activity when you resume. "
+    "Put any scratch you make (logs, clones, builds) under {scratch}; when a tool must write "
+    "under /tmp instead, append each such path as one line to {report}.scratch. That scratch is "
+    "removed when the run is cleaned up; the report and status file are kept."
 )
 WRITER_PROTOCOL = (
     "Work and commit only in your assigned worktree; do not push, merge or rebase, "
@@ -231,8 +236,13 @@ def protocol_attempt(report: str, attempt_id: str | None = None) -> str:
     return attempt_id or "legacy-report-" + uuid.uuid5(uuid.NAMESPACE_URL, os.path.realpath(report)).hex[:16]
 
 
+def protocol(report: str) -> str:
+    # Scratch under the run directory is what scratch.py removes (d-ah-20261013-205244).
+    return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
+
+
 def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
@@ -255,11 +265,11 @@ FIXING_REVIEWER = (
 
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
                            prior_findings=None, fixing: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + PROTOCOL_TEMPLATE.format(report=report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
-        "The report and status files are the only permitted writes.\n"
+        "The report and status files and your scratch are the only permitted writes.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
     ) + (

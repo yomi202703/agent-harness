@@ -12,9 +12,42 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import uuid
 
 import _common as C
+
+_STATUS_KEY = re.compile(r"\[key=([a-zA-Z0-9][a-zA-Z0-9_.-]*)\]")
+
+
+def status_key(position, line):
+    explicit = _STATUS_KEY.search(line)
+    return explicit[1] if explicit else f"line-{position.replace(':', '-')}"
+
+
+def status_lines(path, worker):
+    """Read complete new spans only; cursor identity comes from the opened file."""
+    cursor = worker.setdefault("cursor", {"epoch": 0, "offset": 0})
+    try:
+        with Path(path).open("rb") as fh:
+            stat = os.fstat(fh.fileno())
+            identity = [stat.st_dev, stat.st_ino]
+            if cursor.get("identity") != identity or stat.st_size < cursor["offset"]:
+                cursor.update(identity=identity, offset=0, epoch=cursor["epoch"] + 1)
+            fh.seek(cursor["offset"])
+            data = fh.read()
+    except FileNotFoundError:
+        return []
+    lines = []
+    for raw in data.splitlines(keepends=True):
+        if not raw.endswith(b"\n"):
+            break
+        offset = cursor["offset"]
+        cursor["offset"] += len(raw)
+        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        if line.strip():
+            lines.append((f"{cursor['epoch']}:{offset}", line))
+    return lines
 
 
 class RunIdentityMismatch(ValueError):

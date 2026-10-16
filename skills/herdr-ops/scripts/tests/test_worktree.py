@@ -175,6 +175,29 @@ class SpawnWriteTests(Base):
         self.assertFalse(w["cut_by_spawn"])
         self.assertTrue((lane / "data" / "raw").is_symlink())
 
+    def test_a_run_in_a_farm_lane_records_its_lane(self):
+        repo = make_repo(self.tmp, farm=True)
+        lane = self.tmp / "lane-x"
+        git(repo, "worktree", "add", "-q", "-b", "lane/x", str(lane), "HEAD")
+        (lane / "sub").mkdir()
+        (repo / "contracts" / "lanes.jsonl").write_text(json.dumps({"lane": "x", "worktree": str(lane)}) + "\n")
+        tied = {"name": "x", "repo": str(repo)}
+        code, out, _, _ = self.spawn(self.ok_fake(), repo, ["--write", "--worktree", str(lane)])
+        self.assertEqual(code, 0, out)
+        reader = str(self.tmp / "reader" / "ledger.json")
+        code, out, _, _ = F.call("spawn.py", ["--kind", "claude", "--model", "m", "--name", "w1",
+                                              "--created-file", reader, "--cwd", str(lane / "sub")],
+                                 self.env(self.ok_fake()))
+        self.assertEqual(code, 0, out)
+        with open(reader, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["created"][0]["lane"], tied)
+        self.assertEqual(self.led()["created"][0]["lane"], tied)
+        index = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+        self.assertEqual((index / "herdr-ops" / "lane-runs" / "x.txt").read_text().splitlines(),
+                         [self.ledger, reader])
+        code, out, _, _ = self.spawn(self.ok_fake(), repo, ["--cwd", str(self.tmp)])
+        self.assertNotIn("lane", self.led()["created"][-1])
+
     def test_worktree_must_be_a_linked_worktree_of_this_repo(self):
         repo = make_repo(self.tmp)
         code, out, _, _ = self.spawn(self._fake([]), repo, ["--write", "--worktree", str(repo)])

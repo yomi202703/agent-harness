@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -82,6 +83,27 @@ OPEN_LANE = "~/harness/agent-harness/harness/farm/open_lane.py"
 
 def is_farm(root: Path) -> bool:
     return (root / FARM_REGISTRY).is_file()
+
+
+def farm_lane(path: str | Path) -> dict | None:
+    """The open farm lane whose worktree holds `path`, or None.
+
+    A lane is a row of the main tree's registry whose worktree is the top of
+    the work tree `path` lies in; spawn.py records it so closing the lane can
+    find the run (d-ah-20261013-205244).
+    """
+    top = repo_root(path) if Path(path).is_dir() else None
+    if top is None:
+        return None
+    root = main_root(top)
+    if not is_farm(root):
+        return None
+    for line in (root / FARM_REGISTRY).read_text(encoding="utf-8").splitlines():
+        row = json.loads(line) if line.strip() else {}
+        if row.get("lane") and not row.get("closed_at") and \
+                Path(os.path.expanduser(str(row.get("worktree")))).resolve() == top:
+            return {"name": row["lane"], "repo": str(root)}
+    return None
 
 
 def worktree_base() -> Path:

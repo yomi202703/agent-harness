@@ -11,11 +11,11 @@ import copy
 from datetime import datetime
 import os
 from pathlib import Path
-import re
 import time
 
 import _common as C
 import _run_state as R
+from _run_state import status_lines
 import _worker_failure as F
 
 VERB = "wait_any"
@@ -23,32 +23,6 @@ DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
 DEFAULT_POLL_MS = 500
 START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
 GET_TIMEOUT_S = 10
-KEY = re.compile(r"\[key=([a-zA-Z0-9][a-zA-Z0-9_.-]*)\]")
-
-
-def status_lines(path, worker):
-    """Read complete new spans only; cursor identity comes from the opened file."""
-    cursor = worker.setdefault("cursor", {"epoch": 0, "offset": 0})
-    try:
-        with Path(path).open("rb") as fh:
-            stat = os.fstat(fh.fileno())
-            identity = [stat.st_dev, stat.st_ino]
-            if cursor.get("identity") != identity or stat.st_size < cursor["offset"]:
-                cursor.update(identity=identity, offset=0, epoch=cursor["epoch"] + 1)
-            fh.seek(cursor["offset"])
-            data = fh.read()
-    except FileNotFoundError:
-        return []
-    lines = []
-    for raw in data.splitlines(keepends=True):
-        if not raw.endswith(b"\n"):
-            break
-        offset = cursor["offset"]
-        cursor["offset"] += len(raw)
-        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-        if line.strip():
-            lines.append((f"{cursor['epoch']}:{offset}", line))
-    return lines
 
 
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True):
@@ -85,8 +59,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 worker.update(paused=kind == "paused", settled_since=None, stall_sent=False)
                 payload = {"line": line, "status_file": status_file}
                 if kind in C.WAKE_KINDS:
-                    explicit = KEY.search(line)
-                    key = explicit[1] if explicit else f"line-{position.replace(':', '-')}"
+                    key = R.status_key(position, line)
                     qualified = f"{aid}:{key}"
                     payload.update(key=key, question_key=qualified)
                 event = add(entry, f"status:{position}",
