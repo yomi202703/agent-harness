@@ -447,6 +447,35 @@ def test_wait_report_seals_a_published_report_past_the_idle_hold(monkeypatch, tm
             assert code == 1 and value['error']['code'] == 'protocol_violation', value
 
 
+
+def test_wait_report_waits_on_a_running_unregistered_launch_and_scratch_keeps_its_idle_seal(monkeypatch, tmp_path):
+    """G5/G7: wait_report reads an unregistered launch by its process, as wait_any does."""
+    entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
+                 launch_state='launched_unregistered')
+    ledger = tmp_path / 'ledger-unregistered.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    publish(entry)
+    gets = [0]
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['agent', 'get']:
+            gets[0] += 1
+            return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+        alive = gets[0] < 3
+        procs = [{'pid': 777, 'name': 'claude', 'argv0': 'claude', 'argv': ['claude', 'launch-line']}] if alive else []
+        return {'exit': 0, 'json': {'result': {'process_info': {
+            'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 777 if alive else 4242,
+            'foreground_processes': procs}}}}
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    monkeypatch.setattr(C, 'sleep', lambda s: None)
+    code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', entry['report'],
+                                         '--created-file', ledger])
+    assert code == 0 and gets[0] >= 3, ('a running unregistered launch has not died', value)
+    assert P.complete(entry), 'its exited launch seals its published report'
+    kept = scratch.records({'created': [entry]})
+    assert os.path.realpath(entry['report'] + '.settled.json') in kept, 'a sweep must not reset an idle seal hold'
+
+
 def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
     """G8 plus the independent hook contract in Part 2 Q2(a)."""
     report = str(tmp_path / 'report.md')
