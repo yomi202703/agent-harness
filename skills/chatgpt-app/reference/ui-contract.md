@@ -201,3 +201,40 @@ print(ask.read_state(ws))
 print(ws.evaluate("document.body.innerText.slice(0, 400)"))
 EOF
 ```
+
+## Issued-conversation replies (2026-10-16)
+
+`ask.py reply ID` implements the continuation in t-ah-20261013-210903
+(d-ah-20261013-210432, choice: the next message stays in the same conversation).
+`run_reply`, `reply_before`, `await_reply_issue` and `remember_history` in
+`scripts/ask.py` enforce the row's checks: the issued id, every earlier
+message and parent link unchanged, the appended user message exactly equal
+to the trimmed input, and the new reply settled. Saved history excludes child
+lists because appending necessarily changes the previous leaf's children;
+message contents and metadata remain part of the comparison. A fetch of an
+older issued id can establish its first history proof before replying.
+
+The reply uses `arm_reply_guard` and the existing `_js_send_step` document,
+composer, focus and selection proofs. A live pre-send probe after
+`open_conversation` on 2026-10-16 had the exact conversation route, one rendered
+user and assistant turn, a composer, and nothing generating, but no highlighted
+sidebar row. `conversation_id` already accepts that route when the row is
+absent. The reply guard accepts an absent row on that exact route too; a row
+naming another conversation refuses. The guard's JavaScript is evaluated under
+node with supplied page snapshots in
+`test_the_reply_document_guard_checks_its_actual_javascript`; multi-turn graph
+and send behavior use the stand-in app in `test_send_guards.py`.
+
+A reply checks registration through the graph, not through existing rendered
+turns. Its possibly delivered click is never repeated. At registration its
+new user message is saved as a history prefix; a finished send or fetch then
+extends that prefix through the answer. Reply refusals leave the id issued
+by the original send intact.
+
+The first live registered reply also showed its new user message's
+`update_time` changing from null at registration to a number in the finished
+snapshot; every other saved field was unchanged. `history_extends` allows
+only that null-to-number transition on the pending last user message. Once
+the answer is saved, the timestamp is part of the exact earlier-history
+comparison too. The stand-in models this transition for each reply and
+refuses changes to an earlier user's finished timestamp.

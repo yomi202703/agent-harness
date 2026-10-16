@@ -47,6 +47,7 @@ class Account:
         self.stream = ask.STREAM_COMPLETE
         self.writing = 0             # graph reads the reply is still written for
         self.reads = 0               # graph reads answered
+        self.pending_user_timestamp = False
 
     def create(self, prompt):
         self.made += 1
@@ -74,19 +75,42 @@ class Account:
                     "metadata": {"turn_exchange_id": "k1"},
                     "end_turn": None, "channel": None, **more}
 
+        prompts = self.conversations[conv]
+        if isinstance(prompts, str):
+            prompts = [prompts]
         mapping = {
             "root": {"id": "root", "message": None, "parent": None,
                      "children": ["u"]},
             "u": {"id": "u", "parent": "root", "children": ["a"],
-                  "message": message("u", "user", self.conversations[conv])},
+                  "message": message("u", "user", prompts[0])},
             "a": {"id": "a", "parent": "u", "children": [],
                   "message": message("a", "assistant", "2", end_turn=True,
                                      channel="final", status="in_progress"
-                                     if writing else ask.FINISHED)},
+                                     if writing and len(prompts) == 1
+                                     else ask.FINISHED)},
         }
+        previous = "a"
+        for n, prompt in enumerate(prompts[1:], 2):
+            uid, aid = f"u{n}", f"a{n}"
+            mapping[previous]["children"] = [uid]
+            for mid, parent, children, role, text, more in (
+                (uid, previous, [aid], "user", prompt, {}),
+                (aid, uid, [], "assistant", "2", {"end_turn": True,
+                    "channel": "final", "status": "in_progress"
+                    if writing and n == len(prompts) else ask.FINISHED}),
+            ):
+                mapping[mid] = {"id": mid, "parent": parent,
+                                "children": children,
+                                "message": message(mid, role, text,
+                                    metadata={"turn_exchange_id": f"k{n}"},
+                                    **more)}
+            previous = aid
+        if self.pending_user_timestamp and len(prompts) > 1:
+            mapping[f"u{len(prompts)}"]["message"]["update_time"] = None
+            self.pending_user_timestamp = False
         return {"body": {"conversation_id": conv, "title": "t",
                          "create_time": 999.0, "update_time": 1000.0,
-                         "current_node": "a", "mapping": mapping}}
+                         "current_node": previous, "mapping": mapping}}
 
 
 # The insertion's cost, in work units a page does per second: the shape of
@@ -156,8 +180,9 @@ class Window:
         return ask.CONVERSATION_PREFIX + self.shown() if self.shown() else None
 
     def state(self):
-        turns = 1 if self.shown() else 0
-        return {"app_mode": "chatgpt", "last_turn": "k1" if turns else None,
+        prompts = self.account.conversations.get(self.shown())
+        turns = len(prompts) if isinstance(prompts, list) else int(bool(prompts))
+        return {"app_mode": "chatgpt", "last_turn": f"k{turns}" if turns else None,
                 "last_answered": bool(turns), "composer": True, "login": False,
                 "temporary": False, "picker": "極高", "effort": "max",
                 "user_turns": turns, "assistant_turns": turns,
@@ -166,8 +191,11 @@ class Window:
 
     def cmd(self, method, params=None):
         # Page.navigate to MAIN_URL: the claim's reset of a used window.
-        assert (method, params) == ("Page.navigate", {"url": cdp.MAIN_URL})
-        self.conv = None
+        assert method == "Page.navigate"
+        url = params["url"]
+        assert url == cdp.MAIN_URL or url.startswith(cdp.CONVERSATION_URL)
+        self.conv = None if url == cdp.MAIN_URL else url[len(cdp.CONVERSATION_URL):]
+        self.previous_document = False
         return {}
 
     def evaluate(self, js):
@@ -175,6 +203,8 @@ class Window:
         self.cost = 0.0
         if self.unreadable:
             raise cdp.CDPError("the page did not answer")
+        if js == "location.href":
+            return self.snapshot()["href"]
         if "send_registered: true" in js:
             return json.dumps(dict(self.snapshot(), send_registered=True))
         self.hidden = False
@@ -182,6 +212,17 @@ class Window:
             args = json.loads(re.search(r"const ARGS = (\{.*?\});", js).group(1))
             return json.dumps(self.account.request(args["route"],
                                                    args["conversation_id"]))
+        if js == "globalThis.__chatgptAppPreviousDocument = true":
+            self.previous_document = True
+            return True
+        if js == "globalThis.__chatgptAppPreviousDocument === true":
+            return getattr(self, "previous_document", False)
+        if "reply_guard: true" in js:
+            token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
+            conv = re.search(r'CONV = "([^"]+)"', js).group(1)
+            self.reply_armed = self.conv == conv
+            return json.dumps(dict(self.snapshot(), reply_guard=True,
+                                   token=token, armed=self.reply_armed))
         if "send_guard: true" in js:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             return json.dumps(dict(self.snapshot(), send_guard=True,
@@ -256,7 +297,14 @@ class Window:
         lost = self.lose.pop(0) if self.lose else None
         if lost != "not clicked":
             self.typed.append(self.composer)
-            self.conv = self.account.create(self.composer)
+            if self.conv and getattr(self, "reply_armed", False):
+                prompts = self.account.conversations[self.conv]
+                if isinstance(prompts, str):
+                    prompts = [prompts]
+                self.account.conversations[self.conv] = prompts + [self.composer]
+                self.account.pending_user_timestamp = True
+            else:
+                self.conv = self.account.create(self.composer)
             self.composer = ""
         self.hidden = lost == "late"
         self.unreadable = lost == "unreadable"
@@ -741,3 +789,276 @@ def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
     issued = ["c-0001"] if hang == "reply" else []
     assert captured.out == "".join(c + "\n" for c in issued)
     assert page.issued() == issued
+
+
+# --- d-ah-20261013-210432 / t-ah-20261013-210903: same-conversation reply ---
+
+
+def start_conversation(world, capsys):
+    assert ask.main([PROMPT]) == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    return "c-0001"
+
+
+def test_a_reply_continues_the_issued_conversation_exactly(
+        world, capsys, tmp_path, monkeypatch):
+    import client
+    monkeypatch.setattr(ask, "read_model", lambda ws: "test model")
+    conv = start_conversation(world, capsys)
+    before = ask.issued_record(conv)["history"]
+    prompt = "## More material\n\n  `a_b` and [docs](https://example.com/a_b)\n\n日本語   spaces."
+    command = client.reply_command(conv, " \n﻿　" + prompt + "　\n",
+                                   tmp_path / "reply-meta.json", 60, effort="keep")
+    assert ask.main(command[2:]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.made == 1
+    assert world.windows[WORKER].typed == [PROMPT, prompt]
+    assert world.windows[OWNER].typed == []
+    assert world.issued() == [conv]
+    assert ask.issued_record(conv)["history"][:len(before)] == before
+    assert json.loads((tmp_path / "reply-meta.json").read_text())["settled"] is True
+    # Both fetching routes retain every turn, and a second reply uses the
+    # latest saved branch rather than the original first turn.
+    for args in (["fetch", conv], ["read", "--all", conv]):
+        assert ask.main(args + ["--port", str(WORKER)]) == 0
+        output = capsys.readouterr().out
+        if args[0] == "fetch":
+            got = json.loads(output)
+            assert [turn["user"] for turn in got["turns"]] == [PROMPT, prompt]
+            assert got["settled"] is True
+        else:
+            assert prompt in output
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.conversations[conv] == [PROMPT, prompt, "One more definition."]
+
+
+def test_a_reply_refuses_a_foreign_id_before_touching_the_app(world, capsys):
+    assert ask.main(["reply", "foreign", "More context."]) == 10
+    assert not world.connected
+    assert not world.windows[WORKER].typed
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("change", ["prompt", "answer", "identity", "timestamp", "branch"])
+def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch, change):
+    conv = start_conversation(world, capsys)
+    request = world.account.request
+
+    def changed(route, requested):
+        got = request(route, requested)
+        if route == ask.GRAPH_ROUTE:
+            graph = got["body"]
+            mapping = graph["mapping"]
+            if change == "prompt":
+                mapping["u"]["message"]["content"]["parts"] = ["edited"]
+            elif change == "answer":
+                mapping["a"]["message"]["content"]["parts"] = ["3"]
+            elif change == "identity":
+                mapping["a"]["message"]["metadata"]["turn_exchange_id"] = "other"
+            elif change == "timestamp":
+                mapping["u"]["message"]["update_time"] = 1001.0
+            else:
+                graph["current_node"] = "u"
+                mapping["u"]["children"] = []
+                del mapping["a"]
+        return got
+
+    monkeypatch.setattr(world.account, "request", changed)
+    assert ask.main(["reply", conv, "More context."]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert world.windows[WORKER].typed == [PROMPT]
+    assert world.windows[WORKER].clicks == 1
+    assert "nothing sent" in captured.err
+
+
+def test_a_reply_refuses_a_composer_that_does_not_take_the_text(
+        world, capsys, monkeypatch):
+    conv = start_conversation(world, capsys)
+    monkeypatch.setattr(sys.modules[__name__], "insertion", lambda *args: ("", 0))
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and "NEXT:" in captured.err
+    assert world.windows[WORKER].typed == [PROMPT]
+    assert world.windows[WORKER].clicks == 1
+
+
+@pytest.mark.parametrize("when", ["arm", "insert", "click"])
+def test_a_reply_refuses_a_conversation_change(world, capsys, monkeypatch, when):
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    if when == "arm":
+        evaluate = win.evaluate
+        def moved(js):
+            if "reply_guard: true" in js:
+                win.conv = world.account.create("Unrelated conversation.")
+            return evaluate(js)
+        monkeypatch.setattr(win, "evaluate", moved)
+    else:
+        step = win.step
+        def moved(name, js):
+            got = step(name, js)
+            if name == ("insert" if when == "insert" else "send"):
+                win.conv = world.account.create("Unrelated conversation.")
+            return got
+        monkeypatch.setattr(win, "step", moved)
+    assert ask.main(["reply", conv, "More context."]) == (8 if when == "arm" else 9)
+    assert capsys.readouterr().out == ""
+    assert win.clicks == (2 if when == "click" else 1)
+    assert win.typed == ([PROMPT, "More context."] if when == "click" else [PROMPT])
+
+
+@pytest.mark.parametrize("lost,expected", [("clicked", 0), ("not clicked", 5),
+                                           ("unreadable", 5)])
+def test_a_reply_never_reclicks_an_unknown_outcome(world, capsys, monkeypatch,
+                                                 lost, expected):
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    win.lose = [lost]
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "30", "reply", conv,
+                                     "More context."])
+    assert ask.run() == expected
+    captured = capsys.readouterr()
+    assert captured.out == (conv + "\n" if expected == 0 else "")
+    assert win.clicks == 2  # the initial send and one possible reply click
+    assert len(win.typed) == (1 if lost == "not clicked" else 2)
+    if expected:
+        assert "NEXT:" in captured.err and "resen" in captured.err
+
+
+def test_a_reply_registration_uses_the_send_deadline(page, capsys, monkeypatch):
+    conv = start_conversation(page, capsys)
+    win = page.windows[WORKER]
+    step = win.step
+    def hung(name, js):
+        got = step(name, js)
+        if name == "send":
+            win.hang = "check"
+        return got
+    monkeypatch.setattr(win, "step", hung)
+    start = page.now[0]
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "register stage" in captured.err
+    assert page.now[0] - start <= 30
+    assert win.clicks == 2 and len(win.typed) == 2
+    assert page.sockets[-1].closed
+
+
+def test_a_reply_issues_before_its_answer_settles_and_fetch_finishes_it(
+        world, capsys, monkeypatch):
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def writing(name, js):
+        got = step(name, js)
+        if name == "send":
+            world.account.writing = 1000
+        return got
+    monkeypatch.setattr(win, "step", writing)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "fetch" in ask.main.next_move and "never resend" in ask.main.next_move
+    history = ask.issued_record(conv)["history"]
+    assert history[-1]["message"]["content"]["parts"] == ["More context."]
+    world.account.writing = 0
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert len(got["turns"]) == 2 and got["settled"] is True
+    assert ask.issued_record(conv)["history"][-1]["id"] == "a2"
+
+
+def test_an_older_issued_conversation_gets_its_history_from_fetch(world, capsys):
+    conv = world.account.create(PROMPT)
+    os.makedirs(os.path.dirname(ask.ISSUED_PATH), exist_ok=True)
+    with open(ask.ISSUED_PATH, "w") as handle:
+        handle.write(json.dumps({"conversation_id": conv}) + "\n")
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.conversations[conv] == [PROMPT, "More context."]
+
+
+@pytest.mark.parametrize("change", ["earlier-before-click", "earlier-after-click",
+                                    "stored-reply"])
+def test_a_reply_checks_history_and_exact_storage_at_the_send(
+        world, capsys, monkeypatch, change):
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def changed(name, js):
+        got = step(name, js)
+        if name == "insert" and change == "earlier-before-click":
+            world.account.conversations[conv] = "edited earlier prompt"
+        if name == "send" and change != "earlier-before-click":
+            prompts = world.account.conversations[conv]
+            prompts[0 if change == "earlier-after-click" else 1] = "stored different text"
+        return got
+    monkeypatch.setattr(win, "step", changed)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "NEXT:" in captured.err
+    assert win.clicks == (1 if change == "earlier-before-click" else 2)
+    assert ask.issued_record(conv)["history"][-1]["id"] == "a"
+
+
+@pytest.mark.parametrize("case,ready", [("selected-row", True), ("no-row", True),
+    ("foreign-row", False), ("foreign-route", False), ("generating", False),
+    ("missing-composer", False)])
+def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case, ready):
+    # Evaluate the arming JavaScript itself with a supplied page snapshot.
+    # The app may render a conversation without a highlighted sidebar row
+    # after Page.navigate (live continuation probe, 2026-10-16).
+    conv = "issued-conversation"
+    seen = {"href": ask.CONVERSATION_URL + conv,
+            "row": ask.CONVERSATION_PREFIX + conv,
+            "state": {"composer": True, "generating": False,
+                      "temporary": False, "last_turn": "earlier-turn"}}
+    if case == "no-row":
+        seen["row"] = None
+    elif case == "foreign-row":
+        seen["row"] = ask.CONVERSATION_PREFIX + "foreign"
+    elif case == "foreign-route":
+        seen["href"] = ask.CONVERSATION_URL + "foreign"
+    elif case == "generating":
+        seen["state"]["generating"] = True
+    elif case == "missing-composer":
+        del seen["state"]["composer"]
+    monkeypatch.setattr(ask, "_js_snapshot", lambda: "(() => JSON.stringify(" +
+                        json.dumps(seen) + "))")
+    class ScriptPage:
+        def evaluate(self, js):
+            program = ("global.window = global; const result = eval(" + json.dumps(js)
+                + "); console.log(JSON.stringify(result)); "
+                "if (window.__chatgptAppSendGuard) "
+                "clearTimeout(window.__chatgptAppSendGuard.timer);")
+            done = subprocess.run(["node", "-e", program], check=True,
+                                  capture_output=True, text=True)
+            return json.loads(done.stdout)
+    token, why = ask.arm_reply_guard(ScriptPage(), conv)
+    assert bool(token) is ready
+    assert (why is None) is ready
+
+
+def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
+        world, capsys, monkeypatch):
+    conv = start_conversation(world, capsys)
+    poll = ask.poll_reply
+    def changed(*args, **kwargs):
+        world.account.conversations[conv][0] = "edited after registration"
+        return poll(*args, **kwargs)
+    monkeypatch.setattr(ask, "poll_reply", changed)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    # Registration was proven before the subsequent edit, so the original
+    # conversation id was printed; a proven mismatch is not unsettled (11).
+    assert captured.out == conv + "\n"
+    assert "history mismatch" in captured.err and "NEXT:" in captured.err
+    assert world.windows[WORKER].clicks == 2

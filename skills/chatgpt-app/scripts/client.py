@@ -11,7 +11,8 @@ left both repeating facts about ask.py that were no longer true
 and declare `requires = ["chatgpt-app"]` in registry.toml, which
 `skillctl validate` checks (d-ah-20260930-020741).
 
-A caller sends, then fetches (d-ah-20261010-155932). The send opens a new
+A caller sends, then fetches (d-ah-20261010-155932). A rally uses
+reply_command with that issued id (d-ah-20261013-210432). The send opens a new
 conversation and prints only that conversation's id, as soon as the stored
 prompt is proven to be the one typed (d-ah-20261016-114849), then waits for
 the reply within its --timeout: exit 0 when it settled, 11 when it had not
@@ -51,7 +52,7 @@ EXIT_MEANING = {
        "unknown (no id was printed; do not resend before checking)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
-    8: "the page was not an empty new chat (nothing was sent)",
+    8: "the page did not prove the requested send ready (nothing was sent)",
     9: "the sent conversation's stored prompt was read and refused (no id "
        "issued)",
     10: "the conversation id was not issued by ask.py",
@@ -70,7 +71,8 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
     """argv for one send: a new conversation, its id on stdout, --meta.
 
     `effort` None leaves ask.py's default, which is 極高 (`max`). There is no
-    way to name a window or a conversation: ask.py opens a new one every time.
+    way to name a window or conversation here: send_command opens a new one.
+    reply_command continues an issued id with the same prompt-file route.
 
     The prompt is written to `prompt_path_for(meta_path)`, readable by its
     owner only, and the argv names it with --prompt-file; it is never an
@@ -106,6 +108,18 @@ def fetch_command(conversation_id, ask=None, python=None):
     """argv for fetching the conversation a send issued, by its id alone."""
     return [python or sys.executable, str(ask or ASK), "fetch",
             str(conversation_id)]
+
+
+def reply_command(conversation_id, prompt, meta_path, timeout, effort=None,
+                  ask=None, python=None):
+    """Continue an issued conversation; identical file, deadline and outputs.
+
+    The id is the only selector. ask.py checks its saved earlier turns,
+    proves the new stored user turn exactly, then waits for the reply.
+    """
+    cmd = send_command(prompt, meta_path, timeout, effort, ask, python)
+    cmd[2:2] = ["reply", str(conversation_id)]
+    return cmd
 
 
 def conversation_id(stdout):
