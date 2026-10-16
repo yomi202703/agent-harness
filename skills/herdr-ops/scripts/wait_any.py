@@ -17,6 +17,7 @@ import _common as C
 import _run_state as R
 from _run_state import status_lines
 import _worker_failure as F
+import _reports as P
 
 VERB = "wait_any"
 DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
@@ -69,8 +70,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                         **payload, "worker": entry["name"], "attempt_id": aid,
                         "event_id": event["event_id"], "seq": event["seq"], "kind": event["kind"]}
 
-        def result_ready():
-            if os.path.isfile(report):
+        def result_ready(observed=None):
+            if P.complete(entry, observed):
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
                 worker.update(terminal="result", paused=False)
                 ingest()  # report takes precedence, but never erases concurrent questions
@@ -104,30 +105,46 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         call = C.run_herdr(["agent", "get", target], get_timeout_s)
         # Reconcile disk again after a slow pane call before interpreting its verdict.
         lines = status_lines(status_file, worker)
-        if result_ready():
+        if result_ready(call):
             continue
         if lines:
             ingest()
             continue
         failure = F.observation(call)
+        status = None
         if failure is not None:
             if F.starting_pending(call, lifecycle):
                 continue
             kind = F.waiter_kind(failure)
-            if kind == "died":
+            held = P.launch_held(entry) if kind == "died" else None
+            if kind == "died" and held is None and entry.get("launch_line") and entry.get("pane_id"):
+                # process-info did not answer: whether its launched process still
+                # holds its line is unknown, so this scan gives no verdict.
+                continue
+            if kind == "died" and held:
+                # herdr has not registered it, but its launched process still runs.
+                # With its report published it has no prompt to read, so it is
+                # waited on as settled and a stall still wakes the caller.
+                if not P.prepared(entry):
+                    continue
+                status = "launched"
+            elif kind == "died":
                 add(entry, "died", kind, {"target": target, **F.fields(failure)})
                 worker["terminal"] = kind
-            elif worker.get("error") != failure:
-                worker["error"] = failure
-                worker["error_episode"] = worker.get("error_episode", 0) + 1
-                add(entry, f"error:{worker['error_episode']}", kind,
-                    {"code": C.error_code(call), "target": target, **F.fields(failure)})
-            continue
+                continue
+            else:
+                if worker.get("error") != failure:
+                    worker["error"] = failure
+                    worker["error_episode"] = worker.get("error_episode", 0) + 1
+                    add(entry, f"error:{worker['error_episode']}", kind,
+                        {"code": C.error_code(call), "target": target, **F.fields(failure)})
+                continue
         worker.pop("error", None)
-        status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
+        if status is None:
+            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status == "working":
             worker.update(paused=False, settled_since=None, stall_sent=False)
-        elif status in ("idle", "done") and not worker.get("paused"):
+        elif status in ("idle", "done", "launched") and not worker.get("paused"):
             if worker.get("settled_since") is None:
                 worker["episode"] += 1
                 worker["settled_since"] = time.time()
@@ -135,7 +152,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 add(entry, f"stall:{worker['episode']}", "stalled_suspect",
                     {"target": target, "status": status, "grace_ms": grace_ms})
                 worker["stall_sent"] = True
-        elif status not in ("idle", "done"):
+        elif status not in ("idle", "done", "launched"):
             worker.update(settled_since=None, stall_sent=False)
         worker["pane_status"] = status
     return state, events

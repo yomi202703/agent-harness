@@ -1,31 +1,16 @@
 #!/usr/bin/env python3
-"""Wait for the worker's named report file. The file is the only completion signal.
+"""Wait for a ledger-bound, atomically published and finalized report (G7).
 
-Polls `os.path.isfile(--report)`; `<report>.tmp` and other files in the
-directory are ignored. Between polls, `agent get` decides whether waiting is
-still meaningful: `blocked` stops at once (a human's turn), `agent_not_found`
-means the pane is gone (`died`), and an `idle`/`done` that holds with no file is
-`protocol_violation`. Transcripts under the agents' home directories are never
-read; they are not completion either.
+A body or .tmp file alone is never completion. publish_report.py records the
+worker identity and body hash; this observer seals it only after the matching
+agent is done or holds an idle prompt after publication. A persisted seal permits recovery after the pane disappears.
+--created-file names the ledger; when absent it is discovered beside the
+report or in its parent directory. Unbound or ambiguous reports are refused.
 
-Beside the report the worker may append to `<report>.status` (`_common.py`,
-worker status file). A `needs-decision:` or `blocked:` line at or after
-`--status-from` ends the wait as `needs_decision` or `worker_blocked`, with the
-line and `status_lines`, the count to pass as `--status-from` when the wait is
-resumed after answering. It is read before the pane, so a worker that asked
-and ended its turn is never mistaken for `protocol_violation`.
-
-There is no default deadline. A report wait lasts as long as the task does,
-which nothing here can know in advance. Pass `--timeout-ms` when the caller has
-a bound of its own. While waiting, one heartbeat line per minute goes to stderr
-so an unbounded wait is still visible; stdout stays one JSON object.
-
-This is the compatible single-worker diagnostic path for foreground-only
-briefs: protocol_violation diagnoses a held settle without a report, but never
-writes run-level terminal state. Pane idle/done cannot prove detached work
-finished (contract §5). For background work or multiple workers use wait_any.py:
-it emits a nonterminal stalled_suspect and understands paused declarations.
---status-from remains accepted here; the run-level path persists byte cursors.
+Status questions still interrupt waiting, using --status-from on resume.
+An idle/done pane without a valid report is a protocol violation after the
+settle bound; pane state alone does not complete work. There is no default
+deadline. For run-level events and background work use wait_any.py.
 """
 from __future__ import annotations
 
@@ -36,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
+import _reports as P
 import _worker_failure as F  # noqa: E402
 
 VERB = "wait_report"
@@ -51,6 +37,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="wait_report.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--target", required=True)
     parser.add_argument("--report", required=True)
+    parser.add_argument("--created-file", help="ledger binding the report to its worker")
     parser.add_argument("--timeout-ms", type=int, default=None)
     parser.add_argument("--hold-ms", type=int, default=DEFAULT_HOLD_MS)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)
@@ -60,6 +47,23 @@ def main(argv: list[str] | None = None) -> None:
     if not os.path.isabs(args.report):
         C.emit_error(VERB, "report_not_absolute", f"--report must be an absolute path: {args.report!r}", exit_code=2)
 
+    from pathlib import Path
+    candidates = [Path(args.created_file)] if args.created_file else [
+        Path(args.report).parent / "ledger.json", Path(args.report).parent.parent / "ledger.json"]
+    entries = []
+    for path in candidates:
+        try:
+            ledger = C.load_ledger(str(path))
+        except (OSError, ValueError) as exc:
+            C.emit_error(VERB, "local_state_failed", f"ledger {path} could not be read: {exc}",
+                         extra={"path": str(path)}, exit_code=2)
+        if ledger:
+            entries.extend(e for e in ledger.get("created", [])
+                           if os.path.realpath(e.get("report") or "") == os.path.realpath(args.report)
+                           and args.target in (e.get("name"), e.get("pane_id")))
+    if len(entries) != 1:
+        C.emit_error(VERB, "report_identity_missing", "report must bind one ledger entry; pass --created-file", exit_code=2)
+    entry = entries[0]
     C.set_trace_path(args.report)
     hold_ms = args.hold_ms
     t0 = time.monotonic()
@@ -67,8 +71,8 @@ def main(argv: list[str] | None = None) -> None:
     last_beat = t0
     settled_since: float | None = None
 
-    def report_ready() -> None:
-        if os.path.isfile(args.report):
+    def report_ready(observed=None) -> None:
+        if P.complete(entry, observed):
             C.emit_result(
                 VERB,
                 {
@@ -91,10 +95,19 @@ def main(argv: list[str] | None = None) -> None:
     while True:
         report_ready()
         status_event()
-        call = C.run_herdr(["agent", "get", args.target], GET_TIMEOUT_S)
-        report_ready()
+        call = C.run_herdr(["agent", "get", entry["pane_id"]], GET_TIMEOUT_S)
+        report_ready(call)
         status_event()
         failure = F.observation(call)
+        held = P.launch_held(entry) if failure == F.WORKER_GONE else None
+        if failure == F.WORKER_GONE and held:
+            # herdr has not registered it, but its launched process still runs (as wait_any.scan).
+            failure, status = None, "launched"
+        elif failure == F.WORKER_GONE and held is None and entry.get("launch_line") and entry.get("pane_id"):
+            # process-info did not answer, so whether the launch ended is unknown; poll again.
+            failure, status = None, "unobserved"
+        elif failure is None:
+            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if failure is not None:
             detail = call["json"]
             if failure == F.WORKER_BLOCKED:
@@ -102,18 +115,26 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, F.diagnostic_code(failure),
                          f"agent {args.target} observation failed and no report: {detail}",
                          extra=F.fields(failure))
-        status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
-        if status in SETTLED:
+        # A launch herdr never registered gives no idle prompt to read; once its
+        # report is published it is waited on as settled, so the wait still ends.
+        if status in SETTLED or (status == "launched" and P.prepared(entry)):
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
-            if (now - settled_since) * 1000 >= hold_ms:
-                report_ready()
+            # A published report is sealed only after its idle prompt holds
+            # for P.FINAL_SETTLE_S; give that seal its own bound past the hold.
+            published = P.prepared(entry)
+            bound_ms = hold_ms + (int(P.FINAL_SETTLE_S * 1000) + args.poll_ms if published else 0)
+            if (now - settled_since) * 1000 >= bound_ms:
+                report_ready(C.run_herdr(["agent", "get", entry["pane_id"]], GET_TIMEOUT_S))
                 status_event()
                 C.emit_error(
                     VERB,
                     "protocol_violation",
-                    f"agent {args.target} held {status} for {hold_ms} ms (--hold-ms) "
-                    f"and wrote no report at {args.report}",
+                    f"agent {args.target} held {status} for {bound_ms} ms (--hold-ms) "
+                    + (f"and its published report at {args.report} was never sealed" if published
+                       else f"and wrote no report at {args.report}")
+                    + ("; herdr never registered it, so close its tab with cleanup.py --attempt-id, whose exit seals it"
+                       if status == "launched" else ""),
                     extra=F.fields(F.TRANSIENT_FAILURE),
                 )
         else:

@@ -109,10 +109,18 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 #
 # The move for each error code, carried as `next` in the envelope. Each entry
 # stays under 200 characters so output_line never shortens it. A code not
-# listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
+# listed gets NEXT_DEFAULT; nothing checks that every emitted code has an entry.
 
 NEXT = {
     "round_busy": "Keep the running round; inspect its record.",
+    "round_unit": "The row names a decision unit that is not in docs/decisions/units: restore the admitted unit, "
+                  "then rerun the round.",
+    "dispatch_conflict": "This dispatch identity was already admitted with other settings: pass the same settings, "
+                         "or a new --task-id or --attempt-number for a new dispatch.",
+    "dispatch_unknown": "The dispatch may have started; never reissue it. Identify the existing worker with "
+                        "pending.py and the ledger, or ask the owner.",
+    "report_identity_missing": "Pass --created-file naming the run ledger whose one entry binds this --report and "
+                               "target; completion is read only through that entry.",
     "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
     "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
     "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
@@ -136,10 +144,10 @@ NEXT = {
                     "then move the pin in one commit.",
     "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
     "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
-    "occupied": "The pane already runs an agent and is in the ledger: run cleanup.py --created-file, then spawn once "
-                "more under another --name.",
-    "timeout": "spawn: the tab is in the ledger; run cleanup.py --created-file, then spawn once more. wait_report: run "
-               "herdr agent explain <target>; the report file stays the completion signal.",
+    "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
+                "goes to the owner with the tab id. Then spawn once more under another --name.",
+    "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then spawn with the next "
+               "--attempt-number. wait_report: herdr agent explain <target>; only a sealed report completes it.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
              "the owner herdr agent explain <target>; do not retry blindly.",
     "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
@@ -177,12 +185,12 @@ NEXT = {
                       "wait_report with --status-from <status_lines>.",
     "worker_blocked": "The owner's turn: show them the line; never answer it yourself. Once they have answered in the "
                       "pane, resume wait_report with --status-from <status_lines>.",
-    "died": "The pane is gone and no report exists: run cleanup.py --created-file, tell the owner, and spawn again "
-            "only on their word.",
-    "protocol_violation": "The worker settled without the report file: read herdr agent read <target> --source "
-                          "visible; re-deliver the protocol once, or show the owner.",
-    "close_failed": "Some ledger tabs are still open: run cleanup.py once more, then show the owner the ids; never "
-                    "close a tab by id yourself.",
+    "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
+            "the owner, and spawn again only on their word.",
+    "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
+                          "<target> --source visible; re-deliver the protocol once, or show the owner.",
+    "close_failed": "Tabs still open. failure_event TERMINAL_REFUSAL: show the owner the ids, no rerun; otherwise "
+                    "run cleanup.py once more, then show the owner any leftover. Never close a tab by id yourself.",
     "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
                  "then run scratch.py lane --lane <lane> --repo <repository> again.",
     "unmerged": "The branch has commits not in --into. Merging is the owner's act: show them branch, worktree and "
@@ -209,8 +217,8 @@ NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of cod
 
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
-    "Write your report to {report} by writing {report}.tmp in the same directory then renaming it; "
-    "that file is your only completion signal; do not run `herdr server stop`, `herdr update`, "
+    "Write your report to {report} by writing {report}.tmp in the same directory and publishing it as the next line says; "
+    "the report is completed only after the controller observes your final response; do not run `herdr server stop`, `herdr update`, "
     "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
     "close nothing you did not create. If you need a decision from me, append one line "
     "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
@@ -241,8 +249,40 @@ def protocol(report: str) -> str:
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
+SCOPE_RULE = (
+    "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
+    "report it as a question and do not do it. "
+    "Use disposable exploration for investigation; do not add permanent tests unless explicitly "
+    "delegated to implement a guard for an owner-approved guarantee. "
+)
+REVIEW_RULE = (
+    "Identify concrete defects only: give a reachable trigger and execution path, expected behavior "
+    "with its authoritative source, actual behavior, and evidence connecting the code to the defect. "
+    "Missing tests, coverage, untested combinations, hypothetical states and requests for regression "
+    "tests are not findings. Do not require new tests or new acceptance as a fix condition, including "
+    "under the wording insufficient evidence. An existing approved guard or acceptance "
+    "violation may be reported with its contract. Group manifestations of one root cause; zero findings "
+    "is a valid outcome. Separate undecided specifications as questions. Check every change against "
+    "the row's quotation and report unasked changes or citations too vague to establish their basis. "
+    "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
+)
+
+
+def publication(report, attempt_id):
+    import shlex
+    if not os.path.lexists(report + ".identity.json"):
+        # A pre-G7 entry (_reports.legacy) has no identity request for publish_report.py to bind,
+        # and a .tmp left in place blocks _reports.snapshot; its report file is the published body.
+        return f"After writing the report .tmp, rename it onto {report}. Then end your response.\n"
+    command = [sys.executable, os.path.join(os.path.dirname(__file__), "publish_report.py"),
+               "--report", report, "--attempt-id", protocol_attempt(report, attempt_id)]
+    return ("After writing the report .tmp, publish it with: "
+            + " ".join(shlex.quote(word) for word in command)
+            + ". This records identity outside the freeform body. Then end your response.\n")
+
+
 def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
@@ -259,20 +299,22 @@ FIXING_REVIEWER = (
     "Fix every finding you can within the row's requirements and acceptance, and every open item "
     "handed to you below, committing each fix by path. Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
-    "or one that needs the owner or an irreversible act. Never drop a finding.\n"
+    "or one that needs the owner or an irreversible act. Never drop a finding. "
+    "Refactor only within scope when needed and verify the final code.\n"
 )
 
 
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
                            prior_findings=None, fixing: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
-        "The report and status files and your scratch are the only permitted writes.\n"
+        "The only permitted writes are the report, its .tmp, the .ready.json that the publish command "
+        "above writes, the status files and your scratch.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
-    ) + (
+    ) + REVIEW_RULE + (
         "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, "
         "text outside <...> is literal:\n"
         "line 1: verdict: <ok, changes-needed or blocking>\n"

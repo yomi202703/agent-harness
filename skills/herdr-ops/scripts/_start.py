@@ -177,13 +177,17 @@ def launched_process(pane_id: str, kind: str, line: str) -> tuple[dict | None, b
         return None, False
     if not (call["exit"] == 0 and "result" in call["json"]):
         return None, False
-    info = call["json"]["result"].get("process_info") or {}
+    return launch_in(call["json"]["result"].get("process_info") or {}, kind, line), True
+
+
+def launch_in(info: dict, kind: str, line: str) -> dict | None:
+    """The foreground `kind` process in one `process-info` answer that holds `line`."""
     for proc in info.get("foreground_processes") or []:
         argv = proc.get("argv") or []
         if agent_process(proc, kind) and isinstance(argv, list) and line in argv[1:] \
                 and proc.get("pid") is not None:
-            return proc, True
-    return None, True
+            return proc
+    return None
 
 
 def observe(pane_id: str, kind: str, name: str, line: str, report_written, bound_s: float | None = None) -> dict:

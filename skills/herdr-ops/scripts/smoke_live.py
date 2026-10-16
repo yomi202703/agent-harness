@@ -50,7 +50,8 @@ def step(run_dir: str, script: str, args: list[str], record_as: str | None = Non
     proc = subprocess.run(
         [sys.executable, os.path.join(HERE, f"{script}.py"), *args],
         capture_output=True, text=True, timeout=STEP_TIMEOUT_S, check=False,
-        env={**os.environ, "HERDR_OPS_TRACE": os.path.join(run_dir, "trace.jsonl")},
+        env={**os.environ, "HERDR_OPS_TRACE": os.path.join(run_dir, "trace.jsonl"),
+             "HERDR_OPS_RUNS_ROOT": os.path.dirname(os.path.abspath(run_dir))},
     )
     try:
         parsed = json.loads(proc.stdout)
@@ -176,7 +177,7 @@ def writer_brief(n: int, report: str) -> str:
         f"Your cwd is a git worktree. Write the contents of `data/input.txt` into a new file `smoke-{n}.txt`, "
         f"then `git add smoke-{n}.txt` and `git commit -m 'smoke {n}'`. Do not push. "
         f"Then write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
-        f"write `{report}.tmp` in that directory first, then rename it to `report.md`. Then stop.\n"
+        f"write `{report}.tmp` in that directory and publish it using the protocol command, then end your response.\n"
     )
 
 
@@ -289,8 +290,8 @@ def main(argv: list[str] | None = None) -> None:
             return writer_brief(n, report)
         return (
             f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
-            f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
-            "Then stop. Run no other command.\n"
+            f"write `{report}.tmp` in that directory and publish it using the protocol command. "
+            "Then end your response.\n"
         )
 
     for n in range(1, args.runs + 1):
@@ -314,6 +315,9 @@ def main(argv: list[str] | None = None) -> None:
         if repo:
             spawn_args += ["--write", "--cwd", repo]
             head_before = git(repo, "rev-parse", "HEAD").strip()
+        else:
+            # A reader smoke has no repository work; use only its own scratch.
+            spawn_args += ["--cwd", run_dir]
         if args.model:
             spawn_args += ["--model", args.model]
         if args.effort:
@@ -344,6 +348,9 @@ def main(argv: list[str] | None = None) -> None:
         summary["spawn_ok"] += 1
         summary["attempts"].append(result_of(sp).get("attempts"))
 
+        with open(brief, "w", encoding="utf-8") as fh:
+            fh.write(C.compose_brief(report, brief_text(n, report), args.write, result_of(sp)["attempt_id"]))
+
         # The ledger tells deliver the entry is deferred: it launches the agent
         # with the brief rather than typing into an empty pane.
         dl = step(run_dir, "deliver", ["--target", name, "--created-file", ledger, "--text-file", brief])
@@ -356,7 +363,7 @@ def main(argv: list[str] | None = None) -> None:
             # By pane, as round.py does: a launch herdr has not named is still
             # watched by its pane (_start.py).
             target = result_of(sp).get("pane_id") or name
-            wr = step(run_dir, "wait_report", ["--target", target, "--report", report, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
+            wr = step(run_dir, "wait_report", ["--target", target, "--report", report, "--created-file", ledger, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
             if wr["exit"] == 0:
                 summary["report_ok"] += 1
                 summary["report_wait_s"].append(round(result_of(wr).get("waited_ms", 0) / 1000, 3))

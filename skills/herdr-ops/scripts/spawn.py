@@ -30,6 +30,8 @@ Report/status channels cannot overlap another live entry or an existing report.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 from contextlib import contextmanager
 import os
 import re
@@ -45,6 +47,7 @@ import _worker_failure as F  # noqa: E402
 import _worktree as W  # noqa: E402
 import _start as S  # noqa: E402
 import flags  # noqa: E402
+import _reports as P
 import scratch  # noqa: E402
 
 VERB = "spawn"
@@ -150,6 +153,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
     parser.add_argument("--name", required=True)
+    parser.add_argument("--task-id", help="unit/task identity, defaults to worker name")
+    parser.add_argument("--attempt-number", type=int, default=1)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--cwd", default=None)
     parser.add_argument("--write", action="store_true")
@@ -177,6 +182,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         C.emit_error(VERB, "report_not_absolute", f"--report must be an absolute path: {args.report!r}", exit_code=2)
     if args.worktree and not args.write:
         C.emit_error(VERB, "worktree_without_write", "--worktree is only for a --write worker", exit_code=2)
+    if args.attempt_number < 1:
+        parser.error("attempt-number must be positive")
     label = args.label or args.name
     if agent_args is not None and (args.model or args.effort):
         C.emit_error(VERB, "model_and_argv", "pass --model/--effort or agent argv after --, not both", exit_code=2)
@@ -223,21 +230,36 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         existing_ledger = load_admission_ledger(args.created_file)
         ledger = existing_ledger or C.new_ledger(workspace)
         R.admit_ledger(args.created_file, ledger)
+        dispatch_key = [ledger["run_id"], args.task_id or args.name, args.name, args.attempt_number]
+        dispatch_id = hashlib.sha256(json.dumps(dispatch_key).encode()).hexdigest()
+        # Hash the requested configuration: values never enter a diagnostic or ledger.
+        configuration = hashlib.sha256(json.dumps([cwd, args.kind, agent_args, args.write,
+            args.worktree, args.report, environment], sort_keys=True).encode()).hexdigest()
+        if ledger.get("cleaned_at"):
+            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
+        intent = ledger.setdefault("dispatches", {}).get(dispatch_id)
+        if intent:
+            if intent["configuration"] != configuration:
+                C.emit_error(VERB, "dispatch_conflict", "dispatch identity reused with different settings", exit_code=2)
+            prior = next((e for e in ledger["created"] if e.get("dispatch_id") == dispatch_id), None)
+            if prior and prior.get("spawn_state") in ("deferred", "running"):
+                C.emit_result(VERB, {**prior, "deferred": prior["spawn_state"] == "deferred", "reused": True})
+            C.emit_error(VERB, "dispatch_unknown", "dispatch may have started; do not reissue it automatically; "
+                         "identify the existing worker or obtain the owner's decision", exit_code=2,
+                         extra=F.fields(F.TERMINAL_REFUSAL))
         attempt_id = uuid.uuid4().hex
         allocate_report = args.report is None
         args.report = os.path.realpath(args.report or str(
             R.run_dir(args.created_file) / f"{args.name}-{attempt_id}" / "report.md"))
         channels = {args.report, os.path.realpath(args.report + ".status")}
-        if os.path.exists(args.report):
-            C.emit_error(VERB, "report_in_use", "final report already exists; allocate a fresh attempt", exit_code=2)
-        if not ledger.get("cleaned_at"):
-            for previous in ledger.get("created", []):
-                prior_report = previous.get("report")
-                if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
-                        previous.get("status_file") or prior_report + ".status")}:
-                    C.emit_error(VERB, "report_in_use", "report/status channel belongs to another live ledger entry", exit_code=2)
-        else:
-            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
+        if any(os.path.lexists(args.report + suffix) for suffix in
+               ("", ".tmp", ".status", ".identity.json", ".ready.json", ".final.json", ".settled.json")):
+            C.emit_error(VERB, "report_in_use", "report channel already has attempt evidence; allocate a fresh channel", exit_code=2)
+        for previous in ledger.get("created", []):
+            prior_report = previous.get("report")
+            if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
+                    previous.get("status_file") or prior_report + ".status")}:
+                C.emit_error(VERB, "report_in_use", "report/status channel belongs to another live ledger entry", exit_code=2)
         if allocate_report:
             os.makedirs(os.path.dirname(args.report), exist_ok=True)
         writer: dict | None = None
@@ -261,13 +283,28 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             R.atomic_json(args.created_file, ledger)
         R.admit_ledger(args.created_file, ledger, claim=True)
 
+        # G2: an uncertain allocation is never silently issued again.
+        ledger["dispatches"][dispatch_id] = {"identity": dispatch_key, "configuration": configuration}
+        C.write_ledger(args.created_file, ledger)
         attempts = 0
         with C.stage("tab_create"):
-            tab = C.run_herdr(
-                ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
-                TAB_TIMEOUT_S,
-            )
+            try:
+                tab = C.run_herdr(
+                    ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
+                    TAB_TIMEOUT_S,
+                )
+            except C.HerdrCallError:
+                # The herdr process never started, so it made no tab: withdraw
+                # the intent as for a definite refusal.
+                del ledger["dispatches"][dispatch_id]
+                C.write_ledger(args.created_file, ledger)
+                raise
         if F.observation(tab) is not None:
+            if definite_refusal(tab):
+                # herdr answered and created no tab: withdraw the intent so the
+                # same dispatch can be issued again cleanly.
+                del ledger["dispatches"][dispatch_id]
+                C.write_ledger(args.created_file, ledger)
             kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
             C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}",
                          extra=F.fields(F.observation(tab)))
@@ -294,6 +331,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             "cwd": cwd,
             "run_id": ledger["run_id"],
             "worker_id": args.name,
+            "task_id": args.task_id or args.name,
+            "dispatch_id": dispatch_id,
+            "attempt_number": args.attempt_number,
             "attempt_id": attempt_id,
             "report": args.report,
             "status_file": args.report + ".status",
@@ -304,9 +344,16 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             entry["status_before"] = status_before
         if lane is not None:
             entry["lane"] = lane
+        R.atomic_json(args.report + ".identity.json", P.identity(entry))
         ledger.setdefault("created", []).append(entry)
         lifecycle.update(path=args.created_file, ledger=ledger, entry=entry)
         C.write_ledger(args.created_file, ledger)
+
+        info = S.process_info(pane_id)
+        process = (info.get("json", {}).get("result") or {}).get("process_info") or {}
+        if info.get("exit") == 0 and process.get("shell_pid") is not None:
+            entry["shell_pid"] = process["shell_pid"]
+            C.write_ledger(args.created_file, ledger)
 
         if environment and not export_environment(pane_id, environment):
             C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
@@ -335,6 +382,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                     "cwd": cwd,
                     "run_id": ledger["run_id"],
                     "worker_id": args.name,
+                    "task_id": args.task_id or args.name,
+                    "dispatch_id": dispatch_id,
+                    "attempt_number": args.attempt_number,
                     "attempt_id": attempt_id,
                     "report": args.report,
                     "status_file": args.report + ".status",
@@ -351,7 +401,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             if busy_attempt > 0:
                 if pane_occupied(pane_id, args.kind):
                     C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)",
-                                 extra=F.fields(F.TRANSIENT_FAILURE))
+                                 extra={"attempt_id": attempt_id, **F.fields(F.TRANSIENT_FAILURE)})
                 C.sleep(BUSY_INTERVAL_S)
             attempts += 1
             with C.stage("agent_start", attempt=attempts):
@@ -376,6 +426,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                         "cwd": cwd,
                         "run_id": ledger["run_id"],
                         "worker_id": args.name,
+                        "task_id": args.task_id or args.name,
+                        "dispatch_id": dispatch_id,
+                        "attempt_number": args.attempt_number,
                         "attempt_id": attempt_id,
                         "report": args.report,
                         "status_file": args.report + ".status",
@@ -390,13 +443,22 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                 continue
             if code == "timeout":
                 C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}",
-                             extra=F.fields(F.observation(start)))
+                             extra={"attempt_id": attempt_id, **F.fields(F.observation(start))})
             F.require_call(start, context="agent start failed")
             C.emit_error(VERB, "error", f"agent start returned no result: {start['json']}",
                          extra=F.fields(F.TRANSIENT_FAILURE))
         else:
             C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}",
-                         extra=F.fields(F.TRANSIENT_FAILURE))
+                         extra={"attempt_id": attempt_id, **F.fields(F.TRANSIENT_FAILURE)})
+
+
+def definite_refusal(call):
+    """A tab create that certainly made no tab: herdr never ran, or answered with
+    a named error. A timeout or an unparseable answer leaves the tab unknown."""
+    code = C.error_code(call)
+    if code == "herdr_missing":
+        return True
+    return call["exit"] not in (None, 0) and code not in (None, "timeout", "unparseable")
 
 
 def load_admission_ledger(path):

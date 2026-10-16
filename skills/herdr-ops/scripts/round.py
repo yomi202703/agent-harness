@@ -68,6 +68,7 @@ import uuid
 
 import _common as C
 import _run_state as R
+import _reports as P
 import _worker_failure as F
 import _worktree as W
 import wait_any as A
@@ -216,6 +217,8 @@ def assignment(args):
         refuse("round_row", "row status must be open", "Work an open v2 row.")
     if row.get("decision") != args.unit:
         refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
+    if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
+        refuse("round_unit", "row decision unit does not exist", "Restore the admitted unit before dispatch.")
     return (f"Work TODO row {args.row}. Read it in {queue}.\n"
             f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
             "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
@@ -344,15 +347,54 @@ def cleanup_retry(record, ledger):
         R.commit(R.run_dir(ledger), state, [])
 
 
-def worker_evidence(ledger, entry):
+def ledger_entry(ledger, entry):
+    saved = C.load_ledger(str(ledger)) or {}
+    matches = [e for e in saved.get("created", []) if e.get("attempt_id") == entry.get("attempt_id")]
+    return matches[0] if len(matches) == 1 else None
+
+
+def completed_report(ledger, entry, observed=None):
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and P.complete(bound, observed)
+
+
+def published_report(ledger, entry):
+    """A report the worker has published, sealed or not: its work is finished.
+
+    Resume never re-sends answers to it; the wait stage seals it on its live
+    bound agent or on its gone worker (G7).
+    """
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and P.prepared(bound)
+
+
+def sealable_report(ledger, entry, observed):
+    """A published report whose bound agent is still there, holding a finished response.
+
+    Sealing needs the controller's observation of that response, which a dead
+    controller never made; the wait stage seals it instead of respawning. A
+    report whose worker has gone is sealed by complete() on that observation.
+    """
+    bound = ledger_entry(ledger, entry)
+    if not bound or not P.prepared(bound) or not observed or observed.get("exit") != 0:
+        return False
+    result = (observed.get("json") or {}).get("result")
+    agent = result.get("agent") if isinstance(result, dict) else None
+    return (isinstance(agent, dict) and agent.get("agent_status") in ("done", "idle")
+            and P.matches_agent(bound, agent))
+
+
+def worker_evidence(ledger, entry, observed=None):
     """Reconcile the worker's report/status before any recovery pane action."""
     saved = C.load_ledger(str(ledger))
     directory = R.run_dir(ledger)
     with R.lock(directory / "state.lock"):
         state, _ = R.load(directory, saved["run_id"])
         worker = state["workers"].get(entry.get("attempt_id"), {})
-        # A report published after a death observation still completes the work.
-        if entry.get("report") and Path(entry["report"]).is_file() and worker.get("terminal") != "result":
+        # A sealed report, or one its live bound agent can still seal, outlasts
+        # an earlier death observation.
+        if ((completed_report(ledger, entry) or sealable_report(ledger, entry, observed))
+                and worker.get("terminal") != "result"):
             worker.pop("terminal", None)
         state, events = A.scan(saved, state, 0, observe_panes=False)
         R.commit(directory, state, events)
@@ -403,18 +445,31 @@ def prepare_retry(args, record, save):
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
-        if entry.get("report") and Path(entry["report"]).is_file():
+        if completed_report(ledger, entry):
             record["stage"] = "wait_" + role
         else:
             # If only the controller died, a still-working attempt can finish
-            # its own commits. Otherwise replace the failed/missing reporter.
+            # its own commits, and a published report on its live bound agent
+            # is sealed by the wait stage. Otherwise replace the failed/missing reporter.
             observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
             failure = F.observation(observed)
-            worker_evidence(ledger, entry)
+            sealed = completed_report(ledger, entry, observed)
+            bound = ledger_entry(ledger, entry)
+            if (not sealed and failure == F.WORKER_GONE and published_report(ledger, entry)
+                    and P.launch_held(bound)):
+                # A launch herdr never registered can publish and then sit at its
+                # prompt, never exiting on its own. Closing its own tab ends it,
+                # and that exit seals the published report a respawn would discard.
+                record["retry_close"] = call("cleanup.py", "--created-file", ledger,
+                                             "--attempt-id", entry["attempt_id"])
+                observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+                failure = F.observation(observed)
+                sealed = completed_report(ledger, entry, observed)
+            worker_evidence(ledger, entry, observed)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
-            if entry.get("report") and Path(entry["report"]).is_file():
+            if sealed or sealable_report(ledger, entry, observed):
                 record["stage"] = "wait_" + role
             elif failure == F.TERMINAL_REFUSAL:
                 raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
@@ -484,18 +539,22 @@ def run(args, previous, record, save, resume=False):
             save()
             kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name = f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}"
+            name_key = f"dispatch_name_{record.get('retry_count', 0)}"
+            name = record[role].setdefault(name_key,
+                f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
+            save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
             entry = call("spawn.py", "--name", name, "--kind", kind, "--cwd", args.worktree,
-                         "--created-file", ledger, "--write", "--worktree", args.worktree)
+                         "--created-file", ledger, "--write", "--worktree", args.worktree,
+                         "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
             record[role].update({key: entry.get(key) for key in
-                                 ("model", "attempt_id", "report", "status_file", "pane_id")})
+                                 ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
             record[role]["deadline"] = time.time() + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
             state = worker_evidence(ledger, record[role])
-            if Path(record[role]["report"]).is_file() or state["open_questions"]:
+            if published_report(ledger, record[role]) or state["open_questions"]:
                 record["stage"] = "wait_" + role
             elif record["stage"] == "wait_" + role:
                 saved = C.load_ledger(str(ledger))
@@ -503,7 +562,7 @@ def run(args, previous, record, save, resume=False):
                           if a["attempt_id"] == record[role]["attempt_id"]}
                 for answer in latest.values():
                     state = worker_evidence(ledger, record[role])
-                    if Path(record[role]["report"]).is_file() or state["open_questions"]:
+                    if published_report(ledger, record[role]) or state["open_questions"]:
                         break
                     call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])

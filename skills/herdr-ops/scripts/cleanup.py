@@ -33,6 +33,8 @@ import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import _run_state as R  # noqa: E402
+import _reports as P
+import _start as S  # noqa: E402
 import scratch  # noqa: E402
 
 VERB = "cleanup"
@@ -40,15 +42,58 @@ LIST_TIMEOUT_S = 15
 CLOSE_TIMEOUT_S = 30
 
 
-def list_tabs(workspace: str | None) -> tuple[set[str], dict | None]:
+def list_tabs(workspace: str | None) -> tuple[dict[str, dict], dict | None]:
     argv = ["tab", "list"]
     if workspace:
         argv += ["--workspace", workspace]
     call = C.run_herdr(argv, LIST_TIMEOUT_S)
     if call["exit"] != 0:
-        return set(), call
+        return {}, call
     tabs = (call["json"].get("result") or {}).get("tabs") or []
-    return {str(t.get("tab_id")) for t in tabs}, None
+    return {str(t.get("tab_id")): t for t in tabs}, None
+
+
+def owned_tab(entry, tab):
+    """G6: an id alone is insufficient after another agent reuses the pane.
+
+    None means a herdr observation failed transiently, so ownership is
+    unknown rather than refused.
+    """
+    if not isinstance(tab, dict) or tab.get("pane_count") != 1:
+        return False
+    pane = entry.get("pane_id")
+    if not pane:
+        return False
+    observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
+    agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
+    if observed.get("exit") == 0 and agent:
+        bound = P.binding(entry, agent)
+        if bound is not False:
+            return bound
+        if agent.get("agent_status") not in F.DEAD_STATUSES:
+            return False
+    elif observed.get("exit") != 0:
+        event = F.observation(observed)
+        if event == F.TERMINAL_REFUSAL:
+            return False
+        if event != F.WORKER_GONE:
+            return None
+    # No live agent: an unstarted, unregistered or died worker. Only its own
+    # launched process, or its own shell idle, is ours.
+    observed = C.run_herdr(["pane", "process-info", "--pane", pane], LIST_TIMEOUT_S)
+    if observed.get("exit") != 0 and F.observation(observed) == F.TRANSIENT_FAILURE:
+        return None
+    info = (observed.get("json", {}).get("result") or {}).get("process_info") or {}
+    if observed.get("exit") == 0 and info.get("pane_id") == pane and entry.get("launch_line"):
+        # A launch herdr never registered is still this worker while its process holds the line.
+        proc = S.launch_in(info, entry.get("kind"), entry["launch_line"])
+        if proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]):
+            return True
+    # A ledger written before spawn recorded shell_pid binds the pane's own shell instead.
+    shell = entry["shell_pid"] if entry.get("shell_pid") is not None else info.get("shell_pid")
+    return (observed.get("exit") == 0 and info.get("pane_id") == pane and shell is not None
+            and info.get("shell_pid") == shell
+            and info.get("foreground_process_group_id") == shell)
 
 
 def close_tab(tab_id: str) -> dict:
@@ -132,6 +177,11 @@ def main(argv: list[str] | None = None) -> None:
             continue
         if tab_id not in live:
             already_gone.append(tab_id)
+            continue
+        owned = owned_tab(entry, live[tab_id])
+        if not owned:
+            close_errors.append(f"{tab_id}: ownership unconfirmed")
+            failures.append(F.TRANSIENT_FAILURE if owned is None else F.TERMINAL_REFUSAL)
             continue
         if args.dry_run:
             closed.append(tab_id)

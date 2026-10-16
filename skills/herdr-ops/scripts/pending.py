@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Recover active attempts, questions, unacked events and waiter ownership from disk.
 
-No herdr or git subprocesses; tab_alive remains unknown. Saved writer identity
+No git subprocesses; tab_alive remains unknown. The herdr calls are one
+`agent get` on a pre-G7 worker whose published report is not yet sealed, and,
+when that worker was launched by deliver.py and herdr shows it gone, one
+`pane process-info` to see that its launch no longer holds the pane, so a
+worker that has gone since counts as finished (G7); it writes no seal or run
+file, which stays a waiter's to write. Saved writer identity
 is copied from the ledger. Cleaned runs stay visible while durable work is open.
 """
 from __future__ import annotations
@@ -12,10 +17,26 @@ import os
 from pathlib import Path
 
 import _common as C
+import _reports as P
 import _run_state as R
 import wait_any as A
 
 VERB = "pending"
+
+
+def sealed(entry):
+    """Only a sealed, identity-bound report, or the exit that seals one, finishes a worker (G7), never a file."""
+    if not entry.get("report"):
+        return False
+    if P.complete(entry):
+        return True
+    if not P.legacy(entry) or not P.prepared(entry):
+        return False
+    # No waiter seals a pre-G7 entry left unfinished; observe its worker once,
+    # reading only: the exit that would seal its report finishes the row. For a
+    # launched worker, exited() adds one process-info after a gone verdict.
+    call = C.run_herdr(["agent", "get", entry.get("pane_id") or entry["name"]], A.GET_TIMEOUT_S)
+    return P.exited(entry, call)
 
 
 def worker_row(entry, state, cleaned=False):
@@ -24,7 +45,7 @@ def worker_row(entry, state, cleaned=False):
     row = {"name": entry.get("name"), "kind": entry.get("kind"), "tab_id": entry.get("tab_id"),
            "started": entry.get("started"), "tab_alive": None, "report": report,
            "attempt_id": R.attempt(entry), "terminal": worker.get("terminal"),
-           "active": not cleaned and not worker.get("terminal") and not (report and os.path.isfile(report)),
+           "active": not cleaned and not worker.get("terminal") and not sealed(entry),
            "paused": worker.get("paused", False)}
     if report:
         row["report_exists"] = os.path.isfile(report)
