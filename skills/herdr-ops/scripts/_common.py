@@ -217,7 +217,7 @@ NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of cod
 
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
-    "Write your report to {report} by writing {report}.tmp in the same directory and using the publication command below; "
+    "Write your report to {report} by writing {report}.tmp in the same directory and publishing it as the next line says; "
     "the report is completed only after the controller observes your final response; do not run `herdr server stop`, `herdr update`, "
     "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
     "close nothing you did not create. If you need a decision from me, append one line "
