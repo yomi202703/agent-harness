@@ -1,0 +1,10 @@
+# TODO row t-ah-20261016-171158 (d-ah-20261016-171130): carry the rest of lane test-sunset-2 onto main; lands after ts-herdr-1 and grill-retire-1.
+lane = "ts-repo-1"
+owned_paths = ["tests/**", "scripts/check_test_evidence.py", "skills/codex-ops/scripts/tests/**", "skills/deadcode/scripts/tests/**", "skills/grok-ops/scripts/tests/**", "skills/leak-check/**", "skills/opencode-ops/scripts/tests/**", "skills/work-report/scripts/tests/**", "skills/xlsx-router/scripts/tests/**", "_dev/plan/evidence-driven-review-spec.md"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "test-evidence"
+command = ["python3", "scripts/check_test_evidence.py"]
+red_at_base = "check_test_evidence.py names kept tests without an EVIDENCE.jsonl line at main; this lane, after ts-herdr-1 and grill-retire-1, makes it pass"

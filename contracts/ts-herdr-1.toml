@@ -1,0 +1,10 @@
+# TODO row t-ah-20261016-171156 (d-ah-20261016-171130): carry lane test-sunset-2's herdr-ops part onto main.
+lane = "ts-herdr-1"
+owned_paths = ["skills/herdr-ops/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "herdr-ops-guards"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]
+red_at_base = "main's outside_check.py and review_summary.py changes (d-ah-20261016-164935, d-ah-20261016-170728) leave legacy herdr-ops tests asserting the old behaviour red; this lane replaces those suites with guards"

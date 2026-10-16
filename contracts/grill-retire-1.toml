@@ -1,0 +1,14 @@
+# TODO row t-ah-20261016-171157 (d-ah-20261016-171129): retire grill-run.
+lane = "grill-retire-1"
+owned_paths = ["skills/grill-run/**", "registry.toml", "scripts/check.py", "skills/grok-ops/reference/grok-manual.md", "_dev/plan/grill-run-v2-design.md", "_dev/archive/**"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grill-run-gone"
+command = ["test", "!", "-e", "skills/grill-run"]
+red_at_base = "skills/grill-run exists at base; this lane deletes it"
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
