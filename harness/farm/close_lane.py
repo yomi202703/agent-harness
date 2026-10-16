@@ -436,6 +436,48 @@ def claude_project_name(worktree: Path) -> str:
     return slug[:200] + "-" + (suffix or "0")
 
 
+def claude_project_owned(project: Path, worktree: Path) -> bool:
+    """Whether a record in this directory names worktree as its original cwd."""
+    index = project / "sessions-index.json"
+    try:
+        if json.loads(index.read_text(encoding="utf-8")).get("originalPath") == str(worktree):
+            return True
+    except (OSError, ValueError, AttributeError):
+        pass
+    for transcript in project.glob("*.jsonl"):
+        try:
+            with transcript.open(encoding="utf-8") as stream:
+                for line in stream:
+                    data = json.loads(line) if line.strip() else None
+                    if isinstance(data, dict) and "cwd" in data:
+                        if data["cwd"] == str(worktree):
+                            return True
+                        break
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def claude_project_dirs(projects: Path, worktree: Path) -> list[Path]:
+    """The directories Claude Code may have named for worktree.
+
+    Past 200 units the name ends in a hash whose function differs between
+    Claude Code builds (Node falls back to a JS string hash, the native Bun
+    build uses Bun.hash), so a long path also matches any directory with the
+    same 200-unit slug and a base-36 suffix whose own records name worktree.
+    """
+    name = claude_project_name(worktree)
+    found = [projects / name]
+    if len(name) > 200 and projects.is_dir() and not projects.is_symlink():
+        stem = re.escape(name[:201])
+        for candidate in sorted(projects.iterdir()):
+            if (candidate.name != name and re.fullmatch(stem + r"[0-9a-z]+", candidate.name)
+                    and not candidate.is_symlink() and candidate.is_dir()
+                    and claude_project_owned(candidate, worktree)):
+                found.append(candidate)
+    return found
+
+
 def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     """A reason to keep this exact directory, or empty when it can be removed."""
     transcripts = list(project.glob("*.jsonl"))
@@ -467,6 +509,7 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
                 or not isinstance(data.get("sessionId"), str)):
             return f"cannot establish session ownership: {record}"
         if (claude_project_name(Path(data["cwd"])) == project.name
+                or Path(data["cwd"]) == worktree
                 or data.get("sessionId") in session_ids):
             return f"live session pid={pid} ({record})"
 
@@ -511,9 +554,19 @@ def close_claude_project(worktree: Path, retry: str = "") -> str:
     worktree = Path(os.path.realpath(worktree))
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
     projects = config / "projects"
-    project = projects / claude_project_name(worktree)
     then = f"; once the cause is gone, run: {retry}" if retry else ""
     deadline = time.monotonic() + CLAUDE_EXIT_GRACE
+    try:
+        candidates = claude_project_dirs(projects, worktree)
+    except OSError as exc:
+        return f"Claude project kept: {projects} ({exc}){then}"
+    return "; ".join(filter(None, (
+        remove_claude_project(project, projects, worktree, config, then, deadline)
+        for project in candidates)))
+
+
+def remove_claude_project(project: Path, projects: Path, worktree: Path, config: Path,
+                          then: str, deadline: float) -> str:
     try:
         if not project.exists() and not project.is_symlink():
             return ""
@@ -724,6 +777,9 @@ def main(argv: list[str] | None = None) -> int:
     for problem in (runs_problem, claude_problem):
         if problem:
             print(f"close-lane: lane closed, but {problem}", file=sys.stderr)
+    # A kept Claude project is the decided outcome, reported with its own
+    # retry; it does not leave the close unfinished, so integrate's
+    # "rerun close_lane.py" (which refuses a closed lane) is never printed.
     if not args.abandon and present and not args.keep_worktree:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else
@@ -740,7 +796,7 @@ def main(argv: list[str] | None = None) -> int:
           + (f" commit={commit}" if commit else "")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
-    if runs_problem or claude_problem:
+    if runs_problem:
         return 1
     return 0
 

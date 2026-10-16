@@ -943,7 +943,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         record = self.session(os.getpid())
         errors = io.StringIO()
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 1)
+            self.assertEqual(self.run_close(), 0)
         self.assertTrue((mine / "s-1.jsonl").is_file())
         self.assertIn(f"Claude project kept: {mine} (live session pid={os.getpid()}",
                       errors.getvalue())
@@ -957,7 +957,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         record = self.session(os.getpid())
         errors = io.StringIO()
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 1)
+            self.assertEqual(self.run_close(), 0)
         retry = errors.getvalue().split("once the cause is gone, run: ")[1].splitlines()[0]
         argv = shlex.split(retry)
         self.assertEqual(argv[-1], "--claude-project-only")
@@ -983,7 +983,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.session(2 ** 80)
         errors = io.StringIO()
         with redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 1)
+            self.assertEqual(self.run_close(), 0)
         self.assertTrue((mine / "s-1.jsonl").is_file())
         self.assertIn("cannot establish session liveness", errors.getvalue())
         self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
@@ -997,13 +997,48 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertEqual(self.mod.close_claude_project(link / self.worktree.name), "")
         self.assertFalse(mine.exists())
 
+    def test_a_kept_project_lets_a_landing_finish(self) -> None:
+        # integrate.py treats a nonzero close as unfinished and tells the user
+        # to rerun close_lane.py, which refuses a closed lane; the kept project
+        # is reported with its own retry instead.
+        mine = self.mine()
+        self.session(os.getpid())
+        errors = io.StringIO()
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 0)
+        self.assertTrue(mine.is_dir())
+        self.assertIn("--claude-project-only", errors.getvalue())
+
+    def long_worktree(self) -> Path:
+        long = self.base / ("long-segment-" * 16) / "lane-demo"
+        long.mkdir(parents=True)
+        return long
+
+    def test_a_long_path_project_under_another_hash_is_removed(self) -> None:
+        # The native Bun build hashes a long path with Bun.hash, not the JS
+        # string hash, so its directory has the same slug and another suffix.
+        long = self.long_worktree()
+        name = self.mod.claude_project_name(long)
+        bun = self.project(name[:201] + "zz9bun", long)
+        self.assertEqual(self.mod.close_claude_project(long), "")
+        self.assertFalse(bun.exists())
+
+    def test_a_long_path_project_another_cwd_owns_is_untouched(self) -> None:
+        long = self.long_worktree()
+        name = self.mod.claude_project_name(long)
+        other = self.project(name[:201] + "zz9bun", long.parent / "lane.demo")
+        empty = self.project(name[:201] + "abc")
+        self.assertEqual(self.mod.close_claude_project(long), "")
+        self.assertTrue((other / "s-1.jsonl").is_file())
+        self.assertTrue(empty.is_dir())
+
     def test_a_project_another_cwd_owns_is_kept(self) -> None:
         # lane.demo and lane-demo encode to one name; the transcript tells them apart.
         shared = self.project(self.mod.claude_project_name(self.worktree),
                               self.base / "lane.demo")
         errors = io.StringIO()
         with redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 1)
+            self.assertEqual(self.run_close(), 0)
         self.assertTrue((shared / "s-1.jsonl").is_file())
         self.assertIn("another cwd owns", errors.getvalue())
 
