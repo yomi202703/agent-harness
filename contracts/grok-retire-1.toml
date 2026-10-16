@@ -1,0 +1,18 @@
+# TODO row t-ah-20261016-173308 (d-ah-20261016-173259): retire grok.
+lane = "grok-retire-1"
+owned_paths = ["skills/grok-ops/**", "registry.toml", "scripts/skill_policy.py", "scripts/check_skill_policy.py", "tests/test_skill_policy_adapters.py", "tests/test_skill_lifecycle.py", "skills/codex-ops/scripts/tests/test_client.py", "harness/verify/vault_check.py"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grok-ops-gone"
+command = ["test", "!", "-e", "skills/grok-ops"]
+red_at_base = "skills/grok-ops exists at base; this lane deletes it"
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "skill-policy-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_skill_policy_adapters.py", "tests/test_skill_lifecycle.py", "skills/codex-ops/scripts/tests/test_client.py"]
