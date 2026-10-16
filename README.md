@@ -69,6 +69,14 @@ that excludes any target fails validation. `enabled` is the common ON/OFF
 switch, initially matching the owner's Claude state. Use `harnessctl.py skill
 NAME on|off` to change it and reconcile all targets. OFF removes the managed
 discovery links and projects native Claude/Codex/Pi switches; ON restores them.
+A discovery path that holds an entry other than this harness's link stops the
+command with a `collision` error naming the path; move or remove the entry,
+then rerun the command the error names. `skill NAME on` and `register` stop on
+any such entry at the edited skill's path. `install` stops on one at a path
+where this harness last removed its own link, even with `--replace`, since the
+entry was made while the skill was OFF. Elsewhere `install --replace` moves the
+entry into the transaction backup, unless it holds files the canonical source
+lacks (`.git` included), which also stops it.
 Other clients' unrelated skills and settings stay outside this policy.
 Unsupported TOML table forms
 stop installation before writing settings, with an error naming the conflict.
