@@ -14,10 +14,9 @@ def row(root, identity):
     if not queue.is_file() or not V3.v3_queue(queue):
         return None
     rows, _ = V3.load(root)
-    matches = [r for r in rows if r["id"] == identity]
-    if len(matches) != 1:
-        raise ValueError("task id must identify one Spec row")
-    return matches[0]
+    # A herdr task id that names no row (spawn defaults it to the worker
+    # name) is ordinary delegated work, not a Spec task.
+    return next((r for r in rows if r["id"] == identity), None)
 
 
 def controller_root(worktree):
