@@ -671,12 +671,16 @@ def validate_lane(root: Path, lane: str, rows, specs):
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
-    others = conflicts([*spec.owned_paths, spec.path], active, except_lane=lane)
+    # The contract is the lane's ownership: the controller may narrow it from
+    # the Spec's Owned paths (sections 2.6, 5.4), and the farm grants that.
+    others = conflicts(current["owned_paths"], active, except_lane=lane)
     if others:
         raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):
         raise V3Error(f"row {row['id']} has more than one active lane")
-    base, head = entry["base_commit"], f"refs/heads/lane/{lane}"
+    base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"
+    if not isinstance(base, str) or not base:
+        raise V3Error(f"lane {lane} records no base_commit")
     baseline = git(root, "show", f"{base}:{spec.path}", check=False)
     baseline_spec = read_spec(root, spec.path, {spec.path: baseline.stdout.decode()}) if baseline.returncode == 0 else spec
     # --no-renames yields both sides of a rename, even with odd path bytes.
