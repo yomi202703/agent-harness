@@ -109,10 +109,18 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 #
 # The move for each error code, carried as `next` in the envelope. Each entry
 # stays under 200 characters so output_line never shortens it. A code not
-# listed gets NEXT_DEFAULT; test_next.py fails on any emitted code missing here.
+# listed gets NEXT_DEFAULT, so every code a script emits has its own entry here.
 
 NEXT = {
     "round_busy": "Keep the running round; inspect its record.",
+    "round_unit": "The row names a decision unit that is not in docs/decisions/units: restore the admitted unit, "
+                  "then rerun the round.",
+    "dispatch_conflict": "This dispatch identity was already admitted with other settings: pass the same settings, "
+                         "or a new --task-id or --attempt-number for a new dispatch.",
+    "dispatch_unknown": "The dispatch may have started; never reissue it. Identify the existing worker with "
+                        "pending.py and the ledger, or ask the owner.",
+    "report_identity_missing": "Pass --created-file naming the run ledger whose one entry binds this --report and "
+                               "target; completion is read only through that entry.",
     "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
     "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
     "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
@@ -139,7 +147,7 @@ NEXT = {
     "occupied": "The pane already runs an agent and is in the ledger: run cleanup.py --created-file, then spawn once "
                 "more under another --name.",
     "timeout": "spawn: the tab is in the ledger; run cleanup.py --created-file, then spawn once more. wait_report: run "
-               "herdr agent explain <target>; the report file stays the completion signal.",
+               "herdr agent explain <target>; only the sealed report bound to the ledger entry completes it.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
              "the owner herdr agent explain <target>; do not retry blindly.",
     "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
@@ -177,10 +185,10 @@ NEXT = {
                       "wait_report with --status-from <status_lines>.",
     "worker_blocked": "The owner's turn: show them the line; never answer it yourself. Once they have answered in the "
                       "pane, resume wait_report with --status-from <status_lines>.",
-    "died": "The pane is gone and no report exists: run cleanup.py --created-file, tell the owner, and spawn again "
-            "only on their word.",
-    "protocol_violation": "The worker settled without the report file: read herdr agent read <target> --source "
-                          "visible; re-deliver the protocol once, or show the owner.",
+    "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
+            "the owner, and spawn again only on their word.",
+    "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
+                          "<target> --source visible; re-deliver the protocol once, or show the owner.",
     "close_failed": "Some ledger tabs are still open: run cleanup.py once more, then show the owner the ids; never "
                     "close a tab by id yourself.",
     "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
