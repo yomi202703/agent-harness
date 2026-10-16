@@ -4563,6 +4563,9 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     registered = dict(graph, current_node=node["id"])
                     clock.left = _run_prompt.left = "recording"
                     err = remember_history(conv, registered, registration=True)
+                    if err and err.startswith(PROOF_UNSAVED):
+                        # Proven sent, only its proof unwritten: unsettled.
+                        return 11, err
                     return (9, err) if err else None
         pause(ISSUE_EVERY_S)
     return 5, "the new stored user turn could not be proven before the deadline"
@@ -4633,6 +4636,16 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # again, even if the page answers without the new turn.
     clock.enter("register")
     refused = await_reply_issue(ws, conv, prompt, before, clock)
+    if refused and refused[0] == 11:
+        clock.done()
+        target["conversation_id"] = conv
+        print(conv, flush=True)
+        clock.printed_id = conv
+        clock.left = _run_prompt.left = "issued"
+        print(f"chatgpt-app: reply unsettled: conversation {conv} stores this "
+              f"reply, but {refused[1]}", file=sys.stderr)
+        main.next_move = FETCH_LATER_NEXT.format(conv=conv)
+        return 11
     if refused:
         rc, why = refused
         print(f"ERROR: {why}; reply was not sent again", file=sys.stderr)

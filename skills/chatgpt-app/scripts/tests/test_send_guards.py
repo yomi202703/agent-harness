@@ -1277,3 +1277,37 @@ def test_a_fetch_of_a_changed_never_replied_conversation_names_no_fetch(
     assert "earlier turns changed" in err
     assert "fetch again" not in err
     assert "a reply to it is refused" in err
+
+
+def test_a_reply_whose_registration_proof_is_not_saved_is_unsettled(
+        world, capsys, monkeypatch):
+    # The new user turn was proven stored exactly; only writing its proof
+    # failed. That is unsettled (11) with the id printed, as for a send,
+    # never a refusal (9), and a fetch then saves the proof.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step, replace = win.step, os.replace
+    def unwritable(name, js):
+        got = step(name, js)
+        if name == "send":
+            def boom(*_args):
+                raise OSError("disk full")
+            monkeypatch.setattr(ask.os, "replace", boom)
+        return got
+    monkeypatch.setattr(win, "step", unwritable)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "could not be saved" in captured.err and "NEXT:" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert win.clicks == 2
+    monkeypatch.setattr(ask.os, "replace", replace)
+    monkeypatch.setattr(win, "step", step)
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    assert ask.issued_record(conv)["history"][-1]["message"]["author"]["role"] \
+        == "assistant"
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert world.account.conversations[conv] == [
+        PROMPT, "More context.", "One more definition."]
