@@ -863,6 +863,56 @@ def start_conversation(world, capsys):
     return "c-0001"
 
 
+@pytest.mark.parametrize("hang,what,clicks", [
+    ("insert", "the composer may hold the prompt", 0),
+    ("click", "the click may have sent the prompt", 1),
+])
+def test_a_reply_whose_page_stops_answering_ends_at_the_timeout(
+        page, capsys, hang, what, clicks):
+    # Finding 27:2: a reply that met its --timeout while inserting or
+    # clicking exited 8 with a take-back message; as a send's, it exits 5
+    # naming the stage, asks nothing more of the page and never clicks again.
+    conv = start_conversation(page, capsys)
+    window = page.windows[WORKER]
+    window.asked.clear()
+    window.hang = hang
+    start = page.now[0]
+    rc = ask.main(["reply", conv, "More context.", "--timeout", "60"])
+    captured = capsys.readouterr()
+    assert rc == 5, f"exit {rc}: {captured.err}"
+    assert f"TIMEOUT after 60s, in the send's {hang} stage" in captured.err, \
+        captured.err
+    assert what in captured.err and f"conversation {conv} is known" in captured.err
+    assert ask.main.next_move, "a NEXT line follows"
+    assert window.hang == "hung" and window.asked[-1] == hang, window.asked
+    assert page.now[0] - start <= 60, "the reply ended by its deadline"
+    assert window.asked.count("click") == clicks, "a cut-off click is never repeated"
+    assert captured.out == ""
+
+
+def test_a_reply_whose_insertion_was_cut_off_is_not_taken_back(
+        world, capsys, monkeypatch):
+    # Finding 27:2: an insertion whose answer the deadline cut off (the
+    # connection dropped, a refusal returned) exits 5 in the insert stage,
+    # not 8 after a take-back that would ask the page again.
+    conv = start_conversation(world, capsys)
+    insert = ask.insert_prompt
+    def cut_off(ws, prompt, token, **kw):
+        insert(ws, prompt, token, **kw)
+        ws.timed_out = True
+        return None, "the page did not answer"
+    monkeypatch.setattr(ask, "insert_prompt", cut_off)
+    taken = []
+    monkeypatch.setattr(ask, "_take_back_reply",
+                        lambda *a: taken.append(a) or False)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
+    captured = capsys.readouterr()
+    assert "in the send's insert stage" in captured.err, captured.err
+    assert "the composer may hold the prompt" in captured.err
+    assert ask.REPLY_LEFT not in captured.err and not taken
+    assert captured.out == ""
+
+
 def test_a_reply_while_another_reply_runs_names_that_reply(world, capsys):
     # Finding 19:5: the conversation's reply lock held exited 6 with the
     # generic NEXT for busy windows, which says nothing of the other reply.

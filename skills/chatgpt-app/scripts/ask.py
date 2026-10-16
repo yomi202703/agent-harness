@@ -4858,9 +4858,16 @@ REPLY_DRAFT_NEXT = ("report that the conversation's composer held text before "
 
 
 def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
-    """Continue only a saved, unchanged issued branch, with one possible click."""
+    """Continue only a saved, unchanged issued branch, with one possible click.
+
+    As run_prompt's, a stage that meets the deadline exits 5 (timed_out)
+    naming that stage and what had been sent, and nothing more is asked of
+    the page: no take-back, no second click (finding 27:2)."""
     where = target.get("port", PORT)
     clock.left = _run_prompt.left = "nothing"
+
+    def late_now():
+        return late() or getattr(ws, "timed_out", False)
     clock.conversation_id = conv
     clock.reply = True
     clock.reply_own = None
@@ -4896,6 +4903,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               file=sys.stderr)
         return 8
     refusal, rc = reply_before(ws, conv, before)
+    if refusal and late_now():
+        return timed_out(clock, "nothing", where)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         if rc == 9 or refusal == REPLY_GAINED:
@@ -4903,17 +4912,24 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return rc
     if effort != "keep" and not (ensure_effort(ws, effort)
                                  or ensure_effort(ws, effort)):
+        if late_now():
+            return timed_out(clock, "nothing", where)
         print("ERROR: could not set effort; nothing sent", file=sys.stderr)
         return 7
     model = read_model(ws) if meta_path else None
     state = read_state(ws)
     clock.enter("insert")
     token, refusal = arm_reply_guard(ws, conv, last_prompt)
+    if refusal and late_now():
+        return timed_out(clock, "nothing", where)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         return 8
     clock.left = _run_prompt.left = "typed"
     _typed, refusal = insert_prompt(ws, prompt, token)
+    if late_now():
+        # The page may still be inserting: no take-back is tried.
+        return timed_out(clock, "typed", where)
     if refusal and refusal.startswith(SEND_STEP_REFUSALS["not empty"]):
         # Refused before any text went in: the composer held text that is
         # not this reply, which no take-back may touch (finding 17:7).
@@ -4935,6 +4951,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # The request-service proof includes text invisible in the virtualized
     # DOM. Recheck it immediately before the guarded click as well.
     refusal, rc = reply_before(ws, conv, before)
+    if refusal and late_now():
+        return timed_out(clock, "typed", where)
     if refusal:
         taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -4949,6 +4967,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # take longer: arm again on the same proof just before the click.
     old_token = token
     token, refusal = arm_reply_guard(ws, conv, last_prompt)
+    if refusal and late_now():
+        return timed_out(clock, "typed", where)
     if refusal:
         taken = _take_back_reply(ws, conv, old_token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -4971,6 +4991,10 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
         unmarked = unmark_replied(conv, prior_mark)
+        if late_now():
+            if unmarked:
+                print(f"chatgpt-app: {unmarked}", file=sys.stderr)
+            return timed_out(clock, "typed", where)
         print(f"ERROR: {refusal}; nothing sent"
               + (f"; {unmarked}" if unmarked else ""), file=sys.stderr)
         if unmarked:
@@ -4978,6 +5002,10 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
                               f"refuse the owner's later turns; then "
                               f"{NEXT_MOVE[8]}")
         return 8
+    if late_now():
+        # Never clicked again: an answer the deadline cut off may have been
+        # a click, and the reply mark stays for the fetch to check.
+        return timed_out(clock, "maybe", where)
     # True and unknown clicks both go to the graph. Existing rendered turns
     # cannot be evidence that this reply registered. Never reinsert or click
     # again, even if the page answers without the new turn.
@@ -4993,6 +5021,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               f"reply, but {refused[1]}", file=sys.stderr)
         main.next_move = FETCH_LATER_NEXT.format(conv=conv)
         return 11
+    if refused and refused[0] == 5 and late_now():
+        return timed_out(clock, "maybe", where)
     if refused:
         rc, why = refused
         print(f"ERROR: {why}; reply was not sent again", file=sys.stderr)
