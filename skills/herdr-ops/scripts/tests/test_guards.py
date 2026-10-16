@@ -398,6 +398,15 @@ def test_counted_retry_and_done_bind_a_single_judged_commit(monkeypatch, tmp_pat
               'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
     ROUND.prepare_retry(None, record, lambda: None)
     assert record['stage'] == 'wait_writer' and record['writer']['attempt_id'] == entry['attempt_id']
+    # An unsealed report on a gone pane can never be sealed: respawn, not wait.
+    gone = {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: gone)
+    respawned = []
+    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: respawned.append(a))
+    record.update(retry_count=0, stage='deliver_writer',
+                  writer={k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')})
+    ROUND.prepare_retry(None, record, lambda: None)
+    assert record['stage'] == 'spawn_writer' and respawned, 'an unsealable report spent the retry on a wait'
     record = {'retry_count': 0}
     F.persist_stop(record, {'code': 'controller_died'}, F.TRANSIENT_FAILURE)
     assert record['stop_state'] == 'died'

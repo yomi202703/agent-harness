@@ -358,25 +358,33 @@ def completed_report(ledger, entry, observed=None):
     return bool(bound) and P.complete(bound, observed)
 
 
-def published_report(ledger, entry, observed=None):
-    """A retry keeps an attempt whose identity-bound report is published.
+def sealable_report(ledger, entry, observed):
+    """A published report whose bound agent is still there, holding a finished response.
 
-    Sealing needs the controller's observation of a finished response, which a
-    dead controller never made; the wait stage seals it instead of respawning.
+    Sealing needs the controller's observation of that response, which a dead
+    controller never made; the wait stage seals it instead of respawning. A
+    report whose pane has gone can never be sealed, so it is not kept.
     """
     bound = ledger_entry(ledger, entry)
-    return bool(bound) and (P.complete(bound, observed) or P.prepared(bound))
+    if not bound or not P.prepared(bound) or not observed or observed.get("exit") != 0:
+        return False
+    result = (observed.get("json") or {}).get("result")
+    agent = result.get("agent") if isinstance(result, dict) else None
+    return (isinstance(agent, dict) and agent.get("agent_status") in ("done", "idle")
+            and P.matches_agent(bound, agent))
 
 
-def worker_evidence(ledger, entry):
+def worker_evidence(ledger, entry, observed=None):
     """Reconcile the worker's report/status before any recovery pane action."""
     saved = C.load_ledger(str(ledger))
     directory = R.run_dir(ledger)
     with R.lock(directory / "state.lock"):
         state, _ = R.load(directory, saved["run_id"])
         worker = state["workers"].get(entry.get("attempt_id"), {})
-        # A report published after a death observation still completes the work.
-        if published_report(ledger, entry) and worker.get("terminal") != "result":
+        # A sealed report, or one its live bound agent can still seal, outlasts
+        # an earlier death observation; an unsealed one on a gone pane does not.
+        if ((completed_report(ledger, entry) or sealable_report(ledger, entry, observed))
+                and worker.get("terminal") != "result"):
             worker.pop("terminal", None)
         state, events = A.scan(saved, state, 0, observe_panes=False)
         R.commit(directory, state, events)
@@ -427,18 +435,20 @@ def prepare_retry(args, record, save):
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
-        if published_report(ledger, entry):
+        if completed_report(ledger, entry):
             record["stage"] = "wait_" + role
         else:
             # If only the controller died, a still-working attempt can finish
-            # its own commits. Otherwise replace the failed/missing reporter.
+            # its own commits, and a published report on its live bound agent
+            # is sealed by the wait stage. Otherwise replace the failed/missing reporter.
             observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
             failure = F.observation(observed)
-            worker_evidence(ledger, entry)
+            sealed = completed_report(ledger, entry, observed)
+            worker_evidence(ledger, entry, observed)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
-            if published_report(ledger, entry, observed):
+            if sealed or sealable_report(ledger, entry, observed):
                 record["stage"] = "wait_" + role
             elif failure == F.TERMINAL_REFUSAL:
                 raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
