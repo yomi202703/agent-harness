@@ -4577,10 +4577,16 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                 if after:
                     node = after[0]
                     msg = _message(node)
-                    if (msg is None or _role(node) != "user"
-                            or msg["status"] != FINISHED or _text(msg) != prompt
-                            or _exchange(msg) is None):
+                    if msg is not None and (_role(node) != "user" or (
+                            msg["status"] == FINISHED
+                            and _text(msg) != prompt)):
                         return 9, "the new stored user turn is not the reply typed"
+                    if (msg is None or msg["status"] != FINISHED
+                            or _exchange(msg) is None):
+                        # Not yet registered whole, as stored_prompt reads
+                        # an unfinished prompt for a send: ask again.
+                        pause(ISSUE_EVERY_S)
+                        continue
                     # Save only the proven user message: an answer may still
                     # be streaming and will be checked as a finished snapshot.
                     registered = dict(graph, current_node=node["id"])

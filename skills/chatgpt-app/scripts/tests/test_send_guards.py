@@ -1478,3 +1478,33 @@ def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
     assert captured.out == "" and win.clicks == 1
     assert "may be left in that conversation's composer" in captured.err
     assert ask.main.next_move.startswith("empty that conversation's composer")
+
+
+@pytest.mark.parametrize("pending", ["status", "exchange"])
+def test_a_reply_whose_user_turn_registers_slowly_is_not_refused(
+        world, capsys, monkeypatch, pending):
+    # Finding 11:5: the new user message read before it is finished, or
+    # before it carries its turn_exchange_id, contradicts nothing that was
+    # sent; the registration asks again, as stored_prompt does for a send,
+    # and refuses only a stored turn that is not the reply typed.
+    conv = start_conversation(world, capsys)
+    request, slow = world.account.request, [2]
+    def registering(route, requested):
+        got = request(route, requested)
+        if (route == ask.GRAPH_ROUTE and slow[0]
+                and isinstance(world.account.conversations[requested], list)):
+            slow[0] -= 1
+            msg = got["body"]["mapping"]["u2"]["message"]
+            if pending == "status":
+                msg["status"] = "in_progress"
+            else:
+                msg["metadata"] = {}
+        return got
+    monkeypatch.setattr(world.account, "request", registering)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 0
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n", captured.err
+    assert slow[0] == 0, "the slow reads were met"
+    assert world.windows[WORKER].clicks == 2
+    assert ask.issued_record(conv)["history"][-1]["id"] == "a2"
