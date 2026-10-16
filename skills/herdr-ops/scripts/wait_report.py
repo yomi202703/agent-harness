@@ -107,14 +107,19 @@ def main(argv: list[str] | None = None) -> None:
         if status in SETTLED:
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
-            if (now - settled_since) * 1000 >= hold_ms:
-                report_ready()
+            # A published report is sealed only after its idle prompt holds
+            # for P.FINAL_SETTLE_S; give that seal its own bound past the hold.
+            published = P.prepared(entry)
+            bound_ms = hold_ms + (int(P.FINAL_SETTLE_S * 1000) + args.poll_ms if published else 0)
+            if (now - settled_since) * 1000 >= bound_ms:
+                report_ready(C.run_herdr(["agent", "get", entry["pane_id"]], GET_TIMEOUT_S))
                 status_event()
                 C.emit_error(
                     VERB,
                     "protocol_violation",
-                    f"agent {args.target} held {status} for {hold_ms} ms (--hold-ms) "
-                    f"and wrote no report at {args.report}",
+                    f"agent {args.target} held {status} for {bound_ms} ms (--hold-ms) "
+                    + (f"and its published report at {args.report} was never sealed" if published
+                       else f"and wrote no report at {args.report}"),
                     extra=F.fields(F.TRANSIENT_FAILURE),
                 )
         else:

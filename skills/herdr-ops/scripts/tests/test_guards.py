@@ -247,6 +247,18 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
             assert code == 0 and closes == [entry['tab_id']], 'the died retry path must close its own tab'
         else:
             assert code == 1 and not closes, 'a pane running another process is not ours to close'
+            assert value['error']['failure_event'] == F.TERMINAL_REFUSAL
+    entry = dict(worker(tmp_path, 'transient'), shell_pid=4242)
+    path = tmp_path / 'ledger-transient.json'
+    R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+    closes = []
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({entry['tab_id']: {'pane_count': 1}}, None))
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: dict(
+        exit=1, json={'error': {'code': 'timeout'}}, failure_event=F.TRANSIENT_FAILURE))
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 1 and not closes
+    assert value['error']['failure_event'] == F.TRANSIENT_FAILURE and value['error']['recoverable'], \
+        'a transient herdr failure leaves ownership unknown, not refused'
 
 
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
@@ -263,6 +275,27 @@ def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch
     code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', named, '--created-file', ledger,
                                          '--timeout-ms', '1000'])
     assert code == 0, value
+
+
+def test_wait_report_seals_a_published_report_past_the_idle_hold(monkeypatch, tmp_path):
+    """G7: a finished worker's idle hold gives its published report time to seal."""
+    clock = [1000.0]
+    monkeypatch.setattr(A_REPORT.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(P.time, 'time', lambda: clock[0])
+    monkeypatch.setattr(C, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s))
+    for published in (True, False):
+        entry = worker(tmp_path, 'held' if published else 'silent')
+        ledger = tmp_path / (entry['name'] + '-ledger.json')
+        R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+        if published:
+            publish(entry)
+        monkeypatch.setattr(C, 'run_herdr', lambda *a, e=entry: agent(e, 'idle'))
+        code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', entry['report'],
+                                             '--created-file', ledger, '--hold-ms', '0'])
+        if published:
+            assert code == 0 and P.complete(entry), value
+        else:
+            assert code == 1 and value['error']['code'] == 'protocol_violation', value
 
 
 def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
