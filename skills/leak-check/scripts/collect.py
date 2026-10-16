@@ -394,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hub", default=str(HUB_DEFAULT), help="the agent-harness checkout holding the log")
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("collect", help="copy committed records from the fleet through the scanner")
-    c.add_argument("--repos", required=True, help="comma-separated repositories, as docops sweep_fleet takes them")
+    c.add_argument("--repos", required=True, help="comma-separated repository paths")
     c.add_argument("--scanner", default=str(SCANNER_DEFAULT))
     c.add_argument("--rescan", action="store_true", help="re-run verdicts reached under another scanner or denylist")
     r = sub.add_parser("review", help="record what a collected failure became")

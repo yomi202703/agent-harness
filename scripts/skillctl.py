@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 try:
-    from mutation_guard import atomic_write_json, fingerprint, mutation_lock
+    from mutation_guard import atomic_write_json, fingerprint
 except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from mutation_guard import atomic_write_json, fingerprint, mutation_lock
+    from mutation_guard import atomic_write_json, fingerprint
 
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
@@ -85,34 +85,38 @@ ALLOWED_FRONTMATTER_KEYS = (
 )
 
 
+def read_frontmatter(skill_file: Path) -> tuple[dict, list[str]]:
+    """Parse only the opening YAML block; a missing parser fails closed."""
+    text = skill_file.read_text(encoding="utf-8")
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", text, re.DOTALL)
+    if not match:
+        return {}, ["frontmatter: missing or invalid opening block"]
+    try:
+        import yaml
+    except ImportError:
+        return {}, ["frontmatter: PyYAML is required; install PyYAML before validation"]
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError as exc:
+        return {}, [f"frontmatter: invalid YAML: {exc}".splitlines()[0]]
+    if not isinstance(data, dict):
+        return {}, ["frontmatter: not a YAML mapping"]
+    return data, []
+
+
 def frontmatter_name(skill_file: Path) -> str | None:
-    text = skill_file.read_text(encoding="utf-8")
-    if not text.startswith("---"):
-        return None
-    match = re.search(r"(?m)^name:\s*['\"]?([a-z0-9-]+)['\"]?\s*$", text)
-    return match.group(1) if match else None
+    return read_frontmatter(skill_file)[0].get('name')
 
 
-def frontmatter_keys(skill_file: Path) -> list[str] | None:
-    """Parse a flat `---` block as `key: value` lines. None if no frontmatter."""
-    text = skill_file.read_text(encoding="utf-8")
-    if not text.startswith("---"):
-        return None
-    keys: list[str] = []
-    for line in text.splitlines()[1:]:
-        if line.strip() == "---":
-            break
-        match = re.match(r"^([A-Za-z0-9_-]+):\s*", line)
-        if match:
-            keys.append(match.group(1))
-    return keys
+def frontmatter_keys(skill_file: Path) -> list[str]:
+    return list(read_frontmatter(skill_file)[0])
 
 
 MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
 
 
-def frontmatter_errors(skill_file: Path) -> list[str]:
+def frontmatter_errors(skill_file: Path, *, parsed=None) -> list[str]:
     """The checks codex's skill-creator `quick_validate.py` makes, done here.
 
     validate used to run `/usr/bin/python3 ~/.codex/skills/.system/
@@ -124,23 +128,14 @@ def frontmatter_errors(skill_file: Path) -> list[str]:
     hyphen-case and at most 64 characters, and the description is a string
     of at most 1024 characters with no angle brackets and no `[TODO:`.
     """
-    text = skill_file.read_text(encoding="utf-8")
-    match = re.match(r"^---\n(.*?)\n---", text, re.DOTALL)
-    if not match:
-        return [] if not text.startswith("---") else ["frontmatter: invalid format"]
-    try:
-        import yaml
-    except ImportError:
-        return []
-    try:
-        data = yaml.safe_load(match.group(1))
-    except yaml.YAMLError as exc:
-        return [f"frontmatter: invalid YAML: {exc}".splitlines()[0]]
-    if not isinstance(data, dict):
-        return ["frontmatter: not a YAML mapping"]
+    data, parse_errors = parsed if parsed is not None else read_frontmatter(skill_file)
+    if parse_errors:
+        return parse_errors
     errors: list[str] = []
     name = data.get("name")
-    if name is not None:
+    if name is None or name == "":
+        errors.append("frontmatter missing name")
+    else:
         if not isinstance(name, str):
             errors.append("frontmatter name must be a string")
         elif name.strip():
@@ -176,6 +171,7 @@ class Skill:
     # installed on every target this one is, so a relative link resolves in
     # an install root exactly as it does in the repo.
     requires: tuple[str, ...] = ()
+    enabled: bool = True
 
 
 class SkillError(RuntimeError):
@@ -188,13 +184,14 @@ class Manager:
         repo: Path,
         state_root: Path | None = None,
         home: Path | None = None,
+        *, registry_text: str | None = None,
     ) -> None:
         self.repo = repo.resolve()
         self.home = (home or Path.home()).resolve()
         registry_path = self.repo / "registry.toml"
         if not registry_path.is_file():
             raise SkillError(f"registry missing: {registry_path}")
-        self.registry = tomllib.loads(registry_path.read_text(encoding="utf-8"))
+        self.registry = tomllib.loads(registry_text if registry_text is not None else registry_path.read_text(encoding="utf-8"))
         self.targets = {
             name: expand_path(config["root"], self.home)
             for name, config in self.registry.get("targets", {}).items()
@@ -207,8 +204,9 @@ class Manager:
             name: Skill(
                 name=name,
                 source=(self.repo / config["source"]).resolve(),
-                targets=tuple(config.get("targets", ())),
+                targets=tuple(config.get("targets", self.targets)),
                 requires=tuple(config.get("requires", ())),
+                enabled=config.get("enabled", True),
             )
             for name, config in self.registry.get("skills", {}).items()
         }
@@ -221,6 +219,10 @@ class Manager:
             self.home,
         )
 
+    def identity_context(self, previous: dict | None = None):
+        from skill_identity import SkillContext
+        return SkillContext.build(self, previous)
+
     def selected(self, names: Iterable[str] | None = None) -> list[Skill]:
         requested = list(names or [])
         if not requested:
@@ -232,6 +234,10 @@ class Manager:
 
     def validate_skill(self, skill: Skill) -> list[str]:
         errors: list[str] = []
+        if set(skill.targets) != set(self.targets):
+            errors.append("skills must cover every declared target; remove the per-skill targets restriction")
+        if not isinstance(skill.enabled, bool):
+            errors.append("enabled must be a boolean")
         if not within(skill.source, self.repo):
             errors.append("source escapes canonical repo")
             return errors
@@ -242,10 +248,11 @@ class Manager:
         if not skill_file.is_file():
             errors.append("SKILL.md missing")
             return errors
-        declared = frontmatter_name(skill_file)
+        parsed = read_frontmatter(skill_file)
+        declared = parsed[0].get("name")
         if declared != skill.name:
             errors.append(f"frontmatter name={declared!r}, expected {skill.name!r}")
-        keys = frontmatter_keys(skill_file)
+        keys = list(parsed[0])
         if keys is not None:
             allowed = ", ".join(ALLOWED_FRONTMATTER_KEYS)
             for key in keys:
@@ -253,7 +260,7 @@ class Manager:
                     errors.append(f"frontmatter key {key} not allowed (allowed: {allowed})")
             if "description" not in keys:
                 errors.append("frontmatter missing description")
-        errors.extend(frontmatter_errors(skill_file))
+        errors.extend(frontmatter_errors(skill_file, parsed=parsed))
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
         if (skill.source / "vendor").exists():
@@ -299,6 +306,8 @@ class Manager:
             if name == skill.name:
                 errors.append("requires itself")
                 continue
+            if skill.enabled and not required.enabled:
+                errors.append(f"requires disabled skill {name!r}; disable its consumers first")
             uncovered = sorted(set(skill.targets) - set(required.targets))
             if uncovered:
                 errors.append(
@@ -332,12 +341,23 @@ class Manager:
                     )
         return errors
 
-    def validate(self, names: Iterable[str] | None = None) -> dict[str, list[str]]:
-        return {
+    def validate(self, names: Iterable[str] | None = None, *, include_unregistered: bool = True) -> dict[str, list[str]]:
+        errors = {
             skill.name: errors
             for skill in self.selected(names)
             if (errors := self.validate_skill(skill))
         }
+        if not include_unregistered:
+            return errors
+        registered = {skill.source for skill in self.skills.values()}
+        roots = {self.repo / "skills", *(skill.source.parent for skill in self.skills.values())}
+        for root in roots:
+            for path in root.glob("*/SKILL.md"):
+                if path.parent.resolve() not in registered:
+                    errors.setdefault(path.parent.name, []).append(
+                        "unregistered SKILL.md; register it before install or completion"
+                    )
+        return errors
 
     def inventory(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -426,8 +446,10 @@ class Manager:
         retire_legacy: bool = False,
         dry_run: bool = False,
         group_id: str | None = None,
+        context=None,
     ) -> tuple[str | None, list[str]]:
         skills = self.selected(names)
+        context = context or self.identity_context()
         errors = self.validate(skill.name for skill in skills)
         if errors:
             raise SkillError(
@@ -447,7 +469,7 @@ class Manager:
         protected_errors: list[str] = []
         for skill in skills:
             for target_name in skill.targets:
-                dest = self.targets[target_name] / skill.name
+                dest = context.identities[skill.name].discovery_dir(target_name)
                 if (
                     dest.is_symlink()
                     and dest.exists()
@@ -462,7 +484,7 @@ class Manager:
                     if not canonical_path.exists():
                         protected_errors.append(
                             f"{target_name}/{skill.name}/{relative} exists only in runtime; "
-                            "run adopt-state before install"
+                            "preserve it in the canonical source before harnessctl install"
                         )
                     elif tree_hash(runtime_path) != tree_hash(canonical_path):
                         protected_errors.append(
@@ -482,7 +504,24 @@ class Manager:
             for skill in skills:
                 for target_name in skill.targets:
                     root = self.targets[target_name]
-                    dest = root / skill.name
+                    dest = context.identities[skill.name].discovery_dir(target_name)
+                    if not skill.enabled:
+                        if not lexists(dest):
+                            messages.append(f"OFF {target_name}/{skill.name}")
+                            continue
+                        if not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
+                            raise SkillError(f"refusing to disable a foreign skill at {dest}")
+                        messages.append(f"DISABLE {target_name}/{skill.name}")
+                        if not dry_run:
+                            backup = txdir / "backups" / target_name / skill.name
+                            backup.parent.mkdir(parents=True, exist_ok=True)
+                            action = {"dest": str(dest), "backup": str(backup), "preimage": fingerprint(dest)}
+                            manifest["actions"].append(action)
+                            atomic_write_json(txdir / "manifest.json", manifest)
+                            shutil.move(str(dest), str(backup))
+                            action["postimage"] = fingerprint(dest)
+                            atomic_write_json(txdir / "manifest.json", manifest)
+                        continue
                     if (
                         dest.is_symlink()
                         and dest.exists()
@@ -490,7 +529,7 @@ class Manager:
                     ):
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
-                    if lexists(dest) and not replace:
+                    if lexists(dest) and not replace and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
                         raise SkillError(f"collision: {dest}; rerun with --replace")
                     messages.append(
                         f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
@@ -595,6 +634,7 @@ class Manager:
         *,
         from_target: str = "claude",
         dry_run: bool = False,
+        group_id: str | None = None,
     ) -> tuple[str | None, list[str]]:
         if from_target not in self.targets:
             raise SkillError(f"unknown target: {from_target}")
@@ -618,6 +658,8 @@ class Manager:
         if dry_run or not candidates:
             return None, messages
         transaction_id, txdir, manifest = self._new_transaction("adopt-state")
+        if group_id:
+            manifest["group_id"] = group_id
         manifest["status"] = "prepared"
         atomic_write_json(txdir / "manifest.json", manifest)
         try:
@@ -643,12 +685,15 @@ class Manager:
             atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
-    def audit(self, names: Iterable[str] | None = None) -> list[dict[str, str]]:
+    def audit(self, names: Iterable[str] | None = None, *, context=None) -> list[dict[str, str]]:
+        context = context or self.identity_context({})
         rows: list[dict[str, str]] = []
         for skill in self.selected(names):
             for target_name in skill.targets:
-                dest = self.targets[target_name] / skill.name
-                if not lexists(dest):
+                dest = context.identities[skill.name].discovery_dir(target_name)
+                if not skill.enabled:
+                    status = "ok-disabled" if not lexists(dest) else "unexpected-enabled"
+                elif not lexists(dest):
                     status = "missing"
                 elif dest.is_symlink() and not dest.exists():
                     status = "broken"
@@ -725,63 +770,22 @@ def print_rows(rows: list[dict[str, Any]], json_mode: bool) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument(
-        "--repo", type=Path, default=Path(__file__).resolve().parents[1]
-    )
+    result = argparse.ArgumentParser(
+        description="Inspect skill sources. Manage installation, native state and audit with harnessctl.py.")
+    result.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     sub = result.add_subparsers(dest="command", required=True)
-
     inventory = sub.add_parser("inventory")
     inventory.add_argument("--json", action="store_true")
-
     validate = sub.add_parser("validate")
     validate.add_argument("names", nargs="*")
     validate.add_argument("--all", action="store_true")
-
-    install = sub.add_parser("install")
-    install.add_argument("names", nargs="*")
-    install.add_argument("--all", action="store_true")
-    install.add_argument("--replace", action="store_true")
-    install.add_argument("--copy", action="store_true")
-    install.add_argument("--retire-legacy", action="store_true")
-    install.add_argument("--dry-run", action="store_true")
-
-    audit = sub.add_parser("audit")
-    audit.add_argument("names", nargs="*")
-    audit.add_argument("--all", action="store_true")
-    audit.add_argument("--json", action="store_true")
-
-    rollback = sub.add_parser("rollback")
-    rollback.add_argument("transaction_id")
-
-    adopt = sub.add_parser("adopt")
-    adopt.add_argument("name")
-    adopt.add_argument("--from", dest="from_root", required=True)
-    adopt.add_argument("--replace-canonical", action="store_true")
-    adopt.add_argument("--dry-run", action="store_true")
-
-    adopt_state = sub.add_parser("adopt-state")
-    adopt_state.add_argument("names", nargs="*")
-    adopt_state.add_argument("--all", action="store_true")
-    adopt_state.add_argument("--from", dest="from_target", default="claude")
-    adopt_state.add_argument("--dry-run", action="store_true")
-
-    sub.add_parser("doctor")
     return result
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    guard = None
     try:
         manager = Manager(args.repo)
-        dry_run = bool(getattr(args, "dry_run", False))
-        if (
-            args.command in {"install", "rollback", "adopt", "adopt-state"}
-            and not dry_run
-        ):
-            guard = mutation_lock(manager.state_root)
-            guard.__enter__()
         if args.command == "inventory":
             print_rows(manager.inventory(), args.json)
         elif args.command == "validate":
@@ -789,75 +793,11 @@ def main(argv: list[str] | None = None) -> int:
             if errors:
                 print(json.dumps(errors, ensure_ascii=False, indent=2))
                 return 1
-            print(
-                f"VALID {len(manager.skills) if not args.names else len(args.names)} skills"
-            )
-        elif args.command == "install":
-            txid, messages = manager.install(
-                args.names or None,
-                replace=args.replace,
-                copy_mode=args.copy,
-                retire_legacy=args.retire_legacy,
-                dry_run=args.dry_run,
-            )
-            print("\n".join(messages))
-            if txid:
-                print(f"transaction={txid}")
-        elif args.command == "audit":
-            rows = manager.audit(args.names or None)
-            print_rows(rows, args.json)
-            if any(row["status"] not in {"ok-link", "ok-copy"} for row in rows):
-                return 1
-        elif args.command == "rollback":
-            print("\n".join(manager.rollback(args.transaction_id)))
-        elif args.command == "adopt":
-            print(
-                manager.adopt(
-                    args.name,
-                    args.from_root,
-                    replace_canonical=args.replace_canonical,
-                    dry_run=args.dry_run,
-                )
-            )
-        elif args.command == "adopt-state":
-            txid, messages = manager.adopt_state(
-                args.names or None,
-                from_target=args.from_target,
-                dry_run=args.dry_run,
-            )
-            print("\n".join(messages))
-            if txid:
-                print(f"transaction={txid}")
-        elif args.command == "doctor":
-            for command in ("claude", "codex", "python3", "git"):
-                executable = shutil.which(command)
-                if not executable:
-                    print(f"MISSING {command}")
-                    continue
-                completed = subprocess.run(
-                    [executable, "--version"],
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                )
-                version = (completed.stdout or completed.stderr).strip().splitlines()[0]
-                print(f"OK {command}: {version}")
-            rows = manager.audit()
-            counts: dict[str, int] = {}
-            for row in rows:
-                counts[row["status"]] = counts.get(row["status"], 0) + 1
-            print(
-                "AUDIT "
-                + " ".join(f"{key}={value}" for key, value in sorted(counts.items()))
-            )
-            print("NEXT restart Claude/Codex if a newly installed skill is absent")
+            print(f"VALID {len(manager.skills) if not args.names else len(args.names)} skills")
         return 0
     except (SkillError, TimeoutError) as error:
         print(f"ERROR {error}", file=sys.stderr)
         return 2
-    finally:
-        if guard is not None:
-            guard.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

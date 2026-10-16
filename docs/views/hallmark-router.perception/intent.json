@@ -1,0 +1,7 @@
+{
+  "file": "docs/views/hallmark-router.html",
+  "subject": "hallmark が発火したあと lane ごとに何が読み込まれるか",
+  "focus": "5本の帯の長さの差、とくに上から2本目 (full) が1本目 (再構成前) とほとんど変わらないこと",
+  "entry": "枠のある領域の一番上の帯。5本の中で最も長い",
+  "shape": "comparison"
+}

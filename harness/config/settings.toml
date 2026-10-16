@@ -14,6 +14,8 @@ version = 1
 # and lose the owner's own choices. hooks is rejected too, for the opposite
 # reason: hooks.toml already owns it through the marker merge above, and a
 # declaration here runs after that merge and would erase it.
+# skill_policy.py separately projects only registered skills' ON/OFF entries
+# inside skillOverrides; foreign entries and enabled presentation modes survive.
 # A key looking similar to these two is not a reason.
 
 # Top-level keys must stay ABOVE [env]: TOML binds every bare key after a table

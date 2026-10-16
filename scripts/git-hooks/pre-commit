@@ -140,4 +140,18 @@ if ! quiet python3 "$top/scripts/check_doc_script_gate.py"; then
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi
+# Skill publication is complete only after registration and every runtime target
+# agree. Source validation also runs in scripts/check.py; this boundary checks
+# live installation when the staged change touches skills or their registry.
+if [ -f "$top/registry.toml" ] || [ -f "$top/scripts/skillctl.py" ] \
+   || git cat-file -e HEAD:registry.toml 2>/dev/null; then
+  if [ ! -f "$top/scripts/check_skill_lifecycle.py" ]; then
+    echo "skill-lifecycle: validator missing; commit blocked."
+    exit 1
+  fi
+  if ! quiet python3 "$top/scripts/check_skill_lifecycle.py" --repo "$top" --staged; then
+    echo "skill-lifecycle: complete registration, shared installation and switches before committing."
+    exit 1
+  fi
+fi
 exit 0

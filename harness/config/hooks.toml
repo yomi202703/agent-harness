@@ -126,7 +126,7 @@ PreToolUse = "Agent|Task"
 # lavish-axi's Codex SessionStart hook was adopted here on 2026-08-02 and is
 # dropped on 2026-09-30: the binary was no longer installed, so every Codex
 # session start ran a command that did not exist, and the owner removed the
-# axi tools outright. Codex carries no hook from this repo now.
+# axi tools outright. The former SessionStart hook remains absent.
 
 # The house style is 459 measured lines that only loaded when the design skill
 # fired. A session on 2026-08-01 discussed design all day, never fired it, and
@@ -208,7 +208,7 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash"
 
-# Notified waiting rather than hand polling. agentlog-review (2026-10-05)
+# Notified waiting rather than hand polling.
 # measured 484 Bash calls, 98 errors and 56 background bare-sleep timers in
 # one API-probe session. Refuses idle sleeps, foreground sleep-then-peek and
 # foreground sleeping condition loops; background condition loops notify on
@@ -223,3 +223,23 @@ default_timeout = 5
 
 [hooks.matchers]
 PreToolUse = "Bash"
+
+# Shared skill publication gate; no model calls or implicit installation.
+[[hooks]]
+id = "skill-lifecycle"
+script = "harness/hooks/skill_lifecycle_guard.py"
+claude_events = ["Stop"]
+codex_events = ["Stop"]
+default_timeout = 10
+
+# Enroll and reconcile projects on first Claude use, then refuse native drift.
+[[hooks]]
+id = "claude-skill-policy"
+script = "scripts/claude_skill_guard.py"
+claude_events = ["SessionStart", "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "ConfigChange"]
+codex_events = []
+default_timeout = 30
+
+[hooks.matchers]
+PreToolUse = "Skill"
+ConfigChange = "user_settings|project_settings|local_settings"

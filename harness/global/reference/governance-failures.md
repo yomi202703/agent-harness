@@ -54,10 +54,10 @@ The review reads the `collected` events that have no `reviewed` or `rejected` ev
 
 The output is one of three things, and the first is the default (owner, 2026-10-05: 「教訓でなくそれ自体を検証スクリプトに落とす。今後２度と同じミスをしないような頑健なスクリプトを構築したい」):
 
-1. A check: a script red on the failure as it happened and green once the premise holds, admitted only after it has been seen red on the historical case. It lives where what it reads lives: a check about any repository's tree takes `--root` beside `check_repo_shape.py` and runs over the fleet by docops' sweep; a check about agent-harness joins `scripts/check.py`'s route; a check about a tool's behaviour joins that skill's admission suite (`remeasure.py` for codex).
+1. A check: a script red on the failure as it happened and green once the premise holds, admitted only after it has been seen red on the historical case. It lives where what it reads lives: a check about any repository's tree takes `--root` beside `check_repo_shape.py` and can run against each repository in the fleet; a check about agent-harness joins `scripts/check.py`'s route; a check about a tool's behaviour joins that skill's admission suite (`remeasure.py` for codex).
 2. A line in the always-loaded policy, `~/harness/agent-harness/harness/global/CLAUDE.md`, when no command can decide it, with the reason written in the unit.
 3. A change to the environment: a hook, a sandbox setting, a denylist entry, a pinned version, something that makes the mistake impossible rather than detected.
 
 Each adoption is a decision unit in agent-harness with `kind=check` in provenance, `basis=` the failure ids, `confirmation` the command that runs the check, and `retrigger` the shape's next appearance. The unit is the receipt; the script is the asset. Then `collect.py review <id> --became check=<path>` (or `policy=<unit>`, `env=<unit>`, `open`) or `collect.py reject <id> --reason "..."` appends the event. `open` means the shape was seen and the check is not built yet; the digest counts those, and that count is the hub's queue. No prose lesson is written anywhere: a shape that cannot be scripted yet is an `open` event, not a paragraph an agent is expected to remember.
 
-Nothing the review produces is applied to the origin repository by the hub. A fleet check will go red there when docops sweeps it, and that red belongs to the origin's own session.
+Nothing the review produces is applied to the origin repository by the hub. A fleet check will go red there when its repository is checked, and that red belongs to the origin's own session.

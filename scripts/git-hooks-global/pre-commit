@@ -8,7 +8,7 @@
 # is EXCLUSIVE. Once it is set, git stops reading each repo's own .git/hooks
 # entirely, so pointing it straight at one gate silently disables whatever hooks
 # a cloned repo brought with it. This script runs the machine-wide gate first and
-# then runs opted-in docops and the tracked and untracked repository hooks.
+# then runs opted-in governance checks and the tracked and untracked repository hooks.
 #
 # A repo that needs something different sets its own local core.hooksPath, which
 # overrides this global one (agent-harness itself does exactly that to keep its
@@ -63,23 +63,22 @@ if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] \
      || [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
      || [ -d "$top/decisions" ]; }; then
   install="$(cd "$(dirname "$0")/../.." && pwd)"
-  docops=""
+  governance=""
   for cand in \
-    "$install/skills/docops/scripts/check_repo.py" \
-    "$HOME/harness/agent-harness/skills/docops/scripts/check_repo.py" \
-    "$HOME/.claude/skills/docops/scripts/check_repo.py"; do
-    [ -f "$cand" ] && { docops="$cand"; break; }
+    "$install/scripts/governance_gate.py" \
+    "$HOME/harness/agent-harness/scripts/governance_gate.py"; do
+    [ -f "$cand" ] && { governance="$cand"; break; }
   done
-  if [ -z "$docops" ]; then
-    echo "docops: $top: check_repo.py not found; check could not be evaluated; commit blocked."
+  if [ -z "$governance" ]; then
+    echo "governance: $top: governance_gate.py not found; check could not be evaluated; commit blocked."
     exit 2
   fi
-  docops_rc=0
-  python3 "$docops" --root "$top" || docops_rc=$?
-  case "$docops_rc" in
+  governance_rc=0
+  python3 "$governance" --root "$top" || governance_rc=$?
+  case "$governance_rc" in
     0) : ;;
     1) exit 1 ;;
-    *) echo "docops: $top: check could not be evaluated (exit $docops_rc); commit blocked."
+    *) echo "governance: $top: check could not be evaluated (exit $governance_rc); commit blocked."
        exit 2 ;;
   esac
 fi

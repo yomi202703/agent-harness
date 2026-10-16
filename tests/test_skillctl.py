@@ -102,7 +102,7 @@ targets = ["claude", "codex"]
         protected = existing / "_dev"
         protected.mkdir(parents=True)
         (protected / "TODO.md").write_text("keep me", encoding="utf-8")
-        with self.assertRaisesRegex(skillctl.SkillError, "run adopt-state"):
+        with self.assertRaisesRegex(skillctl.SkillError, "preserve it in the canonical source"):
             self.manager.install(replace=True)
         transaction, messages = self.manager.adopt_state(["demo"])
         self.assertIsNotNone(transaction)
@@ -237,7 +237,7 @@ targets = ["claude", "codex"]
         self.assertTrue((isolated_home / ".claude" / "skills" / "demo").is_symlink())
         self.assertTrue((isolated_home / ".agents" / "skills" / "demo").is_symlink())
 
-    def _add_skill(self, name, targets='["claude"]', requires=None):
+    def _add_skill(self, name, targets='["claude", "codex"]', requires=None):
         skill = self.repo / "skills" / name
         (skill / "scripts").mkdir(parents=True)
         (skill / "SKILL.md").write_text(
@@ -295,6 +295,21 @@ targets = ["claude", "codex"]
             manager.install(["use"], dry_run=True)
         self.assertIn("requires lib", str(raised.exception))
         manager.install(["lib", "use"], dry_run=True)
+
+
+
+
+class FrontmatterBoundaryTest(unittest.TestCase):
+    def test_body_name_cannot_supply_missing_yaml_name_and_parser_is_required(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / 'SKILL.md'
+            path.write_text('---\ndescription: Test.\n---\nname: demo\n')
+            self.assertIsNone(skillctl.frontmatter_name(path))
+            self.assertIn('frontmatter missing name', skillctl.frontmatter_errors(path))
+            path.write_text('---\nname: demo\ndescription: Test.\n---\n')
+            with mock.patch.dict(sys.modules, {'yaml': None}):
+                self.assertTrue(any('PyYAML' in e for e in skillctl.frontmatter_errors(path)))
 
 
 if __name__ == "__main__":

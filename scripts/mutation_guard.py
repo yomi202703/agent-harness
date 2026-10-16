@@ -75,10 +75,14 @@ def fingerprints_agree(
 
 
 def atomic_write_json(path: Path, value: Any, *, mode: int | None = None) -> None:
+    atomic_write_text(path, json.dumps(value, ensure_ascii=False, indent=2) + "\n", mode=mode)
+
+
+def atomic_write_text(path: Path, value: str, *, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.parent / f".{path.name}.write-{uuid.uuid4().hex[:8]}"
     with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+        handle.write(value)
         handle.flush()
         os.fsync(handle.fileno())
     if mode is not None:

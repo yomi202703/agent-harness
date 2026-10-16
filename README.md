@@ -1,6 +1,6 @@
 # agent-harness
 
-Canonical source for the user's Claude Code and Codex harness.
+Canonical source for the user's agent harness and shared local skills.
 
 This repository keeps a root `AGENTS.md`, with `CLAUDE.md` as a symlink to it
 (d-ah-20261001-124002). It holds only facts about this machine that no command in
@@ -49,11 +49,13 @@ former `docs/` paths.
 ```sh
 python3 scripts/render_harness.py
 python3 scripts/harnessctl.py --machine mac-main doctor --source-only
-python3 scripts/skillctl.py adopt-state --all --from claude --dry-run
 python3 scripts/skillctl.py validate --all
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy --dry-run
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy
 python3 scripts/harnessctl.py --machine mac-main audit
+python3 scripts/harnessctl.py --machine mac-main skill deadcode off
+python3 scripts/harnessctl.py --machine mac-main skill deadcode on
+python3 scripts/check_skill_lifecycle.py --live
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
 python3 scripts/harnessctl.py --machine mac-main probe --surface opencode
 python3 scripts/harnessctl.py rollback <transaction-id>
@@ -61,15 +63,57 @@ python3 scripts/harnessctl.py --machine mac-main sync pull
 python3 scripts/check.py
 ```
 
-Claude skills are linked into `~/.claude/skills`; Codex skills into
-`~/.agents/skills`. Global guidance is linked into `~/.claude/CLAUDE.md` and
+Every registered skill inherits every target in `registry.toml`: Claude uses
+`~/.claude/skills`; Codex, OpenCode, Grok, Gemini, and Pi share `~/.agents/skills`.
+A per-skill target list
+that excludes any target fails validation. `enabled` is the common ON/OFF
+switch, initially matching the owner's Claude state. Use `harnessctl.py skill
+NAME on|off` to change it and reconcile all targets. OFF removes the managed
+discovery links and projects native Claude/Codex/Gemini/Grok/Pi switches; ON restores them.
+Other clients' unrelated skills and settings stay outside this policy.
+An existing Gemini master switch `skills.enabled=false` is a conflict when
+managed skills are ON; install stops instead of enabling unrelated skills.
+Grok's `[skills]` header may carry a comment. Unsupported TOML table forms
+stop installation before writing settings, with an error naming the conflict.
+Codex and Grok projections compare parsed settings before writing and refuse
+any unexpected change outside managed switches.
+An enabled skill cannot require a disabled skill. Disable its consumers before
+turning off a dependency; no implicit cascade changes another skill's state.
+`harnessctl.py` is the public lifecycle manager. `skillctl.py` exposes only
+read-only `inventory` and source `validate`; its physical primitives are internal.
+
+Skill ownership is built once per operation by `scripts/skill_identity.py`,
+including current/previous sources and discovery paths. `scripts/skill_policy.py`
+registers native clients in `CLIENTS`; its adapters supply one projection for
+both installation and audit. Retirement and source moves retain previous
+ownership until a post-write audit confirms cleanup. The managed ledger then
+records current sources and discovery identities, including OFF skills, and retains historical ownership for projects first visited after retirement. `scripts/check_skill_policy.py`
+checks catalog completeness and known identity-boundary bypasses; the shared
+lifecycle matrix in `tests/test_skill_policy_adapters.py` checks every adapter.
+Each declared boundary file has concrete route/ownership checks and a negative regression fixture. It does not claim to detect arbitrary semantic duplication.
+
+Claude's global hooks enroll projects at SessionStart, including previously
+unvisited projects, and reconcile managed local switches. Known projects are
+included in later install/audit runs from any cwd. Retirement tombstones prevent
+old local overrides surviving deletion and same-name recreation. If startup
+repairs policy, that session is blocked until Claude is restarted: native
+settings are cached before SessionStart, so re-scanning skills alone is
+insufficient. Prompt, skill invocation, and ConfigChange hooks reject subsequent
+drift. This covers normal local Claude sessions with the installed hooks;
+explicit hook-disabling modes (`--bare`, `--safe-mode`, restricted settings
+sources) bypass that client integration. Settings at the primary checkout root
+are included for Git worktrees. Enabled presentation modes and foreign keys
+remain preserved. YAML validation requires PyYAML in the executing interpreter;
+missing YAML support refuses validation.
+
+Global guidance is linked into `~/.claude/CLAUDE.md` and
 `~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
 Claude typed agents under `~/.claude/agents`. OpenCode is a read-only consumer
 of the existing `~/.agents/skills` tree, not a third install target. Its probe
 disables Claude skill discovery and verifies every reported skill location
 against the canonical registry.
 
-Install, rollback, and adoption commands serialize through one per-user lock.
+Install and rollback commands serialize through one per-user lock.
 Each transaction writes its journal and preimage before mutation, records a
 postimage afterward, and refuses to roll back a target changed by another
 actor. An interrupted group is recovered before the next install. The managed
@@ -81,8 +125,18 @@ Claude `settings.json` is not replaced. Hook groups carrying the
 preserved, and the keys declared in `harness/config/settings.toml` are taken
 outright, because a key that holds one value between all comers has nowhere to
 carry a marker and no way to be shared. Every undeclared key is left alone:
-permissions, and the other keys the Claude UI writes at runtime, are never
-written by the harness and are rejected from the declaration. Codex hooks are
+permissions and other UI settings are rejected from the declaration. Managed
+skills' ON/OFF entries in `skillOverrides` are projected separately from the
+registry; foreign entries and enabled presentation modes such as `name-only`
+are preserved. Native UI changes to managed ON/OFF state are reported as drift
+and reconciled on install, rather than imported into the registry. Existing
+Claude local OFF overrides affecting the invocation directory are cleared on
+install; when the common switch is OFF, all managed local presentation overrides
+are removed. Foreign overrides stay intact. Run install or the live check from
+a project's directory to reconcile or detect its local overrides. An invocation
+outside the selected HOME reads local overrides only through its nearest Git
+worktree root, or only in the invocation directory when no Git root exists.
+It does not read ancestor global settings from another HOME. Codex hooks are
 rendered into a versioned state directory before the runtime symlink changes,
 so a render cannot mutate the active hook file outside a transaction. MCP
 entries are merged only when declared. Secret MCP environment fields must use
@@ -94,7 +148,27 @@ For another PC, clone this repository, add or select a machine overlay, run
 requires an explicit machine, uses `git pull --ff-only`, refuses a dirty
 worktree, then installs the pulled tree, retires removed managed entries, and
 audits live parity. Runtime state never flows back into Git automatically; use
-the explicit `adopt` commands for that.
+the public `harnessctl.py adopt-state NAME --from-target claude` command to preserve runtime-only protected data before installation. It refuses conflicting canonical data and supports dry-run and grouped rollback.
+
+## Creating a shared skill
+
+1. Create `skills/NAME/SKILL.md` and its implementation. The frontmatter name
+   must match `NAME`.
+2. Run `python3 scripts/harnessctl.py --machine mac-main register NAME`.
+   Add `--requires OTHER` for each skill dependency. Registration validates
+   the source, enables it, and installs it on every target in one operation.
+   A failed installation restores the registry edit and runtime changes.
+3. Run `python3 scripts/check_skill_lifecycle.py --live` to verify source,
+   registration, target coverage, discovery links, and native switches.
+
+`scripts/check.py` includes source validation, including untracked skill
+sources. The Claude/Codex Stop hook rejects completion while changed skills
+have unfinished stages, and the repository pre-commit hook requires the live
+check when staging `registry.toml` or `skills/`, including registry deletion or rename.
+The staged registry and skill manifests must match the working copies. These checks run ordinary
+scripts and require no skill invocation or model call. Clients without Stop
+hooks share the same command and Git gate. Existing sessions may need a reload
+or restart before their skill catalogs reflect installation changes.
 
 ## Terminal
 

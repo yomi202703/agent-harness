@@ -22,15 +22,17 @@ from typing import Any
 
 import render_harness
 from skillctl import Manager, SkillError, expand_path, lexists
+import skill_policy
 from mutation_guard import (
     atomic_write_json,
+    atomic_write_text,
     fingerprint,
     fingerprints_agree,
     mutation_lock,
 )
 
 
-GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "not-managed"}
+GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "ok-disabled", "ok-policy", "not-managed"}
 MCP_BEGIN = "# BEGIN agent-harness managed MCP"
 MCP_END = "# END agent-harness managed MCP"
 MIN_CODEX_VERSION = (0, 144, 4)
@@ -398,16 +400,19 @@ class HarnessManager:
         return self.state_root / "managed" / "surfaces.json"
 
     def _desired_managed_paths(
-        self, entries: list[SurfaceEntry]
+        self, entries: list[SurfaceEntry], context=None
     ) -> dict[str, dict[str, str]]:
         desired = {
             str(entry.dest): {"kind": "symlink", "target": str(entry.source)}
             for entry in entries
         }
-        for skill in self.skills.skills.values():
-            for target_name in skill.targets:
-                dest = self.skills.targets[target_name] / skill.name
-                desired[str(dest)] = {"kind": "symlink", "target": str(skill.source)}
+        context = context or self.skills.identity_context({})
+        for skill in context.current:
+            if not skill.enabled:
+                continue
+            for target_name in context.roots:
+                dest = skill.discovery_dir(target_name)
+                desired[str(dest)] = {"kind": "symlink", "target": str(skill.current_source)}
         return desired
 
     def _managed_path_allowed(
@@ -435,13 +440,14 @@ class HarnessManager:
         return any(absolute != root and root in absolute.parents for root in roots)
 
     def install_surfaces(
-        self, *, replace: bool, dry_run: bool, group_id: str | None = None
+        self, *, replace: bool, dry_run: bool, group_id: str | None = None, context=None
     ) -> tuple[str | None, list[str]]:
         entries = self.entries()
         previous_managed = read_json(
             self.managed_state_path, {"paths": {}, "claude_mcp": {}}
         )
-        desired_paths = self._desired_managed_paths(entries)
+        context = context or self.skills.identity_context(previous_managed)
+        desired_paths = self._desired_managed_paths(entries, context)
         managed_roots = [
             Path(raw).parent for raw in previous_managed.get("paths", {})
         ]
@@ -476,13 +482,19 @@ class HarnessManager:
             raise SkillError(
                 "undefined MCP environment references: " + ", ".join(missing_env)
             )
-        settings_path = self.home / ".claude" / "settings.json"
+        settings_path = skill_policy.client('claude').path(self.home)
         settings = read_json(settings_path, {})
         merged_settings = merge_settings(
             merge_hooks(settings, claude_hooks), claude_settings
         )
-        settings_changed = merged_settings != settings
-
+        skill_modes = {name: mode for name, mode in previous_managed.get('claude_skill_modes', {}).items()
+                       if name in self.skills.skills}
+        for skill in self.skills.skills.values():
+            mode = settings.get('skillOverrides', {}).get(skill.name)
+            if mode and mode != 'off':
+                skill_modes[skill.name] = mode
+            elif mode is None and skill.enabled:
+                skill_modes.pop(skill.name, None)
         claude_state_path = self.home / ".claude.json"
         claude_state = read_json(claude_state_path, {})
         merged_claude_state = json.loads(json.dumps(claude_state))
@@ -508,20 +520,26 @@ class HarnessManager:
                     servers[name] = desired
                     mcp_changed = True
 
-        codex_config_path = self.home / ".codex" / "config.toml"
+        codex_config_path = skill_policy.client('codex').path(self.home)
         codex_config = (
             codex_config_path.read_text(encoding="utf-8")
             if codex_config_path.is_file()
             else ""
         )
         merged_codex_config = replace_managed_mcp_block(codex_config, codex_mcp)
-        codex_mcp_changed = merged_codex_config != codex_config
+        native_plans = skill_policy.native_plans(
+            context, skill_modes,
+            documents={'claude': merged_settings, 'codex': merged_codex_config},
+            originals={'claude': settings, 'codex': codex_config},
+        )
+        merged_codex_config = next((plan.after for plan in native_plans
+                                    if plan.client.name == 'codex' and not plan.local), codex_config)
         try:
             if merged_codex_config.strip():
                 tomllib.loads(merged_codex_config)
         except tomllib.TOMLDecodeError as error:
             raise SkillError(
-                f"Codex MCP merge produced invalid TOML: {error}"
+                f"Codex configuration merge produced invalid TOML: {error}"
             ) from error
 
         messages = [
@@ -531,12 +549,10 @@ class HarnessManager:
             for entry in entries
         ]
         messages.extend(f"RETIRE managed {path}" for path in stale_paths)
-        messages.append(
-            "MERGE claude/settings" if settings_changed else "OK claude/settings"
-        )
+        messages.extend(f'{"MERGE" if plan.changed else "OK"} {plan.client.name}/{"local switches" if plan.local else "settings"}'
+                        for plan in native_plans)
         if managed_mcp:
             messages.append("MERGE claude MCP" if mcp_changed else "OK claude MCP")
-            messages.append("MERGE codex MCP" if codex_mcp_changed else "OK codex MCP")
         if dry_run:
             return None, messages
 
@@ -586,14 +602,6 @@ class HarnessManager:
                 os.replace(temporary, entry.dest)
                 manifest["actions"][-1]["postimage"] = fingerprint(entry.dest)
                 atomic_write_json(txdir / "manifest.json", manifest)
-            if settings_changed:
-                self._backup_and_write(
-                    settings_path,
-                    json.dumps(merged_settings, ensure_ascii=False, indent=2) + "\n",
-                    backup=txdir / "backups" / "claude" / "settings.json",
-                    manifest=manifest,
-                    manifest_path=txdir / "manifest.json",
-                )
             if mcp_changed:
                 self._backup_and_write(
                     claude_state_path,
@@ -604,20 +612,27 @@ class HarnessManager:
                     manifest_path=txdir / "manifest.json",
                     mode=0o600,
                 )
-            if codex_mcp_changed:
-                self._backup_and_write(
-                    codex_config_path,
-                    merged_codex_config,
-                    backup=txdir / "backups" / "codex" / "config.toml",
-                    manifest=manifest,
-                    manifest_path=txdir / "manifest.json",
-                    mode=0o600,
-                )
+            for index, plan in enumerate(native_plans):
+                if plan.changed:
+                    self._backup_and_write(
+                        plan.path, plan.client.serialize(plan.after),
+                        backup=txdir / 'backups/native' / str(index),
+                        manifest=manifest, manifest_path=txdir / 'manifest.json', mode=0o600,
+                    )
+            # Keep previous ownership until the same projection observes no
+            # remaining native changes, including retired and moved aliases.
+            drift = [row for row in skill_policy.audit_native(context) if row['status'] != 'ok-policy']
+            if drift:
+                raise SkillError('native policy did not converge: ' + json.dumps(drift))
             managed_state = {
                 "version": 1,
                 "machine": self.machine,
                 "paths": desired_paths,
                 "claude_mcp": claude_mcp.get("mcpServers", {}),
+                "claude_skill_modes": skill_modes,
+                "managed_skills": context.ledger(),
+                "skill_discovery": context.discovery_ledger(),
+                "skill_history": context.history_ledger(),
             }
             desired_managed_text = (
                 json.dumps(managed_state, ensure_ascii=False, indent=2) + "\n"
@@ -646,8 +661,36 @@ class HarnessManager:
             atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
+    def _prepare_group(self, *, dry_run: bool = False, registry_edit: dict | None = None) -> dict:
+        group = {
+            'id': dt.datetime.now().strftime('%Y%m%dT%H%M%S') + '-' + uuid.uuid4().hex[:8],
+            'status': 'dry-run' if dry_run else 'prepared',
+            'skill_transaction': None,
+            'surface_transaction': None,
+        }
+        if registry_edit:
+            group['registry_edit'] = registry_edit
+        if not dry_run:
+            atomic_write_json(self.state_root / 'groups' / f"{group['id']}.json", group)
+        return group
+
+    def _apply_registry(self, original: str, proposed: str):
+        path = self.repo / 'registry.toml'
+        if path.read_text() != original:
+            raise SkillError('registry changed while preparing the skill operation')
+        # Durable recovery record precedes the first source mutation, including
+        # constructor/render/validation failures and process death in those stages.
+        group = self._prepare_group(registry_edit={'path': str(path), 'before': original, 'after': proposed})
+        try:
+            atomic_write_text(path, proposed, mode=path.stat().st_mode & 0o777)
+            self.skills = Manager(self.repo, self.state_root, self.home)
+            return self.install(replace=True, retire_legacy=True, dry_run=False, prepared_group=group)
+        except Exception:
+            self.recover_incomplete_groups()
+            raise
+
     def install(
-        self, *, replace: bool, retire_legacy: bool, dry_run: bool
+        self, *, replace: bool, retire_legacy: bool, dry_run: bool, prepared_group: dict | None = None
     ) -> tuple[str | None, list[str]]:
         render = subprocess.run(
             [
@@ -668,69 +711,134 @@ class HarnessManager:
             raise SkillError(
                 "skill validation failed: " + json.dumps(validation, ensure_ascii=False)
             )
-        group_id = (
-            dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
-        )
+        context = self.skills.identity_context()
+        group = prepared_group or self._prepare_group(dry_run=dry_run)
+        group_id = group['id']
         path = self.state_root / "groups" / f"{group_id}.json"
-        group = {
-            "id": group_id,
-            "status": "dry-run" if dry_run else "prepared",
-            "skill_transaction": None,
-            "surface_transaction": None,
-        }
-        if not dry_run:
-            atomic_write_json(path, group)
-        skill_tx, skill_messages = self.skills.install(
-            replace=replace,
-            retire_legacy=retire_legacy,
-            dry_run=dry_run,
-            group_id=None if dry_run else group_id,
-        )
-        if not dry_run:
-            group["skill_transaction"] = skill_tx
-            group["status"] = "skills-committed"
-            atomic_write_json(path, group)
         try:
-            surface_tx, surface_messages = self.install_surfaces(
-                replace=replace, dry_run=dry_run, group_id=None if dry_run else group_id
+            skill_tx, skill_messages = self.skills.install(
+                replace=replace,
+                retire_legacy=retire_legacy,
+                dry_run=dry_run,
+                group_id=None if dry_run else group_id,
+                context=context,
             )
-        except Exception:
-            if skill_tx:
-                self.skills.rollback(skill_tx)
             if not dry_run:
-                group["status"] = "failed-pending-recovery"
+                group["skill_transaction"] = skill_tx
+                group["status"] = "skills-committed"
                 atomic_write_json(path, group)
+            surface_tx, surface_messages = self.install_surfaces(
+                replace=replace, dry_run=dry_run, group_id=None if dry_run else group_id, context=context
+            )
+            if not dry_run:
+                group['surface_transaction'] = surface_tx
+                group['status'] = 'surfaces-committed'
+                atomic_write_json(path, group)
+            hooks_messages = self._install_global_hooks(dry_run=dry_run, group=group)
+            if dry_run:
+                return None, skill_messages + surface_messages + hooks_messages
+            group['status'] = 'committed'
+            atomic_write_json(path, group)
+            return group_id, skill_messages + surface_messages + hooks_messages
+        except Exception:
+            if not dry_run:
+                self.recover_incomplete_groups()
             raise
-        hooks_messages = self._install_global_hooks(dry_run=dry_run)
-        if dry_run:
-            return None, skill_messages + surface_messages + hooks_messages
-        group["surface_transaction"] = surface_tx
-        group["status"] = "committed"
-        atomic_write_json(path, group)
-        return group_id, skill_messages + surface_messages + hooks_messages
 
-    def _install_global_hooks(self, *, dry_run: bool) -> list[str]:
+    def _global_hooks_config(self, action: dict, *args: str) -> subprocess.CompletedProcess:
+        # An explicit file keeps rollback bound to the original mutation even
+        # if global selectors or candidate file existence have since changed.
+        return subprocess.run(
+            ['git', 'config', '--file', action['config_file'], *args], cwd=self.repo,
+            text=True, capture_output=True, check=False,
+        )
+
+    def _global_hooks_values(self, action: dict) -> list[str]:
+        result = self._global_hooks_config(action, '--null', '--get-all', 'core.hooksPath')
+        if result.returncode == 1:
+            return []
+        if result.returncode:
+            raise SkillError('cannot read global core.hooksPath')
+        return result.stdout.removesuffix('\0').split('\0')
+
+    def _global_hooks_entries(self, action: dict) -> list[tuple[str, str]]:
+        result = self._global_hooks_config(
+            action, '--includes', '--show-origin', '--null', '--get-all', 'core.hooksPath'
+        )
+        if result.returncode == 1:
+            return []
+        if result.returncode:
+            raise SkillError('cannot read included global core.hooksPath')
+        fields = result.stdout.removesuffix('\0').split('\0')
+        if len(fields) % 2:
+            raise SkillError('invalid Git configuration origin output')
+        return list(zip(fields[::2], fields[1::2]))
+
+    def _install_global_hooks(self, *, dry_run: bool, group: dict) -> list[str]:
         """Point global core.hooksPath at this repo's dispatcher if unset.
 
         A foreign value is left alone even with --replace. replace overwrites
-        collisions at managed surface destinations and same-name MCP servers;
-        this key is not a managed path.
+        collisions at managed surface destinations and same-name MCP servers.
+        Only a value written by this group is journaled and restorable.
         """
         desired = self.repo / "scripts" / "git-hooks-global"
-        current = current_global_hooks_path()
+        # Git's --global write target can change when ~/.gitconfig appears.
+        # Pin the actual file once, then use that same file for every action.
+        explicit = os.environ.get('GIT_CONFIG_GLOBAL')
+        if explicit is not None:
+            if not explicit:
+                raise SkillError('GIT_CONFIG_GLOBAL must name a configuration file')
+            config_file = Path(explicit)
+            global_files = [config_file]
+        else:
+            home = Path(os.environ['HOME'])
+            config_file = home / '.gitconfig'
+            xdg = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') / 'git/config'
+            global_files = [xdg, config_file]
+            if not config_file.exists() and xdg.exists():
+                config_file = xdg
+        action = {'config_file': str(config_file.resolve())}
+        values = self._global_hooks_values(action)
+        # Git's effective global state can also come from its other global
+        # file. Preserve that foreign setting even when the write target has
+        # no key of its own (some Git versions' --global query omits it).
+        global_values = []
+        for path in dict.fromkeys(str(path.resolve()) for path in global_files):
+            for origin, value in self._global_hooks_entries({'config_file': path}):
+                if not origin.startswith('file:') or Path(origin[5:]).resolve() != Path(path):
+                    return ['HOOKS-FOREIGN included core.hooksPath']
+                global_values.append(value)
+        if len(global_values) > 1:
+            return ['HOOKS-FOREIGN multiple global core.hooksPath values']
+        current = global_values[0] if global_values else ''
         if not current:
             if not dry_run:
-                subprocess.run(
-                    ["git", "config", "--global", "core.hooksPath", str(desired)],
-                    text=True,
-                    capture_output=True,
-                    check=True,
-                )
+                action.update(before=values, after=[str(desired)])
+                group['global_hooks_edit'] = action
+                atomic_write_json(self.state_root / 'groups' / f"{group['id']}.json", group)
+                self._global_hooks_config(action, '--replace-all', 'core.hooksPath', str(desired)).check_returncode()
             return [f"LINK git-hooks-global -> {desired}"]
         current_path = Path(os.path.expanduser(current))
-        if current_path.resolve() == desired.resolve():
+        if current_path.is_absolute() and current_path.resolve() == desired.resolve():
             return ["OK git-hooks-global already wired"]
         return [f"HOOKS-FOREIGN {current}"]
+
+    def _check_global_hooks_rollback(self, group: dict) -> None:
+        action = group.get('global_hooks_edit')
+        if action and self._global_hooks_values(action) not in (action['before'], action['after']):
+            raise SkillError('global hooks rollback conflict: core.hooksPath changed after installation')
+
+    def _restore_global_hooks(self, group: dict) -> list[str]:
+        action = group.get('global_hooks_edit')
+        if not action or self._global_hooks_values(action) == action['before']:
+            return []
+        self._check_global_hooks_rollback(group)
+        if action['before']:
+            result = self._global_hooks_config(action, '--replace-all', 'core.hooksPath', action['before'][0])
+        else:
+            result = self._global_hooks_config(action, '--unset-all', 'core.hooksPath')
+        result.check_returncode()
+        return ['RESTORED global core.hooksPath']
 
     def recover_incomplete_groups(self) -> list[str]:
         """Restore mutations left by a process that died before group commit."""
@@ -747,6 +855,8 @@ class HarnessManager:
                 continue
             if group.get("status") in {"committed", "rolled-back", "failed-restored"}:
                 continue
+            self._check_registry_rollback(group)
+            self._check_global_hooks_rollback(group)
             group_id = group.get("id")
             transactions: list[tuple[str, str]] = []
             transaction_root = self.state_root / "transactions"
@@ -766,13 +876,29 @@ class HarnessManager:
                         f"recovery conflict in {transaction_id}: "
                         + ", ".join(conflicts)
                     )
+            messages.extend(self._restore_global_hooks(group))
             for _, transaction_id in sorted(transactions):
                 messages.extend(self.skills.rollback(transaction_id))
+            self._restore_registry_edit(group)
             group["status"] = "failed-restored"
             group["recovered_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
             atomic_write_json(path, group)
             messages.append(f"RECOVERED {group_id}")
         return messages
+
+    def _check_registry_rollback(self, group: dict) -> None:
+        edit = group.get('registry_edit')
+        if edit:
+            path = self.repo / 'registry.toml'
+            if str(path) != edit['path'] or path.read_text() not in (edit['before'], edit['after']):
+                raise SkillError('registry rollback conflict: registry.toml changed after the skill operation')
+
+    def _restore_registry_edit(self, group: dict) -> None:
+        edit = group.get('registry_edit')
+        if edit:
+            path = self.repo / 'registry.toml'
+            atomic_write_text(path, edit['before'], mode=path.stat().st_mode & 0o777)
+            self.skills = Manager(self.repo, self.state_root, self.home)
 
     def rollback(self, group_id: str) -> list[str]:
         path = self.state_root / "groups" / f"{group_id}.json"
@@ -781,6 +907,8 @@ class HarnessManager:
         group = json.loads(path.read_text(encoding="utf-8"))
         if group.get("rolled_back"):
             return [f"ALREADY RESTORED {group_id}"]
+        self._check_registry_rollback(group)
+        self._check_global_hooks_rollback(group)
         messages: list[str] = []
         pending = [
             group[key]
@@ -798,6 +926,9 @@ class HarnessManager:
                 for transaction, paths in conflicts.items()
             )
             raise SkillError(f"harness rollback conflict: {detail}")
+        group['status'] = 'rolling-back'
+        atomic_write_json(path, group)
+        messages.extend(self._restore_global_hooks(group))
         for key in ("surface_transaction", "skill_transaction"):
             done_key = f"{key}_rolled_back"
             if group.get(key) and not group.get(done_key):
@@ -805,13 +936,16 @@ class HarnessManager:
                 group[done_key] = True
                 group["status"] = "rolling-back"
                 atomic_write_json(path, group)
+        self._restore_registry_edit(group)
         group["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
         group["status"] = "rolled-back"
         atomic_write_json(path, group)
         return messages
 
     def audit(self) -> list[dict[str, str]]:
-        rows = self.skills.audit()
+        context = self.skills.identity_context()
+        rows = self.skills.audit(context=context)
+        rows.extend(skill_policy.audit_native(context))
         for entry in self.entries():
             rows.append(
                 {
@@ -823,7 +957,7 @@ class HarnessManager:
         claude_hooks, claude_settings, claude_mcp, codex_mcp, managed_mcp = (
             self._mutable_expected()
         )
-        settings = read_json(self.home / ".claude" / "settings.json", {})
+        settings = read_json(skill_policy.client('claude').path(self.home), {})
         hook_status = (
             "ok-merge" if managed_hook_projection(settings) == claude_hooks else "drift"
         )
@@ -858,8 +992,8 @@ class HarnessManager:
             )
             rows.append({"target": "surface", "name": "claude/mcp", "status": status})
             codex_text = (
-                (self.home / ".codex" / "config.toml").read_text(encoding="utf-8")
-                if (self.home / ".codex" / "config.toml").is_file()
+                skill_policy.client('codex').path(self.home).read_text(encoding="utf-8")
+                if skill_policy.client('codex').path(self.home).is_file()
                 else ""
             )
             status = (
@@ -871,6 +1005,103 @@ class HarnessManager:
         else:
             rows.append({"target": "surface", "name": "mcp", "status": "not-managed"})
         return rows
+
+    def reconcile_claude_project(self, directory: Path):
+        """Enroll first use and reconcile only Claude through the common journal."""
+        context = self.skills.identity_context()
+        spec = skill_policy.client('claude')
+        inventory = self.state_root / 'managed/claude-projects.json'
+        directories = read_json(inventory, [])
+        if not isinstance(directories, list) or any(not isinstance(p, str) or not Path(p).is_absolute() for p in directories):
+            raise SkillError('invalid Claude project inventory')
+        directories = sorted(set([*directories, str(directory.resolve())]))
+        paths = {spec.path(self.home): False}
+        for project in directories:
+            paths.update((p, True) for p in skill_policy.local_override_paths(spec, self.home, Path(project)))
+        plans = [spec.prepare(spec.read(p), context, path=p, local=local) for p, local in paths.items()]
+        group = self._prepare_group()
+        group_path = self.state_root / 'groups' / f"{group['id']}.json"
+        txid, txdir, manifest = self.skills._new_transaction('install-surfaces')
+        manifest.update(group_id=group['id'], status='prepared')
+        manifest_path = txdir / 'manifest.json'
+        atomic_write_json(manifest_path, manifest)
+        try:
+            writes = [(plan.path, spec.serialize(plan.after)) for plan in plans if plan.changed]
+            inventory_text = json.dumps(directories, indent=2) + '\n'
+            if not inventory.is_file() or inventory.read_text() != inventory_text:
+                writes.append((inventory, inventory_text))
+            for index, (path, value) in enumerate(writes):
+                self._backup_and_write(path, value, backup=txdir / 'backups' / str(index),
+                                       manifest=manifest, manifest_path=manifest_path, mode=0o600)
+            manifest['status'] = 'committed'
+            atomic_write_json(manifest_path, manifest)
+            group.update(surface_transaction=txid, status='committed')
+            atomic_write_json(group_path, group)
+        except Exception:
+            self.recover_incomplete_groups()
+            raise
+
+    def claude_project_drift(self, directory: Path) -> list[str]:
+        context = self.skills.identity_context()
+        spec = skill_policy.client('claude')
+        paths = [(spec.path(self.home), False), *(
+            (p, True) for p in skill_policy.local_override_paths(spec, self.home, directory))]
+        return [str(p) for p, local in paths
+                if spec.prepare(spec.read(p), context, path=p, local=local).changed]
+
+    def _validate_proposed_registry(self, proposed: str):
+        proposed_manager = Manager(self.repo, self.state_root, self.home, registry_text=proposed)
+        errors = proposed_manager.validate()
+        if errors:
+            raise SkillError("skill validation failed: " + json.dumps(errors))
+
+    def adopt_skill_state(self, names, *, from_target="claude", dry_run=False):
+        """Preserve runtime-only protected data through the common group journal."""
+        if dry_run:
+            return self.skills.adopt_state(names, from_target=from_target, dry_run=True)
+        group = self._prepare_group()
+        path = self.state_root / "groups" / f"{group['id']}.json"
+        try:
+            txid, messages = self.skills.adopt_state(names, from_target=from_target, group_id=group['id'])
+            group['skill_transaction'] = txid
+            group['status'] = 'committed'
+            atomic_write_json(path, group)
+            return group['id'], messages
+        except Exception:
+            self.recover_incomplete_groups()
+            raise
+
+    def set_skill_enabled(self, name: str, enabled: bool, *, dry_run: bool = False):
+        if name not in self.skills.skills:
+            raise SkillError(f"unknown skill: {name}")
+        path = self.repo / "registry.toml"
+        original = path.read_text()
+        proposed = skill_policy.set_enabled(original, name, enabled)
+        self._validate_proposed_registry(proposed)
+        if dry_run:
+            return None, [f"SET {name} {'on' if enabled else 'off'} on every target"]
+        return self._apply_registry(original, proposed)
+
+    def register_skill(self, name: str, requires: list[str], *, dry_run: bool = False):
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
+            raise SkillError("skill name must be hyphen-case")
+        if name in self.skills.skills:
+            raise SkillError(f"skill already registered: {name}")
+        if not (self.repo / "skills" / name / "SKILL.md").is_file():
+            raise SkillError(f"create skills/{name}/SKILL.md before registration")
+        if any(dep not in self.skills.skills for dep in requires):
+            raise SkillError("register required skills first")
+        path = self.repo / "registry.toml"
+        original = path.read_text()
+        proposed = original.rstrip() + (
+            f'\n\n[skills.{name}]\nsource = "skills/{name}"\nenabled = true\n'
+        )
+        if requires:
+            proposed += f"requires = {json.dumps(requires)}\n"
+        self._validate_proposed_registry(proposed)
+        if dry_run:
+            return None, [f"REGISTER {name} on every target, then validate and install"]
+        return self._apply_registry(original, proposed)
 
     def probe_opencode(self) -> list[str]:
         executable = shutil.which("opencode")
@@ -924,21 +1155,21 @@ class HarnessManager:
                         or record.get("directory")
                     )
                     if isinstance(name, str) and isinstance(location, str):
-                        found.setdefault(name, []).append(Path(location).resolve())
-                expected = {
-                    skill.name: skill.source
-                    for skill in self.skills.skills.values()
-                    if "codex" in skill.targets
-                }
-                for name, source in expected.items():
+                        found.setdefault(name, []).append(Path(location))
+                context = self.skills.identity_context({})
+                spec = skill_policy.client('opencode')
+                expected = context.current if spec.target in context.roots else ()
+                for item in expected:
+                    name = item.name
                     locations = found.get(name, [])
+                    owned = [path for path in locations if context.path_owner(path, directories=True) == name]
+                    if not item.enabled:
+                        if locations:
+                            failures.append(f'opencode disabled skill still discovered: {name}; ' + ('managed entry' if owned else 'foreign name conflict') + ': ' + ', '.join(map(str, locations)))
+                        continue
                     if not locations:
                         failures.append(f"opencode skill missing: {name}")
-                    elif not any(
-                        location == source.resolve()
-                        or location == (source / "SKILL.md").resolve()
-                        for location in locations
-                    ):
+                    elif not owned:
                         failures.append(
                             f"opencode skill {name} resolved outside canonical source: "
                             + ", ".join(str(path) for path in locations)
@@ -978,9 +1209,9 @@ class HarnessManager:
             if not path.is_file():
                 failures.append(f"missing {path}")
         try:
-            claude_settings = read_json(self.home / ".claude" / "settings.json", {})
+            claude_settings = read_json(skill_policy.client('claude').path(self.home), {})
             read_json(self.home / ".codex" / "hooks.json", {})
-            config = self.home / ".codex" / "config.toml"
+            config = skill_policy.client('codex').path(self.home)
             if config.is_file() and config.read_text(encoding="utf-8").strip():
                 tomllib.loads(config.read_text(encoding="utf-8"))
         except (SkillError, tomllib.TOMLDecodeError) as error:
@@ -1168,6 +1399,18 @@ def parser() -> argparse.ArgumentParser:
     install.add_argument("--retire-legacy", action="store_true")
     install.add_argument("--dry-run", action="store_true")
     sub.add_parser("audit")
+    switch = sub.add_parser("skill", help="set one common ON/OFF state and reconcile every target")
+    switch.add_argument("name")
+    switch.add_argument("state", choices=("on", "off"))
+    switch.add_argument("--dry-run", action="store_true")
+    register = sub.add_parser("register", help="register and install a completed skill on every target")
+    register.add_argument("name")
+    register.add_argument("--requires", action="append", default=[])
+    register.add_argument("--dry-run", action="store_true")
+    adopt = sub.add_parser("adopt-state", help="preserve runtime-only protected data in canonical sources")
+    adopt.add_argument("names", nargs="+")
+    adopt.add_argument("--from-target", default="claude")
+    adopt.add_argument("--dry-run", action="store_true")
     rollback = sub.add_parser("rollback")
     rollback.add_argument("transaction_id")
     doctor = sub.add_parser("doctor")
@@ -1215,12 +1458,12 @@ def main(argv: list[str] | None = None) -> int:
             args.machine,
             render_runtime=not (args.command == "probe" and args.surface == "opencode"),
         )
-        if args.command in {"install", "rollback"} and not getattr(
+        if args.command in {"install", "rollback", "skill", "register", "adopt-state"} and not getattr(
             args, "dry_run", False
         ):
             guard = mutation_lock(manager.state_root)
             guard.__enter__()
-            if args.command == "install":
+            if args.command in {"install", "skill", "register", "adopt-state"}:
                 recovered = manager.recover_incomplete_groups()
                 if recovered:
                     print("\n".join(recovered))
@@ -1230,6 +1473,23 @@ def main(argv: list[str] | None = None) -> int:
                 retire_legacy=args.retire_legacy,
                 dry_run=args.dry_run,
             )
+            print("\n".join(messages))
+            if txid:
+                print(f"transaction={txid}")
+        elif args.command == "skill":
+            txid, messages = manager.set_skill_enabled(
+                args.name, args.state == "on", dry_run=args.dry_run
+            )
+            print("\n".join(messages))
+            if txid:
+                print(f"transaction={txid}")
+        elif args.command == "register":
+            txid, messages = manager.register_skill(args.name, args.requires, dry_run=args.dry_run)
+            print("\n".join(messages))
+            if txid:
+                print(f"transaction={txid}")
+        elif args.command == "adopt-state":
+            txid, messages = manager.adopt_skill_state(args.names, from_target=args.from_target, dry_run=args.dry_run)
             print("\n".join(messages))
             if txid:
                 print(f"transaction={txid}")
@@ -1289,6 +1549,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except (
         SkillError,
+        ValueError,
         subprocess.CalledProcessError,
         subprocess.TimeoutExpired,
         FileNotFoundError,

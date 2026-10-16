@@ -17,8 +17,7 @@ import governance_docs
 UNOBSERVABLE = (
     "The checker cannot enforce which item a reader takes, cannot observe the "
     "order in which a reader reads equal-priority items, and cannot know when "
-    "an item has finished, so the three reader-and-writer rules above bind the "
-    "writer and reader directly."
+    "an item has finished."
 )
 
 
@@ -55,6 +54,13 @@ PROBE_STAGE = tuple(
         "scripts/check_todo.py",
         "scripts/check_decision_records.py",
         "scripts/check.py",
+        "scripts/check_skill_lifecycle.py",
+        "scripts/skill_policy.py",
+        "scripts/skill_identity.py",
+        "scripts/check_skill_policy.py",
+        "scripts/claude_skill_guard.py",
+        "scripts/harnessctl.py",
+        "scripts/skillctl.py",
     ]
     + _units_cited_by_the_index()
 )

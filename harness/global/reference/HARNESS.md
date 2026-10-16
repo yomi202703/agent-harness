@@ -13,9 +13,13 @@ it. Measured on this setup (2026-07-20): `~/.claude/settings.json` carries 16
 top-level keys with at least three independent writers.
 
 - agent-harness writes `hooks`, `permissions`, `model`, `statusLine`.
-- Claude Code itself writes `theme`, `effortLevel`, `skillOverrides` (46
-  entries), `autoMemoryEnabled`, `showThinkingSummaries`, and the rest of the UI
+- Claude Code itself writes `theme`, `effortLevel`, skill presentation modes,
+  `autoMemoryEnabled`, `showThinkingSummaries`, and the rest of the UI
   toggles, at the moment the user flips them.
+- Managed skills' ON/OFF state in `skillOverrides` is projected from
+  `registry.toml` by `scripts/skill_policy.py`. Foreign entries and enabled
+  presentation modes are retained. Native ON/OFF changes are drift, detected
+  by `scripts/check_skill_lifecycle.py --live` and reconciled on install. Claude SessionStart also enrolls and reconciles previously unvisited projects; a policy repair blocks that session until restart because native settings were already cached. Later prompt, skill, and ConfigChange hooks reject drift. Historical ownership remains available after retirement.
 - The plugin install flow writes `enabledPlugins`.
 - Hand registration adds hook groups that carry no harness marker (there is one
   today: a `PostToolUse Edit|Write` hook pointing at `_dev/hook_check.sh` in
@@ -35,11 +39,14 @@ source declaration.
 
 ## Roles
 
-**agent-harness** is the only installer. It declares in `registry.toml` (skill to
-target mapping, `protected_runtime_paths`) and `harness/config/*.toml` (hooks,
+**agent-harness** is the only installer. It declares in `registry.toml` (shared
+skill sources, common enabled state, all targets, `protected_runtime_paths`)
+and `harness/config/*.toml` (hooks,
 settings, mcp, surfaces), renders per machine profile
-(`harness/machines/<name>.toml`), and installs into `~/.claude` and
-`~/.agents`. Installs are transactional and reversible: `rollback <transaction_id>`.
+(`harness/machines/<name>.toml`), and installs skills into `~/.claude/skills`
+and `~/.agents/skills`, the latter shared by Codex, OpenCode, Grok, Gemini and Pi. Every skill
+inherits all targets; `scripts/skillctl.py validate --all` rejects partial
+coverage. Installs are transactional and reversible: `rollback <transaction_id>`.
 
 **Harness sources** are every other harness-shaped repo under `~/harness`. They
 are read, borrowed from, and tracked. They never install. Example:
@@ -91,8 +98,8 @@ python3 scripts/harnessctl.py audit                    # confirm
 
 python3 scripts/skillctl.py inventory                  # what is installed
 python3 scripts/skillctl.py validate
-python3 scripts/skillctl.py install
-python3 scripts/skillctl.py audit
+python3 scripts/harnessctl.py audit
+python3 scripts/check_skill_lifecycle.py --live
 ```
 
 Machine-specific values live in `harness/machines/<name>.toml`; select with
@@ -108,6 +115,8 @@ surfaces are moved aside, not deleted, and are restorable from the transaction.
 
 - `ok-link` — installed as a symlink into the repo, matching the declaration.
 - `ok-merge` — a settings key the harness owns, merged into a file it shares.
+- `ok-disabled` — a skill declared OFF has no discovery entry on that target.
+- `ok-policy` — the native ON/OFF setting matches the shared declaration.
 - `drift` — the installed state does not match what the declaration renders.
   Either something outside the harness edited it, or a declaration changed
   without a reinstall. Investigate before reinstalling; drift is sometimes a
@@ -127,7 +136,7 @@ surface. There are 5 today.
 
 These are what must stay true. Everything above is how, these are what.
 
-- One installer. Only agent-harness writes to `~/.claude` and `~/.agents`.
+- One installer. Agent-harness manages all declared skill discovery roots.
 - Declaration is the only route. If it is installed, something declares it; if
   nothing declares it, it should not be installed.
 - `settings.json` is merged by marker, never overwritten. Foreign groups survive.

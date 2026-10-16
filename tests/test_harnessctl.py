@@ -7,7 +7,8 @@ import unittest
 from unittest import mock
 import json
 import os
-from contextlib import redirect_stderr, redirect_stdout
+import shutil
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from pathlib import Path
 
 
@@ -214,7 +215,7 @@ events = []
         )
         self.assertEqual(
             {row["status"] for row in self.manager.audit()},
-            {"ok-link", "ok-merge", "not-managed"},
+            {"ok-link", "ok-merge", "ok-policy", "not-managed"},
         )
         self.manager.rollback(transaction)
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").is_symlink())
@@ -385,6 +386,7 @@ events = []
             registry.read_text(encoding="utf-8").split("[skills.demo]", 1)[0],
             encoding="utf-8",
         )
+        shutil.rmtree(self.repo / "skills" / "demo")
         manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
         transaction, _ = manager.install(
             replace=True, retire_legacy=False, dry_run=False
@@ -581,6 +583,170 @@ events = ["Stop"]
         self.assertIn(f"LINK git-hooks-global -> {desired}", messages)
         self.assertEqual(self._read_global_hooks_path(), str(desired))
 
+    def test_global_hooks_rollback_restores_unset_key_and_preserves_other_keys(self):
+        self._gitconfig_file.write_text('[test]\n\tkeep = untouched\n')
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        with self._gitconfig_file.open('a') as stream:
+            stream.write('[later]\n\tkeep = also-untouched\n')
+        self.manager.rollback(transaction)
+        self.assertEqual(self._read_global_hooks_path(), '')
+        self.assertIn('keep = untouched', self._gitconfig_file.read_text())
+        self.assertIn('keep = also-untouched', self._gitconfig_file.read_text())
+
+    def test_global_hooks_write_failure_restores_both_child_transactions_immediately(self):
+        real_run = subprocess.run
+
+        def fail_hook_write(args, **kwargs):
+            if args[:2] == ['git', 'config'] and '--replace-all' in args and str(self._desired_hooks_dir()) in args:
+                raise subprocess.CalledProcessError(4, args)
+            return real_run(args, **kwargs)
+
+        with mock.patch.object(harnessctl.subprocess, 'run', side_effect=fail_hook_write):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.assertEqual((self.home / '.claude/CLAUDE.md').read_text(), 'old global\n')
+        self.assertFalse(os.path.lexists(self.home / '.agents/skills/demo'))
+        self.assertEqual(self._read_global_hooks_path(), '')
+        groups = list((self.state / 'groups').glob('*.json'))
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(harnessctl.read_json(groups[0], {})['status'], 'failed-restored')
+
+    def test_global_hooks_foreign_change_blocks_rollback_before_child_restoration(self):
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        subprocess.run(['git', 'config', '--global', 'core.hooksPath', '/foreign/hooks'], check=True)
+        with self.assertRaisesRegex(harnessctl.SkillError, 'global hooks rollback conflict'):
+            self.manager.rollback(transaction)
+        self.assertTrue((self.home / '.claude/CLAUDE.md').is_symlink())
+        self.assertTrue((self.home / '.agents/skills/demo').is_symlink())
+        self.assertEqual(self._read_global_hooks_path(), '/foreign/hooks')
+
+    def test_global_hooks_incomplete_group_recovers_after_hook_write(self):
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        path = self.state / 'groups' / f'{transaction}.json'
+        group = harnessctl.read_json(path, {})
+        group['status'] = 'surfaces-committed'
+        harnessctl.atomic_write_json(path, group)
+        self.manager.recover_incomplete_groups()
+        self.assertEqual(self._read_global_hooks_path(), '')
+        self.assertFalse(os.path.lexists(self.home / '.agents/skills/demo'))
+
+    def test_global_hooks_rollback_uses_original_config_selection(self):
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        other = self.root / 'other.gitconfig'
+        other.write_text('[core]\n\thooksPath = /other/hooks\n')
+        with mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(other)}):
+            self.manager.rollback(transaction)
+        self.assertEqual(self._read_global_hooks_path(), '')
+        self.assertIn('/other/hooks', other.read_text())
+
+    def test_global_hooks_rollback_preserves_explicit_empty_value(self):
+        self._gitconfig_file.write_text('[core]\n\thooksPath =\n')
+        transaction, _ = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.manager.rollback(transaction)
+        result = subprocess.run(['git', 'config', '--global', '--null', '--get-all', 'core.hooksPath'], capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout), (0, '\0'))
+
+    def test_global_hooks_rollback_keeps_original_file_after_global_fallback_changes(self):
+        git_home = self.root / 'git-home'
+        xdg = git_home / '.config'
+        original = xdg / 'git/config'
+        original.parent.mkdir(parents=True)
+        original.write_text('[test]\nkeep = original\n')
+        env = dict(os.environ, HOME=str(git_home), XDG_CONFIG_HOME=str(xdg))
+        env.pop('GIT_CONFIG_GLOBAL', None)
+        with mock.patch.dict(os.environ, env, clear=True):
+            transaction, _ = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+            added = git_home / '.gitconfig'
+            added.write_text('[test]\nkeep = new-file\n')
+            self.manager.rollback(transaction)
+        result = subprocess.run(['git', 'config', '--file', str(original), '--get', 'core.hooksPath'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('keep = original', original.read_text())
+        self.assertEqual(added.read_text(), '[test]\nkeep = new-file\n')
+
+    def test_global_hooks_preserves_foreign_value_in_other_global_file(self):
+        git_home = self.root / 'git-home'
+        xdg = git_home / '.config'
+        foreign = xdg / 'git/config'
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text('[core]\nhooksPath = /foreign/hooks\n')
+        selected = git_home / '.gitconfig'
+        selected.write_text('[test]\nkeep = selected\n')
+        env = dict(os.environ, HOME=str(git_home), XDG_CONFIG_HOME=str(xdg))
+        env.pop('GIT_CONFIG_GLOBAL', None)
+        with mock.patch.dict(os.environ, env, clear=True):
+            transaction, messages = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+            self.assertIn('HOOKS-FOREIGN /foreign/hooks', messages)
+            self.manager.rollback(transaction)
+        self.assertEqual(foreign.read_text(), '[core]\nhooksPath = /foreign/hooks\n')
+        self.assertEqual(selected.read_text(), '[test]\nkeep = selected\n')
+
+    def test_global_hooks_preserves_included_foreign_and_empty_values(self):
+        included = self.root / 'included.gitconfig'
+        for value in ('/foreign/hooks', ''):
+            with self.subTest(value=value):
+                included.write_text(f'[core]\nhooksPath = {value}\n')
+                self._gitconfig_file.write_text('[include]\npath = ' + json.dumps(str(included)) + '\n')
+                before = (self._gitconfig_file.read_bytes(), included.read_bytes())
+                transaction, messages = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+                self.assertIn('HOOKS-FOREIGN included core.hooksPath', messages)
+                self.manager.rollback(transaction)
+                self.assertEqual((self._gitconfig_file.read_bytes(), included.read_bytes()), before)
+
+    def test_global_hooks_relative_value_is_foreign_from_any_invocation_directory(self):
+        self._gitconfig_file.write_text('[core]\nhooksPath = scripts/git-hooks-global\n')
+        before = self._gitconfig_file.read_bytes()
+        for directory in (self.repo, self.root):
+            with self.subTest(directory=directory), chdir(directory):
+                messages = self.manager._install_global_hooks(dry_run=True, group={})
+                self.assertEqual(messages, ['HOOKS-FOREIGN scripts/git-hooks-global'])
+        self.assertEqual(self._gitconfig_file.read_bytes(), before)
+
+    def test_global_hooks_prewrite_crash_keeps_durable_recovery_record(self):
+        real_run = subprocess.run
+
+        def crash_hook_write(args, **kwargs):
+            if args[:2] == ['git', 'config'] and '--replace-all' in args and str(self._desired_hooks_dir()) in args:
+                group = harnessctl.read_json(next((self.state / 'groups').glob('*.json')), {})
+                self.assertEqual(group['global_hooks_edit']['before'], [])
+                raise SystemExit('simulated process death')
+            return real_run(args, **kwargs)
+
+        with mock.patch.object(harnessctl.subprocess, 'run', side_effect=crash_hook_write):
+            with self.assertRaises(SystemExit):
+                self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.manager.recover_incomplete_groups()
+        self.assertEqual((self.home / '.claude/CLAUDE.md').read_text(), 'old global\n')
+        self.assertFalse(os.path.lexists(self.home / '.agents/skills/demo'))
+        self.assertEqual(self._read_global_hooks_path(), '')
+
+    def test_global_hooks_restore_failure_leaves_children_for_recovery(self):
+        transaction, _ = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        real_run = subprocess.run
+
+        def fail_hook_restore(args, **kwargs):
+            if args[:2] == ['git', 'config'] and '--unset-all' in args:
+                raise subprocess.CalledProcessError(4, args)
+            return real_run(args, **kwargs)
+
+        with mock.patch.object(harnessctl.subprocess, 'run', side_effect=fail_hook_restore):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.rollback(transaction)
+        self.assertTrue((self.home / '.claude/CLAUDE.md').is_symlink())
+        self.assertTrue((self.home / '.agents/skills/demo').is_symlink())
+        self.manager.recover_incomplete_groups()
+        self.assertEqual((self.home / '.claude/CLAUDE.md').read_text(), 'old global\n')
+        self.assertFalse(os.path.lexists(self.home / '.agents/skills/demo'))
+        self.assertEqual(self._read_global_hooks_path(), '')
+
     def test_install_reports_already_wired_global_hooksPath(self):
         desired = self._desired_hooks_dir()
         gitconfig = self._gitconfig(str(desired))
@@ -653,6 +819,35 @@ events = ["Stop"]
             self.assertEqual(self.manager.probe(surface="opencode"), [])
         finally:
             os.environ["PATH"] = previous
+
+    def test_opencode_off_name_collision_is_reported_without_deleting_foreign(self):
+        self.manager.set_skill_enabled('demo', False)
+        foreign = self.home / 'foreign/demo/SKILL.md'
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text('foreign')
+        executable = self.root / 'bin/opencode'
+        executable.parent.mkdir()
+        executable.write_text('#!' + sys.executable + '\nimport json, sys\n'
+                              'if sys.argv[1:] == ["--version"]: print("1.18.35")\n'
+                              'elif sys.argv[1:] == ["debug", "skill"]: print(json.dumps([{'
+                              '"name":"demo","location":' + repr(str(foreign)) + '}]))\n'
+                              'else: print("{}")\n')
+        executable.chmod(0o755)
+        with mock.patch.dict(os.environ, {'PATH': str(executable.parent) + os.pathsep + os.environ['PATH']}):
+            findings = self.manager.probe_opencode()
+        self.assertTrue(any('foreign name conflict' in row for row in findings))
+        self.assertEqual(foreign.read_text(), 'foreign')
+
+    def test_cli_native_policy_error_has_no_traceback(self):
+        gemini = self.home / '.gemini/settings.json'
+        gemini.parent.mkdir()
+        gemini.write_text('{"skills":{"enabled":false}}')
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), redirect_stdout(io.StringIO()):
+            code = harnessctl.main(['--repo', str(self.repo), '--home', str(self.home), '--state-root', str(self.state), 'install', '--replace'])
+        self.assertEqual(code, 2)
+        self.assertIn('ERROR', stderr.getvalue())
+        self.assertNotIn('Traceback', stderr.getvalue())
 
 
 if __name__ == "__main__":

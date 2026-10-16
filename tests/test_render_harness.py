@@ -111,12 +111,7 @@ class RenderHarnessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unknown or missing agent model"):
                 render_harness.render_agent(source)
 
-    def test_runtime_render_resolves_repo_root_and_codex_carries_no_hook(self):
-        # Codex carried lavish-axi's SessionStart hook from 2026-08-02, adopted
-        # from an unmanaged ~/.codex/hooks.json. The owner removed the axi tools
-        # on 2026-09-30, so codex is back to carrying nothing from this repo,
-        # and the claude side still resolves under the repo ROOT by the
-        # machine overlay.
+    def test_runtime_render_resolves_repo_root_and_shares_skill_lifecycle_hook(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             out = Path(temporary) / "out"
@@ -125,7 +120,10 @@ class RenderHarnessTest(unittest.TestCase):
             claude = values[out / "claude-hooks.json"]
             codex = json.loads(values[out / "codex-hooks.json"])
             self.assertIn(str(render_harness.ROOT / "harness" / "hooks"), claude)
-            self.assertEqual(codex["hooks"], {})
+            self.assertEqual(set(codex['hooks']), {'Stop'})
+            command = codex['hooks']['Stop'][0]['hooks'][0]['command']
+            self.assertIn('AGENT_HARNESS_HOOK=skill-lifecycle', command)
+            self.assertIn(str(render_harness.ROOT / 'harness/hooks/skill_lifecycle_guard.py'), command)
             self.assertNotIn("lavish-axi", json.dumps(codex))
 
     def test_a_matcher_reaches_the_rendered_group_and_no_tabby_survives(self):

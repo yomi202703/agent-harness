@@ -15,7 +15,7 @@ rewriting `p` (d-ah-20261007-021526).
 
 `scripts/check_todo.py PATH` validates data without executing its command. Its
 `TODO-SHAPE legacy` or `TODO-SHAPE v2` line identifies the file's format;
-the docops wrapper preserves that line in human and JSON
+the governance gate preserves that line in human and JSON
 output, including on a passing check.
 
 ## legacy queues and adoption

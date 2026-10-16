@@ -13,6 +13,8 @@ mcp = true
 events = [
   "SessionStart",
   "UserPromptSubmit",
+  "UserPromptExpansion",
+  "ConfigChange",
   "PreToolUse",
   "PostToolUse",
   "Notification",

@@ -176,7 +176,7 @@ class GlobalDispatcherTests(unittest.TestCase):
         return result.returncode, (self.base / "commit-output.txt").read_text()
 
     def governance(self):
-        from tests.test_docops_check_repo import ledger
+        from tests.test_governance_gate import ledger
         unit_id = ledger(self.repo)
         (self.repo / "AGENTS.md").write_text("- A fixture fact without a pointer.\n")
         paths = ["AGENTS.md", f"docs/decisions/units/{unit_id}.md"]
@@ -212,7 +212,7 @@ class GlobalDispatcherTests(unittest.TestCase):
         to 2026-10-01 with no `docs/` directory, so both halves of the gate were
         false and this branch never ran on it for 25 days.
         """
-        from tests.test_docops_check_repo import ledger
+        from tests.test_governance_gate import ledger
         unit_id = ledger(self.repo, "report/decisions")
         shutil.rmtree(self.repo / "report/decisions/relations")
         self.git("add", "-f", "--", f"report/decisions/units/{unit_id}.md")
@@ -228,9 +228,9 @@ class GlobalDispatcherTests(unittest.TestCase):
         test is what decides it. Adding a name to LEDGER_DIRS and not to the gate
         makes that layout silently unchecked, which is the bug this pair replaced.
         """
-        sys.path.insert(0, str(ROOT / "skills/docops/scripts"))
+        sys.path.insert(0, str(ROOT / "scripts"))
         try:
-            import check_repo
+            import governance_gate as check_repo
         finally:
             sys.path.pop(0)
         gate = self.dispatcher.read_text(encoding="utf-8")
@@ -259,7 +259,7 @@ class GlobalDispatcherTests(unittest.TestCase):
         (self.repo / "docs/TODO.jsonl").write_text("")
         code, output = self.commit(env=env)
         self.assertNotEqual(code, 0, output)
-        self.assertIn("check_repo.py not found", output)
+        self.assertIn("governance_gate.py not found", output)
         (self.repo / "docs/TODO.jsonl").unlink()
         code, output = self.commit(env=env)
         self.assertEqual(code, 0, output)

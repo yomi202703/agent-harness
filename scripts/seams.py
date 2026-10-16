@@ -92,6 +92,8 @@ def check_no_orphan_skill(repo: Path, sources: dict[str, Path]) -> list[str]:
     roots = scan_roots(sources)
     tracked_dirs: set[Path] = set()
     for path in tracked_files(repo):
+        if not path.exists() and not path.is_symlink():
+            continue
         for root in roots:
             try:
                 rel = path.resolve().relative_to(root)
