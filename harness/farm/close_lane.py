@@ -38,6 +38,11 @@ still open in a run tied to the lane is closed and those runs' scratch is
 removed, keeping their reports, ledgers, events and traces; a run with a live
 worker or an open question is kept and named (herdr-ops scratch.py,
 d-ah-20261013-205244).
+The closed worktree's Claude Code project directory is also removed; a live
+session (after a short wait for workers still exiting) or a kept herdr run
+keeps it and is reported with the `--claude-project-only` command that removes
+it later; ownership no record ties to the worktree keeps it and is reported as
+a keep no retry will remove (d-ah-20261015-144840).
 
 What it does not check is whether the lane's work was integrated *through the
 farm* rather than landing some other way. The registry cannot see that, and the
@@ -49,7 +54,9 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -250,10 +257,11 @@ def _is_receipt_path(status_line: str) -> bool:
     return path.startswith(RECEIPT_ROOT) or path == RECEIPT_ROOT.rstrip("/")
 
 
-def recovery_command(repo: Path, registry: Path, lane: str) -> str:
+def recovery_command(repo: Path, registry: Path, lane: str,
+                     option: str = "--commit-only") -> str:
     return shlex.join(["python3", str(HERE / "close_lane.py"), lane,
                        "--repo", str(repo), "--registry", str(registry.resolve()),
-                       "--commit-only"])
+                       option])
 
 
 def recorded_row(registry: Path, entry, registry_mod) -> dict:
@@ -406,6 +414,276 @@ def close_herdr_runs(repo: Path, lane: str, script: Path) -> str:
             f"{(result.stdout or result.stderr).strip()}\nRun: {shlex.join(argv)}")
 
 
+def claude_project_name(worktree: Path) -> str:
+    """Claude Code 2.1.301's Z0/ede: ASCII slug, 200 units, signed JS hash.
+
+    JS replaces each UTF-16 code unit, including both halves of an astral
+    character. Hash the original path, not the lossy slug.
+    """
+    raw = str(worktree).encode("utf-16-le", errors="surrogatepass")
+    units = [int.from_bytes(raw[i:i + 2], "little") for i in range(0, len(raw), 2)]
+    slug = "".join(chr(c) if (48 <= c <= 57 or 65 <= c <= 90 or 97 <= c <= 122)
+                   else "-" for c in units)
+    if len(slug) <= 200:
+        return slug
+    hashed = 0
+    for c in units:
+        hashed = (31 * hashed + c) & 0xffffffff
+    hashed = abs(hashed if hashed < 0x80000000 else hashed - 0x100000000)
+    suffix = ""
+    while hashed:
+        hashed, digit = divmod(hashed, 36)
+        suffix = "0123456789abcdefghijklmnopqrstuvwxyz"[digit] + suffix
+    return slug[:200] + "-" + (suffix or "0")
+
+
+def claude_cwd_inside(cwd, worktree: Path) -> bool:
+    """Whether a record's cwd is worktree or a directory inside it.
+
+    A worker that cd's into its own worktree and starts a subagent writes a
+    nested record whose cwd is that subdirectory; it is still the lane's.
+    """
+    return isinstance(cwd, str) and (cwd == str(worktree)
+                                     or cwd.startswith(str(worktree).rstrip("/") + "/"))
+
+
+def claude_project_owned(project: Path, worktree: Path) -> bool:
+    """Whether a record in this directory names worktree as its original cwd."""
+    index = project / "sessions-index.json"
+    try:
+        if json.loads(index.read_text(encoding="utf-8")).get("originalPath") == str(worktree):
+            return True
+    except (OSError, ValueError, AttributeError):
+        pass
+    for transcript in project.glob("*.jsonl"):
+        try:
+            with transcript.open(encoding="utf-8") as stream:
+                for line in stream:
+                    data = json.loads(line) if line.strip() else None
+                    if isinstance(data, dict) and "cwd" in data:
+                        if claude_cwd_inside(data["cwd"], worktree):
+                            return True
+                        break
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def claude_project_dirs(projects: Path, worktree: Path) -> list[Path]:
+    """The directories Claude Code may have named for worktree.
+
+    Past 200 units the name ends in a hash whose function differs between
+    Claude Code builds (Node falls back to a JS string hash, the native Bun
+    build uses Bun.hash), so a long path also matches any directory with the
+    same 200-unit slug and a base-36 suffix whose own records name worktree.
+    """
+    name = claude_project_name(worktree)
+    found = [projects / name]
+    if len(name) > 200 and projects.is_dir() and not projects.is_symlink():
+        stem = re.escape(name[:201])
+        for candidate in sorted(projects.iterdir()):
+            if (candidate.name != name and re.fullmatch(stem + r"[0-9a-z]+", candidate.name)
+                    and not candidate.is_symlink() and candidate.is_dir()
+                    and claude_project_owned(candidate, worktree)):
+                found.append(candidate)
+    return found
+
+
+def claude_process(pid: int) -> bool:
+    """Whether a live pid still runs Claude Code, not a process that reused it.
+
+    The native build runs as `claude`, the npm build as node on a claude-code
+    script; either way its argv names claude. When ps cannot answer, assume
+    it does, so an uninspectable process keeps the project.
+    """
+    try:
+        result = subprocess.run(["ps", "-p", str(pid), "-o", "args="],
+                                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if result.returncode:
+        return bool(result.stderr.strip())  # No such process prints nothing.
+    return "claude" in result.stdout.lower()
+
+
+def _strings(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return []
+
+
+def claude_session_names(text: str, project: Path, worktree: Path,
+                         session_ids: set[str]) -> bool:
+    """Whether a sessions/<pid>.json record ties its process to this project.
+
+    Any value counts, not only cwd and sessionId, so a record in another
+    shape is still judged by what it says; one that names neither this
+    worktree, this project nor one of its sessions belongs to another.
+    """
+    try:
+        values = _strings(json.loads(text))
+    except ValueError:
+        values = []
+        if (str(worktree) in text or project.name in text
+                or any(sid in text for sid in session_ids)):
+            return True
+    for value in values:
+        if value in session_ids or value == project.name or value == str(worktree):
+            return True
+        if value.startswith("/") and claude_project_name(Path(value)) == project.name:
+            return True
+    return False
+
+
+def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
+    """A reason to keep this exact directory, or empty when it can be removed."""
+    # The removal deletes nested session data too (<session>/subagents/*.jsonl),
+    # so every record under the directory is judged, and a session directory's
+    # name counts as a session id alongside each record's stem. A subdirectory
+    # holding no record (memory/, say) is not a session's, so its name is not.
+    transcripts = sorted(project.rglob("*.jsonl"))
+    session_ids = ({p.stem for p in transcripts}
+                   | {p.name for p in project.iterdir()
+                      if p.is_dir() and any(p.rglob("*.jsonl"))})
+    # Claude's sessions/<pid>.json includes cwd and sessionId for idle as well
+    # as busy processes. Check ids too: a resumed session can have another cwd.
+    # Without that directory no live session can be ruled out, so keep.
+    sessions = config / "sessions"
+    if not sessions.is_dir():
+        return f"cannot establish session liveness: {sessions} is missing"
+    records = list(sessions.iterdir())
+    for record in records:
+        if not re.fullmatch(r"[0-9]+\.json", record.name):
+            continue
+        pid = int(record.stem)
+        if pid <= 1:
+            continue  # No Claude Code process runs as pid 0 or 1.
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, OverflowError):
+            continue  # Beyond the pid range no process can hold it.
+        except PermissionError:
+            pass  # A process we cannot inspect is still potentially live.
+        try:
+            text = record.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue  # Claude removed its registration while exiting.
+        if (claude_session_names(text, project, worktree, session_ids)
+                and claude_process(pid)):
+            return f"live session pid={pid} ({record})"
+
+    # Slugs are lossy: e.g. lane.a and lane-a share one directory. Never
+    # remove a directory whose transcript identifies another original cwd.
+    # A transcript with no cwd line (only summaries, say) names no owner: it
+    # goes with a directory another record ties to this worktree, but alone
+    # it may be another cwd's. Remove only when a record establishes this
+    # worktree as the owner; a directory with no such record is kept.
+    # A record that does not parse never changes on disk, so it settles the
+    # keep as unestablished ownership rather than an error a retry could clear.
+    owned = False
+    index = project / "sessions-index.json"
+    if index.exists():
+        try:
+            data = json.loads(index.read_text(encoding="utf-8"))
+        except ValueError:
+            return f"cannot establish project ownership: {index} is not JSON"
+        if not isinstance(data, dict):
+            return f"cannot establish project ownership: {index}"
+        original = data.get("originalPath")
+        if original is not None and original != str(worktree):
+            return f"another cwd owns {index}: {original}"
+        owned = original == str(worktree)
+    unowned = []
+    for transcript in transcripts:
+        if transcript.is_symlink():
+            return f"transcript is a symlink: {transcript}"
+        with transcript.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                try:
+                    data = json.loads(line)
+                except ValueError:
+                    return f"cannot establish project ownership: {transcript} is not JSON lines"
+                if isinstance(data, dict) and "cwd" in data:
+                    if not claude_cwd_inside(data["cwd"], worktree):
+                        return f"another cwd owns {transcript}: {data['cwd']}"
+                    owned = True
+                    break
+            else:
+                unowned.append(transcript)
+    if not owned:
+        # A directory holding no file holds no one's record: removing it
+        # touches nothing another cwd keeps.
+        if not any(p.is_file() or p.is_symlink() for p in project.rglob("*")):
+            return ""
+        if unowned:
+            return f"cannot establish project ownership: {unowned[0]} names no cwd"
+        return f"cannot establish project ownership: no record in {project} names a cwd"
+    return ""
+
+
+# Reasons that no later retry can clear: ownership is fixed by the records on
+# disk, so a kept directory with one of these is reported without a retry.
+CLAUDE_PROJECT_SETTLED = ("another cwd owns", "cannot establish project ownership",
+                          "transcript is a symlink")
+CLAUDE_PROJECT_NO_RETRY = "; a retry will not remove it"
+
+
+# Closing a lane closes its worker tabs just before this check, and a claude
+# worker may still be exiting then; wait this long for its sessions to end.
+CLAUDE_EXIT_GRACE = 10.0
+
+
+def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str:
+    """Remove only this closed lane's project; return a reported retention reason.
+
+    hold names a reason to keep every candidate without removing any.
+    """
+    # Claude Code names a project from its physical cwd (getcwd), so resolve
+    # a registry path that reaches the worktree through a symlink.
+    worktree = Path(os.path.realpath(worktree))
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+    projects = config / "projects"
+    then = f"; once the cause is gone, run: {retry}" if retry else ""
+    deadline = time.monotonic() + CLAUDE_EXIT_GRACE
+    try:
+        candidates = claude_project_dirs(projects, worktree)
+    except OSError as exc:
+        return f"Claude project kept: {projects} ({exc}){then}"
+    return "; ".join(filter(None, (
+        remove_claude_project(project, projects, worktree, config, then, deadline, hold)
+        for project in candidates)))
+
+
+def remove_claude_project(project: Path, projects: Path, worktree: Path, config: Path,
+                          then: str, deadline: float, hold: str = "") -> str:
+    try:
+        if not project.exists() and not project.is_symlink():
+            return ""
+        if hold:
+            return f"Claude project kept: {project} ({hold}){then}"
+        if projects.is_symlink() or project.is_symlink() or not project.is_dir():
+            return (f"Claude project kept: {project} (not an unlinked project directory)"
+                    f"{CLAUDE_PROJECT_NO_RETRY}")
+        problem = claude_project_problem(project, worktree, config)
+        while problem.startswith("live session") and time.monotonic() < deadline:
+            time.sleep(0.25)
+            problem = claude_project_problem(project, worktree, config)
+        if problem.startswith(CLAUDE_PROJECT_SETTLED):
+            return f"Claude project kept: {project} ({problem}){CLAUDE_PROJECT_NO_RETRY}"
+        if problem:
+            return f"Claude project kept: {project} ({problem}){then}"
+        shutil.rmtree(project)
+    except (OSError, ValueError, OverflowError) as exc:
+        return f"Claude project kept: {project} ({exc}){then}"
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Close a lane: record that it is finished, and take its "
@@ -427,7 +705,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="commit an already closed row and contract without closing again")
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
+    parser.add_argument("--claude-project-only", action="store_true",
+                        help="remove an already closed lane's Claude Code project "
+                             "that its close kept")
     args = parser.parse_args(argv)
+    if args.claude_project_only and (args.abandon or args.keep_worktree or args.no_commit
+                                     or args.commit_only or args.check_only):
+        parser.error("--claude-project-only cannot be combined with other modes")
     if args.abandon and (args.keep_worktree or args.commit_only or args.no_commit):
         parser.error("--abandon cannot be combined with --keep-worktree, "
                      "--commit-only or --no-commit")
@@ -446,6 +730,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"close-lane: {exc}", file=sys.stderr)
         return 2
     recovery = recovery_command(repo, registry, args.lane)
+    claude_retry = recovery_command(repo, registry, args.lane, "--claude-project-only")
+    if args.claude_project_only:
+        if not entry.closed_at:
+            print(f"close-lane: lane {args.lane!r} is not closed; "
+                  "--claude-project-only requires a closed row", file=sys.stderr)
+            return 2
+        # The close kept the project with a kept herdr run, whose worker may
+        # still be writing; recheck those runs and keep it while any remain.
+        worktree = registry_mod.worktree_path(entry)
+        try:
+            runs_problem = close_herdr_runs(repo, args.lane, herdr_cleanup_script(worktree))
+        except OSError as exc:
+            runs_problem = f"herdr runs tied to the lane were not checked: {exc}"
+        problem = close_claude_project(
+            worktree, claude_retry,
+            "herdr runs tied to the lane were kept" if runs_problem else "")
+        if runs_problem:
+            print(f"close-lane: {runs_problem}", file=sys.stderr)
+        if problem:
+            print(f"close-lane: {problem}", file=sys.stderr)
+            return 1
+        print(f"CLOSE-LANE-OK {args.lane} Claude project removed or absent")
+        return 0
     if args.commit_only:
         if not entry.closed_at:
             print(f"close-lane: lane {args.lane!r} is not closed; "
@@ -577,6 +884,18 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     closed = record_close(registry, args.lane, when, registry_mod, abandoned)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
+    # A run kept for a working worker may still be writing its transcript;
+    # keep the project with it and name the retry (d-ah-20261015-144840).
+    # --keep-worktree still closes the lane, so its project goes as well.
+    claude_problem = close_claude_project(
+        worktree, claude_retry,
+        "herdr runs tied to the lane were kept" if runs_problem else "")
+    for problem in (runs_problem, claude_problem):
+        if problem:
+            print(f"close-lane: lane closed, but {problem}", file=sys.stderr)
+    # A kept Claude project is the decided outcome, reported with its own
+    # retry; it does not leave the close unfinished, so integrate's
+    # "rerun close_lane.py" (which refuses a closed lane) is never printed.
     if not args.abandon and present and not args.keep_worktree:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else
@@ -594,7 +913,6 @@ def main(argv: list[str] | None = None) -> int:
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
     if runs_problem:
-        print(f"close-lane: lane closed, but {runs_problem}", file=sys.stderr)
         return 1
     return 0
 
