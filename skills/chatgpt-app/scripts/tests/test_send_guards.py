@@ -1011,6 +1011,28 @@ def test_an_older_issued_conversation_gets_its_history_from_fetch(world, capsys)
     assert world.account.conversations[conv] == [PROMPT, "More context."]
 
 
+@pytest.mark.parametrize("route", ["fetch", "read"])
+def test_a_fetch_refuses_changed_earlier_turns_without_a_retry(
+        world, capsys, monkeypatch, route):
+    conv = start_conversation(world, capsys)
+    request = world.account.request
+
+    def changed(route_name, requested):
+        got = request(route_name, requested)
+        if route_name == ask.GRAPH_ROUTE:
+            got["body"]["mapping"]["u"]["message"]["content"]["parts"] = ["edited"]
+        return got
+
+    monkeypatch.setattr(world.account, "request", changed)
+    args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
+    assert ask.main(args + ["--port", str(WORKER)]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "earlier turns changed" in captured.err
+    assert ask.main.next_move.startswith("report the changed conversation")
+    assert "retry" not in ask.main.next_move
+
+
 @pytest.mark.parametrize("change", ["earlier-before-click", "earlier-after-click",
                                     "stored-reply"])
 def test_a_reply_checks_history_and_exact_storage_at_the_send(

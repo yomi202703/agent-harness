@@ -3368,7 +3368,10 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     is not proven settled, which is neither a refusal nor a reply. A graph
     that is not one whole tree, or a request service that failed in a way
     app_get does not retry, ends the fetch at once (`unsettled` False).
+    So does a settled conversation that contradicts its saved history, with
+    `fetch_conversation.refused` set (d-ah-20261013-210432).
     """
+    fetch_conversation.refused = False
     ws, target, lock = claim(port, None, wait, max_instances, pinned)
     if not ws:
         return None, target, port, None, False
@@ -3391,6 +3394,9 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         if err is None:
                             err = remember_history(conv, graph)
                             if err:
+                                # A settled conversation that contradicts its
+                                # saved proof: asking again cannot help.
+                                fetch_conversation.refused = True
                                 return None, err, scan, target.get("id"), False
                             return {"conversation_id": conv, "turns": turns,
                                     "settled": True}, None, scan, \
@@ -4030,6 +4036,11 @@ def main(argv=None):
             print(f"chatgpt-app: reply unsettled: {err}", file=sys.stderr)
             main.next_move = FETCH_LATER_NEXT.format(conv=args[1])
             return 11
+        if err and getattr(fetch_conversation, "refused", False):
+            print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
+            main.next_move = ("report the changed conversation to the owner; "
+                              "never resend or fetch again to replace it")
+            return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)
