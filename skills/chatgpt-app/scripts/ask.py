@@ -2661,7 +2661,8 @@ def history_extends(path, before):
 
 
 def replied_file(conv):
-    """Left by a registered reply: saved user turns may be the owner's own."""
+    """Left before a reply's click (mark_replied) and at its registration:
+    saved user turns may be the owner's own."""
     return history_file(conv)[:-len(".json")] + ".replied"
 
 
@@ -2673,6 +2674,22 @@ def replied(conv):
     except (OSError, ValueError):
         return None
     return os.path.exists(replied_file(conv))
+
+
+def mark_replied(conv):
+    """Leave the reply mark before a click that may continue `conv`, so a
+    reply whose registration proof is never saved (exit 5 or 11) still makes
+    a later fetch refuse changed earlier turns (finding 12:7). The error, or
+    None once the mark is there."""
+    try:
+        with issued_lock():
+            os.makedirs(os.path.dirname(replied_file(conv)), mode=0o700,
+                        exist_ok=True)
+            with open(replied_file(conv), "a", encoding="utf-8"):
+                pass
+    except OSError as exc:
+        return f"the reply mark could not be saved: {exc}"
+    return None
 
 
 # remember_history's error when the proof was proven but not written: the
@@ -4063,10 +4080,12 @@ def main(argv=None):
         if len(args) < 2 or window or pinned or whole:
             print("usage: ask.py reply ID [--prompt-file PATH|- | PROMPT]",
                   file=sys.stderr)
+            main.next_move = REPLY_WORD_NEXT
             return 2
         refusal = unissued(args[1])
         if refusal:
             print(f"ERROR: {refusal}", file=sys.stderr)
+            main.next_move = REPLY_WORD_NEXT
             return 10
     if prompt_file is not None and args and not (replying and len(args) == 2):
         # Exactly one source: the file is the prompt, so anything left is a
@@ -4107,8 +4126,7 @@ def main(argv=None):
             return 11
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
-            main.next_move = ("report the changed conversation to the owner; "
-                              "never resend or fetch again to replace it")
+            main.next_move = REFUSED_FETCH_NEXT.format(conv=args[1])
             return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -4145,8 +4163,7 @@ def main(argv=None):
             quit_if_free(done_port)
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
-            main.next_move = ("report the changed conversation to the owner; "
-                              "never resend or fetch again to replace it")
+            main.next_move = REFUSED_FETCH_NEXT.format(conv=args[1])
             return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -4710,6 +4727,14 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
             main.next_move = (f"{REPLY_LEFT_NEXT}; then report the "
                               f"conversation")
         return 8
+    refusal = mark_replied(conv)
+    if refusal:
+        taken = _take_back_reply(ws, conv, token, prompt)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {NEXT_MOVE[8]}"
+        return 8
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_send(ws, token, prompt)
@@ -5007,6 +5032,16 @@ REMOVED_FLAGS = {
 
 
 # The NEXT line for a prompt given twice or a prompt file that gives none.
+# `reply` is a subcommand word: a new send's prompt that is or begins with it
+# goes by --prompt-file, never as the argument (finding 12:5).
+REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
+                   "PATH|-`; a new send whose prompt begins with the word "
+                   "'reply' gives it by --prompt-file PATH|-")
+# A refused fetch leaves the conversation readable as it stands: read and show
+# never check the saved proof (finding 12:6).
+REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
+                      "read {conv}` and `ask.py show {conv}` still show it as "
+                      "it stands; never resend or fetch again to replace it")
 PROMPT_SOURCE_NEXT = ("give the prompt once: as the one argument, or by "
                       "--prompt-file PATH ('-' for stdin) holding UTF-8 text, "
                       "never both")

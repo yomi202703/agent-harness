@@ -1508,3 +1508,76 @@ def test_a_reply_whose_user_turn_registers_slowly_is_not_refused(
     assert slow[0] == 0, "the slow reads were met"
     assert world.windows[WORKER].clicks == 2
     assert ask.issued_record(conv)["history"][-1]["id"] == "a2"
+
+
+def test_a_reply_whose_registration_proof_is_not_saved_still_marks_it_replied(
+        world, capsys, monkeypatch):
+    # Finding 12:7: the reply's mark is left before its click, so a reply
+    # that may have continued the conversation makes a later fetch refuse
+    # changed earlier turns even when its registration proof was not saved.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step, replace = win.step, os.replace
+    def unwritable(name, js):
+        got = step(name, js)
+        if name == "send":
+            def boom(*_args):
+                raise OSError("disk full")
+            monkeypatch.setattr(ask.os, "replace", boom)
+        return got
+    monkeypatch.setattr(win, "step", unwritable)
+    assert ask.main(["reply", conv, "More context."]) == 11
+    capsys.readouterr()
+    monkeypatch.setattr(ask.os, "replace", replace)
+    monkeypatch.setattr(win, "step", step)
+    assert ask.replied(conv) is True
+    request = world.account.request
+
+    def changed(route_name, requested):
+        got = request(route_name, requested)
+        if route_name == ask.GRAPH_ROUTE:
+            got["body"]["mapping"]["u"]["message"]["content"]["parts"] = ["edited"]
+        return got
+
+    monkeypatch.setattr(world.account, "request", changed)
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 9
+    assert capsys.readouterr().out == ""
+
+
+def test_a_refused_fetch_names_the_routes_that_still_show_it(
+        world, capsys, monkeypatch):
+    # Finding 12:6: a fetch refused for a replied conversation the owner
+    # changed names read and show, which show it as it stands.
+    conv = start_conversation(world, capsys)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    capsys.readouterr()
+    request = world.account.request
+
+    def changed(route_name, requested):
+        got = request(route_name, requested)
+        if route_name == ask.GRAPH_ROUTE:
+            got["body"]["mapping"]["u"]["message"]["content"]["parts"] = ["edited"]
+        return got
+
+    monkeypatch.setattr(world.account, "request", changed)
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 9
+    capsys.readouterr()
+    assert f"ask.py read {conv}" in ask.main.next_move
+    assert f"ask.py show {conv}" in ask.main.next_move
+
+
+@pytest.mark.parametrize("argv", [["reply"], ["reply", "now"]])
+def test_a_prompt_that_reads_as_reply_is_sent_by_prompt_file(world, capsys, argv):
+    # Finding 12:5: `reply` is a subcommand word, so a prompt that begins
+    # with it cannot be the argument; the refusal says to use --prompt-file.
+    assert ask.main(argv) in (2, 10)
+    assert "--prompt-file" in ask.main.next_move
+    assert not world.windows[WORKER].typed
+
+
+def test_exit_5_meaning_covers_a_reply_whose_id_was_already_issued():
+    # Finding 12:8: a reply's exit 5 comes after its id was issued by the
+    # original send, so the meaning cannot say only that no id was printed.
+    import client
+    meaning = client.EXIT_MEANING[5]
+    assert "reply" in meaning and "fetch" in meaning

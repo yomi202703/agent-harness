@@ -48,8 +48,10 @@ EXIT_MEANING = {
        "attestation page (not resent)",
     2: "usage error",
     3: "not signed in",
-    5: "the send did not reach its id within --timeout, or its outcome is "
-       "unknown (no id was printed; do not resend before checking)",
+    5: "the send or reply did not reach its proof within --timeout, or its "
+       "outcome is unknown (a send printed no id; a reply's id was issued by "
+       "its send, so fetch it before any further reply; do not resend before "
+       "checking)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
     8: "the page did not prove the requested send ready (nothing was sent)",
