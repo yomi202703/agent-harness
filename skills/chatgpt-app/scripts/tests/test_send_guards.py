@@ -1261,3 +1261,19 @@ def test_a_send_whose_history_proof_is_not_saved_is_not_settled(
     assert captured.out == "c-0001\n"
     assert "history proof was not saved" in captured.err
     assert "NEXT:" in captured.err
+
+
+@pytest.mark.parametrize("route", ["fetch", "read"])
+def test_a_fetch_of_a_changed_never_replied_conversation_names_no_fetch(
+        world, capsys, route):
+    # Another fetch never replaces a contradicted proof, so the warning must
+    # not tell the caller to fetch again before a reply; that advice is only
+    # right when the proof could not be saved.
+    conv = start_conversation(world, capsys)
+    world.account.conversations[conv] = "edited by the owner"
+    args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
+    assert ask.main(args + ["--port", str(WORKER)]) == 0
+    err = capsys.readouterr().err
+    assert "earlier turns changed" in err
+    assert "fetch again" not in err
+    assert "a reply to it is refused" in err

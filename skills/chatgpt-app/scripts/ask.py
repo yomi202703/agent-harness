@@ -3443,9 +3443,13 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                                 # its saved proof: asking again cannot help.
                                 fetch_conversation.refused = True
                                 return None, err, scan, target.get("id"), False
-                            if err:
+                            if err and err.startswith(PROOF_UNSAVED):
                                 print(f"chatgpt-app: {err}; fetch again "
                                       f"before a reply", file=sys.stderr)
+                            elif err:
+                                # Another fetch never replaces that proof.
+                                print(f"chatgpt-app: {err}; a reply to it is "
+                                      f"refused", file=sys.stderr)
                             # A conversation never replied to returns as it
                             # stands, the owner's own edits included; its
                             # unchanged proof still refuses a later reply.
