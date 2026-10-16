@@ -223,11 +223,21 @@ def check_directory(root: Path, directory: str, reset: bool = False) -> list[str
 
 
 def test_directories(root: Path) -> list[str]:
+    """Matched directories holding a file Git does not ignore.
+
+    A suite deleted by a merge leaves its directory behind when ignored
+    files such as __pycache__ remain; that leftover holds no tests.
+    """
     found: list[str] = []
     for pattern in TEST_DIRECTORIES:
         for path in sorted(root.glob(pattern)):
-            if path.is_dir():
-                found.append(path.relative_to(root).as_posix())
+            if not path.is_dir():
+                continue
+            relative = path.relative_to(root).as_posix()
+            listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard",
+                         "--", relative)
+            if listed.returncode != 0 or listed.stdout.strip():
+                found.append(relative)
     return found
 
 
