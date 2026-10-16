@@ -82,7 +82,7 @@ One ledger per run (`--created-file`); `cleanup.py` runs last even after a failu
 | wait_report | `report_identity_missing` | JSON exit 2: no single ledger entry binds `--report` and the target. Pass `--created-file` naming the ledger when it is not beside the report or in its parent directory. |
 | wait_report | `timeout` | only reachable when the caller passed `--timeout-ms`; no sealed report within it. Do not treat as complete, and do not treat it as a verdict on the worker either: a worker that stopped reaches `died`, `blocked` or `protocol_violation` on its own, so a bound that expired means the pane was still reading `working` when it did. That is not the same as knowing the worker is making progress — herdr reports the pane, not the task. Read the pane, then decide whether to keep waiting (rerun `wait_report.py` with no bound) or clean up. |
 | wait_report | `error` | `agent get` failed with a code other than `agent_not_found`; the message carries it. Not a timeout. |
-| cleanup | `close_failed` | a `tab close` errored or the tab is still listed. Run `cleanup.py` once more; if the id is still in `leftover`, give the owner the id. |
+| cleanup | `close_failed` | a `tab close` errored, the tab is still listed, or the ownership check did not confirm the pane is this run's. If the ownership check refused the pane as foreign or occupied (terminal), do not rerun: give the owner the id. Otherwise (a close error, or an ownership check a transient herdr failure left unconfirmed) run `cleanup.py` once more; if the id is still in `leftover`, give the owner the id. |
 
 Codes that never reach you: `agent_pane_busy` (retried inside `spawn.py`).
 
