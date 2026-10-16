@@ -782,11 +782,34 @@ def validate_lane(root: Path, lane: str, rows, specs):
             raise V3Error("; ".join(issues))
 
 
-def run_acceptance(root: Path, row: dict, *, timeout=600):
-    spec = read_spec(root, row["spec"])
+def acceptance_command(root: Path, row: dict) -> str:
     # The checked line goes to the shell as written, as the v2 runner does, so
     # only unquoted patterns glob and a leading `!` stays the shell's negation.
-    command = command_line(sections(spec.text)["Acceptance"])
+    return command_line(sections(read_spec(root, row["spec"]).text)["Acceptance"])
+
+
+def notes_only_issue(root: Path, spec: Spec) -> str | None:
+    """A lane edit of its own Spec outside Execution notes (sections 2.6, 5.4).
+
+    The contract lists the Spec path so the farm admits notes; this check,
+    run by the contract's acceptance, refuses every other edit of it.
+    """
+    base = git(root, "merge-base", "HEAD", "refs/heads/main", check=False)
+    if base.returncode:
+        return None
+    old = git(root, "show", f"{base.stdout.decode().strip()}:{spec.path}", check=False)
+    if old.returncode:
+        return None
+    baseline = read_spec(root, spec.path, {spec.path: old.stdout.decode()})
+    if farm_modules()[0].matches(spec.path, baseline.owned_paths):
+        return None
+    if without_notes(old.stdout.decode()) != without_notes(spec.text):
+        return f"{spec.path}: only Execution notes are implicitly owned"
+    return None
+
+
+def run_acceptance(root: Path, row: dict, *, timeout=600):
+    command = acceptance_command(root, row)
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
     try:
@@ -1158,10 +1181,13 @@ def main(argv=None):
         elif args.mode == "resolve-input":
             print(json.dumps(resolve_input(root, args.id, args.owner_words)))
         elif args.mode == "acceptance":
-            rows, _ = load(root)
+            rows, specs = load(root)
             row = next((r for r in rows if r["id"] == args.row), None)
             if row is None:
                 raise V3Error(f"no row {args.row}")
+            issue = notes_only_issue(root, specs[row["spec"]])
+            if issue:
+                raise V3Error(issue)
             code, detail = run_acceptance(root, row)
             if detail:
                 print(detail)
