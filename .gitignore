@@ -25,3 +25,6 @@ __pycache__/
 # is a trailing `leak-ok` that JSON cannot hold: grok_flags_runner.sh reads
 # these files back with json.loads to rebuild the summary.
 /_dev/plan/herdr-api-skill/research/probes-0.9.0/live/flags/jsonschema-*.json
+# Farm runtime records: integrate.py candidate receipts and one-use landing attestations
+/_dev/farm/candidates/
+/_dev/farm/attest/
