@@ -32,11 +32,11 @@ def test_tui_effort_is_high_while_exec_stays_medium(tested, tmp_path):
 
 
 def test_the_compaction_pin_sits_under_the_reachable_ceiling():
-    """Every model's window is 272000 and the effective ceiling 95% of it
-    (remeasure.py checks both). A pin above 95 is dead letter; one far below
-    compacts a seat earlier than the host ever did."""
+    """The pinned model's window is 500000 and the effective ceiling 95% of
+    it (remeasure.py checks both). A pin above 95 is dead letter; one far
+    below compacts a seat earlier than the host ever did."""
     assert 85 <= client.COMPACT_PERCENT <= 95
-    assert 230_000 <= client.COMPACT_PERCENT / 100 * 272_000 <= 258_400
+    assert 425_000 <= client.COMPACT_PERCENT / 100 * 500_000 <= 475_000
 
 
 def fake_codex(tmp_path, out, code=0, name="codex"):

@@ -92,7 +92,7 @@ def local_checks(bin):
     check("pinned TUI effort supported", cx.TUI_EFFORT in levels, f"{cx.TUI_EFFORT} in {levels}",
           relies="client.TUI_EFFORT")
     if model:
-        check("context window", model.get("context_window") == 272000
+        check("context window", model.get("context_window") == 500000
               and model.get("effective_context_window_percent") == 95,
               f"{model.get('context_window')} x {model.get('effective_context_window_percent')}%",
               relies="client.COMPACT_PERCENT rationale")
