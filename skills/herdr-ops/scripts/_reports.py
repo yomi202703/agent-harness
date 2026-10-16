@@ -102,15 +102,36 @@ def launch_held(entry):
 
     For a worker herdr does not show (launched_unregistered), this is the only
     view of it: True while it runs, False once process-info answers without it,
-    None when process-info did not answer or the entry was not launched.
+    None when process-info did not answer or the entry was not launched. herdr
+    answering that the pane or tab is gone is an answer: nothing holds it there.
     """
     if not entry.get("launch_line") or not entry.get("pane_id"):
         return None
+    import _common as C
     import _start
-    proc, answered = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
-    if not answered:
+    try:
+        call = _start.process_info(entry["pane_id"])
+    except C.HerdrCallError:
         return None
+    if not (call["exit"] == 0 and "result" in call["json"]):
+        return False if F.observation(call) == F.WORKER_GONE else None
+    proc = _start.launch_in(call["json"]["result"].get("process_info") or {}, entry["kind"], entry["launch_line"])
     return bool(proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]))
+
+
+def exited(entry, observed):
+    """Whether `observed` is the exit that makes this entry's published report final.
+
+    herdr shows no agent in the pane (a launch it never registered, or one
+    that has exited) or shows it dead: once the pane answers without the
+    launched process, or is itself gone, nothing can rewrite the published
+    report, so that exit is its finality, however herdr shows it. A worker
+    with no launch line is one herdr registered, so its gone verdict is the
+    exit itself. Reads only; complete() writes the seal.
+    """
+    if not observed or F.observation(observed) != F.WORKER_GONE:
+        return False
+    return not entry.get("launch_line") or launch_held(entry) is False
 
 
 def complete(entry, observed=None):
@@ -129,12 +150,7 @@ def complete(entry, observed=None):
     if not observed:
         return False
     if F.observation(observed) == F.WORKER_GONE:
-        # herdr shows no agent in the pane (a launch it never registered, or one
-        # that has exited) or shows it dead: once the pane answers without the
-        # launched process, nothing can rewrite the published report, so that
-        # exit is its finality, however herdr shows it. A worker with no launch
-        # line is one herdr registered, so its gone verdict is the exit itself.
-        if entry.get("launch_line") and launch_held(entry) is not False:
+        if not exited(entry, observed):
             return False
         R.atomic_json(path, expected)
         return prepared(entry) and R.read_json(path) == expected
