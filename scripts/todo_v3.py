@@ -227,7 +227,13 @@ def owned_globs(text: str) -> list[str]:
         match = re.fullmatch(r"\s*[-*]\s+`([^`]+)`\s*", line)
         if not match:
             continue
-        pattern = normal_path(match.group(1))
+        pattern = match.group(1)
+        # A trailing-slash directory, as v2 rows may write one, owns what is
+        # under it; the farm glob would otherwise match no file at all.
+        if pattern.endswith("/") and not pattern.endswith("//"):
+            pattern = normal_path(pattern[:-1]) + "/**"
+        else:
+            pattern = normal_path(pattern)
         if pattern.count("[") != pattern.count("]"):
             raise V3Error(f"invalid Owned paths glob {pattern!r}")
         try:
