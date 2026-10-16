@@ -362,7 +362,7 @@ def published_report(ledger, entry):
     """A report the worker has published, sealed or not: its work is finished.
 
     Resume never re-sends answers to it; the wait stage seals it on its live
-    bound agent, or observes the pane gone and stops died for the counted retry.
+    bound agent or on its gone worker (G7).
     """
     bound = ledger_entry(ledger, entry)
     return bool(bound) and P.prepared(bound)
@@ -373,7 +373,7 @@ def sealable_report(ledger, entry, observed):
 
     Sealing needs the controller's observation of that response, which a dead
     controller never made; the wait stage seals it instead of respawning. A
-    report whose pane has gone can never be sealed, so it is not kept.
+    report whose worker has gone is sealed by complete() on that observation.
     """
     bound = ledger_entry(ledger, entry)
     if not bound or not P.prepared(bound) or not observed or observed.get("exit") != 0:
@@ -392,7 +392,7 @@ def worker_evidence(ledger, entry, observed=None):
         state, _ = R.load(directory, saved["run_id"])
         worker = state["workers"].get(entry.get("attempt_id"), {})
         # A sealed report, or one its live bound agent can still seal, outlasts
-        # an earlier death observation; an unsealed one on a gone pane does not.
+        # an earlier death observation.
         if ((completed_report(ledger, entry) or sealable_report(ledger, entry, observed))
                 and worker.get("terminal") != "result"):
             worker.pop("terminal", None)

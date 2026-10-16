@@ -132,8 +132,9 @@ def complete(entry, observed=None):
         # herdr shows no agent in the pane (a launch it never registered, or one
         # that has exited) or shows it dead: once the pane answers without the
         # launched process, nothing can rewrite the published report, so that
-        # exit is its finality, however herdr shows it.
-        if launch_held(entry) is not False:
+        # exit is its finality, however herdr shows it. A worker with no launch
+        # line is one herdr registered, so its gone verdict is the exit itself.
+        if entry.get("launch_line") and launch_held(entry) is not False:
             return False
         R.atomic_json(path, expected)
         return prepared(entry) and R.read_json(path) == expected
