@@ -139,7 +139,7 @@ def test_dispatch_intent_and_delivery_survive_interruption(monkeypatch, tmp_path
     assert len(launches) == 1, 'same dispatch cannot launch twice after interruption'
 
 
-def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(tmp_path):
+def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(monkeypatch, tmp_path):
     """G1/G4: save before acknowledgement; recovery is ledger/attempt specific."""
     one, two = worker(tmp_path), worker(tmp_path, 'reviewer')
     ledger = {'run_id': one['run_id'], 'created': [one, two]}
@@ -161,6 +161,34 @@ def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(tmp_
     assert scratch.open_question(tmp_path, ledger), 'a stale saved snapshot cannot hide a newer question'
     with pytest.raises(R.RunIdentityMismatch):
         R.snapshot(tmp_path, 'other-run')
+    # A worker that published its report after its question was answered has
+    # finished; a lost controller's resume or replay never re-sends that answer.
+    run = tmp_path / 'resumed'
+    entry = worker(run)
+    ledger = run / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    Path(entry['report'] + '.status').write_text('needs-decision: [key=choice] choose a mode\n')
+    state, events = A.scan({'run_id': entry['run_id'], 'created': [entry]},
+                           R.initial_state(entry['run_id']), 0, observe_panes=False)
+    R.commit(run, state, events)
+    answer = R.record_answer(run, entry['run_id'], next(iter(state['open_questions'].values())), 'Use it.')
+    publish(entry)
+    sends = []
+    monkeypatch.setattr(ROUND, 'call', lambda script, *opts: sends.append(script))
+    monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'task')
+    class Waited(BaseException):
+        pass
+    monkeypatch.setattr(ROUND, 'wait', lambda *a: (_ for _ in ()).throw(Waited()))
+    record = {'round': 1, 'stage': 'wait_writer', 'wait_seq': 0, 'reviewer': {},
+              'paths': {'directory': str(run), 'ledger': str(ledger), 'task': str(run / 'task.txt')},
+              'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
+    with pytest.raises(Waited):
+        ROUND.run(SimpleNamespace(round_dir=str(run), timeout_ms=1000), [], record, lambda: None, resume=True)
+    assert not sends, 'resume re-sent an answer to a worker whose report is published'
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: pytest.fail('replay touched the pane: %r' % argv))
+    code, value = invoke(deliver.main, ['--target', entry['pane_id'], '--created-file', ledger,
+                                        '--answer-id', answer['answer_id']])
+    assert code == 0 and value['result']['confirmed_by'] == 'published_report', value
 
 
 def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished(monkeypatch, tmp_path):
