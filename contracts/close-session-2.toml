@@ -1,0 +1,13 @@
+# TODO row t-ah-20261015-144849 (d-ah-20261015-144840): close_lane.py removes the Claude Code project directory of the closed lane's worktree, keeping and reporting one with a live session. Reopened from close-session-1 (abandoned on the owner's word 2026-10-16; commits kept at archive/close-session-1-pre-rebase) so that the contract owns the lane's guards in tests/test_farm_close_lane.py and tests/EVIDENCE.jsonl.
+lane = "close-session-2"
+owned_paths = ["harness/farm/close_lane.py", "tests/test_farm_close_lane.py", "tests/EVIDENCE.jsonl"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "close-lane-loads"
+command = ["python3", "harness/farm/close_lane.py", "--help"]
+
+[[acceptance]]
+name = "close-lane-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_close_lane.py"]
