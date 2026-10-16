@@ -7,7 +7,7 @@ The default is portable source validation, including untracked SKILL.md files.
 --live additionally checks discovery links on every declared target and native
 Claude/Codex/Gemini/Grok/Pi switches against the common registry state. --staged is a commit
 gate: do nothing unless the index changes registry.toml or skills/, then require
-all stages. A deliberately disabled skill is complete when hidden everywhere.
+all stages; in a linked worktree it skips the live install and switch audit. A deliberately disabled skill is complete when hidden everywhere.
 No model calls, installation, or configuration writes occur. Exit 0 passes,
 1 names unfinished stages, 2 means the check could not run. NEXT names the repair.
 """
@@ -88,6 +88,13 @@ def staged_findings(manager: Manager) -> list[str]:
     return findings
 
 
+def linked_worktree(repo: Path) -> bool:
+    paths = subprocess.check_output(
+        ['git', '-C', str(repo), 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'],
+        text=True).split()
+    return Path(paths[0]).resolve() != Path(paths[1]).resolve()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
@@ -108,7 +115,10 @@ def main(argv=None):
             if not publication and not boundary:
                 return 0
         manager = Manager(args.repo, home=args.home)
-        findings = (check(manager, live=args.live or args.staged,
+        # Installed links point at the main checkout, so a linked worktree's
+        # commit cannot match them; the main checkout's commit still audits.
+        live = args.live or (args.staged and not linked_worktree(args.repo))
+        findings = (check(manager, live=live,
                           source_paths=changed if args.staged else None) if publication or args.live
                     else policy_findings(manager.repo))
         if args.staged:
