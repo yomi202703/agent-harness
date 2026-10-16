@@ -396,6 +396,7 @@ class SendClock:
         self.conversation_id = None
         self.port = PORT
         self.printed_id = None       # the issued id, once on stdout
+        self.reply = False           # a reply: its id was issued before
         self.attested = False        # the reply was the attestation page
         self.reported_timeout = False
 
@@ -501,6 +502,10 @@ def timed_out(clock, left, port=PORT):
     """
     stage = clock.stage or "claim"
     what, next_move = TIMED_OUT[left]
+    if clock.reply and left not in ("issued", "settled"):
+        # A reply's conversation was issued by the send that opened it.
+        what = (what.replace("no id was issued", "this reply was not proven")
+                .replace("no id was printed", "the id was not printed again"))
     if clock.conversation_id:
         what += f"; conversation {clock.conversation_id} is known"
     if left == "typed" and port not in MANAGED_PORTS:
@@ -4498,6 +4503,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     where = target.get("port", PORT)
     clock.left = _run_prompt.left = "nothing"
     clock.conversation_id = conv
+    clock.reply = True
     clock.enter("prepare")
     wait_signed_in(ws, port=where)
     try:

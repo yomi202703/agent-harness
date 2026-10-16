@@ -943,6 +943,8 @@ def test_a_reply_registration_uses_the_send_deadline(page, capsys, monkeypatch):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "register stage" in captured.err
+    assert "no id was issued" not in captured.err
+    assert f"conversation {conv} is known" in captured.err
     assert page.now[0] - start <= 30
     assert win.clicks == 2 and len(win.typed) == 2
     assert page.sockets[-1].closed
