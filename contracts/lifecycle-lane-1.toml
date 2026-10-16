@@ -5,5 +5,6 @@ forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
 on_deviation = "stop_and_report"
 
 [[acceptance]]
-name = "lifecycle-main"
-command = ["python3", "scripts/check_skill_lifecycle.py", "--live"]
+name = "staged-skill-edit-in-worktree"
+command = ["bash", "-c", "f=skills/leak-check/SKILL.md; trap 'git reset -q -- $f; git checkout -q -- $f' EXIT; echo >> $f && git add -- $f && python3 scripts/check_skill_lifecycle.py --staged"]
+red_at_base = "in a linked worktree a staged skills/ change is refused as install/switches drift because the installed links point at the main checkout; this lane makes it pass"
