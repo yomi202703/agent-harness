@@ -94,55 +94,46 @@ def load_prior(path):
 
 
 def parse_report(body: bytes, prior_ids=()) -> dict:
+    """Read the verdict and the finding lines; ignore every other line.
+
+    The owner does not read reports, so their shape is not enforced
+    (d-ah-20261016-170728): only the 1500-byte bound and a verdict line are
+    required. A line starting `- [blocking]` or `- [minor]` is a finding; one
+    with no <path>:<line> is located at report:1 rather than dropped. A
+    same_theme_as mark that does not name a prior id with a label is removed
+    from the finding. Other lines (notes, a fixed list, wrapped text) are
+    counted in `ignored` and never echoed.
+    """
     if len(body) > MAX_BYTES:
-        raise Malformed("report exceeds 1500 bytes; a review report is at most 8 lines and 1500 bytes "
-                        "(a writer's report is not a review: check --report)")
-    try:
-        text = body.decode("utf-8")
-    except UnicodeDecodeError:
-        raise Malformed("report is not UTF-8") from None
-    for number, line in enumerate(text.split("\n"), 1):
-        if any(ord(c) < 32 for c in line):
-            raise Malformed(f"line {number}: control characters are forbidden (tab or carriage return)", number)
-    lines = text.splitlines()
-    if "```" in text:
-        raise Malformed("code fences are forbidden")
-    for number, line in enumerate(lines, 1):
-        if re.match(r"^(?:\+|-\S)", line):
-            raise Malformed(f"line {number}: diff markers are forbidden (line starts with `+` or `-` without a space)",
-                            number)
-    if not 3 <= len(lines) <= 8:
-        raise Malformed(f"report has {len(lines)} lines; expected three headers and at most five findings, "
-                        "no blank lines")
-    verdict = re.fullmatch(r"verdict: (ok|changes-needed|blocking)", lines[0])
+        raise Malformed("report exceeds 1500 bytes")
+    lines = body.decode("utf-8", errors="replace").replace("\t", " ").splitlines()
+    verdict = next((m for m in (re.fullmatch(r"verdict: (ok|changes-needed|blocking)", l.strip()) for l in lines) if m),
+                   None)
     if not verdict:
-        _refuse(1, "invalid verdict header", 1)
-    checks = re.fullmatch(r"checks: (none named|[^\s=]+=(?:pass|fail)(?: [^\s=]+=(?:pass|fail))*)", lines[1])
-    if not checks:
-        _refuse(2, "invalid checks header", 2, _checks_reason(lines[1]))
-    diffstat = re.fullmatch(r"diffstat: ([0-9]+) files, \+([0-9]+) -([0-9]+)", lines[2])
-    if not diffstat:
-        _refuse(3, "invalid diffstat header", 3)
-    findings = []
-    for number, line in enumerate(lines[3:], 4):
+        raise Malformed("no line reads `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`")
+    checks = next((m[1] for m in (re.fullmatch(r"checks: (.+)", l.strip()) for l in lines) if m), "none named")
+    diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
+    findings, ignored = [], 0
+    for line in lines:
+        line = line.strip()
+        head = re.match(r"- \[(blocking|minor)\] ", line)
+        if not head:
+            ignored += bool(line) and not re.fullmatch(r"(?:verdict|checks|diffstat): .*", line)
+            continue
         theme = label = None
-        if "same_theme_as:" in line:
-            mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)(?: (\S+))?", line)
-            if mark is None or "same_theme_as:" in mark[1] or mark[2] not in prior_ids:
-                raise Malformed(f"line {number}: same_theme_as must name an existing prior finding id", number)
-            if mark[3] not in LABELS:
-                raise Malformed(f"line {number}: same_theme_as needs one label after the id: "
-                                "left_behind, introduced or moved", number)
-            line, theme, label = mark[1], mark[2], mark[3]
-        if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S[^\n]*", line):
-            _refuse(number, "invalid finding shape", "finding", _finding_reason(line))
+        mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)(?: (\S+))?", line)
+        if mark:
+            line = mark[1]
+            if mark[2] in prior_ids and mark[3] in LABELS:
+                theme, label = mark[2], mark[3]
+        if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S.*", line):
+            line = line[:head.end()] + "report:1 " + (line[head.end():] or "(no sentence)")
         finding = {"finding": line}
         if theme:
             finding["same_theme_as"], finding["label"] = theme, label
         findings.append(finding)
-    return {"verdict": verdict[1], "checks": checks[1],
-            "diffstat": lines[2][len("diffstat: "):], "findings": findings,
-            "left_behind": any(f.get("label") == "left_behind" for f in findings)}
+    return {"verdict": verdict[1], "checks": checks, "diffstat": diffstat, "findings": findings,
+            "ignored": ignored, "left_behind": any(f.get("label") == "left_behind" for f in findings)}
 
 
 def main(argv: list[str] | None = None) -> None:
