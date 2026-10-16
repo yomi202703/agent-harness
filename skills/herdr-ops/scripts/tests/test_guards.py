@@ -872,6 +872,79 @@ def test_row_admission_and_independent_sequential_review(monkeypatch, tmp_path):
     assert [script for script, opts in calls].index('cleanup.py') < [i for i,(script,opts) in enumerate(calls) if script == 'spawn.py'][1]
 
 
+@pytest.mark.parametrize('disposition', ['fixed', 'already resolved', 'wrong', 'out of scope'])
+def test_closed_handed_items_do_not_reach_the_next_round(monkeypatch, tmp_path, disposition):
+    """d-ah-20261016-190818: verify handed items and retire explicit closures."""
+    closed_text = '- [minor] src/closed.py:1 The handed defect.'
+    open_text = '- [minor] src/open.py:2 An independent open defect.'
+    previous = [dict(round=1, findings=[], open_items=[
+        dict(source='outside', finding=closed_text), dict(source='outside', finding=open_text)]),
+        dict(round=2, findings=[], open_items=[dict(source='reviewer', finding=closed_text,
+             same_theme_as='1:1', label='left_behind')])]
+    closure = dict(id='2:1', disposition=disposition, reason='Verified on the current branch.')
+    completed = dict(round=3, findings=[], open_items=[], closed_items=[closure])
+    assert {row['id'] for row in ROUND.prior_findings(previous + [completed])} == {'1:2'}, \
+        'a closed handed item and its earlier occurrence must not be handed back'
+    confirmed = dict(completed, open_items=[dict(source='reviewer', finding=closed_text,
+                                                same_theme_as='2:1', label='left_behind')])
+    assert '3:1' in {row['id'] for row in ROUND.prior_findings(previous + [confirmed])}, \
+        'a current confirmation overrides a contradictory closure'
+    introduced = dict(completed, open_items=[dict(source='reviewer', finding=open_text,
+                                                 same_theme_as='2:1', label='introduced')])
+    assert {row['id'] for row in ROUND.prior_findings(previous + [introduced])} == {'1:2', '3:1'}
+
+    report = ('verdict: ok\nclosed: 2:1 ' + disposition + ': Verified on the current branch.\n').encode()
+    summary = V.parse_report(report, {'1:1', '1:2', '2:1'})
+    assert summary['closed_items'] == [closure] and not summary['left_behind']
+    for invalid in ['closed: 9:1 fixed: Unknown id.', 'closed: 2:1 fixed:',
+                    'closed: 2:1 unsupported: No such disposition.']:
+        assert not V.parse_report(('verdict: ok\n' + invalid).encode(), {'2:1'})['closed_items']
+    conflict = V.parse_report(report + (closed_text + ' same_theme_as: 2:1 left_behind\n').encode(), {'2:1'})
+    assert not conflict['closed_items'] and conflict['left_behind'], 'an unfixed finding stays open'
+
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+    (docs / 'TODO.jsonl').write_text(json.dumps(dict(id='row', decision='unit', status='open')) + '\n')
+    (docs / 'decisions/units').mkdir(parents=True)
+    (docs / 'decisions/units/unit.md').write_text('Approved assignment')
+    args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path))
+    record = dict(round=3, roles=['reviewer'], stage='review_summary', writer={}, reviewer={'report': 'report'},
+                  paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
+                             task=str(tmp_path / 'task.txt')))
+    def child(script, *opts):
+        if script == 'review_summary.py':
+            return V.parse_report(report, {row['id'] for row in V.load_prior(opts[-1])})
+        assert script == 'cleanup.py'
+        return {}
+    monkeypatch.setattr(ROUND, 'call', child)
+    def outside(args, record, save):
+        record.update(judged_commit='same', clean=True,
+                      outside=dict(complete=True, findings=[], commit='same'))
+    monkeypatch.setattr(ROUND, 'outside_check', outside)
+    monkeypatch.setattr(ROUND, 'acceptance', lambda args, record, save: record.update(
+        acceptance=dict(passed=True, commit='same', failed=[])))
+    saved = tmp_path / 'record.json'
+    ROUND.run(args, previous, record, lambda: R.atomic_json(saved, record), resume=True)
+    completed = R.read_json(saved)
+    assert completed['closed_items'] == [closure] and completed['done']
+    history = previous + [completed]
+    next_record = dict(round=4)
+    task = ROUND.task_text(args, history, next_record)
+    assert closed_text not in task and open_text in task
+    assert not ROUND.handed_items(history, next_record)
+    brief = C.compose_reviewer_brief(str(tmp_path / 'next.md'), task, 'base', 'branch',
+                                    prior_findings=ROUND.prior_findings(history), fixing=True)
+    assert closed_text not in brief and 'closed: <id>' in brief
+    assert 'Never drop a finding' not in brief
+
+    # A claimed closure cannot suppress an acceptance test that still fails.
+    previous[1]['open_items'][0].update(source='acceptance', test='test_still_fails')
+    completed.update(acceptance=dict(passed=False, commit='same', failed=['test_still_fails']))
+    ROUND.judge(args, previous, completed)
+    assert completed['open_items'][0]['label'] == 'left_behind'
+    assert '3:1' in {row['id'] for row in ROUND.prior_findings(previous + [completed])}
+
+
 def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwait_names_the_seal(tmp_path):
     """G7: a brief never carries an attempt id publish_report.py refuses; completion is the sealed report."""
     entry = worker(tmp_path / 'apart')

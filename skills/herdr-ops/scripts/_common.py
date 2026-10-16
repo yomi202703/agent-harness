@@ -296,10 +296,12 @@ FIXING_REVIEWER = (
     "Do not touch herdr.\n"
     "Read `git diff {base}..{branch}` and the commit messages in that range. "
     "Judge correctness against the task below and run the checks it names. "
-    "Fix every finding you can within the row's requirements and acceptance, and every open item "
-    "handed to you below, committing each fix by path. Report as a finding only what you left "
+    "Fix every finding you can within the row's requirements and acceptance, committing each fix by path. "
+    "Verify every handed item on the current branch; it is not an assumed fact. Close each as fixed, "
+    "already resolved, wrong or out of scope, with a one-line reason. "
+    "Use left_behind only when you confirm the defect is still there. Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
-    "or one that needs the owner or an irreversible act. Never drop a finding. "
+    "or one that needs the owner or an irreversible act. "
     "Refactor only within scope when needed and verify the final code.\n"
 )
 
@@ -315,7 +317,8 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
     ) + REVIEW_RULE + (
-        "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, "
+        ("Write the report in this shape, at most 1500 bytes; after each label, " if fixing else
+         "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, ") +
         "text outside <...> is literal:\n"
         "line 1: verdict: <ok, changes-needed or blocking>\n"
         "line 2: checks: <one or more name=pass or name=fail tokens, one space apart, nothing else; "
@@ -327,12 +330,17 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
         "- [minor] src/a.py:12 Handle empty input.\n"
         "No diff hunks, no test output, no code blocks.\n\n"
+    ) + (
+        "For each handed item you close, add `closed: <id> <disposition>: <one-line reason>`, "
+        "using its earlier id and exactly one disposition: fixed, already resolved, wrong or out of scope. "
+        "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
+        if fixing else ""
     ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) +
         "\nJudge semantic repeats, including at different paths or lines. For each finding "
         "that follows on from an earlier finding, append ` same_theme_as: <round>:<index> <label>` "
         "on that finding's line, using an id above and exactly one label:\n"
-        "left_behind: the earlier finding's defect is still there;\n"
+        "left_behind: you confirmed the earlier finding's defect is still there on the current branch;\n"
         "introduced: a new defect the fix created;\n"
         "moved: the earlier defect now at another site.\n"
         "Example: - [minor] src/b.py:4 Empty input still crashes. same_theme_as: 1:1 left_behind\n"
