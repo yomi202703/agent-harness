@@ -964,3 +964,34 @@ def test_an_unanswered_process_info_is_no_died_verdict_and_recipes_name_the_laun
     text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'recipes.md').read_text()
     row = next(line for line in text.splitlines() if line.startswith('| wait_report | `died`'))
     assert 'launch line' in row, 'recipes.md died names the launch line it waits on'
+
+
+def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_attempt(monkeypatch, tmp_path):
+    """G2/G7: an unreadable idle marker is one envelope's worth of state; a timed-out start names what to clean."""
+    entry = worker(tmp_path, 'marker')
+    publish(entry)
+    Path(entry['report'] + '.settled.json').write_text('{not json')
+    clock = [100.0]
+    monkeypatch.setattr(P.time, 'time', lambda: clock[0])
+    assert not P.complete(entry, agent(entry, 'idle')), 'a corrupt marker restarts the idle hold'
+    clock[0] += 4
+    assert P.complete(entry, agent(entry, 'idle')), 'the restarted hold seals the published report'
+
+    path = tmp_path / 'run' / 'ledger.json'
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['tab', 'create']:
+            body = {'result': {'root_pane': {'pane_id': 'guard-pane'}, 'tab': {'tab_id': 'guard-tab'}}}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(body), '')
+        if argv[:2] == ['pane', 'process-info']:
+            body = {'result': {'process_info': {'pane_id': 'guard-pane', 'shell_pid': 71}}}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(body), '')
+        if argv[:2] == ['agent', 'start']:
+            return subprocess.CompletedProcess(argv, 1, json.dumps({'error': {'code': 'timeout'}}), '')
+        raise AssertionError(argv)
+    monkeypatch.setattr(C, '_herdr_process', boundary)
+    code, value = invoke(spawn.main, ['--name', 'guard-worker', '--kind', 'claude', '--cwd', tmp_path,
+                                      '--created-file', path, '--start-now', '--'])
+    assert value['error']['code'] == 'timeout', value
+    recorded = C.load_ledger(str(path))['created'][0]['attempt_id']
+    assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
