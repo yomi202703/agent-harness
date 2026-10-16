@@ -139,6 +139,43 @@ def test_dispatch_intent_and_delivery_survive_interruption(monkeypatch, tmp_path
     assert len(launches) == 1, 'same dispatch cannot launch twice after interruption'
 
 
+def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monkeypatch, tmp_path):
+    """G2: only an uncertain allocation is refused again; a definite refusal made no tab."""
+    path = tmp_path / 'run' / 'ledger.json'
+    answers = {'tab': (1, {'error': {'code': 'workspace_not_found', 'message': 'no such workspace'}})}
+    events = []
+
+    def herdr(argv, timeout):
+        events.append(argv)
+        if argv[:2] == ['tab', 'create'] and answers['tab'] == 'timeout':
+            raise subprocess.TimeoutExpired(argv, timeout)
+        if argv[:2] == ['tab', 'create']:
+            exit_code, body = answers['tab']
+        elif argv[:2] == ['pane', 'process-info']:
+            exit_code, body = 0, {'result': {'process_info': {'pane_id': 'guard-pane', 'shell_pid': 71}}}
+        else:
+            raise AssertionError(argv)
+        return subprocess.CompletedProcess(argv, exit_code, json.dumps(body), '')
+
+    monkeypatch.setattr(C, '_herdr_process', herdr)
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    code, value = invoke(spawn.main, args)
+    assert code != 0 and value['error']['code'] == 'error'
+    assert not C.load_ledger(str(path))['dispatches'], 'a definite refusal created no tab'
+    answers['tab'] = (0, {'result': {'root_pane': {'pane_id': 'guard-pane'}, 'tab': {'tab_id': 'guard-tab'}}})
+    code, value = invoke(spawn.main, args)
+    assert code == 0 and value['result']['tab_id'] == 'guard-tab'
+
+    answers['tab'] = 'timeout'
+    timed = args[:-1] + ['--attempt-number', '2', '--']
+    code, value = invoke(spawn.main, timed)
+    assert code != 0 and value['error']['code'] == 'error'
+    calls = len(events)
+    code, value = invoke(spawn.main, timed)
+    assert code == 2 and value['error']['code'] == 'dispatch_unknown'
+    assert len(events) == calls, 'a timed-out allocation must not be issued again'
+
+
 def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(monkeypatch, tmp_path):
     """G1/G4: save before acknowledgement; recovery is ledger/attempt specific."""
     one, two = worker(tmp_path), worker(tmp_path, 'reviewer')
