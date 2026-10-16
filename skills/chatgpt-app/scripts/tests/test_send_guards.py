@@ -1640,3 +1640,69 @@ def test_a_fetch_after_an_unknown_reply_checks_the_stored_turn(
     assert ask.main(["reply", conv, "One more definition."]) == 0
     assert world.account.conversations[conv] == [
         PROMPT, "More context.", "One more definition."]
+
+
+def _reply_mark(conv):
+    try:
+        with open(ask.replied_file(conv), encoding="utf-8") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+@pytest.mark.parametrize("earlier", ["never", "replied"])
+def test_a_reply_whose_click_sent_nothing_leaves_the_reply_mark_as_it_was(
+        world, capsys, monkeypatch, earlier):
+    # Finding 14:5: the reply mark is left before the click; a click proven
+    # not to have sent (exit 8) puts it back as it was, so an owner's later
+    # turn is never refused as "not the reply typed".
+    conv = start_conversation(world, capsys)
+    if earlier == "replied":
+        assert ask.main(["reply", conv, "More context."]) == 0
+        capsys.readouterr()
+    mark = _reply_mark(conv)
+    click = ask.click_send
+    monkeypatch.setattr(ask, "click_send",
+                        lambda ws, token, prompt: (False, "no button"))
+    assert ask.main(["reply", conv, "Never sent."]) == 8
+    assert capsys.readouterr().out == ""
+    assert _reply_mark(conv) == mark
+    monkeypatch.setattr(ask, "click_send", click)
+    prompts = world.account.conversations[conv]
+    world.account.conversations[conv] = (
+        [prompts] if isinstance(prompts, str) else prompts) + [
+        "the owner's follow-up"]
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    assert "the owner's follow-up" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("owner", [False, True])
+def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
+        world, capsys, monkeypatch, owner):
+    # Finding 14:6: a fetch on another window between the reply's click and
+    # its registration can save the proof through the reply's answer (and an
+    # owner's later turn); the reply's own proofs are then already covered,
+    # not "earlier turns changed", and its answer is its own turn's.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def fetched(name, js):
+        got = step(name, js)
+        if name == "send":
+            if owner:
+                world.account.conversations[conv].append("the owner's turn")
+            # The fetch saves only a finished answer, read after its user
+            # turn's timestamp settled; the registration read still has null.
+            pending = world.account.pending_user_timestamp
+            world.account.pending_user_timestamp = False
+            graph = world.account.request(ask.GRAPH_ROUTE, conv)["body"]
+            world.account.pending_user_timestamp = pending
+            assert ask.remember_history(conv, graph) is None
+        return got
+    monkeypatch.setattr(win, "step", fetched)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    saved = [n["id"] for n in ask.issued_record(conv)["history"]]
+    assert saved == ["root", "u", "a", "u2", "a2"] + (
+        ["u3", "a3"] if owner else [])
+    assert ask.replied(conv) is True

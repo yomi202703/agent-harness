@@ -2683,18 +2683,44 @@ def mark_replied(conv, prompt=None, after=None):
     the mark also holds the typed reply's digest and the saved history's
     length `after`: until a registration empties it, the next user message
     after that history must be that reply (pending_reply_error, finding
-    13:6). The error, or None once the mark is there."""
+    13:6). (error, prior): the error, or None once the mark is there, and
+    the mark's text before it (None when there was none), which
+    unmark_replied puts back after a click that sent nothing."""
+    prior = None
     try:
         with issued_lock():
             os.makedirs(os.path.dirname(replied_file(conv)), mode=0o700,
                         exist_ok=True)
+            try:
+                with open(replied_file(conv), encoding="utf-8") as handle:
+                    prior = handle.read()
+            except FileNotFoundError:
+                pass
             with open(replied_file(conv), "w" if prompt is not None else "a",
                       encoding="utf-8") as handle:
                 if prompt is not None:
                     json.dump({"prompt_sha256": prompt_digest(prompt),
                                "after": after}, handle)
     except OSError as exc:
-        return f"the reply mark could not be saved: {exc}"
+        return f"the reply mark could not be saved: {exc}", prior
+    return None, prior
+
+
+def unmark_replied(conv, prior):
+    """Put the reply mark back as mark_replied found it, after a click proven
+    to have sent nothing: a mark left behind would refuse the owner's later
+    turn as "not the reply typed" (finding 14:5). The error, or None."""
+    try:
+        with issued_lock():
+            if prior is None:
+                os.remove(replied_file(conv))
+            else:
+                with open(replied_file(conv), "w", encoding="utf-8") as handle:
+                    handle.write(prior)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return f"the reply mark could not be put back: {exc}"
     return None
 
 
@@ -2766,10 +2792,16 @@ def remember_history(conv, graph, registration=False, own_turn=False,
         except (OSError, ValueError) as exc:
             return f"the saved conversation proof could not be read: {exc}"
         before = record.get("history")
-        settled_pending = False
+        settled_pending = covered = False
         if before:
             if not history_extends(path, before):
-                return "earlier turns changed from the saved conversation"
+                # A reply's own proofs stop at its turn; a fetch between its
+                # click and these checks can have saved past it already
+                # (finding 14:6). That proof covers this one: keep it.
+                covered = ((registration or own_prompt is not None)
+                           and history_extends(before, path))
+                if not covered:
+                    return "earlier turns changed from the saved conversation"
             err, settled_pending = pending_reply_error(conv, path)
             if err:
                 return err
@@ -2786,7 +2818,7 @@ def remember_history(conv, graph, registration=False, own_turn=False,
             if err:
                 return err
         try:
-            if path != before:
+            if path != before and not covered:
                 path_name = history_file(conv)
                 os.makedirs(os.path.dirname(path_name), mode=0o700,
                             exist_ok=True)
@@ -4703,6 +4735,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     clock.left = _run_prompt.left = "nothing"
     clock.conversation_id = conv
     clock.reply = True
+    clock.reply_own = None
     clock.enter("prepare")
     wait_signed_in(ws, port=where)
     try:
@@ -4719,6 +4752,9 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               "fetch it before replying", file=sys.stderr)
         main.next_move = f"run `ask.py fetch {conv}`; report a missing history proof"
         return 9
+    # This reply's prompt number on the branch (0 first), from the proof it
+    # continues: a fetch may save past it before it settles (finding 14:6).
+    clock.reply_own = sum(1 for node in before if _role(node) == "user")
     if not open_conversation(ws, conv):
         print("ERROR: the requested conversation did not open; nothing sent",
               file=sys.stderr)
@@ -4775,7 +4811,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
             main.next_move = (f"{REPLY_LEFT_NEXT}; then report the "
                               f"conversation")
         return 8
-    refusal = mark_replied(conv, prompt, len(before))
+    refusal, prior_mark = mark_replied(conv, prompt, len(before))
     if refusal:
         taken = _take_back_reply(ws, conv, token, prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -4788,7 +4824,13 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     clicked, refusal = click_send(ws, token, prompt)
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
-        print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
+        unmarked = unmark_replied(conv, prior_mark)
+        print(f"ERROR: {refusal}; nothing sent"
+              + (f"; {unmarked}" if unmarked else ""), file=sys.stderr)
+        if unmarked:
+            main.next_move = (f"report that the reply mark of {conv} may "
+                              f"refuse the owner's later turns; then "
+                              f"{NEXT_MOVE[8]}")
         return 8
     # True and unknown clicks both go to the graph. Existing rendered turns
     # cannot be evidence that this reply registered. Never reinsert or click
@@ -4814,17 +4856,21 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
                          clock, reply=True)
 
 
-def settled_reply_snapshot(ws, conv):
+def settled_reply_snapshot(ws, conv, own=None):
     """(turn, error, refused): distinguish unfinished from proven invalid.
 
     Only the branch through the reply's own turn is checked and saved: the
     registration proof ends at the reply's prompt, and turns after it are
-    the owner's, which a later reply sees as gained turns (finding 13:5)."""
-    try:
-        saved = issued_record(conv).get("history") or []
-    except (OSError, ValueError) as exc:
-        return None, f"the saved conversation proof could not be read: {exc}", False
-    own = sum(1 for node in saved if _role(node) == "user") - 1
+    the owner's, which a later reply sees as gained turns (finding 13:5).
+    `own` is the reply's prompt number (0 first); without it, the saved
+    proof's last prompt, which a fetch may have saved past (finding 14:6)."""
+    if own is None:
+        try:
+            saved = issued_record(conv).get("history") or []
+        except (OSError, ValueError) as exc:
+            return (None, f"the saved conversation proof could not be read: "
+                    f"{exc}", False)
+        own = sum(1 for node in saved if _role(node) == "user") - 1
     if own < 0:
         return None, "the saved reply registration holds no prompt", False
     err = "the reply did not settle"
@@ -5051,7 +5097,8 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
         # The page can settle before the server reports the stream COMPLETE
         # and the answer finished; the same snapshot a fetch reads decides.
         if reply:
-            turn, err, refused = settled_reply_snapshot(ws, conv)
+            turn, err, refused = settled_reply_snapshot(
+                ws, conv, getattr(clock, "reply_own", None))
             if refused:
                 clock.done()
                 print(f"ERROR: the continued conversation was refused: {err}",
