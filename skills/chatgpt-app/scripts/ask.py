@@ -4562,7 +4562,8 @@ def main(argv=None):
     if not args and prompt_file is None:
         print('usage: ask.py up | signin --port N | status | windows | '
               'instances | '
-              'new-window | close-window ID | reply CONV PROMPT | fetch CONV | show CONV | '
+              'new-window | close-window ID | reply CONV --prompt-file PATH|- | '
+              'reply CONV PROMPT | fetch CONV | show CONV | '
               'read [--all] CONV | render-check CONV | '
               'down | [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '

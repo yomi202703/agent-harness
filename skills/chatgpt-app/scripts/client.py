@@ -59,10 +59,13 @@ EXIT_MEANING = {
        "its saved proof unreadable or not yet settled, or the conversation "
        "gained turns after it (nothing was sent; follow NEXT, which names "
        "the fetch that settles it)",
-    9: "the sent conversation's stored prompt was read and refused (a send "
-       "refused before its id was printed issues none; a send refused after, "
-       "or a reply's or fetch's id, stays issued; earlier turns changed are "
-       "not retried and the prompt is never resent)",
+    9: "the stored conversation was read and refused: a send's or reply's "
+       "stored prompt is not the one typed, or a send, reply, fetch, read "
+       "--all or render-check found earlier turns contradicting the saved "
+       "history proof (a send refused before its id was printed issues none; "
+       "a send refused after, or a reply's or fetch's id, stays issued; "
+       "earlier turns changed are not retried and the prompt is never "
+       "resent)",
     10: "the conversation id was not issued by ask.py",
     11: "the reply had not settled (a send still printed its id): fetch the "
         "id again later; never resend",
