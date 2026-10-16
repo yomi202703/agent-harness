@@ -423,15 +423,19 @@ def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     return records
 
 
-def owner_wait(root: Path, identity: str, read=None) -> str:
-    # Actual pending operations, not prose in an old row, preserve owner waits.
+def owner_operations(root: Path, identity: str, read=None):
+    """(pending, reason) for each owner input or lane operation on a row."""
     for item in [*input_records(root, read), *lane_records(root)]:
         related = item.get("rows", [item.get("row_id", item.get("row"))])
         kind = item.get("type", item.get("waiting_for"))
-        if (identity in related and kind in INPUT_TYPES
-                and not item.get("closed_at") and item.get("status", "pending") == "pending"):
-            return f"{kind}: {item.get('decision', item.get('reason', 'pending owner operation'))}"
-    return ""
+        if identity in related and kind in INPUT_TYPES:
+            pending = not item.get("closed_at") and item.get("status", "pending") == "pending"
+            yield pending, f"{kind}: {item.get('decision', item.get('reason', 'pending owner operation'))}"
+
+
+def owner_wait(root: Path, identity: str, read=None) -> str:
+    # Actual pending operations, not prose in an old row, preserve owner waits.
+    return next((reason for pending, reason in owner_operations(root, identity, read) if pending), "")
 
 
 def tree_reader(root: Path):
@@ -1123,11 +1127,15 @@ def staged_issues(queue: Path, view) -> list[str]:
                 if texts.get(path) != text:
                     raise V3Error(f"{path}: staged spec differs from its mechanical migration")
             # An owner wait is live state read off the input queue and lanes,
-            # which may change between migrate and commit; open and
-            # waiting_owner are one projection, so only a wait needs a reason.
+            # which may close between migrate and commit; open and
+            # waiting_owner are one projection, but a wait must be a v2 wait
+            # whose reason names a recorded owner operation (section 10.5).
+            waited = {r["id"] for r in old if r.get("status") == "waiting_owner"}
+            index = index_reader(root)
             def mechanical(row):
                 if row.get("status") in {"open", "waiting_owner"}:
-                    if row["status"] == "waiting_owner" and not str(row.get("reason", "")).strip():
+                    if row["status"] == "waiting_owner" and (row["id"] not in waited or row.get("reason") not in {
+                            reason for _, reason in owner_operations(root, row["id"], index)}):
                         return dict(row, status=None)
                     return dict(row, status="open", reason="")
                 return row
