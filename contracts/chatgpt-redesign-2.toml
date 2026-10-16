@@ -1,0 +1,13 @@
+# TODO row t-ah-20261017-032330 (d-ah-20261017-032150): carry out _dev/plan/chatgpt-app-redesign-spec.md, the 2026-10-17 ChatGPT review of chatgpt-app, in one lane.
+lane = "chatgpt-redesign-2"
+owned_paths = ["skills/chatgpt-app/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "chatgpt-app-guards"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
