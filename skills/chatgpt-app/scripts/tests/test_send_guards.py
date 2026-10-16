@@ -924,7 +924,12 @@ def test_a_reply_refuses_a_foreign_id_before_touching_the_app(world, capsys):
     assert ask.main(["reply", "foreign", "More context."]) == 10
     assert not world.connected
     assert not world.windows[WORKER].typed
-    assert capsys.readouterr().out == ""
+    # The NEXT names the issued-id move first, not only the one for a
+    # prompt beginning with the word reply (finding 21:4).
+    assert ask.main.next_move.startswith(
+        "reply only to an id a send of this script printed on stdout")
+    captured = capsys.readouterr()
+    assert captured.out == ""
 
 
 @pytest.mark.parametrize("change,refused", [

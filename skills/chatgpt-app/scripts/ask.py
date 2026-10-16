@@ -4209,8 +4209,10 @@ def main(argv=None):
             return 2
         refusal = unissued(args[1])
         if refusal:
+            # A never-issued id is first a wrong id (finding 21:4), and may
+            # be a new send's prompt that begins with the word reply (12:5).
             print(f"ERROR: {refusal}", file=sys.stderr)
-            main.next_move = REPLY_WORD_NEXT
+            main.next_move = REPLY_UNISSUED_NEXT
             return 10
     if prompt_file is not None and args and not (replying and len(args) == 2):
         # Exactly one source: the file is the prompt, so anything left is a
@@ -5237,6 +5239,10 @@ REMOVED_FLAGS = {
 REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
                    "PATH|-`; a new send whose prompt begins with the word "
                    "'reply' gives it by --prompt-file PATH|-")
+# The NEXT line for `reply ID` with an id no send issued.
+REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
+                       "stdout; a new send whose prompt begins with the word "
+                       "'reply' gives it by --prompt-file PATH|-")
 # A refused fetch leaves the conversation readable as it stands: read and show
 # never check the saved proof (finding 12:6).
 REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
