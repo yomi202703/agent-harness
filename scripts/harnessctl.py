@@ -679,6 +679,11 @@ class HarnessManager:
             raise SkillError('registry changed while preparing the skill operation')
         # Durable recovery record precedes the first source mutation, including
         # constructor/render/validation failures and process death in those stages.
+        # The rerun advice carries the global options, so it renders the same profile.
+        command = ' '.join(shlex.quote(str(part)) for part in (
+            '--repo', self.repo, '--home', self.home, '--state-root', self.state_root,
+            '--machine', self.machine,
+        )) + f' {command}'
         group = self._prepare_group(registry_edit={
             'path': str(path), 'before': original, 'after': proposed, 'skill': skill, 'command': command,
         })
@@ -1110,7 +1115,7 @@ class HarnessManager:
         self._validate_proposed_registry(proposed)
         if dry_run:
             return None, [f"REGISTER {name} on every target, then validate and install"]
-        command = ' '.join(['register', name, *(f'--requires {dep}' for dep in requires)])
+        command = ' '.join(['register', name, *(f'--requires {shlex.quote(dep)}' for dep in requires)])
         return self._apply_registry(original, proposed, skill=name, command=command)
 
     def probe(self, *, check_binaries: bool = False) -> list[str]:

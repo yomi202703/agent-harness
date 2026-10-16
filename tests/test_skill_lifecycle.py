@@ -98,7 +98,8 @@ class SkillLifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(SkillError, 'collision') as raised:
                     self.manager.set_skill_enabled('demo', True)
                 # The skill command has no --replace, so the advice must not offer it.
-                self.assertIn('move or remove it, then rerun harnessctl skill demo on', str(raised.exception))
+                self.assertIn('move or remove it, then rerun harnessctl --repo', str(raised.exception))
+                self.assertTrue(str(raised.exception).endswith(' skill demo on'))
                 self.assertNotIn('--replace', str(raised.exception))
                 self.assertFalse(foreign.is_symlink())
                 self.assertEqual(notes.read_bytes(), b'foreign owner content')
@@ -116,9 +117,23 @@ class SkillLifecycleTests(unittest.TestCase):
         (foreign / 'owner-notes.txt').write_bytes(b'foreign owner content')
         with self.assertRaisesRegex(SkillError, 'collision') as raised:
             self.manager.register_skill('new-skill', ['demo'])
-        self.assertIn('then rerun harnessctl register new-skill --requires demo', str(raised.exception))
+        self.assertIn('then rerun harnessctl --repo', str(raised.exception))
+        self.assertTrue(str(raised.exception).endswith(' register new-skill --requires demo'))
         self.assertNotIn('skill command', str(raised.exception))
         self.assertEqual((foreign / 'owner-notes.txt').read_bytes(), b'foreign owner content')
+
+    def test_collision_advice_keeps_the_global_options(self):
+        self.install()
+        self.manager.set_skill_enabled('demo', False)
+        (self.manager.skills.targets['claude'] / 'demo').mkdir(parents=True)
+        with self.assertRaisesRegex(SkillError, 'collision') as raised:
+            self.manager.set_skill_enabled('demo', True)
+        rerun = str(raised.exception).split('then rerun ', 1)[1]
+        self.assertEqual(shlex.split(rerun), [
+            'harnessctl', '--repo', str(self.manager.repo), '--home', str(self.manager.home),
+            '--state-root', str(self.manager.state_root), '--machine', self.manager.machine,
+            'skill', 'demo', 'on',
+        ])
 
     def test_foreign_entry_of_another_skill_does_not_block_a_switch(self):
         self.install()
