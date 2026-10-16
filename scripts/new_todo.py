@@ -162,6 +162,8 @@ def write_queue(queue: Path, before: str, after: str) -> None:
     can forge files in .git. A previous manual change cannot acquire a receipt
     merely by asking the script for another update.
     """
+    if check_todo.queue_shape(before) == "v3" or check_todo.queue_shape(after) == "v3":
+        raise SystemExit("v3 writes use todo_v3.py controller operations; reviewer ok alone cannot complete work")
     head = _scripted_head(queue, before)
     policy, problem = check_todo.load_policy(queue.parent)
     if problem:
@@ -309,7 +311,14 @@ def move(queue: Path, before: str, lines: list[str]) -> None:
 
 
 def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool = False) -> None:
-    """Script-only state/dependency update; completion belongs to the reviewer."""
+    """State/dependency update; v3 completion belongs to post-landing reconciliation."""
+    import todo_v3
+    if todo_v3.v3_queue(queue):
+        try:
+            todo_v3.update(queue, row_id_value, changes)
+        except todo_v3.V3Error as error:
+            raise SystemExit(str(error)) from error
+        return
     if not isinstance(changes, dict) or not changes or set(changes) - check_todo.UPDATE_FIELDS:
         raise SystemExit("updates hold only status, reason and depends_on; "
                          "checked and kept are written by renew")
@@ -330,7 +339,10 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
 
 
 def renew(queue: Path, row_id_value: str, changes: object, today: date) -> None:
-    """Keep a row that is not done: `checked` becomes today, `kept` the reason."""
+    """V2 renewal only; v3 has no expiry."""
+    import todo_v3
+    if todo_v3.v3_queue(queue):
+        raise SystemExit("v3 rows do not expire; no checked/kept renewal is needed")
     if not isinstance(changes, dict) or set(changes) != {"kept"}:
         raise SystemExit('renew reads exactly {"kept": "why the row is still needed"}')
     kept = changes["kept"]
@@ -346,7 +358,16 @@ def renew(queue: Path, row_id_value: str, changes: object, today: date) -> None:
 
 
 def drop(queue: Path, row_id_value: str, changes: object) -> None:
-    """End a won't-do row: status `dropped`, `reason` naming its decision unit."""
+    """Drop with a controller reason (v3) or a cited decision unit (v2)."""
+    import todo_v3
+    if todo_v3.v3_queue(queue):
+        if not isinstance(changes, dict) or set(changes) != {"reason"}:
+            raise SystemExit("drop requires only a reason")
+        try:
+            todo_v3.update(queue, row_id_value, {"status": "dropped", **changes})
+        except todo_v3.V3Error as error:
+            raise SystemExit(str(error)) from error
+        return
     if not isinstance(changes, dict) or set(changes) != {"reason"}:
         raise SystemExit('drop reads exactly {"reason": "why, naming the decision unit"}')
     reason = changes["reason"]
@@ -389,6 +410,10 @@ def add(queue: Path, row: object, now: datetime,
     """
     if not isinstance(row, dict):
         raise SystemExit("the row on stdin must be a JSON object")
+    import todo_v3
+    if "spec" in row or (queue.exists() and todo_v3.v3_queue(queue)):
+        raise SystemExit("v3 root admission uses todo_v3.py admit --spec PATH --owner-words TEXT --why TEXT; "
+                         "derived rows are created only by post-landing reconciliation")
     if "id" in row:
         raise SystemExit(
             "the row carries an 'id'; the id is allocated here, so write the "

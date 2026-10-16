@@ -17,7 +17,10 @@ nowhere is not here; a rule that held everywhere is here because a break would
 then be a real break rather than the normal state of every tree.
 The docs shape rule was added by owner choice on 2026-10-07, with no exemption
 for existing paths (d-ah-20261007-005440). It names `docs/specs/` for JSON
-specs, the one location d-ah-20261009-165958 chose for them.
+specs, the one location d-ah-20261009-165958 chose for them, and for the
+Markdown specs of TODO v3 (docs/specs/todo-v3.md section 2.1), which also
+adds `docs/archive/TODO.v2.jsonl` and `docs/human-input.jsonl` to the named
+docs files.
 
 Every entry the shape tree draws is required on disk, empty if there is
 nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
@@ -82,14 +85,16 @@ REQUIRED = (
 EXPLORE = "_dev/explore"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
+    "docs/archive/TODO.v2.jsonl", "docs/human-input.jsonl",
     "docs/sources.md", "docs/decisions/README.md",
 ))
 DOCS_FILE_PARENTS = frozenset((
     "docs/decisions/units", "docs/decisions/relations", "docs/failures",
 ))
-# One JSON spec form under docs/specs/ (d-ah-20261009-165958, S1). Only the
-# name is this check's: a spec file directly under it ending in `.json`. Whether
-# the spec lints is the spec linter's question, not a shape this check decides.
+# Keep the existing JSON spec form and v3 Markdown specs (todo-v3 section
+# 2.1). A Markdown file there counts as a spec only when its staged blob holds
+# the five headings of section 2.3, so notes or a README are still refused;
+# whether the headings are filled in well is todo_v3.py's question.
 DOCS_SPECS = "docs/specs"
 DOCS_SPEC_SUFFIX = ".json"
 DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS}
@@ -259,6 +264,22 @@ def client_data_violations(root: Path) -> list[str]:
     return out
 
 
+def is_markdown_spec(root: Path, path: str) -> bool:
+    """Whether the index blob at ``path`` carries every section 2.3 heading."""
+    import todo_v3
+    try:
+        blob = git(root, "show", f":{path}")
+    except UnicodeDecodeError:
+        return False
+    if blob.returncode != 0:
+        return False
+    try:
+        found = todo_v3.sections(blob.stdout)
+    except todo_v3.V3Error:
+        return False
+    return all(heading in found for heading in todo_v3.HEADINGS)
+
+
 def docs_shape_violations(root: Path) -> list[str]:
     """Report stray tracked files, collapsing each first unnamed directory.
 
@@ -277,6 +298,8 @@ def docs_shape_violations(root: Path) -> list[str]:
         if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
             continue
         if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
+            continue
+        if parent == DOCS_SPECS and path.endswith(".md") and is_markdown_spec(root, path):
             continue
         parts = path.split("/")
         reported = path

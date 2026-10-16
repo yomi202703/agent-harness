@@ -1256,3 +1256,56 @@ Agent が一度に完了できない場合は、同じ Spec に Execution notes 
 **Agent に委譲された判断を、Design や Owner 質問に変換してはならない。**
 
 **実装可能な Spec が存在するなら、次に行う仕事は実装である。**
+
+## Execution notes
+
+Lane `todo-v3-2`, row `t-ah-20261016-123944`. Controller answer
+`656f673ecb884198aaf8b876ce64e8d5` confirms that this entire Spec is the
+implementation basis. The adopted Owned paths header is kept unchanged; the
+controller narrowed this lane through contracts/todo-v3-2.toml, so skill scripts,
+farm implementation files and tests/ remain outside this lane's ownership.
+
+`scripts/todo_v3.py` implements structural and lane validation, mechanical
+migration, root admission with adoption records, Spec-based contract/brief
+generation, executable-row selection, bounded acceptance, the three owner-input
+types with batch listing and durable answers, and post-landing reconciliation.
+The existing queue validator/writer/completion entrypoints recognize v3 while
+retaining legacy/v2 behavior. Reviewer acceptance produces a landing candidate;
+only reconciliation on main can mark a v3 row done. Lane validation reuses the
+farm's globs and active refs, checks rename endpoints and the anchored contract,
+and permits only notes under a Spec's implicit ownership. Lane conflicts are
+judged on the lane contract's owned paths, since the controller may narrow
+them from the Spec; changed paths must fall within both.
+
+Migration was rehearsed on a copy of the actual 83-line v2 queue: its archive
+preserves all bytes; 45 v3 rows remain, including the three dropped phase rows
+and their one consolidated SPEC v0.2 successor. Original bodies are preserved
+without summarization. The already-adopted `docs/specs/todo-v3.md` remains the
+current row's authority. The full original SPEC v0.2 reply is absent; the
+consolidated Spec preserves its three row bodies and section 6 above and says
+that the historical Design is not authority. Missing v2 acceptance commands
+become explicit failing checks for the controller to replace with implementation
+checks; structural validation does not invent completion evidence.
+
+Validation and migration retries, interrupted archive/queue publication,
+admission through generated acceptance, owner authority, all four reconciliation
+outcomes, dependency reassignment, lane conflicts, notes-only access, rename
+boundaries and staged receipts were exercised in copied repositories. The
+repository shape check accepts a Markdown file under docs/specs/ only when its
+staged blob carries the five section 2.3 headings, so a spec passes while notes
+or a README there are still refused, and the existing shape tests pass
+unchanged. Migration carries a v2 `! ` negated acceptance, the staged guard
+reads a partial commit's temporary index, and a refused reconciliation restores
+the spec note it wrote. Skill validation passed for all 10 skills. No new kept test suite or Design file was added.
+
+Open integration work: the excluded herdr/grill scripts still need to consume
+Spec rows, use the generated briefs/contracts and acceptance adapter, and remove
+v2 quotation/unit/admission and general technical-question gates. The excluded
+farm open/integrate/registry code still needs row/Spec binding and automatic
+post-landing reconciliation, including refusing successful integration until
+outcomes are recorded. This lane leaves `docs/TODO.jsonl` unchanged. Following
+section 12, the actual queue migration (step 7) runs on main only after the
+dispatch, gate-removal, integrate/reconciliation and Human Input Queue hookups
+(steps 3-6) have landed, not as soon as this lane lands; migrating earlier would
+strand the v2 round loop that still has to finish this row. These connections
+remain necessary before claiming all completion conditions in section 13.

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validate legacy and grill-run v2 TODO queues without executing checks.
+"""Validate legacy, grill-run v2 and spec-driven v3 queues without executing checks.
+
+V3 delegates its structure and staged-write guard to todo_v3.py. It ignores
+the old policy, quotation, expiry and phase-admission rules described below,
+which remain only for repositories still using legacy/v2 queues.
 
 A file adopts v2 when any row contains status, acceptance, reason or origin.
 All rows then require status and use optional acceptance instead of done.
@@ -989,6 +993,13 @@ def queue_shape(text: str) -> str:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if isinstance(row, dict) and "spec" in row:
+            return "v3"
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
         if isinstance(row, dict) and V2_MARKERS.intersection(row):
             return "v2"
     return "legacy"
@@ -1059,6 +1070,13 @@ def check_text(path: Path, text: str, policy: Policy | None,
     """Validate a queue's text as if it were the file at ``path``;
     `done_text` is its swept rows, read where a dependency resolves."""
     lines = text.splitlines()
+    if queue_shape(text) == "v3":
+        import todo_v3
+        try:
+            todo_v3.validate_rows(todo_v3.queue_root(path), todo_v3.rows_from(text))
+        except (ValueError, OSError, UnicodeError) as error:
+            return Result(row_count=len(lines), shape="v3", violations=(f"{path}: {error}",))
+        return Result(row_count=len(lines), shape="v3")
     shape = queue_shape(text + "\n" + done_text)
     violations: list[str] = []
     for line_number, line in enumerate(lines, start=1):
@@ -1155,6 +1173,28 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     cannot rewrite a row HEAD holds.  Outside git, before the first commit, or
     with the queue untracked there is nothing to compare.
     """
+    # V3 no longer uses policy, quotation, expiry, or v2 admission gates. The
+    # index and archive still protect structural validity and scripted writes.
+    import todo_v3
+    # The archive sits where todo_v3 writes it, relative to the queue's root.
+    root = todo_v3.queue_root(path)
+    try:
+        archive = _git_show(root, f"HEAD:./{todo_v3.ARCHIVE}")
+        staged_archive = _git_show(root, f":./{todo_v3.ARCHIVE}")
+    except Undecodable as error:
+        return Result(errors=(f"{path}: v2 archive is not UTF-8: {error}",))
+    if (queue_shape(view.head_queue or "") == "v3"
+            or queue_shape(view.staged_queue or "") == "v3"
+            or (archive is not None and not (view.head_queue or "").strip())
+            or (staged_archive is not None and not (view.staged_queue or "").strip())):
+        if view.undecodable_queue:
+            return Result(errors=view.undecodable_queue)
+        problems = [f"{path}: {p}" for p in todo_v3.staged_issues(path, view)]
+        # V3 never sweeps rows, so the swept v2 history HEAD holds stays as it
+        # is: d-ah-20261013-122756 made it append-only, and nothing appends now.
+        if view.head_done is not None and view.staged_done != view.head_done:
+            problems.append(f"{done_path(path)}: swept v2 rows are retained unchanged under v3")
+        return Result(shape="v3", violations=tuple(problems))
     # A policy blob that will not decode is a policy that exists, so it is
     # refused outright.  A queue blob is refused wherever any policy is in play;
     # Legacy queues with no policy keep their previous index behavior. An
@@ -1355,6 +1395,20 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
     except (OSError, UnicodeError, ValueError) as error:
         return Result(errors=(f"{path}: could not read UTF-8 file: {error}",))
 
+    import todo_v3
+    v3 = queue_shape(text) == "v3" or (not text.strip() and (todo_v3.queue_root(path) / todo_v3.ARCHIVE).exists())
+    if v3:
+        try:
+            todo_v3.validate_rows(todo_v3.queue_root(path), todo_v3.rows_from(text))
+            issues = ()
+        except (ValueError, OSError, UnicodeError) as error:
+            issues = (f"{path}: {error}",)
+        result = Result(row_count=len(text.splitlines()), shape="v3", violations=issues)
+        if not staged:
+            return result
+        view = check_staged(path, git_view(path))
+        return Result(row_count=result.row_count, shape="v3",
+                      violations=result.violations + view.violations, errors=view.errors)
     policy, problem = load_policy(path.parent)
     if problem is not None:
         return Result(shape=queue_shape(text), errors=(problem,))
@@ -1478,7 +1532,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     result = check_file(args.path)
-    if not result.errors:
+    if not result.errors and result.shape != "v3":
         late = expiry(args.path, today, args.expired)
         hidden = waits(args.path, args.waits)
         result = Result(row_count=result.row_count, shape=result.shape,

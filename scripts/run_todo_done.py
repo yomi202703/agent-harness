@@ -123,6 +123,31 @@ def queue_root(path: Path) -> Path:
 def report(path: Path, file=None) -> tuple[int, int]:
     """Print one line per row. Returns (satisfied, unevaluated) counts."""
     file = file or sys.stdout
+    import todo_v3
+    if todo_v3.v3_queue(path):
+        rows, _ = todo_v3.load(todo_v3.queue_root(path), path)
+        satisfied = unevaluated = 0
+        for row in rows:
+            if row["status"] != "open":
+                continue
+            try:
+                command = todo_v3.acceptance_command(todo_v3.queue_root(path), row)
+            except (ValueError, OSError) as error:
+                state, detail = "unevaluated", str(error)
+            else:
+                # Through evaluate, so only the runner's own deadline reads as
+                # SLOW; a command that itself exits 124 is an open check.
+                state, detail = evaluate(command, cwd=todo_v3.queue_root(path), timeout=TIMEOUT_S)
+            if state == "unevaluated":
+                unevaluated += 1
+                print(f"UNEVALUATED {row['id']}: {detail}", file=file)
+            elif state == "satisfied":
+                satisfied += 1
+                print(f"CANDIDATE {row['id']} {row['spec']}: acceptance passed; owner landing and reconciliation pending", file=file)
+            elif state == "timed_out":
+                print(f"SLOW {row['id']}: {detail}", file=file)
+        print(f"TODO-CANDIDATES {satisfied}; acceptance alone never completes a v3 row", file=file)
+        return satisfied, unevaluated
     satisfied = unevaluated = 0
     for index, row in enumerate(rows_of(path), start=1):
         command = row.get("acceptance") if "status" in row else row["done"]
@@ -216,6 +241,29 @@ def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
 
 def complete(path: Path, row_id: str) -> int:
     """Apply reviewer ok only when the optional command passes."""
+    import todo_v3
+    if todo_v3.v3_queue(path):
+        try:
+            root = todo_v3.queue_root(path)
+            rows, _ = todo_v3.load(root, path)
+            row = next((r for r in rows if r["id"] == row_id), None)
+            if row is None or row["status"] != "open":
+                raise todo_v3.V3Error(f"{row_id} is not open")
+            if unmet_dependencies(path, rows, row["depends_on"]):
+                raise todo_v3.V3Error(f"{row_id} has unfinished dependencies")
+            # Through evaluate, so a caller that observes it (grill-run's
+            # adapter) classifies a failed or unrun acceptance as v2 does.
+            state, detail = evaluate(todo_v3.acceptance_command(root, row), cwd=root,
+                                     timeout=ACCEPTANCE_TIMEOUT_S)
+            if state != "satisfied":
+                print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)
+                return 2 if state in {"unevaluated", "timed_out"} else 1
+            print(f"READY_TO_LAND {row_id}: acceptance passed; only the owner may land; "
+                  "todo_v3.py reconcile records the post-landing outcome")
+            return 0
+        except (ValueError, OSError) as error:
+            print(f"{path}: {error}", file=sys.stderr)
+            return 1
     before = check_todo.read_utf8(path)
     rows = rows_of(path)
     matches = [row for row in rows if row.get("id") == row_id]
