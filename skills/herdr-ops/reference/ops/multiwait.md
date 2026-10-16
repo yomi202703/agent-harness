@@ -135,6 +135,7 @@ all workers. Poll interval is not a measured bound on full-scan latency.
 report protocol for a foreground-only brief; it never sets terminal state in
 the run waiter. Choose `wait_any` even for one worker when background work is
 possible. Recovery starts with `pending.py`; it reads disk, plus one `agent get`
-on a pre-G7 worker whose published report is unsealed, showing active
+on a pre-G7 worker whose published report is unsealed (and, when deliver.py
+launched it and herdr shows it gone, one `pane process-info`), showing active
 attempts, open questions (including unscanned status), unacked events and the
 actual wait lock. Saved writer identity has no fresh commit count or tab probe.
