@@ -1189,8 +1189,12 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             or (staged_archive is not None and not (view.staged_queue or "").strip())):
         if view.undecodable_queue:
             return Result(errors=view.undecodable_queue)
-        problems = todo_v3.staged_issues(path, view)
-        return Result(shape="v3", violations=tuple(f"{path}: {p}" for p in problems))
+        problems = [f"{path}: {p}" for p in todo_v3.staged_issues(path, view)]
+        # V3 never sweeps rows, so the swept v2 history HEAD holds stays as it
+        # is: d-ah-20261013-122756 made it append-only, and nothing appends now.
+        if view.head_done is not None and view.staged_done != view.head_done:
+            problems.append(f"{done_path(path)}: swept v2 rows are retained unchanged under v3")
+        return Result(shape="v3", violations=tuple(problems))
     # A policy blob that will not decode is a policy that exists, so it is
     # refused outright.  A queue blob is refused wherever any policy is in play;
     # Legacy queues with no policy keep their previous index behavior. An
