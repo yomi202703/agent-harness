@@ -2055,6 +2055,20 @@ def test_a_prompt_that_reads_as_reply_is_sent_by_prompt_file(world, capsys, argv
     assert not world.windows[WORKER].typed
 
 
+def test_a_reply_with_a_prompt_file_names_its_extra_argument(
+        world, capsys, tmp_path):
+    # Finding 34:3: the usage error names the argument to remove, which for
+    # a reply follows its id, never the word reply itself.
+    conv = start_conversation(world, capsys)
+    path = tmp_path / "prompt.txt"
+    path.write_text("More context.", encoding="utf-8")
+    assert ask.main(["reply", conv, "--prompt-file", str(path), "extra"]) == 2
+    err = capsys.readouterr().err
+    assert "'extra' cannot also be given" in err
+    assert "'reply'" not in err
+    assert len(world.windows[WORKER].typed) == 1
+
+
 def test_exit_5_meaning_covers_a_reply_whose_id_was_already_issued():
     # Finding 12:8: a reply's exit 5 comes after its id was issued by the
     # original send, so the meaning cannot say only that no id was printed.

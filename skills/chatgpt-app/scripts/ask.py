@@ -4319,7 +4319,9 @@ def main(argv=None):
     if prompt_file is not None and args and not (replying and len(args) == 2):
         # Exactly one source: the file is the prompt, so anything left is a
         # second prompt or a subcommand that takes none.
-        print(f"--prompt-file gives the send its prompt, so {args[0]!r} "
+        # A reply's extra argument follows its id, not the word reply (34:3).
+        extra = args[2] if replying else args[0]
+        print(f"--prompt-file gives the send its prompt, so {extra!r} "
               f"cannot also be given", file=sys.stderr)
         main.next_move = PROMPT_SOURCE_NEXT
         return 2
