@@ -1,0 +1,13 @@
+# TODO row t-ah-20261016-182655 (d-ah-20261016-182647): docs/specs/todo-v3.md section 12 steps 3-9, after lane todo-v3-2 landed.
+lane = "todo-v3-3"
+owned_paths = ["skills/herdr-ops/scripts/**", "harness/farm/**", "scripts/todo_v3.py", "scripts/run_todo_done.py", "docs/TODO.jsonl", "docs/archive/TODO.v2.jsonl", "docs/specs/todo-v3.md", "tests/**"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "todo-v3-validate"
+command = ["python3", "scripts/todo_v3.py", "validate"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
