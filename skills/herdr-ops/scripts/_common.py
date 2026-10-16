@@ -317,10 +317,10 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "a name has no space or =; counts and reasons go in a finding>\n"
         "line 2 when the task names no check: checks: none named\n"
         "line 3: diffstat: <files> files, +<added> -<deleted>\n"
-        "then at most 5 finding lines: - [<blocking or minor>] <path>:<line> <summary> | DEFECT | trigger=<reachable path> | expected=<behavior and source> | actual=<behavior> | evidence=<trace or result>\n"
+        "then at most 5 finding lines: - [<blocking or minor>] <path>:<line> <one sentence>\n"
         "a finding on a commit message: - [<blocking or minor>] <sha>:1 <one sentence>\n"
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
-        "- [minor] src/a.py:12 Empty input crashes. | DEFECT | trigger=empty input reaches parse | expected=accept empty, contract section 2 | actual=IndexError | evidence=parse indexes input[0]\n"
+        "- [minor] src/a.py:12 Handle empty input.\n"
         "No diff hunks, no test output, no code blocks.\n\n"
     ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) +
@@ -330,7 +330,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "left_behind: the earlier finding's defect is still there;\n"
         "introduced: a new defect the fix created;\n"
         "moved: the earlier defect now at another site.\n"
-        "Append the theme suffix after all evidence fields.\n"
+        "Example: - [minor] src/b.py:4 Empty input still crashes. same_theme_as: 1:1 left_behind\n"
         "A mark without a label is refused. Otherwise omit the mark.\n"
         if prior_findings is not None else "")
 

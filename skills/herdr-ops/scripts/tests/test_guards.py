@@ -313,6 +313,9 @@ def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
     assert C.REVIEW_RULE in briefs[1]
     reader = C.compose_reviewer_brief(report, 'approved task', 'base', 'branch', 'aid', [])
     assert C.REVIEW_RULE in reader and 'efactor' not in reader, 'a reader is never told to change code'
+    # main's finding line (d-ah-20261016-170728): five of them fit review_summary's byte bound.
+    assert '<path>:<line> <one sentence>\n' in reader and '| DEFECT |' not in reader, \
+        "the brief's finding format must fit review_summary's 1500-byte report"
     assert 'efactor' not in O.prompt('material'), 'the outside check only reads'
     import deny_herdr_commands as hook
     assert hook.decide('herdr server stop') is not None
