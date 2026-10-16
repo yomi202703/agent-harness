@@ -8,7 +8,10 @@ earlier context. Both get the same collected material: the row, the decision
 unit, the diff base..commit, the full text at the commit of every changed
 file, and the tracked files that call into or are called by them (Python
 imports both ways and literal mentions of a changed file's name in code).
-Every collected related file is included in full; no size cap drops material.
+Only the state after the change is shown: the diff omits the text of a deleted
+file, a deleted file is listed by name, and a deleted file seeds only the
+files that still call it (d-ah-20261016-164935). Every collected related file is
+included in full; no size cap drops material.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
@@ -151,8 +154,12 @@ def qualified_mention(path, text):
                for index in range(len(parts) - 1))
 
 
-def related_files(worktree, commit, changed, base=None):
-    """Tracked files calling into or called by the changed files, nearest first."""
+def related_files(worktree, commit, changed, base=None, deleted=()):
+    """Tracked files calling into or called by the changed files, nearest first.
+
+    A deleted file seeds only its callers: they still exist and may now break,
+    while what it called is no part of the state after the change.
+    """
     tracked = [p for p in git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines() if p]
     texts = {}
     for path in tracked:
@@ -171,8 +178,8 @@ def related_files(worktree, commit, changed, base=None):
         if text is None and base:
             text = show(worktree, base, path)
         text = text or ""
-        called = [p for module in sorted(imports(text)) for p in stems.get(module, [])]
-        called += [p for p in tracked if p.endswith(CODE_SUFFIXES) and (
+        called = [] if path in deleted else [p for module in sorted(imports(text)) for p in stems.get(module, [])]
+        called += [] if path in deleted else [p for p in tracked if p.endswith(CODE_SUFFIXES) and (
             qualified_mention(p, text) or (Path(p).name not in GENERIC_NAMES and Path(p).name != name
                 and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)))]
         callers = []
@@ -196,19 +203,22 @@ def material(worktree, base, commit, row, unit):
     decision = show(worktree, commit, f"docs/decisions/units/{unit}.md")
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its decision unit is not readable at the judged commit")
-    diff = git(worktree, "diff", f"{base}..{commit}")
+    diff = git(worktree, "diff", "--irreversible-delete", f"{base}..{commit}")
     changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
-    related, texts = related_files(worktree, commit, changed, base)
+    related, texts = related_files(worktree, commit, changed, base, deleted)
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"DECISION ({unit}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
+    if deleted:
+        parts.append("DELETED FILES (names only; the state after the change is what is judged):\n"
+                     + "\n".join(sorted(deleted)))
     for path in changed:
-        revision = base if path in deleted else commit
-        text = show(worktree, revision, path)
+        if path in deleted:
+            continue
+        text = show(worktree, commit, path)
         if text is None:
             raise Incomplete(f"changed file {path} cannot be delivered as full text")
-        label = "DELETED FILE" if path in deleted else "CHANGED FILE"
-        parts.append(f"{label} {path} (full text at {revision}):\n" + text)
+        parts.append(f"CHANGED FILE {path} (full text at {commit}):\n" + text)
     for path in related:
         text = texts.get(path) or show(worktree, commit, path)
         if text is None:
