@@ -306,7 +306,8 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
-        "The report and status files and your scratch are the only permitted writes.\n"
+        "The only permitted writes are the report, its .tmp, the .ready.json that the publish command "
+        "above writes, the status files and your scratch.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
     ) + REVIEW_RULE + (
