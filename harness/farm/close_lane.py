@@ -506,6 +506,9 @@ CLAUDE_EXIT_GRACE = 10.0
 
 def close_claude_project(worktree: Path, retry: str = "") -> str:
     """Remove only this closed lane's project; return a reported retention reason."""
+    # Claude Code names a project from its physical cwd (getcwd), so resolve
+    # a registry path that reaches the worktree through a symlink.
+    worktree = Path(os.path.realpath(worktree))
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
     projects = config / "projects"
     project = projects / claude_project_name(worktree)

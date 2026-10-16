@@ -988,6 +988,15 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertIn("cannot establish session liveness", errors.getvalue())
         self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
 
+    def test_a_worktree_reached_through_a_symlink_uses_its_physical_path(self) -> None:
+        # Claude Code names a project from its physical cwd (getcwd), so a
+        # registry path through a symlink must resolve before encoding.
+        mine = self.mine()
+        link = self.base / "link"
+        link.symlink_to(self.base)
+        self.assertEqual(self.mod.close_claude_project(link / self.worktree.name), "")
+        self.assertFalse(mine.exists())
+
     def test_a_project_another_cwd_owns_is_kept(self) -> None:
         # lane.demo and lane-demo encode to one name; the transcript tells them apart.
         shared = self.project(self.mod.claude_project_name(self.worktree),
