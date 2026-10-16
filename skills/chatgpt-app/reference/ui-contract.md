@@ -211,8 +211,10 @@ conversation").
 `scripts/ask.py` enforce the row's checks: the issued id, every earlier
 message and parent link unchanged, the appended user message exactly equal
 to the trimmed input, and the new reply settled. Saved history excludes child
-lists because appending necessarily changes the previous leaf's children;
-message contents and metadata remain part of the comparison. A fetch of an
+lists because appending necessarily changes the previous leaf's children.
+`history_kept` compares each node's id and parent link and its message's id,
+author role, content and status (`HISTORY_KEPT`); metadata and update_time are
+the server's to rewrite and are not compared. A fetch of an
 older issued id can establish its first history proof before replying.
 
 The reply uses `arm_reply_guard` and the existing `_js_send_step` document,
@@ -234,8 +236,7 @@ by the original send intact.
 
 The first live registered reply also showed its new user message's
 `update_time` changing from null at registration to a number in the finished
-snapshot; every other saved field was unchanged. `history_extends` allows
-only that null-to-number transition on the pending last user message. Once
-the answer is saved, the timestamp is part of the exact earlier-history
-comparison too. The stand-in models this transition for each reply and
-refuses changes to an earlier user's finished timestamp.
+snapshot; every other saved field was unchanged. `history_extends` compares
+only the `history_kept` fields, so that transition, and any later rewrite of
+an earlier message's update_time or metadata, is accepted, while a changed
+id, content or branch is refused (`test_a_reply_refuses_changed_earlier_turns`).
