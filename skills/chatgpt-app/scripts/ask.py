@@ -2540,23 +2540,6 @@ def _snapshot(ws, conv):
     return graph, None, None
 
 
-def conversation_snapshot(ws, conv):
-    """Conversation `conv` as one finished snapshot. (turns, error).
-
-    d-ah-20261011-022923: the full graph is read between two brackets, each
-    the conversation's update_time and current_node and its stream status.
-    The turns are returned only when both brackets are equal and match the
-    graph read between them, the stream status is COMPLETE at both, and
-    every message on the selected branch is finished; they are then the
-    conversation as it stood at one point during the read, every answer in
-    it finished (d-ah-20261010-212954). Anything else is an error.
-    """
-    graph, err, _why = _snapshot(ws, conv)
-    if err:
-        return None, err
-    return selected_turns(graph)
-
-
 @contextlib.contextmanager
 def issued_lock():
     """Hold the issued record's lock: a check and its write are one step."""
@@ -3293,7 +3276,7 @@ def read_conversation(conv, reader=None):
     Plain `read` is what is on screen: the conversation is opened in the
     viewer and the last rendered answer is taken, then the viewer is put
     back. It is not a snapshot; `read --all` and `fetch` are
-    (conversation_snapshot).
+    (_snapshot, selected_turns).
     """
     scan = VIEWER_PORT
     if not port_alive(scan):

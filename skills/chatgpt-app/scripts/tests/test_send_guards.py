@@ -6,7 +6,10 @@ ask.py sends over CDP by what each evaluation asks for, and a server that
 answers the conversation reads of the app's request service. No app, no
 process, no network. What the guards hold is in _dev/plan/test-reset-design.md
 section 4: isolation (4.1) and an unknown outcome never reported as a stored
-mismatch (4.3); and section 5: argv and file input load the same prompt.
+mismatch (4.3); and section 5: argv and file input load the same prompt. Two
+more hold d-ah-20261016-114849 (_dev/plan/chatgpt-app-wait-design.md): an id
+issued at registration, before its reply settles, and a fetch that polls and
+reports an unsettled reply as its own outcome.
 The last guards (t-ah-20261013-181921) reach the windows through the real
 cdp.WS on a Socket: a 1.2 MB prompt is pasted within --timeout, and a page
 that stops answering ends the send by it.
@@ -451,6 +454,70 @@ def test_a_stored_prompt_that_differs_is_a_mismatch(world, capsys, monkeypatch):
     assert "its first is not the prompt this send typed" in captured.err
     assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT]
+
+
+# --- d-ah-20261016-114849: issued at registration; a fetch polls -----------
+
+def test_a_send_issues_its_id_at_registration_before_the_reply_settles(
+        world, capsys, monkeypatch):
+    # The 2026-10-16 send: the reply was still being written when the
+    # deadline passed, so the conversation was left unissued (exit 5) and no
+    # fetch could read it. Now the id is recorded and on stdout once the
+    # stored first prompt equals the typed one, before the reply is waited
+    # for; a reply still written at the deadline is unsettled (11), never a
+    # mismatch, and the prompt is never sent again.
+    world.account.writing = 10 ** 9          # the reply never finishes
+    at_reply = []
+    real_poll = ask.poll_reply
+
+    def poll_reply(*args, **kwargs):
+        at_reply.append((world.issued(), capsys.readouterr().out))
+        return real_poll(*args, **kwargs)
+
+    monkeypatch.setattr(ask, "poll_reply", poll_reply)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "120", PROMPT])
+    rc = ask.run()
+    captured = capsys.readouterr()
+    assert at_reply == [(["c-0001"], "c-0001\n")], \
+        "issued and printed before the reply was waited for"
+    assert rc == 11, f"exit {rc}, not the unsettled outcome's 11: {captured.err}"
+    assert captured.out == "", "the id is printed once, the reply never"
+    assert world.issued() == ["c-0001"]
+    assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
+    next_line = captured.err.splitlines()[-1]
+    assert "ask.py fetch c-0001" in next_line and "never resend" in next_line
+
+
+@pytest.mark.parametrize("writing,rc", [(3, 0), (10 ** 9, 11)],
+                         ids=["settles while polled", "still written"])
+def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
+        world, capsys, monkeypatch, writing, rc):
+    # An issued conversation whose reply is still being written: the fetch
+    # asks again, paced, until two reads agree and the reply is finished
+    # (exit 0, the conversation) or its --timeout passes (exit 11, nothing
+    # on stdout, a NEXT line to fetch again later).
+    monkeypatch.setattr(ask, "quit_if_free", lambda port: None)
+    conv = world.account.create(PROMPT)
+    os.makedirs(os.path.dirname(ask.ISSUED_PATH), exist_ok=True)
+    with open(ask.ISSUED_PATH, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"conversation_id": conv}) + "\n")
+    world.account.writing = writing
+    start = world.now[0]
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "300", "fetch", conv])
+    got = ask.run()
+    captured = capsys.readouterr()
+    assert got == rc, f"exit {got}, not {rc}: {captured.err}"
+    assert world.account.reads > 3, "the fetch asked more than once"
+    assert world.now[0] - start <= 300 + ask.FETCH_EVERY_S
+    if rc == 0:
+        out = json.loads(captured.out)
+        assert out["settled"] is True and out["turns"][0]["assistant"] == "2"
+        return
+    assert captured.out == "", "an unsettled reply is never printed"
+    assert "unsettled" in captured.err and "ERROR" not in captured.err
+    next_line = captured.err.splitlines()[-1]
+    assert next_line.startswith("NEXT: ") and f"ask.py fetch {conv}" in next_line
+    assert world.now[0] - start >= 300 - ask.FETCH_EVERY_S, "polled to its timeout"
 
 
 def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
