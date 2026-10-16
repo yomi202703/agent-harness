@@ -1341,3 +1341,32 @@ def test_a_reply_click_never_meets_a_guard_that_expired_in_the_recheck(
     assert capsys.readouterr().out == conv + "\n"
     assert world.account.conversations[conv] == [PROMPT, "More context."]
     assert win.composer == ""
+
+
+@pytest.mark.parametrize("answered", [True, False])
+def test_a_send_keeps_its_exit_0_when_the_owner_adds_a_later_turn(
+        world, capsys, monkeypatch, answered):
+    # Turns after the send's own are the owner's (send_turn): the send's
+    # history proof stops at its own turn, so an owner's follow-up, answered
+    # or not yet, neither unsettles the send nor is saved as its proof.
+    create, request = world.account.create, world.account.request
+    def followed(prompt):
+        conv = create(prompt)
+        world.account.conversations[conv] = [
+            world.account.conversations[conv], "the owner's follow-up"]
+        return conv
+    def unanswered(route, conv):
+        got = request(route, conv)
+        if route == ask.GRAPH_ROUTE and not answered:
+            graph = got["body"]
+            del graph["mapping"]["a2"]
+            graph["mapping"]["u2"]["children"] = []
+            graph["current_node"] = "u2"
+        return got
+    monkeypatch.setattr(world.account, "create", followed)
+    monkeypatch.setattr(world.account, "request", unanswered)
+    monkeypatch.setattr(sys, "argv", ["ask.py", PROMPT])
+    assert ask.run() == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    assert [n["id"] for n in ask.issued_record("c-0001")["history"]] == [
+        "root", "u", "a"]

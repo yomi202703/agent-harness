@@ -2679,17 +2679,25 @@ def replied(conv):
 PROOF_UNSAVED = "the conversation proof could not be saved"
 
 
-def remember_history(conv, graph, registration=False):
+def remember_history(conv, graph, registration=False, own_turn=False):
     """Save a proven extension, never replace earlier messages.
 
     New sends pin their prompt digest at issuance. A reply pins the new
     user message at registration; only a finished snapshot extends that
     proof to the answer. A fetch supplies the first history proof for older
     issued records.
+
+    `own_turn` is a send's check: the proof stops before the branch's second
+    prompt, since turns after the send's own are the owner's (send_turn) and
+    a later reply sees them as gained turns, saved by a fetch.
     """
     path, err = history_path(graph)
     if err:
         return err
+    if own_turn:
+        users = [n for n, node in enumerate(path) if _role(node) == "user"]
+        if len(users) > 1:
+            path = path[:users[1]]
     with issued_lock():
         try:
             record = issued_record(conv)
@@ -2707,7 +2715,8 @@ def remember_history(conv, graph, registration=False):
         elif record.get("conversation_id") != conv:
             return "this conversation was not issued by this script"
         if not registration:
-            _turns, err = selected_turns(graph)
+            _turns, err = (_path_turns(path) if own_turn
+                           else selected_turns(graph))
             if err:
                 return err
         try:
@@ -3205,11 +3214,15 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
         if graph is not None:
             turn, prompts, turn_err = send_turn(graph)
             if err is None and turn_err is None:
-                err = remember_history(conv, graph)
+                err = remember_history(conv, graph, own_turn=True)
                 _snapshot_note(attempt, started, whys, True)
                 if err:
                     # Not transient: the proof a later reply needs is unsaved.
-                    return None, None, f"its history proof was not saved: {err}"
+                    unsaved = err.startswith(
+                        (PROOF_UNSAVED, "the saved conversation proof could not be read"))
+                    return None, None, (
+                        f"its history proof was "
+                        f"{'not saved' if unsaved else 'refused'}: {err}")
                 return turn, prompts, None
             if err is None:
                 err = turn_err
