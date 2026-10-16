@@ -452,7 +452,12 @@ def project_migration(root: Path, text: str) -> tuple[list[dict], dict[str, str]
         group.sort(key=lambda r: r["id"])
         # Deterministic across projection, retries, and copied-root rehearsals.
         last = max(datetime.strptime(r["id"][5:], "%Y%m%d-%H%M%S") for r in old)
-        identity = allocate_id([*old, *rows], last + timedelta(seconds=1))
+        # Swept ids are in the tree, so excluding them keeps the projection
+        # reproducible while never reusing a TODO.done.jsonl id.
+        done = root / "docs/TODO.done.jsonl"
+        import new_todo
+        swept = [{"id": i} for i in new_todo.queue_ids(read_utf8(done))] if done.exists() else []
+        identity = allocate_id([*old, *rows, *swept], last + timedelta(seconds=1))
         path = "docs/specs/todo-reconciliation-v02.md"
         source = "\n\n".join(r["body"] for r in group)
         # The full original reply is not in this tree. Preserve row bytes and
@@ -868,6 +873,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         if not set(identities) <= {r["id"] for r in rows if r["status"] not in TERMINAL}:
             raise V3Error("human input must concern existing unfinished rows")
         records = input_records(root)
+        inputs = root / INPUTS
+        previous = inputs.read_bytes() if inputs.exists() else None
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
@@ -876,11 +883,21 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             return existing
         if existing is None:
             records.append(item)
-            atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+            atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         for row in rows:
             if row["id"] in identities:
                 row.update(status="waiting_owner", reason=f"{kind}: {decision}")
-        publish(root, queue, before, rows)
+        try:
+            publish(root, queue, before, rows)
+        except BaseException:
+            # A refused publish leaves no pending owner input whose rows the
+            # queue never moved to waiting_owner.
+            if existing is None:
+                if previous is None:
+                    inputs.unlink(missing_ok=True)
+                else:
+                    atomic_write(inputs, previous)
+            raise
         return item
 
 
