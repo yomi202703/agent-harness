@@ -2676,20 +2676,59 @@ def replied(conv):
     return os.path.exists(replied_file(conv))
 
 
-def mark_replied(conv):
+def mark_replied(conv, prompt=None, after=None):
     """Leave the reply mark before a click that may continue `conv`, so a
     reply whose registration proof is never saved (exit 5 or 11) still makes
-    a later fetch refuse changed earlier turns (finding 12:7). The error, or
-    None once the mark is there."""
+    a later fetch refuse changed earlier turns (finding 12:7). With `prompt`,
+    the mark also holds the typed reply's digest and the saved history's
+    length `after`: until a registration empties it, the next user message
+    after that history must be that reply (pending_reply_error, finding
+    13:6). The error, or None once the mark is there."""
     try:
         with issued_lock():
             os.makedirs(os.path.dirname(replied_file(conv)), mode=0o700,
                         exist_ok=True)
-            with open(replied_file(conv), "a", encoding="utf-8"):
-                pass
+            with open(replied_file(conv), "w" if prompt is not None else "a",
+                      encoding="utf-8") as handle:
+                if prompt is not None:
+                    json.dump({"prompt_sha256": prompt_digest(prompt),
+                               "after": after}, handle)
     except OSError as exc:
         return f"the reply mark could not be saved: {exc}"
     return None
+
+
+def pending_reply_error(conv, path):
+    """(error, settled) for a reply clicked but never registered (exit 5).
+
+    The mark holds that reply's digest: the first message after the saved
+    history it was typed on must be a user message with exactly that text,
+    or the error is returned. `settled` is True once the path holds that
+    message, so a saved proof through it can empty the mark."""
+    try:
+        with open(replied_file(conv), encoding="utf-8") as handle:
+            raw = handle.read()
+    except FileNotFoundError:
+        return None, False
+    except OSError as exc:
+        return f"the reply mark could not be read: {exc}", False
+    if not raw.strip():
+        return None, False
+    try:
+        pending = json.loads(raw)
+        digest, after = pending["prompt_sha256"], pending["after"]
+    except (ValueError, TypeError, KeyError) as exc:
+        return f"the reply mark could not be read: {exc}", False
+    if not isinstance(after, int) or not isinstance(digest, str):
+        return "the reply mark could not be read: reshaped", False
+    if len(path) <= after:
+        return None, False
+    msg = _message(path[after]) if _role(path[after]) == "user" else None
+    text = _text(msg) if msg is not None else None
+    if text is None or prompt_digest(text) != digest:
+        return ("the stored user turn after the saved history is not the "
+                "reply typed"), False
+    return None, True
 
 
 # remember_history's error when the proof was proven but not written: the
@@ -2697,7 +2736,8 @@ def mark_replied(conv):
 PROOF_UNSAVED = "the conversation proof could not be saved"
 
 
-def remember_history(conv, graph, registration=False, own_turn=False):
+def remember_history(conv, graph, registration=False, own_turn=False,
+                     own_prompt=None):
     """Save a proven extension, never replace earlier messages.
 
     New sends pin their prompt digest at issuance. A reply pins the new
@@ -2707,24 +2747,32 @@ def remember_history(conv, graph, registration=False, own_turn=False):
 
     `own_turn` is a send's check: the proof stops before the branch's second
     prompt, since turns after the send's own are the owner's (send_turn) and
-    a later reply sees them as gained turns, saved by a fetch.
+    a later reply sees them as gained turns, saved by a fetch. `own_prompt`
+    is a reply's: the proof stops before the prompt after the branch's
+    prompt number `own_prompt` (0 first), the reply's own (finding 13:5).
     """
     path, err = history_path(graph)
     if err:
         return err
     if own_turn:
+        own_prompt = 0
+    if own_prompt is not None:
         users = [n for n, node in enumerate(path) if _role(node) == "user"]
-        if len(users) > 1:
-            path = path[:users[1]]
+        if len(users) > own_prompt + 1:
+            path = path[:users[own_prompt + 1]]
     with issued_lock():
         try:
             record = issued_record(conv)
         except (OSError, ValueError) as exc:
             return f"the saved conversation proof could not be read: {exc}"
         before = record.get("history")
+        settled_pending = False
         if before:
             if not history_extends(path, before):
                 return "earlier turns changed from the saved conversation"
+            err, settled_pending = pending_reply_error(conv, path)
+            if err:
+                return err
         elif record.get("prompt_sha256"):
             users = [n for n in path if _role(n) == "user"]
             text = _text(users[0]["message"]) if users else None
@@ -2733,7 +2781,7 @@ def remember_history(conv, graph, registration=False, own_turn=False):
         elif record.get("conversation_id") != conv:
             return "this conversation was not issued by this script"
         if not registration:
-            _turns, err = (_path_turns(path) if own_turn
+            _turns, err = (_path_turns(path) if own_prompt is not None
                            else selected_turns(graph))
             if err:
                 return err
@@ -2745,7 +2793,7 @@ def remember_history(conv, graph, registration=False, own_turn=False):
                 with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
                     json.dump(path, handle)
                 os.replace(path_name + ".tmp", path_name)
-            if registration:
+            if registration or settled_pending:
                 with open(replied_file(conv), "w", encoding="utf-8"):
                     pass
         except OSError as exc:
@@ -4727,7 +4775,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
             main.next_move = (f"{REPLY_LEFT_NEXT}; then report the "
                               f"conversation")
         return 8
-    refusal = mark_replied(conv)
+    refusal = mark_replied(conv, prompt, len(before))
     if refusal:
         taken = _take_back_reply(ws, conv, token, prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -4767,14 +4815,31 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
 
 
 def settled_reply_snapshot(ws, conv):
-    """(turn, error, refused): distinguish unfinished from proven invalid."""
+    """(turn, error, refused): distinguish unfinished from proven invalid.
+
+    Only the branch through the reply's own turn is checked and saved: the
+    registration proof ends at the reply's prompt, and turns after it are
+    the owner's, which a later reply sees as gained turns (finding 13:5)."""
+    try:
+        saved = issued_record(conv).get("history") or []
+    except (OSError, ValueError) as exc:
+        return None, f"the saved conversation proof could not be read: {exc}", False
+    own = sum(1 for node in saved if _role(node) == "user") - 1
+    if own < 0:
+        return None, "the saved reply registration holds no prompt", False
     err = "the reply did not settle"
     while not late():
         graph, err, why = _snapshot(ws, conv)
         if err is None:
-            turns, err = selected_turns(graph)
+            path, err = selected_path(graph)
             if err is None:
-                err = remember_history(conv, graph)
+                users = [n for n, node in enumerate(path)
+                         if _role(node) == "user"]
+                if len(users) > own + 1:
+                    path = path[:users[own + 1]]
+                turns, err = _path_turns(path)
+            if err is None:
+                err = remember_history(conv, graph, own_prompt=own)
                 return (turns[-1] if err is None else None, err,
                         err is not None and not err.startswith(PROOF_UNSAVED))
             if not pending_turn(err):

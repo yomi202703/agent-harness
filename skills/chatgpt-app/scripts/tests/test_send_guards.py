@@ -1581,3 +1581,62 @@ def test_exit_5_meaning_covers_a_reply_whose_id_was_already_issued():
     import client
     meaning = client.EXIT_MEANING[5]
     assert "reply" in meaning and "fetch" in meaning
+
+
+def test_a_reply_keeps_its_exit_0_when_the_owner_adds_a_later_turn(
+        world, capsys, monkeypatch):
+    # Finding 13:5: as a send's (9:5), a reply's settled proof stops at its
+    # own turn, so an owner's unanswered follow-up after the reply neither
+    # holds the reply unsettled until the deadline nor is saved as its proof.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step, request = win.step, world.account.request
+    def followed(name, js):
+        got = step(name, js)
+        if name == "send":
+            world.account.conversations[conv].append("the owner's follow-up")
+        return got
+    def unanswered(route, requested):
+        got = request(route, requested)
+        mapping = got.get("body", {}).get("mapping") or {}
+        if route == ask.GRAPH_ROUTE and "a3" in mapping:
+            del mapping["a3"]
+            mapping["u3"]["children"] = []
+            got["body"]["current_node"] = "u3"
+        return got
+    monkeypatch.setattr(win, "step", followed)
+    monkeypatch.setattr(world.account, "request", unanswered)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert [n["id"] for n in ask.issued_record(conv)["history"]] == [
+        "root", "u", "a", "u2", "a2"]
+
+
+@pytest.mark.parametrize("stored", ["typed", "other"])
+def test_a_fetch_after_an_unknown_reply_checks_the_stored_turn(
+        world, capsys, monkeypatch, stored):
+    # Finding 13:6: a reply that exits 5 after its click leaves its typed
+    # text's digest on the reply mark; the fetch its NEXT asks for saves the
+    # new user turn only if it is exactly that reply, and refuses otherwise.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    win.lose = ["unreadable"]
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
+    assert capsys.readouterr().out == ""
+    win.unreadable = False
+    if stored == "other":
+        world.account.conversations[conv][-1] = "Not the reply typed."
+    before = ask.issued_record(conv)["history"]
+    got = ask.main(["fetch", conv, "--port", str(WORKER)])
+    captured = capsys.readouterr()
+    if stored == "other":
+        assert got == 9 and captured.out == ""
+        assert "not the reply typed" in captured.err
+        assert ask.issued_record(conv)["history"] == before
+        return
+    assert got == 0
+    assert [t["user"] for t in json.loads(captured.out)["turns"]] == [
+        PROMPT, "More context."]
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert world.account.conversations[conv] == [
+        PROMPT, "More context.", "One more definition."]
