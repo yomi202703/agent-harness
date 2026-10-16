@@ -951,6 +951,29 @@ def test_a_reply_without_a_settled_proof_exits_8_and_names_the_fetch(
     assert "not yet settled" in " ".join(ask.__doc__.split())
 
 
+def test_a_history_proof_saves_digests_not_the_conversation(world, capsys):
+    # Finding 29:3: the proof held every message whole (content, metadata),
+    # so each large prompt was copied to disk again. It now holds what the
+    # comparison reads, the content by its digest; a proof saved whole by an
+    # earlier version still continues.
+    big = "Material line " + "x" * 4000    # under the stand-in's BIG_PASTE
+    conv = start_conversation(world, capsys)
+    assert ask.main(["reply", conv, big]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    raw = open(ask.history_file(conv), encoding="utf-8").read()
+    assert "xxxx" not in raw and PROMPT.splitlines()[0] not in raw
+    assert "metadata" not in raw and len(raw) < 2048
+    graph = world.account.request(ask.GRAPH_ROUTE, conv)["body"]
+    whole, _err = ask.history_path(graph)
+    with open(ask.history_file(conv), "w", encoding="utf-8") as handle:
+        json.dump(whole, handle)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.windows[WORKER].typed[-1] == "More context."
+
+
 def test_a_reply_continues_the_issued_conversation_exactly(
         world, capsys, tmp_path, monkeypatch):
     import client
@@ -1192,7 +1215,9 @@ def test_a_reply_issues_before_its_answer_settles_and_fetch_finishes_it(
     assert captured.out == conv + "\n"
     assert "fetch" in ask.main.next_move and "never resend" in ask.main.next_move
     history = ask.issued_record(conv)["history"]
-    assert history[-1]["message"]["content"]["parts"] == ["More context."]
+    assert history[-1]["message"]["content_sha256"] == ask.prompt_digest(
+        json.dumps({"content_type": "text", "parts": ["More context."]},
+                   sort_keys=True, ensure_ascii=False))
     world.account.writing = 0
     assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
     got = json.loads(capsys.readouterr().out)

@@ -2675,20 +2675,41 @@ def history_path(graph):
 HISTORY_KEPT = ("id", "author", "content", "status")
 
 
-def history_kept(path):
-    """`path` reduced to what an unchanged history keeps: each node's id and
-    parent link, and its message's id, author role, content and status."""
-    kept = []
+def content_digest(msg):
+    """The sha256 of a message's content, as saved in place of the content:
+    a proof saved earlier carries `content_sha256` already."""
+    if "content_sha256" in msg and "content" not in msg:
+        return msg["content_sha256"]
+    return prompt_digest(json.dumps(msg.get("content"), sort_keys=True,
+                                    ensure_ascii=False))
+
+
+def history_saved(path):
+    """`path` as its proof is saved: each node's id and parent link, and its
+    message's id, author role, status and content digest. Nothing else of a
+    message is compared (HISTORY_KEPT), so nothing else is written, and a
+    proof stays a few hundred bytes a turn whatever the prompts' size
+    (finding 29:3)."""
+    saved = []
     for node in path:
         msg = node.get("message")
         if isinstance(msg, dict):
-            author = msg.get("author")
-            msg = {k: msg.get(k) for k in HISTORY_KEPT}
-            msg["author"] = (author.get("role") if isinstance(author, dict)
-                             else author)
-        kept.append({"id": node.get("id"), "parent": node.get("parent"),
-                     "message": msg})
-    return kept
+            whole, author = msg, msg.get("author")
+            msg = {k: whole.get(k) for k in HISTORY_KEPT if k != "content"}
+            msg["author"] = {"role": (author.get("role")
+                                      if isinstance(author, dict) else author)}
+            msg["content_sha256"] = content_digest(whole)
+        saved.append({"id": node.get("id"), "parent": node.get("parent"),
+                      "message": msg})
+    return saved
+
+
+def history_kept(path):
+    """`path` reduced to what an unchanged history keeps: each node's id and
+    parent link, and its message's id, author role, content and status, the
+    content by its digest. A live path and a saved proof, whole or digested,
+    reduce alike."""
+    return history_saved(path)
 
 
 def history_extends(path, before):
@@ -2865,12 +2886,13 @@ def remember_history(conv, graph, registration=False, own_turn=False,
             if err:
                 return err
         try:
-            if path != before and not covered:
+            saved = history_saved(path)
+            if saved != before and not covered:
                 path_name = history_file(conv)
                 os.makedirs(os.path.dirname(path_name), mode=0o700,
                             exist_ok=True)
                 with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
-                    json.dump(path, handle)
+                    json.dump(saved, handle)
                 os.replace(path_name + ".tmp", path_name)
             if registration or settled_pending:
                 with open(replied_file(conv), "w", encoding="utf-8"):

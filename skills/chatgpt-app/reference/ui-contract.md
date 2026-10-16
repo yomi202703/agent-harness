@@ -214,7 +214,10 @@ to the trimmed input, and the new reply settled. Saved history excludes child
 lists because appending necessarily changes the previous leaf's children.
 `history_kept` compares each node's id and parent link and its message's id,
 author role, content and status (`HISTORY_KEPT`); metadata and update_time are
-the server's to rewrite and are not compared. A fetch of an
+the server's to rewrite and are not compared. The saved proof
+(`history_saved`) holds only those fields, the content by its sha256, so a
+large prompt is never copied into it; a proof saved whole by an earlier
+version compares alike (finding 29:3). A fetch of an
 older issued id can establish its first history proof before replying.
 
 The reply uses `arm_reply_guard` and the existing `_js_send_step` document,
