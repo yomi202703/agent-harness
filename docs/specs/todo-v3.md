@@ -1289,11 +1289,12 @@ Validation and migration retries, interrupted archive/queue publication,
 admission through generated acceptance, owner authority, all four reconciliation
 outcomes, dependency reassignment, lane conflicts, notes-only access, rename
 boundaries and staged receipts were exercised in copied repositories. The
-legacy queue regression suites pass except
-tests/test_check_repo_shape.py::test_docs_shape_refuses_other_kinds_under_docs_specs,
-which still expects Markdown under docs/specs/ to be refused and needs tests/
-ownership to follow section 2.1. Skill validation
-passed for all 10 skills. No new kept test suite or Design file was added.
+repository shape check accepts a Markdown file under docs/specs/ only when its
+staged blob carries the five section 2.3 headings, so a spec passes while notes
+or a README there are still refused, and the existing shape tests pass
+unchanged. Migration carries a v2 `! ` negated acceptance, the staged guard
+reads a partial commit's temporary index, and a refused reconciliation restores
+the spec note it wrote. Skill validation passed for all 10 skills. No new kept test suite or Design file was added.
 
 Open integration work: the excluded herdr/grill scripts still need to consume
 Spec rows, use the generated briefs/contracts and acceptance adapter, and remove
