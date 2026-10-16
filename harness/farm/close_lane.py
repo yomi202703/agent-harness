@@ -39,9 +39,10 @@ removed, keeping their reports, ledgers, events and traces; a run with a live
 worker or an open question is kept and named (herdr-ops scratch.py,
 d-ah-20261013-205244).
 The closed worktree's Claude Code project directory is also removed; a live
-session (after a short wait for workers still exiting) or ambiguous ownership
+session (after a short wait for workers still exiting) or a kept herdr run
 keeps it and is reported with the `--claude-project-only` command that removes
-it later (d-ah-20261015-144840).
+it later; ownership no record ties to the worktree keeps it and is reported as
+a keep no retry will remove (d-ah-20261015-144840).
 
 What it does not check is whether the lane's work was integrated *through the
 farm* rather than landing some other way. The registry cannot see that, and the
@@ -558,15 +559,13 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
             continue
         pid = int(record.stem)
         if pid <= 1:
-            return f"cannot establish session liveness: {record}"
+            continue  # No Claude Code process runs as pid 0 or 1.
         try:
             os.kill(pid, 0)
-        except ProcessLookupError:
-            continue
+        except (ProcessLookupError, OverflowError):
+            continue  # Beyond the pid range no process can hold it.
         except PermissionError:
             pass  # A process we cannot inspect is still potentially live.
-        except OverflowError:
-            return f"cannot establish session liveness: {record}"
         try:
             text = record.read_text(encoding="utf-8")
         except FileNotFoundError:
@@ -616,6 +615,10 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
             else:
                 unowned.append(transcript)
     if not owned:
+        # A directory holding no file holds no one's record: removing it
+        # touches nothing another cwd keeps.
+        if not any(p.is_file() or p.is_symlink() for p in project.rglob("*")):
+            return ""
         if unowned:
             return f"cannot establish project ownership: {unowned[0]} names no cwd"
         return f"cannot establish project ownership: no record in {project} names a cwd"

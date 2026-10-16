@@ -988,15 +988,15 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertEqual(self.run_close(), 0)
         self.assertFalse(mine.exists())
 
-    def test_an_out_of_range_session_pid_keeps_the_project(self) -> None:
-        mine = self.mine()
-        self.session(2 ** 80)
-        errors = io.StringIO()
-        with redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 0)
-        self.assertTrue((mine / "s-1.jsonl").is_file())
-        self.assertIn("cannot establish session liveness", errors.getvalue())
-        self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
+    def test_an_impossible_session_pid_is_not_a_live_session(self) -> None:
+        # No Claude Code process runs as pid 0 or 1 or beyond the pid range,
+        # so a stray record with such a name must not keep every lane's
+        # project on every close and retry.
+        for pid in (0, 1, 2 ** 80):
+            mine = self.mine()
+            self.session(pid)
+            self.assertEqual(self.mod.close_claude_project(self.worktree), "", pid)
+            self.assertFalse(mine.exists())
 
     def test_a_worktree_reached_through_a_symlink_uses_its_physical_path(self) -> None:
         # Claude Code names a project from its physical cwd (getcwd), so a
@@ -1089,6 +1089,15 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertIn("cannot establish project ownership",
                       self.mod.close_claude_project(self.worktree))
         self.assertTrue((mine / "s-2.jsonl").is_file())
+
+    def test_an_empty_project_directory_is_removed(self) -> None:
+        # A directory holding no file holds no one's record, so removing it
+        # touches nothing another cwd keeps; a worker that died before
+        # writing anything leaves exactly this.
+        mine = self.project(self.mod.claude_project_name(self.worktree))
+        (mine / "s-1").mkdir()
+        self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
 
     def test_a_project_with_no_session_record_is_kept(self) -> None:
         # Nothing here ties the directory to this worktree; the lossy slug
