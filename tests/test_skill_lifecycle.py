@@ -98,7 +98,7 @@ class SkillLifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(SkillError, 'collision') as raised:
                     self.manager.set_skill_enabled('demo', True)
                 # The skill command has no --replace, so the advice must not offer it.
-                self.assertIn('move or remove it', str(raised.exception))
+                self.assertIn('move or remove it, then rerun harnessctl skill demo on', str(raised.exception))
                 self.assertNotIn('--replace', str(raised.exception))
                 self.assertFalse(foreign.is_symlink())
                 self.assertEqual(notes.read_bytes(), b'foreign owner content')
@@ -107,6 +107,29 @@ class SkillLifecycleTests(unittest.TestCase):
                 shutil.rmtree(foreign)
                 self.manager.set_skill_enabled('demo', True)
                 self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
+
+    def test_register_refuses_foreign_directory_and_names_register(self):
+        self.install()
+        self.create('new-skill')
+        foreign = self.manager.skills.targets['claude'] / 'new-skill'
+        foreign.mkdir(parents=True)
+        (foreign / 'owner-notes.txt').write_bytes(b'foreign owner content')
+        with self.assertRaisesRegex(SkillError, 'collision') as raised:
+            self.manager.register_skill('new-skill', ['demo'])
+        self.assertIn('then rerun harnessctl register new-skill --requires demo', str(raised.exception))
+        self.assertNotIn('skill command', str(raised.exception))
+        self.assertEqual((foreign / 'owner-notes.txt').read_bytes(), b'foreign owner content')
+
+    def test_foreign_entry_of_another_skill_does_not_block_a_switch(self):
+        self.install()
+        self.create('new-skill')
+        self.manager.register_skill('new-skill', [])
+        other = self.manager.skills.targets['claude'] / 'new-skill'
+        other.unlink()
+        other.mkdir()
+        self.manager.set_skill_enabled('demo', False)
+        self.manager.set_skill_enabled('demo', True)
+        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
     def test_ui_switch_drift_is_reported_and_reconciled(self):
         self.install()

@@ -673,13 +673,15 @@ class HarnessManager:
             atomic_write_json(self.state_root / 'groups' / f"{group['id']}.json", group)
         return group
 
-    def _apply_registry(self, original: str, proposed: str):
+    def _apply_registry(self, original: str, proposed: str, *, skill: str, command: str):
         path = self.repo / 'registry.toml'
         if path.read_text() != original:
             raise SkillError('registry changed while preparing the skill operation')
         # Durable recovery record precedes the first source mutation, including
         # constructor/render/validation failures and process death in those stages.
-        group = self._prepare_group(registry_edit={'path': str(path), 'before': original, 'after': proposed})
+        group = self._prepare_group(registry_edit={
+            'path': str(path), 'before': original, 'after': proposed, 'skill': skill, 'command': command,
+        })
         try:
             atomic_write_text(path, proposed, mode=path.stat().st_mode & 0o777)
             self.skills = Manager(self.repo, self.state_root, self.home)
@@ -714,15 +716,16 @@ class HarnessManager:
         group = prepared_group or self._prepare_group(dry_run=dry_run)
         group_id = group['id']
         path = self.state_root / "groups" / f"{group_id}.json"
-        registry_edit = 'registry_edit' in group
+        edit = group.get('registry_edit') or {}
         try:
             skill_tx, skill_messages = self.skills.install(
-                # Registry edits may update owned links, but cannot claim a
-                # foreign discovery entry created while a skill was OFF.
-                replace=replace and not registry_edit,
+                replace=replace,
+                # The edited skill cannot claim a foreign discovery entry, such
+                # as one created while it was OFF; other skills keep replace.
+                keep_foreign=frozenset({edit['skill']} if 'skill' in edit else ()),
                 collision_advice=(
-                    "it is not this harness's link; move or remove it, then rerun the skill command"
-                    if registry_edit else "rerun with --replace"
+                    "it is not this harness's link; move or remove it, then rerun "
+                    f"harnessctl {edit.get('command', 'install')}"
                 ),
                 retire_legacy=retire_legacy,
                 dry_run=dry_run,
@@ -1086,7 +1089,7 @@ class HarnessManager:
         self._validate_proposed_registry(proposed)
         if dry_run:
             return None, [f"SET {name} {'on' if enabled else 'off'} on every target"]
-        return self._apply_registry(original, proposed)
+        return self._apply_registry(original, proposed, skill=name, command=f"skill {name} {'on' if enabled else 'off'}")
 
     def register_skill(self, name: str, requires: list[str], *, dry_run: bool = False):
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
@@ -1107,7 +1110,8 @@ class HarnessManager:
         self._validate_proposed_registry(proposed)
         if dry_run:
             return None, [f"REGISTER {name} on every target, then validate and install"]
-        return self._apply_registry(original, proposed)
+        command = ' '.join(['register', name, *(f'--requires {dep}' for dep in requires)])
+        return self._apply_registry(original, proposed, skill=name, command=command)
 
     def probe(self, *, check_binaries: bool = False) -> list[str]:
         failures: list[str] = []
