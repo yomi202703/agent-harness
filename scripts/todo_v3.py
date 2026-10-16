@@ -337,12 +337,24 @@ def new_row(identity, path, priority=2, status="open", reason="") -> dict:
     return dict(id=identity, spec=path, status=status, p=priority, depends_on=[], reason=reason)
 
 
-def allocate_id(rows: list[dict], now=None) -> str:
+def allocate_id(rows: list[dict], now=None, root: Path | None = None) -> str:
+    """A row id free in `rows`; with `root`, also free in the swept rows, the
+    v2 archive and new_todo's cross-worktree claims, so a live id is never reused.
+    Migration passes no root: its projection must stay reproducible."""
     taken = {r["id"] for r in rows}
     stamp = now or datetime.now()
-    while f"t-ah-{stamp:%Y%m%d-%H%M%S}" in taken:
-        stamp += timedelta(seconds=1)
-    return f"t-ah-{stamp:%Y%m%d-%H%M%S}"
+    if root is None:
+        while f"t-ah-{stamp:%Y%m%d-%H%M%S}" in taken:
+            stamp += timedelta(seconds=1)
+        return f"t-ah-{stamp:%Y%m%d-%H%M%S}"
+    import new_todo
+    for name in ("docs/TODO.done.jsonl", ARCHIVE):
+        if (root / name).exists():
+            taken |= new_todo.queue_ids(read_utf8(root / name))
+    try:
+        return new_todo.claim(new_todo.claim_dir(root), taken, stamp)
+    except SystemExit as error:
+        raise V3Error(str(error)) from error
 
 
 def migration_spec(row: dict, *, source=None, command=None) -> str:
@@ -773,7 +785,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             if row["spec"] not in child.text or revision not in child.text:
                 raise V3Error("derived spec must name its parent and originating integration commit")
             pending = re.search(re.escape(marker) + r"[^\n]* Target: (t-ah-\d{8}-\d{6})\.", specs[row["spec"]].text)
-            target = pending.group(1) if pending else allocate_id(rows)
+            target = pending.group(1) if pending else allocate_id(rows, root=root)
             rows.append(new_row(target, remainder_path, row["p"]))
             row.update(status="dropped", reason=f"{marker} Partial landing; remainder {target} ({remainder_path}).")
         else:
@@ -781,7 +793,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
                 child = read_spec(root, remainder_path)
                 if row["spec"] not in child.text or revision not in child.text:
                     raise V3Error("derived union spec must name its parent and originating integration commit")
-                target = allocate_id(rows)
+                target = allocate_id(rows, root=root)
                 rows.append(new_row(target, remainder_path, row["p"]))
             survivor = next((r for r in rows if r["id"] == target), None)
             if survivor is None or survivor is row or survivor["status"] in TERMINAL:
@@ -906,7 +918,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
             return existing
-        identity = allocate_id(rows)
+        identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
