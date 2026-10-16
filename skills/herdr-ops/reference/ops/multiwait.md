@@ -5,7 +5,8 @@ and also for a worker with detached/background jobs. Run one background task
 for the run (Claude Code Bash `run_in_background`), not an aggregate shell
 `wait`. The script scans all active attempts and returns a batch with
 `events[]`: each event has `seq`, stable `event_id`, `worker`, `attempt_id`,
-`kind` and `payload`. Report publication alone is completion. A question,
+`kind` and `payload`. Completion is a report published, bound to its ledger
+entry and sealed (`_reports.complete`), never a file alone. A question,
 UI `blocked`, pane diagnostic, or `stalled_suspect` wakes you without ending
 the worker's assignment. `died` and `failed` are terminal. `failed` includes a starting entry older than
 600 seconds after `created_at` (a spawn killed mid-start); pre-lifecycle entries
@@ -15,8 +16,9 @@ Spawn omits `--report` to allocate `$RUN/<name>-<attempt uuid>/report.md`;
 `status_file` is beside it. The ledger and spawn result contain the paths and
 run/worker/attempt ids. Delivery with `--created-file` uses that report and
 puts the attempt identity in the protocol. Report-only task delivery can also
-find the ledger beside the report/attempt directory; standalone legacy briefs
-carry a deterministic report-bound identity. If a name has multiple attempts,
+find the ledger beside the report/attempt directory; a spawned report found
+with no ledger is refused `report_identity_missing` (pass `--created-file`),
+and standalone legacy briefs carry a deterministic report-bound identity. If a name has multiple attempts,
 pass the returned `--attempt-id` or target the pane id. One run identity per
 ledger directory: reuse its ledger for additional workers, or use a separate
 directory for another run (for example `$RUN/reviewer/ledger.json`). Spawn
@@ -99,12 +101,13 @@ changed text is refused. Latest means the highest sequence, regardless of
 timestamp. A new same-key question revision requires a new answer record.
 `round.py --resume` accepts the recorded answer even with zero receipts. Both
 resume and the one counted `--retry` read the worker's report and status file
-first. A final report advances without a pane send, whether the pane is idle,
-done or gone. Only an unfinished living attempt receives the latest recorded
+first. A sealed report advances without a pane send, whether the pane is idle,
+done or gone, and so does a published one not yet sealed, which the wait stage
+seals or stops `died` when the pane is gone. Only an unfinished living attempt receives the latest recorded
 answers under their original ids; a gone attempt without a report uses the
 shared round recovery policy: `died` if the counted retry is unspent,
 `exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
-replay also skips sending when the attempt already has a final report.
+replay also skips sending when the attempt's report is published or sealed.
 Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
 revision and cannot substitute for a durable answer when resuming a round.
 Worker reports do not resolve questions, and event ack is separate from closure.
