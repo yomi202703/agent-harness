@@ -79,8 +79,17 @@ def queue_root(queue: Path) -> Path:
 
 
 def v3_queue(queue: Path) -> bool:
+    # Detection only, as check_todo.queue_shape: a malformed legacy/v2 line
+    # is left to that queue's own validator, and load() checks v3 strictly.
     text = read_utf8(queue)
-    return is_v3(text) or (not text.strip() and (queue_root(queue) / ARCHIVE).exists())
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and "spec" in row:
+            return True
+    return not text.strip() and (queue_root(queue) / ARCHIVE).exists()
 
 
 def git(root: Path, *args: str, check=True) -> subprocess.CompletedProcess:
