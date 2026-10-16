@@ -2666,7 +2666,10 @@ def remember_history(conv, graph, registration=False):
     if err:
         return err
     with issued_lock():
-        record = issued_record(conv)
+        try:
+            record = issued_record(conv)
+        except (OSError, ValueError) as exc:
+            return f"the saved conversation proof could not be read: {exc}"
         before = record.get("history")
         if before:
             if not history_extends(path, before):

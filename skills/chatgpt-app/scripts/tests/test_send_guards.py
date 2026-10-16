@@ -1113,3 +1113,18 @@ def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
     assert captured.out == conv + "\n"
     assert "history mismatch" in captured.err and "NEXT:" in captured.err
     assert world.windows[WORKER].clicks == 2
+
+
+@pytest.mark.parametrize("route", ["fetch", "read"])
+def test_a_fetch_refuses_an_unreadable_saved_history(
+        world, capsys, monkeypatch, route):
+    conv = start_conversation(world, capsys)
+    with open(ask.history_file(conv), "w", encoding="utf-8") as handle:
+        handle.write("{not json")
+    args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
+    monkeypatch.setattr(sys, "argv", ["ask.py"] + args + ["--port", str(WORKER)])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "saved conversation proof could not be read" in captured.err
+    assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
