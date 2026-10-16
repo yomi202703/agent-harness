@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import tomllib
 import uuid
 from dataclasses import dataclass
@@ -428,7 +429,10 @@ class Manager:
         for manifest_path in (self.state_root / "transactions").glob("*/manifest.json"):
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                stamp = (manifest_path.stat().st_mtime_ns, manifest_path.parent.name)
+                # Commit order, not file mtime: a manifest rewritten later
+                # (marking an action restored, say) must not become the last.
+                # Manifests from before committed_ns order by their id.
+                stamp = (manifest.get("committed_ns", 0), manifest_path.parent.name)
             except (OSError, json.JSONDecodeError):
                 continue
             if manifest.get("status") != "committed" or manifest.get("rolled_back"):
@@ -650,6 +654,7 @@ class Manager:
             if dry_run:
                 return None, messages
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
@@ -746,6 +751,7 @@ class Manager:
                 manifest["actions"][-1]["postimage"] = fingerprint(dest)
                 atomic_write_json(txdir / "manifest.json", manifest)
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
@@ -821,6 +827,7 @@ class Manager:
             shutil.copytree(source, skill.source, symlinks=True)
             action["postimage"] = fingerprint(skill.source)
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
         except Exception:
             self._restore_actions(manifest["actions"])
