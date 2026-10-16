@@ -22,7 +22,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as C  # noqa: E402
 import _reports as P
-import _run_state as R
 import _worker_failure as F  # noqa: E402
 
 VERB = "wait_report"
@@ -96,6 +95,11 @@ def main(argv: list[str] | None = None) -> None:
         report_ready(call)
         status_event()
         failure = F.observation(call)
+        if failure == F.WORKER_GONE and P.launch_held(entry):
+            # herdr has not registered it, but its launched process still runs (as wait_any.scan).
+            failure, status = None, "launched"
+        elif failure is None:
+            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if failure is not None:
             detail = call["json"]
             if failure == F.WORKER_BLOCKED:
@@ -103,7 +107,6 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, F.diagnostic_code(failure),
                          f"agent {args.target} observation failed and no report: {detail}",
                          extra=F.fields(failure))
-        status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status in SETTLED:
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
