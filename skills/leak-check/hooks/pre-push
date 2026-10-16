@@ -121,6 +121,31 @@ emit_from_revs() {
         [ -n "$opath" ] || continue
         printf '100644 blob %s\t%s\0' "$oid" "$opath"
       done
+  # rev-list は blob 1つに名前を1つしか付けない。同じ中身が範囲内で別の名前でも上がる時
+  # (notes.md を後で notes.pdf に rename)、付いた名前が data 拡張子だと scanner は中身を読まず
+  # DATAFILE の warn にし、notes.md として上がる中身が一度も読まれないまま push が通る
+  # (2026-10-15、ab_prepush_reach 4A-4C)。範囲の各 commit が親に対して持ち込んだ (path, oid) を
+  # log --raw で全部拾い、新しい blob(上の $revs に在る oid)のものを足す。範囲内のどの commit の
+  # tree に在る組も、範囲内のどこかの commit が親の全てに対して持ち込んでいる(-m は merge を
+  # 親ごとに出す・root は log が出す)ので、これで組は欠けない。重複は leak_scan が (path, oid) で畳む。
+  pairs="$revs.pairs"
+  gitq log -m --raw -z --no-renames --no-abbrev --format= "$@" > "$pairs" || return 1
+  python3 -I -c '
+import sys
+new = set()
+with open(sys.argv[1], "rb") as f:
+    for line in f:
+        new.add(line.split(b" ", 1)[0].strip())
+fields = open(sys.argv[2], "rb").read().split(b"\0")
+out = sys.stdout.buffer
+for i, fl in enumerate(fields):
+    fl = fl.lstrip(b"\n")   # commit 間の区切り改行
+    if not fl.startswith(b":") or i + 1 >= len(fields):
+        continue
+    p = fl[1:].split(b" ")
+    if len(p) >= 4 and p[1][:2] in (b"10", b"12") and p[3] in new:
+        out.write(b"100644 blob " + p[3] + b"\t" + fields[i + 1] + b"\0")
+' "$revs" "$pairs" || return 1
   # commit message と author/committer 行は blob ではないので oid では渡せない
   # (scanner は cat-file blob で型を固定して読む)。一度 disk へ書き、path として渡す。
   if [ -n "$msg_base" ]; then
