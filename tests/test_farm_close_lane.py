@@ -1172,6 +1172,23 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertTrue((shared / "s-1.jsonl").is_file())
         self.assertIn("another cwd owns", errors.getvalue())
 
+    def test_an_ownership_keep_names_no_retry(self) -> None:
+        # Ownership never changes on its own, so the --claude-project-only
+        # retry could never remove these; the report must not point to it.
+        shared = self.project(self.mod.claude_project_name(self.worktree),
+                              self.base / "lane.demo")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 0)
+        self.assertIn("another cwd owns", errors.getvalue())
+        self.assertNotIn("once the cause is gone", errors.getvalue())
+        self.assertIn("a retry will not remove it", errors.getvalue())
+        (shared / "s-1.jsonl").write_text(json.dumps({"type": "summary"}) + "\n",
+                                          encoding="utf-8")
+        problem = self.mod.close_claude_project(self.worktree, "retry-command")
+        self.assertIn("cannot establish project ownership", problem)
+        self.assertNotIn("retry-command", problem)
+
 
 def tab_list(tab_ids: list[str]) -> str:
     return json.dumps({"id": "cli:tab:list", "result": {"type": "tab_list", "tabs": [

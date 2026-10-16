@@ -604,6 +604,13 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     return ""
 
 
+# Reasons that no later retry can clear: ownership is fixed by the records on
+# disk, so a kept directory with one of these is reported without a retry.
+CLAUDE_PROJECT_SETTLED = ("another cwd owns", "cannot establish project ownership",
+                          "transcript is a symlink")
+CLAUDE_PROJECT_NO_RETRY = "; a retry will not remove it"
+
+
 # Closing a lane closes its worker tabs just before this check, and a claude
 # worker may still be exiting then; wait this long for its sessions to end.
 CLAUDE_EXIT_GRACE = 10.0
@@ -638,11 +645,14 @@ def remove_claude_project(project: Path, projects: Path, worktree: Path, config:
         if hold:
             return f"Claude project kept: {project} ({hold}){then}"
         if projects.is_symlink() or project.is_symlink() or not project.is_dir():
-            return f"Claude project kept: {project} (not an unlinked project directory){then}"
+            return (f"Claude project kept: {project} (not an unlinked project directory)"
+                    f"{CLAUDE_PROJECT_NO_RETRY}")
         problem = claude_project_problem(project, worktree, config)
         while problem.startswith("live session") and time.monotonic() < deadline:
             time.sleep(0.25)
             problem = claude_project_problem(project, worktree, config)
+        if problem.startswith(CLAUDE_PROJECT_SETTLED):
+            return f"Claude project kept: {project} ({problem}){CLAUDE_PROJECT_NO_RETRY}"
         if problem:
             return f"Claude project kept: {project} ({problem}){then}"
         shutil.rmtree(project)
