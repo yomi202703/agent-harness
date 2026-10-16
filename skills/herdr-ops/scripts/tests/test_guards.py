@@ -271,6 +271,17 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
     assert code == 1 and not closes
     assert value['error']['failure_event'] == F.TRANSIENT_FAILURE and value['error']['recoverable'], \
         'a transient herdr failure leaves ownership unknown, not refused'
+    # A live launched agent whose process-info times out is unknown, not foreign.
+    entry = dict(worker(tmp_path, 'launched'), shell_pid=4242, launch_line='launch-line')
+    path = tmp_path / 'ledger-launched.json'
+    R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({entry['tab_id']: {'pane_count': 1}}, None))
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry, 'working') if argv[:2] == ['agent', 'get']
+                        else dict(exit=1, json={'error': {'code': 'timeout'}}, failure_event=F.TRANSIENT_FAILURE))
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 1 and not closes
+    assert value['error']['failure_event'] == F.TRANSIENT_FAILURE and value['error']['recoverable'], \
+        'a process-info timeout on a live launched agent leaves ownership unknown, not refused'
     # A dead agent record (here under a generic name) leaves the idle-shell check;
     # an agent get that herdr refuses stays a terminal refusal.
     for name, observed, closable in (
@@ -337,6 +348,10 @@ def test_wait_report_seals_a_published_report_past_the_idle_hold(monkeypatch, tm
 def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
     """G8 plus the independent hook contract in Part 2 Q2(a)."""
     report = str(tmp_path / 'report.md')
+    # A pre-G7 entry has no identity request: its brief renames the .tmp, which publish would refuse.
+    assert 'publish_report.py' not in C.compose_brief(report, 'approved task', True, 'aid'), \
+        'a pre-G7 brief must not ask for a publish that refuses it'
+    (tmp_path / 'report.md.identity.json').write_text('{}')  # spawn writes this before any brief
     briefs = [C.compose_brief(report, 'approved task', True, 'aid'),
               C.compose_reviewer_brief(report, 'approved task', 'base', 'branch', 'aid', [], True)]
     for brief in briefs:
