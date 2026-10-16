@@ -1,0 +1,9 @@
+# TODO row t-ah-20261016-190826 (d-ah-20261016-190818): carry handed items and rulings across rounds.
+lane = "herdr-carry-1"
+owned_paths = ["skills/herdr-ops/scripts/round.py", "skills/herdr-ops/scripts/_common.py", "skills/herdr-ops/scripts/review_summary.py", "skills/herdr-ops/SKILL.md", "skills/herdr-ops/reference/**", "skills/herdr-ops/scripts/tests/**"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "herdr-ops-tests"
+command = ["python3", "-m", "pytest", "-q", "skills/herdr-ops/scripts/tests"]

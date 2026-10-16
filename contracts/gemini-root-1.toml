@@ -1,0 +1,9 @@
+# TODO row t-ah-20261016-200436 (d-ah-20261016-175537): drop the gemini inventory root.
+lane = "gemini-root-1"
+owned_paths = ["registry.toml", "tests/test_skill_lifecycle.py", "tests/test_harnessctl.py", "tests/EVIDENCE.jsonl"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skill-inventory-tests"
+command = ["python3", "-m", "unittest", "tests.test_skill_lifecycle", "tests.test_harnessctl", "tests.test_skillctl"]
