@@ -712,6 +712,10 @@ def active_contracts(root: Path) -> list[dict]:
         if identity is None:
             mentioned = re.findall(r"\bt-ah-\d{8}-\d{6}\b", text)
             identity = mentioned[0] if len(set(mentioned)) == 1 else None
+        # A v3 contract lists its Spec so the farm admits its notes; that
+        # implicit, notes-only grant (section 5.4) is not ownership another
+        # lane contends with, so collisions use the rest.
+        paths = [p for p in paths if p != data.get("spec")]
         contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, **{
             "base_commit": entry.get("base_commit"), "contract": data}))
     for issue in issues:
@@ -733,7 +737,7 @@ def ready_rows(root: Path):
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
-            and not conflicts([*specs[r["spec"]].owned_paths, r["spec"]], lanes)]
+            and not conflicts(specs[r["spec"]].owned_paths, lanes)]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
