@@ -39,6 +39,75 @@ Which guards realise each approved guarantee, file layout, and the per-directory
 A guarantee the owner has not approved is reported, not built. The owner's call is landing, irreversible
 acts and recurrences only.
 
+
+
+## Execution inventory (2026-10-16, base 6a4d068f)
+
+This is the one-time coarse inventory required by Part 2 Q2/Q3. Counts describe Python
+source definitions before parameter expansion, not a target number of guards. Controller
+answer 4acc66b785e04fbcaaaed1b0c35d0154 approved all nine proposed root/grill guarantees:
+root farm landing, ownership, governance, enforcement and publication; grill ownership,
+review, readiness and recovery. The eight herdr guarantees remain approved by
+_d-ah-20261014-133351_. All new guards have an EVIDENCE line and controlled RED evidence.
+The two adopted source texts below remain byte-for-byte unchanged.
+
+| Legacy directory | Files / definitions | Replacement and independent ground |
+| --- | --- | --- |
+| `tests/` | 77 / 1459 | Five new harness guards for the five approved guarantees, plus two execution-witness guards for AC-11/13/14/15. They run under both pytest and the existing unittest route. All legacy files are deleted; no old fixture helper is retained. |
+| `skills/herdr-ops/scripts/tests/` | 19 / 341 | Eleven new guards consolidate G1-G8 and Part 2 Q2(a)'s separate hooks/startup, destructive ownership, review/admission, judged-commit, evidence and safe-smoke-root boundaries. Old fake CLI/helpers and scenario ledger are deleted. `smoke_live.py` stays as the separate real-process boundary smoke. |
+| `skills/grill-run/scripts/tests/` including `seats/` | 9 / 223 | Four new guards for the four approved guarantees, using real Git/queue/checkpoints and constructed external agent/seat/integration results. Every legacy case and fixture is deleted. Dispatch intent/result is persisted in the existing checkpoint; unknown dispatch is blocked, and a completed sweep stays bound to its judged head. |
+| `skills/codex-ops/scripts/tests/` | 1 / 53 | One dispatch guard for depth zero and unused tool closure, d-ah-20260930-134221 and d-ah-20261005-000855. Version/effort strings and repeated stream shapes are dropped. Runtime admission and `remeasure.py` remain. |
+| `skills/grok-ops/scripts/tests/` | 1 / 18 | One tool restriction/depth-zero guard, d-ah-20261005-112114. Version/effort and output-shape enumerations are dropped; runtime admission remains. |
+| `skills/leak-check/tests/` | 1 / 4, plus 7 shell suites | Two new guards for published-history/alias enumeration (d-ah-20261014-163212) and index-byte scanning (d-ah-20260730-033 and d-ah-20260807-002). The seven shell matrices and old cleanup unit tests are deleted. The separately admitted `no_writes.py` OS-boundary smoke stays; `run_all.sh` runs the new guards and that smoke. |
+| `skills/leak-check/scripts/tests/` | 1 / 7 | Unchanged and explicitly deferred to a controller follow-up lane by answer 9cbd2d3a6db04b799a3888198d687b08. This suite is outside the lane contract and remains an open item. Once that lane supplies evidence, the guard runner binds it automatically. |
+| `skills/deadcode/scripts/tests/` | 1 / 18 | Zero guards. Detector captures, search combinations and formatting expectations have no independently admitted ongoing guard obligation. Runtime scan refusals, coverage reporting and the no-delete behavior remain. |
+| `skills/opencode-ops/scripts/tests/` | 1 / 49 | Zero guards. Pins, argv and stream-shape matrices have no independently admitted ongoing guard obligation. Runtime version checks, permissions and outcome classification remain. |
+| `skills/work-report/scripts/tests/` | 1 / 16 | Zero guards. Form/style examples and literal documentation checks have no independently admitted ongoing guard obligation. Template and runtime validation remain. |
+| `skills/xlsx-router/scripts/tests/` | 6 / 22 | Zero guards. Synthetic workbook corpus, golden hashes, primitive combinations and documentation checks have no independently admitted ongoing guard obligation. Materialization, coverage verification and overwrite refusal remain. |
+
+The inventory gives up legacy case enumeration, not production behavior. Empty zero-guard
+suite directories are removed so ordinary discovery does not invoke pytest on an empty suite.
+chatgpt-app's completed reset and its separate real-app acceptance are unchanged.
+
+The 30 registered reset guards use Git's empty tree as their binding base; none is grandfathered.
+Acceptance independently verifies collection and every execution phase. Missing, skipped,
+xfailed or deselected guards fail, as does an incomplete run or the 600-second total limit.
+The approved live smokes and skill validation stay separate. Required acceptance entries in
+other lane contracts that name deleted files remain the controller's switch, as the Owned
+paths section specifies; this lane does not edit contracts.
+
+Controller continuation: main's linked-worktree lifecycle fix (1079df71) was
+merged into this lane. Further commits use the normal hooks; shared installation
+is not a prerequisite for a linked-worktree commit. The earlier Markdown-shape
+request was withdrawn: the legacy shape suite stays deleted by this sunset,
+and no replacement Markdown guard or checker change is made here.
+Open controller item: **docs/specs Markdown shape guard: lands with todo-v3-2**.
+
+Accepted findings 5:5-5:8 (review round 5) added four finding-grounded guards beyond the
+inventory above: two in herdr-ops (a died worker's own idle tab is closable; a symlinked
+report path binds its ledger entry), one in `tests/` (UNVERIFIED fails only inside this
+reset) and one in grill-run (an unknown dispatch waits on the owner, whose answer opens a
+new dispatch). Each reproduced its defect RED before its fix (d-ah-20261016-163752).
+
+### Split carry reconciliation (2026-10-17)
+
+The inventory above records the source lane before the split. Row
+t-ah-20261016-171158 carries a1b2f4a9..97c28f50 outside herdr-ops and grill-run,
+under d-ah-20261016-171130. Controller answer
+fcc4a809597f4d158dc55b7811da49aa requires preserving main's later changes.
+The carry therefore retains main's 41 later evidenced guards: 29 Claude project
+cleanup guards, nine skill collision guards and three protected-file guards,
+with their existing evidence and only the supporting fixtures they use. The
+shared harness guard environment also isolates Claude configuration, as main's
+later farm tests do. These are retained guards, not new guarantees.
+
+Main's retirement of grok-ops stands, so its source-lane guard is not restored.
+Under d-ah-20261016-171129, the legacy route-list suite is deleted with the
+sunset, and the separate leak-check no-writes smoke drops the retired seat
+profile while retaining its allow-default and deny-default boundaries. The
+historical inventory counts above are not the current acceptance census;
+acceptance discovers the retained evidence records across the current tree.
+
 ---
 
 # Part 1: SPEC v1.0
