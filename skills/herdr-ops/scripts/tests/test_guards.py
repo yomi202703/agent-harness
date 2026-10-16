@@ -32,6 +32,7 @@ import outside_check as O
 import _worktree as W
 import smoke_live
 import scratch
+import pending
 ROUND = importlib.import_module('round')
 
 
@@ -169,6 +170,8 @@ def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished
     ledger = {'run_id': entry['run_id'], 'created': [entry, other]}
     Path(entry['report']).write_text('DONE\n')
     assert not P.complete(entry, agent(entry)), 'a stale same-name body is not a report'
+    fresh = R.initial_state(entry['run_id'])
+    assert pending.worker_row(entry, fresh)['active'], 'pending cannot finish a worker on file existence'
     publish(entry)
     ready_path = Path(entry['report'] + '.ready.json')
     receipt = json.loads(ready_path.read_text())
@@ -186,6 +189,7 @@ def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished
     assert not P.complete(entry, agent(entry, 'idle')), 'one idle observation is not finality'
     clock[0] += 4
     assert P.complete(entry, agent(entry, 'idle')), 'a held idle on the bound process is a finished response'
+    assert not pending.worker_row(entry, fresh)['active'], 'a sealed report finishes the worker'
     monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry) if argv[-1] == entry['pane_id'] else agent(other, 'working'))
     state, events = A.scan(ledger, R.initial_state(entry['run_id']), 0)
     assert [e['attempt_id'] for e in events if e['kind'] == 'result'] == [entry['attempt_id']]

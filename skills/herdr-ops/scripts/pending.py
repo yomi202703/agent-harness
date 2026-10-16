@@ -12,10 +12,16 @@ import os
 from pathlib import Path
 
 import _common as C
+import _reports as P
 import _run_state as R
 import wait_any as A
 
 VERB = "pending"
+
+
+def sealed(entry):
+    """Only a sealed, identity-bound report finishes a worker (G7), never a file."""
+    return bool(entry.get("report")) and P.complete(entry)
 
 
 def worker_row(entry, state, cleaned=False):
@@ -24,7 +30,7 @@ def worker_row(entry, state, cleaned=False):
     row = {"name": entry.get("name"), "kind": entry.get("kind"), "tab_id": entry.get("tab_id"),
            "started": entry.get("started"), "tab_alive": None, "report": report,
            "attempt_id": R.attempt(entry), "terminal": worker.get("terminal"),
-           "active": not cleaned and not worker.get("terminal") and not (report and os.path.isfile(report)),
+           "active": not cleaned and not worker.get("terminal") and not sealed(entry),
            "paused": worker.get("paused", False)}
     if report:
         row["report_exists"] = os.path.isfile(report)
