@@ -437,7 +437,7 @@ SKIP_DIRS = {"tests", "__pycache__", "_dev", ".pytest_cache"}
 # reports the hook schema version of claude, codex and opencode together and
 # has made this check red since `4618461a` on 2026-09-30. Two and not one:
 # "codex's deny flags, unlike claude's" names one peer and IS a restatement.
-PEER_AGENTS = (r"claude", r"opencode", r"grok", r"gemini")
+PEER_AGENTS = (r"claude", r"opencode", r"gemini")
 PEERS_FOR_A_COMPARISON = 2
 
 

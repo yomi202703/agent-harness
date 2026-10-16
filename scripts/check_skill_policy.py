@@ -59,7 +59,7 @@ def boundary_findings(repo: Path) -> list[str]:
     identity = trees['scripts/skill_identity.py']
     for node in ast.walk(identity):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and (
-            node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.grok/', '.pi/'))
+            node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
             or node.value in {'skillOverrides', 'skills.config', 'disabledSkills'}):
             errors.append(f'skill_identity.py:{node.lineno}: client paths and native policy belong to registry/CLIENTS')
     lifecycle = trees['scripts/check_skill_lifecycle.py']
@@ -138,7 +138,7 @@ def findings(repo: Path) -> list[str]:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('path_owner', 'name_owner'):
             if not isinstance(node.func.value, ast.Name) or node.func.value.id != 'context':
                 errors.append(f'skill_policy.py:{node.lineno}: ownership must use the supplied context')
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(('.agents/', '~/.agents/', '.claude/', '.codex/', '.gemini/', '.grok/', '.pi/')) and id(node) not in catalog_nodes:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(('.agents/', '~/.agents/', '.claude/', '.codex/', '.gemini/', '.pi/')) and id(node) not in catalog_nodes:
             errors.append(f'skill_policy.py:{node.lineno}: native/discovery paths belong in CLIENTS or registry targets')
     for name, function in functions.items():
         if name == 'local_override_paths':

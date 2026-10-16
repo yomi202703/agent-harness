@@ -38,7 +38,6 @@ class AdapterContractTests(unittest.TestCase):
             'codex': 'model = "keep"\n[[skills.config]]\npath = "/foreign/SKILL.md"\nenabled = false\n'
                      + '[[skills.config]]\npath = ' + json.dumps(str(alias)) + '\nenabled = false\n',
             'gemini': {'theme': 'keep', 'skills': {'disabled': ['foreign', 'DEMO']}},
-            'grok': '[skills] # keep\npaths = ["foreign"]\ndisabled = ["foreign", "demo"]\n',
             'pi': {'theme': 'keep', 'skills': ['!**', '-/foreign/SKILL.md', '-' + str(alias)]},
         }[name]
 
@@ -46,7 +45,7 @@ class AdapterContractTests(unittest.TestCase):
         parsed = copy.deepcopy(spec.parse(document))
         if spec.name == 'claude':
             parsed.get('skillOverrides', {}).pop('demo', None)
-        elif spec.name in ('gemini', 'grok'):
+        elif spec.name == 'gemini':
             values = parsed.get('skills', {}).get('disabled', [])
             parsed['skills']['disabled'] = [v for v in values if context.name_owner(v, casefold=spec.name == 'gemini') is None]
         elif spec.name == 'codex':
@@ -56,7 +55,7 @@ class AdapterContractTests(unittest.TestCase):
         return parsed
 
     def test_all_adapters_lifecycle_aliases_foreign_preservation_and_audit(self):
-        self.assertEqual({s.name for s in policy.CLIENTS}, {'claude', 'codex', 'gemini', 'grok', 'pi', 'opencode'})
+        self.assertEqual({s.name for s in policy.CLIENTS}, {'claude', 'codex', 'gemini', 'pi', 'opencode'})
         covered = set()
         for spec in policy.CLIENTS:
             if spec.merge is None:
@@ -79,7 +78,7 @@ class AdapterContractTests(unittest.TestCase):
                         owned = spec.owned(spec.parse(plan.after), context)
                         if state == 'retired':
                             self.assertEqual(owned, {})
-                        elif spec.name in ('claude', 'gemini', 'grok'):
+                        elif spec.name in ('claude', 'gemini'):
                             self.assertEqual(bool(owned.get('demo')), state == 'off')
                         else:
                             self.assertEqual(len(owned['demo']), 1)
@@ -98,7 +97,7 @@ class AdapterContractTests(unittest.TestCase):
                         path.write_text(spec.serialize(plan.after))
                         audit = [r for r in policy.audit_native(context) if r['target'] == spec.name + '-switch']
                         self.assertEqual(audit[0]['status'], 'ok-policy')
-        self.assertEqual(covered, {'claude', 'codex', 'gemini', 'grok', 'pi'})
+        self.assertEqual(covered, {'claude', 'codex', 'gemini', 'pi'})
 
     def test_local_policy_uses_same_projection_for_off_and_retirement(self):
         spec = policy.client('claude')
