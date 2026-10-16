@@ -358,6 +358,16 @@ def completed_report(ledger, entry, observed=None):
     return bool(bound) and P.complete(bound, observed)
 
 
+def published_report(ledger, entry):
+    """A report the worker has published, sealed or not: its work is finished.
+
+    Resume never re-sends answers to it; the wait stage seals it on its live
+    bound agent, or observes the pane gone and stops died for the counted retry.
+    """
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and P.prepared(bound)
+
+
 def sealable_report(ledger, entry, observed):
     """A published report whose bound agent is still there, holding a finished response.
 
@@ -533,7 +543,7 @@ def run(args, previous, record, save, resume=False):
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
             state = worker_evidence(ledger, record[role])
-            if completed_report(ledger, record[role]) or state["open_questions"]:
+            if published_report(ledger, record[role]) or state["open_questions"]:
                 record["stage"] = "wait_" + role
             elif record["stage"] == "wait_" + role:
                 saved = C.load_ledger(str(ledger))
@@ -541,7 +551,7 @@ def run(args, previous, record, save, resume=False):
                           if a["attempt_id"] == record[role]["attempt_id"]}
                 for answer in latest.values():
                     state = worker_evidence(ledger, record[role])
-                    if completed_report(ledger, record[role]) or state["open_questions"]:
+                    if published_report(ledger, record[role]) or state["open_questions"]:
                         break
                     call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])

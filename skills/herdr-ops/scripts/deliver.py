@@ -381,8 +381,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     if selected:
         args.target = selected.get("pane_id") or args.target
     def completed_replay(prompts=0):
-        if replaying and selected and P.complete(selected):
-            C.emit_result(VERB, {"prompts": prompts, "confirmed_by": "worker_report", **delivery.resolution})
+        # A report published after the question means the worker finished; the
+        # wait stage seals it, so replay sends nothing even before the seal.
+        if replaying and selected and P.prepared(selected):
+            C.emit_result(VERB, {"prompts": prompts, **delivery.resolution, "confirmed_by":
+                                 "worker_report" if P.complete(selected) else "published_report"})
 
     completed_replay()
     if selected and P.complete(selected):
