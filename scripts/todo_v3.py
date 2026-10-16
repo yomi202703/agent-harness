@@ -84,8 +84,11 @@ def v3_queue(queue: Path) -> bool:
 
 
 def git(root: Path, *args: str, check=True) -> subprocess.CompletedProcess:
+    # Like check_failure_records: a linked-worktree hook inherits GIT_DIR with
+    # no GIT_WORK_TREE, so drop both; GIT_INDEX_FILE stays, since a partial
+    # commit stages into a temporary index the staged guard has to read.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith("GIT_")}
+           if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     result = subprocess.run(["git", "-C", str(root), *args], env=env,
                             capture_output=True)
     if check and result.returncode:
@@ -196,7 +199,9 @@ def command_argv(text: str) -> list[str]:
         argv = shlex.split(value)
     except ValueError as error:
         raise V3Error(f"Acceptance: {error}") from error
-    if not argv or argv[0] in {"true", ":", "echo", "printf", "!"}:
+    # The v2 validator accepts a leading `! ` negation; migration carries it.
+    checked = argv[1:] if argv[:1] == ["!"] else argv
+    if not checked or checked[0] in {"true", ":", "echo", "printf", "!"}:
         raise V3Error("Acceptance must check an outcome, not merely report success")
     return argv
 
@@ -702,8 +707,10 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
         argv.extend(sorted(matches) or [arg])
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
+    # shlex.join would quote `!` into a command name; keep it the shell's negation.
+    command = "! " + shlex.join(argv[1:]) if argv[:1] == ["!"] else shlex.join(argv)
     try:
-        completed = run_todo_done.run_in_group(shlex.join(argv), cwd=root, timeout=timeout)
+        completed = run_todo_done.run_in_group(command, cwd=root, timeout=timeout)
     except subprocess.TimeoutExpired:
         return 124, f"acceptance exceeded {timeout}s"
     return completed.returncode, (completed.stdout + completed.stderr).strip()
@@ -779,8 +786,16 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         validate_rows(root, rows, {spec.path: text})
         if read_utf8(queue) != before:
             raise V3Error("queue changed during reconciliation")
-        atomic_write(root / spec.path, text)
-        publish(root, queue, before, rows)
+        # The spec note and the queue change land together: if publish refuses,
+        # restore the spec so no note survives without its queue change.
+        spec_path = root / spec.path
+        original = spec_path.read_bytes()
+        atomic_write(spec_path, text)
+        try:
+            publish(root, queue, before, rows)
+        except BaseException:
+            atomic_write(spec_path, original)
+            raise
         return row
 
 
