@@ -131,15 +131,20 @@ def report(path: Path, file=None) -> tuple[int, int]:
             if row["status"] != "open":
                 continue
             try:
-                code, detail = todo_v3.run_acceptance(todo_v3.queue_root(path), row, timeout=TIMEOUT_S)
+                command = todo_v3.acceptance_command(todo_v3.queue_root(path), row)
             except (ValueError, OSError) as error:
+                state, detail = "unevaluated", str(error)
+            else:
+                # Through evaluate, so only the runner's own deadline reads as
+                # SLOW; a command that itself exits 124 is an open check.
+                state, detail = evaluate(command, cwd=todo_v3.queue_root(path), timeout=TIMEOUT_S)
+            if state == "unevaluated":
                 unevaluated += 1
-                print(f"UNEVALUATED {row['id']}: {error}", file=file)
-                continue
-            if code == 0:
+                print(f"UNEVALUATED {row['id']}: {detail}", file=file)
+            elif state == "satisfied":
                 satisfied += 1
                 print(f"CANDIDATE {row['id']} {row['spec']}: acceptance passed; owner landing and reconciliation pending", file=file)
-            elif code == 124:
+            elif state == "timed_out":
                 print(f"SLOW {row['id']}: {detail}", file=file)
         print(f"TODO-CANDIDATES {satisfied}; acceptance alone never completes a v3 row", file=file)
         return satisfied, unevaluated
