@@ -262,7 +262,8 @@ REVIEW_RULE = (
     "tests are not findings. Do not require new tests or new acceptance as a fix condition, including "
     "under the wording insufficient evidence. An existing approved guard or acceptance "
     "violation may be reported with its contract. Group manifestations of one root cause; zero findings "
-    "is a valid outcome. Separate undecided specifications as questions. Check every change against "
+    "is a valid outcome. Do not report findings outside the row's owned paths. "
+    "Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. "
     "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
 )
