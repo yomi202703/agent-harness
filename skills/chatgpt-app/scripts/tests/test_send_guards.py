@@ -1512,8 +1512,10 @@ def test_a_fetch_of_a_replied_conversation_whose_proof_is_not_saved_returns_it(
 @pytest.mark.parametrize("continued", [True, False])
 def test_a_fetch_refuses_an_unreadable_saved_history(
         world, capsys, monkeypatch, route, continued):
-    # Only a conversation a reply may have continued is refused: before any
-    # reply, a fetch returns it as it stands (finding 16:8).
+    # Only a conversation a reply may have continued is held back: before any
+    # reply, a fetch returns it as it stands (finding 16:8). An unreadable
+    # proof is a local fault, never a refusal (exit 9) of a changed
+    # conversation (finding 34:2).
     conv = start_conversation(world, capsys)
     if continued:
         assert ask.mark_replied(conv)[0] is None
@@ -1521,12 +1523,15 @@ def test_a_fetch_refuses_an_unreadable_saved_history(
         handle.write("{not json")
     args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
     monkeypatch.setattr(sys, "argv", ["ask.py"] + args + ["--port", str(WORKER)])
-    assert ask.run() == (9 if continued else 0)
+    assert ask.run() == (1 if continued else 0)
     captured = capsys.readouterr()
     assert "saved conversation proof could not be read" in captured.err
     if continued:
         assert captured.out == ""
         assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
+        assert "refused" not in captured.err
+        assert "changed conversation" not in ask.main.next_move
+        assert ask.history_file(conv) in ask.main.next_move
     elif route == "fetch":
         assert [t["user"] for t in json.loads(captured.out)["turns"]] \
             == [PROMPT]

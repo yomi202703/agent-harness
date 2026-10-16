@@ -86,7 +86,8 @@ prompts never claim and `down` leaves alone unless that port is named.
 
 Exit codes: 0 id printed and its reply settled (fetch/read: conversation
 printed) | 1 app or window not reachable, a fetch / read --all whose
-conversation is not one whole graph (nothing printed), or a reply that was the
+conversation is not one whole graph or, once a reply may have continued it,
+whose saved proof cannot be read (nothing printed), or a reply that was the
 app's attestation page (not resent) | 2 usage | 3 not signed in | 5 a send
 timed out before its id was issued (no id is printed or issued; stderr names
 the stage the deadline met), or its outcome is unknown: the page could not be
@@ -3656,9 +3657,12 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     app_get does not retry, ends the fetch at once (`unsettled` False).
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
-    `fetch_conversation.refused` set (d-ah-20261013-210432).
+    `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
+    that cannot be read ends it too, with `fetch_conversation.unread` set:
+    nothing is contradicted, so it is not a refusal (finding 34:2).
     """
     fetch_conversation.refused = False
+    fetch_conversation.unread = False
     ws, target, lock = claim(port, None, wait, max_instances, pinned)
     if not ws:
         return None, target, port, None, False
@@ -3680,6 +3684,13 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         turns, err = selected_turns(graph)
                         if err is None:
                             err = remember_history(conv, graph)
+                            if (err and err.startswith(PROOF_UNREAD)
+                                    and replied(conv) is not False):
+                                # A local file fault contradicts nothing, so
+                                # it is no refusal; but the continued branch
+                                # is unproven, so nothing is printed (34:2).
+                                fetch_conversation.unread = True
+                                return None, err, scan, target.get("id"), False
                             if (err and not err.startswith(PROOF_UNSAVED)
                                     and replied(conv) is not False):
                                 # A continued conversation that contradicts
@@ -4342,6 +4353,11 @@ def main(argv=None):
             print(f"chatgpt-app: reply unsettled: {err}", file=sys.stderr)
             main.next_move = FETCH_LATER_NEXT.format(conv=args[1])
             return 11
+        if err and getattr(fetch_conversation, "unread", False):
+            print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = PROOF_UNREAD_NEXT.format(
+                conv=args[1], path=history_file(args[1]))
+            return 1
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
             main.next_move = refused_fetch_next(args[1], err)
@@ -4379,6 +4395,11 @@ def main(argv=None):
                                               max_instances)
         if done_port in MANAGED_PORTS and not pinned:
             quit_if_free(done_port)
+        if err and getattr(fetch_conversation, "unread", False):
+            print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = PROOF_UNREAD_NEXT.format(
+                conv=args[1], path=history_file(args[1]))
+            return 1
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
             main.next_move = refused_fetch_next(args[1], err)
@@ -5416,6 +5437,13 @@ REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
 REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
                       "read {conv}` and `ask.py show {conv}` still show it as "
                       "it stands; never resend or fetch again to replace it")
+# A continued conversation whose saved proof cannot be read: a local file
+# fault, not a changed conversation (finding 34:2).
+PROOF_UNREAD_NEXT = ("report to the owner that the saved proof {path} could "
+                     "not be read; the conversation is not shown changed, and "
+                     "`ask.py read {conv}` and `ask.py show {conv}` still show "
+                     "it; fetch again only once the owner has repaired that "
+                     "file; never resend")
 PENDING_REPLY_NEXT = ("report to the owner that the turn after the saved "
                       "history is not the reply an unknown click typed; "
                       "`ask.py read {conv}` and `ask.py show {conv}` show it; "

@@ -44,8 +44,9 @@ ASK = os.path.join(HERE, "ask.py")
 # headless instance for that itself, so never tell anyone to quit the app.
 EXIT_MEANING = {
     1: "no ChatGPT instance could be reached or started, a fetch found the "
-       "conversation not one whole graph, or the reply was the app's "
-       "attestation page (not resent)",
+       "conversation not one whole graph or a continued conversation's "
+       "saved proof unreadable (nothing printed; follow NEXT), or the reply "
+       "was the app's attestation page (not resent)",
     2: "usage error",
     3: "not signed in",
     5: "the send or reply did not reach its proof within --timeout, or its "
