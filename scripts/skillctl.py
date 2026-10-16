@@ -58,6 +58,11 @@ def remove_path(path: Path) -> None:
 
 def tree_hash(root: Path) -> str:
     digest = hashlib.sha256()
+    if root.is_file():
+        digest.update(b"F")
+        digest.update(root.read_bytes())
+        return digest.hexdigest()
+    digest.update(b"D")
     for path in sorted(root.rglob("*"), key=lambda item: item.as_posix()):
         if any(part in IGNORED_NAMES for part in path.relative_to(root).parts):
             continue

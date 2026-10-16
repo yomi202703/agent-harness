@@ -86,8 +86,6 @@ command = '{python} "$HOME/.claude/statusline.py"'
 events = ["Stop"]
 [surfaces.codex]
 events = ["Stop"]
-[surfaces.opencode]
-events = []
 """,
             "hook.py": "raise SystemExit(0)\n",
             "scripts/render_harness.py": "raise SystemExit(0)\n",
@@ -792,62 +790,6 @@ events = ["Stop"]
         self.assertNotIn("HOOKS-MISSING", out)
         self.assertIn(f"HOOKS ok {hooks}", out)
         self.assertEqual(code, 0, out)
-
-    def test_opencode_probe_reads_existing_agents_skill_surface(self):
-        executable = self.root / "bin" / "opencode"
-        executable.parent.mkdir()
-        location = self.repo / "skills" / "demo" / "SKILL.md"
-        executable.write_text(
-            "#!/usr/bin/env python3\n"
-            "import json, os, stat, sys\n"
-            "assert os.environ.get('OPENCODE_DISABLE_CLAUDE_CODE_SKILLS') == '1'\n"
-            "if sys.argv[1:] == ['--version']:\n"
-            " print('1.18.3')\n"
-            "elif sys.argv[1:] == ['debug', 'skill']:\n"
-            " assert stat.S_ISREG(os.fstat(sys.stdout.fileno()).st_mode)\n"
-            f" print(json.dumps([{{'name':'demo','location':{str(location)!r}}}]))\n"
-            "elif sys.argv[1:] == ['debug', 'config']:\n"
-            " print(json.dumps({'ok': True}))\n"
-            "else:\n"
-            " raise SystemExit(2)\n",
-            encoding="utf-8",
-        )
-        executable.chmod(0o755)
-        previous = os.environ.get("PATH", "")
-        os.environ["PATH"] = str(executable.parent) + os.pathsep + previous
-        try:
-            self.assertEqual(self.manager.probe(surface="opencode"), [])
-        finally:
-            os.environ["PATH"] = previous
-
-    def test_opencode_off_name_collision_is_reported_without_deleting_foreign(self):
-        self.manager.set_skill_enabled('demo', False)
-        foreign = self.home / 'foreign/demo/SKILL.md'
-        foreign.parent.mkdir(parents=True)
-        foreign.write_text('foreign')
-        executable = self.root / 'bin/opencode'
-        executable.parent.mkdir()
-        executable.write_text('#!' + sys.executable + '\nimport json, sys\n'
-                              'if sys.argv[1:] == ["--version"]: print("1.18.35")\n'
-                              'elif sys.argv[1:] == ["debug", "skill"]: print(json.dumps([{'
-                              '"name":"demo","location":' + repr(str(foreign)) + '}]))\n'
-                              'else: print("{}")\n')
-        executable.chmod(0o755)
-        with mock.patch.dict(os.environ, {'PATH': str(executable.parent) + os.pathsep + os.environ['PATH']}):
-            findings = self.manager.probe_opencode()
-        self.assertTrue(any('foreign name conflict' in row for row in findings))
-        self.assertEqual(foreign.read_text(), 'foreign')
-
-    def test_cli_native_policy_error_has_no_traceback(self):
-        gemini = self.home / '.gemini/settings.json'
-        gemini.parent.mkdir()
-        gemini.write_text('{"skills":{"enabled":false}}')
-        stderr = io.StringIO()
-        with redirect_stderr(stderr), redirect_stdout(io.StringIO()):
-            code = harnessctl.main(['--repo', str(self.repo), '--home', str(self.home), '--state-root', str(self.state), 'install', '--replace'])
-        self.assertEqual(code, 2)
-        self.assertIn('ERROR', stderr.getvalue())
-        self.assertNotIn('Traceback', stderr.getvalue())
 
 
 if __name__ == "__main__":

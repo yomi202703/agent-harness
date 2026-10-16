@@ -12,7 +12,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 import uuid
 from collections.abc import Iterable
@@ -717,7 +716,9 @@ class HarnessManager:
         path = self.state_root / "groups" / f"{group_id}.json"
         try:
             skill_tx, skill_messages = self.skills.install(
-                replace=replace,
+                # Registry edits may update owned links, but cannot claim a
+                # foreign discovery entry created while a skill was OFF.
+                replace=replace and 'registry_edit' not in group,
                 retire_legacy=retire_legacy,
                 dry_run=dry_run,
                 group_id=None if dry_run else group_id,
@@ -1103,103 +1104,9 @@ class HarnessManager:
             return None, [f"REGISTER {name} on every target, then validate and install"]
         return self._apply_registry(original, proposed)
 
-    def probe_opencode(self) -> list[str]:
-        executable = shutil.which("opencode")
-        if not executable:
-            return ["opencode executable is not installed"]
-        failures: list[str] = []
-        environment = {**os.environ, "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS": "1"}
-        version = subprocess.run(
-            [executable, "--version"],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=10,
-            env=environment,
-        )
-        if version.returncode:
-            failures.append("opencode --version failed")
-        # OpenCode 1.18.3 can exit before Bun flushes a large JSON catalog to a
-        # pipe. A regular file preserves the complete output while retaining
-        # stderr separately for diagnostics.
-        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as skill_stdout:
-            skills = subprocess.run(
-                [executable, "debug", "skill"],
-                text=True,
-                stdout=skill_stdout,
-                stderr=subprocess.PIPE,
-                check=False,
-                timeout=20,
-                env=environment,
-            )
-            skill_stdout.seek(0)
-            skills_text = skill_stdout.read()
-        if skills.returncode:
-            failures.append("opencode debug skill failed")
-        else:
-            try:
-                payload = json.loads(skills_text)
-                records = (
-                    payload.get("skills", []) if isinstance(payload, dict) else payload
-                )
-                if not isinstance(records, list):
-                    raise ValueError("skill payload is not a list")
-                found: dict[str, list[Path]] = {}
-                for record in records:
-                    if not isinstance(record, dict):
-                        continue
-                    name = record.get("name")
-                    location = (
-                        record.get("location")
-                        or record.get("path")
-                        or record.get("directory")
-                    )
-                    if isinstance(name, str) and isinstance(location, str):
-                        found.setdefault(name, []).append(Path(location))
-                context = self.skills.identity_context({})
-                spec = skill_policy.client('opencode')
-                expected = context.current if spec.target in context.roots else ()
-                for item in expected:
-                    name = item.name
-                    locations = found.get(name, [])
-                    owned = [path for path in locations if context.path_owner(path, directories=True) == name]
-                    if not item.enabled:
-                        if locations:
-                            failures.append(f'opencode disabled skill still discovered: {name}; ' + ('managed entry' if owned else 'foreign name conflict') + ': ' + ', '.join(map(str, locations)))
-                        continue
-                    if not locations:
-                        failures.append(f"opencode skill missing: {name}")
-                    elif not owned:
-                        failures.append(
-                            f"opencode skill {name} resolved outside canonical source: "
-                            + ", ".join(str(path) for path in locations)
-                        )
-                    if len(locations) > 1:
-                        failures.append(f"opencode skill duplicate: {name}")
-            except (json.JSONDecodeError, ValueError) as error:
-                failures.append(f"opencode debug skill returned invalid JSON: {error}")
-        config = subprocess.run(
-            [executable, "debug", "config"],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=20,
-            env=environment,
-        )
-        if config.returncode:
-            failures.append("opencode debug config failed")
-        else:
-            try:
-                json.loads(config.stdout)
-            except json.JSONDecodeError as error:
-                failures.append(f"opencode debug config returned invalid JSON: {error}")
-        return failures
-
     def probe(
         self, *, check_binaries: bool = False, surface: str = "installed"
     ) -> list[str]:
-        if surface == "opencode":
-            return self.probe_opencode()
         failures: list[str] = []
         for path in (
             self.home / ".claude" / "CLAUDE.md",
@@ -1294,8 +1201,6 @@ class HarnessManager:
                             f"codex {actual} is older than required {required}; "
                             "upgrade Codex so hooks and configured models work"
                         )
-        if surface == "all":
-            failures.extend(self.probe_opencode())
         return failures
 
 
@@ -1418,7 +1323,7 @@ def parser() -> argparse.ArgumentParser:
     probe = sub.add_parser("probe")
     probe.add_argument("--check-binaries", action="store_true")
     probe.add_argument(
-        "--surface", choices=("installed", "opencode", "all"), default="installed"
+        "--surface", choices=("installed", "all"), default="installed"
     )
     sync = sub.add_parser("sync")
     sync.add_argument("action", choices=("status", "pull", "push"))
@@ -1456,7 +1361,6 @@ def main(argv: list[str] | None = None) -> int:
             args.home,
             args.state_root,
             args.machine,
-            render_runtime=not (args.command == "probe" and args.surface == "opencode"),
         )
         if args.command in {"install", "rollback", "skill", "register", "adopt-state"} and not getattr(
             args, "dry_run", False

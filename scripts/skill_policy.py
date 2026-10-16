@@ -92,22 +92,6 @@ def merge_codex(text: str, context: SkillContext, modes=None) -> str:
     return result
 
 
-def merge_gemini(settings: dict, context: SkillContext, modes=None) -> dict:
-    result = copy.deepcopy(settings)
-    skills = context.current
-    policy = result.setdefault('skills', {})
-    disabled = [name for name in policy.get('disabled', []) if context.name_owner(name, casefold=True) is None]
-    disabled.extend(s.name for s in skills if not s.enabled)
-    if disabled or 'disabled' in policy:
-        policy['disabled'] = disabled
-    if any(s.enabled for s in skills) and policy.get('enabled') is False:
-        raise ValueError('Gemini skills.enabled=false blocks managed ON state; '
-                         'enable it explicitly before install. The harness will not enable foreign skills.')
-    if not policy:
-        result.pop('skills', None)
-    return result
-
-
 def pi_switch(skill, context: SkillContext) -> str:
     return ('+' if skill.enabled else '-') + str(skill.discovery_dir(client('pi').target) / 'SKILL.md')
 
@@ -171,19 +155,6 @@ def clear_local_switches(settings: dict, context: SkillContext, modes=None) -> d
 def owned_claude(settings: dict, context: SkillContext) -> dict:
     return {name: [value] for name, value in settings.get('skillOverrides', {}).items()
             if context.name_owner(name) is not None}
-
-
-def owned_names(values, context: SkillContext, *, casefold=False) -> dict:
-    result = {}
-    for value in values:
-        name = context.name_owner(value, casefold=casefold)
-        if name is not None:
-            result.setdefault(name, []).append(value)
-    return result
-
-
-def owned_gemini(settings: dict, context: SkillContext) -> dict:
-    return owned_names(settings.get('skills', {}).get('disabled', []), context, casefold=True)
 
 
 def owned_codex(settings: dict, context: SkillContext) -> dict:
@@ -269,9 +240,7 @@ class NativePlan:
 CLIENTS = (
     NativeClient('claude', 'claude', '.claude/settings.json', 'json', merge_claude, owned_claude, clear_local_switches),
     NativeClient('codex', 'codex', '.codex/config.toml', 'toml', merge_codex, owned_codex),
-    NativeClient('gemini', 'codex', '.gemini/settings.json', 'json', merge_gemini, owned_gemini),
     NativeClient('pi', 'codex', '.pi/agent/settings.json', 'json', merge_pi, owned_pi),
-    NativeClient('opencode', 'codex', None, None, None, None),
 )
 
 

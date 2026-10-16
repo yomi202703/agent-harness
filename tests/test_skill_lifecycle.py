@@ -27,7 +27,6 @@ class SkillLifecycleTests(unittest.TestCase):
         registry = self.repo / "registry.toml"
         text = registry.read_text().replace('targets = ["claude", "codex"]\n', '')
         text = text.replace('[inventory_roots]',
-                            f'[targets.gemini]\nroot = "{self.home}/.gemini/skills"\n'
                             f'[targets.pi]\nroot = "{self.home}/.pi/agent/skills"\n'
                             '[inventory_roots]')
         registry.write_text(text)
@@ -52,7 +51,7 @@ class SkillLifecycleTests(unittest.TestCase):
         self.manager.register_skill('new-skill', ['demo'])
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
         skill = self.manager.skills.skills['new-skill']
-        self.assertEqual(set(skill.targets), {'claude', 'codex', 'gemini', 'pi'})
+        self.assertEqual(set(skill.targets), {'claude', 'codex', 'pi'})
         for root in self.manager.skills.targets.values():
             self.assertEqual((root / skill.name).resolve(), skill.source)
 
@@ -65,10 +64,6 @@ class SkillLifecycleTests(unittest.TestCase):
         codex.parent.mkdir()
         codex.write_text('model = "foreign-model"\n\n[[skills.config]]\n'
                          f'path = "{self.home}/foreign/SKILL.md"\nenabled = false\n')
-        gemini = self.home / '.gemini/settings.json'
-        gemini.parent.mkdir()
-        gemini.write_text(json.dumps({'skills': {'disabled': ['foreign', 'demo']},
-                                     'ui': {'theme': 'foreign-theme'}}))
         pi = self.home / '.pi/agent/settings.json'
         pi.parent.mkdir(parents=True)
         pi.write_text(json.dumps({'skills': ['!**', '-'+str(self.home / '.agents/skills/demo/SKILL.md')], 'theme': 'foreign'}))
@@ -84,14 +79,31 @@ class SkillLifecycleTests(unittest.TestCase):
             settings = json.loads(claude.read_text())
             self.assertEqual(settings['theme'], 'dark')
             self.assertEqual(settings['skillOverrides']['foreign'], 'off')
-            settings = json.loads(gemini.read_text())
-            self.assertEqual(settings['ui']['theme'], 'foreign-theme')
-            self.assertIn('foreign', settings['skills']['disabled'])
-            self.assertEqual('demo' in settings['skills']['disabled'], not enabled)
             settings = json.loads(pi.read_text())
             self.assertEqual(settings['theme'], 'foreign')
             self.assertIn('!**', settings['skills'])
             self.assertIn(skill_policy.pi_switch(self.manager.skills.identity_context().identities['demo'], self.manager.skills.identity_context()), settings['skills'])
+
+    def test_on_refuses_foreign_directory_created_while_off(self):
+        self.install()
+        for target, root in self.manager.skills.targets.items():
+            with self.subTest(target=target):
+                self.manager.set_skill_enabled('demo', False)
+                registry = self.repo / 'registry.toml'
+                before = registry.read_bytes()
+                foreign = root / 'demo'
+                foreign.mkdir(parents=True)
+                notes = foreign / 'owner-notes.txt'
+                notes.write_bytes(b'foreign owner content')
+                with self.assertRaisesRegex(SkillError, 'collision'):
+                    self.manager.set_skill_enabled('demo', True)
+                self.assertFalse(foreign.is_symlink())
+                self.assertEqual(notes.read_bytes(), b'foreign owner content')
+                self.assertEqual(registry.read_bytes(), before)
+                self.assertFalse(self.manager.skills.skills['demo'].enabled)
+                shutil.rmtree(foreign)
+                self.manager.set_skill_enabled('demo', True)
+                self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
     def test_ui_switch_drift_is_reported_and_reconciled(self):
         self.install()
@@ -101,13 +113,9 @@ class SkillLifecycleTests(unittest.TestCase):
         claude.write_text(json.dumps(data))
         codex = self.home / '.codex/config.toml'
         codex.write_text(codex.read_text().replace('enabled = true', 'enabled = false'))
-        gemini = self.home / '.gemini/settings.json'
-        gemini.parent.mkdir(exist_ok=True)
-        gemini.write_text('{"skills":{"disabled":["DEMO"]}}')
         findings = lifecycle.check(self.manager.skills, live=True)
         self.assertTrue(any('claude-switch/demo: drift' in row for row in findings))
         self.assertTrue(any('codex-switch/demo: drift' in row for row in findings))
-        self.assertTrue(any('gemini-switch/demo: drift' in row for row in findings))
         self.install()
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
         self.assertEqual(json.loads(claude.read_text())['skillOverrides']['foreign'], 'name-only')
@@ -367,21 +375,6 @@ with {patch}:
                         self.assertTrue((root / 'demo').is_symlink())
                         self.assertFalse((root / 'new-skill').is_symlink())
 
-    def test_gemini_master_off_is_a_conflict_and_foreign_state_survives(self):
-        path = self.home / '.gemini/settings.json'
-        path.parent.mkdir()
-        original = '{"skills":{"enabled":false},"ui":{"theme":"keep"}}'
-        path.write_text(original)
-        foreign = self.home / '.gemini/skills/foreign/SKILL.md'
-        foreign.parent.mkdir(parents=True)
-        foreign.write_text('---\nname: foreign\ndescription: Foreign.\n---\n')
-        with self.assertRaisesRegex(ValueError, 'skills.enabled=false'):
-            self.install()
-        self.assertEqual(path.read_text(), original)
-        self.assertTrue(foreign.exists())
-        for root in self.manager.skills.targets.values():
-            self.assertFalse((root / 'demo').is_symlink())
-
     def test_disabled_skill_retirement_clears_every_native_switch(self):
         self.install()
         self.manager.set_skill_enabled('demo', False)
@@ -394,7 +387,6 @@ with {patch}:
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
         self.assertNotIn('demo', json.loads((self.home / '.claude/settings.json').read_text()).get('skillOverrides', {}))
         self.assertFalse(tomllib.loads((self.home / '.codex/config.toml').read_text()).get('skills', {}).get('config'))
-        self.assertNotIn('demo', json.loads((self.home / '.gemini/settings.json').read_text())['skills']['disabled'])
         self.assertEqual(json.loads((self.home / '.pi/agent/settings.json').read_text())['skills'], [])
 
     def test_retired_source_and_old_discovery_aliases_are_removed_before_history_is_forgotten(self):
