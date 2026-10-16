@@ -1,0 +1,9 @@
+# Fix (no TODO row; found 2026-10-16 when lane test-sunset-2 could not commit): check_skill_lifecycle.py --staged compares the machine's installed skill links, which point at the main checkout, against a linked lane worktree, so every lane commit touching skills/ is refused as install/switches drift. In a linked worktree --staged skips the live install audit; the main checkout still runs it.
+lane = "lifecycle-lane-1"
+owned_paths = ["scripts/check_skill_lifecycle.py"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "lifecycle-main"
+command = ["python3", "scripts/check_skill_lifecycle.py", "--live"]
