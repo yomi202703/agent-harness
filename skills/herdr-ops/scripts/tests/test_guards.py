@@ -272,6 +272,9 @@ def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
             assert forbidden in brief
         assert 'publish_report.py' in brief
     assert C.REVIEW_RULE in briefs[1]
+    reader = C.compose_reviewer_brief(report, 'approved task', 'base', 'branch', 'aid', [])
+    assert C.REVIEW_RULE in reader and 'efactor' not in reader, 'a reader is never told to change code'
+    assert 'efactor' not in O.prompt('material'), 'the outside check only reads'
     import deny_herdr_commands as hook
     assert hook.decide('herdr server stop') is not None
     assert hook.decide('herdr agent get owned-pane --json') is None
@@ -302,7 +305,7 @@ def test_start_boundary_quotes_data_and_refuses_credentials(monkeypatch, tmp_pat
     assert spawn.parse_environment(['MODE=safe']) == {'MODE': 'safe'}
 
 
-def test_review_reports_preserve_main_tolerance_and_outside_findings_require_evidence():
+def test_review_reports_and_outside_findings_preserve_main_tolerance():
     """d-ah-20261016-171130 keeps main's d-ah-20261016-170728 parser."""
     headers = 'verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -1\n'
     assert V.parse_report(headers.encode())['findings'] == []
@@ -332,13 +335,12 @@ def test_review_reports_preserve_main_tolerance_and_outside_findings_require_evi
         O.findings_of({'complete': True, 'findings': [{}]})
     with pytest.raises(O.Incomplete):
         O.findings_of({'complete': False, 'findings': []})
-    outside = dict(severity='blocking', path='src/a.py', line=1, finding='Empty input crashes.',
-                   trigger='empty input reaches parse', expected='contract section 2 accepts empty input',
-                   actual='IndexError', evidence='src/a.py:1 indexes input[0]')
-    assert ' | DEFECT | trigger=empty input reaches parse | ' in O.findings_of(
-        {'complete': True, 'findings': [outside]})[0]
+    # main's outside_check.py stands (d-ah-20261016-171130): four fields make a finding.
+    outside = dict(severity='blocking', path='src/a.py', line=1, finding='Empty input crashes.')
+    assert O.findings_of({'complete': True, 'findings': [outside]}) == [
+        '- [blocking] src/a.py:1 Empty input crashes.']
     with pytest.raises(O.Unreadable):
-        O.findings_of({'complete': True, 'findings': [{**outside, 'evidence': ''}]})
+        O.findings_of({'complete': True, 'findings': [{**outside, 'finding': ' '}]})
 
 
 def test_counted_retry_and_done_bind_a_single_judged_commit(monkeypatch, tmp_path):

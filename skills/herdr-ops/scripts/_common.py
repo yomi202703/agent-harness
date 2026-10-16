@@ -256,8 +256,7 @@ REVIEW_RULE = (
     "violation may be reported with its contract. Group manifestations of one root cause; zero findings "
     "is a valid outcome. Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. "
-    "After the code is green, review duplication, needless branches and abstraction in code and guards; "
-    "refactor only within scope when needed and verify the final code.\n"
+    "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
 )
 
 
@@ -288,7 +287,8 @@ FIXING_REVIEWER = (
     "Fix every finding you can within the row's requirements and acceptance, and every open item "
     "handed to you below, committing each fix by path. Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
-    "or one that needs the owner or an irreversible act. Never drop a finding.\n"
+    "or one that needs the owner or an irreversible act. Never drop a finding. "
+    "Refactor only within scope when needed and verify the final code.\n"
 )
 
 
