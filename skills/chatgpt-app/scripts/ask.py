@@ -4694,21 +4694,26 @@ def reply_before(ws, conv, before):
     another conversation is not ready: nothing sent, rc 8, never 9. So is
     a later turn still being written after an unchanged saved branch (a
     message not finished, a prompt with no answer yet): it contradicts
-    nothing saved (finding 15:5)."""
+    nothing saved (finding 15:5). So is a graph that is not one whole tree,
+    or a branch that fails the turn checks after the saved proof was found
+    unchanged: it is not the conversation as one finished snapshot, and a
+    fetch reports it as exit 1, not 9 (finding 22:2)."""
     graph, err, _why = _snapshot(ws, conv)
     if err:
         return (f"the conversation could not be read as one finished "
                 f"snapshot ({err})"), 8
     path, err = history_path(graph)
     if err:
-        return err, 9
+        return (f"the conversation was not read as one whole graph "
+                f"({err})"), 8
     if not history_extends(path, before):
         return "earlier turns changed from the saved conversation", 9
     turns, err = selected_turns(graph)
     if err and pending_turn(err):
         return (f"a later turn is still being written ({err})"), 8
     if err:
-        return err, 9
+        return (f"the conversation's turns did not pass their check "
+                f"({err})"), 8
     if not turns:
         return "earlier turns changed from the saved conversation", 9
     if len(path) > len(before):
@@ -4944,14 +4949,20 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
                          clock, reply=True)
 
 
-def settled_reply_snapshot(ws, conv, own=None):
+def settled_reply_snapshot(ws, conv, own=None, tries=30):
     """(turn, error, refused): distinguish unfinished from proven invalid.
 
     Only the branch through the reply's own turn is checked and saved: the
     registration proof ends at the reply's prompt, and turns after it are
     the owner's, which a later reply sees as gained turns (finding 13:5).
     `own` is the reply's prompt number (0 first); without it, the saved
-    proof's last prompt, which a fetch may have saved past (finding 14:6)."""
+    proof's last prompt, which a fetch may have saved past (finding 14:6).
+
+    Only a contradicted proof is refused. A branch that fails the turn
+    checks (an answer carrying another turn_exchange_id, the open handoff
+    case of reference/ui-contract.md) contradicts nothing sent or saved: it
+    is asked again as a send's settled_snapshot asks, `tries` times, and is
+    then unsettled, never refused (finding 22:3)."""
     if own is None:
         try:
             saved = issued_record(conv).get("history") or []
@@ -4977,7 +4988,9 @@ def settled_reply_snapshot(ws, conv, own=None):
                 return (turns[-1] if err is None else None, err,
                         err is not None and not err.startswith(PROOF_UNSAVED))
             if not pending_turn(err):
-                return None, err, True
+                tries -= 1
+                if tries <= 0:
+                    return None, err, False
         elif why == "a read failed":
             return None, err, False
         pause(SNAPSHOT_EVERY_S)

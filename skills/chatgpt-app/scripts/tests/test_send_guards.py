@@ -952,7 +952,13 @@ def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch,
             elif change == "answer":
                 mapping["a"]["message"]["content"]["parts"] = ["3"]
             elif change == "message id":
-                mapping["a"]["message"]["id"] = "regenerated"
+                # A whole graph whose answer node and message both carry a
+                # new id: a malformed one is exit 8 (finding 22:2).
+                node = mapping.pop("a")
+                node["id"] = node["message"]["id"] = "regenerated"
+                mapping["regenerated"] = node
+                mapping["u"]["children"] = ["regenerated"]
+                graph["current_node"] = "regenerated"
             elif change == "metadata":
                 mapping["a"]["message"]["metadata"]["citations"] = ["added"]
             elif change == "timestamp":
@@ -1590,6 +1596,59 @@ def test_a_reply_whose_history_read_proves_no_snapshot_is_not_refused(
     assert "nothing sent" in captured.err and "may be left" not in captured.err
     assert f"NEXT: {ask.NEXT_MOVE[8]}" in captured.err
     assert "report the changed conversation" not in captured.err
+
+
+@pytest.mark.parametrize("shape", ["graph", "turns"])
+def test_a_reply_whose_history_fails_its_shape_check_is_not_refused(
+        world, capsys, monkeypatch, shape):
+    # Finding 22:2: a graph that is not one whole tree, or a branch that
+    # fails the turn checks while the saved proof is unchanged, contradicts
+    # nothing saved; nothing is sent and it exits 8, never 9.
+    conv = start_conversation(world, capsys)
+    request = world.account.request
+    def malformed(route, requested):
+        got = request(route, requested)
+        if route == ask.GRAPH_ROUTE:
+            mapping = got["body"]["mapping"]
+            if shape == "graph":
+                mapping["x"] = {"id": "x", "parent": "gone", "children": [],
+                                "message": None}
+            else:
+                mapping["a"]["message"]["metadata"]["turn_exchange_id"] = "k9"
+        return got
+    monkeypatch.setattr(world.account, "request", malformed)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 8
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert world.windows[WORKER].clicks == 1
+    assert "nothing sent" in captured.err
+    assert "report the changed conversation" not in captured.err
+
+
+def test_a_reply_whose_answer_fails_its_shape_check_is_unsettled_not_refused(
+        world, capsys, monkeypatch):
+    # Finding 22:3: after registration, an answer carrying another
+    # turn_exchange_id (the open handoff case) contradicts nothing sent or
+    # saved: like a send, the reply is unsettled (11), never refused (9).
+    conv = start_conversation(world, capsys)
+    request = world.account.request
+    def handoff(route, requested):
+        got = request(route, requested)
+        if route == ask.GRAPH_ROUTE:
+            answer = got["body"]["mapping"].get("a2")
+            if answer:
+                answer["message"]["metadata"]["turn_exchange_id"] = "k9"
+        return got
+    monkeypatch.setattr(world.account, "request", handoff)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "mismatch" not in captured.err
+    assert "does not carry its prompt's turn_exchange_id" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert world.windows[WORKER].clicks == 2
 
 
 def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
