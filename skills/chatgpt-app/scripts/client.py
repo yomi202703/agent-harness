@@ -11,7 +11,8 @@ left both repeating facts about ask.py that were no longer true
 and declare `requires = ["chatgpt-app"]` in registry.toml, which
 `skillctl validate` checks (d-ah-20260930-020741).
 
-A caller sends, then fetches (d-ah-20261010-155932). The send opens a new
+A caller sends, then fetches (d-ah-20261010-155932). A rally uses
+reply_command with that issued id (d-ah-20261013-210432). The send opens a new
 conversation and prints only that conversation's id, as soon as the stored
 prompt is proven to be the one typed (d-ah-20261016-114849), then waits for
 the reply within its --timeout: exit 0 when it settled, 11 when it had not
@@ -43,17 +44,29 @@ ASK = os.path.join(HERE, "ask.py")
 # headless instance for that itself, so never tell anyone to quit the app.
 EXIT_MEANING = {
     1: "no ChatGPT instance could be reached or started, a fetch found the "
-       "conversation not one whole graph, or the reply was the app's "
-       "attestation page (not resent)",
+       "conversation not one whole graph or a continued conversation's "
+       "saved proof unreadable (nothing printed; follow NEXT), or the reply "
+       "was the app's attestation page (not resent)",
     2: "usage error",
     3: "not signed in",
-    5: "the send did not reach its id within --timeout, or its outcome is "
-       "unknown (no id was printed; do not resend before checking)",
-    6: "every window was busy",
+    5: "the send or reply did not reach its proof within --timeout, or its "
+       "outcome is unknown (a send printed no id; a reply's id was issued by "
+       "its send; either way nothing is resent, and no further reply is sent, "
+       "before the owner has checked the conversation)",
+    6: "every window was busy, or another reply to the same conversation "
+       "was running (nothing was sent)",
     7: "the reasoning effort could not be set (nothing was sent)",
-    8: "the page was not an empty new chat (nothing was sent)",
-    9: "the sent conversation's stored prompt was read and refused (no id "
-       "issued)",
+    8: "the page did not prove the requested send ready, or a reply found "
+       "its saved proof unreadable or not yet settled, or the conversation "
+       "gained turns after it (nothing was sent; follow NEXT, which names "
+       "the fetch that settles it)",
+    9: "the stored conversation was read and refused: a send's or reply's "
+       "stored prompt is not the one typed, or a send, reply, fetch, read "
+       "--all or render-check found earlier turns contradicting the saved "
+       "history proof (a send refused before its id was printed issues none; "
+       "a send refused after, or a reply's or fetch's id, stays issued; "
+       "earlier turns changed are not retried and the prompt is never "
+       "resent)",
     10: "the conversation id was not issued by ask.py",
     11: "the reply had not settled (a send still printed its id): fetch the "
         "id again later; never resend",
@@ -70,7 +83,8 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
     """argv for one send: a new conversation, its id on stdout, --meta.
 
     `effort` None leaves ask.py's default, which is 極高 (`max`). There is no
-    way to name a window or a conversation: ask.py opens a new one every time.
+    way to name a window or conversation here: send_command opens a new one.
+    reply_command continues an issued id with the same prompt-file route.
 
     The prompt is written to `prompt_path_for(meta_path)`, readable by its
     owner only, and the argv names it with --prompt-file; it is never an
@@ -106,6 +120,18 @@ def fetch_command(conversation_id, ask=None, python=None):
     """argv for fetching the conversation a send issued, by its id alone."""
     return [python or sys.executable, str(ask or ASK), "fetch",
             str(conversation_id)]
+
+
+def reply_command(conversation_id, prompt, meta_path, timeout, effort=None,
+                  ask=None, python=None):
+    """Continue an issued conversation; identical file, deadline and outputs.
+
+    The id is the only selector. ask.py checks its saved earlier turns,
+    proves the new stored user turn exactly, then waits for the reply.
+    """
+    cmd = send_command(prompt, meta_path, timeout, effort, ask, python)
+    cmd[2:2] = ["reply", str(conversation_id)]
+    return cmd
 
 
 def conversation_id(stdout):

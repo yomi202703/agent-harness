@@ -6,7 +6,7 @@ Every coupling to the app lives in the constants at the top of `scripts/ask.py` 
 
 ## Contents
 
-Re-probe on 26.1007.30912 · The new chat's composer and the shared draft · The app's mode: ChatGPT or Codex · Targets · DOM hooks · The prompt's insertion and the send's deadline · The composer's plain-text mode and the stored prompt · Request service · The reply's markdown and its rendering · System Events · Probing
+Re-probe on 26.1007.30912 · The new chat's composer and the shared draft · The app's mode: ChatGPT or Codex · Targets · DOM hooks · The prompt's insertion and the send's deadline · The composer's plain-text mode and the stored prompt · Request service · The reply's markdown and its rendering · System Events · Probing · Issued-conversation replies · History proofs and the reply mark
 
 ## Re-probe on 26.1007.30912 (2026-10-11)
 
@@ -18,7 +18,7 @@ The app updated itself to 26.1007.30912 (CFBundleVersion 20156, Chrome/155.0.805
 | `COMPOSER` | still matches: one `.ProseMirror[role="textbox"]` inside a `form` |
 | `SEND_LABEL` | still matches the bundle (`chatgpt.composer.send.ariaLabel` 送信); the button is now absent on an empty composer (it showed there since 26.924) |
 | `STOP_LABEL` | still matches the bundle (`chatgpt.composer.stop.ariaLabel` 停止); not seen live, since nothing generated |
-| `TURN`, `USER_TURN`, `ASSISTANT_BLOCK`, `STREAMING`, `PROGRESS_TONE` | still set by the bundle (`data-turn-key` on the virtualized turn list the conversation page uses, `data-user-message-bubble` on a text prompt, `data-markdown-text-style`, `data-markdown-animated`, `data-markdown-text-tone`); not seen live, since no turn was rendered |
+| `TURN`, `USER_TURN`, `ASSISTANT_BLOCK`, `STREAMING`, `PROGRESS_TONE` | still set by the bundle (`data-turn-key` on the virtualized turn list the conversation page uses, `data-user-message-bubble` on a text prompt, `data-markdown-text-style`, `data-markdown-animated`, `data-markdown-text-tone`); `data-turn-key` and `data-user-message-bubble` seen live on 2026-10-16 (a user turn's key is its graph user message id; Issued-conversation replies), the rest not seen live |
 | `TEMP_ON_LABEL` | still matches: the label is now 一時チャットをオフにする, a superstring; the new chat shows 一時チャット, which does not match |
 | `MODEL_BUTTON_LABEL`, `MODEL_ITEM`, `EFFORT_SLIDER`, `EFFORT_ATTR` | still match: ChatGPT モデルを選択, slider 0-4 at 3, effort `max`; the radios are now GPT-6 (checked), GPT-5.6 Sol, GPT-5.5 |
 | `POLICY_TEXT`, `RETRY_LABEL` | still match the bundle's workspacePolicy strings (ワークスペースのポリシー, 再試行); a separate load-error modal (ワークスペースの設定を読み込めませんでした, 再試行) does not match `POLICY_TEXT`; not seen live |
@@ -175,7 +175,7 @@ Transient reads (2026-10-13, round 3): round 2's table send settled, then `/conv
 
 ## The reply's markdown and its rendering (render-check, 2026-10-13)
 
-A fetch returns the answer as the model wrote it, markdown source (`_final_answer`, `content.parts`), not as the app shows it. `ask.py render-check ID` compares the two for the last turn of an issued conversation, read-only: the markdown from a fetch's snapshot, the rendering from the viewer as plain `read` opens it (`rendered_answer` serialises the last answered turn's answer blocks, minus the `tertiary` step labels, into a plain tree and changes nothing), then a second snapshot, which must end in the same last turn, field for field (prompt and answer ids, exchange id, answer text, update_time) and with as many turns. The rendering must be that answer's: the serialiser also returns the message ids the rendered turn's elements carry (`data-chatgpt-selection-message-id` on an assistant message's content, `data-chatgpt-search-message-ids`, space separated, on its search units), and a rendering that does not carry the fetched answer's id is refused with nothing compared (review round 2, 2026-10-13). Those attributes and that they hold the graph's message ids were read from the 26.1007.30912 bundle (`chatgpt-assistant-message-content-*.js`, `chatgpt-conversation-turn-content-*.js`), not seen on a rendered page, since no managed home was signed in to open a conversation on; `data-turn-key` is the virtualized list's entry key, whose relation to the graph's ids the bundle does not show, so it is printed but not relied on. If the app renders no such id, every render-check exits 1 with "does not carry the fetched answer's message id", which fails closed and is itself the finding to record here. `scripts/render_check.py` reduces both to the same features and prints `{match, counts, differences, conversation_id, assistant_id, turn_exchange_id, rendered_turn_key}`, exiting 0 on a match and 1 otherwise:
+A fetch returns the answer as the model wrote it, markdown source (`_final_answer`, `content.parts`), not as the app shows it. `ask.py render-check ID` compares the two for the last turn of an issued conversation, typing and sending nothing (its fetches save or extend the history proof as a fetch does): the markdown from a fetch's snapshot, the rendering from the viewer as plain `read` opens it (`rendered_answer` serialises the last answered turn's answer blocks, minus the `tertiary` step labels, into a plain tree and changes nothing), then a second snapshot, which must end in the same last turn, field for field (prompt and answer ids, exchange id, answer text, update_time) and with as many turns. The rendering must be that answer's: the serialiser also returns the message ids the rendered turn's elements carry (`data-chatgpt-selection-message-id` on an assistant message's content, `data-chatgpt-search-message-ids`, space separated, on its search units), and a rendering that does not carry the fetched answer's id is refused with nothing compared (review round 2, 2026-10-13). Those attributes and that they hold the graph's message ids were read from the 26.1007.30912 bundle (`chatgpt-assistant-message-content-*.js`, `chatgpt-conversation-turn-content-*.js`), not seen on a rendered page, since no managed home was signed in to open a conversation on; `data-turn-key` is the virtualized list's entry key; a user turn's key is its graph user message id (seen live 2026-10-16; Issued-conversation replies, below, where the reply guard relies on it). An assistant turn's key is not seen, so render-check prints it and does not rely on it. If the app renders no such id, every render-check exits 1 with "does not carry the fetched answer's message id", which fails closed and is itself the finding to record here. `scripts/render_check.py` reduces both to the same features and prints `{match, counts, differences, conversation_id, assistant_id, turn_exchange_id, rendered_turn_key}`, exiting 0 on a match and 1 otherwise:
 
 - text: every word outside code blocks, whitespace collapsed; on the rendered side buttons, `svg` and `aria-hidden="true"` elements are left out, so a code block's copy button and language label do not count, and neither does one of math's two renderings;
 - code: each fenced block's content against each `pre` (its `code` child when it has one);
@@ -201,3 +201,76 @@ print(ask.read_state(ws))
 print(ws.evaluate("document.body.innerText.slice(0, 400)"))
 EOF
 ```
+
+## Issued-conversation replies (2026-10-16)
+
+`ask.py reply ID` implements the continuation in t-ah-20261013-210903
+(d-ah-20261013-210432, choice: "sends it as the next message of the same
+conversation").
+`run_reply`, `reply_before`, `await_reply_issue` and `remember_history` in
+`scripts/ask.py` enforce the row's checks: the issued id, every earlier
+message and parent link unchanged, the appended user message exactly equal
+to the trimmed input, and the new reply settled. Saved history excludes child
+lists because appending necessarily changes the previous leaf's children.
+`history_kept` compares each node's id and parent link and its message's id,
+author role, content and status (`HISTORY_KEPT`); metadata and update_time are
+the server's to rewrite and are not compared. The saved proof
+(`history_saved`) holds only those fields, the content by its sha256, so a
+large prompt is never copied into it; a proof saved whole by an earlier
+version compares alike (finding 29:3). A fetch of an
+older issued id can establish its first history proof before replying.
+
+The reply uses `arm_reply_guard` and the existing `_js_send_step` document,
+composer, focus and selection proofs. A live pre-send probe after
+`open_conversation` on 2026-10-16 had the exact conversation route, one rendered
+user and assistant turn, a composer, and nothing generating, but no highlighted
+sidebar row. `conversation_id` already accepts that route when the row is
+absent. The reply guard accepts an absent row on that exact route too; a row
+naming another conversation refuses. The route can be stale after in-app
+navigation, so the guard also ties the page to the issued graph by id: the
+last rendered user turn, a `[data-turn-key]` element holding a
+`[data-user-message-bubble]`, must carry a `data-turn-key` equal to the saved
+proof's last user message id, or nothing is typed (finding 24:2; a take-back
+after gained turns accepts that key on any rendered user turn). The bubble's
+text is not compared (findings 28:2-28:4), from a read-only probe of a live
+page on 2026-10-16, after the real-app rally case at f0538041 refused its
+second reply with exit 8 ("the page's last rendered prompt is not the issued
+conversation's last saved prompt"; conversation
+6ad205ce-d854-83e8-baf0-eb0d37cca017):
+
+- The rendered user bubble is not the saved text: inline backquotes and code
+  fences are dropped (5641 characters shown against 5878 saved; 4331 against
+  4528 with whitespace removed), and the collapsed bubble ends with an expand
+  label ("…展開"). Text comparison cannot work for markdown or long prompts.
+- Each user turn's `[data-turn-key]` element carries `data-turn-key` equal to
+  the graph's user message id: `d9be5fb5-1ac6-46b0-b066-cbf651bc17c2` for the
+  5878-character prompt and `53f2ceb5-27a4-4fec-90a5-8f1e01550234` for the
+  first prompt, both equal to the fetched turns' `user_id`.
+
+If every reply refuses with "the page's last rendered user turn is not the
+issued conversation's last saved prompt (by message id)", record here what
+the turn keys hold instead. The guard's JavaScript is evaluated under
+node with supplied page snapshots in
+`test_the_reply_document_guard_checks_its_actual_javascript`; multi-turn graph
+and send behavior use the stand-in app in `test_send_guards.py`.
+
+A reply checks registration through the graph, not through existing rendered
+turns. Its possibly delivered click is never repeated. At registration its
+new user message is saved as a history prefix; a finished send or fetch then
+extends that prefix through the answer. Reply refusals leave the id issued
+by the original send intact.
+
+The first live registered reply also showed its new user message's
+`update_time` changing from null at registration to a number in the finished
+snapshot; every other saved field was unchanged. `history_extends` compares
+only the `history_kept` fields, so that transition, and any later rewrite of
+an earlier message's update_time or metadata, is accepted, while a changed
+id, content or branch is refused (`test_a_reply_refuses_changed_earlier_turns`).
+
+## History proofs and the reply mark (2026-10-16)
+
+SKILL.md states the reply's usage, its only selector, the `reply` subcommand word, its outcomes per exit code and its code caller (d-ah-20261013-210432; t-ah-20261013-210903, body sentences 1–4); this section holds what was moved from it (finding 31:5) and is not repeated there. The reply's checks, in full:
+
+A reply checks every earlier stored message and its ancestry against the saved history before typing, immediately before clicking, and when the new user turn is registered. The document and composer guard also stays on that conversation, armed again after the recheck so the click never meets one that has expired; a recheck that refuses arms again to take the typed reply back out of the composer, and says so when it could not. Its new stored user turn must equal the trimmed prompt exactly; one not yet finished or without its turn exchange is read again within the deadline (exit 5 when it never is), not refused. A possibly delivered click is never repeated. The same `--timeout` covers prompt loading, opening, all checks, the send, its reply and requested showing. Once the new user turn is proven stored, a deadline met while its proof is written exits 11 with the id printed, not 5. Once registration is proven, it prints the same conversation id and waits: exit 0 when the reply settles, 11 when it remains unsettled, and 9, the id already printed, when the settled conversation contradicts what was sent.
+
+History proofs live beside the issued record in `issued.jsonl.history/`; a proof holds each message's id, parent link, author role, status and content digest, never the prompts or answers themselves. A finished send saves the selected ancestry through its own turn, so an owner's later turn neither unsettles it nor joins its proof; a finished fetch saves the whole selected ancestry (a send or reply that cannot save it exits 11 and names the fetch; a fetch still prints the conversation and says so); a registered reply saves its new user message before waiting for its answer, and its finished proof likewise stops at its own turn; a proof a fetch already saved past that turn is kept, not refused. If an issued conversation has no settled history yet (including an id issued by an older version), fetch it first: a reply to it exits 8 with nothing sent and a NEXT naming that fetch, and a reply whose saved proof cannot be read exits 8 with nothing sent and a NEXT saying to report it; neither contradicts anything, so neither is exit 9. A reply while another reply to the same conversation is running exits 6 with nothing sent, and its NEXT says to wait for that reply. Fetch can establish its first proof and can extend an existing proof; once a reply may have continued the conversation (its mark is left before the click, and put back as it was when the click proves nothing was sent, so a reply that exits 5 or 11 counts; until that reply registers the mark holds its typed text's digest, and a fetch saves the next stored user turn only if it is exactly that reply, exit 9 otherwise, with a NEXT that names the mark: only the owner can tell a reply stored otherwise from their own turn after a click that sent nothing, and emptying the mark lets a fetch save that turn) it refuses changes to earlier saved messages, and its NEXT names `read ID` and `show ID`, which still show the conversation as it stands, and before that it returns them without replacing the proof, so a reply still refuses them. Only the mark decides this: an unreadable saved proof stops a fetch only of a conversation that has the mark (or whose mark cannot be checked), and since a local file fault contradicts nothing it is not a refusal: exit 1, nothing printed, and its NEXT names the proof file to report to the owner and `read ID` and `show ID` (finding 34:2); before any reply, the fetch returns the conversation, says the proof could not be read and asks that it be reported to the owner, never that a reply is refused (finding 35:2). An unreadable or malformed reply mark is the same local file fault: fetch, read --all and render-check exit 1 with a NEXT naming the mark file, and a registered reply whose mark cannot be read is unsettled (exit 11), never refused (finding 38:3). A foreign id exits 10; changed earlier turns or a different stored reply exits 9 (a reply whose new user turn was proven stored before its proof refused it prints its id again, finding 39:2; when the first user turn stored after the saved branch is not the reply, for example the owner's turn sent between the recheck and the click, stderr says whether the reply is stored behind it, and the NEXT names the reply mark, which stays, finding 39:3); an earlier saved message counts as unchanged when its message id, author role, content and status and its place in the branch are as saved, and its metadata and update_time are the server's to rewrite and are not compared, while an owner's edit or regenerate changes its id or content and is refused; a conversation that only gained turns after its proof contradicts nothing: exit 8, nothing sent, and its NEXT line names the fetch that saves them, after which the reply may go ahead; render-check exits 9 when its fetch refuses; a composer that does not take the text exits 8, and when text it could not take back may be left there, stderr and NEXT say so; a composer that already held text before the reply was typed is left as it is, and stderr and NEXT say it is not the reply's. A reply dismisses the workspace-policy modal before it opens the conversation and again if it comes up over that navigation, as a send does. A history read that proves no snapshot (a failed read, a reply still being written, the conversation moving during the read), or an unchanged saved branch followed by a turn still being written, or a graph that is not one whole tree or a branch that fails the turn checks while its saved proof is unchanged, or a window showing another conversation before the click is not a refusal: exit 8, nothing sent; after registration, an answer that fails the turn checks (for example one carrying another turn_exchange_id), or a saved proof that cannot be written or read, contradicts nothing sent or saved, so the reply is unsettled (exit 11, its NEXT names the fetch), never refused; a window that shows another conversation after a click that may have gone leaves the outcome unknown: exit 5, never resent. Reply refusals retain the already issued id; follow their NEXT line before retrying.

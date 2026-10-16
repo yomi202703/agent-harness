@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a prompt to the ChatGPT desktop app in a new conversation; print its id.
+"""Send in a new ChatGPT app chat, or `reply` in an issued one; print its id.
 
 Usage:
     python3 ask.py up                        # launch the app with a debug port
@@ -10,13 +10,15 @@ Usage:
     python3 ask.py "prompt"                  # send in a new chat; stdout is its id
     python3 ask.py --prompt-file PATH        # the same, the prompt read from PATH
                                              # ('-': stdin), so no argv limit applies
+    python3 ask.py reply CONV --prompt-file PATH  # continue an issued conversation
     python3 ask.py fetch CONV                # JSON: that conversation, one finished snapshot
     python3 ask.py show CONV                 # put that conversation on the owner's screen
     python3 ask.py --show "prompt"           # send, then show the conversation
     python3 ask.py read CONV                 # its latest reply as the viewer shows it
     python3 ask.py read --all CONV           # every turn, from the same snapshot as fetch
     python3 ask.py render-check CONV         # JSON: its last answer's markdown vs the
-                                             # viewer's rendering (read-only)
+                                             # viewer's rendering (sends nothing; its
+                                             # fetches save the history proof)
     python3 ask.py --timeout 600 "prompt"    # seconds the whole send may take, claim
                                              # to final check (default 1200; a
                                              # fetch polls as long)
@@ -28,7 +30,7 @@ Usage:
     python3 ask.py up --port 9340 --profile DIR   # start that second instance
     python3 ask.py signin --port 9336        # the owner signs in a managed home
 
-Every send opens a new conversation, and the script proves it rather than
+An ordinary send opens a new conversation, and the script proves it rather than
 trusting the caller (d-ah-20261010-155932). Before typing, the page must be an
 empty new chat: no conversation id, no turns, not a temporary chat. Once the
 click registers, the conversation's id must be one this script never issued
@@ -38,9 +40,10 @@ is the id written to the issued record (ISSUED_PATH) and printed, alone, on
 stdout, before the reply settles (d-ah-20261016-114849); the reply is not
 printed. The send then waits for the reply within the same deadline and says
 on stderr whether it settled. `fetch`, `read` and `show` take an id from that record and
-refuse every other one, and nothing types into an existing conversation: the
-old `--continue` and `--temporary` (a temporary chat has no id to issue) are
-gone. A fetch returns the conversation under that id, turns the owner typed
+refuse every other one. Only `reply` types into an existing conversation:
+one this script issued, after proving its saved earlier turns unchanged
+(d-ah-20261013-210432). The old `--continue` and `--temporary` (a temporary
+chat has no id to issue) are gone. A fetch returns the conversation under that id, turns the owner typed
 into it afterwards included (d-ah-20261010-160723), as one finished snapshot
 (d-ah-20261010-212954, d-ah-20261011-022923): the conversation's full graph is
 read through the app's own request service between two brackets of
@@ -83,17 +86,28 @@ prompts never claim and `down` leaves alone unless that port is named.
 
 Exit codes: 0 id printed and its reply settled (fetch/read: conversation
 printed) | 1 app or window not reachable, a fetch / read --all whose
-conversation is not one whole graph (nothing printed), or a reply that was the
+conversation is not one whole graph or, once a reply may have continued it,
+whose saved proof cannot be read (nothing printed), or a reply that was the
 app's attestation page (not resent) | 2 usage | 3 not signed in | 5 a send
 timed out before its id was issued (no id is printed or issued; stderr names
 the stage the deadline met), or its outcome is unknown: the page could not be
 read after a click that may have sent, or the stored first prompt could not
 be read (no id is issued; never resend before checking), or a plain
-read found the reply still being written (it prints what had arrived) |
-6 every window was busy within --wait | 7 the reasoning effort could not be
-set (nothing was sent) | 8 the page was not an empty new chat (nothing was
-sent) | 9 the sent conversation's stored prompt was read and refused: not
-the prompt typed, or not this send's own conversation (no id issued) | 10 the id
+read found the reply still being written (it prints what had arrived), or
+a reply's click may have gone and its stored turn was not read |
+6 every window was busy within --wait, or for a reply another reply to the
+same conversation was running (nothing was sent) | 7 the reasoning effort could not be
+set (nothing was sent) | 8 the page was not an empty new chat, or for a
+reply not the requested conversation ready to take the text, or its
+history not read as one finished snapshot, or its saved proof unreadable
+or not yet settled, or the conversation gained turns after it (nothing was
+sent; its NEXT names the fetch that settles it) | 9 the sent conversation's
+stored prompt was read and refused: not the prompt typed, or not this
+send's own conversation (no id issued), or a send's settled conversation
+contradicting the proof of its own turn (the id was printed and stays
+issued); for a reply, fetch, read --all or render-check, the conversation
+contradicts its saved history (the id stays issued; a reply refused after
+registration has printed it) | 10 the id
 was not issued by this script | 11 unsettled: a send's id was issued and
 printed but its reply had not settled by --timeout, or a fetch's reply was
 still being written when its --timeout passed (nothing printed); fetch again
@@ -103,6 +117,7 @@ line saying what the caller does about it.
 import contextlib
 import ctypes
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -394,6 +409,7 @@ class SendClock:
         self.conversation_id = None
         self.port = PORT
         self.printed_id = None       # the issued id, once on stdout
+        self.reply = False           # a reply: its id was issued before
         self.attested = False        # the reply was the attestation page
         self.reported_timeout = False
 
@@ -423,24 +439,34 @@ class SendClock:
             timer = signal.getitimer(signal.ITIMER_REAL)
             armed = time.monotonic()
 
+            fired = False
+
             def expired(_sig, _frame):
+                nonlocal fired
+                fired = True
                 raise cdp.SendDeadline()
 
             signal.signal(signal.SIGALRM, expired)
             # Repeat only during unwinding: even a file object's close/flush
             # must not turn an interruption into another unbounded wait.
-            signal.setitimer(signal.ITIMER_REAL,
-                             max(self.deadline - armed, 0.000001), 0.02)
+            ours = max(self.deadline - armed, 0.000001)
+            signal.setitimer(signal.ITIMER_REAL, ours, 0.02)
             try:
                 yield
                 cdp._left()
             finally:
-                signal.setitimer(signal.ITIMER_REAL, 0)
+                left, _ = signal.setitimer(signal.ITIMER_REAL, 0)
                 signal.signal(signal.SIGALRM, previous)
                 if timer[0]:
+                    # The OS timer measured the time spent, in real time:
+                    # time.monotonic can be a clock the caller moves (the
+                    # stand-in tests do), and a caller's own timer restored
+                    # from it fired at once and killed the process.
+                    # Once ours fired, setitimer returns the 0.02 s repeat
+                    # still to run, not 0: all of ours was spent (20:6).
+                    spent = ours - left if left and not fired else ours
                     signal.setitimer(signal.ITIMER_REAL,
-                                     max(timer[0] - (time.monotonic() - armed),
-                                         0.000001), timer[1])
+                                     max(timer[0] - spent, 0.000001), timer[1])
 
 
 # Every unknown outcome after a possible send requires the owner's check
@@ -476,6 +502,11 @@ TIMED_OUT = {
     "recording": ("the prompt was sent and its id may already be recorded, "
                   "but no id was printed",
                   CHECK_BEFORE_RESEND_NEXT),
+    # A reply whose new user turn was proven stored exactly, met while its
+    # registration proof was being written: unsettled, as a send after
+    # issuance, and its id is printed again (finding 16:6).
+    "stored": ("the reply was proven stored in the issued conversation, but "
+               "its history proof may not be saved", FETCH_LATER_NEXT),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
                 "the prompt must not be resent; `ask.py fetch` takes the "
                 "conversation named above later"),
@@ -486,7 +517,7 @@ TIMED_OUT = {
 }
 # timed_out's exit by what the send had done: the id is the result once
 # printed, so a later expiry is unsettled (11) or, after settling, success.
-TIMED_OUT_EXIT = {"issued": 11, "settled": 0}
+TIMED_OUT_EXIT = {"issued": 11, "stored": 11, "settled": 0}
 
 
 def timed_out(clock, left, port=PORT):
@@ -499,8 +530,15 @@ def timed_out(clock, left, port=PORT):
     """
     stage = clock.stage or "claim"
     what, next_move = TIMED_OUT[left]
+    if clock.reply and left not in ("issued", "stored", "settled"):
+        # A reply's conversation was issued by the send that opened it.
+        what = (what.replace("no id was issued", "this reply was not proven")
+                .replace("no id was printed", "the id was not printed again"))
     if clock.conversation_id:
         what += f"; conversation {clock.conversation_id} is known"
+    if left == "stored" and clock.conversation_id and not clock.printed_id:
+        print(clock.conversation_id, flush=True)
+        clock.printed_id = clock.conversation_id
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
@@ -2578,6 +2616,309 @@ def unissued(conv):
             f"and show take only an id a send printed on stdout")
 
 
+def issued_record(conv):
+    """Latest proof for this conversation, including its saved branch."""
+    result = {}
+    try:
+        with open(ISSUED_PATH, encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("conversation_id") == conv:
+                    result.update(row)
+    except FileNotFoundError:
+        pass
+    try:
+        with open(history_file(conv), encoding="utf-8") as handle:
+            result["history"] = json.load(handle)
+    except FileNotFoundError:
+        pass
+    return result
+
+
+def prompt_digest(prompt):
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+
+
+def history_file(conv):
+    return ISSUED_PATH + ".history/" + prompt_digest(conv) + ".json"
+
+
+def history_path(graph):
+    """The selected ancestry, including all messages, without child lists.
+
+    Appending a turn changes the previous leaf's children, but must leave
+    every earlier message and parent link untouched (history_kept says
+    which of a message's fields count). Registration may name a
+    current_node which is not yet a leaf, as stored_prompt allows.
+    """
+    mapping = graph.get("mapping")
+    err = _tree_error(mapping)
+    if err:
+        return None, err
+    node_id = graph.get("current_node")
+    if node_id not in mapping:
+        return None, "current_node is not in the mapping"
+    path = []
+    while node_id is not None:
+        node = mapping[node_id]
+        path.append({k: node[k] for k in ("id", "parent", "message")})
+        node_id = node["parent"]
+    return list(reversed(path)), None
+
+
+# The fields of a saved message that must stay as saved. metadata and
+# update_time are the server's to rewrite (citations, finish details, a
+# timestamp settling); an owner's edit or regenerate changes the id or the
+# content (orchestrator's ruling after loop round 20, findings 20:2, 20:4).
+HISTORY_KEPT = ("id", "author", "content", "status")
+
+
+def content_digest(msg):
+    """The sha256 of a message's content, as saved in place of the content:
+    a proof saved earlier carries `content_sha256` already."""
+    if "content_sha256" in msg and "content" not in msg:
+        return msg["content_sha256"]
+    return prompt_digest(json.dumps(msg.get("content"), sort_keys=True,
+                                    ensure_ascii=False))
+
+
+def history_saved(path):
+    """`path` as its proof is saved: each node's id and parent link, and its
+    message's id, author role, status and content digest. Nothing else of a
+    message is compared (HISTORY_KEPT), so nothing else is written, and a
+    proof stays a few hundred bytes a turn whatever the prompts' size
+    (finding 29:3)."""
+    saved = []
+    for node in path:
+        msg = node.get("message")
+        if isinstance(msg, dict):
+            whole, author = msg, msg.get("author")
+            msg = {k: whole.get(k) for k in HISTORY_KEPT if k != "content"}
+            msg["author"] = {"role": (author.get("role")
+                                      if isinstance(author, dict) else author)}
+            msg["content_sha256"] = content_digest(whole)
+        saved.append({"id": node.get("id"), "parent": node.get("parent"),
+                      "message": msg})
+    return saved
+
+
+def history_kept(path):
+    """`path` reduced to what an unchanged history keeps: each node's id and
+    parent link, and its message's id, author role, content and status, the
+    content by its digest. A live path and a saved proof, whole or digested,
+    reduce alike."""
+    return history_saved(path)
+
+
+def history_extends(path, before):
+    """`path` holds the saved `before` unchanged, as history_kept compares
+    it, and may continue after it."""
+    return (len(path) >= len(before)
+            and history_kept(path[:len(before)]) == history_kept(before))
+
+
+def replied_file(conv):
+    """Left before a reply's click (mark_replied) and at its registration:
+    saved user turns may be the owner's own."""
+    return history_file(conv)[:-len(".json")] + ".replied"
+
+
+def replied(conv):
+    """True once a reply may have continued `conv` (its mark is there), False
+    when no mark is, None when that cannot be told. Only the mark decides:
+    an unreadable history proof says nothing about a reply (finding 16:8)."""
+    try:
+        os.stat(replied_file(conv))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    return True
+
+
+def mark_replied(conv, prompt=None, after=None):
+    """Leave the reply mark before a click that may continue `conv`, so a
+    reply whose registration proof is never saved (exit 5 or 11) still makes
+    a later fetch refuse changed earlier turns (finding 12:7). With `prompt`,
+    the mark also holds the typed reply's digest and the saved history's
+    length `after`: until a registration empties it, the next user message
+    after that history must be that reply (pending_reply_error, finding
+    13:6). (error, prior): the error, or None once the mark is there, and
+    the mark's text before it (None when there was none), which
+    unmark_replied puts back after a click that sent nothing."""
+    prior = None
+    try:
+        with issued_lock():
+            os.makedirs(os.path.dirname(replied_file(conv)), mode=0o700,
+                        exist_ok=True)
+            try:
+                with open(replied_file(conv), encoding="utf-8") as handle:
+                    prior = handle.read()
+            except FileNotFoundError:
+                pass
+            with open(replied_file(conv), "w" if prompt is not None else "a",
+                      encoding="utf-8") as handle:
+                if prompt is not None:
+                    json.dump({"prompt_sha256": prompt_digest(prompt),
+                               "after": after}, handle)
+    except OSError as exc:
+        return f"the reply mark could not be saved: {exc}", prior
+    return None, prior
+
+
+def unmark_replied(conv, prior):
+    """Put the reply mark back as mark_replied found it, after a click proven
+    to have sent nothing: a mark left behind would refuse the owner's later
+    turn as "not the reply typed" (finding 14:5). The error, or None."""
+    try:
+        with issued_lock():
+            if prior is None:
+                os.remove(replied_file(conv))
+            else:
+                with open(replied_file(conv), "w", encoding="utf-8") as handle:
+                    handle.write(prior)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return f"the reply mark could not be put back: {exc}"
+    return None
+
+
+def pending_reply_error(conv, path):
+    """(error, settled) for a reply clicked but never registered (exit 5).
+
+    The mark holds that reply's digest: the first message after the saved
+    history it was typed on must be a user message with exactly that text,
+    or the error is returned. `settled` is True once the path holds that
+    message, so a saved proof through it can empty the mark."""
+    try:
+        with open(replied_file(conv), encoding="utf-8") as handle:
+            raw = handle.read()
+    except FileNotFoundError:
+        return None, False
+    except OSError as exc:
+        return f"{MARK_UNREAD}: {exc}", False
+    if not raw.strip():
+        return None, False
+    try:
+        pending = json.loads(raw)
+        digest, after = pending["prompt_sha256"], pending["after"]
+    except (ValueError, TypeError, KeyError) as exc:
+        return f"{MARK_UNREAD}: {exc}", False
+    if not isinstance(after, int) or not isinstance(digest, str):
+        return f"{MARK_UNREAD}: reshaped", False
+    if len(path) <= after:
+        return None, False
+    msg = _message(path[after]) if _role(path[after]) == "user" else None
+    text = _text(msg) if msg is not None else None
+    if text is None or prompt_digest(text) != digest:
+        return PENDING_REPLY_DIFFERS, False
+    return None, True
+
+
+# pending_reply_error's refusal. The turn may be a reply stored otherwise or
+# the owner's own after a click that sent nothing; only the owner can tell
+# them apart, so the NEXT names the mark that releases it (finding 15:7).
+PENDING_REPLY_DIFFERS = ("the stored user turn after the saved history is "
+                         "not the reply typed")
+
+
+# remember_history's error when the proof was proven but not written: the
+# conversation is not contradicted, so it is unsettled, never refused.
+PROOF_UNSAVED = "the conversation proof could not be saved"
+# Its error when the saved proof could not be read: that contradicts
+# nothing either, so after a send or a registered reply it is unsettled.
+PROOF_UNREAD = "the saved conversation proof could not be read"
+# pending_reply_error's error when the reply mark could not be read: a local
+# file fault like an unread proof, never a refusal (finding 38:3).
+MARK_UNREAD = "the reply mark could not be read"
+
+
+def proof_unread(err):
+    """Whether remember_history's error is a local file that was not read."""
+    return bool(err) and err.startswith((PROOF_UNREAD, MARK_UNREAD))
+
+
+def proof_unwritten(err):
+    """Whether remember_history's error is local (unsaved or unread)."""
+    return bool(err) and (err.startswith(PROOF_UNSAVED) or proof_unread(err))
+
+
+def remember_history(conv, graph, registration=False, own_turn=False,
+                     own_prompt=None):
+    """Save a proven extension, never replace earlier messages.
+
+    New sends pin their prompt digest at issuance. A reply pins the new
+    user message at registration; only a finished snapshot extends that
+    proof to the answer. A fetch supplies the first history proof for older
+    issued records.
+
+    `own_turn` is a send's check: the proof stops before the branch's second
+    prompt, since turns after the send's own are the owner's (send_turn) and
+    a later reply sees them as gained turns, saved by a fetch. `own_prompt`
+    is a reply's: the proof stops before the prompt after the branch's
+    prompt number `own_prompt` (0 first), the reply's own (finding 13:5).
+    """
+    path, err = history_path(graph)
+    if err:
+        return err
+    if own_turn:
+        own_prompt = 0
+    if own_prompt is not None:
+        users = [n for n, node in enumerate(path) if _role(node) == "user"]
+        if len(users) > own_prompt + 1:
+            path = path[:users[own_prompt + 1]]
+    with issued_lock():
+        try:
+            record = issued_record(conv)
+        except (OSError, ValueError) as exc:
+            return f"{PROOF_UNREAD}: {exc}"
+        before = record.get("history")
+        settled_pending = covered = False
+        if before:
+            if not history_extends(path, before):
+                # A reply's own proofs stop at its turn; a fetch between its
+                # click and these checks can have saved past it already
+                # (finding 14:6). That proof covers this one: keep it.
+                covered = ((registration or own_prompt is not None)
+                           and history_extends(before, path))
+                if not covered:
+                    return "earlier turns changed from the saved conversation"
+            err, settled_pending = pending_reply_error(conv, path)
+            if err:
+                return err
+        elif record.get("prompt_sha256"):
+            users = [n for n in path if _role(n) == "user"]
+            text = _text(users[0]["message"]) if users else None
+            if text is None or prompt_digest(text) != record["prompt_sha256"]:
+                return "the issued first prompt changed"
+        elif record.get("conversation_id") != conv:
+            return "this conversation was not issued by this script"
+        if not registration:
+            _turns, err = (_path_turns(path) if own_prompt is not None
+                           else selected_turns(graph))
+            if err:
+                return err
+        try:
+            saved = history_saved(path)
+            if saved != before and not covered:
+                path_name = history_file(conv)
+                os.makedirs(os.path.dirname(path_name), mode=0o700,
+                            exist_ok=True)
+                with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
+                    json.dump(saved, handle)
+                os.replace(path_name + ".tmp", path_name)
+            if registration or settled_pending:
+                with open(replied_file(conv), "w", encoding="utf-8"):
+                    pass
+        except OSError as exc:
+            return f"{PROOF_UNSAVED}: {exc}"
+    return None
+
+
 # What the new-chat check must read, each field with the one value an empty
 # new chat shows. A field the query does not return, or returns with another
 # type, refuses the send like a wrong value: the proof is these values seen,
@@ -2806,6 +3147,14 @@ SEND_STEP_REFUSALS = {
     "not cleared": ("the composer did not come out empty, and what it holds "
                     "is left as it is"),
 }
+# A reply's step proves an issued conversation, not an empty new chat, so
+# its refusals name that conversation (finding 28:5).
+REPLY_STEP_REFUSALS = dict(
+    SEND_STEP_REFUSALS,
+    changed=("the page is no longer the issued conversation the reply armed "
+             "on"),
+    **{"not empty": ("the conversation's composer already holds text, which "
+                     "is left as it is")})
 LOST = "the page's answer to the send step was lost"
 
 
@@ -2835,7 +3184,7 @@ def _abandon(ws, token, prompt):
     disarm_guard(ws, token)
 
 
-def _send_step(ws, token, prompt, marker, body):
+def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
     """Run one send step. (its result, None, False) or (None, why, lost).
 
     Fail closed: an answer that is missing, unreadable or not this step's,
@@ -2856,7 +3205,7 @@ def _send_step(ws, token, prompt, marker, body):
         _abandon(ws, token, prompt)
         return None, LOST, True
     if got.get("ok") is not True:
-        return None, SEND_STEP_REFUSALS.get(
+        return None, refusals.get(
             got.get("why"), "the page refused the send step"), False
     return got, None, False
 
@@ -2987,10 +3336,93 @@ def arm_new_chat_guard(ws):
     return token, None
 
 
+# The reply guard's refusal when the page's last rendered user turn is not
+# the saved proof's last user message.
+REPLY_TURN_NOT_ISSUED = ("the page's last rendered user turn is not the "
+                         "issued conversation's last saved prompt (by message "
+                         "id)")
+
+
+def last_saved_user_id(before):
+    """The message id of the last user message in a saved history proof,
+    or None."""
+    for node in reversed(before or []):
+        if _role(node) == "user":
+            msg = node.get("message")
+            mid = msg.get("id") if isinstance(msg, dict) else None
+            return mid if isinstance(mid, str) and mid else None
+    return None
+
+
+def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
+    """Arm the same document/selection guard on this issued conversation.
+
+    The route alone can be stale once the owner clicks elsewhere in the
+    window (conversation_id), and the app may highlight no sidebar row
+    after a navigation (2026-10-16 probe), so the page must also render
+    the issued graph (finding 24:2): its last rendered user turn, a TURN
+    element holding a USER_TURN bubble, carries a data-turn-key equal to
+    the saved proof's last user message id. The id, not the text: the
+    rendered bubble drops markdown's backquotes and fences and collapses a
+    long prompt behind an expand label, while each user turn's key is the
+    graph's user message id (seen live on 2026-10-16, ui-contract.md;
+    findings 28:2-28:4). `anywhere` lets any rendered user turn carry it,
+    for a take-back after the conversation gained turns: it only empties a
+    composer holding exactly the typed reply (_take_back_reply).
+    """
+    if not isinstance(last_user_id, str) or not last_user_id:
+        return None, "the saved proof holds no last prompt id to find on the page"
+    token = os.urandom(8).hex()
+    js = r"""(() => {
+      const TOKEN = %s, CONV = %s, KEY = %s, ANYWHERE = %s;
+      const seen = JSON.parse((%s)()), s = seen.state;
+      const old = %s;
+      if (old) { clearTimeout(old.timer); delete %s; }
+      const keys = [...document.querySelectorAll(%s)]
+        .filter(t => t.querySelector(%s))
+        .map(t => t.getAttribute('data-turn-key'));
+      const same = KEY !== '' && (ANYWHERE ? keys.includes(KEY)
+        : keys.length > 0 && keys[keys.length - 1] === KEY);
+      const armed = seen.href === %s + CONV
+        && (seen.row === null || seen.row === %s + CONV)
+        && s && s.composer === true && s.generating === false
+        && s.temporary === false && typeof s.last_turn === 'string' && same;
+      if (armed) {
+        const g = {token: TOKEN, armed: JSON.stringify(seen)};
+        g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
+        %s = g;
+      }
+      return JSON.stringify(Object.assign({reply_guard: true, token: TOKEN,
+                                          armed: !!armed, same}, seen));
+    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(last_user_id),
+               json.dumps(bool(anywhere)),
+               _js_snapshot(), GUARD, GUARD, json.dumps(TURN),
+               json.dumps(USER_TURN), json.dumps(CONVERSATION_URL),
+               json.dumps(CONVERSATION_PREFIX), GUARD, GUARD, GUARD)
+    try:
+        raw = ws.evaluate(js)
+        seen = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        seen = None
+    if (not isinstance(seen, dict) or seen.get("reply_guard") is not True
+            or seen.get("token") != token or seen.get("armed") is not True):
+        disarm_guard(ws, token)
+        if isinstance(seen, dict) and seen.get("same") is False:
+            return None, REPLY_TURN_NOT_ISSUED
+        return None, "the page did not prove the requested conversation ready"
+    return token, None
+
+
 # Tries the check gives an owner's later turn that keeps the conversation
 # open, at SNAPSHOT_EVERY_S apart: about 15 minutes.
 OWNER_TURN_TRIES = 450
 SNAPSHOT_EVERY_S = 2
+
+
+# A send's settled snapshot whose proof could not be written is unsettled
+# (fetch later); one that was read and contradicts the proof is refused.
+PROOF_NOT_SAVED = "its history proof was not saved"
+PROOF_REFUSED = "its history proof was refused"
 
 
 def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
@@ -3023,7 +3455,13 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
         if graph is not None:
             turn, prompts, turn_err = send_turn(graph)
             if err is None and turn_err is None:
+                err = remember_history(conv, graph, own_turn=True)
                 _snapshot_note(attempt, started, whys, True)
+                if err:
+                    # Not transient: the proof a later reply needs is unsaved.
+                    kind = (PROOF_NOT_SAVED if proof_unwritten(err)
+                            else PROOF_REFUSED)
+                    return None, None, f"{kind}: {err}"
                 return turn, prompts, None
             if err is None:
                 err = turn_err
@@ -3156,6 +3594,7 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
             handle.write(json.dumps({
                 "conversation_id": conv,
                 "issued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "prompt_sha256": prompt_digest(prompt),
                 "port": port, "target_id": target_id}) + "\n")
     if clock is not None:
         clock.left = _run_prompt.left = "checked"
@@ -3224,7 +3663,15 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     is not proven settled, which is neither a refusal nor a reply. A graph
     that is not one whole tree, or a request service that failed in a way
     app_get does not retry, ends the fetch at once (`unsettled` False).
+    So does a settled conversation continued by a registered reply that
+    contradicts its saved history, with
+    `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
+    or reply mark that cannot be read ends it too, with
+    `fetch_conversation.unread` set: nothing is contradicted, so it is not a
+    refusal (findings 34:2, 38:3).
     """
+    fetch_conversation.refused = False
+    fetch_conversation.unread = False
     ws, target, lock = claim(port, None, wait, max_instances, pinned)
     if not ws:
         return None, target, port, None, False
@@ -3245,6 +3692,37 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                     if graph is not None and err is None:
                         turns, err = selected_turns(graph)
                         if err is None:
+                            err = remember_history(conv, graph)
+                            if (proof_unread(err)
+                                    and replied(conv) is not False):
+                                # A local file fault contradicts nothing, so
+                                # it is no refusal; but the continued branch
+                                # is unproven, so nothing is printed (34:2).
+                                fetch_conversation.unread = True
+                                return None, err, scan, target.get("id"), False
+                            if (err and not err.startswith(PROOF_UNSAVED)
+                                    and replied(conv) is not False):
+                                # A continued conversation that contradicts
+                                # its saved proof: asking again cannot help.
+                                fetch_conversation.refused = True
+                                return None, err, scan, target.get("id"), False
+                            if err and err.startswith(PROOF_UNSAVED):
+                                print(f"chatgpt-app: {err}; fetch again "
+                                      f"before a reply", file=sys.stderr)
+                            elif proof_unread(err):
+                                # A local file fault, no refusal: a reply
+                                # exits 8 until it is repaired (35:2).
+                                print(f"chatgpt-app: {err}; report it to the "
+                                      f"owner; a reply to it sends nothing "
+                                      f"until that file is repaired",
+                                      file=sys.stderr)
+                            elif err:
+                                # Another fetch never replaces that proof.
+                                print(f"chatgpt-app: {err}; a reply to it is "
+                                      f"refused", file=sys.stderr)
+                            # A conversation never replied to returns as it
+                            # stands, the owner's own edits included; its
+                            # unchanged proof still refuses a later reply.
                             return {"conversation_id": conv, "turns": turns,
                                     "settled": True}, None, scan, \
                                 target.get("id"), False
@@ -3361,11 +3839,12 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                     max_instances=DEFAULT_MAX_INSTANCES):
     """The last turn's markdown against the viewer's rendering. (result, error).
 
-    Read-only: the markdown comes from a fetch's snapshot, the rendering from
-    the viewer as plain `read` opens it, and a second snapshot after the
-    rendering must end in the same last turn, field for field (ids, text,
-    update_time) and with as many turns, so the source did not change under
-    the check. The rendering must carry the fetched answer's message id
+    Types and sends nothing, but its fetches save or extend the history proof
+    and can empty the reply mark, as a fetch does. The markdown comes from a
+    fetch's snapshot, the rendering from the viewer as plain `read` opens it,
+    and a second snapshot after the rendering must end in the same last turn,
+    field for field (ids, text, update_time) and with as many turns, so the
+    source did not change under the check. The rendering must carry the fetched answer's message id
     (render_check.js_rendered_tree's `message_ids`), so it is that answer's
     rendering and not another turn's; a rendering that carries none is
     refused rather than compared.
@@ -3505,7 +3984,8 @@ def trim_prompt(prompt):
     return trimmed
 
 
-def insert_prompt(ws, prompt, token, retry=False):
+def insert_prompt(ws, prompt, token, retry=False,
+                  refusals=SEND_STEP_REFUSALS):
     """Focus the composer and put the prompt in it, in one checked step.
 
     (True, None) or (False, refusal). The evaluation that focuses and types
@@ -3549,7 +4029,8 @@ def insert_prompt(ws, prompt, token, retry=False):
     A `retry`, after a first click that did not register, finds the
     composer still holding that attempt's prompt. Exactly the prompt, before
     and after the focus, is taken as typed and left as it is; anything else
-    is refused like any non-empty composer.
+    is refused like any non-empty composer. A reply passes
+    REPLY_STEP_REFUSALS, whose words name its issued conversation.
     """
     _got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", r"""
       const HELD = %s && text() === PROMPT;
@@ -3576,13 +4057,14 @@ def insert_prompt(ws, prompt, token, retry=False):
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK))
+      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK),
+        refusals)
     if why:
         return False, f"{why} before the prompt was typed"
     return True, None
 
 
-def click_send(ws, token, prompt):
+def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS):
     """Click the send button, in one checked step. (sent, why).
 
     `sent` is True, False when nothing was sent, or None when a step's
@@ -3621,14 +4103,14 @@ def click_send(ws, token, prompt):
             return out({ok: false, why: kept || 'no button'});
           }
           b.click(); drop(); return out({ok: true, sent: true});"""
-            % (SEND_LABEL, last))
+            % (SEND_LABEL, last), refusals)
         if lost:
             return None, f"{why} at the send"
         if why:
             return False, f"{why} before the prompt was sent"
         if got.get("sent") is True:
             return True, None
-    return False, SEND_STEP_REFUSALS["no button"] + " before the prompt was sent"
+    return False, refusals["no button"] + " before the prompt was sent"
 
 
 def last_assistant_text(ws):
@@ -3836,10 +4318,36 @@ def main(argv=None):
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
     args = rest
-    if prompt_file is not None and args:
+    replying = bool(args and args[0] == "reply")
+    if replying:
+        # The issued id alone selects the conversation (finding 36:2): the
+        # refusal names the selector flags given, not the word reply.
+        selectors = [flag for flag, given in (("--window", window),
+                     ("--port", pinned), ("--all", whole)) if given]
+        if len(args) >= 2 and selectors:
+            print(f"a reply's issued id alone selects its conversation, so "
+                  f"{', '.join(selectors)} cannot also be given",
+                  file=sys.stderr)
+            main.next_move = REPLY_SELECTOR_NEXT
+            return 2
+        if len(args) < 2:
+            print("usage: ask.py reply ID [--prompt-file PATH|- | PROMPT]",
+                  file=sys.stderr)
+            main.next_move = REPLY_WORD_NEXT
+            return 2
+        refusal = unissued(args[1])
+        if refusal:
+            # A never-issued id is first a wrong id (finding 21:4), and may
+            # be a new send's unquoted prompt whose first word is reply (12:5).
+            print(f"ERROR: {refusal}", file=sys.stderr)
+            main.next_move = REPLY_UNISSUED_NEXT
+            return 10
+    if prompt_file is not None and args and not (replying and len(args) == 2):
         # Exactly one source: the file is the prompt, so anything left is a
         # second prompt or a subcommand that takes none.
-        print(f"--prompt-file gives the send its prompt, so {args[0]!r} "
+        # A reply's extra argument follows its id, not the word reply (34:3).
+        extra = args[2] if replying else args[0]
+        print(f"--prompt-file gives the send its prompt, so {extra!r} "
               f"cannot also be given", file=sys.stderr)
         main.next_move = PROMPT_SOURCE_NEXT
         return 2
@@ -3873,6 +4381,14 @@ def main(argv=None):
             print(f"chatgpt-app: reply unsettled: {err}", file=sys.stderr)
             main.next_move = FETCH_LATER_NEXT.format(conv=args[1])
             return 11
+        if err and getattr(fetch_conversation, "unread", False):
+            print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = proof_unread_next(args[1], err)
+            return 1
+        if err and getattr(fetch_conversation, "refused", False):
+            print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
+            main.next_move = refused_fetch_next(args[1], err)
+            return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)
@@ -3906,6 +4422,14 @@ def main(argv=None):
                                               max_instances)
         if done_port in MANAGED_PORTS and not pinned:
             quit_if_free(done_port)
+        if err and getattr(fetch_conversation, "unread", False):
+            print(f"ERROR: {err}", file=sys.stderr)
+            main.next_move = proof_unread_next(args[1], err)
+            return 1
+        if err and getattr(fetch_conversation, "refused", False):
+            print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
+            main.next_move = refused_fetch_next(args[1], err)
+            return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)
@@ -4091,7 +4615,8 @@ def main(argv=None):
     if not args and prompt_file is None:
         print('usage: ask.py up | signin --port N | status | windows | '
               'instances | '
-              'new-window | close-window ID | fetch CONV | show CONV | '
+              'new-window | close-window ID | reply CONV --prompt-file PATH|- | '
+              'reply CONV PROMPT | fetch CONV | show CONV | '
               'read [--all] CONV | render-check CONV | '
               'down | [--show] '
               '[--window ID] [--port N] [--timeout N] [--wait N] '
@@ -4135,12 +4660,22 @@ def main(argv=None):
 def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
                 wait, max_instances, timeout, meta_path, effort):
     """All send work, from its prompt source through optional showing."""
+    reply_id = args[1] if args and args[0] == "reply" else None
+    if reply_id:
+        args = args[2:]
     if prompt_file is not None:
         prompt, why = read_prompt_file(prompt_file)
         if why:
             print(f"ERROR: {why}", file=sys.stderr)
             main.next_move = PROMPT_SOURCE_NEXT
             return 2
+    elif reply_id and len(args) != 1:
+        # A reply's prompt follows its id (finding 40:4).
+        print(f"a reply takes one prompt after its id: `ask.py reply "
+              f"{reply_id} --prompt-file PATH|-` or one PROMPT argument; "
+              f"nothing was sent", file=sys.stderr)
+        main.next_move = REPLY_PROMPT_NEXT
+        return 2
     elif len(args) != 1:
         print("one prompt per send, as a single argument", file=sys.stderr)
         return 2
@@ -4170,7 +4705,7 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
         return 2
 
     rc, target = _send(clock, port, window, wait, max_instances, pinned,
-                       prompt, timeout, meta_path, effort)
+                       prompt, timeout, meta_path, effort, reply_id=reply_id)
     if target is None:
         return rc
     # The id went to stdout at issuance (run_prompt), before the reply.
@@ -4206,7 +4741,7 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
 
 
 def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
-          meta_path, effort):
+          meta_path, effort, reply_id=None):
     """main's claim and run_prompt, inside the send's deadline. (rc, target),
     target None when nothing more is to be done.
 
@@ -4237,8 +4772,22 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
         return (6 if "busy" in str(target) else 1), None
     clock.port = target.get("port", port)
     try:
-        rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
-                        meta_path=meta_path, effort=effort, clock=clock)
+        if reply_id:
+            # A conversation can be open in several windows or instances.
+            conv_lock = WindowLock("reply", prompt_digest(reply_id))
+            if not conv_lock.acquire():
+                print("ERROR: this conversation is busy with another reply; "
+                      "nothing sent", file=sys.stderr)
+                main.next_move = REPLY_BUSY_NEXT.format(conv=reply_id)
+                return 6, None
+            try:
+                rc = run_reply(ws, target, reply_id, prompt, timeout,
+                               meta_path, effort, clock)
+            finally:
+                conv_lock.release()
+        else:
+            rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
+                            meta_path=meta_path, effort=effort, clock=clock)
     finally:
         lock.release()
         if not late():
@@ -4257,6 +4806,430 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             if not late():
                 raise
     return rc, target
+
+
+# Another reply holds the conversation's lock: it is not a busy window, and
+# rerunning while it runs would refuse again (finding 19:5).
+REPLY_BUSY_NEXT = ("another reply to {conv} is still running; wait for it to "
+                   "exit and follow its NEXT line before replying again")
+
+
+# Later turns (the owner's own) after an unchanged saved proof: a fetch saves
+# them, and the reply may then go ahead.
+REPLY_GAINED = "the conversation gained turns after its saved proof"
+
+
+def refused_fetch_next(conv, err):
+    if err == PENDING_REPLY_DIFFERS:
+        return PENDING_REPLY_NEXT.format(conv=conv, mark=replied_file(conv))
+    return REFUSED_FETCH_NEXT.format(conv=conv)
+
+
+def reply_refused_next(conv, refusal):
+    if refusal == REPLY_GAINED:
+        return f"run `ask.py fetch {conv}` to save its later turns, then reply again"
+    return "report the changed conversation; do not retry the reply"
+
+
+def reply_before(ws, conv, before):
+    """(refusal, rc), (None, None) when the window shows `conv` and its read
+    branch is the saved one. rc 9 only for a branch read as one snapshot
+    and found to contradict the proof. A branch that only gained turns
+    after it contradicts nothing: rc 8, its NEXT names the fetch that saves
+    them (finding 23:5). A read
+    that proved no snapshot (failed, the stream open, the conversation
+    moving during it) leaves the history unknown, and a window showing
+    another conversation is not ready: nothing sent, rc 8, never 9. So is
+    a later turn still being written after an unchanged saved branch (a
+    message not finished, a prompt with no answer yet): it contradicts
+    nothing saved (finding 15:5). So is a graph that is not one whole tree,
+    or a branch that fails the turn checks after the saved proof was found
+    unchanged: it is not the conversation as one finished snapshot, and a
+    fetch reports it as exit 1, not 9 (finding 22:2)."""
+    graph, err, _why = _snapshot(ws, conv)
+    if err:
+        return (f"the conversation could not be read as one finished "
+                f"snapshot ({err})"), 8
+    path, err = history_path(graph)
+    if err:
+        return (f"the conversation was not read as one whole graph "
+                f"({err})"), 8
+    if not history_extends(path, before):
+        return "earlier turns changed from the saved conversation", 9
+    turns, err = selected_turns(graph)
+    if err and pending_turn(err):
+        return (f"a later turn is still being written ({err})"), 8
+    if err:
+        return (f"the conversation's turns did not pass their check "
+                f"({err})"), 8
+    if not turns:
+        return "earlier turns changed from the saved conversation", 9
+    if len(path) > len(before):
+        return REPLY_GAINED, 8
+    if conversation_id(ws) != conv:
+        return "the window changed conversation", 8
+    return None, None
+
+
+def await_reply_issue(ws, conv, prompt, before, clock):
+    """Prove the saved prefix plus this new user message, without re-clicking."""
+    while not late():
+        try:
+            shown = conversation_id(ws)
+            graph, err = app_get(ws, GRAPH_ROUTE, conv)
+        except OSError:
+            return 5, "the page stopped answering after the reply click"
+        if shown != conv:
+            # The graph was not read: where the reply went is unknown.
+            return 5, ("the window changed conversation after the reply "
+                       "click, before the stored reply was proven")
+        if not err and isinstance(_head(graph, conv), str):
+            err = "the graph did not name the requested conversation"
+        if not err:
+            path, err = history_path(graph)
+            if not err:
+                if not history_extends(path, before):
+                    return 9, "earlier turns changed while the reply was sent"
+                after = path[len(before):]
+                if after:
+                    node = after[0]
+                    msg = _message(node)
+                    if msg is not None and (_role(node) != "user" or (
+                            msg["status"] == FINISHED
+                            and _text(msg) != prompt)):
+                        return 9, stored_other_turn(after, prompt)
+                    if (msg is None or msg["status"] != FINISHED
+                            or _exchange(msg) is None):
+                        # Not yet registered whole, as stored_prompt reads
+                        # an unfinished prompt for a send: ask again.
+                        pause(ISSUE_EVERY_S)
+                        continue
+                    # Save only the proven user message: an answer may still
+                    # be streaming and will be checked as a finished snapshot.
+                    registered = dict(graph, current_node=node["id"])
+                    clock.left = _run_prompt.left = "stored"
+                    err = remember_history(conv, registered, registration=True)
+                    if proof_unwritten(err):
+                        # Proven sent, only its proof unwritten or unread:
+                        # unsettled.
+                        return 11, err
+                    return (9, err) if err else None
+        pause(ISSUE_EVERY_S)
+    return 5, "the new stored user turn could not be proven before the deadline"
+
+
+# The first user turn stored after the saved branch is not the reply: another
+# turn (the owner's) came between the recheck and the click, or the reply was
+# stored otherwise; only the owner can tell (finding 39:3).
+REPLY_OTHER_TURN = ("the first user turn stored after the saved branch is "
+                    "not the reply typed (it may be the owner's own turn)")
+REPLY_AFTER_OTHER_TURN = ("another user turn was stored after the saved "
+                          "branch before the reply typed, so the reply does "
+                          "not continue the branch that was checked")
+REPLY_OTHER_TURN_NEXT = ("report to the owner that a user turn not this reply "
+                         "was stored after the saved history of {conv}; "
+                         "`ask.py read {conv}` and `ask.py show {conv}` show "
+                         "it; the reply mark {mark} stays, so `ask.py fetch "
+                         "{conv}` refuses that turn until the owner, finding "
+                         "it their own, empties the mark; never resend")
+
+
+def stored_other_turn(after, prompt):
+    """Why `after`, the stored turns past the saved branch, does not start
+    with the reply typed: whether the reply is stored behind another turn."""
+    later = (_message(node) for node in after[1:] if _role(node) == "user")
+    if any(msg is not None and msg["status"] == FINISHED
+           and _text(msg) == prompt for msg in later):
+        return REPLY_AFTER_OTHER_TURN
+    return REPLY_OTHER_TURN
+
+
+def _take_back_reply(ws, conv, token, prompt, last_user_id):
+    """After a refusal between insertion and click: arm again on `conv` and
+    empty the composer only if it holds exactly `prompt` (_js_abandon). The
+    token armed before the refusal can have expired during the recheck, so
+    it is never relied on. True only when the composer is proven not to
+    hold the reply; False when the page did not prove `conv` ready, or the
+    answer did not prove it emptied."""
+    disarm_guard(ws, token)
+    if late() or getattr(ws, "timed_out", False):
+        return False
+    token, refusal = arm_reply_guard(ws, conv, last_user_id, anywhere=True)
+    if refusal:
+        return False
+    try:
+        raw = ws.evaluate(_js_abandon(token, prompt))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
+    disarm_guard(ws, token)
+    return (isinstance(got, dict) and got.get("send_guard_abandon") is True
+            and got.get("ok") is True
+            and (got.get("cleared") is True or got.get("why") == "empty"))
+
+
+# Said after a refusal between insertion and click whose take-back was not
+# proven: the composer may still hold the reply, which a later reply refuses.
+REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
+              "conversation's composer")
+REPLY_LEFT_NEXT = ("report to the owner that that conversation's composer "
+                   "may still hold the typed reply, which every later reply "
+                   "refuses until the owner empties it")
+# Said when the composer held text before the reply was typed: not this
+# reply's, so the owner decides what it is; every reply refuses it meanwhile.
+REPLY_DRAFT_NEXT = ("report that the conversation's composer held text before "
+                    "the reply was typed (a draft not from this reply), which "
+                    "every reply refuses until the owner empties it")
+
+
+def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
+    """Continue only a saved, unchanged issued branch, with one possible click.
+
+    As run_prompt's, a stage that meets the deadline exits 5 (timed_out)
+    naming that stage and what had been sent, and nothing more is asked of
+    the page: no take-back, no second click (finding 27:2)."""
+    where = target.get("port", PORT)
+    clock.left = _run_prompt.left = "nothing"
+
+    def late_now():
+        return late() or getattr(ws, "timed_out", False)
+    clock.conversation_id = conv
+    clock.reply = True
+    clock.reply_own = None
+    clock.enter("prepare")
+    if read_state(ws).get("policy"):
+        dismiss_policy(ws)
+    wait_signed_in(ws, port=where)
+    try:
+        before = issued_record(conv).get("history")
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: the saved conversation proof could not be read: {exc}; "
+              "nothing sent", file=sys.stderr)
+        main.next_move = "report the unreadable saved conversation proof"
+        return 8
+    # A registered reply saves its user message before the answer; until a
+    # fetch extends the proof through that answer, the branch is unsettled.
+    if not before or _role(before[-1]) != "assistant":
+        print("ERROR: the issued conversation has no settled saved history; "
+              "fetch it before replying", file=sys.stderr)
+        main.next_move = f"run `ask.py fetch {conv}`; report a missing history proof"
+        return 8
+    # This reply's prompt number on the branch (0 first), from the proof it
+    # continues: a fetch may save past it before it settles (finding 14:6).
+    clock.reply_own = sum(1 for node in before if _role(node) == "user")
+    last_user_id = last_saved_user_id(before)
+    # The navigation boots the page again, and a workspace account's policy
+    # modal can come up over it as over a new window (finding 17:8).
+    opened = open_conversation(ws, conv)
+    if not opened and read_state(ws).get("policy") and dismiss_policy(ws):
+        opened = open_conversation(ws, conv, refresh=True)
+    if not opened:
+        print("ERROR: the requested conversation did not open; nothing sent",
+              file=sys.stderr)
+        return 8
+    refusal, rc = reply_before(ws, conv, before)
+    if refusal and late_now():
+        return timed_out(clock, "nothing", where)
+    if refusal:
+        print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
+        if rc == 9 or refusal == REPLY_GAINED:
+            main.next_move = reply_refused_next(conv, refusal)
+        return rc
+    if effort != "keep" and not (ensure_effort(ws, effort)
+                                 or ensure_effort(ws, effort)):
+        if late_now():
+            return timed_out(clock, "nothing", where)
+        print("ERROR: could not set effort; nothing sent", file=sys.stderr)
+        return 7
+    model = read_model(ws) if meta_path else None
+    state = read_state(ws)
+    clock.enter("insert")
+    token, refusal = arm_reply_guard(ws, conv, last_user_id)
+    if refusal and late_now():
+        return timed_out(clock, "nothing", where)
+    if refusal:
+        print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
+        return 8
+    clock.left = _run_prompt.left = "typed"
+    _typed, refusal = insert_prompt(ws, prompt, token,
+                                    refusals=REPLY_STEP_REFUSALS)
+    if late_now():
+        # The page may still be inserting: no take-back is tried.
+        return timed_out(clock, "typed", where)
+    if refusal and refusal.startswith(REPLY_STEP_REFUSALS["not empty"]):
+        # Refused before any text went in: the composer held text that is
+        # not this reply, which no take-back may touch (finding 17:7).
+        disarm_guard(ws, token)
+        print(f"ERROR: that conversation's composer already held text before "
+              f"the reply was typed, which is left as it is; nothing typed or "
+              f"sent", file=sys.stderr)
+        main.next_move = REPLY_DRAFT_NEXT
+        return 8
+    if refusal:
+        # A refused insertion can leave part of the text in this existing
+        # conversation's composer, which every later reply would refuse.
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {NEXT_MOVE[8]}"
+        return 8
+    # The request-service proof includes text invisible in the virtualized
+    # DOM. Recheck it immediately before the guarded click as well.
+    refusal, rc = reply_before(ws, conv, before)
+    if refusal and late_now():
+        return timed_out(clock, "typed", where)
+    if refusal:
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        main.next_move = (reply_refused_next(conv, refusal)
+                          if rc == 9 or refusal == REPLY_GAINED
+                          else NEXT_MOVE[8])
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {main.next_move}"
+        return rc
+    # The armed record removes itself after a minute, and the recheck can
+    # take longer: arm again on the same proof just before the click.
+    old_token = token
+    token, refusal = arm_reply_guard(ws, conv, last_user_id)
+    if refusal and late_now():
+        return timed_out(clock, "typed", where)
+    if refusal:
+        taken = _take_back_reply(ws, conv, old_token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = (f"{REPLY_LEFT_NEXT}; then report the "
+                              f"conversation")
+        return 8
+    refusal, prior_mark = mark_replied(conv, prompt, len(before))
+    if refusal:
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {NEXT_MOVE[8]}"
+        return 8
+    clock.enter("click")
+    clock.left = _run_prompt.left = "maybe"
+    clicked, refusal = click_send(ws, token, prompt,
+                                  refusals=REPLY_STEP_REFUSALS)
+    if clicked is False:
+        clock.left = _run_prompt.left = "typed"
+        unmarked = unmark_replied(conv, prior_mark)
+        if late_now():
+            if unmarked:
+                print(f"chatgpt-app: {unmarked}", file=sys.stderr)
+            return timed_out(clock, "typed", where)
+        # A step refused before its click ('changed', 'gone', 'no composer',
+        # 'not the prompt') leaves the typed reply in this existing
+        # conversation's composer, which every later reply would refuse as
+        # a draft not its own: take it back as after any refusal past the
+        # insertion (finding 29:2). The emptied 'no button' case reads empty.
+        taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}"
+              + (f"; {unmarked}" if unmarked else ""), file=sys.stderr)
+        if unmarked:
+            main.next_move = (f"report that the reply mark of {conv} may "
+                              f"refuse the owner's later turns; then "
+                              f"{NEXT_MOVE[8]}")
+        if not taken:
+            main.next_move = (f"{REPLY_LEFT_NEXT}; then "
+                              f"{main.next_move or NEXT_MOVE[8]}")
+        return 8
+    if late_now():
+        # Never clicked again: an answer the deadline cut off may have been
+        # a click, and the reply mark stays for the fetch to check.
+        return timed_out(clock, "maybe", where)
+    # True and unknown clicks both go to the graph. Existing rendered turns
+    # cannot be evidence that this reply registered. Never reinsert or click
+    # again, even if the page answers without the new turn.
+    clock.enter("register")
+    refused = await_reply_issue(ws, conv, prompt, before, clock)
+    if refused and refused[0] == 11:
+        clock.done()
+        target["conversation_id"] = conv
+        print(conv, flush=True)
+        clock.printed_id = conv
+        clock.left = _run_prompt.left = "issued"
+        print(f"chatgpt-app: reply unsettled: conversation {conv} stores this "
+              f"reply, but {refused[1]}", file=sys.stderr)
+        main.next_move = FETCH_LATER_NEXT.format(conv=conv)
+        return 11
+    if refused and refused[0] == 5 and late_now():
+        return timed_out(clock, "maybe", where)
+    if refused and refused[0] == 9 and clock.left == "stored":
+        # Proven stored, then refused by its proof: registered, so the id is
+        # printed as after any registration and stays issued (finding 39:2).
+        clock.done()
+        target["conversation_id"] = conv
+        print(conv, flush=True)
+        clock.printed_id = conv
+        print(f"ERROR: the continued conversation was refused: {refused[1]}; "
+              f"reply was not sent again", file=sys.stderr)
+        main.next_move = refused_fetch_next(conv, refused[1])
+        return 9
+    if refused:
+        rc, why = refused
+        print(f"ERROR: {why}; reply was not sent again", file=sys.stderr)
+        main.next_move = (REPLY_OTHER_TURN_NEXT.format(
+                              conv=conv, mark=replied_file(conv))
+                          if why in (REPLY_OTHER_TURN, REPLY_AFTER_OTHER_TURN)
+                          else CHECK_BEFORE_RESEND_NEXT)
+        return rc
+    return finish_prompt(ws, target, conv, timeout, meta_path, model, state,
+                         clock, reply=True)
+
+
+def settled_reply_snapshot(ws, conv, own=None, tries=30):
+    """(turn, error, refused): distinguish unfinished from proven invalid.
+
+    Only the branch through the reply's own turn is checked and saved: the
+    registration proof ends at the reply's prompt, and turns after it are
+    the owner's, which a later reply sees as gained turns (finding 13:5).
+    `own` is the reply's prompt number (0 first); without it, the saved
+    proof's last prompt, which a fetch may have saved past (finding 14:6).
+
+    Only a contradicted proof is refused. A branch that fails the turn
+    checks (an answer carrying another turn_exchange_id, the open handoff
+    case of reference/ui-contract.md) contradicts nothing sent or saved: it
+    is asked again as a send's settled_snapshot asks, `tries` times, and is
+    then unsettled, never refused (finding 22:3)."""
+    if own is None:
+        try:
+            saved = issued_record(conv).get("history") or []
+        except (OSError, ValueError) as exc:
+            return (None, f"the saved conversation proof could not be read: "
+                    f"{exc}", False)
+        own = sum(1 for node in saved if _role(node) == "user") - 1
+    if own < 0:
+        return None, "the saved reply registration holds no prompt", False
+    err = "the reply did not settle"
+    while not late():
+        graph, err, why = _snapshot(ws, conv)
+        if err is None:
+            path, err = selected_path(graph)
+            if err is None:
+                users = [n for n, node in enumerate(path)
+                         if _role(node) == "user"]
+                if len(users) > own + 1:
+                    path = path[:users[own + 1]]
+                turns, err = _path_turns(path)
+            if err is None:
+                err = remember_history(conv, graph, own_prompt=own)
+                # An unsaved or unread proof contradicts nothing: unsettled,
+                # as for a send's settled_snapshot (finding 33:2).
+                return (turns[-1] if err is None else None, err,
+                        err is not None and not proof_unwritten(err))
+            if not pending_turn(err):
+                tries -= 1
+                if tries <= 0:
+                    return None, err, False
+        elif why == "a read failed":
+            return None, err, False
+        pause(SNAPSHOT_EVERY_S)
+    return None, err, False
 
 
 def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
@@ -4402,6 +5375,17 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         if rc == 5:
             main.next_move = CHECK_BEFORE_RESEND_NEXT
         return rc
+    return finish_prompt(ws, target, conv, timeout, meta_path, model, before,
+                         clock)
+
+
+def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
+                  reply=False):
+    """The shared issuance, output, reply wait and metadata for both sends."""
+    where = target.get("port", PORT)
+    def late_now():
+        return late() or getattr(ws, "timed_out", False)
+
     target["conversation_id"] = conv
     print(conv, flush=True)
     clock.printed_id = conv
@@ -4430,8 +5414,11 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     write_meta(False)
     # The reads that report a reply still arriving come after the wait, so
     # the wait ends a little before the deadline to leave them room.
-    text, settled = poll_reply(ws, 0, timeout, deadline=clock.deadline - min(
-        REPORT_RESERVE_S, max(clock.deadline - time.monotonic(), 0) / 2))
+    text, settled = poll_reply(
+        ws, before.get("assistant_turns", 0) if reply else 0, timeout,
+        base_turn=before.get("last_turn") if reply else None,
+        deadline=clock.deadline - min(
+            REPORT_RESERVE_S, max(clock.deadline - time.monotonic(), 0) / 2))
     if ATTESTATION_TEXT in text:
         clock.done()
         clock.attested = True
@@ -4445,7 +5432,27 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         clock.enter("settle")
         # The page can settle before the server reports the stream COMPLETE
         # and the answer finished; the same snapshot a fetch reads decides.
-        turn, _prompts, err = settled_snapshot(ws, conv)
+        if reply:
+            turn, err, refused = settled_reply_snapshot(
+                ws, conv, getattr(clock, "reply_own", None))
+            if refused:
+                clock.done()
+                print(f"ERROR: the continued conversation was refused: {err}",
+                      file=sys.stderr)
+                main.next_move = ("the conversation id remains issued; report "
+                                  "the stored reply/history mismatch before "
+                                  "sending again")
+                return 9
+        else:
+            turn, _prompts, err = settled_snapshot(ws, conv)
+            if turn is None and err and err.startswith(PROOF_REFUSED):
+                # Read and contradicting the proof, as a reply's refusal: not
+                # unsettled, and a later fetch cannot settle it (finding 23:4).
+                clock.done()
+                print(f"ERROR: the sent conversation was refused: {err}",
+                      file=sys.stderr)
+                main.next_move = SEND_REFUSED_NEXT
+                return 9
         if turn is None:
             settled, why = False, f"its snapshot did not pass ({err})"
     clock.done()
@@ -4469,18 +5476,70 @@ _run_prompt.left = "nothing"
 REPORT_RESERVE_S = 3
 
 
+# A send refused after its id was printed: the id stays issued.
+SEND_REFUSED_NEXT = ("the conversation id remains issued; report the changed "
+                     "conversation to the owner; never resend the prompt")
+
+
 # The flags that used to put a prompt where no new id could be proved.
 REMOVED_FLAGS = {
-    "--continue": "every send opens a new conversation (d-ah-20261010-155932); "
-                  "the owner types follow-ups into a shown conversation "
-                  "themselves",
+    "--continue": "ordinary sends open a new conversation (d-ah-20261010-155932); "
+                  "use `reply ID --prompt-file PATH` for a verified "
+                  "continuation (d-ah-20261013-210432)",
     "--temporary": "a temporary chat has no conversation id, so it can never "
                    "be issued or fetched",
-    "--new": "every send is a new conversation; drop the flag",
+    "--new": "every ordinary send is a new conversation; drop the flag "
+             "(`reply ID --prompt-file PATH` is the one route that continues "
+             "an issued conversation)",
 }
 
 
 # The NEXT line for a prompt given twice or a prompt file that gives none.
+# `reply` is a subcommand word: a new send whose first argument is exactly
+# that word goes by --prompt-file, never as arguments (finding 12:5); one
+# argument that only begins with it ("reply to this") is a prompt (23:2).
+REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
+                   "PATH|-`; a new send whose first argument would be the "
+                   "word 'reply' gives its prompt by --prompt-file PATH|-")
+# The NEXT line for `reply ID` given --window, --port or --all (36:2).
+REPLY_SELECTOR_NEXT = ("drop --window, --port and --all: `ask.py reply ID "
+                       "--prompt-file PATH|-` finds the issued conversation "
+                       "by its id alone")
+# The NEXT line for `reply ID` given no prompt or more than one (40:4).
+REPLY_PROMPT_NEXT = ("give the reply its prompt once: `ask.py reply ID "
+                     "--prompt-file PATH|-` ('-': stdin), or one PROMPT "
+                     "argument after the id")
+# The NEXT line for `reply ID` with an id no send issued.
+REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
+                       "stdout; a new send whose first argument would be the "
+                       "word 'reply' gives its prompt by --prompt-file PATH|-")
+# A refused fetch leaves the conversation readable as it stands: read and show
+# never check the saved proof (finding 12:6).
+REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
+                      "read {conv}` and `ask.py show {conv}` still show it as "
+                      "it stands; never resend or fetch again to replace it")
+# A continued conversation whose saved proof or reply mark cannot be read: a
+# local file fault, not a changed conversation (findings 34:2, 38:3).
+PROOF_UNREAD_NEXT = ("report to the owner that the saved file {path} could "
+                     "not be read; the conversation is not shown changed, and "
+                     "`ask.py read {conv}` and `ask.py show {conv}` still show "
+                     "it; fetch again only once the owner has repaired that "
+                     "file; never resend")
+
+
+def proof_unread_next(conv, err):
+    """PROOF_UNREAD_NEXT naming the local file that could not be read."""
+    path = (replied_file(conv) if err.startswith(MARK_UNREAD)
+            else history_file(conv))
+    return PROOF_UNREAD_NEXT.format(conv=conv, path=path)
+
+
+PENDING_REPLY_NEXT = ("report to the owner that the turn after the saved "
+                      "history is not the reply an unknown click typed; "
+                      "`ask.py read {conv}` and `ask.py show {conv}` show it; "
+                      "only if the owner finds that turn is their own and the "
+                      "reply was never sent, emptying the reply mark {mark} "
+                      "lets `ask.py fetch {conv}` save it; never resend")
 PROMPT_SOURCE_NEXT = ("give the prompt once: as the one argument, or by "
                       "--prompt-file PATH ('-' for stdin) holding UTF-8 text, "
                       "never both")
