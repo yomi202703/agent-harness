@@ -1,5 +1,5 @@
 # TODO row t-ah-20261016-181712 (d-ah-20261016-181712): the reviewer brief runs only the named checks and reports only inside the row's owned paths.
-lane = "herdr-scope-1"
+lane = "herdr-brief-scope-1"
 owned_paths = ["skills/herdr-ops/scripts/_common.py", "skills/herdr-ops/scripts/tests/**"]
 forbidden_paths = ["contracts/**", "docs/**"]
 on_deviation = "stop_and_report"
