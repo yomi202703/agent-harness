@@ -1,0 +1,13 @@
+# TODO row t-ah-20261016-192634 (d-ah-20261016-175537): narrow shared skills to claude, codex and pi; fix two findings.
+lane = "skill-policy-2"
+owned_paths = ["scripts/skill_policy.py", "scripts/skill_identity.py", "scripts/check_skill_policy.py", "scripts/check_skill_lifecycle.py", "scripts/harnessctl.py", "scripts/skillctl.py", "tests/test_skillctl.py", "tests/test_harnessctl.py", "harness/config/surfaces.toml", "tests/test_skill_identity.py", "tests/test_skill_policy_adapters.py", "tests/test_skill_policy_boundary.py", "tests/test_skill_lifecycle.py", "tests/EVIDENCE.jsonl", "README.md", "harness/global/reference/HARNESS.md"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skill-policy-tests"
+command = ["python3", "-m", "unittest", "tests.test_skill_identity", "tests.test_skill_policy_adapters", "tests.test_skill_policy_boundary", "tests.test_skill_lifecycle", "tests.test_harnessctl", "tests.test_skillctl"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
