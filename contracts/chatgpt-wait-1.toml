@@ -1,0 +1,13 @@
+# TODO row t-ah-20261016-114849 (d-ah-20261016-114849): chatgpt-app issues the conversation id at registration, sends run in the background with a 20-minute deadline, and fetch polls an issued conversation until its reply settles; the session, not the owner, verifies a reply that had not settled. Owner 2026-10-16: 「返答がなければ確認するのをsession側にする、実行はbackgroundでtimeout20分、定期的に確認する仕組みに変更する. todoに残して」.
+lane = "chatgpt-wait-1"
+owned_paths = ["skills/chatgpt-app/**", "_dev/plan/chatgpt-app-wait-design.md"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "chatgpt-app-guards"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests/test_send_guards.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
