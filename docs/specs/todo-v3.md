@@ -1273,7 +1273,9 @@ The existing queue validator/writer/completion entrypoints recognize v3 while
 retaining legacy/v2 behavior. Reviewer acceptance produces a landing candidate;
 only reconciliation on main can mark a v3 row done. Lane validation reuses the
 farm's globs and active refs, checks rename endpoints and the anchored contract,
-and permits only notes under a Spec's implicit ownership.
+and permits only notes under a Spec's implicit ownership. Lane conflicts are
+judged on the lane contract's owned paths, since the controller may narrow
+them from the Spec; changed paths must fall within both.
 
 Migration was rehearsed on a copy of the actual 83-line v2 queue: its archive
 preserves all bytes; 45 v3 rows remain, including the three dropped phase rows
