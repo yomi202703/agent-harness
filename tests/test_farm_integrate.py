@@ -55,6 +55,12 @@ class IntegrateTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        # Lane cleanup must only inspect this test's temporary Claude config.
+        patcher = patch.dict(os.environ, {
+            "CLAUDE_CONFIG_DIR": str(self.root / "claude-config"),
+        })
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.repo = self.root / "repo"
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
