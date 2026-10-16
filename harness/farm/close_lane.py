@@ -39,7 +39,9 @@ removed, keeping their reports, ledgers, events and traces; a run with a live
 worker or an open question is kept and named (herdr-ops scratch.py,
 d-ah-20261013-205244).
 The closed worktree's Claude Code project directory is also removed; a live
-session or ambiguous ownership keeps it and is reported (d-ah-20261015-144840).
+session (after a short wait for workers still exiting) or ambiguous ownership
+keeps it and is reported with the `--claude-project-only` command that removes
+it later (d-ah-20261015-144840).
 
 What it does not check is whether the lane's work was integrated *through the
 farm* rather than landing some other way. The registry cannot see that, and the
@@ -254,10 +256,11 @@ def _is_receipt_path(status_line: str) -> bool:
     return path.startswith(RECEIPT_ROOT) or path == RECEIPT_ROOT.rstrip("/")
 
 
-def recovery_command(repo: Path, registry: Path, lane: str) -> str:
+def recovery_command(repo: Path, registry: Path, lane: str,
+                     option: str = "--commit-only") -> str:
     return shlex.join(["python3", str(HERE / "close_lane.py"), lane,
                        "--repo", str(repo), "--registry", str(registry.resolve()),
-                       "--commit-only"])
+                       option])
 
 
 def recorded_row(registry: Path, entry, registry_mod) -> dict:
@@ -453,6 +456,8 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
             continue
         except PermissionError:
             pass  # A process we cannot inspect is still potentially live.
+        except OverflowError:
+            return f"cannot establish session liveness: {record}"
         try:
             data = json.loads(record.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -494,22 +499,32 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     return ""
 
 
-def close_claude_project(worktree: Path) -> str:
+# Closing a lane closes its worker tabs just before this check, and a claude
+# worker may still be exiting then; wait this long for its sessions to end.
+CLAUDE_EXIT_GRACE = 10.0
+
+
+def close_claude_project(worktree: Path, retry: str = "") -> str:
     """Remove only this closed lane's project; return a reported retention reason."""
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
     projects = config / "projects"
     project = projects / claude_project_name(worktree)
+    then = f"; once the cause is gone, run: {retry}" if retry else ""
+    deadline = time.monotonic() + CLAUDE_EXIT_GRACE
     try:
         if not project.exists() and not project.is_symlink():
             return ""
         if projects.is_symlink() or project.is_symlink() or not project.is_dir():
-            return f"Claude project kept: {project} (not an unlinked project directory)"
+            return f"Claude project kept: {project} (not an unlinked project directory){then}"
         problem = claude_project_problem(project, worktree, config)
+        while problem.startswith("live session") and time.monotonic() < deadline:
+            time.sleep(0.25)
+            problem = claude_project_problem(project, worktree, config)
         if problem:
-            return f"Claude project kept: {project} ({problem})"
+            return f"Claude project kept: {project} ({problem}){then}"
         shutil.rmtree(project)
-    except (OSError, ValueError) as exc:
-        return f"Claude project kept: {project} ({exc})"
+    except (OSError, ValueError, OverflowError) as exc:
+        return f"Claude project kept: {project} ({exc}){then}"
     return ""
 
 
@@ -534,7 +549,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="commit an already closed row and contract without closing again")
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
+    parser.add_argument("--claude-project-only", action="store_true",
+                        help="remove an already closed lane's Claude Code project "
+                             "that its close kept")
     args = parser.parse_args(argv)
+    if args.claude_project_only and (args.abandon or args.keep_worktree or args.no_commit
+                                     or args.commit_only or args.check_only):
+        parser.error("--claude-project-only cannot be combined with other modes")
     if args.abandon and (args.keep_worktree or args.commit_only or args.no_commit):
         parser.error("--abandon cannot be combined with --keep-worktree, "
                      "--commit-only or --no-commit")
@@ -553,6 +574,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"close-lane: {exc}", file=sys.stderr)
         return 2
     recovery = recovery_command(repo, registry, args.lane)
+    claude_retry = recovery_command(repo, registry, args.lane, "--claude-project-only")
+    if args.claude_project_only:
+        if not entry.closed_at:
+            print(f"close-lane: lane {args.lane!r} is not closed; "
+                  "--claude-project-only requires a closed row", file=sys.stderr)
+            return 2
+        problem = close_claude_project(registry_mod.worktree_path(entry), claude_retry)
+        if problem:
+            print(f"close-lane: {problem}", file=sys.stderr)
+            return 1
+        print(f"CLOSE-LANE-OK {args.lane} Claude project removed or absent")
+        return 0
     if args.commit_only:
         if not entry.closed_at:
             print(f"close-lane: lane {args.lane!r} is not closed; "
@@ -684,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     closed = record_close(registry, args.lane, when, registry_mod, abandoned)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
-    claude_problem = close_claude_project(worktree)
+    claude_problem = close_claude_project(worktree, claude_retry)
     for problem in (runs_problem, claude_problem):
         if problem:
             print(f"close-lane: lane closed, but {problem}", file=sys.stderr)

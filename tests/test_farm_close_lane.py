@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -929,21 +930,63 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertFalse(mine.exists())
         self.assertTrue(other.is_dir())
 
+    def session(self, pid: int) -> Path:
+        sessions = self.claude / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        record = sessions / f"{pid}.json"
+        record.write_text(json.dumps({"pid": pid, "sessionId": "live",
+                                      "cwd": str(self.worktree)}), encoding="utf-8")
+        return record
+
     def test_a_live_session_keeps_the_project_and_the_close_says_so(self) -> None:
         mine = self.mine()
-        sessions = self.claude / "sessions"
-        sessions.mkdir(parents=True)
-        record = sessions / f"{os.getpid()}.json"
-        record.write_text(json.dumps({"pid": os.getpid(), "sessionId": "live",
-                                      "cwd": str(self.worktree)}), encoding="utf-8")
+        record = self.session(os.getpid())
         errors = io.StringIO()
-        with redirect_stderr(errors):
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
             self.assertEqual(self.run_close(), 1)
         self.assertTrue((mine / "s-1.jsonl").is_file())
         self.assertIn(f"Claude project kept: {mine} (live session pid={os.getpid()}",
                       errors.getvalue())
         self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
         self.assertFalse(self.worktree.exists())
+
+    def test_a_kept_project_names_the_command_that_removes_it_later(self) -> None:
+        # Rerunning the close refuses a closed lane, so the report must name
+        # a command that removes the kept project once its session ends.
+        mine = self.mine()
+        record = self.session(os.getpid())
+        errors = io.StringIO()
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        retry = errors.getvalue().split("once the cause is gone, run: ")[1].splitlines()[0]
+        argv = shlex.split(retry)
+        self.assertEqual(argv[-1], "--claude-project-only")
+        record.unlink()
+        self.assertEqual(self.mod.main(argv[2:]), 0)
+        self.assertFalse(mine.exists())
+
+    def test_a_worker_still_exiting_is_waited_for(self) -> None:
+        # Closing the lane has just closed this worker's tab; its process ends
+        # a moment later, and the close must not report a spurious keep.
+        mine = self.mine()
+        worker = subprocess.Popen(["sleep", "1"])
+        self.addCleanup(worker.wait)
+        record = self.session(worker.pid)
+        reaper = threading.Thread(target=lambda: (worker.wait(), record.unlink()))
+        reaper.start()
+        self.addCleanup(reaper.join)
+        self.assertEqual(self.run_close(), 0)
+        self.assertFalse(mine.exists())
+
+    def test_an_out_of_range_session_pid_keeps_the_project(self) -> None:
+        mine = self.mine()
+        self.session(2 ** 80)
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertTrue((mine / "s-1.jsonl").is_file())
+        self.assertIn("cannot establish session liveness", errors.getvalue())
+        self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
 
     def test_a_project_another_cwd_owns_is_kept(self) -> None:
         # lane.demo and lane-demo encode to one name; the transcript tells them apart.
