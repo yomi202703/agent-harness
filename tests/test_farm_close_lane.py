@@ -930,22 +930,32 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertFalse(mine.exists())
         self.assertTrue(other.is_dir())
 
-    def session(self, pid: int) -> Path:
+    def session(self, pid: int, data: dict | None = None) -> Path:
         sessions = self.claude / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)
         record = sessions / f"{pid}.json"
-        record.write_text(json.dumps({"pid": pid, "sessionId": "live",
-                                      "cwd": str(self.worktree)}), encoding="utf-8")
+        if data is None:
+            data = {"pid": pid, "sessionId": "live", "cwd": str(self.worktree)}
+        record.write_text(json.dumps(data), encoding="utf-8")
         return record
+
+    def claude_process(self, seconds: float = 60) -> subprocess.Popen:
+        """A live process whose argv names claude, as Claude Code's does."""
+        process = subprocess.Popen([sys.executable, "-c", "import sys, time; "
+                                    "time.sleep(float(sys.argv[1]))", str(seconds), "claude"])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
 
     def test_a_live_session_keeps_the_project_and_the_close_says_so(self) -> None:
         mine = self.mine()
-        record = self.session(os.getpid())
+        worker = self.claude_process()
+        record = self.session(worker.pid)
         errors = io.StringIO()
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
             self.assertEqual(self.run_close(), 0)
         self.assertTrue((mine / "s-1.jsonl").is_file())
-        self.assertIn(f"Claude project kept: {mine} (live session pid={os.getpid()}",
+        self.assertIn(f"Claude project kept: {mine} (live session pid={worker.pid}",
                       errors.getvalue())
         self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
         self.assertFalse(self.worktree.exists())
@@ -954,7 +964,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         # Rerunning the close refuses a closed lane, so the report must name
         # a command that removes the kept project once its session ends.
         mine = self.mine()
-        record = self.session(os.getpid())
+        record = self.session(self.claude_process().pid)
         errors = io.StringIO()
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
             self.assertEqual(self.run_close(), 0)
@@ -969,8 +979,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         # Closing the lane has just closed this worker's tab; its process ends
         # a moment later, and the close must not report a spurious keep.
         mine = self.mine()
-        worker = subprocess.Popen(["sleep", "1"])
-        self.addCleanup(worker.wait)
+        worker = self.claude_process(1)
         record = self.session(worker.pid)
         reaper = threading.Thread(target=lambda: (worker.wait(), record.unlink()))
         reaper.start()
@@ -1002,12 +1011,64 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         # to rerun close_lane.py, which refuses a closed lane; the kept project
         # is reported with its own retry instead.
         mine = self.mine()
-        self.session(os.getpid())
+        self.session(self.claude_process().pid)
         errors = io.StringIO()
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
             self.assertEqual(self.run_close(), 0)
         self.assertTrue(mine.is_dir())
         self.assertIn("--claude-project-only", errors.getvalue())
+
+    def test_a_run_kept_for_a_working_worker_keeps_the_project(self) -> None:
+        # The kept run's worker may still be writing its transcript, whatever
+        # its sessions record says; the close keeps the project and names
+        # the retry.
+        mine = self.mine()
+        errors = io.StringIO()
+        with patch.object(self.mod, "close_herdr_runs",
+                          return_value="herdr runs tied to the lane were kept: working"), \
+                redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertTrue((mine / "s-1.jsonl").is_file())
+        self.assertIn(f"Claude project kept: {mine} (herdr runs tied to the lane were kept)",
+                      errors.getvalue())
+        self.assertIn("--claude-project-only", errors.getvalue())
+
+    def test_a_keep_worktree_close_removes_the_lane_project(self) -> None:
+        # The decision removes the project when a lane closes; --keep-worktree
+        # still closes it, and a session live in that worktree keeps it.
+        mine = self.mine()
+        self.assertEqual(self.run_close("--keep-worktree"), 0)
+        self.assertTrue(self.worktree.is_dir())
+        self.assertFalse(mine.exists())
+
+    def test_an_unrelated_session_record_in_another_shape_does_not_keep_it(self) -> None:
+        mine = self.mine()
+        self.session(self.claude_process().pid, {"version": 9, "where": "/srv/other"})
+        self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
+
+    def test_a_session_record_in_another_shape_naming_the_lane_keeps_it(self) -> None:
+        mine = self.mine()
+        self.session(self.claude_process().pid, {"workingDirectory": str(self.worktree)})
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0):
+            self.assertIn("live session", self.mod.close_claude_project(self.worktree))
+        self.assertTrue(mine.is_dir())
+
+    def test_a_reused_pid_that_is_not_claude_does_not_keep_the_project(self) -> None:
+        mine = self.mine()
+        other = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.session(other.pid)
+        self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
+
+    def test_a_transcript_without_a_cwd_does_not_keep_the_project(self) -> None:
+        mine = self.mine()
+        (mine / "s-2.jsonl").write_text(json.dumps({"type": "summary"}) + "\n",
+                                        encoding="utf-8")
+        self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
 
     def long_worktree(self) -> Path:
         long = self.base / ("long-segment-" * 16) / "lane-demo"

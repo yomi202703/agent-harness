@@ -478,6 +478,56 @@ def claude_project_dirs(projects: Path, worktree: Path) -> list[Path]:
     return found
 
 
+def claude_process(pid: int) -> bool:
+    """Whether a live pid still runs Claude Code, not a process that reused it.
+
+    The native build runs as `claude`, the npm build as node on a claude-code
+    script; either way its argv names claude. When ps cannot answer, assume
+    it does, so an uninspectable process keeps the project.
+    """
+    try:
+        result = subprocess.run(["ps", "-p", str(pid), "-o", "args="],
+                                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if result.returncode:
+        return bool(result.stderr.strip())  # No such process prints nothing.
+    return "claude" in result.stdout.lower()
+
+
+def _strings(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return []
+
+
+def claude_session_names(text: str, project: Path, worktree: Path,
+                         session_ids: set[str]) -> bool:
+    """Whether a sessions/<pid>.json record ties its process to this project.
+
+    Any value counts, not only cwd and sessionId, so a record in another
+    shape is still judged by what it says; one that names neither this
+    worktree, this project nor one of its sessions belongs to another.
+    """
+    try:
+        values = _strings(json.loads(text))
+    except ValueError:
+        values = []
+        if (str(worktree) in text or project.name in text
+                or any(sid in text for sid in session_ids)):
+            return True
+    for value in values:
+        if value in session_ids or value == project.name or value == str(worktree):
+            return True
+        if value.startswith("/") and claude_project_name(Path(value)) == project.name:
+            return True
+    return False
+
+
 def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     """A reason to keep this exact directory, or empty when it can be removed."""
     transcripts = list(project.glob("*.jsonl"))
@@ -501,20 +551,17 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
         except OverflowError:
             return f"cannot establish session liveness: {record}"
         try:
-            data = json.loads(record.read_text(encoding="utf-8"))
+            text = record.read_text(encoding="utf-8")
         except FileNotFoundError:
             continue  # Claude removed its registration while exiting.
-        if (not isinstance(data, dict) or not isinstance(data.get("cwd"), str)
-                or not Path(data["cwd"]).is_absolute()
-                or not isinstance(data.get("sessionId"), str)):
-            return f"cannot establish session ownership: {record}"
-        if (claude_project_name(Path(data["cwd"])) == project.name
-                or Path(data["cwd"]) == worktree
-                or data.get("sessionId") in session_ids):
+        if (claude_session_names(text, project, worktree, session_ids)
+                and claude_process(pid)):
             return f"live session pid={pid} ({record})"
 
     # Slugs are lossy: e.g. lane.a and lane-a share one directory. Never
     # remove a directory whose transcript identifies another original cwd.
+    # A transcript with no cwd line (only summaries, say) names no owner, so
+    # it neither keeps the directory nor counts as this worktree's.
     index = project / "sessions-index.json"
     if index.exists():
         data = json.loads(index.read_text(encoding="utf-8"))
@@ -526,7 +573,6 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     for transcript in transcripts:
         if transcript.is_symlink():
             return f"transcript is a symlink: {transcript}"
-        found = False
         with transcript.open(encoding="utf-8") as stream:
             for line in stream:
                 if not line.strip():
@@ -535,10 +581,7 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
                 if isinstance(data, dict) and "cwd" in data:
                     if data["cwd"] != str(worktree):
                         return f"another cwd owns {transcript}: {data['cwd']}"
-                    found = True
                     break
-        if not found:
-            return f"cannot establish transcript ownership: {transcript}"
     return ""
 
 
@@ -547,8 +590,11 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
 CLAUDE_EXIT_GRACE = 10.0
 
 
-def close_claude_project(worktree: Path, retry: str = "") -> str:
-    """Remove only this closed lane's project; return a reported retention reason."""
+def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str:
+    """Remove only this closed lane's project; return a reported retention reason.
+
+    hold names a reason to keep every candidate without removing any.
+    """
     # Claude Code names a project from its physical cwd (getcwd), so resolve
     # a registry path that reaches the worktree through a symlink.
     worktree = Path(os.path.realpath(worktree))
@@ -561,15 +607,17 @@ def close_claude_project(worktree: Path, retry: str = "") -> str:
     except OSError as exc:
         return f"Claude project kept: {projects} ({exc}){then}"
     return "; ".join(filter(None, (
-        remove_claude_project(project, projects, worktree, config, then, deadline)
+        remove_claude_project(project, projects, worktree, config, then, deadline, hold)
         for project in candidates)))
 
 
 def remove_claude_project(project: Path, projects: Path, worktree: Path, config: Path,
-                          then: str, deadline: float) -> str:
+                          then: str, deadline: float, hold: str = "") -> str:
     try:
         if not project.exists() and not project.is_symlink():
             return ""
+        if hold:
+            return f"Claude project kept: {project} ({hold}){then}"
         if projects.is_symlink() or project.is_symlink() or not project.is_dir():
             return f"Claude project kept: {project} (not an unlinked project directory){then}"
         problem = claude_project_problem(project, worktree, config)
@@ -773,7 +821,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     closed = record_close(registry, args.lane, when, registry_mod, abandoned)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
-    claude_problem = close_claude_project(worktree, claude_retry)
+    # A run kept for a working worker may still be writing its transcript;
+    # keep the project with it and name the retry (d-ah-20261015-144840).
+    # --keep-worktree still closes the lane, so its project goes as well.
+    claude_problem = close_claude_project(
+        worktree, claude_retry,
+        "herdr runs tied to the lane were kept" if runs_problem else "")
     for problem in (runs_problem, claude_problem):
         if problem:
             print(f"close-lane: lane closed, but {problem}", file=sys.stderr)
