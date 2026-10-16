@@ -1149,6 +1149,17 @@ class CloseLaneClaudeProjectTest(LaneFixture):
             self.assertIn("live session", self.mod.close_claude_project(self.worktree))
         self.assertTrue(record.is_file())
 
+    def test_a_subdirectory_holding_no_record_is_not_a_session_id(self) -> None:
+        # memory/ holds no session record, so a live session of another cwd
+        # whose record carries that word is not this lane's.
+        mine = self.mine()
+        (mine / "memory").mkdir()
+        (mine / "memory" / "notes.md").write_text("kept\n", encoding="utf-8")
+        self.session(self.claude_process().pid, {"sessionId": "memory", "cwd": "/srv/other"})
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0):
+            self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
+
     def test_the_retry_keeps_the_project_while_herdr_runs_are_kept(self) -> None:
         # The close kept the project with a run whose worker was working; the
         # retry rechecks those runs instead of trusting the sessions record.

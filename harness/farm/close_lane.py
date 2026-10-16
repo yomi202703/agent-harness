@@ -543,10 +543,12 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     """A reason to keep this exact directory, or empty when it can be removed."""
     # The removal deletes nested session data too (<session>/subagents/*.jsonl),
     # so every record under the directory is judged, and a session directory's
-    # name counts as a session id alongside each record's stem.
+    # name counts as a session id alongside each record's stem. A subdirectory
+    # holding no record (memory/, say) is not a session's, so its name is not.
     transcripts = sorted(project.rglob("*.jsonl"))
     session_ids = ({p.stem for p in transcripts}
-                   | {p.name for p in project.iterdir() if p.is_dir()})
+                   | {p.name for p in project.iterdir()
+                      if p.is_dir() and any(p.rglob("*.jsonl"))})
     # Claude's sessions/<pid>.json includes cwd and sessionId for idle as well
     # as busy processes. Check ids too: a resumed session can have another cwd.
     # Without that directory no live session can be ruled out, so keep.
