@@ -2828,6 +2828,14 @@ PENDING_REPLY_DIFFERS = ("the stored user turn after the saved history is "
 # remember_history's error when the proof was proven but not written: the
 # conversation is not contradicted, so it is unsettled, never refused.
 PROOF_UNSAVED = "the conversation proof could not be saved"
+# Its error when the saved proof could not be read: that contradicts
+# nothing either, so after a send or a registered reply it is unsettled.
+PROOF_UNREAD = "the saved conversation proof could not be read"
+
+
+def proof_unwritten(err):
+    """Whether remember_history's error is local (unsaved or unread)."""
+    return bool(err) and err.startswith((PROOF_UNSAVED, PROOF_UNREAD))
 
 
 def remember_history(conv, graph, registration=False, own_turn=False,
@@ -2858,7 +2866,7 @@ def remember_history(conv, graph, registration=False, own_turn=False,
         try:
             record = issued_record(conv)
         except (OSError, ValueError) as exc:
-            return f"the saved conversation proof could not be read: {exc}"
+            return f"{PROOF_UNREAD}: {exc}"
         before = record.get("history")
         settled_pending = covered = False
         if before:
@@ -3442,11 +3450,9 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
                 _snapshot_note(attempt, started, whys, True)
                 if err:
                     # Not transient: the proof a later reply needs is unsaved.
-                    unsaved = err.startswith(
-                        (PROOF_UNSAVED, "the saved conversation proof could not be read"))
-                    return None, None, (
-                        f"{PROOF_NOT_SAVED if unsaved else PROOF_REFUSED}: "
-                        f"{err}")
+                    kind = (PROOF_NOT_SAVED if proof_unwritten(err)
+                            else PROOF_REFUSED)
+                    return None, None, f"{kind}: {err}"
                 return turn, prompts, None
             if err is None:
                 err = turn_err
@@ -4849,8 +4855,9 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     registered = dict(graph, current_node=node["id"])
                     clock.left = _run_prompt.left = "stored"
                     err = remember_history(conv, registered, registration=True)
-                    if err and err.startswith(PROOF_UNSAVED):
-                        # Proven sent, only its proof unwritten: unsettled.
+                    if proof_unwritten(err):
+                        # Proven sent, only its proof unwritten or unread:
+                        # unsettled.
                         return 11, err
                     return (9, err) if err else None
         pause(ISSUE_EVERY_S)
@@ -5117,8 +5124,10 @@ def settled_reply_snapshot(ws, conv, own=None, tries=30):
                 turns, err = _path_turns(path)
             if err is None:
                 err = remember_history(conv, graph, own_prompt=own)
+                # An unsaved or unread proof contradicts nothing: unsettled,
+                # as for a send's settled_snapshot (finding 33:2).
                 return (turns[-1] if err is None else None, err,
-                        err is not None and not err.startswith(PROOF_UNSAVED))
+                        err is not None and not proof_unwritten(err))
             if not pending_turn(err):
                 tries -= 1
                 if tries <= 0:

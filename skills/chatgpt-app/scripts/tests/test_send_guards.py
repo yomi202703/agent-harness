@@ -1465,6 +1465,29 @@ def test_a_reply_whose_settled_proof_is_not_saved_is_unsettled_not_refused(
         == "assistant"
 
 
+def test_a_reply_whose_settled_proof_cannot_be_read_is_unsettled_not_refused(
+        world, capsys, monkeypatch):
+    # After registration the saved proof cannot be read: that contradicts
+    # nothing sent or saved, so the reply is unsettled (11), as a send's
+    # settled_snapshot treats it, never a refusal (9) (finding 33:2).
+    conv = start_conversation(world, capsys)
+    poll, record = ask.poll_reply, ask.issued_record
+    def unreadable(*args, **kwargs):
+        def boom(*_args):
+            raise ValueError("not JSON")
+        monkeypatch.setattr(ask, "issued_record", boom)
+        return poll(*args, **kwargs)
+    monkeypatch.setattr(ask, "poll_reply", unreadable)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "mismatch" not in captured.err
+    assert "could not be read" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    monkeypatch.setattr(ask, "issued_record", record)
+
+
 def test_a_fetch_of_a_replied_conversation_whose_proof_is_not_saved_returns_it(
         world, capsys, monkeypatch):
     # Unchanged earlier turns plus the owner's follow-up: nothing contradicts
