@@ -42,6 +42,8 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
         action = OUTCOMES[9][1]
         if issued_id:
             action = f"conversation {issued_id} remains issued; {action}"
+        elif known_conversation_id:
+            action = f"known conversation {known_conversation_id}; this attempt established no new id; {action}"
         else:
             action = f"no id was issued; {action}"
     elif code == 11:
