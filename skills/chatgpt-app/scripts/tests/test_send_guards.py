@@ -222,6 +222,7 @@ class Window:
             conv = re.search(r'CONV = "([^"]+)"', js).group(1)
             want = json.loads(re.search(r'WANT = ("(?:[^"\\]|\\.)*")',
                                         js).group(1))
+            want = re.sub(r"\s+", "", want)
             anywhere = "ANYWHERE = true" in js
             prompts = self.account.conversations.get(self.shown())
             prompts = prompts if isinstance(prompts, list) else [prompts]
@@ -1229,7 +1230,7 @@ def test_a_reply_checks_history_and_exact_storage_at_the_send(
     ("missing-composer", False), ("no-row-foreign-prompt", False),
     ("selected-row-foreign-prompt", False), ("no-bubble", False),
     ("labelled-bubble", True), ("take-back-gained", True),
-    ("take-back-foreign", False)])
+    ("take-back-foreign", False), ("page-whitespace", True)])
 def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case, ready):
     # Evaluate the arming JavaScript itself with a supplied page snapshot.
     # The app may render a conversation without a highlighted sidebar row
@@ -1251,6 +1252,11 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
         bubbles.append("the owner's follow-up")
     elif case == "take-back-foreign":
         bubbles = ["another conversation's prompt"]
+    elif case == "page-whitespace":
+        # The page's \s and Python's differ: JavaScript keeps U+0085 and
+        # strips U+FEFF, so both sides strip by the page's (finding 25:3).
+        saved = "The issued\u0085last\ufeffprompt."
+        bubbles[-1] = "The issued\u0085 last\ufeff prompt."
     seen = {"href": ask.CONVERSATION_URL + conv,
             "row": ask.CONVERSATION_PREFIX + conv,
             "state": {"composer": True, "generating": False,

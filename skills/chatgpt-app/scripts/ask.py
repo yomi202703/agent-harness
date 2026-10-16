@@ -3313,11 +3313,11 @@ def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
     seen on a live page, so a mismatch fails closed with nothing sent.
     `anywhere` lets any rendered bubble hold it, for a take-back after
     the conversation gained turns: it only empties a composer holding
-    exactly the typed reply (_take_back_reply).
+    exactly the typed reply (_take_back_reply). Both sides are stripped
+    by the page's own \\s, never Python's, whose whitespace set differs
+    (U+0085, U+001C-U+001F, U+FEFF; finding 25:3).
     """
-    want = re.sub(r"\s+", "", last_prompt) if isinstance(
-        last_prompt, str) else ""
-    if not want:
+    if not isinstance(last_prompt, str) or not last_prompt.strip():
         return None, "the saved proof holds no last prompt to find on the page"
     token = os.urandom(8).hex()
     js = r"""(() => {
@@ -3325,10 +3325,12 @@ def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
       const seen = JSON.parse((%s)()), s = seen.state;
       const old = %s;
       if (old) { clearTimeout(old.timer); delete %s; }
+      const want = WANT.replace(/\s+/g, '');
       const bubbles = [...document.querySelectorAll(%s)].map(
         b => (b.textContent || '').replace(/\s+/g, ''));
-      const same = ANYWHERE ? bubbles.some(t => t.includes(WANT))
-        : bubbles.length > 0 && bubbles[bubbles.length - 1].includes(WANT);
+      const same = want !== '' && (ANYWHERE
+        ? bubbles.some(t => t.includes(want))
+        : bubbles.length > 0 && bubbles[bubbles.length - 1].includes(want));
       const armed = seen.href === %s + CONV
         && (seen.row === null || seen.row === %s + CONV)
         && s && s.composer === true && s.generating === false
@@ -3340,7 +3342,7 @@ def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
       }
       return JSON.stringify(Object.assign({reply_guard: true, token: TOKEN,
                                           armed: !!armed, same}, seen));
-    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(want),
+    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(last_prompt),
                json.dumps(bool(anywhere)),
                _js_snapshot(), GUARD, GUARD, json.dumps(USER_TURN),
                json.dumps(CONVERSATION_URL),

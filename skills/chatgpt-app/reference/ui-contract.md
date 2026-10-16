@@ -226,7 +226,9 @@ absent. The reply guard accepts an absent row on that exact route too; a row
 naming another conversation refuses. The route can be stale after in-app
 navigation, so the guard also ties the page to the issued graph: the last
 rendered `[data-user-message-bubble]`, whitespace removed, must hold the saved
-proof's last prompt, whitespace removed, or nothing is typed (finding 24:2;
+proof's last prompt, whitespace removed, both by the page's JavaScript `\s`
+(never Python's, whose set differs at U+0085, U+001C-U+001F and U+FEFF;
+finding 25:3), or nothing is typed (finding 24:2;
 a take-back after gained turns accepts any rendered bubble). That a rendered
 bubble holds its stored prompt is read from the bundle's selector, not yet
 seen on a live page; if every reply refuses with "the page's last rendered
