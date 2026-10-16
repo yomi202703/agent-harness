@@ -151,7 +151,8 @@ def main(argv):
         raise ValueError("use send, reply, fetch, invocation, attempt, status or instances")
     command = argv[0]
     if command == "invocation" and len(argv) == 2:
-        print(json.dumps(inspect(argv[1]), ensure_ascii=False))
+        with ask.SendClock(300).bounded():
+            print(json.dumps(inspect(argv[1]), ensure_ascii=False))
         return 0
     if command in ("signin", "show", "resolve-attempt") or "--show" in argv:
         print("ERROR: this action belongs to the direct owner CLI", file=sys.stderr)
