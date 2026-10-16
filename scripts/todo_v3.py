@@ -934,10 +934,20 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
                 f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
                 f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
-        new_decision.allocate(directory, "d-ah-", body, "unit", datetime.now())
-        if prepared != original:
-            atomic_write(root / path, prepared)
-        publish(root, queue, before, [*rows, row])
+        unit = new_decision.allocate(directory, "d-ah-", body, "unit", datetime.now())
+        raw = (root / path).read_bytes()
+        try:
+            if prepared != original:
+                atomic_write(root / path, prepared)
+            publish(root, queue, before, [*rows, row])
+        except BaseException:
+            # The unit is append-only once committed; uncommitted, it is this
+            # call's own file. A refused publish leaves no record without its
+            # row, so a retry writes exactly one.
+            unit.unlink(missing_ok=True)
+            if prepared != original:
+                atomic_write(root / path, raw)
+            raise
         return row
 
 
