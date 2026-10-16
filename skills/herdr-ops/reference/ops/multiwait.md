@@ -21,8 +21,13 @@ with no ledger is refused `report_identity_missing` (pass `--created-file`).
 A brief delivered with no ledger at all carries a report-bound identity, but no
 waiter can complete it: wait_any and wait_report seal only a report its ledger
 entry binds, and wait_report refuses an unbound one `report_identity_missing`.
-Spawn the worker into a ledger to wait on it. If a name has multiple attempts,
-pass the returned `--attempt-id` or target the pane id. One run identity per
+Spawn the worker into a ledger to wait on it. A second spawn with the same
+`--name`, `--task-id` and `--attempt-number` is the same dispatch: it returns
+the existing entry (`reused`) while that worker is deferred or running, is
+refused `dispatch_conflict` when its settings differ, and is otherwise refused
+`dispatch_unknown`; pass the next `--attempt-number` (or another `--task-id`)
+for a new attempt. If a name has multiple attempts, pass the returned
+`--attempt-id` or target the pane id. One run identity per
 ledger directory: reuse its ledger for additional workers, or use a separate
 directory for another run (for example `$RUN/reviewer/ledger.json`). Spawn
 refuses a conflicting identity as `run_identity_mismatch` before worker
