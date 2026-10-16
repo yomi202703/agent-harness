@@ -11,11 +11,11 @@ python3 "$S/round.py" --lane "$LANE" --worktree "$WRITER_WORKTREE" \
 The writer defaults to codex and the reviewer to claude; `--writer-kind claude`
 reverses them. The row must exist and be open in the worktree's `docs/TODO.jsonl`,
 and name the supplied unit. The generated task names the row, queue and units
-directory, and carries all earlier findings. Caller task files are refused.
+directory, and carries unclosed earlier findings. Caller task files are refused.
 The reviewer reads the diff and commit messages and runs those checks. Read the validated round envelope,
 following `detail_path` for overflow, never the writer diff or raw test output.
 The same round directory supplies prior findings to a fresh revision attempt.
-`prior` links exact path/line matches. The reviewer gets all earlier finding ids
+`prior` links exact path/line matches. The reviewer gets unclosed earlier finding ids
 and appends ` same_theme_as: R:I <label>` to a finding line that follows on from
 one, with exactly one label: `left_behind` (the earlier finding's defect is still
 there), `introduced` (a new defect the fix created) or `moved` (the earlier
@@ -25,6 +25,16 @@ exits 13 and stops for the owner (d-ah-20261010-130955): the next round in that
 directory is refused until `--owner-continue` carries their decision. For an
 introduced or moved repeat the caller chooses another round as for any finding. Report branch, worktree, verdict, checks, diffstat and
 findings. Merging is the owner's act.
+
+Verify handed items on the current branch. Close each as fixed, already resolved,
+wrong or out of scope with `closed: R:I <disposition>: <one-line reason>`.
+Use left_behind only when the defect is confirmed still present.
+`review_summary.py` returns `closed_items` separately from findings, within the
+same 1500-byte report bound, and the line numbers of `closed:` lines it could
+not admit (bad shape or unknown id) in `rejected_closures`; those items stay open. `round.py` persists those closures and omits the
+closed defect and its earlier repeated/moved occurrences from later briefs and
+registries; a fresh confirmation that it remains takes precedence over a
+closure (d-ah-20261016-190818).
 
 ## Manual cases: parallel workers and recovery
 

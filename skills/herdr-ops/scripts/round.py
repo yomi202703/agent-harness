@@ -20,7 +20,7 @@ Required: --lane --worktree --branch --base --unit --row --round-dir.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
-Both briefs name the queue and units, and include all earlier findings and
+Both briefs name the queue and units, and include unclosed earlier findings and
 recorded needs_decision answers. A row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that
@@ -160,8 +160,13 @@ ITEM_KEYS = ("source", "test", "output", "same_theme_as", "label")
 UNLOCATED = ("acceptance", "worktree", "verdict")
 
 
-def prior_findings(previous):
-    """Every earlier open item with its <loop round>:<index> id."""
+def prior_findings(previous, include_closed=False):
+    """Earlier items with stable ids, excluding explicitly closed defects.
+
+    History stays intact on disk for ancestry and recurrence accounting.
+    Closing a repeated/moved item also retires its earlier occurrences from
+    briefs and registries (d-ah-20261016-190818).
+    """
     rows = []
     for record in previous:
         for index, old in enumerate(items_of(record), 1):
@@ -176,11 +181,20 @@ def prior_findings(previous):
             row = {"id": f"{loop_round(record)}:{index}", "finding": text}
             row.update({key: item[key] for key in ITEM_KEYS if key in item})
             rows.append(row)
-    return rows
+    if include_closed:
+        return rows
+    closed_roots = set()
+    for record in previous:
+        closed_roots.update(root_of(item["id"], rows) for item in record.get("closed_items", []))
+        # A fresh confirmation (including a failing acceptance test) overrides
+        # a closure of that defect in the same round or an earlier one.
+        closed_roots.difference_update(root_of(f"{loop_round(record)}:{index}", rows)
+                                       for index, _ in enumerate(items_of(record), 1))
+    return [row for row in rows if root_of(row["id"], rows) not in closed_roots]
 
 
 def annotate(findings, previous):
-    rows = [row for row in prior_findings(previous) if located(row["finding"])]
+    rows = [row for row in prior_findings(previous, include_closed=True) if located(row["finding"])]
     return [{**finding, "prior": [row["id"] for row in rows
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
 
@@ -257,12 +271,14 @@ def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
     findings = prior_findings(previous)
     if findings:
-        text += "\nPrevious round findings:\n" + json.dumps(findings, ensure_ascii=False) + "\n"
+        text += "\nUnclosed previous round findings (verify on the current branch):\n" + json.dumps(findings, ensure_ascii=False) + "\n"
     handed = handed_items(previous, record)
     if handed:
         text += ("\nOpen items handed to this round's reviewer (outside findings, failing acceptance tests "
-                 "with their output, findings reported unfixed). Fix each one, or report it unfixed with "
-                 "its reason and `same_theme_as: <id> left_behind`:\n"
+                 "with their output, findings reported unfixed). Verify each on the current branch. "
+                 "Close it as fixed, already resolved, wrong or out of scope with a one-line reason "
+                 "(`closed: <id> <disposition>: <reason>`). Use `same_theme_as: <id> left_behind` "
+                 "only when you confirm the defect is still there:\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
     change = record.get("approach_change")
     if change:
@@ -600,7 +616,8 @@ def run(args, previous, record, save, resume=False):
         save()
         summary = call("review_summary.py", "--report", record["reviewer"]["report"], "--prior-findings", registry)
         record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
-                      findings=annotate(summary["findings"], previous))
+                      findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
+                      rejected_closures=summary.get("rejected_closures", []))
         record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
         record["stage"] = "outside_check"
         save()
@@ -743,7 +760,7 @@ def judge(args, previous, record):
         items.append({"source": "verdict", "finding": f"the reviewer's verdict is {record['review_verdict']} "
                       "with no finding reported unfixed"})
     items += [{"source": "outside", "finding": text} for text in record["outside"]["findings"]]
-    rows = prior_findings(previous)
+    rows = prior_findings(previous, include_closed=True)
     handed = {row["test"]: row["id"] for row in handed_items(previous, record) if row.get("test")}
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
     for test in record["acceptance"]["failed"]:

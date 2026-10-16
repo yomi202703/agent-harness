@@ -13,8 +13,10 @@ label last; --prior-findings supplies the JSON list of existing earlier ids
 Unknown ids, a mark without a label and any other label are refused as
 malformed. Findings in the envelope are objects with `finding` and, when
 marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
-envelope's `left_behind` is true when any finding is labelled left_behind. The
-8-line, 1500-byte report bound and verdict semantics do not change.
+envelope's `left_behind` is true when any finding is labelled left_behind.
+`closed: R:I <disposition>: <reason>` retires a verified handed item; the
+disposition is fixed, already resolved, wrong or out of scope
+(d-ah-20261016-190818). The 1500-byte bound and verdict semantics do not change.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import _common as C
 VERB = "review_summary"
 MAX_BYTES = 1500
 LABELS = ("left_behind", "introduced", "moved")
+CLOSURE = re.compile(r"(?:- )?closed: ([1-9][0-9]*:[1-9][0-9]*) (fixed|already resolved|wrong|out of scope): (\S.*)")
 
 
 EXPECT = {
@@ -101,8 +104,10 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
     required. A line starting `- [blocking]` or `- [minor]` is a finding; one
     with no <path>:<line> is located at report:1 rather than dropped. A
     same_theme_as mark that does not name a prior id with a label is removed
-    from the finding. Other lines (notes, a fixed list, wrapped text) are
-    counted in `ignored` and never echoed.
+    from the finding. Explicit closure lines name a prior id, disposition and
+    one-line reason; a `closed:` line that does not is listed by line number
+    in `rejected_closures`, so a lost closure is visible. Other lines (notes,
+    a fixed list, wrapped text) are counted in `ignored` and never echoed.
     """
     if len(body) > MAX_BYTES:
         raise Malformed("report exceeds 1500 bytes")
@@ -113,9 +118,16 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
         raise Malformed("no line reads `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`")
     checks = next((m[1] for m in (re.fullmatch(r"checks: (.+)", l.strip()) for l in lines) if m), "none named")
     diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
-    findings, ignored = [], 0
-    for line in lines:
+    findings, closed, rejected, ignored = [], {}, [], 0
+    for number, line in enumerate(lines, 1):
         line = line.strip()
+        if re.match(r"(?:- )?closed:", line):
+            closure = CLOSURE.fullmatch(line)
+            if closure and closure[1] in prior_ids:
+                closed[closure[1]] = {"id": closure[1], "disposition": closure[2], "reason": closure[3]}
+            else:
+                rejected.append(number)
+            continue
         head = re.match(r"- \[(blocking|minor)\] ", line)
         if not head:
             ignored += bool(line) and not re.fullmatch(r"(?:verdict|checks|diffstat): .*", line)
@@ -132,8 +144,12 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
         if theme:
             finding["same_theme_as"], finding["label"] = theme, label
         findings.append(finding)
+    # A simultaneous report that the defect remains cannot close that item.
+    unfixed = {f["same_theme_as"] for f in findings if f.get("label") in ("left_behind", "moved")}
     return {"verdict": verdict[1], "checks": checks, "diffstat": diffstat, "findings": findings,
-            "ignored": ignored, "left_behind": any(f.get("label") == "left_behind" for f in findings)}
+            "closed_items": [item for key, item in closed.items() if key not in unfixed],
+            "rejected_closures": rejected, "ignored": ignored,
+            "left_behind": any(f.get("label") == "left_behind" for f in findings)}
 
 
 def main(argv: list[str] | None = None) -> None:

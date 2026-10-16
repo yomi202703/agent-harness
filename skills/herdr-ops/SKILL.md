@@ -101,6 +101,12 @@ whole prompt by file; the preflight measures its returned argv and inherited
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
 stops the round as `died` without spending it; `--retry` reruns the check once.
+Handed items are verified on the current branch. The fixing reviewer closes
+each as fixed, already resolved, wrong or out of scope with a one-line reason
+using `closed: R:I <disposition>: <reason>`. `review_summary.py` returns these
+as `closed_items`; `round.py` saves them and excludes closed defects from later
+briefs and finding registries, keeping history on disk. A fresh confirmation
+that the defect remains overrides a closure (d-ah-20261016-190818).
 Open items are reviewer findings, outside findings, failing acceptance tests
 with their output and a dirty worktree; done (exit 0) needs one commit with a
 complete check, no finding, passing acceptance and no open item. It closes
@@ -111,7 +117,8 @@ findings with `same_theme_as: R:I <label>`, the label left_behind (the earlier
 defect is still there), introduced (a new defect the fix created) or moved (the
 earlier defect at another site); an unlabelled mark is refused. The record keeps
 id and label beside exact path/line `prior` links and counts marked findings in
-`repeats`. Only left_behind is a recurrence (d-ah-20261010-130955). The first
+`repeats`. Use left_behind only after confirming the defect is still there.
+Only left_behind is a recurrence (d-ah-20261010-130955). The first
 on an item exits 14: the next round is refused until the orchestrator passes a
 new reviewer brief as `--approach-brief FILE` (a split or a decision change is
 the orchestrator's, outside `round.py`). A second left_behind on that item exits
