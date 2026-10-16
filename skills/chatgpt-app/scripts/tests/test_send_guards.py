@@ -1543,6 +1543,47 @@ def test_a_fetch_refuses_an_unreadable_saved_history(
         assert PROMPT.splitlines()[0] in captured.out
 
 
+@pytest.mark.parametrize("route", ["fetch", "read", "render-check", "reply"])
+def test_an_unreadable_reply_mark_is_a_local_fault_not_a_refusal(
+        world, capsys, monkeypatch, route):
+    # A malformed reply mark contradicts nothing, like an unreadable proof
+    # (findings 33:2, 34:2): fetch, read --all and render-check exit 1 naming
+    # the mark, and a registered reply is unsettled (11), never refused (9)
+    # (finding 38:3).
+    conv = start_conversation(world, capsys)
+    def spoil():
+        with open(ask.replied_file(conv), "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+    if route == "reply":
+        poll = ask.poll_reply
+        def spoiled(*args, **kwargs):
+            spoil()
+            return poll(*args, **kwargs)
+        monkeypatch.setattr(ask, "poll_reply", spoiled)
+        monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv,
+                                          "More context."])
+        assert ask.run() == 11
+        captured = capsys.readouterr()
+        assert captured.out == conv + "\n"
+        assert "mismatch" not in captured.err
+        assert "reply mark could not be read" in captured.err
+        assert f"ask.py fetch {conv}" in ask.main.next_move
+        return
+    assert ask.main(["reply", conv, "More context."]) == 0
+    capsys.readouterr()
+    spoil()
+    args = {"fetch": ["fetch", conv], "read": ["read", "--all", conv],
+            "render-check": ["render-check", conv]}[route]
+    monkeypatch.setattr(sys, "argv", ["ask.py"] + args + ["--port", str(WORKER)])
+    assert ask.run() == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "reply mark could not be read" in captured.err
+    assert "refused" not in captured.err
+    assert "changed conversation" not in ask.main.next_move
+    assert ask.replied_file(conv) in ask.main.next_move
+
+
 def test_a_reply_after_owner_turns_asks_for_a_fetch_then_goes_ahead(
         world, capsys):
     # The owner typed a turn after the saved proof: its earlier turns are

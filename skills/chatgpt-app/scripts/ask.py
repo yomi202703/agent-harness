@@ -2800,16 +2800,16 @@ def pending_reply_error(conv, path):
     except FileNotFoundError:
         return None, False
     except OSError as exc:
-        return f"the reply mark could not be read: {exc}", False
+        return f"{MARK_UNREAD}: {exc}", False
     if not raw.strip():
         return None, False
     try:
         pending = json.loads(raw)
         digest, after = pending["prompt_sha256"], pending["after"]
     except (ValueError, TypeError, KeyError) as exc:
-        return f"the reply mark could not be read: {exc}", False
+        return f"{MARK_UNREAD}: {exc}", False
     if not isinstance(after, int) or not isinstance(digest, str):
-        return "the reply mark could not be read: reshaped", False
+        return f"{MARK_UNREAD}: reshaped", False
     if len(path) <= after:
         return None, False
     msg = _message(path[after]) if _role(path[after]) == "user" else None
@@ -2832,11 +2832,19 @@ PROOF_UNSAVED = "the conversation proof could not be saved"
 # Its error when the saved proof could not be read: that contradicts
 # nothing either, so after a send or a registered reply it is unsettled.
 PROOF_UNREAD = "the saved conversation proof could not be read"
+# pending_reply_error's error when the reply mark could not be read: a local
+# file fault like an unread proof, never a refusal (finding 38:3).
+MARK_UNREAD = "the reply mark could not be read"
+
+
+def proof_unread(err):
+    """Whether remember_history's error is a local file that was not read."""
+    return bool(err) and err.startswith((PROOF_UNREAD, MARK_UNREAD))
 
 
 def proof_unwritten(err):
     """Whether remember_history's error is local (unsaved or unread)."""
-    return bool(err) and err.startswith((PROOF_UNSAVED, PROOF_UNREAD))
+    return bool(err) and (err.startswith(PROOF_UNSAVED) or proof_unread(err))
 
 
 def remember_history(conv, graph, registration=False, own_turn=False,
@@ -3658,8 +3666,9 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
     `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
-    that cannot be read ends it too, with `fetch_conversation.unread` set:
-    nothing is contradicted, so it is not a refusal (finding 34:2).
+    or reply mark that cannot be read ends it too, with
+    `fetch_conversation.unread` set: nothing is contradicted, so it is not a
+    refusal (findings 34:2, 38:3).
     """
     fetch_conversation.refused = False
     fetch_conversation.unread = False
@@ -3684,7 +3693,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         turns, err = selected_turns(graph)
                         if err is None:
                             err = remember_history(conv, graph)
-                            if (err and err.startswith(PROOF_UNREAD)
+                            if (proof_unread(err)
                                     and replied(conv) is not False):
                                 # A local file fault contradicts nothing, so
                                 # it is no refusal; but the continued branch
@@ -3700,7 +3709,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             if err and err.startswith(PROOF_UNSAVED):
                                 print(f"chatgpt-app: {err}; fetch again "
                                       f"before a reply", file=sys.stderr)
-                            elif err and err.startswith(PROOF_UNREAD):
+                            elif proof_unread(err):
                                 # A local file fault, no refusal: a reply
                                 # exits 8 until it is repaired (35:2).
                                 print(f"chatgpt-app: {err}; report it to the "
@@ -4374,8 +4383,7 @@ def main(argv=None):
             return 11
         if err and getattr(fetch_conversation, "unread", False):
             print(f"ERROR: {err}", file=sys.stderr)
-            main.next_move = PROOF_UNREAD_NEXT.format(
-                conv=args[1], path=history_file(args[1]))
+            main.next_move = proof_unread_next(args[1], err)
             return 1
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
@@ -4416,8 +4424,7 @@ def main(argv=None):
             quit_if_free(done_port)
         if err and getattr(fetch_conversation, "unread", False):
             print(f"ERROR: {err}", file=sys.stderr)
-            main.next_move = PROOF_UNREAD_NEXT.format(
-                conv=args[1], path=history_file(args[1]))
+            main.next_move = proof_unread_next(args[1], err)
             return 1
         if err and getattr(fetch_conversation, "refused", False):
             print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
@@ -5460,13 +5467,22 @@ REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
 REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
                       "read {conv}` and `ask.py show {conv}` still show it as "
                       "it stands; never resend or fetch again to replace it")
-# A continued conversation whose saved proof cannot be read: a local file
-# fault, not a changed conversation (finding 34:2).
-PROOF_UNREAD_NEXT = ("report to the owner that the saved proof {path} could "
+# A continued conversation whose saved proof or reply mark cannot be read: a
+# local file fault, not a changed conversation (findings 34:2, 38:3).
+PROOF_UNREAD_NEXT = ("report to the owner that the saved file {path} could "
                      "not be read; the conversation is not shown changed, and "
                      "`ask.py read {conv}` and `ask.py show {conv}` still show "
                      "it; fetch again only once the owner has repaired that "
                      "file; never resend")
+
+
+def proof_unread_next(conv, err):
+    """PROOF_UNREAD_NEXT naming the local file that could not be read."""
+    path = (replied_file(conv) if err.startswith(MARK_UNREAD)
+            else history_file(conv))
+    return PROOF_UNREAD_NEXT.format(conv=conv, path=path)
+
+
 PENDING_REPLY_NEXT = ("report to the owner that the turn after the saved "
                       "history is not the reply an unknown click typed; "
                       "`ask.py read {conv}` and `ask.py show {conv}` show it; "
