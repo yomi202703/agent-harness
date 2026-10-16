@@ -17,8 +17,11 @@ Spawn omits `--report` to allocate `$RUN/<name>-<attempt uuid>/report.md`;
 run/worker/attempt ids. Delivery with `--created-file` uses that report and
 puts the attempt identity in the protocol. Report-only task delivery can also
 find the ledger beside the report/attempt directory; a spawned report found
-with no ledger is refused `report_identity_missing` (pass `--created-file`),
-and standalone legacy briefs carry a deterministic report-bound identity. If a name has multiple attempts,
+with no ledger is refused `report_identity_missing` (pass `--created-file`).
+A brief delivered with no ledger at all carries a report-bound identity, but no
+waiter can complete it: wait_any and wait_report seal only a report its ledger
+entry binds, and wait_report refuses an unbound one `report_identity_missing`.
+Spawn the worker into a ledger to wait on it. If a name has multiple attempts,
 pass the returned `--attempt-id` or target the pane id. One run identity per
 ledger directory: reuse its ledger for additional workers, or use a separate
 directory for another run (for example `$RUN/reviewer/ledger.json`). Spawn
