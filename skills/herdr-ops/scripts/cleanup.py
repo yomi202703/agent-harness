@@ -66,10 +66,17 @@ def owned_tab(entry, tab):
     observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
     if observed.get("exit") == 0 and agent:
-        return P.matches_agent(entry, agent)
-    if observed.get("exit") != 0 and F.observation(observed) != F.WORKER_GONE:
-        return None
-    # No agent: an unstarted or died worker. Only its own shell, idle, is ours.
+        if P.matches_agent(entry, agent):
+            return True
+        if agent.get("agent_status") not in F.DEAD_STATUSES:
+            return False
+    elif observed.get("exit") != 0:
+        event = F.observation(observed)
+        if event == F.TERMINAL_REFUSAL:
+            return False
+        if event != F.WORKER_GONE:
+            return None
+    # No live agent: an unstarted or died worker. Only its own shell, idle, is ours.
     observed = C.run_herdr(["pane", "process-info", "--pane", pane], LIST_TIMEOUT_S)
     if observed.get("exit") != 0 and F.observation(observed) == F.TRANSIENT_FAILURE:
         return None

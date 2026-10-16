@@ -271,6 +271,30 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
     assert code == 1 and not closes
     assert value['error']['failure_event'] == F.TRANSIENT_FAILURE and value['error']['recoverable'], \
         'a transient herdr failure leaves ownership unknown, not refused'
+    # A dead agent record (here under a generic name) leaves the idle-shell check;
+    # an agent get that herdr refuses stays a terminal refusal.
+    for name, observed, closable in (
+            ('exited', lambda e: agent(e, 'exited', name='claude'), True),
+            ('refused', lambda e: dict(exit=1, json={'error': {'code': 'invalid_target'}}), False)):
+        entry = dict(worker(tmp_path, name), shell_pid=4242)
+        path = tmp_path / ('ledger-%s.json' % name)
+        R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+        closes = []
+        monkeypatch.setattr(cleanup, 'list_tabs', lambda *a, e=entry: ({} if closes else {e['tab_id']: {'pane_count': 1}}, None))
+        monkeypatch.setattr(cleanup, 'close_tab', lambda tab: closes.append(tab) or {'exit': 0, 'json': {'result': {'type': 'ok'}}})
+        def boundary(argv, timeout, e=entry, observed=observed):
+            if argv[:2] == ['agent', 'get']:
+                return observed(e)
+            return {'exit': 0, 'json': {'result': {'process_info': {
+                'pane_id': e['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 4242}}}}
+        monkeypatch.setattr(C, 'run_herdr', boundary)
+        code, value = invoke(cleanup.main, ['--created-file', path])
+        if closable:
+            assert code == 0 and closes == [entry['tab_id']], 'a died worker whose agent record remains must close its own tab'
+        else:
+            assert code == 1 and not closes
+            assert value['error']['failure_event'] == F.TERMINAL_REFUSAL and not value['error']['recoverable'], \
+                'a refused ownership observation is terminal, not recoverable'
 
 
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
