@@ -88,10 +88,12 @@ DOCS_FILES = frozenset((
 DOCS_FILE_PARENTS = frozenset((
     "docs/decisions/units", "docs/decisions/relations", "docs/failures",
 ))
-# Keep the existing JSON spec form and v3 Markdown specs. This check decides
-# location and suffix; todo_v3.py owns Markdown execution-header validation.
+# Keep the existing JSON spec form and v3 Markdown specs (todo-v3 section
+# 2.1). A Markdown file there counts as a spec only when its staged blob holds
+# the five headings of section 2.3, so notes or a README are still refused;
+# whether the headings are filled in well is todo_v3.py's question.
 DOCS_SPECS = "docs/specs"
-DOCS_SPEC_SUFFIX = (".json", ".md")
+DOCS_SPEC_SUFFIX = ".json"
 DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS}
 
 
@@ -259,6 +261,22 @@ def client_data_violations(root: Path) -> list[str]:
     return out
 
 
+def is_markdown_spec(root: Path, path: str) -> bool:
+    """Whether the index blob at ``path`` carries every section 2.3 heading."""
+    import todo_v3
+    try:
+        blob = git(root, "show", f":{path}")
+    except UnicodeDecodeError:
+        return False
+    if blob.returncode != 0:
+        return False
+    try:
+        found = todo_v3.sections(blob.stdout)
+    except todo_v3.V3Error:
+        return False
+    return all(heading in found for heading in todo_v3.HEADINGS)
+
+
 def docs_shape_violations(root: Path) -> list[str]:
     """Report stray tracked files, collapsing each first unnamed directory.
 
@@ -277,6 +295,8 @@ def docs_shape_violations(root: Path) -> list[str]:
         if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
             continue
         if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
+            continue
+        if parent == DOCS_SPECS and path.endswith(".md") and is_markdown_spec(root, path):
             continue
         parts = path.split("/")
         reported = path
