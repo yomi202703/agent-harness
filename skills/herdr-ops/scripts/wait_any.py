@@ -116,7 +116,12 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if F.starting_pending(call, lifecycle):
                 continue
             kind = F.waiter_kind(failure)
-            if kind == "died" and P.launch_held(entry):
+            held = P.launch_held(entry) if kind == "died" else None
+            if kind == "died" and held is None and entry.get("launch_line") and entry.get("pane_id"):
+                # process-info did not answer: whether its launched process still
+                # holds its line is unknown, so this scan gives no verdict.
+                continue
+            if kind == "died" and held:
                 # herdr has not registered it, but its launched process still runs.
                 # With its report published it has no prompt to read, so it is
                 # waited on as settled and a stall still wakes the caller.

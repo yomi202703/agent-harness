@@ -99,9 +99,13 @@ def main(argv: list[str] | None = None) -> None:
         report_ready(call)
         status_event()
         failure = F.observation(call)
-        if failure == F.WORKER_GONE and P.launch_held(entry):
+        held = P.launch_held(entry) if failure == F.WORKER_GONE else None
+        if failure == F.WORKER_GONE and held:
             # herdr has not registered it, but its launched process still runs (as wait_any.scan).
             failure, status = None, "launched"
+        elif failure == F.WORKER_GONE and held is None and entry.get("launch_line") and entry.get("pane_id"):
+            # process-info did not answer, so whether the launch ended is unknown; poll again.
+            failure, status = None, "unobserved"
         elif failure is None:
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if failure is not None:
