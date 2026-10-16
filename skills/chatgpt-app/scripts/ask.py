@@ -435,7 +435,11 @@ class SendClock:
             timer = signal.getitimer(signal.ITIMER_REAL)
             armed = time.monotonic()
 
+            fired = False
+
             def expired(_sig, _frame):
+                nonlocal fired
+                fired = True
                 raise cdp.SendDeadline()
 
             signal.signal(signal.SIGALRM, expired)
@@ -454,7 +458,9 @@ class SendClock:
                     # time.monotonic can be a clock the caller moves (the
                     # stand-in tests do), and a caller's own timer restored
                     # from it fired at once and killed the process.
-                    spent = ours - left if left else ours
+                    # Once ours fired, setitimer returns the 0.02 s repeat
+                    # still to run, not 0: all of ours was spent (20:6).
+                    spent = ours - left if left and not fired else ours
                     signal.setitimer(signal.ITIMER_REAL,
                                      max(timer[0] - spent, 0.000001), timer[1])
 
@@ -2640,8 +2646,9 @@ def history_path(graph):
     """The selected ancestry, including all messages, without child lists.
 
     Appending a turn changes the previous leaf's children, but must leave
-    every earlier message and parent link untouched. Registration may name
-    a current_node which is not yet a leaf, as stored_prompt allows.
+    every earlier message and parent link untouched (history_kept says
+    which of a message's fields count). Registration may name a
+    current_node which is not yet a leaf, as stored_prompt allows.
     """
     mapping = graph.get("mapping")
     err = _tree_error(mapping)
@@ -2658,21 +2665,34 @@ def history_path(graph):
     return list(reversed(path)), None
 
 
-def history_extends(path, before):
-    """Exact ancestry, allowing a registered user's timestamp to settle.
+# The fields of a saved message that must stay as saved. metadata and
+# update_time are the server's to rewrite (citations, finish details, a
+# timestamp settling); an owner's edit or regenerate changes the id or the
+# content (orchestrator's ruling after loop round 20, findings 20:2, 20:4).
+HISTORY_KEPT = ("id", "author", "content", "status")
 
-    The live app returns update_time: null for the new user at registration,
-    then a number after its answer. Only that pending last user message's
-    null timestamp may finalize; text, identity and all other fields stay
-    exact. Finished history ends in an answer and has no such allowance.
-    """
-    prefix = path[:len(before)]
-    if (len(prefix) == len(before) and before and _role(before[-1]) == "user"
-            and before[-1]["message"].get("update_time") is None
-            and _number(prefix[-1]["message"].get("update_time"))):
-        prefix = prefix[:-1] + [dict(prefix[-1], message=dict(
-            prefix[-1]["message"], update_time=None))]
-    return prefix == before
+
+def history_kept(path):
+    """`path` reduced to what an unchanged history keeps: each node's id and
+    parent link, and its message's id, author role, content and status."""
+    kept = []
+    for node in path:
+        msg = node.get("message")
+        if isinstance(msg, dict):
+            author = msg.get("author")
+            msg = {k: msg.get(k) for k in HISTORY_KEPT}
+            msg["author"] = (author.get("role") if isinstance(author, dict)
+                             else author)
+        kept.append({"id": node.get("id"), "parent": node.get("parent"),
+                     "message": msg})
+    return kept
+
+
+def history_extends(path, before):
+    """`path` holds the saved `before` unchanged, as history_kept compares
+    it, and may continue after it."""
+    return (len(path) >= len(before)
+            and history_kept(path[:len(before)]) == history_kept(before))
 
 
 def replied_file(conv):
@@ -4680,7 +4700,7 @@ def reply_before(ws, conv, before):
     path, err = history_path(graph)
     if err:
         return err, 9
-    if path[:len(before)] != before:
+    if not history_extends(path, before):
         return "earlier turns changed from the saved conversation", 9
     turns, err = selected_turns(graph)
     if err and pending_turn(err):
@@ -4689,7 +4709,7 @@ def reply_before(ws, conv, before):
         return err, 9
     if not turns:
         return "earlier turns changed from the saved conversation", 9
-    if path != before:
+    if len(path) > len(before):
         return REPLY_GAINED, 9
     if conversation_id(ws) != conv:
         return "the window changed conversation", 8
@@ -4713,7 +4733,7 @@ def await_reply_issue(ws, conv, prompt, before, clock):
         if not err:
             path, err = history_path(graph)
             if not err:
-                if path[:len(before)] != before:
+                if not history_extends(path, before):
                     return 9, "earlier turns changed while the reply was sent"
                 after = path[len(before):]
                 if after:
@@ -5205,7 +5225,9 @@ REMOVED_FLAGS = {
                   "continuation (d-ah-20261013-210432)",
     "--temporary": "a temporary chat has no conversation id, so it can never "
                    "be issued or fetched",
-    "--new": "every send is a new conversation; drop the flag",
+    "--new": "every ordinary send is a new conversation; drop the flag "
+             "(`reply ID --prompt-file PATH` is the one route that continues "
+             "an issued conversation)",
 }
 
 

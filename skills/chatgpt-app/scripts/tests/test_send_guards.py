@@ -442,6 +442,29 @@ def test_a_send_restores_a_callers_timer_in_real_time(world, capsys):
     assert 290 < left <= 300, f"the caller's timer was left at {left}"
 
 
+def test_a_fired_deadline_counts_all_its_time_against_a_callers_timer():
+    # Once the send's own timer fired, setitimer returns its 0.02 s repeat,
+    # not 0; counting that as time left gave the caller's restored timer
+    # back time the send had spent (finding 20:6).
+    import signal
+    import time
+    fired = []
+    previous = signal.signal(signal.SIGALRM, lambda *_: fired.append(1))
+    signal.setitimer(signal.ITIMER_REAL, 10)
+    try:
+        clock = ask.SendClock(0.2)
+        with pytest.raises(ask.cdp.SendDeadline):
+            with clock.bounded():
+                while True:
+                    time.sleep(0.001)
+        left, _ = signal.getitimer(signal.ITIMER_REAL)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    assert not fired, "the caller's timer fired at once"
+    assert left <= 10 - 0.2 + 0.005, f"the caller's timer was left at {left}"
+
+
 @pytest.mark.parametrize("lose,rc,typed,clicks", [
     # A turn appears: the send continues as a registered one.
     (["clicked"], 0, 1, 1),
@@ -904,8 +927,13 @@ def test_a_reply_refuses_a_foreign_id_before_touching_the_app(world, capsys):
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("change", ["prompt", "answer", "identity", "timestamp", "branch"])
-def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch, change):
+@pytest.mark.parametrize("change,refused", [
+    ("prompt", True), ("answer", True), ("message id", True), ("branch", True),
+    ("metadata", False), ("timestamp", False)])
+def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch,
+                                               change, refused):
+    # An earlier message is unchanged when its id, author role, content and
+    # status are; the server's metadata and update_time may move (20:2, 20:4).
     conv = start_conversation(world, capsys)
     request = world.account.request
 
@@ -918,8 +946,10 @@ def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch, chang
                 mapping["u"]["message"]["content"]["parts"] = ["edited"]
             elif change == "answer":
                 mapping["a"]["message"]["content"]["parts"] = ["3"]
-            elif change == "identity":
-                mapping["a"]["message"]["metadata"]["turn_exchange_id"] = "other"
+            elif change == "message id":
+                mapping["a"]["message"]["id"] = "regenerated"
+            elif change == "metadata":
+                mapping["a"]["message"]["metadata"]["citations"] = ["added"]
             elif change == "timestamp":
                 mapping["u"]["message"]["update_time"] = 1001.0
             else:
@@ -929,12 +959,19 @@ def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch, chang
         return got
 
     monkeypatch.setattr(world.account, "request", changed)
-    assert ask.main(["reply", conv, "More context."]) == 9
+    rc = ask.main(["reply", conv, "More context."])
     captured = capsys.readouterr()
-    assert captured.out == ""
-    assert world.windows[WORKER].typed == [PROMPT]
-    assert world.windows[WORKER].clicks == 1
-    assert "nothing sent" in captured.err
+    if refused:
+        assert rc == 9
+        assert captured.out == ""
+        assert world.windows[WORKER].typed == [PROMPT]
+        assert world.windows[WORKER].clicks == 1
+        assert "nothing sent" in captured.err
+    else:
+        assert rc == 0
+        assert captured.out == conv + "\n"
+        assert world.windows[WORKER].typed == [PROMPT, "More context."]
+        assert world.windows[WORKER].clicks == 2
 
 
 def test_a_reply_refuses_a_composer_that_does_not_take_the_text(
