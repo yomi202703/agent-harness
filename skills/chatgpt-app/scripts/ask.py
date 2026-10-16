@@ -3700,6 +3700,13 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             if err and err.startswith(PROOF_UNSAVED):
                                 print(f"chatgpt-app: {err}; fetch again "
                                       f"before a reply", file=sys.stderr)
+                            elif err and err.startswith(PROOF_UNREAD):
+                                # A local file fault, no refusal: a reply
+                                # exits 8 until it is repaired (35:2).
+                                print(f"chatgpt-app: {err}; report it to the "
+                                      f"owner; a reply to it sends nothing "
+                                      f"until that file is repaired",
+                                      file=sys.stderr)
                             elif err:
                                 # Another fetch never replaces that proof.
                                 print(f"chatgpt-app: {err}; a reply to it is "

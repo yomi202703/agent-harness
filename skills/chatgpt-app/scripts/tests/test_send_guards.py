@@ -1526,13 +1526,17 @@ def test_a_fetch_refuses_an_unreadable_saved_history(
     assert ask.run() == (1 if continued else 0)
     captured = capsys.readouterr()
     assert "saved conversation proof could not be read" in captured.err
+    # Before any reply the warning is no refusal either: a later reply exits
+    # 8 asking for the proof to be reported (finding 35:2).
+    assert "refused" not in captured.err
     if continued:
         assert captured.out == ""
         assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
-        assert "refused" not in captured.err
         assert "changed conversation" not in ask.main.next_move
         assert ask.history_file(conv) in ask.main.next_move
-    elif route == "fetch":
+        return
+    assert "report it to the owner" in captured.err
+    if route == "fetch":
         assert [t["user"] for t in json.loads(captured.out)["turns"]] \
             == [PROMPT]
     else:
