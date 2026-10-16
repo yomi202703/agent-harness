@@ -291,8 +291,15 @@ class Window:
                 return {marker: True, "ok": False, "why": "not taken"}
             return {marker: True, "ok": True}
         if name == "abandon":
+            # As _js_abandon: only exactly the step's prompt is emptied.
+            prompt = json.loads(re.search(r"const PROMPT = (.*);\n", js).group(1))
+            if self.composer and self.composer != prompt:
+                return {marker: True, "ok": True, "cleared": False,
+                        "why": "not the prompt"}
+            kept = "" if self.composer else "empty"
             self.composer = ""
-            return {marker: True, "ok": True, "cleared": True}
+            return {marker: True, "ok": True, "cleared": not kept,
+                    **({"why": kept} if kept else {})}
         self.clicks += 1
         lost = self.lose.pop(0) if self.lose else None
         if lost != "not clicked":
@@ -904,7 +911,10 @@ def test_a_reply_refuses_a_conversation_change(world, capsys, monkeypatch, when)
                 win.conv = world.account.create("Unrelated conversation.")
             return got
         monkeypatch.setattr(win, "step", moved)
-    assert ask.main(["reply", conv, "More context."]) == (8 if when == "arm" else 9)
+    # Before the click a window on another conversation is not ready (8,
+    # nothing sent); after it the graph was not read, so the outcome is
+    # unknown (5), never a proven mismatch (9).
+    assert ask.main(["reply", conv, "More context."]) == (5 if when == "click" else 8)
     assert capsys.readouterr().out == ""
     assert win.clicks == (2 if when == "click" else 1)
     assert win.typed == ([PROMPT, "More context."] if when == "click" else [PROMPT])
@@ -1404,7 +1414,7 @@ def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
     monkeypatch.setattr(win, "evaluate", timed)
     monkeypatch.setattr(win, "step", guarded)
     monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
-    assert ask.run() == 9
+    assert ask.run() == (9 if change == "gained" else 8)
     captured = capsys.readouterr()
     assert captured.out == ""
     assert win.typed == [PROMPT]
@@ -1417,3 +1427,54 @@ def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
         assert win.composer == "More context."
         assert "may be left in that conversation's composer" in captured.err
         assert ask.main.next_move.startswith("empty that conversation's composer")
+
+
+@pytest.mark.parametrize("when", ["first", "recheck"])
+def test_a_reply_whose_history_read_proves_no_snapshot_is_not_refused(
+        world, capsys, monkeypatch, when):
+    # Finding 10:2: a read that proves no snapshot (here the stream still
+    # open) leaves the history unknown; nothing is sent and it exits 8 with
+    # the rerun NEXT, never 9 "report the changed conversation".
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    snapshot = ask._snapshot
+    calls = []
+    def open_stream(ws, requested):
+        calls.append(requested)
+        graph, err, why = snapshot(ws, requested)
+        if len(calls) == (1 if when == "first" else 2):
+            return graph, "the conversation's stream status is 'IN_PROGRESS'", \
+                "stream IN_PROGRESS"
+        return graph, err, why
+    monkeypatch.setattr(ask, "_snapshot", open_stream)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 8
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert win.typed == [PROMPT] and win.clicks == 1
+    assert win.composer == ""
+    assert "nothing sent" in captured.err and "may be left" not in captured.err
+    assert f"NEXT: {ask.NEXT_MOVE[8]}" in captured.err
+    assert "report the changed conversation" not in captured.err
+
+
+def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
+        world, capsys, monkeypatch):
+    # Finding 10:4: a refused insertion can leave text in this existing
+    # conversation's composer. The take-back empties only exactly the reply,
+    # so a partial text stays, and stderr and NEXT name the composer.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def partial(name, js):
+        if name == "insert":
+            win.composer = "More"
+            return {"send_guard_insert": True, "ok": False, "why": "not taken"}
+        return step(name, js)
+    monkeypatch.setattr(win, "step", partial)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and win.clicks == 1
+    assert "may be left in that conversation's composer" in captured.err
+    assert ask.main.next_move.startswith("empty that conversation's composer")

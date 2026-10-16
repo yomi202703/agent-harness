@@ -91,11 +91,12 @@ timed out before its id was issued (no id is printed or issued; stderr names
 the stage the deadline met), or its outcome is unknown: the page could not be
 read after a click that may have sent, or the stored first prompt could not
 be read (no id is issued; never resend before checking), or a plain
-read found the reply still being written (it prints what had arrived) |
+read found the reply still being written (it prints what had arrived), or
+a reply's click may have gone and its stored turn was not read |
 6 every window was busy within --wait | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat, or for a
-reply not the requested conversation ready to take the text (nothing was
-sent) | 9 the sent conversation's stored prompt was read and refused: not
+reply not the requested conversation ready to take the text, or its
+history not read as one finished snapshot (nothing was sent) | 9 the sent conversation's stored prompt was read and refused: not
 the prompt typed, or not this send's own conversation (no id issued); for a
 reply, fetch, read --all or render-check, the conversation contradicts its
 saved history (the id stays issued; a reply refused after registration has
@@ -4528,22 +4529,29 @@ def reply_refused_next(conv, refusal):
 
 
 def reply_before(ws, conv, before):
+    """(refusal, rc), (None, None) when the window shows `conv` and its read
+    branch is the saved one. rc 9 only for a branch read as one snapshot
+    and found to contradict the proof (or to have gained turns). A read
+    that proved no snapshot (failed, the stream open, the conversation
+    moving during it) leaves the history unknown, and a window showing
+    another conversation is not ready: nothing sent, rc 8, never 9."""
     graph, err, _why = _snapshot(ws, conv)
     if err:
-        return err
+        return (f"the conversation could not be read as one finished "
+                f"snapshot ({err})"), 8
     turns, err = selected_turns(graph)
     path, path_err = history_path(graph)
     if err or path_err:
-        return err or path_err
+        return err or path_err, 9
     if not turns:
-        return "earlier turns changed from the saved conversation"
+        return "earlier turns changed from the saved conversation", 9
     if path != before:
         if len(path) > len(before) and path[:len(before)] == before:
-            return REPLY_GAINED
-        return "earlier turns changed from the saved conversation"
+            return REPLY_GAINED, 9
+        return "earlier turns changed from the saved conversation", 9
     if conversation_id(ws) != conv:
-        return "the window changed conversation"
-    return None
+        return "the window changed conversation", 8
+    return None, None
 
 
 def await_reply_issue(ws, conv, prompt, before, clock):
@@ -4555,7 +4563,9 @@ def await_reply_issue(ws, conv, prompt, before, clock):
         except OSError:
             return 5, "the page stopped answering after the reply click"
         if shown != conv:
-            return 9, "the window changed conversation after the reply click"
+            # The graph was not read: where the reply went is unknown.
+            return 5, ("the window changed conversation after the reply "
+                       "click, before the stored reply was proven")
         if not err and isinstance(_head(graph, conv), str):
             err = "the graph did not name the requested conversation"
         if not err:
@@ -4642,11 +4652,12 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print("ERROR: the requested conversation did not open; nothing sent",
               file=sys.stderr)
         return 8
-    refusal = reply_before(ws, conv, before)
+    refusal, rc = reply_before(ws, conv, before)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
-        main.next_move = reply_refused_next(conv, refusal)
-        return 9
+        if rc == 9:
+            main.next_move = reply_refused_next(conv, refusal)
+        return rc
     if effort != "keep" and not (ensure_effort(ws, effort)
                                  or ensure_effort(ws, effort)):
         print("ERROR: could not set effort; nothing sent", file=sys.stderr)
@@ -4655,23 +4666,32 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     state = read_state(ws)
     clock.enter("insert")
     token, refusal = arm_reply_guard(ws, conv)
-    if not refusal:
-        clock.left = _run_prompt.left = "typed"
-        _typed, refusal = insert_prompt(ws, prompt, token)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         return 8
+    clock.left = _run_prompt.left = "typed"
+    _typed, refusal = insert_prompt(ws, prompt, token)
+    if refusal:
+        # A refused insertion can leave part of the text in this existing
+        # conversation's composer, which every later reply would refuse.
+        taken = _take_back_reply(ws, conv, token, prompt)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {NEXT_MOVE[8]}"
+        return 8
     # The request-service proof includes text invisible in the virtualized
     # DOM. Recheck it immediately before the guarded click as well.
-    refusal = reply_before(ws, conv, before)
+    refusal, rc = reply_before(ws, conv, before)
     if refusal:
         taken = _take_back_reply(ws, conv, token, prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
-        main.next_move = reply_refused_next(conv, refusal)
+        main.next_move = (reply_refused_next(conv, refusal) if rc == 9
+                          else NEXT_MOVE[8])
         if not taken:
             main.next_move = f"{REPLY_LEFT_NEXT}; then {main.next_move}"
-        return 9
+        return rc
     # The armed record removes itself after a minute, and the recheck can
     # take longer: arm again on the same proof just before the click.
     old_token = token
