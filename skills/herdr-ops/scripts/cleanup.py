@@ -66,8 +66,9 @@ def owned_tab(entry, tab):
     observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
     if observed.get("exit") == 0 and agent:
-        if P.matches_agent(entry, agent):
-            return True
+        bound = P.binding(entry, agent)
+        if bound is not False:
+            return bound
         if agent.get("agent_status") not in F.DEAD_STATUSES:
             return False
     elif observed.get("exit") != 0:

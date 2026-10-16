@@ -76,7 +76,8 @@ def prepared(entry):
         return False
 
 
-def matches_agent(entry, agent):
+def binding(entry, agent):
+    """Whether `agent` is this entry's worker; None when process-info did not answer."""
     if (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
             or agent.get("tab_id") != entry.get("tab_id") or agent.get("agent") != entry.get("kind")):
         return False
@@ -84,9 +85,15 @@ def matches_agent(entry, agent):
         # A fast first response can precede registration/rename. The exact
         # bootstrap argv still identifies its dispatch, even under a generic name.
         import _start
-        proc, _ = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
+        proc, answered = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
+        if not answered:
+            return None
         return bool(proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]))
     return agent.get("name") == entry.get("name")
+
+
+def matches_agent(entry, agent):
+    return binding(entry, agent) is True
 
 
 def complete(entry, observed=None):
