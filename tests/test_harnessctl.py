@@ -791,6 +791,18 @@ events = ["Stop"]
         self.assertIn(f"HOOKS ok {hooks}", out)
         self.assertEqual(code, 0, out)
 
+    def test_cli_native_policy_error_has_no_traceback(self):
+        codex = self.home / '.codex/config.toml'
+        codex.parent.mkdir(exist_ok=True)
+        managed = self.repo / 'skills/demo/SKILL.md'
+        codex.write_text('skills = { config = [{ path = ' + json.dumps(str(managed)) + ', enabled = true }] }\n')
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), redirect_stdout(io.StringIO()):
+            code = harnessctl.main(['--repo', str(self.repo), '--home', str(self.home), '--state-root', str(self.state), 'install', '--replace'])
+        self.assertEqual(code, 2)
+        self.assertIn('ERROR cannot safely remove every managed Codex skills.config row', stderr.getvalue())
+        self.assertNotIn('Traceback', stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
