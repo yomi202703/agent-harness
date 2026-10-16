@@ -4890,7 +4890,7 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     if msg is not None and (_role(node) != "user" or (
                             msg["status"] == FINISHED
                             and _text(msg) != prompt)):
-                        return 9, "the new stored user turn is not the reply typed"
+                        return 9, stored_other_turn(after, prompt)
                     if (msg is None or msg["status"] != FINISHED
                             or _exchange(msg) is None):
                         # Not yet registered whole, as stored_prompt reads
@@ -4909,6 +4909,32 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     return (9, err) if err else None
         pause(ISSUE_EVERY_S)
     return 5, "the new stored user turn could not be proven before the deadline"
+
+
+# The first user turn stored after the saved branch is not the reply: another
+# turn (the owner's) came between the recheck and the click, or the reply was
+# stored otherwise; only the owner can tell (finding 39:3).
+REPLY_OTHER_TURN = ("the first user turn stored after the saved branch is "
+                    "not the reply typed (it may be the owner's own turn)")
+REPLY_AFTER_OTHER_TURN = ("another user turn was stored after the saved "
+                          "branch before the reply typed, so the reply does "
+                          "not continue the branch that was checked")
+REPLY_OTHER_TURN_NEXT = ("report to the owner that a user turn not this reply "
+                         "was stored after the saved history of {conv}; "
+                         "`ask.py read {conv}` and `ask.py show {conv}` show "
+                         "it; the reply mark {mark} stays, so `ask.py fetch "
+                         "{conv}` refuses that turn until the owner, finding "
+                         "it their own, empties the mark; never resend")
+
+
+def stored_other_turn(after, prompt):
+    """Why `after`, the stored turns past the saved branch, does not start
+    with the reply typed: whether the reply is stored behind another turn."""
+    later = (_message(node) for node in after[1:] if _role(node) == "user")
+    if any(msg is not None and msg["status"] == FINISHED
+           and _text(msg) == prompt for msg in later):
+        return REPLY_AFTER_OTHER_TURN
+    return REPLY_OTHER_TURN
 
 
 def _take_back_reply(ws, conv, token, prompt, last_user_id):
@@ -5126,10 +5152,24 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 11
     if refused and refused[0] == 5 and late_now():
         return timed_out(clock, "maybe", where)
+    if refused and refused[0] == 9 and clock.left == "stored":
+        # Proven stored, then refused by its proof: registered, so the id is
+        # printed as after any registration and stays issued (finding 39:2).
+        clock.done()
+        target["conversation_id"] = conv
+        print(conv, flush=True)
+        clock.printed_id = conv
+        print(f"ERROR: the continued conversation was refused: {refused[1]}; "
+              f"reply was not sent again", file=sys.stderr)
+        main.next_move = refused_fetch_next(conv, refused[1])
+        return 9
     if refused:
         rc, why = refused
         print(f"ERROR: {why}; reply was not sent again", file=sys.stderr)
-        main.next_move = CHECK_BEFORE_RESEND_NEXT
+        main.next_move = (REPLY_OTHER_TURN_NEXT.format(
+                              conv=conv, mark=replied_file(conv))
+                          if why in (REPLY_OTHER_TURN, REPLY_AFTER_OTHER_TURN)
+                          else CHECK_BEFORE_RESEND_NEXT)
         return rc
     return finish_prompt(ws, target, conv, timeout, meta_path, model, state,
                          clock, reply=True)
