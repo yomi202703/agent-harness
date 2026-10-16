@@ -434,9 +434,14 @@ class Manager:
             if manifest.get("status") != "committed" or manifest.get("rolled_back"):
                 continue
             for action in manifest.get("actions", []):
-                if action.get("dest") == str(dest) and action.get("kind") and not action.get("restored"):
+                kind = action.get("kind")
+                if kind is None and manifest.get("operation") == "install" and "postimage" in action:
+                    # Written before actions carried a kind: an install action
+                    # that left nothing at dest was a disable.
+                    kind = "disable" if action["postimage"] == {"kind": "absent"} else "link"
+                if action.get("dest") == str(dest) and kind and not action.get("restored"):
                     if last is None or stamp >= last[0]:
-                        last = (stamp, action["kind"])
+                        last = (stamp, kind)
         return last[1] if last else None
 
     @staticmethod

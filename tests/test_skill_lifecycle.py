@@ -180,7 +180,47 @@ class SkillLifecycleTests(unittest.TestCase):
         self.install()
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
-    def test_foreign_entry_of_another_skill_does_not_block_a_switch(self):
+    def test_install_replace_keeps_foreign_directory_after_a_disable_recorded_without_kind(self):
+        self.install()
+        registry = self.repo / 'registry.toml'
+        on = registry.read_text()
+        self.manager.set_skill_enabled('demo', False)
+        # Manifests written before actions carried a kind still record the disable.
+        for manifest_path in (self.manager.skills.state_root / 'transactions').glob('*/manifest.json'):
+            manifest = json.loads(manifest_path.read_text())
+            for action in manifest.get('actions', []):
+                action.pop('kind', None)
+            manifest_path.write_text(json.dumps(manifest))
+        foreign = self.manager.skills.targets['claude'] / 'demo'
+        foreign.mkdir()
+        # Every file has a canonical counterpart, so only the record protects it.
+        (foreign / 'SKILL.md').write_bytes(b'foreign owner text')
+        registry.write_text(on)
+        self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
+        with self.assertRaisesRegex(SkillError, 'created after this harness turned demo off'):
+            self.install()
+        self.assertFalse(foreign.is_symlink())
+        self.assertEqual((foreign / 'SKILL.md').read_bytes(), b'foreign owner text')
+
+    def test_foreign_entry_of_another_skill_is_kept_when_it_holds_owner_files(self):
+        self.install()
+        self.create('new-skill')
+        self.manager.register_skill('new-skill', [])
+        other = self.manager.skills.targets['claude'] / 'new-skill'
+        other.unlink()
+        other.mkdir()
+        (other / 'owner-notes.txt').write_bytes(b'foreign owner content')
+        registry = self.repo / 'registry.toml'
+        before = registry.read_bytes()
+        # Only an entry the canonical source fully covers is claimed; owner
+        # files refuse the switch rather than leave for a backup.
+        with self.assertRaisesRegex(SkillError, 'collision: .*new-skill.*owner-notes.txt'):
+            self.manager.set_skill_enabled('demo', False)
+        self.assertFalse(other.is_symlink())
+        self.assertEqual((other / 'owner-notes.txt').read_bytes(), b'foreign owner content')
+        self.assertEqual(registry.read_bytes(), before)
+
+    def test_empty_foreign_entry_of_another_skill_does_not_block_a_switch(self):
         self.install()
         self.create('new-skill')
         self.manager.register_skill('new-skill', [])
