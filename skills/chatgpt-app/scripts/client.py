@@ -55,11 +55,14 @@ EXIT_MEANING = {
     6: "every window was busy, or another reply to the same conversation "
        "was running (nothing was sent)",
     7: "the reasoning effort could not be set (nothing was sent)",
-    8: "the page did not prove the requested send ready (nothing was sent)",
+    8: "the page did not prove the requested send ready, or a reply found "
+       "its saved proof unreadable or not yet settled, or the conversation "
+       "gained turns after it (nothing was sent; follow NEXT, which names "
+       "the fetch that settles it)",
     9: "the sent conversation's stored prompt was read and refused (a send "
-       "issues no id; a reply's or fetch's id stays issued, and earlier "
-       "turns changed are not retried), or a reply found its saved proof "
-       "unreadable or not yet settled (nothing was sent; follow NEXT)",
+       "refused before its id was printed issues none; a send refused after, "
+       "or a reply's or fetch's id, stays issued; earlier turns changed are "
+       "not retried and the prompt is never resent)",
     10: "the conversation id was not issued by ask.py",
     11: "the reply had not settled (a send still printed its id): fetch the "
         "id again later; never resend",

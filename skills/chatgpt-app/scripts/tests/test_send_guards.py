@@ -871,19 +871,21 @@ def test_a_reply_while_another_reply_runs_names_that_reply(world, capsys):
     assert "another reply" in client.EXIT_MEANING[6]
 
 
-def test_a_reply_without_a_settled_proof_says_exit_9_means_fetch_first(
+def test_a_reply_without_a_settled_proof_exits_8_and_names_the_fetch(
         world, capsys):
-    # Finding 19:2: exit 9 for a reply with no settled proof was documented
-    # only as a contradiction that is never retried.
+    # Findings 19:2 and 23:5: a reply with no settled proof sent nothing and
+    # contradicts nothing, so it is exit 8 and its NEXT names the fetch;
+    # exit 9 stays a contradiction that is never retried.
     import client
     conv = start_conversation(world, capsys)
     os.remove(ask.history_file(conv))
-    assert ask.main(["reply", conv, "More context."]) == 9
+    assert ask.main(["reply", conv, "More context."]) == 8
     captured = capsys.readouterr()
     assert captured.out == "" and "no settled saved history" in captured.err
     assert f"ask.py fetch {conv}" in ask.main.next_move
     assert world.windows[WORKER].typed == [PROMPT]
-    assert "not yet settled" in client.EXIT_MEANING[9]
+    assert "not yet settled" in client.EXIT_MEANING[8]
+    assert "not yet settled" not in client.EXIT_MEANING[9]
     assert "not yet settled" in " ".join(ask.__doc__.split())
 
 
@@ -1104,7 +1106,7 @@ def test_a_reply_after_an_unsettled_reply_asks_for_a_fetch_first(
     capsys.readouterr()
     monkeypatch.setattr(win, "step", step)
     world.account.writing = 0
-    assert ask.main(["reply", conv, "One more definition."]) == 9
+    assert ask.main(["reply", conv, "One more definition."]) == 8
     captured = capsys.readouterr()
     assert captured.out == "" and "fetch it before replying" in captured.err
     assert f"ask.py fetch {conv}" in ask.main.next_move
@@ -1347,7 +1349,7 @@ def test_a_reply_after_owner_turns_asks_for_a_fetch_then_goes_ahead(
     # unchanged, so the refusal names a fetch, and the reply then continues.
     conv = start_conversation(world, capsys)
     world.account.conversations[conv] = [PROMPT, "the owner's follow-up"]
-    assert ask.main(["reply", conv, "More context."]) == 9
+    assert ask.main(["reply", conv, "More context."]) == 8
     captured = capsys.readouterr()
     assert captured.out == "" and "gained turns" in captured.err
     assert f"ask.py fetch {conv}" in ask.main.next_move
@@ -1387,6 +1389,29 @@ def test_a_send_whose_history_proof_is_not_saved_is_not_settled(
     assert captured.out == "c-0001\n"
     assert "history proof was not saved" in captured.err
     assert "NEXT:" in captured.err
+
+
+def test_a_send_whose_settled_conversation_contradicts_its_proof_exits_9(
+        world, capsys, monkeypatch):
+    # Finding 23:4: the settled snapshot was read and its first prompt no
+    # longer matches the issued digest; that is a refusal, not unsettled (11),
+    # and the id it already printed stays issued.
+    import client
+    poll = ask.poll_reply
+    def edited(*args, **kwargs):
+        world.account.conversations["c-0001"] = "edited after issue"
+        return poll(*args, **kwargs)
+    monkeypatch.setattr(ask, "poll_reply", edited)
+    monkeypatch.setattr(sys, "argv", ["ask.py", PROMPT])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    assert captured.out == "c-0001\n"
+    assert "history proof was refused" in captured.err
+    assert "the issued first prompt changed" in captured.err
+    assert ask.main.next_move == ask.SEND_REFUSED_NEXT
+    assert "fetch" not in ask.main.next_move
+    assert "printed" in client.EXIT_MEANING[9]
+    assert world.windows[WORKER].clicks == 1
 
 
 @pytest.mark.parametrize("route", ["fetch", "read"])
@@ -1554,7 +1579,7 @@ def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
     monkeypatch.setattr(win, "evaluate", timed)
     monkeypatch.setattr(win, "step", guarded)
     monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
-    assert ask.run() == (9 if change == "gained" else 8)
+    assert ask.run() == 8
     captured = capsys.readouterr()
     assert captured.out == ""
     assert win.typed == [PROMPT]
@@ -1566,7 +1591,8 @@ def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
     else:
         assert win.composer == "More context."
         assert "may be left in that conversation's composer" in captured.err
-        assert ask.main.next_move.startswith("empty that conversation's composer")
+        assert ask.main.next_move.startswith(
+            "report to the owner that that conversation's composer")
 
 
 @pytest.mark.parametrize("when", ["first", "recheck"])
@@ -1670,7 +1696,8 @@ def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
     captured = capsys.readouterr()
     assert captured.out == "" and win.clicks == 1
     assert "may be left in that conversation's composer" in captured.err
-    assert ask.main.next_move.startswith("empty that conversation's composer")
+    assert ask.main.next_move.startswith(
+            "report to the owner that that conversation's composer")
 
 
 def test_a_reply_into_a_composer_holding_a_draft_does_not_claim_the_draft(
@@ -2016,7 +2043,7 @@ def test_a_reply_after_an_owner_turn_still_being_written_is_not_refused(
     assert "do not retry" not in (ask.main.next_move or "")
     assert world.windows[WORKER].typed == [PROMPT]
     monkeypatch.setattr(world.account, "request", request)
-    assert ask.main(["reply", conv, "More context."]) == 9
+    assert ask.main(["reply", conv, "More context."]) == 8
     assert "gained turns" in capsys.readouterr().err
 
 

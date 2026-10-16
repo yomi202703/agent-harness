@@ -98,12 +98,15 @@ a reply's click may have gone and its stored turn was not read |
 same conversation was running (nothing was sent) | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat, or for a
 reply not the requested conversation ready to take the text, or its
-history not read as one finished snapshot (nothing was sent) | 9 the sent conversation's stored prompt was read and refused: not
-the prompt typed, or not this send's own conversation (no id issued); for a
-reply, fetch, read --all or render-check, the conversation contradicts its
-saved history (the id stays issued; a reply refused after registration has
-printed it), or for a reply its saved proof was unreadable or not yet
-settled (nothing was sent; its NEXT names the fetch that settles it) | 10 the id
+history not read as one finished snapshot, or its saved proof unreadable
+or not yet settled, or the conversation gained turns after it (nothing was
+sent; its NEXT names the fetch that settles it) | 9 the sent conversation's
+stored prompt was read and refused: not the prompt typed, or not this
+send's own conversation (no id issued), or a send's settled conversation
+contradicting the proof of its own turn (the id was printed and stays
+issued); for a reply, fetch, read --all or render-check, the conversation
+contradicts its saved history (the id stays issued; a reply refused after
+registration has printed it) | 10 the id
 was not issued by this script | 11 unsettled: a send's id was issued and
 printed but its reply had not settled by --timeout, or a fetch's reply was
 still being written when its --timeout passed (nothing printed); fetch again
@@ -3326,6 +3329,12 @@ OWNER_TURN_TRIES = 450
 SNAPSHOT_EVERY_S = 2
 
 
+# A send's settled snapshot whose proof could not be written is unsettled
+# (fetch later); one that was read and contradicts the proof is refused.
+PROOF_NOT_SAVED = "its history proof was not saved"
+PROOF_REFUSED = "its history proof was refused"
+
+
 def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
                      owner_tries=OWNER_TURN_TRIES):
     """The send's own turn from one finished snapshot. (turn, prompts, error).
@@ -3363,8 +3372,8 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
                     unsaved = err.startswith(
                         (PROOF_UNSAVED, "the saved conversation proof could not be read"))
                     return None, None, (
-                        f"its history proof was "
-                        f"{'not saved' if unsaved else 'refused'}: {err}")
+                        f"{PROOF_NOT_SAVED if unsaved else PROOF_REFUSED}: "
+                        f"{err}")
                 return turn, prompts, None
             if err is None:
                 err = turn_err
@@ -4210,7 +4219,7 @@ def main(argv=None):
         refusal = unissued(args[1])
         if refusal:
             # A never-issued id is first a wrong id (finding 21:4), and may
-            # be a new send's prompt that begins with the word reply (12:5).
+            # be a new send's unquoted prompt whose first word is reply (12:5).
             print(f"ERROR: {refusal}", file=sys.stderr)
             main.next_move = REPLY_UNISSUED_NEXT
             return 10
@@ -4688,7 +4697,9 @@ def reply_refused_next(conv, refusal):
 def reply_before(ws, conv, before):
     """(refusal, rc), (None, None) when the window shows `conv` and its read
     branch is the saved one. rc 9 only for a branch read as one snapshot
-    and found to contradict the proof (or to have gained turns). A read
+    and found to contradict the proof. A branch that only gained turns
+    after it contradicts nothing: rc 8, its NEXT names the fetch that saves
+    them (finding 23:5). A read
     that proved no snapshot (failed, the stream open, the conversation
     moving during it) leaves the history unknown, and a window showing
     another conversation is not ready: nothing sent, rc 8, never 9. So is
@@ -4717,7 +4728,7 @@ def reply_before(ws, conv, before):
     if not turns:
         return "earlier turns changed from the saved conversation", 9
     if len(path) > len(before):
-        return REPLY_GAINED, 9
+        return REPLY_GAINED, 8
     if conversation_id(ws) != conv:
         return "the window changed conversation", 8
     return None, None
@@ -4797,8 +4808,9 @@ def _take_back_reply(ws, conv, token, prompt):
 # proven: the composer may still hold the reply, which a later reply refuses.
 REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
               "conversation's composer")
-REPLY_LEFT_NEXT = ("empty that conversation's composer, which may hold the "
-                   "reply text a later reply refuses")
+REPLY_LEFT_NEXT = ("report to the owner that that conversation's composer "
+                   "may still hold the typed reply, which every later reply "
+                   "refuses until the owner empties it")
 # Said when the composer held text before the reply was typed: not this
 # reply's, so the owner decides what it is; every reply refuses it meanwhile.
 REPLY_DRAFT_NEXT = ("report that the conversation's composer held text before "
@@ -4823,14 +4835,14 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print(f"ERROR: the saved conversation proof could not be read: {exc}; "
               "nothing sent", file=sys.stderr)
         main.next_move = "report the unreadable saved conversation proof"
-        return 9
+        return 8
     # A registered reply saves its user message before the answer; until a
     # fetch extends the proof through that answer, the branch is unsettled.
     if not before or _role(before[-1]) != "assistant":
         print("ERROR: the issued conversation has no settled saved history; "
               "fetch it before replying", file=sys.stderr)
         main.next_move = f"run `ask.py fetch {conv}`; report a missing history proof"
-        return 9
+        return 8
     # This reply's prompt number on the branch (0 first), from the proof it
     # continues: a fetch may save past it before it settles (finding 14:6).
     clock.reply_own = sum(1 for node in before if _role(node) == "user")
@@ -4846,7 +4858,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     refusal, rc = reply_before(ws, conv, before)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
-        if rc == 9:
+        if rc == 9 or refusal == REPLY_GAINED:
             main.next_move = reply_refused_next(conv, refusal)
         return rc
     if effort != "keep" and not (ensure_effort(ws, effort)
@@ -4887,7 +4899,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         taken = _take_back_reply(ws, conv, token, prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
-        main.next_move = (reply_refused_next(conv, refusal) if rc == 9
+        main.next_move = (reply_refused_next(conv, refusal)
+                          if rc == 9 or refusal == REPLY_GAINED
                           else NEXT_MOVE[8])
         if not taken:
             main.next_move = f"{REPLY_LEFT_NEXT}; then {main.next_move}"
@@ -5210,6 +5223,14 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
                 return 9
         else:
             turn, _prompts, err = settled_snapshot(ws, conv)
+            if turn is None and err and err.startswith(PROOF_REFUSED):
+                # Read and contradicting the proof, as a reply's refusal: not
+                # unsettled, and a later fetch cannot settle it (finding 23:4).
+                clock.done()
+                print(f"ERROR: the sent conversation was refused: {err}",
+                      file=sys.stderr)
+                main.next_move = SEND_REFUSED_NEXT
+                return 9
         if turn is None:
             settled, why = False, f"its snapshot did not pass ({err})"
     clock.done()
@@ -5233,6 +5254,11 @@ _run_prompt.left = "nothing"
 REPORT_RESERVE_S = 3
 
 
+# A send refused after its id was printed: the id stays issued.
+SEND_REFUSED_NEXT = ("the conversation id remains issued; report the changed "
+                     "conversation to the owner; never resend the prompt")
+
+
 # The flags that used to put a prompt where no new id could be proved.
 REMOVED_FLAGS = {
     "--continue": "ordinary sends open a new conversation (d-ah-20261010-155932); "
@@ -5247,15 +5273,16 @@ REMOVED_FLAGS = {
 
 
 # The NEXT line for a prompt given twice or a prompt file that gives none.
-# `reply` is a subcommand word: a new send's prompt that is or begins with it
-# goes by --prompt-file, never as the argument (finding 12:5).
+# `reply` is a subcommand word: a new send whose first argument is exactly
+# that word goes by --prompt-file, never as arguments (finding 12:5); one
+# argument that only begins with it ("reply to this") is a prompt (23:2).
 REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
-                   "PATH|-`; a new send whose prompt begins with the word "
-                   "'reply' gives it by --prompt-file PATH|-")
+                   "PATH|-`; a new send whose first argument would be the "
+                   "word 'reply' gives its prompt by --prompt-file PATH|-")
 # The NEXT line for `reply ID` with an id no send issued.
 REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
-                       "stdout; a new send whose prompt begins with the word "
-                       "'reply' gives it by --prompt-file PATH|-")
+                       "stdout; a new send whose first argument would be the "
+                       "word 'reply' gives its prompt by --prompt-file PATH|-")
 # A refused fetch leaves the conversation readable as it stands: read and show
 # never check the saved proof (finding 12:6).
 REFUSED_FETCH_NEXT = ("report the changed conversation to the owner; `ask.py "
