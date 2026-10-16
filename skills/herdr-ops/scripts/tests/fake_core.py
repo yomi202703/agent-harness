@@ -1,9 +1,8 @@
 """The fake herdr's behaviour, callable: `main(argv, env, out, err, sleep)` returns the exit code.
 
-The executable fake (tests/fake_herdr.py `FakeHerdr.bin`) runs this as a real
-process for tests whose assertion is about the herdr process boundary; tests of
-logic install `fake_herdr.runner` as `_common._herdr_process` and call it here.
-Imports nothing from the tests package, so the executable can load it alone.
+Kept for the repository's tests/test_farm_close_lane.py::CloseLaneHerdrRunsTest,
+which wraps it in a small executable and runs it as herdr across the process
+boundary. Imports nothing from the tests package, so that executable can load it alone.
 """
 import json, os, sys, fcntl, time, subprocess, shlex, re
 from pathlib import Path
