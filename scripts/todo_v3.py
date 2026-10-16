@@ -389,7 +389,10 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
             "\n## Source text\n\n" + (row["body"] if source is None else source) + "\n")
 
 
-def input_records(root: Path) -> list[dict]:
+def input_records(root: Path, read=None) -> list[dict]:
+    if read is not None:
+        text = read(INPUTS)
+        return rows_from(text) if text is not None else []
     path = root / INPUTS
     return rows_from(read_utf8(path)) if path.exists() else []
 
@@ -420,9 +423,9 @@ def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     return records
 
 
-def owner_wait(root: Path, identity: str) -> str:
+def owner_wait(root: Path, identity: str, read=None) -> str:
     # Actual pending operations, not prose in an old row, preserve owner waits.
-    for item in [*input_records(root), *lane_records(root)]:
+    for item in [*input_records(root, read), *lane_records(root)]:
         related = item.get("rows", [item.get("row_id", item.get("row"))])
         kind = item.get("type", item.get("waiting_for"))
         if (identity in related and kind in INPUT_TYPES
@@ -431,12 +434,34 @@ def owner_wait(root: Path, identity: str) -> str:
     return ""
 
 
+def tree_reader(root: Path):
+    """Read a repository file from the working tree; None when absent."""
+    def read(name: str) -> str | None:
+        normal_path(name)
+        path = root / name
+        return file_text(root, name) if path.is_file() else None
+    return read
+
+
+def index_reader(root: Path):
+    """Read a repository file from the index; None when absent."""
+    def read(name: str) -> str | None:
+        blob = git(root, "show", f":{normal_path(name)}", check=False)
+        return blob.stdout.decode() if blob.returncode == 0 else None
+    return read
+
+
 def project_migration(root: Path, text: str, *, claim=False,
-                      consolidated: str | None = None) -> tuple[list[dict], dict[str, str]]:
+                      consolidated: str | None = None,
+                      read=None) -> tuple[list[dict], dict[str, str]]:
     """The v3 rows and generated specs for a v2 queue. The consolidated SPEC
     v0.2 row takes `consolidated` when given (re-projecting a staged
     migration); `claim` takes it through new_todo's cross-worktree claim, as
-    `add` does; otherwise the id is the deterministic preview."""
+    `add` does; otherwise the id is the deterministic preview. `read` names
+    where the tree's inputs come from: the working tree by default, the
+    index when a staged migration is re-projected."""
+    read = read or tree_reader(root)
+    adopted_texts = {}
     old = rows_from(text)
     if is_v3(text):
         return old, {}
@@ -454,11 +479,13 @@ def project_migration(root: Path, text: str, *, claim=False,
         # A row already executing an adopted Markdown spec keeps that spec as
         # the authority, rather than wrapping it in a competing rewrite.
         adopted = re.match(r"Execute (docs/specs/[^\s`]+\.md)(?:\s|$)", row["body"])
-        if adopted and (root / adopted.group(1)).is_file():
+        adopted_text = read(adopted.group(1)) if adopted else None
+        if adopted_text is not None:
             path = adopted.group(1)
+            adopted_texts[path] = adopted_text
         else:
             texts[path] = migration_spec(row)
-        reason = owner_wait(root, row["id"]) if row.get("status") == "waiting_owner" else ""
+        reason = owner_wait(root, row["id"], read) if row.get("status") == "waiting_owner" else ""
         converted = new_row(row["id"], path, row["p"],
                             "waiting_owner" if reason else "open", reason)
         paths = row.get("owned_paths", [])
@@ -475,17 +502,17 @@ def project_migration(root: Path, text: str, *, claim=False,
     for (decision, origin), group in groups.items():
         if not decision or not origin or len(group) != 3:
             continue
-        unit = root / f"docs/decisions/units/{decision}.md"
-        if not unit.exists() or 'SPEC v0.2 "TODO Reconciliation & Human Input Queue"' not in unit.read_text():
+        unit = read(f"docs/decisions/units/{decision}.md")
+        if unit is None or 'SPEC v0.2 "TODO Reconciliation & Human Input Queue"' not in unit:
             continue
         group.sort(key=lambda r: r["id"])
         # Deterministic across projection, retries, and copied-root rehearsals.
         last = max(datetime.strptime(r["id"][5:], "%Y%m%d-%H%M%S") for r in old)
         # Swept ids are in the tree, so excluding them keeps the projection
         # reproducible while never reusing a TODO.done.jsonl id.
-        done = root / "docs/TODO.done.jsonl"
+        done = read("docs/TODO.done.jsonl")
         import new_todo
-        swept = [{"id": i} for i in new_todo.queue_ids(read_utf8(done))] if done.exists() else []
+        swept = [{"id": i} for i in new_todo.queue_ids(done)] if done is not None else []
         taken = [*old, *rows, *swept]
         if consolidated is not None:
             if consolidated in {r["id"] for r in taken}:
@@ -503,7 +530,9 @@ def project_migration(root: Path, text: str, *, claim=False,
         source = "\n\n".join(r["body"] for r in group)
         # The full original reply is not in this tree. Preserve row bytes and
         # the adopted v3 reconciliation rules, never reconstruct from Design.
-        v3 = file_text(root, "docs/specs/todo-v3.md")
+        v3 = read("docs/specs/todo-v3.md")
+        if v3 is None:
+            raise V3Error("docs/specs/todo-v3.md is absent")
         start, end = v3.index("### 6. SPEC v0.2"), v3.index("### 7. Human Input Queue")
         source += "\n\n" + v3[start:end].rstrip()
         combined = dict(group[0], id=identity, owned_paths=list(dict.fromkeys(
@@ -520,7 +549,7 @@ def project_migration(root: Path, text: str, *, claim=False,
         for row in rows:
             if row["id"] in {r["id"] for r in group}:
                 row.update(status="dropped", reason=f"Consolidated into {identity} ({path}); TODO v3 section 10.7.")
-    validate_rows(root, rows, texts)
+    validate_rows(root, rows, {**adopted_texts, **texts})
     return rows, texts
 
 
@@ -1075,8 +1104,11 @@ def staged_issues(queue: Path, view) -> list[str]:
             if archive.returncode or archive.stdout != view.head_queue.encode():
                 raise V3Error("v3 migration requires the complete HEAD v2 queue in its staged archive")
             merged = [r["id"] for r in rows if r.get("spec") == CONSOLIDATED_SPEC]
+            # Inputs come from the index, so the guard judges what the
+            # commit holds rather than the working tree around it.
             projected, projected_texts = project_migration(
-                root, view.head_queue, consolidated=merged[0] if len(merged) == 1 else None)
+                root, view.head_queue, consolidated=merged[0] if len(merged) == 1 else None,
+                read=index_reader(root))
             # Section 10.3: generated specs are carried, never rewritten.
             for path, text in projected_texts.items():
                 if texts.get(path) != text:
