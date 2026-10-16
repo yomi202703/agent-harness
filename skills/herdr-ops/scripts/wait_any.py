@@ -111,26 +111,35 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             ingest()
             continue
         failure = F.observation(call)
+        status = None
         if failure is not None:
             if F.starting_pending(call, lifecycle):
                 continue
             kind = F.waiter_kind(failure)
             if kind == "died" and P.launch_held(entry):
-                continue  # herdr has not registered it, but its launched process still runs
-            if kind == "died":
+                # herdr has not registered it, but its launched process still runs.
+                # With its report published it has no prompt to read, so it is
+                # waited on as settled and a stall still wakes the caller.
+                if not P.prepared(entry):
+                    continue
+                status = "launched"
+            elif kind == "died":
                 add(entry, "died", kind, {"target": target, **F.fields(failure)})
                 worker["terminal"] = kind
-            elif worker.get("error") != failure:
-                worker["error"] = failure
-                worker["error_episode"] = worker.get("error_episode", 0) + 1
-                add(entry, f"error:{worker['error_episode']}", kind,
-                    {"code": C.error_code(call), "target": target, **F.fields(failure)})
-            continue
+                continue
+            else:
+                if worker.get("error") != failure:
+                    worker["error"] = failure
+                    worker["error_episode"] = worker.get("error_episode", 0) + 1
+                    add(entry, f"error:{worker['error_episode']}", kind,
+                        {"code": C.error_code(call), "target": target, **F.fields(failure)})
+                continue
         worker.pop("error", None)
-        status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
+        if status is None:
+            status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status == "working":
             worker.update(paused=False, settled_since=None, stall_sent=False)
-        elif status in ("idle", "done") and not worker.get("paused"):
+        elif status in ("idle", "done", "launched") and not worker.get("paused"):
             if worker.get("settled_since") is None:
                 worker["episode"] += 1
                 worker["settled_since"] = time.time()
@@ -138,7 +147,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 add(entry, f"stall:{worker['episode']}", "stalled_suspect",
                     {"target": target, "status": status, "grace_ms": grace_ms})
                 worker["stall_sent"] = True
-        elif status not in ("idle", "done"):
+        elif status not in ("idle", "done", "launched"):
             worker.update(settled_since=None, stall_sent=False)
         worker["pane_status"] = status
     return state, events

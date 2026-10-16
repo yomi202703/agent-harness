@@ -121,6 +121,9 @@ The stall grace is 10,000 ms and poll interval 500 ms: **design defaults**,
 not measurements on 0.9.0. Override with `--grace-ms` / `--poll-ms`. Grace
 starts on observed idle/done, not on delivery. After grace, one
 `stalled_suspect` event per episode prompts inspection; waiting continues.
+A launch herdr never registered has no prompt to read: while its process holds
+its launch line with its report published, it counts as settled, so the same
+grace gives its stall; closing its tab with `cleanup.py --attempt-id` seals it.
 Positive working or new status activity resets the episode. Unknown state
 proves neither progress nor failure.
 

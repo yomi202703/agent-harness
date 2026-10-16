@@ -52,7 +52,11 @@ def main(argv: list[str] | None = None) -> None:
         Path(args.report).parent / "ledger.json", Path(args.report).parent.parent / "ledger.json"]
     entries = []
     for path in candidates:
-        ledger = C.load_ledger(str(path))
+        try:
+            ledger = C.load_ledger(str(path))
+        except (OSError, ValueError) as exc:
+            C.emit_error(VERB, "local_state_failed", f"ledger {path} could not be read: {exc}",
+                         extra={"path": str(path)}, exit_code=2)
         if ledger:
             entries.extend(e for e in ledger.get("created", [])
                            if os.path.realpath(e.get("report") or "") == os.path.realpath(args.report)
@@ -107,7 +111,9 @@ def main(argv: list[str] | None = None) -> None:
             C.emit_error(VERB, F.diagnostic_code(failure),
                          f"agent {args.target} observation failed and no report: {detail}",
                          extra=F.fields(failure))
-        if status in SETTLED:
+        # A launch herdr never registered gives no idle prompt to read; once its
+        # report is published it is waited on as settled, so the wait still ends.
+        if status in SETTLED or (status == "launched" and P.prepared(entry)):
             now = time.monotonic()
             settled_since = settled_since if settled_since is not None else now
             # A published report is sealed only after its idle prompt holds
@@ -122,7 +128,9 @@ def main(argv: list[str] | None = None) -> None:
                     "protocol_violation",
                     f"agent {args.target} held {status} for {bound_ms} ms (--hold-ms) "
                     + (f"and its published report at {args.report} was never sealed" if published
-                       else f"and wrote no report at {args.report}"),
+                       else f"and wrote no report at {args.report}")
+                    + ("; herdr never registered it, so close its tab with cleanup.py --attempt-id, whose exit seals it"
+                       if status == "launched" else ""),
                     extra=F.fields(F.TRANSIENT_FAILURE),
                 )
         else:
