@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -33,7 +34,9 @@ def load_module(path: Path, name: str):
     return mod
 
 
-class CloseLaneTest(unittest.TestCase):
+class LaneFixture(unittest.TestCase):
+    """A real repository with a lane worktree; no tests of its own."""
+
     def setUp(self) -> None:
         self.mod = load_module(SCRIPT, "farm_close_lane")
         self.tmp = tempfile.TemporaryDirectory()
@@ -62,6 +65,12 @@ class CloseLaneTest(unittest.TestCase):
         }, sort_keys=True) + "\n", encoding="utf-8")
         self.contract = self.repo / "contracts/demo.toml"
         self.contract.write_text('lane = "demo"\n', encoding="utf-8")
+        # close_lane.py removes the closed lane's Claude Code project; keep
+        # every test away from this machine's real ~/.claude.
+        self.claude = self.base / "claude-config"
+        patcher = patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.claude)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def git(self, repo: Path, *args: str) -> str:
         result = subprocess.run(("git", "-C", str(repo)) + args,
@@ -100,6 +109,8 @@ class CloseLaneTest(unittest.TestCase):
         self.assertTrue(self.worktree.is_dir())
         self.assertEqual(self.git(self.repo, "rev-parse", "lane/demo"), tip)
 
+
+class CloseLaneTest(LaneFixture):
     def test_abandon_records_full_commits_and_deletes_only_lane(self) -> None:
         commits = self.unlanded_commits()
         original = self.rows()[0]
@@ -871,6 +882,80 @@ class CommitCloseLaneTest(CloseLaneTest):
 HERDR_OPS = ROOT / "skills" / "herdr-ops" / "scripts"
 
 
+class CloseLaneClaudeProjectTest(LaneFixture):
+    """Closing a lane removes that worktree's Claude Code project and nothing else.
+
+    d-ah-20261015-144840; expected names come from Claude Code 2.1.301's own
+    Z0 run under node, not from close_lane.py.
+    """
+
+    def project(self, name: str, cwd: Path | None = None) -> Path:
+        directory = self.claude / "projects" / name
+        directory.mkdir(parents=True)
+        if cwd is not None:
+            (directory / "s-1.jsonl").write_text(
+                json.dumps({"type": "summary"}) + "\n"
+                + json.dumps({"type": "user", "cwd": str(cwd), "sessionId": "s-1"}) + "\n",
+                encoding="utf-8")
+        return directory
+
+    def mine(self) -> Path:
+        return self.project(self.mod.claude_project_name(self.worktree), self.worktree)
+
+    def test_names_match_claude_code_encoding(self) -> None:
+        self.assertEqual(self.mod.claude_project_name(Path("/Users/x/harness/lane.a_b é😀")),
+                         "-Users-x-harness-lane-a-b----")
+        self.assertEqual(
+            self.mod.claude_project_name(Path("/Users/x/" + "long-segment/" * 20 + "lane-demo")),
+            "-Users-x" + "-long-segment" * 14 + "-long-segm-sih9qv")
+
+    def test_landed_close_removes_only_the_lane_project(self) -> None:
+        mine = self.mine()
+        name = mine.name
+        others = [self.project(name + "-2", Path(str(self.worktree) + "-2")),
+                  self.project(name + "x", Path(str(self.worktree) + "x")),
+                  self.project(name[:-1], self.worktree.parent / self.worktree.name[:-1]),
+                  self.project("-srv-owner-harness", Path("/srv/owner/harness"))]
+        self.assertEqual(self.run_close(), 0)
+        self.assertFalse(mine.exists())
+        for other in others:
+            self.assertTrue((other / "s-1.jsonl").is_file(), other)
+
+    def test_abandoned_close_removes_the_lane_project(self) -> None:
+        self.unlanded_commits()
+        mine = self.mine()
+        other = self.project(mine.name + "-other", Path(str(self.worktree) + "-other"))
+        self.assertEqual(self.run_close("--abandon"), 0)
+        self.assertFalse(mine.exists())
+        self.assertTrue(other.is_dir())
+
+    def test_a_live_session_keeps_the_project_and_the_close_says_so(self) -> None:
+        mine = self.mine()
+        sessions = self.claude / "sessions"
+        sessions.mkdir(parents=True)
+        record = sessions / f"{os.getpid()}.json"
+        record.write_text(json.dumps({"pid": os.getpid(), "sessionId": "live",
+                                      "cwd": str(self.worktree)}), encoding="utf-8")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertTrue((mine / "s-1.jsonl").is_file())
+        self.assertIn(f"Claude project kept: {mine} (live session pid={os.getpid()}",
+                      errors.getvalue())
+        self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_project_another_cwd_owns_is_kept(self) -> None:
+        # lane.demo and lane-demo encode to one name; the transcript tells them apart.
+        shared = self.project(self.mod.claude_project_name(self.worktree),
+                              self.base / "lane.demo")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+        self.assertTrue((shared / "s-1.jsonl").is_file())
+        self.assertIn("another cwd owns", errors.getvalue())
+
+
 def tab_list(tab_ids: list[str]) -> str:
     return json.dumps({"id": "cli:tab:list", "result": {"type": "tab_list", "tabs": [
         {"tab_id": t, "workspace_id": "w8T", "label": t, "number": i + 1, "pane_count": 1,
@@ -918,7 +1003,8 @@ class CloseLaneHerdrRunsTest(unittest.TestCase):
         (self.fake / "calls.log").write_text("")
         env = {"HERDR_BIN_PATH": str(herdr), "FAKE_HERDR_SCRIPT": str(self.fake / "script.json"),
                "FAKE_HERDR_LOG": str(self.fake / "calls.log"), "HERDR_TAB_ID": "w8T:t1",
-               "HERDR_OPS_RUNS_ROOT": str(self.base / "runs")}
+               "HERDR_OPS_RUNS_ROOT": str(self.base / "runs"),
+               "CLAUDE_CONFIG_DIR": str(self.base / "claude-config")}
         patcher = patch.dict("os.environ", env)
         patcher.start()
         self.addCleanup(patcher.stop)
