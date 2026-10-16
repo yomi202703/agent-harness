@@ -57,6 +57,8 @@ def boundary_findings(repo: Path) -> list[str]:
             if not calls(node.value, 'discovery_dir'):
                 errors.append('skillctl install destinations must come from SkillContext.discovery_dir')
     identity = trees['scripts/skill_identity.py']
+    # '.gemini/' stays forbidden although gemini left CLIENTS: dropping a client
+    # does not make its paths acceptable here (d-ah-20261016-175537).
     for node in ast.walk(identity):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and (
             node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
