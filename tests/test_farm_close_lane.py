@@ -1090,6 +1090,37 @@ class CloseLaneClaudeProjectTest(LaneFixture):
                       self.mod.close_claude_project(self.worktree))
         self.assertTrue((mine / "s-2.jsonl").is_file())
 
+    def test_a_project_with_no_session_record_is_kept(self) -> None:
+        # Nothing here ties the directory to this worktree; the lossy slug
+        # may share it with another cwd, as with a summary-only transcript.
+        mine = self.project(self.mod.claude_project_name(self.worktree))
+        (mine / "memory").mkdir()
+        (mine / "memory" / "notes.md").write_text("kept\n", encoding="utf-8")
+        self.assertIn("cannot establish project ownership",
+                      self.mod.close_claude_project(self.worktree))
+        self.assertTrue((mine / "memory" / "notes.md").is_file())
+
+    def nested(self, project: Path, session: str, cwd: Path) -> Path:
+        record = project / session / "subagents" / "agent-1.jsonl"
+        record.parent.mkdir(parents=True)
+        record.write_text(json.dumps({"type": "user", "cwd": str(cwd),
+                                      "sessionId": session}) + "\n", encoding="utf-8")
+        return record
+
+    def test_a_nested_record_for_another_cwd_keeps_the_project(self) -> None:
+        mine = self.mine()
+        record = self.nested(mine, "s-2", self.base / "lane.demo")
+        self.assertIn("another cwd owns", self.mod.close_claude_project(self.worktree))
+        self.assertTrue(record.is_file())
+
+    def test_a_nested_record_of_a_live_session_keeps_the_project(self) -> None:
+        mine = self.mine()
+        record = self.nested(mine, "s-2", self.worktree)
+        self.session(self.claude_process().pid, {"sessionId": "s-2", "cwd": "/srv/other"})
+        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0):
+            self.assertIn("live session", self.mod.close_claude_project(self.worktree))
+        self.assertTrue(record.is_file())
+
     def test_the_retry_keeps_the_project_while_herdr_runs_are_kept(self) -> None:
         # The close kept the project with a run whose worker was working; the
         # retry rechecks those runs instead of trusting the sessions record.
