@@ -2654,14 +2654,19 @@ def history_extends(path, before):
     return prefix == before
 
 
+def replied_file(conv):
+    """Left by a registered reply: saved user turns may be the owner's own."""
+    return history_file(conv)[:-len(".json")] + ".replied"
+
+
 def replied(conv):
-    """True once a reply registered here (more than one saved user turn),
-    False before, None when the saved proof cannot be read."""
+    """True once a reply registered here, False before, None when the saved
+    proof cannot be read."""
     try:
-        before = issued_record(conv).get("history") or []
+        issued_record(conv)
     except (OSError, ValueError):
         return None
-    return sum(1 for node in before if _role(node) == "user") > 1
+    return os.path.exists(replied_file(conv))
 
 
 def remember_history(conv, graph, registration=False):
@@ -2701,6 +2706,9 @@ def remember_history(conv, graph, registration=False):
             with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
                 json.dump(path, handle)
             os.replace(path_name + ".tmp", path_name)
+        if registration:
+            with open(replied_file(conv), "w", encoding="utf-8"):
+                pass
     return None
 
 
@@ -3386,8 +3394,8 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     is not proven settled, which is neither a refusal nor a reply. A graph
     that is not one whole tree, or a request service that failed in a way
     app_get does not retry, ends the fetch at once (`unsettled` False).
-    So does a settled conversation continued by a reply (more than one saved
-    user turn) that contradicts its saved history, with
+    So does a settled conversation continued by a registered reply that
+    contradicts its saved history, with
     `fetch_conversation.refused` set (d-ah-20261013-210432).
     """
     fetch_conversation.refused = False

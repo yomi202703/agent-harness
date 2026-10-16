@@ -1055,6 +1055,25 @@ def test_a_fetch_of_a_conversation_never_replied_to_returns_owner_edits(
     assert world.windows[WORKER].typed == [PROMPT]
 
 
+@pytest.mark.parametrize("route", ["fetch", "read"])
+def test_a_fetch_returns_owner_edits_to_their_own_follow_up(
+        world, capsys, route):
+    # The owner typed a follow-up and a fetch saved it, so two user turns are
+    # saved, but no reply continued the conversation: an owner's later edit
+    # is returned as before (reference/owner-view.md), never refused.
+    conv = start_conversation(world, capsys)
+    world.account.conversations[conv] = [PROMPT, "the owner's follow-up"]
+    args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
+    assert ask.main(args + ["--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    world.account.conversations[conv] = [PROMPT, "the owner's edited follow-up"]
+    assert ask.main(args + ["--port", str(WORKER)]) == 0
+    assert "the owner's edited follow-up" in capsys.readouterr().out
+    assert ask.main(["reply", conv, "More context."]) == 9
+    assert "earlier turns changed" in capsys.readouterr().err
+    assert world.windows[WORKER].typed == [PROMPT]
+
+
 @pytest.mark.parametrize("change", ["earlier-before-click", "earlier-after-click",
                                     "stored-reply"])
 def test_a_reply_checks_history_and_exact_storage_at_the_send(
