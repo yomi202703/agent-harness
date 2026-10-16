@@ -17,7 +17,8 @@ Usage:
     python3 ask.py read CONV                 # its latest reply as the viewer shows it
     python3 ask.py read --all CONV           # every turn, from the same snapshot as fetch
     python3 ask.py render-check CONV         # JSON: its last answer's markdown vs the
-                                             # viewer's rendering (read-only)
+                                             # viewer's rendering (sends nothing; its
+                                             # fetches save the history proof)
     python3 ask.py --timeout 600 "prompt"    # seconds the whole send may take, claim
                                              # to final check (default 1200; a
                                              # fetch polls as long)
@@ -3697,11 +3698,12 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                     max_instances=DEFAULT_MAX_INSTANCES):
     """The last turn's markdown against the viewer's rendering. (result, error).
 
-    Read-only: the markdown comes from a fetch's snapshot, the rendering from
-    the viewer as plain `read` opens it, and a second snapshot after the
-    rendering must end in the same last turn, field for field (ids, text,
-    update_time) and with as many turns, so the source did not change under
-    the check. The rendering must carry the fetched answer's message id
+    Types and sends nothing, but its fetches save or extend the history proof
+    and can empty the reply mark, as a fetch does. The markdown comes from a
+    fetch's snapshot, the rendering from the viewer as plain `read` opens it,
+    and a second snapshot after the rendering must end in the same last turn,
+    field for field (ids, text, update_time) and with as many turns, so the
+    source did not change under the check. The rendering must carry the fetched answer's message id
     (render_check.js_rendered_tree's `message_ids`), so it is that answer's
     rendering and not another turn's; a rendering that carries none is
     refused rather than compared.
