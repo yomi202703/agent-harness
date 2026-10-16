@@ -294,6 +294,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                 TAB_TIMEOUT_S,
             )
         if F.observation(tab) is not None:
+            if definite_refusal(tab):
+                # herdr answered and created no tab: withdraw the intent so the
+                # same dispatch can be issued again cleanly.
+                del ledger["dispatches"][dispatch_id]
+                C.write_ledger(args.created_file, ledger)
             kept = f"; worktree {writer['worktree']} on {writer['branch']} is kept (worktrees.py)" if writer else ""
             C.emit_error(VERB, "error", f"tab create failed: code={C.error_code(tab)} {tab['json']}{kept}",
                          extra=F.fields(F.observation(tab)))
@@ -439,6 +444,15 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         else:
             C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}",
                          extra=F.fields(F.TRANSIENT_FAILURE))
+
+
+def definite_refusal(call):
+    """A tab create that certainly made no tab: herdr never ran, or answered with
+    a named error. A timeout or an unparseable answer leaves the tab unknown."""
+    code = C.error_code(call)
+    if code == "herdr_missing":
+        return True
+    return call["exit"] not in (None, 0) and code not in (None, "timeout", "unparseable")
 
 
 def load_admission_ledger(path):
