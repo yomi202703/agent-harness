@@ -146,9 +146,8 @@ NEXT = {
     "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
     "occupied": "The pane already runs an agent and is in the ledger: run cleanup.py --created-file --attempt-id <its "
                 "attempt_id>, which leaves the ledger open, then spawn once more under another --name.",
-    "timeout": "spawn: run cleanup.py --created-file --attempt-id <its attempt_id>, which leaves the ledger open, then "
-               "spawn under the next --attempt-number. wait_report: run "
-               "herdr agent explain <target>; only the sealed report bound to the ledger entry completes it.",
+    "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then spawn with the next "
+               "--attempt-number. wait_report: herdr agent explain <target>; only a sealed report completes it.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
              "the owner herdr agent explain <target>; do not retry blindly.",
     "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "

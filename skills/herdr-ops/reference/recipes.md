@@ -30,7 +30,7 @@ result's `detail_path`, not necessarily inline on stdout.
 When the task needs several workers, the worker you spawn is the orchestra. Its brief is the worker brief plus the command, the skill's location, and the shape of its children. It is still one worker to you: one report file, one ledger entry, `cleanup.py` last.
 
 ```
-<protocol composed by deliver.py --task-file/--report, or from _common.py:PROTOCOL_TEMPLATE for a raw --text-file brief>
+<protocol composed by deliver.py --task-file/--report; a raw --text-file brief also needs _common.py:publication() for the entry, or its report never completes>
 
 You are the orchestra. You are in a herdr pane, and the herdr-ops skill at
 <abs skill dir>/SKILL.md holds the recipe. Read it, then read the relevant
