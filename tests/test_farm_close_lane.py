@@ -893,6 +893,7 @@ class CloseLaneClaudeProjectTest(LaneFixture):
     def project(self, name: str, cwd: Path | None = None) -> Path:
         directory = self.claude / "projects" / name
         directory.mkdir(parents=True)
+        (self.claude / "sessions").mkdir(exist_ok=True)
         if cwd is not None:
             (directory / "s-1.jsonl").write_text(
                 json.dumps({"type": "summary"}) + "\n"
@@ -1053,6 +1054,15 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0):
             self.assertIn("live session", self.mod.close_claude_project(self.worktree))
         self.assertTrue(mine.is_dir())
+
+    def test_a_missing_sessions_directory_keeps_the_project(self) -> None:
+        # Without sessions/ no live session can be ruled out, so a build that
+        # does not write it must not have its live worker's project removed.
+        mine = self.mine()
+        (self.claude / "sessions").rmdir()
+        problem = self.mod.close_claude_project(self.worktree)
+        self.assertIn("cannot establish session liveness", problem)
+        self.assertTrue((mine / "s-1.jsonl").is_file())
 
     def test_a_reused_pid_that_is_not_claude_does_not_keep_the_project(self) -> None:
         mine = self.mine()

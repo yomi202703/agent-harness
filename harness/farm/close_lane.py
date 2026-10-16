@@ -534,8 +534,11 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     session_ids = {p.stem for p in transcripts}
     # Claude's sessions/<pid>.json includes cwd and sessionId for idle as well
     # as busy processes. Check ids too: a resumed session can have another cwd.
+    # Without that directory no live session can be ruled out, so keep.
     sessions = config / "sessions"
-    records = list(sessions.iterdir()) if sessions.exists() else []
+    if not sessions.is_dir():
+        return f"cannot establish session liveness: {sessions} is missing"
+    records = list(sessions.iterdir())
     for record in records:
         if not re.fullmatch(r"[0-9]+\.json", record.name):
             continue
