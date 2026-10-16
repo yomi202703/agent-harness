@@ -92,7 +92,7 @@ DOCS_FILE_PARENTS = frozenset((
 # location and suffix; todo_v3.py owns Markdown execution-header validation.
 DOCS_SPECS = "docs/specs"
 DOCS_SPEC_SUFFIX = (".json", ".md")
-DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS, "docs/archive"}
+DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS}
 
 
 @dataclass(frozen=True)
@@ -277,8 +277,6 @@ def docs_shape_violations(root: Path) -> list[str]:
         if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
             continue
         if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
-            continue
-        if path.startswith(DOCS_SPECS + "/") and path.endswith(".md"):
             continue
         parts = path.split("/")
         reported = path
