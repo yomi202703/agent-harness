@@ -169,7 +169,10 @@ def complete(entry, observed=None):
         # herdr 0.9.0 represents a finished Claude turn with an idle prompt.
         # Observe that state holding on the exact launch, rather than promote
         # an instantaneous idle classification to finality.
-        candidate = R.read_json(pending)
+        try:
+            candidate = R.read_json(pending)
+        except ValueError:
+            candidate = None  # an unreadable marker restarts the settle window below
         if not isinstance(candidate, dict) or candidate.get("report") != expected:
             R.atomic_json(pending, {"report": expected, "since": time.time()})
             return False
