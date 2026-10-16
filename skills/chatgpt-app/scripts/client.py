@@ -12,12 +12,16 @@ and declare `requires = ["chatgpt-app"]` in registry.toml, which
 `skillctl validate` checks (d-ah-20260930-020741).
 
 A caller sends, then fetches (d-ah-20261010-155932). The send opens a new
-conversation, waits for the reply and prints only that conversation's id; the
-fetch takes the id and prints the conversation as JSON, turns the owner
-added later included (d-ah-20261010-160723), as one finished snapshot read
-from the app's own conversation graph (d-ah-20261011-022923); a fetch that
-cannot prove that exits 1 with nothing on stdout. The reply a caller
-parses is the conversation's latest one (latest_reply).
+conversation and prints only that conversation's id, as soon as the stored
+prompt is proven to be the one typed (d-ah-20261016-114849), then waits for
+the reply within its --timeout: exit 0 when it settled, 11 when it had not
+(the id is on stdout either way). The fetch takes the id and prints the
+conversation as JSON, turns the owner added later included
+(d-ah-20261010-160723), as one finished snapshot read from the app's own
+conversation graph (d-ah-20261011-022923); it asks again while the reply is
+still being written and exits 11 with nothing on stdout if its --timeout
+passes first. The reply a caller parses is the conversation's latest one
+(latest_reply).
 
 Running the process stays with the caller, so a test can inject a runner.
 What lives here is what ask.py decides: how it is invoked, what --meta and
@@ -38,18 +42,21 @@ ASK = os.path.join(HERE, "ask.py")
 # is not "the owner's app is open without a debug port": ask.py grows a
 # headless instance for that itself, so never tell anyone to quit the app.
 EXIT_MEANING = {
-    1: "no ChatGPT instance could be reached or started, or a fetch could "
-       "not prove one finished snapshot of the conversation",
+    1: "no ChatGPT instance could be reached or started, a fetch found the "
+       "conversation not one whole graph, or the reply was the app's "
+       "attestation page (not resent)",
     2: "usage error",
     3: "not signed in",
-    5: "the send or its reply did not finish within --timeout, or its outcome "
-       "is unknown (no id was printed; do not resend before checking)",
+    5: "the send did not reach its id within --timeout, or its outcome is "
+       "unknown (no id was printed; do not resend before checking)",
     6: "every window was busy",
     7: "the reasoning effort could not be set (nothing was sent)",
     8: "the page was not an empty new chat (nothing was sent)",
     9: "the sent conversation's stored prompt was read and refused (no id "
        "issued)",
     10: "the conversation id was not issued by ask.py",
+    11: "the reply had not settled (a send still printed its id): fetch the "
+        "id again later; never resend",
 }
 
 
