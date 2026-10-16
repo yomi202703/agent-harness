@@ -189,8 +189,8 @@ NEXT = {
             "the owner, and spawn again only on their word.",
     "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
                           "<target> --source visible; re-deliver the protocol once, or show the owner.",
-    "close_failed": "Some ledger tabs are still open: run cleanup.py once more, then show the owner the ids; never "
-                    "close a tab by id yourself.",
+    "close_failed": "Tabs still open. failure_event TERMINAL_REFUSAL: show the owner the ids, no rerun; otherwise "
+                    "run cleanup.py once more, then show the owner any leftover. Never close a tab by id yourself.",
     "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
                  "then run scratch.py lane --lane <lane> --repo <repository> again.",
     "unmerged": "The branch has commits not in --into. Merging is the owner's act: show them branch, worktree and "
