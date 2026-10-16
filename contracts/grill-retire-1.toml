@@ -1,6 +1,6 @@
-# TODO row t-ah-20261016-171157 (d-ah-20261016-171129): retire grill-run.
+# TODO row t-ah-20261016-172004 (d-ah-20261016-171129): retire grill-run.
 lane = "grill-retire-1"
-owned_paths = ["skills/grill-run/**", "registry.toml", "scripts/check.py", "skills/grok-ops/reference/grok-manual.md", "_dev/plan/grill-run-v2-design.md", "_dev/archive/**"]
+owned_paths = ["skills/grill-run/**", "registry.toml", "skills/grok-ops/reference/grok-manual.md", "_dev/plan/grill-run-v2-design.md", "_dev/archive/**"]
 forbidden_paths = ["contracts/**", "docs/**"]
 on_deviation = "stop_and_report"
 
