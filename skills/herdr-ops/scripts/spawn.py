@@ -235,12 +235,14 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         # Hash the requested configuration: values never enter a diagnostic or ledger.
         configuration = hashlib.sha256(json.dumps([cwd, args.kind, agent_args, args.write,
             args.worktree, args.report, environment], sort_keys=True).encode()).hexdigest()
+        if ledger.get("cleaned_at"):
+            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
         intent = ledger.setdefault("dispatches", {}).get(dispatch_id)
         if intent:
             if intent["configuration"] != configuration:
                 C.emit_error(VERB, "dispatch_conflict", "dispatch identity reused with different settings", exit_code=2)
             prior = next((e for e in ledger["created"] if e.get("dispatch_id") == dispatch_id), None)
-            if not ledger.get("cleaned_at") and prior and prior.get("spawn_state") in ("deferred", "running"):
+            if prior and prior.get("spawn_state") in ("deferred", "running"):
                 C.emit_result(VERB, {**prior, "deferred": prior["spawn_state"] == "deferred", "reused": True})
             C.emit_error(VERB, "dispatch_unknown", "dispatch may have started; do not reissue it automatically; "
                          "identify the existing worker or obtain the owner's decision", exit_code=2,
@@ -253,14 +255,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if any(os.path.lexists(args.report + suffix) for suffix in
                ("", ".tmp", ".status", ".identity.json", ".ready.json", ".final.json", ".settled.json")):
             C.emit_error(VERB, "report_in_use", "report channel already has attempt evidence; allocate a fresh channel", exit_code=2)
-        if not ledger.get("cleaned_at"):
-            for previous in ledger.get("created", []):
-                prior_report = previous.get("report")
-                if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
-                        previous.get("status_file") or prior_report + ".status")}:
-                    C.emit_error(VERB, "report_in_use", "report/status channel belongs to another live ledger entry", exit_code=2)
-        else:
-            C.emit_error(VERB, "report_in_use", "ledger was cleaned; start a new run ledger", exit_code=2)
+        for previous in ledger.get("created", []):
+            prior_report = previous.get("report")
+            if prior_report and channels & {os.path.realpath(prior_report), os.path.realpath(
+                    previous.get("status_file") or prior_report + ".status")}:
+                C.emit_error(VERB, "report_in_use", "report/status channel belongs to another live ledger entry", exit_code=2)
         if allocate_report:
             os.makedirs(os.path.dirname(args.report), exist_ok=True)
         writer: dict | None = None
