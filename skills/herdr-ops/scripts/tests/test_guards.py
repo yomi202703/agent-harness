@@ -176,6 +176,32 @@ def test_a_refused_tab_create_withdraws_its_dispatch_and_a_timeout_keeps_it(monk
     assert len(events) == calls, 'a timed-out allocation must not be issued again'
 
 
+def test_a_tab_create_herdr_could_not_launch_withdraws_its_dispatch(monkeypatch, tmp_path):
+    """G2: a herdr that never started (not herdr_missing) made no tab either."""
+    path = tmp_path / 'run' / 'ledger.json'
+    answers = {'launch': False}
+
+    def herdr(argv, timeout):
+        if argv[:2] == ['tab', 'create'] and not answers['launch']:
+            raise PermissionError(13, 'Permission denied', 'herdr')
+        if argv[:2] == ['tab', 'create']:
+            body = {'result': {'root_pane': {'pane_id': 'guard-pane'}, 'tab': {'tab_id': 'guard-tab'}}}
+        elif argv[:2] == ['pane', 'process-info']:
+            body = {'result': {'process_info': {'pane_id': 'guard-pane', 'shell_pid': 71}}}
+        else:
+            raise AssertionError(argv)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(body), '')
+
+    monkeypatch.setattr(C, '_herdr_process', herdr)
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    code, value = invoke(spawn.main, args)
+    assert code != 0 and value['error']['code'] == 'error'
+    assert not C.load_ledger(str(path))['dispatches'], 'a herdr that could not run created no tab'
+    answers['launch'] = True
+    code, value = invoke(spawn.main, args)
+    assert code == 0 and value['result']['tab_id'] == 'guard-tab'
+
+
 def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(monkeypatch, tmp_path):
     """G1/G4: save before acknowledgement; recovery is ledger/attempt specific."""
     one, two = worker(tmp_path), worker(tmp_path, 'reviewer')
