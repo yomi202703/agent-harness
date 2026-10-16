@@ -302,29 +302,43 @@ def test_start_boundary_quotes_data_and_refuses_credentials(monkeypatch, tmp_pat
     assert spawn.parse_environment(['MODE=safe']) == {'MODE': 'safe'}
 
 
-def test_unreadable_reviews_never_approve_and_only_grounded_defects_are_findings():
-    """Part 2 Q2(a) review authority and v1 R-001/R-002/R-005/R-006."""
+def test_review_reports_preserve_main_tolerance_and_outside_findings_require_evidence():
+    """d-ah-20261016-171130 keeps main's d-ah-20261016-170728 parser."""
     headers = 'verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -1\n'
     assert V.parse_report(headers.encode())['findings'] == []
     with pytest.raises(V.Malformed):
         V.parse_report(b'')
+    # Only the byte bound and a verdict are required. Findings remain prose;
+    # the grounded-defect instruction belongs to the brief/outside checker.
     with pytest.raises(V.Malformed):
-        V.parse_report(headers.replace('unit=pass', 'unit=fail').encode())
+        V.parse_report(b'verdict: ok\n' + b'x' * V.MAX_BYTES)
+    assert V.parse_report(headers.replace('unit=pass', 'unit=fail').encode())['checks'] == 'unit=fail'
+    assert V.parse_report(b'Notes before the verdict\nverdict: ok\nExtra note\n')['ignored'] == 2
     prefix = headers.replace('verdict: ok', 'verdict: changes-needed')
-    with pytest.raises(V.Malformed):
-        V.parse_report((prefix + '- [minor] src/a.py:1 Missing tests.\n').encode())
+    prose = '- [minor] Unlocated finding in freeform prose.'
+    parsed = V.parse_report((prefix + prose + '\n').encode())
+    assert parsed['findings'] == [{'finding': '- [minor] report:1 Unlocated finding in freeform prose.'}]
     finding = ('- [blocking] src/a.py:1 Empty input crashes. | DEFECT | trigger=empty input reaches parse '
                '| expected=empty input accepted, contract section 2 | actual=IndexError '
                '| evidence=src/a.py:1 indexes input[0]')
     result = V.parse_report((prefix + finding + '\n').encode())
-    assert result['findings'][0]['trigger'] == 'empty input reaches parse'
+    assert result['findings'] == [{'finding': finding}]
     first = V.parse_report((prefix + finding + ' same_theme_as: 1:1 left_behind\n').encode(), {'1:1'})
     assert first['left_behind'] is True
+    unmarked = V.parse_report((prefix + finding + ' same_theme_as: 1:1 invalid\n').encode(), {'1:1'})
+    assert unmarked['findings'] == [{'finding': finding}] and not unmarked['left_behind']
     assert ROUND.escalation_of({'escalation': {'to': 'owner'}}) == 'owner'
     with pytest.raises(O.Unreadable):
         O.findings_of({'complete': True, 'findings': [{}]})
     with pytest.raises(O.Incomplete):
         O.findings_of({'complete': False, 'findings': []})
+    outside = dict(severity='blocking', path='src/a.py', line=1, finding='Empty input crashes.',
+                   trigger='empty input reaches parse', expected='contract section 2 accepts empty input',
+                   actual='IndexError', evidence='src/a.py:1 indexes input[0]')
+    assert ' | DEFECT | trigger=empty input reaches parse | ' in O.findings_of(
+        {'complete': True, 'findings': [outside]})[0]
+    with pytest.raises(O.Unreadable):
+        O.findings_of({'complete': True, 'findings': [{**outside, 'evidence': ''}]})
 
 
 def test_counted_retry_and_done_bind_a_single_judged_commit(tmp_path):
