@@ -1,0 +1,14 @@
+# TODO row t-ah-20261016-122619 (d-ah-20261016-122619): execute _dev/plan/evidence-driven-review-spec.md in full. Replaces test-sunset-1, closed empty: the spec needs herdr-ops and grill-run production changes and guard execution in check_test_evidence.py, which that contract did not own.
+lane = "test-sunset-2"
+owned_paths = ["tests/**", "skills/herdr-ops/scripts/**", "skills/grill-run/scripts/**", "skills/codex-ops/scripts/tests/**", "skills/deadcode/scripts/tests/**", "skills/grok-ops/scripts/tests/**", "skills/leak-check/tests/**", "skills/opencode-ops/scripts/tests/**", "skills/work-report/scripts/tests/**", "skills/xlsx-router/scripts/tests/**", "scripts/check_test_evidence.py", "_dev/plan/evidence-driven-review-spec.md"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "test-evidence"
+red_at_base = "check_test_evidence.py names 84 kept tests added without an EVIDENCE.jsonl line (n=84 at main 83352709); this lane makes it pass"
+command = ["python3", "scripts/check_test_evidence.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]

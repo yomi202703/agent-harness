@@ -1,0 +1,14 @@
+# TODO row t-ah-20261016-123944 (d-ah-20261016-123933): execute docs/specs/todo-v3.md in full. Replaces todo-v3-1, closed empty. Scripts are listed by name so lane test-sunset-2 keeps scripts/check_test_evidence.py; skills/**/scripts/** is added after that lane closes. The queue migration itself is run by the controller on main after landing; validate checks the queue as migrate would leave it.
+lane = "todo-v3-2"
+owned_paths = ["docs/TODO.jsonl", "docs/TODO.policy.json", "docs/specs/**", "docs/archive/TODO.v2.jsonl", "docs/decisions/units/**", "scripts/todo_v3.py", "scripts/check_todo.py", "scripts/new_todo.py", "scripts/run_todo_done.py", "scripts/check_decision_records.py", "scripts/check_plan_citations.py", "scripts/check_repo_shape.py", "scripts/check_doc_roles.py", "scripts/check_doc_pointers.py", "scripts/check_always_loaded.py", "scripts/check_repo_doc_pair.py", "scripts/check.py", "scripts/governance_gate.py", "scripts/governance_docs.py", "scripts/new_decision.py", "scripts/hook_probe.py", "scripts/seams.py", "scripts/render_harness.py"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "todo-v3-validate"
+red_at_base = "scripts/todo_v3.py does not exist at base; this lane writes it"
+command = ["python3", "scripts/todo_v3.py", "validate"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
