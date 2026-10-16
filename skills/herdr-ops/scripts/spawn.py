@@ -289,10 +289,17 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         C.write_ledger(args.created_file, ledger)
         attempts = 0
         with C.stage("tab_create"):
-            tab = C.run_herdr(
-                ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
-                TAB_TIMEOUT_S,
-            )
+            try:
+                tab = C.run_herdr(
+                    ["tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus"],
+                    TAB_TIMEOUT_S,
+                )
+            except C.HerdrCallError:
+                # The herdr process never started, so it made no tab: withdraw
+                # the intent as for a definite refusal.
+                del ledger["dispatches"][dispatch_id]
+                C.write_ledger(args.created_file, ledger)
+                raise
         if F.observation(tab) is not None:
             if definite_refusal(tab):
                 # herdr answered and created no tab: withdraw the intent so the
