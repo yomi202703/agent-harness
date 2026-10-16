@@ -30,7 +30,8 @@ Approved live smokes and build/validate checks stay as separate acceptance. Ever
 ## Non-goals
 
 Refactoring or porting old tests; mass-copying old expected outputs into guards; adding tests a reviewer asks
-for without a reproduced defect; changing production behaviour.
+for without a reproduced defect; changing production behaviour, except a fix whose defect a kept guard's
+RED evidence reproduces (d-ah-20261016-163752).
 
 ## Agent discretion
 
