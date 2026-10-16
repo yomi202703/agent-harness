@@ -297,6 +297,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             args.report = selected.get("report")
     elif args.created_file:
         error("question_not_found", "ledger not found", exit_code=2)
+    elif args.task_file and args.report and os.path.lexists(args.report + ".identity.json"):
+        # Spawn bound this report to an attempt only its ledger names; a brief composed
+        # without it would carry an id publish_report.py refuses (G7).
+        error("report_identity_missing", "no ledger binds --report; pass --created-file", exit_code=2)
     if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
