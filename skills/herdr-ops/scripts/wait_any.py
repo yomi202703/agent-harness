@@ -115,6 +115,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             if F.starting_pending(call, lifecycle):
                 continue
             kind = F.waiter_kind(failure)
+            if kind == "died" and P.launch_held(entry):
+                continue  # herdr has not registered it, but its launched process still runs
             if kind == "died":
                 add(entry, "died", kind, {"target": target, **F.fields(failure)})
                 worker["terminal"] = kind

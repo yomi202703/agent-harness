@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import _run_state as R
+import _worker_failure as F
 
 FINAL_SETTLE_S = 3.0
 
@@ -96,6 +97,22 @@ def matches_agent(entry, agent):
     return binding(entry, agent) is True
 
 
+def launch_held(entry):
+    """Whether this entry's launched process still holds its launch line in its pane.
+
+    For a worker herdr does not show (launched_unregistered), this is the only
+    view of it: True while it runs, False once process-info answers without it,
+    None when process-info did not answer or the entry was not launched.
+    """
+    if not entry.get("launch_line") or not entry.get("pane_id"):
+        return None
+    import _start
+    proc, answered = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
+    if not answered:
+        return None
+    return bool(proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]))
+
+
 def complete(entry, observed=None):
     """Never infer finality from a file, worker prose, or an unbound pane."""
     if not prepared(entry):
@@ -107,8 +124,16 @@ def complete(entry, observed=None):
             return True
     except (OSError, ValueError):
         return False
-    if not observed or observed.get("exit") != 0:
+    if not observed:
         return False
+    if observed.get("exit") != 0:
+        # herdr shows no agent in the pane (a launch it never registered, or one
+        # that has exited): once the pane answers without the launched process,
+        # nothing can rewrite the published report, so that exit is its finality.
+        if F.observation(observed) != F.WORKER_GONE or launch_held(entry) is not False:
+            return False
+        R.atomic_json(path, expected)
+        return prepared(entry) and R.read_json(path) == expected
     result = observed.get("json", {}).get("result")
     agent = result.get("agent") if isinstance(result, dict) else None
     if not isinstance(agent, dict):
