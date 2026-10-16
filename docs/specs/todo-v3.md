@@ -28,21 +28,29 @@
 
 ## Owned paths
 
-本仕様自体の実装で変更可能な範囲は以下とする。
-
 - `docs/TODO.jsonl`
+- `docs/TODO.policy.json`
 - `docs/specs/**`
 - `docs/archive/TODO.v2.jsonl`
 - `docs/decisions/units/**`
 - `scripts/todo_v3.py`
-- `scripts/**`
-- `skills/**/scripts/**`
-
-既存の TODO、Farm、Dispatch、Integrate、Human Input Queue の実装が上記以外にある場合、Controller が実装箇所を特定して所有パスを追加する。
-
-追加時は既存 Lane とのパス競合を確認する。Owner の確認は不要。
-
-`_dev/plan/**` 内の既存ファイルは変更対象としない。
+- `scripts/check_todo.py`
+- `scripts/new_todo.py`
+- `scripts/run_todo_done.py`
+- `scripts/check_decision_records.py`
+- `scripts/check_plan_citations.py`
+- `scripts/check_repo_shape.py`
+- `scripts/check_doc_roles.py`
+- `scripts/check_doc_pointers.py`
+- `scripts/check_always_loaded.py`
+- `scripts/check_repo_doc_pair.py`
+- `scripts/check.py`
+- `scripts/governance_gate.py`
+- `scripts/governance_docs.py`
+- `scripts/new_decision.py`
+- `scripts/hook_probe.py`
+- `scripts/seams.py`
+- `scripts/render_harness.py`
 
 ## Acceptance
 
@@ -1256,3 +1264,46 @@ Agent が一度に完了できない場合は、同じ Spec に Execution notes 
 **Agent に委譲された判断を、Design や Owner 質問に変換してはならない。**
 
 **実装可能な Spec が存在するなら、次に行う仕事は実装である。**
+
+## Execution notes
+
+Lane `todo-v3-2`, row `t-ah-20261016-123944`. Controller answer
+`656f673ecb884198aaf8b876ce64e8d5` confirms that this entire Spec is the
+implementation basis. The Owned paths header now matches this lane's contract;
+skill scripts and farm implementation files remain outside its ownership.
+
+`scripts/todo_v3.py` implements structural and lane validation, mechanical
+migration, root admission with adoption records, Spec-based contract/brief
+generation, executable-row selection, bounded acceptance, the three owner-input
+types with batch listing and durable answers, and post-landing reconciliation.
+The existing queue validator/writer/completion entrypoints recognize v3 while
+retaining legacy/v2 behavior. Reviewer acceptance produces a landing candidate;
+only reconciliation on main can mark a v3 row done. Lane validation reuses the
+farm's globs and active refs, checks rename endpoints and the anchored contract,
+and permits only notes under a Spec's implicit ownership.
+
+Migration was rehearsed on a copy of the actual 83-line v2 queue: its archive
+preserves all bytes; 45 v3 rows remain, including the three dropped phase rows
+and their one consolidated SPEC v0.2 successor. Original bodies are preserved
+without summarization. The already-adopted `docs/specs/todo-v3.md` remains the
+current row's authority. The full original SPEC v0.2 reply is absent; the
+consolidated Spec preserves its three row bodies and section 6 above and says
+that the historical Design is not authority. Missing v2 acceptance commands
+become explicit failing checks for the controller to replace with implementation
+checks; structural validation does not invent completion evidence.
+
+Validation and migration retries, interrupted archive/queue publication,
+admission through generated acceptance, owner authority, all four reconciliation
+outcomes, dependency reassignment, lane conflicts, notes-only access, rename
+boundaries and staged receipts were exercised in copied repositories. The
+legacy queue regression suite passed 309 tests and 304 subtests. Skill validation
+passed for all 10 skills. No new kept test suite or Design file was added.
+
+Open integration work: the excluded herdr/grill scripts still need to consume
+Spec rows, use the generated briefs/contracts and acceptance adapter, and remove
+v2 quotation/unit/admission and general technical-question gates. The excluded
+farm open/integrate/registry code still needs row/Spec binding and automatic
+post-landing reconciliation, including refusing successful integration until
+outcomes are recorded. The controller runs the actual queue migration on main
+after landing; this lane leaves `docs/TODO.jsonl` unchanged. These connections
+remain necessary before claiming all completion conditions in section 13.

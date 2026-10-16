@@ -123,6 +123,21 @@ def queue_root(path: Path) -> Path:
 def report(path: Path, file=None) -> tuple[int, int]:
     """Print one line per row. Returns (satisfied, unevaluated) counts."""
     file = file or sys.stdout
+    import todo_v3
+    if todo_v3.v3_queue(path):
+        rows, _ = todo_v3.load(todo_v3.queue_root(path), path)
+        satisfied = 0
+        for row in rows:
+            if row["status"] != "open":
+                continue
+            code, detail = todo_v3.run_acceptance(todo_v3.queue_root(path), row, timeout=TIMEOUT_S)
+            if code == 0:
+                satisfied += 1
+                print(f"CANDIDATE {row['id']} {row['spec']}: acceptance passed; owner landing and reconciliation pending", file=file)
+            elif code == 124:
+                print(f"SLOW {row['id']}: {detail}", file=file)
+        print(f"TODO-CANDIDATES {satisfied}; acceptance alone never completes a v3 row", file=file)
+        return satisfied, 0
     satisfied = unevaluated = 0
     for index, row in enumerate(rows_of(path), start=1):
         command = row.get("acceptance") if "status" in row else row["done"]
@@ -216,6 +231,25 @@ def sweep(path: Path, *, dry_run: bool = False, file=None) -> int:
 
 def complete(path: Path, row_id: str) -> int:
     """Apply reviewer ok only when the optional command passes."""
+    import todo_v3
+    if todo_v3.v3_queue(path):
+        try:
+            root = todo_v3.queue_root(path)
+            rows, _ = todo_v3.load(root, path)
+            row = next((r for r in rows if r["id"] == row_id), None)
+            if row is None or row["status"] != "open":
+                raise todo_v3.V3Error(f"{row_id} is not open")
+            if unmet_dependencies(path, rows, row["depends_on"]):
+                raise todo_v3.V3Error(f"{row_id} has unfinished dependencies")
+            code, detail = todo_v3.run_acceptance(root, row, timeout=ACCEPTANCE_TIMEOUT_S)
+            if code != 0:
+                raise todo_v3.V3Error(f"acceptance failed: {detail}")
+            print(f"READY_TO_LAND {row_id}: acceptance passed; only the owner may land; "
+                  "todo_v3.py reconcile records the post-landing outcome")
+            return 0
+        except (ValueError, OSError) as error:
+            print(f"{path}: {error}", file=sys.stderr)
+            return 1
     before = check_todo.read_utf8(path)
     rows = rows_of(path)
     matches = [row for row in rows if row.get("id") == row_id]

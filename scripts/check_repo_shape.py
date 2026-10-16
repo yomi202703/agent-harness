@@ -82,17 +82,17 @@ REQUIRED = (
 EXPLORE = "_dev/explore"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
+    "docs/archive/TODO.v2.jsonl", "docs/human-input.jsonl",
     "docs/sources.md", "docs/decisions/README.md",
 ))
 DOCS_FILE_PARENTS = frozenset((
     "docs/decisions/units", "docs/decisions/relations", "docs/failures",
 ))
-# One JSON spec form under docs/specs/ (d-ah-20261009-165958, S1). Only the
-# name is this check's: a spec file directly under it ending in `.json`. Whether
-# the spec lints is the spec linter's question, not a shape this check decides.
+# Keep the existing JSON spec form and v3 Markdown specs. This check decides
+# location and suffix; todo_v3.py owns Markdown execution-header validation.
 DOCS_SPECS = "docs/specs"
-DOCS_SPEC_SUFFIX = ".json"
-DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS}
+DOCS_SPEC_SUFFIX = (".json", ".md")
+DOCS_DIRECTORIES = DOCS_FILE_PARENTS | {"docs", "docs/decisions", DOCS_SPECS, "docs/archive"}
 
 
 @dataclass(frozen=True)
@@ -277,6 +277,8 @@ def docs_shape_violations(root: Path) -> list[str]:
         if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
             continue
         if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
+            continue
+        if path.startswith(DOCS_SPECS + "/") and path.endswith(".md"):
             continue
         parts = path.split("/")
         reported = path
