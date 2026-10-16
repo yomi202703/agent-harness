@@ -35,6 +35,12 @@ Spawn also refuses report/status collisions or existing finals as `report_in_use
 Delivery with --resolve-key validates the question and commits its durable answer
 before sending. `answer_record_failed` sends nothing; `answer_conflict` refuses
 changed text on replay; `answer_not_found` refuses an unknown `--answer-id`.
+`answer_not_quoted` refuses text absent from the handed row and its decision
+unit before recording or sending it: ask the owner if those records do not
+answer the question, then pass their exact words with `--owner-answer`.
+`round_approach_brief` refuses an approach file that is not a non-empty JSON
+array of handed `item_id` and `quote: {file, text}` entries, including added
+fields, wrong files and text absent from the cited row or unit.
 Receipts are evidence only. Recovery uses the answer record even with zero
 receipts. It first reads the status file and the report's seal. A report that is
 sealed and bound to its ledger entry finishes a worker. A report published and
