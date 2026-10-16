@@ -7,22 +7,16 @@ case sends through ask.py as a caller does (client.py's --prompt-file, no
 the send exits 0 with one id and the fetch returns a settled conversation
 whose first prompt is exactly the prompt as JavaScript's trim leaves it (the
 app stores prompt.trim(); reference/ui-contract.md) and whose reply is not
-empty. Three cases, a pause before each later send to pace the app's reads:
+empty. Two cases, one pause between them to pace the app's reads:
 
 1. a small prompt holding every content shape at once, with whitespace, a BOM
    and U+3000 around it: the 2026-10-13 defects (a link or backquotes stored
    escaped, and edge whitespace stored trimmed, both exit 9);
-2. a prompt of 5000 characters or more, which the app takes another way;
-3. a rally (`reply ID --prompt-file`, d-ah-20261013-210432;
-   t-ah-20261013-210903) in a conversation the case first sends: a first
-   reply of 5000 characters or more holding markdown, fenced code and
-   backquotes, then a second reply, whose guard must find that long reply's
-   message id on the last rendered user turn (arm_reply_guard; findings
-   25:4, 26:3, 28:2-28:4: live, its bubble's text drops the backquotes and
-   collapses). Each reply exits 0 printing the same id, an exit 8 naming the
-   rendered user turn fails the case as a guard that did not arm, and the
-   fetch returns
-   exactly three turns, each prompt as trim leaves it and each answered.
+2. a prompt of 5000 characters or more, which the app takes another way.
+
+The rally case (`reply ID`) is test_e2e_reply.py, which takes these helpers:
+its three sends and pauses would put this file past the 600-second alarm its
+acceptance runs it under (finding 36:3).
 
 Every send writes `e2e: <case> ...` past pytest's capture: the conversation
 id, or the exit of a send that issued none, which is what a receipt names.
@@ -159,42 +153,3 @@ def test_a_prompt_of_5000_characters_is_stored_as_sent(tmp_path, capsys):
     assert len(LONG) >= 5000
     time.sleep(SEND_PAUSE_S)
     _stored_as_sent(capsys, "long", LONG, LONG, tmp_path)
-
-
-REPLY_FIRST = "Remember the word APPLE. " + ONE_WORD
-# The rally's normal previous prompt: long, with markdown, fenced code and
-# backquotes, whose rendered turn the second reply's guard must find by id.
-LONG_REPLY = "# Material asked for\n\n" + "\n\n".join(
-    f"## Section {n:02d}\n\n"
-    f"The function `step_{n}` in ``a `nested` name`` is listed below; see "
-    f"[the notes](https://example.com/notes/{n}).\n\n"
-    f"- first point of `step_{n}`\n  - nested point\n* star point\n\n"
-    f"| key | value |\n|-----|------:|\n| n   | {n}     |\n\n"
-    f"```python\ndef step_{n}(x):\n\n    return x + {n}  # `kept`\n```"
-    for n in range(1, 21)) + "\n\n" + ONE_WORD
-REPLY = ("## More material\n\n`a_b` and ``a `nested` one`` at "
-         "[the docs](https://example.com/a_b).\n\n"
-         "全角スペース　と半角 スペース。\n\n" + ONE_WORD)
-REPLY_SENT = " \n\ufeff\u3000" + REPLY + "\u3000 \n"
-
-
-def test_a_reply_continues_the_issued_conversation_as_sent(tmp_path, capsys):
-    assert len(LONG_REPLY) >= 5000
-    assert "```" in LONG_REPLY and "``a `nested`" in LONG_REPLY
-    time.sleep(SEND_PAUSE_S)
-    conv = _send(capsys, "reply_first", REPLY_FIRST, tmp_path)
-    time.sleep(SEND_PAUSE_S)
-    assert _send(capsys, "reply_long", LONG_REPLY, tmp_path,
-                 reply_to=conv) == conv
-    time.sleep(SEND_PAUSE_S)
-    # Exit 0 here means the guard armed on the long reply's rendered turn.
-    assert _send(capsys, "reply", REPLY_SENT, tmp_path, reply_to=conv) == conv
-    _note(capsys, "reply: the guard armed after the long reply")
-    got = _fetch(conv)
-    assert got["conversation_id"] == conv and got["settled"] is True
-    assert [t["user"] for t in got["turns"]] == [
-        REPLY_FIRST, LONG_REPLY, REPLY], (
-        f"reply: conversation {conv} stored different turns")
-    assert all(isinstance(t["assistant"], str) and t["assistant"].strip()
-               for t in got["turns"])
-    _note(capsys, f"reply: fetched {conv}, all three prompts equal")
