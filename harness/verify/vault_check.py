@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the held-out boundary stands where the kernel enforces it.
 
-Measured premise: every executor here (claude sessions, grok workers, python
+Measured premise: every executor here (claude sessions, python
 subprocesses) runs as one uid, so any file the owner can read the owner's agent
 can read. A PreToolUse hook sees only one surface and an environment variable is
 satisfied by a one-word prefix. Only a different uid is a boundary, so this

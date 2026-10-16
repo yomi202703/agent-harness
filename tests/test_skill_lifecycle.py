@@ -69,9 +69,6 @@ class SkillLifecycleTests(unittest.TestCase):
         gemini.parent.mkdir()
         gemini.write_text(json.dumps({'skills': {'disabled': ['foreign', 'demo']},
                                      'ui': {'theme': 'foreign-theme'}}))
-        grok = self.home / '.grok/config.toml'
-        grok.parent.mkdir()
-        grok.write_text('[skills] # local settings\npaths = []\n# retain me\ndisabled = [\n "foreign",\n "demo",\n]\n')
         pi = self.home / '.pi/agent/settings.json'
         pi.parent.mkdir(parents=True)
         pi.write_text(json.dumps({'skills': ['!**', '-'+str(self.home / '.agents/skills/demo/SKILL.md')], 'theme': 'foreign'}))
@@ -91,11 +88,6 @@ class SkillLifecycleTests(unittest.TestCase):
             self.assertEqual(settings['ui']['theme'], 'foreign-theme')
             self.assertIn('foreign', settings['skills']['disabled'])
             self.assertEqual('demo' in settings['skills']['disabled'], not enabled)
-            settings = tomllib.loads(grok.read_text())
-            self.assertIn('foreign', settings['skills']['disabled'])
-            self.assertEqual('demo' in settings['skills']['disabled'], not enabled)
-            self.assertIn('# retain me', grok.read_text())
-            self.assertIn('[skills] # local settings', grok.read_text())
             settings = json.loads(pi.read_text())
             self.assertEqual(settings['theme'], 'foreign')
             self.assertIn('!**', settings['skills'])
@@ -157,36 +149,6 @@ class SkillLifecycleTests(unittest.TestCase):
         for root in self.manager.skills.targets.values():
             self.assertFalse((root / 'demo').is_symlink())
 
-    def test_grok_literal_strings_and_array_comments_preserve_foreign_settings(self):
-        self.install()
-        path = self.home / '.grok/config.toml'
-        path.parent.mkdir(exist_ok=True)
-        arrays = ("['foreign#x']", "['foreign]x']", "[\n 'foreign#x', # misleading ]\n 'second',\n]")
-        for array in arrays:
-            with self.subTest(array=array):
-                original = '[skills] # local\n  disabled = ' + array + ' # keep comment\npaths = ["keep-me"]\nother = "keep"\n'
-                path.write_text(original)
-                expected = tomllib.loads(original)
-                for enabled in (False, True):
-                    self.manager.set_skill_enabled('demo', enabled)
-                    projected = tomllib.loads(path.read_text())
-                    self.assertEqual(projected['skills'].pop('disabled'),
-                                     expected['skills']['disabled'] + ([] if enabled else ['demo']))
-                    self.assertEqual(projected, {'skills': {'paths': ['keep-me'], 'other': 'keep'}})
-                    self.assertIn('# keep comment', path.read_text())
-
-    def test_grok_header_inside_foreign_multiline_string_is_refused_without_writing(self):
-        path = self.home / '.grok/config.toml'
-        path.parent.mkdir()
-        original = 'note = """\n[skills]\ndisabled = ["foreign", "demo"]\n"""\n[skills]\ndisabled = ["foreign", "demo"]\npaths = ["keep"]\n'
-        tomllib.loads(original)
-        path.write_text(original)
-        with self.assertRaisesRegex(ValueError, 'refusing to change unrelated Grok'):
-            self.install()
-        self.assertEqual(path.read_text(), original)
-        for root in self.manager.skills.targets.values():
-            self.assertFalse((root / 'demo').is_symlink())
-
     def test_pi_contradictions_duplicates_and_aliases_are_drift_and_repaired(self):
         self.install()
         path = self.home / '.pi/agent/settings.json'
@@ -206,26 +168,6 @@ class SkillLifecycleTests(unittest.TestCase):
                     self.install()
                     self.assertEqual(json.loads(path.read_text()), {'skills': foreign + [expected], 'theme': 'keep'})
                     self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
-
-    def test_unsupported_grok_table_form_fails_without_changing_foreign_settings(self):
-        path = self.home / '.grok/config.toml'
-        path.parent.mkdir()
-        original = 'skills = { paths = ["foreign"], disabled = ["foreign"] }\n'
-        path.write_text(original)
-        with self.assertRaisesRegex(ValueError, 'cannot safely locate Grok'):
-            self.install()
-        self.assertEqual(path.read_text(), original)
-        for root in self.manager.skills.targets.values():
-            self.assertFalse((root / 'demo').is_symlink())
-
-    def test_grok_header_at_eof_remains_valid_when_adding_off_switch(self):
-        self.install()
-        path = self.home / '.grok/config.toml'
-        path.parent.mkdir(exist_ok=True)
-        path.write_text('[skills] # no trailing newline')
-        self.manager.set_skill_enabled('demo', False)
-        self.assertEqual(tomllib.loads(path.read_text())['skills']['disabled'], ['demo'])
-        self.assertIn('# no trailing newline', path.read_text())
 
     def test_failed_registration_restores_registry_and_all_installations(self):
         self.install()
@@ -453,7 +395,6 @@ with {patch}:
         self.assertNotIn('demo', json.loads((self.home / '.claude/settings.json').read_text()).get('skillOverrides', {}))
         self.assertFalse(tomllib.loads((self.home / '.codex/config.toml').read_text()).get('skills', {}).get('config'))
         self.assertNotIn('demo', json.loads((self.home / '.gemini/settings.json').read_text())['skills']['disabled'])
-        self.assertNotIn('demo', tomllib.loads((self.home / '.grok/config.toml').read_text())['skills']['disabled'])
         self.assertEqual(json.loads((self.home / '.pi/agent/settings.json').read_text())['skills'], [])
 
     def test_retired_source_and_old_discovery_aliases_are_removed_before_history_is_forgotten(self):

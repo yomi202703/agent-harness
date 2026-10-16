@@ -5,7 +5,7 @@
 
 The default is portable source validation, including untracked SKILL.md files.
 --live additionally checks discovery links on every declared target and native
-Claude/Codex/Gemini/Grok/Pi switches against the common registry state. --staged is a commit
+Claude/Codex/Gemini/Pi switches against the common registry state. --staged is a commit
 gate: do nothing unless the index changes registry.toml or skills/, then require
 all stages; in a linked worktree it skips the live install and switch audit. A deliberately disabled skill is complete when hidden everywhere.
 No model calls, installation, or configuration writes occur. Exit 0 passes,

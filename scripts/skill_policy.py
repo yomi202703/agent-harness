@@ -108,53 +108,6 @@ def merge_gemini(settings: dict, context: SkillContext, modes=None) -> dict:
     return result
 
 
-def merge_grok(text: str, context: SkillContext, modes=None) -> str:
-    skills = context.current
-    config = tomllib.loads(text)
-    disabled = [name for name in config.get('skills', {}).get('disabled', []) if context.name_owner(name) is None]
-    disabled.extend(s.name for s in skills if not s.enabled)
-    expected = copy.deepcopy(config)
-    if disabled or 'disabled' in config.get('skills', {}):
-        expected.setdefault('skills', {})['disabled'] = disabled
-
-    def validated(result):
-        if tomllib.loads(result) != expected:
-            raise ValueError('refusing to change unrelated Grok TOML settings')
-        return result
-
-    pattern = r'(^[ \t]*\[skills\][ \t]*(?:#[^\r\n]*)?(?:\r?\n|$))(.*?)(?=^[ \t]*\[|\Z)'
-    match = re.search(pattern, text, flags=re.M | re.S)
-    if not match:
-        if 'skills' in config:
-            raise ValueError('cannot safely locate Grok [skills] table; keep an explicit [skills] header')
-        result = text if not disabled else text.rstrip() + '\n\n[skills]\ndisabled = ' + json.dumps(disabled) + '\n'
-        return validated(result)
-    body = match[2]
-    line = 'disabled = ' + json.dumps(disabled)
-    if 'disabled' in config.get('skills', {}):
-        entry = re.search(r'^[ \t]*disabled[ \t]*=[ \t]*', body, flags=re.M)
-        if not entry:
-            raise ValueError('cannot locate Grok skills.disabled array')
-        # The TOML parser decides where the array ends, including literal and
-        # multiline strings and comments containing brackets. Never consume a
-        # following setting merely because its closing bracket looks usable.
-        for closing in re.finditer(r'\]', body[entry.end():]):
-            end = entry.end() + closing.end()
-            try:
-                value = tomllib.loads(body[entry.start():end])
-            except tomllib.TOMLDecodeError:
-                continue
-            if value == {'disabled': config['skills']['disabled']}:
-                body = body[:entry.end()] + json.dumps(disabled) + body[end:]
-                break
-        else:
-            raise ValueError('cannot safely locate Grok skills.disabled array end')
-    elif disabled:
-        body = ('' if match[1].endswith('\n') else '\n') + line + '\n' + body
-    result = text[:match.start(2)] + body + text[match.end(2):]
-    return validated(result)
-
-
 def pi_switch(skill, context: SkillContext) -> str:
     return ('+' if skill.enabled else '-') + str(skill.discovery_dir(client('pi').target) / 'SKILL.md')
 
@@ -231,10 +184,6 @@ def owned_names(values, context: SkillContext, *, casefold=False) -> dict:
 
 def owned_gemini(settings: dict, context: SkillContext) -> dict:
     return owned_names(settings.get('skills', {}).get('disabled', []), context, casefold=True)
-
-
-def owned_grok(settings: dict, context: SkillContext) -> dict:
-    return owned_names(settings.get('skills', {}).get('disabled', []), context)
 
 
 def owned_codex(settings: dict, context: SkillContext) -> dict:
@@ -321,7 +270,6 @@ CLIENTS = (
     NativeClient('claude', 'claude', '.claude/settings.json', 'json', merge_claude, owned_claude, clear_local_switches),
     NativeClient('codex', 'codex', '.codex/config.toml', 'toml', merge_codex, owned_codex),
     NativeClient('gemini', 'codex', '.gemini/settings.json', 'json', merge_gemini, owned_gemini),
-    NativeClient('grok', 'codex', '.grok/config.toml', 'toml', merge_grok, owned_grok),
     NativeClient('pi', 'codex', '.pi/agent/settings.json', 'json', merge_pi, owned_pi),
     NativeClient('opencode', 'codex', None, None, None, None),
 )

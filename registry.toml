@@ -35,10 +35,6 @@ requires = ["codex-ops"]
 source = "skills/chatgpt-app"
 enabled = true
 
-[skills.grok-ops]
-source = "skills/grok-ops"
-enabled = true
-
 [skills.codex-ops]
 source = "skills/codex-ops"
 enabled = true
