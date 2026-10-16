@@ -46,9 +46,10 @@ MODEL = "gpt-6.1-sol"
 EFFORT = "medium"
 TUI_EFFORT = "high"
 
-# Post-turn compaction threshold, percent of the context window. 272000 is
-# every model's window and the effective ceiling is 95% of it, so 90 compacts
-# as late as still leaves headroom (remeasure.py checks both numbers).
+# Post-turn compaction threshold, percent of the context window. The pinned
+# model's window is 500000 (272000 until 0.163.0) and the effective ceiling is
+# 95% of it, so 90 compacts as late as still leaves headroom: about 450000
+# against 475000 (remeasure.py checks both numbers).
 COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
@@ -93,7 +94,7 @@ MINIMAL_READ = ":minimal"
 # that passed `remeasure.py --live --admit` since is admitted too, through
 # admitted.json in state_dir() (d-ah-20261005-002700): codex releases too often
 # for every one to be a commit.
-TESTED_VERSION = "0.159.3"
+TESTED_VERSION = "0.163.0"  # remeasure.py --live --admit 47/47, 2026-10-16
 
 # The TUI offers "Update now (runs `brew upgrade --cask codex`)" as its
 # default first screen, and the first Enter a herdr prompt sends picks it:
