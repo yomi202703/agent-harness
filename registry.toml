@@ -14,11 +14,6 @@ codex_legacy = "~/.codex/skills"
 gemini = "~/.gemini/skills"
 pi = "~/.pi/agent/skills"
 
-[skills.grill-run]
-source = "skills/grill-run"
-enabled = true
-requires = ["herdr-ops", "grok-ops", "chatgpt-app", "codex-ops"]
-
 [skills.work-report]
 source = "skills/work-report"
 enabled = true
