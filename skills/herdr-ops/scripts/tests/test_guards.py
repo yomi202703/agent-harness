@@ -228,9 +228,11 @@ def test_cleanup_refuses_a_foreign_tab_even_if_its_id_is_in_the_ledger(monkeypat
 
 def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(monkeypatch, tmp_path):
     """G5/G6: a died worker's own idle shell is closable; a reused pane is not."""
-    for foreground, closable in ((4242, True), (5151, False)):
-        entry = dict(worker(tmp_path), shell_pid=4242)
-        path = tmp_path / ('ledger-%d.json' % foreground)
+    # A ledger written before spawn recorded shell_pid binds the pane's own shell.
+    for foreground, closable, recorded in ((4242, True, 4242), (5151, False, 4242),
+                                           (4242, True, None), (5151, False, None)):
+        entry = dict(worker(tmp_path), shell_pid=recorded) if recorded else worker(tmp_path)
+        path = tmp_path / ('ledger-%d-%s.json' % (foreground, recorded))
         R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
         closes = []
         monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({} if closes else {entry['tab_id']: {'pane_count': 1}}, None))

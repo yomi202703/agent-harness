@@ -70,15 +70,15 @@ def owned_tab(entry, tab):
     if observed.get("exit") != 0 and F.observation(observed) != F.WORKER_GONE:
         return None
     # No agent: an unstarted or died worker. Only its own shell, idle, is ours.
-    if entry.get("shell_pid") is None:
-        return False
     observed = C.run_herdr(["pane", "process-info", "--pane", pane], LIST_TIMEOUT_S)
     if observed.get("exit") != 0 and F.observation(observed) == F.TRANSIENT_FAILURE:
         return None
     info = (observed.get("json", {}).get("result") or {}).get("process_info") or {}
-    return (observed.get("exit") == 0 and info.get("pane_id") == pane
-            and info.get("shell_pid") == entry["shell_pid"]
-            and info.get("foreground_process_group_id") == entry["shell_pid"])
+    # A ledger written before spawn recorded shell_pid binds the pane's own shell instead.
+    shell = entry["shell_pid"] if entry.get("shell_pid") is not None else info.get("shell_pid")
+    return (observed.get("exit") == 0 and info.get("pane_id") == pane and shell is not None
+            and info.get("shell_pid") == shell
+            and info.get("foreground_process_group_id") == shell)
 
 
 def close_tab(tab_id: str) -> dict:
