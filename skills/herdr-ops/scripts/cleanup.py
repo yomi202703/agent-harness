@@ -53,7 +53,11 @@ def list_tabs(workspace: str | None) -> tuple[dict[str, dict], dict | None]:
 
 
 def owned_tab(entry, tab):
-    """G6: an id alone is insufficient after another agent reuses the pane."""
+    """G6: an id alone is insufficient after another agent reuses the pane.
+
+    None means a herdr observation failed transiently, so ownership is
+    unknown rather than refused.
+    """
     if not isinstance(tab, dict) or tab.get("pane_count") != 1:
         return False
     pane = entry.get("pane_id")
@@ -63,10 +67,14 @@ def owned_tab(entry, tab):
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
     if observed.get("exit") == 0 and agent:
         return P.matches_agent(entry, agent)
+    if observed.get("exit") != 0 and F.observation(observed) != F.WORKER_GONE:
+        return None
     # No agent: an unstarted or died worker. Only its own shell, idle, is ours.
     if entry.get("shell_pid") is None:
         return False
     observed = C.run_herdr(["pane", "process-info", "--pane", pane], LIST_TIMEOUT_S)
+    if observed.get("exit") != 0 and F.observation(observed) == F.TRANSIENT_FAILURE:
+        return None
     info = (observed.get("json", {}).get("result") or {}).get("process_info") or {}
     return (observed.get("exit") == 0 and info.get("pane_id") == pane
             and info.get("shell_pid") == entry["shell_pid"]
@@ -155,9 +163,10 @@ def main(argv: list[str] | None = None) -> None:
         if tab_id not in live:
             already_gone.append(tab_id)
             continue
-        if not owned_tab(entry, live[tab_id]):
+        owned = owned_tab(entry, live[tab_id])
+        if not owned:
             close_errors.append(f"{tab_id}: ownership unconfirmed")
-            failures.append(F.TERMINAL_REFUSAL)
+            failures.append(F.TRANSIENT_FAILURE if owned is None else F.TERMINAL_REFUSAL)
             continue
         if args.dry_run:
             closed.append(tab_id)
