@@ -336,6 +336,43 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
                 'a refused ownership observation is terminal, not recoverable'
 
 
+
+def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_process(monkeypatch, tmp_path):
+    """G5/G6/G7: herdr not naming a launched worker leaves its launched process as its identity."""
+    entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
+                 launch_state='launched_unregistered')
+    path = tmp_path / 'ledger-unregistered.json'
+    ledger = {'run_id': entry['run_id'], 'created': [entry]}
+    R.atomic_json(path, ledger)
+    alive = [True]
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['agent', 'get']:
+            return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+        assert argv[:2] == ['pane', 'process-info'], argv
+        procs = [{'pid': 777, 'name': 'claude', 'argv0': 'claude', 'argv': ['claude', 'launch-line']}] if alive[0] else []
+        return {'exit': 0, 'json': {'result': {'process_info': {
+            'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 777 if alive[0] else 4242,
+            'foreground_processes': procs}}}}
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    state, events = A.scan(ledger, R.initial_state(entry['run_id']), 0)
+    assert events == [], 'a running unregistered launch has not died'
+    publish(entry)
+    assert not P.complete(entry, boundary(['agent', 'get', entry['pane_id']], 1)), \
+        'a running launch can still rewrite its report'
+    closes = []
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({} if closes else {entry['tab_id']: {'pane_count': 1}}, None))
+    monkeypatch.setattr(cleanup, 'close_tab', lambda tab: closes.append(tab) or {'exit': 0, 'json': {'result': {'type': 'ok'}}})
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 0 and closes == [entry['tab_id']], 'the run must close its own unregistered launch'
+    alive[0] = False
+    state, events = A.scan(ledger, R.initial_state(entry['run_id']), 0)
+    assert [e['kind'] for e in events] == ['result'], 'its exited launch seals its published report'
+    assert P.complete(entry)
+    silent = dict(worker(tmp_path, 'silent'), launch_line='launch-line', launch_state='launched_unregistered')
+    state, events = A.scan({'run_id': silent['run_id'], 'created': [silent]}, R.initial_state(silent['run_id']), 0)
+    assert [e['kind'] for e in events] == ['died'], 'an exited launch with no published report has died'
+
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
     """G3: the ledger binds the report file, whichever path names it."""
     real = tmp_path / 'real'
