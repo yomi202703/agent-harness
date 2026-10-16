@@ -883,3 +883,37 @@ def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwai
     assert not (Path(entry['report']).parent / 'brief.txt').exists(), 'no unpublishable brief is written'
     text = (Path(deliver.__file__).parent.parent / 'reference' / 'ops' / 'multiwait.md').read_text()
     assert 'publication alone' not in text and 'a final report' not in text, 'completion is the sealed report'
+
+
+def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope(monkeypatch, tmp_path):
+    """G5/G7: a launch herdr never shows, once published, still ends a wait; every refusal is one JSON envelope."""
+    entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
+                 launch_state='launched_unregistered')
+    ledger = tmp_path / 'ledger-unregistered.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    publish(entry)
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['agent', 'get']:
+            return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+        return {'exit': 0, 'json': {'result': {'process_info': {
+            'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 777,
+            'foreground_processes': [{'pid': 777, 'name': 'claude', 'argv0': 'claude', 'argv': ['claude', 'launch-line']}]}}}}
+    clock = [1000.0]
+    monkeypatch.setattr(A_REPORT.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(C, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', entry['report'],
+                                         '--created-file', ledger, '--hold-ms', '0'])
+    assert (code, value['error']['code']) == (1, 'protocol_violation'), value
+    assert 'cleanup.py --attempt-id' in value['error']['message'], 'the wait names the close that seals it'
+    state, events = A.scan(json.loads(ledger.read_text()), R.initial_state(entry['run_id']), 0)
+    assert [e['kind'] for e in events] == ['stalled_suspect'], 'wait_any wakes on a published launch at its prompt'
+    corrupt = tmp_path / 'corrupt'
+    corrupt.mkdir()
+    (corrupt / 'ledger.json').write_text('{not json')
+    code, value = invoke(A_REPORT.main, ['--target', 'w', '--report', corrupt / 'report.md'])
+    assert (code, value['error']['code']) == (2, 'local_state_failed'), value
+    text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'ops' / 'refusals.md').read_text()
+    row = next(line for line in text.splitlines() if line.startswith('| `wait_report.py`'))
+    assert '`died` (`agent get` says `agent_not_found`)' not in row, 'died names the launch line it waits on'
