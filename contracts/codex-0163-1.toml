@@ -1,0 +1,13 @@
+# TODO row  (d-ah-20260930-041326): admit codex-cli 0.163.0 in codex-ops.
+lane = "codex-0163-1"
+owned_paths = ["skills/codex-ops/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "codex-remeasure"
+command = ["python3", "skills/codex-ops/scripts/remeasure.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
