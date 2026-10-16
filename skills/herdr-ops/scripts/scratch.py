@@ -82,7 +82,7 @@ def records(ledger: dict) -> set[str]:
     for entry in ledger.get("created", []):
         report = entry.get("report")
         if report:
-            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch", report + ".identity.json", report + ".ready.json", report + ".final.json",
+            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch", report + ".identity.json", report + ".ready.json", report + ".final.json", report + ".settled.json",
                          str(Path(report).parent / "trace.jsonl")):
                 kept.add(os.path.realpath(path))
     return kept
