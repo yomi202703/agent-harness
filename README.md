@@ -57,25 +57,30 @@ python3 scripts/harnessctl.py --machine mac-main skill deadcode off
 python3 scripts/harnessctl.py --machine mac-main skill deadcode on
 python3 scripts/check_skill_lifecycle.py --live
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
-python3 scripts/harnessctl.py --machine mac-main probe --surface opencode
 python3 scripts/harnessctl.py rollback <transaction-id>
 python3 scripts/harnessctl.py --machine mac-main sync pull
 python3 scripts/check.py
 ```
 
 Every registered skill inherits every target in `registry.toml`: Claude uses
-`~/.claude/skills`; Codex, OpenCode, Grok, Gemini, and Pi share `~/.agents/skills`.
+`~/.claude/skills`; Codex and Pi share `~/.agents/skills`.
 A per-skill target list
 that excludes any target fails validation. `enabled` is the common ON/OFF
 switch, initially matching the owner's Claude state. Use `harnessctl.py skill
 NAME on|off` to change it and reconcile all targets. OFF removes the managed
-discovery links and projects native Claude/Codex/Gemini/Grok/Pi switches; ON restores them.
+discovery links and projects native Claude/Codex/Pi switches; ON restores them.
+A discovery path that holds an entry other than this harness's link stops the
+command with a `collision` error naming the path; move or remove the entry,
+then rerun the command the error names. `skill NAME on` and `register` stop on
+any such entry at the edited skill's path. `install` stops on one at a path
+where this harness last removed its own link, even with `--replace`, since the
+entry was made while the skill was OFF. Elsewhere `install --replace` moves the
+entry into the transaction backup, unless it holds files the canonical source
+lacks (`.git` included), which also stops it.
 Other clients' unrelated skills and settings stay outside this policy.
-An existing Gemini master switch `skills.enabled=false` is a conflict when
-managed skills are ON; install stops instead of enabling unrelated skills.
-Grok's `[skills]` header may carry a comment. Unsupported TOML table forms
+Unsupported TOML table forms
 stop installation before writing settings, with an error naming the conflict.
-Codex and Grok projections compare parsed settings before writing and refuse
+Codex projections compare parsed settings before writing and refuse
 any unexpected change outside managed switches.
 An enabled skill cannot require a disabled skill. Disable its consumers before
 turning off a dependency; no implicit cascade changes another skill's state.
@@ -108,10 +113,7 @@ missing YAML support refuses validation.
 
 Global guidance is linked into `~/.claude/CLAUDE.md` and
 `~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
-Claude typed agents under `~/.claude/agents`. OpenCode is a read-only consumer
-of the existing `~/.agents/skills` tree, not a third install target. Its probe
-disables Claude skill discovery and verifies every reported skill location
-against the canonical registry.
+Claude typed agents under `~/.claude/agents`.
 
 Install and rollback commands serialize through one per-user lock.
 Each transaction writes its journal and preimage before mutation, records a

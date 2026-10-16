@@ -1,7 +1,7 @@
 """Project one common skill switch into native settings without taking foreign keys.
 
 The registry owns enabled state. Disabled skills have no discovery link on any
-target, including clients without native switches. Claude presentation modes
+target, and every client also carries a native switch. Claude presentation modes
 such as name-only are retained while enabled. Native UI changes are drift,
 reported by audit and reconciled by the next harness install.
 """
@@ -92,22 +92,6 @@ def merge_codex(text: str, context: SkillContext, modes=None) -> str:
     return result
 
 
-def merge_gemini(settings: dict, context: SkillContext, modes=None) -> dict:
-    result = copy.deepcopy(settings)
-    skills = context.current
-    policy = result.setdefault('skills', {})
-    disabled = [name for name in policy.get('disabled', []) if context.name_owner(name, casefold=True) is None]
-    disabled.extend(s.name for s in skills if not s.enabled)
-    if disabled or 'disabled' in policy:
-        policy['disabled'] = disabled
-    if any(s.enabled for s in skills) and policy.get('enabled') is False:
-        raise ValueError('Gemini skills.enabled=false blocks managed ON state; '
-                         'enable it explicitly before install. The harness will not enable foreign skills.')
-    if not policy:
-        result.pop('skills', None)
-    return result
-
-
 def pi_switch(skill, context: SkillContext) -> str:
     return ('+' if skill.enabled else '-') + str(skill.discovery_dir(client('pi').target) / 'SKILL.md')
 
@@ -173,19 +157,6 @@ def owned_claude(settings: dict, context: SkillContext) -> dict:
             if context.name_owner(name) is not None}
 
 
-def owned_names(values, context: SkillContext, *, casefold=False) -> dict:
-    result = {}
-    for value in values:
-        name = context.name_owner(value, casefold=casefold)
-        if name is not None:
-            result.setdefault(name, []).append(value)
-    return result
-
-
-def owned_gemini(settings: dict, context: SkillContext) -> dict:
-    return owned_names(settings.get('skills', {}).get('disabled', []), context, casefold=True)
-
-
 def owned_codex(settings: dict, context: SkillContext) -> dict:
     result = {}
     for row in settings.get('skills', {}).get('config', []):
@@ -210,15 +181,13 @@ def owned_pi(settings: dict, context: SkillContext) -> dict:
 class NativeClient:
     name: str
     target: str
-    relative: str | None
-    codec: str | None
-    merge: Callable | None
-    owned: Callable | None
+    relative: str
+    codec: str
+    merge: Callable
+    owned: Callable
     local_merge: Callable | None = None
 
     def path(self, home: Path) -> Path:
-        if self.relative is None:
-            raise ValueError(f'{self.name} has no native settings surface')
         return home / self.relative
 
     def parse(self, document):
@@ -269,9 +238,7 @@ class NativePlan:
 CLIENTS = (
     NativeClient('claude', 'claude', '.claude/settings.json', 'json', merge_claude, owned_claude, clear_local_switches),
     NativeClient('codex', 'codex', '.codex/config.toml', 'toml', merge_codex, owned_codex),
-    NativeClient('gemini', 'codex', '.gemini/settings.json', 'json', merge_gemini, owned_gemini),
     NativeClient('pi', 'codex', '.pi/agent/settings.json', 'json', merge_pi, owned_pi),
-    NativeClient('opencode', 'codex', None, None, None, None),
 )
 
 
@@ -300,8 +267,6 @@ def native_plans(context: SkillContext, modes=None, *, documents=None, originals
     documents, originals = documents or {}, originals or {}
     plans = []
     for spec in active_clients(context):
-        if spec.merge is None:
-            continue
         original = originals[spec.name] if spec.name in originals else spec.read(spec.path(context.home))
         document = documents.get(spec.name, original)
         plans.append(spec.prepare(document, context, modes, original=original))
@@ -314,8 +279,6 @@ def native_plans(context: SkillContext, modes=None, *, documents=None, originals
 def audit_native(context: SkillContext) -> list[dict[str, str]]:
     rows = []
     for spec in active_clients(context):
-        if spec.merge is None:
-            continue
         paths = [(spec.path(context.home), False)]
         if spec.local_merge is not None:
             paths.extend((path, True) for path in project_override_paths(spec, context))

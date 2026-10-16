@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import tomllib
 import uuid
 from dataclasses import dataclass
@@ -27,6 +28,9 @@ except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness
 
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
+# Litter a replace may take away; .git is not among it, since an owner's
+# clone at a discovery path is owner content (d-ah-20261016-175537).
+DISPOSABLE_NAMES = {".DS_Store", "__pycache__"}
 
 
 def expand_path(value: str, home: Path | None = None) -> Path:
@@ -58,6 +62,11 @@ def remove_path(path: Path) -> None:
 
 def tree_hash(root: Path) -> str:
     digest = hashlib.sha256()
+    if root.is_file():
+        digest.update(b"F")
+        digest.update(root.read_bytes())
+        return digest.hexdigest()
+    digest.update(b"D")
     for path in sorted(root.rglob("*"), key=lambda item: item.as_posix()):
         if any(part in IGNORED_NAMES for part in path.relative_to(root).parts):
             continue
@@ -72,6 +81,24 @@ def tree_hash(root: Path) -> str:
         elif path.is_dir():
             digest.update(b"D")
     return digest.hexdigest()
+
+
+def runtime_only_files(dest: Path, source: Path) -> list[str]:
+    """Files at dest that source lacks, which replacing dest would take away."""
+    if dest.is_symlink():
+        return []
+    if not dest.is_dir():
+        return [dest.name]
+    missing: list[str] = []
+    for path in sorted(dest.rglob("*"), key=lambda item: item.as_posix()):
+        relative = path.relative_to(dest)
+        if any(part in DISPOSABLE_NAMES for part in relative.parts):
+            continue
+        if path.is_dir() and not path.is_symlink():
+            continue
+        if not lexists(source / relative):
+            missing.append(relative.as_posix())
+    return missing
 
 
 ALLOWED_FRONTMATTER_KEYS = (
@@ -399,6 +426,31 @@ class Manager:
         manifest = {"id": transaction_id, "operation": operation, "actions": []}
         return transaction_id, txdir, manifest
 
+    def _last_discovery_action(self, dest: Path) -> str | None:
+        """Kind of the last committed, unrestored link or disable action on dest."""
+        last: tuple[tuple[int, str], str] | None = None
+        for manifest_path in (self.state_root / "transactions").glob("*/manifest.json"):
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                # Commit order, not file mtime: a manifest rewritten later
+                # (marking an action restored, say) must not become the last.
+                # Manifests from before committed_ns order by their id.
+                stamp = (manifest.get("committed_ns", 0), manifest_path.parent.name)
+            except (OSError, json.JSONDecodeError):
+                continue
+            if manifest.get("status") != "committed" or manifest.get("rolled_back"):
+                continue
+            for action in manifest.get("actions", []):
+                kind = action.get("kind")
+                if kind is None and manifest.get("operation") == "install" and "postimage" in action:
+                    # Written before actions carried a kind: an install action
+                    # that left nothing at dest was a disable.
+                    kind = "disable" if action["postimage"] == {"kind": "absent"} else "link"
+                if action.get("dest") == str(dest) and kind and not action.get("restored"):
+                    if last is None or stamp >= last[0]:
+                        last = (stamp, kind)
+        return last[1] if last else None
+
     @staticmethod
     def _postimage_conflicts(actions: list[dict[str, Any]]) -> list[str]:
         return [
@@ -447,6 +499,8 @@ class Manager:
         dry_run: bool = False,
         group_id: str | None = None,
         context=None,
+        keep_foreign: frozenset[str] = frozenset(),
+        rerun: str = "install",
     ) -> tuple[str | None, list[str]]:
         skills = self.selected(names)
         context = context or self.identity_context()
@@ -515,7 +569,7 @@ class Manager:
                         if not dry_run:
                             backup = txdir / "backups" / target_name / skill.name
                             backup.parent.mkdir(parents=True, exist_ok=True)
-                            action = {"dest": str(dest), "backup": str(backup), "preimage": fingerprint(dest)}
+                            action = {"dest": str(dest), "backup": str(backup), "preimage": fingerprint(dest), "kind": "disable"}
                             manifest["actions"].append(action)
                             atomic_write_json(txdir / "manifest.json", manifest)
                             shutil.move(str(dest), str(backup))
@@ -529,8 +583,30 @@ class Manager:
                     ):
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
-                    if lexists(dest) and not replace and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
-                        raise SkillError(f"collision: {dest}; rerun with --replace")
+                    if lexists(dest) and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
+                        # A foreign entry where this harness last removed its
+                        # own link was made while the skill was OFF; --replace
+                        # does not claim it.
+                        if self._last_discovery_action(dest) == "disable":
+                            raise SkillError(
+                                f"collision: {dest}; it was created after this harness turned "
+                                f"{skill.name} off; move or remove it, then rerun {rerun}"
+                            )
+                        if skill.name in keep_foreign:
+                            raise SkillError(
+                                f"collision: {dest}; it is not this harness's link; "
+                                f"move or remove it, then rerun {rerun}"
+                            )
+                        if not replace:
+                            raise SkillError(f"collision: {dest}; rerun with --replace")
+                        # Whatever history says, --replace claims only an entry
+                        # whose files the canonical source also holds.
+                        runtime_only = runtime_only_files(dest, skill.source)
+                        if runtime_only:
+                            raise SkillError(
+                                f"collision: {dest}; it holds files the canonical source lacks "
+                                f"({', '.join(runtime_only)}); move or remove them, then rerun {rerun}"
+                            )
                     messages.append(
                         f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
                     )
@@ -546,6 +622,7 @@ class Manager:
                         "dest": str(dest),
                         "backup": str(backup) if backup else None,
                         "preimage": preimage,
+                        "kind": "link",
                     }
                     manifest["actions"].append(action)
                     atomic_write_json(txdir / "manifest.json", manifest)
@@ -580,6 +657,7 @@ class Manager:
             if dry_run:
                 return None, messages
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
@@ -676,6 +754,7 @@ class Manager:
                 manifest["actions"][-1]["postimage"] = fingerprint(dest)
                 atomic_write_json(txdir / "manifest.json", manifest)
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
@@ -751,6 +830,7 @@ class Manager:
             shutil.copytree(source, skill.source, symlinks=True)
             action["postimage"] = fingerprint(skill.source)
             manifest["status"] = "committed"
+            manifest["committed_ns"] = time.time_ns()
             atomic_write_json(txdir / "manifest.json", manifest)
         except Exception:
             self._restore_actions(manifest["actions"])

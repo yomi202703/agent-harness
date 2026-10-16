@@ -57,6 +57,8 @@ def boundary_findings(repo: Path) -> list[str]:
             if not calls(node.value, 'discovery_dir'):
                 errors.append('skillctl install destinations must come from SkillContext.discovery_dir')
     identity = trees['scripts/skill_identity.py']
+    # '.gemini/' stays forbidden although gemini left CLIENTS: dropping a client
+    # does not make its paths acceptable here (d-ah-20261016-175537).
     for node in ast.walk(identity):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and (
             node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
@@ -121,17 +123,13 @@ def findings(repo: Path) -> list[str]:
         if target not in targets:
             errors.append(f'{name}: unknown discovery target {target}')
         callbacks = entry.args[4:]
-        if path is None:
-            if codec is not None or any(not isinstance(a, ast.Constant) or a.value is not None for a in callbacks):
-                errors.append(f'{name}: discovery-only client must have no native callbacks/codec')
-        else:
-            if not isinstance(path, str) or Path(path).is_absolute() or '..' in Path(path).parts or path in paths:
-                errors.append(f'{name}: native path must be unique and relative to home')
-            paths.add(path)
-            if codec not in ('json', 'toml'):
-                errors.append(f'{name}: unsupported codec {codec}')
-            if any(not isinstance(a, ast.Name) or a.id not in functions for a in callbacks):
-                errors.append(f'{name}: every native lifecycle callback must exist')
+        if not isinstance(path, str) or Path(path).is_absolute() or '..' in Path(path).parts or path in paths:
+            errors.append(f'{name}: native path must be unique and relative to home')
+        paths.add(path)
+        if codec not in ('json', 'toml'):
+            errors.append(f'{name}: unsupported codec {codec}')
+        if any(not isinstance(a, ast.Name) or a.id not in functions for a in callbacks):
+            errors.append(f'{name}: every native lifecycle callback must exist')
     for node in ast.walk(policy):
         if isinstance(node, ast.Attribute) and node.attr in ('source', 'previous_sources', 'previous_discovery'):
             errors.append(f'skill_policy.py:{node.lineno}: adapters must use SkillContext ownership, not reconstruct source/history')

@@ -113,6 +113,38 @@ targets = ["claude", "codex"]
         self.manager.rollback(transaction)
         self.assertFalse((self.repo / "skills" / "demo" / "_dev").exists())
 
+    def test_regular_file_hash_tracks_bytes(self):
+        runtime = self.root / 'runtime'
+        canonical = self.root / 'canonical'
+        runtime.write_bytes(b'owner runtime notes')
+        canonical.write_bytes(b'canonical notes')
+        self.assertNotEqual(skillctl.tree_hash(runtime), skillctl.tree_hash(canonical))
+        canonical.write_bytes(runtime.read_bytes())
+        self.assertEqual(skillctl.tree_hash(runtime), skillctl.tree_hash(canonical))
+
+    def test_adopt_state_refuses_conflicting_protected_file(self):
+        runtime = self.claude / 'demo/_dev'
+        runtime.parent.mkdir(parents=True)
+        runtime.write_bytes(b'owner runtime notes')
+        canonical = self.repo / 'skills/demo/_dev'
+        canonical.write_bytes(b'canonical notes')
+        with self.assertRaisesRegex(skillctl.SkillError, 'protected state collision'):
+            self.manager.adopt_state(['demo'])
+        self.assertEqual(runtime.read_bytes(), b'owner runtime notes')
+        self.assertEqual(canonical.read_bytes(), b'canonical notes')
+
+    def test_install_refuses_conflicting_protected_file(self):
+        runtime = self.claude / 'demo/_dev'
+        runtime.parent.mkdir(parents=True)
+        runtime.write_bytes(b'owner runtime notes')
+        canonical = self.repo / 'skills/demo/_dev'
+        canonical.write_bytes(b'canonical notes')
+        with self.assertRaisesRegex(skillctl.SkillError, 'protected runtime state'):
+            self.manager.install(replace=True)
+        self.assertFalse(runtime.parent.is_symlink())
+        self.assertEqual(runtime.read_bytes(), b'owner runtime notes')
+        self.assertEqual(canonical.read_bytes(), b'canonical notes')
+
     def test_nested_skill_is_rejected(self):
         nested = self.repo / "skills" / "demo" / "internal"
         nested.mkdir()

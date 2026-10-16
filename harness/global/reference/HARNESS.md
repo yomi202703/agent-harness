@@ -44,7 +44,7 @@ skill sources, common enabled state, all targets, `protected_runtime_paths`)
 and `harness/config/*.toml` (hooks,
 settings, mcp, surfaces), renders per machine profile
 (`harness/machines/<name>.toml`), and installs skills into `~/.claude/skills`
-and `~/.agents/skills`, the latter shared by Codex, OpenCode, Grok, Gemini and Pi. Every skill
+and `~/.agents/skills`, the latter shared by Codex and Pi. Every skill
 inherits all targets; `scripts/skillctl.py validate --all` rejects partial
 coverage. Installs are transactional and reversible: `rollback <transaction_id>`.
 
