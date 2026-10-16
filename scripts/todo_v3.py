@@ -13,7 +13,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import fcntl
-import glob
 import hashlib
 import json
 import os
@@ -159,7 +158,8 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
-def command_argv(text: str) -> list[str]:
+def command_line(text: str) -> str:
+    """The one Acceptance command line, checked to be a single invocation."""
     value = text.strip()
     # Execution headers may explain the command in prose. Exactly one marked
     # command is allowed; examples in Source text never reach this parser.
@@ -204,8 +204,12 @@ def command_argv(text: str) -> list[str]:
             raise V3Error("Acceptance cannot chain, pipe, redirect or background commands")
         if quote != "'" and (char == "`" or value[index:index+2] == "$("):
             raise V3Error("Acceptance cannot substitute another command")
+    return value
+
+
+def command_argv(text: str) -> list[str]:
     try:
-        argv = shlex.split(value)
+        argv = shlex.split(command_line(text))
     except ValueError as error:
         raise V3Error(f"Acceptance: {error}") from error
     # The v2 validator accepts a leading `! ` negation; migration carries it.
@@ -714,14 +718,11 @@ def validate_lane(root: Path, lane: str, rows, specs):
 
 def run_acceptance(root: Path, row: dict, *, timeout=600):
     spec = read_spec(root, row["spec"])
-    argv = []
-    for arg in spec.command:
-        matches = glob.glob(arg, root_dir=root) if any(c in arg for c in "*?[") else []
-        argv.extend(sorted(matches) or [arg])
+    # The checked line goes to the shell as written, as the v2 runner does, so
+    # only unquoted patterns glob and a leading `!` stays the shell's negation.
+    command = command_line(sections(spec.text)["Acceptance"])
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
-    # shlex.join would quote `!` into a command name; keep it the shell's negation.
-    command = "! " + shlex.join(argv[1:]) if argv[:1] == ["!"] else shlex.join(argv)
     try:
         completed = run_todo_done.run_in_group(command, cwd=root, timeout=timeout)
     except subprocess.TimeoutExpired:
