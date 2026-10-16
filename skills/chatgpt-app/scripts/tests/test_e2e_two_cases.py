@@ -13,10 +13,14 @@ empty. Three cases, a pause before each later send to pace the app's reads:
    and U+3000 around it: the 2026-10-13 defects (a link or backquotes stored
    escaped, and edge whitespace stored trimmed, both exit 9);
 2. a prompt of 5000 characters or more, which the app takes another way;
-3. a reply (`reply ID --prompt-file`, d-ah-20261013-210432;
-   t-ah-20261013-210903) to a conversation the case first sends: the reply
-   exits 0 printing the same id, and the fetch returns exactly two turns, the
-   first prompt and the reply as trim leaves it, each with a reply.
+3. a rally (`reply ID --prompt-file`, d-ah-20261013-210432;
+   t-ah-20261013-210903) in a conversation the case first sends: a first
+   reply of 5000 characters or more holding markdown, fenced code and
+   backquotes, then a second reply, whose guard must find that long reply in
+   the last rendered user bubble (arm_reply_guard; findings 25:4, 26:3).
+   Each reply exits 0 printing the same id, an exit 8 naming the rendered
+   prompt fails the case as a guard that did not arm, and the fetch returns
+   exactly three turns, each prompt as trim leaves it and each answered.
 
 Every send writes `e2e: <case> ...` past pytest's capture: the conversation
 id, or the exit of a send that issued none, which is what a receipt names.
@@ -43,6 +47,9 @@ FETCH_TIMEOUT = 60
 FETCH_TRIES = 3
 FETCH_EVERY_S = 10
 SEND_PAUSE_S = 60
+# The refusal arm_reply_guard gives when the page's last bubble does not
+# hold the saved last prompt (ask.py).
+GUARD_REFUSED = "the page's last rendered prompt is not the issued"
 
 EVERY_SHAPE = (
     "## Context\n\n"
@@ -101,6 +108,10 @@ def _send(capsys, name, prompt, tmp_path, reply_to=None):
         return ids[0]
     error = " | ".join(line for line in done.stderr.splitlines()
                        if line.startswith(("ERROR", "NEXT", "TIMEOUT")))
+    if reply_to and done.returncode == 8 and GUARD_REFUSED in done.stderr:
+        # Nothing was sent: the page's last bubble did not hold the saved
+        # last prompt, so the reply guard did not arm. This case's failure.
+        pytest.fail(f"{name}: the reply guard did not arm (exit 8); {error}")
     if done.returncode == 9:
         # The app stored a different prompt, or a reply was refused: this
         # case's own failure.
@@ -149,6 +160,16 @@ def test_a_prompt_of_5000_characters_is_stored_as_sent(tmp_path, capsys):
 
 
 REPLY_FIRST = "Remember the word APPLE. " + ONE_WORD
+# The rally's normal previous prompt: long, with markdown, fenced code and
+# backquotes, which the second reply's guard must find rendered.
+LONG_REPLY = "# Material asked for\n\n" + "\n\n".join(
+    f"## Section {n:02d}\n\n"
+    f"The function `step_{n}` in ``a `nested` name`` is listed below; see "
+    f"[the notes](https://example.com/notes/{n}).\n\n"
+    f"- first point of `step_{n}`\n  - nested point\n* star point\n\n"
+    f"| key | value |\n|-----|------:|\n| n   | {n}     |\n\n"
+    f"```python\ndef step_{n}(x):\n\n    return x + {n}  # `kept`\n```"
+    for n in range(1, 21)) + "\n\n" + ONE_WORD
 REPLY = ("## More material\n\n`a_b` and ``a `nested` one`` at "
          "[the docs](https://example.com/a_b).\n\n"
          "全角スペース　と半角 スペース。\n\n" + ONE_WORD)
@@ -156,14 +177,22 @@ REPLY_SENT = " \n\ufeff\u3000" + REPLY + "\u3000 \n"
 
 
 def test_a_reply_continues_the_issued_conversation_as_sent(tmp_path, capsys):
+    assert len(LONG_REPLY) >= 5000
+    assert "```" in LONG_REPLY and "``a `nested`" in LONG_REPLY
     time.sleep(SEND_PAUSE_S)
     conv = _send(capsys, "reply_first", REPLY_FIRST, tmp_path)
     time.sleep(SEND_PAUSE_S)
+    assert _send(capsys, "reply_long", LONG_REPLY, tmp_path,
+                 reply_to=conv) == conv
+    time.sleep(SEND_PAUSE_S)
+    # Exit 0 here means the guard armed on the long reply's rendered bubble.
     assert _send(capsys, "reply", REPLY_SENT, tmp_path, reply_to=conv) == conv
+    _note(capsys, "reply: the guard armed after the long reply")
     got = _fetch(conv)
     assert got["conversation_id"] == conv and got["settled"] is True
-    assert [t["user"] for t in got["turns"]] == [REPLY_FIRST, REPLY], (
+    assert [t["user"] for t in got["turns"]] == [
+        REPLY_FIRST, LONG_REPLY, REPLY], (
         f"reply: conversation {conv} stored different turns")
     assert all(isinstance(t["assistant"], str) and t["assistant"].strip()
                for t in got["turns"])
-    _note(capsys, f"reply: fetched {conv}, both prompts equal")
+    _note(capsys, f"reply: fetched {conv}, all three prompts equal")
