@@ -32,8 +32,8 @@ HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 def quotation_sources(worktree, row_id):
     """Only the handed TODO row and its named unit may supply quotations.
 
-    Include decoded string values so JSON escaping does not prevent quoting
-    the row's prose verbatim (including quotations containing newlines).
+    Match decoded string values only: JSON escaping does not prevent quoting
+    the row's prose verbatim, and no fragment can span keys or punctuation.
     """
     if not worktree or not row_id:
         raise ValueError("the ledger needs cwd and a TODO row task_id for a quotation")
@@ -44,10 +44,10 @@ def quotation_sources(worktree, row_id):
         if line.strip():
             row = json.loads(line)
             if isinstance(row, dict) and row.get("id") == row_id:
-                matches.append((row, line))
+                matches.append(row)
     if len(matches) != 1:
         raise ValueError("task_id must identify exactly one TODO row")
-    row, line = matches[0]
+    row = matches[0]
     unit = row.get("decision")
     if not isinstance(unit, str) or not unit or Path(unit).name != unit:
         raise ValueError("the TODO row must name its decision unit")
@@ -62,7 +62,7 @@ def quotation_sources(worktree, row_id):
         return []
 
     unit_file = f"docs/decisions/units/{unit}.md"
-    return {"docs/TODO.jsonl": [line, *strings(row)],
+    return {"docs/TODO.jsonl": strings(row),
             unit_file: [(root / unit_file).read_text(encoding="utf-8")]}
 
 
