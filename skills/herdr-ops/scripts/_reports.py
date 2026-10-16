@@ -122,18 +122,23 @@ def complete(entry, observed=None):
     try:
         if R.read_json(path) == expected:
             return True
-    except (OSError, ValueError):
+    except ValueError:
+        pass  # an unreadable seal is rewritten below from what is observed now
+    except OSError:
         return False
     if not observed:
         return False
-    if observed.get("exit") != 0:
+    if F.observation(observed) == F.WORKER_GONE:
         # herdr shows no agent in the pane (a launch it never registered, or one
-        # that has exited): once the pane answers without the launched process,
-        # nothing can rewrite the published report, so that exit is its finality.
-        if F.observation(observed) != F.WORKER_GONE or launch_held(entry) is not False:
+        # that has exited) or shows it dead: once the pane answers without the
+        # launched process, nothing can rewrite the published report, so that
+        # exit is its finality, however herdr shows it.
+        if launch_held(entry) is not False:
             return False
         R.atomic_json(path, expected)
         return prepared(entry) and R.read_json(path) == expected
+    if observed.get("exit") != 0:
+        return False
     result = observed.get("json", {}).get("result")
     agent = result.get("agent") if isinstance(result, dict) else None
     if not isinstance(agent, dict):
