@@ -18,7 +18,8 @@ Usage:
     python3 ask.py render-check CONV         # JSON: its last answer's markdown vs the
                                              # viewer's rendering (read-only)
     python3 ask.py --timeout 600 "prompt"    # seconds the whole send may take, claim
-                                             # to final check (default 300)
+                                             # to final check (default 1200; a
+                                             # fetch polls as long)
     python3 ask.py --effort high "prompt"    # none|medium|high|max (default max) or keep
     python3 ask.py --meta PATH "prompt"      # also write {model, effort, ...} to PATH
                                              # (send and read only; fetch/show refuse it)
@@ -29,12 +30,14 @@ Usage:
 
 Every send opens a new conversation, and the script proves it rather than
 trusting the caller (d-ah-20261010-155932). Before typing, the page must be an
-empty new chat: no conversation id, no turns, not a temporary chat. After the
-reply settles, the conversation's id must be one this script never issued and
-the first prompt on its selected branch must be exactly the one it sent (turns
-the owner's own app adds after it are the owner's). Only then is the id
-written to the issued record (ISSUED_PATH) and printed, alone, on stdout; the
-reply is not. `fetch`, `read` and `show` take an id from that record and
+empty new chat: no conversation id, no turns, not a temporary chat. Once the
+click registers, the conversation's id must be one this script never issued
+and the first prompt it stores on its selected branch must be exactly the one
+it sent (turns the owner's own app adds after it are the owner's). Only then
+is the id written to the issued record (ISSUED_PATH) and printed, alone, on
+stdout, before the reply settles (d-ah-20261016-114849); the reply is not
+printed. The send then waits for the reply within the same deadline and says
+on stderr whether it settled. `fetch`, `read` and `show` take an id from that record and
 refuse every other one, and nothing types into an existing conversation: the
 old `--continue` and `--temporary` (a temporary chat has no id to issue) are
 gone. A fetch returns the conversation under that id, turns the owner typed
@@ -43,7 +46,9 @@ into it afterwards included (d-ah-20261010-160723), as one finished snapshot
 read through the app's own request service between two brackets of
 (update_time, current_node, stream status), and is returned only when both
 brackets are equal, the stream is COMPLETE at both and every message on the
-selected branch is finished; otherwise it exits 1 with nothing on stdout. The
+selected branch is finished. A reply still being written is asked for again
+every FETCH_EVERY_S until --timeout; then the fetch exits 11 (unsettled) with
+nothing on stdout, and any other failure exits 1. The
 send's check reads the same snapshot, not the rendered page. The page is not
 a source: it renders only a few turns of a long conversation.
 
@@ -76,19 +81,23 @@ because the owner asked to be shown a conversation sometimes. `show` opens the
 conversation by its id in the viewer: one visible instance on VIEWER_PORT that
 prompts never claim and `down` leaves alone unless that port is named.
 
-Exit codes: 0 id printed (fetch/read: conversation printed) | 1 app or window
-not reachable, or a fetch / read --all could not prove a finished snapshot
-(nothing printed) | 2 usage | 3 not signed in | 5 a send timed out (no id is
-printed or issued; stderr names the stage the deadline met), or its outcome
-is unknown: the page could not be read after a click that may have sent,
-or the check could not read the stored conversation (no id is issued; never
-resend before checking), or a plain
+Exit codes: 0 id printed and its reply settled (fetch/read: conversation
+printed) | 1 app or window not reachable, a fetch / read --all whose
+conversation is not one whole graph (nothing printed), or a reply that was the
+app's attestation page (not resent) | 2 usage | 3 not signed in | 5 a send
+timed out before its id was issued (no id is printed or issued; stderr names
+the stage the deadline met), or its outcome is unknown: the page could not be
+read after a click that may have sent, or the stored first prompt could not
+be read (no id is issued; never resend before checking), or a plain
 read found the reply still being written (it prints what had arrived) |
 6 every window was busy within --wait | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat (nothing was
 sent) | 9 the sent conversation's stored prompt was read and refused: not
 the prompt typed, or not this send's own conversation (no id issued) | 10 the id
-was not issued by this script. A non-zero exit ends stderr with a `NEXT:`
+was not issued by this script | 11 unsettled: a send's id was issued and
+printed but its reply had not settled by --timeout, or a fetch's reply was
+still being written when its --timeout passed (nothing printed); fetch again
+later, never resend. A non-zero exit ends stderr with a `NEXT:`
 line saying what the caller does about it.
 """
 import contextlib
@@ -116,7 +125,10 @@ from cdp import (CDPError, CONVERSATION_URL, MAIN_URL, PORT, WS,  # noqa: E402
 import render_check  # noqa: E402
 
 APP = "/Applications/ChatGPT.app"
-DEFAULT_TIMEOUT = 300
+# One send's whole deadline, and a fetch's polling budget: 20 minutes, run in
+# the background (d-ah-20261016-114849; the foreground shell caps a command
+# at 10 minutes).
+DEFAULT_TIMEOUT = 1200
 DEFAULT_WAIT = 900          # seconds to wait for a free window
 LOCK_DIR = os.path.join(tempfile.gettempdir(), "chatgpt-app-windows")
 # Capacity this script may start for itself when every window is busy. The
@@ -152,7 +164,6 @@ DRAFT_STATE = ".codex-global-state.json"
 # it. The request never reached a model, so a retry on a fresh instance
 # is safe; the stuck instance does not recover by itself (measured 2026-09).
 ATTESTATION_TEXT = "attestation_challenge"
-RETRY_FRESH = -1          # run_prompt's internal "retry on a new instance"
 
 # Measured on ChatGPT.app 26.908 (2026-09-15), re-probed on 26.924 (2026-09-30),
 # on 26.928.31416 (2026-10-05: picker, slider and composer attribute) and on
@@ -382,7 +393,8 @@ class SendClock:
         self.left = "nothing"
         self.conversation_id = None
         self.port = PORT
-        self.defer_id = False
+        self.printed_id = None       # the issued id, once on stdout
+        self.attested = False        # the reply was the attestation page
         self.reported_timeout = False
 
     def enter(self, stage):
@@ -438,6 +450,13 @@ CHECK_BEFORE_RESEND_NEXT = (
     "conversation named above, or that instance's conversations if no id is "
     "named (fetch takes only an issued id): report the diagnostic to the owner")
 
+# An issued conversation whose reply is not proven settled (exit 11): the
+# session checks it, not the owner (d-ah-20261016-114849).
+FETCH_LATER_NEXT = (
+    "the conversation is issued and its reply had not settled: run "
+    "`ask.py fetch {conv}` again later (in the background; it polls until the "
+    "reply settles or its --timeout passes); never resend the prompt")
+
 
 # What a send that met its deadline says it left behind, by what it had
 # done: (the ERROR line's clause, the NEXT line).
@@ -458,14 +477,23 @@ TIMED_OUT = {
                   "but no id was printed",
                   CHECK_BEFORE_RESEND_NEXT),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
-                CHECK_BEFORE_RESEND_NEXT),
+                "the prompt must not be resent; `ask.py fetch` takes the "
+                "conversation named above later"),
+    "issued": ("the prompt was sent and its id issued and printed, but its "
+               "reply had not settled", FETCH_LATER_NEXT),
+    "settled": ("the prompt was sent, its id printed and its reply settled; "
+                "only what came after did not finish", None),
 }
+# timed_out's exit by what the send had done: the id is the result once
+# printed, so a later expiry is unsettled (11) or, after settling, success.
+TIMED_OUT_EXIT = {"issued": 11, "settled": 0}
 
 
 def timed_out(clock, left, port=PORT):
     """Report a send that met its deadline in `clock.stage`; exit 5.
 
-    `left` is TIMED_OUT's key for what it had done by then. Nothing more
+    `left` is TIMED_OUT's key for what it had done by then; the exit is 5
+    before issuance and 11 once the id was printed. Nothing more
     is asked of the page: a connection whose call met the deadline is
     dropped (cdp.WS.timed_out), and no cleanup is started after it.
     """
@@ -476,12 +504,13 @@ def timed_out(clock, left, port=PORT):
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
-    main.next_move = next_move.format(port=port) if next_move else None
+    main.next_move = next_move.format(
+        port=port, conv=clock.conversation_id) if next_move else None
     clock.reported_timeout = True
     clock.done()
     print(f"TIMEOUT after {clock.timeout}s, in the send's {stage} stage; "
           f"{what}.", file=sys.stderr)
-    return 5
+    return TIMED_OUT_EXIT.get(left, 5)
 
 
 # The menu item switched the page within a second (2026-10-13).
@@ -2087,17 +2116,19 @@ FINISHED = "finished_successfully"
 READ_RETRY_STATUSES = {408, 425, 429} | set(range(500, 600)) | {"network"}
 READ_RETRY_FIRST_S = 2
 READ_RETRY_MAX_S = 60
+# A read outside any send or fetch deadline still ends.
+READ_FALLBACK_S = 300
 
 
 def app_get(ws, route, conv):
     """Read through the app; retry transient HTTP failures, never a send.
 
     Backoff and each read share the active send/fetch deadline. Outside a
-    command's bound, use DEFAULT_TIMEOUT so a diagnostic read is finite.
+    command's bound, use READ_FALLBACK_S so a diagnostic read is finite.
     """
     deadline = cdp._bound
     if deadline is None:
-        deadline = time.monotonic() + DEFAULT_TIMEOUT
+        deadline = time.monotonic() + READ_FALLBACK_S
     delay, attempt = READ_RETRY_FIRST_S, 0
     with cdp.bounded(deadline):
         while True:
@@ -2507,23 +2538,6 @@ def _snapshot(ws, conv):
                        "update_time or current_node moved)"), \
             f"{' and '.join(moved) or 'a bracket'} moved"
     return graph, None, None
-
-
-def conversation_snapshot(ws, conv):
-    """Conversation `conv` as one finished snapshot. (turns, error).
-
-    d-ah-20261011-022923: the full graph is read between two brackets, each
-    the conversation's update_time and current_node and its stream status.
-    The turns are returned only when both brackets are equal and match the
-    graph read between them, the stream status is COMPLETE at both, and
-    every message on the selected branch is finished; they are then the
-    conversation as it stood at one point during the read, every answer in
-    it finished (d-ah-20261010-212954). Anything else is an error.
-    """
-    graph, err, _why = _snapshot(ws, conv)
-    if err:
-        return None, err
-    return selected_turns(graph)
 
 
 @contextlib.contextmanager
@@ -3038,47 +3052,100 @@ def _snapshot_note(attempt, started, whys, passed):
           f"tries that failed: {kinds}", file=sys.stderr)
 
 
-def issue(ws, conv, prompt, port, target_id, clock=None):
-    """Check what a send produced and record its id. None, or (exit, refusal).
+def stored_prompt(ws, conv):
+    """The first prompt stored on `conv`'s selected branch. (text, error).
 
-    The exit is 9 only for a refusal made after the stored prompt was read
-    (a stored mismatch, or a conversation that is not this send's own), and
-    5 when the stored conversation could not be read and the outcome is
-    unknown (d-ah-20261015-133924).
+    One read of the full graph, with no brackets: a reply may still be
+    written, so the stream status and the answer are not asked for. The
+    mapping must be one whole tree (_tree_error) and current_node one of
+    its nodes; the branch is its parent links to the root, as
+    selected_path() reads it but without requiring current_node to be a
+    leaf, which a reply still being written is not measured to keep. The
+    first user message on that branch, past the root and system messages,
+    must be shaped as measured (_message), finished_successfully and plain
+    text; it is the send's own prompt, since turns after it are the
+    owner's (send_turn).
+    """
+    graph, err = app_get(ws, GRAPH_ROUTE, conv)
+    if err:
+        return None, err
+    head = _head(graph, conv)
+    if isinstance(head, str):
+        return None, head
+    mapping, node_id = graph["mapping"], graph["current_node"]
+    err = _tree_error(mapping)
+    if err:
+        return None, err
+    if node_id not in mapping:
+        return None, f"current_node {node_id} is not in the mapping"
+    path = []
+    while node_id is not None:
+        path.append(mapping[node_id])
+        node_id = mapping[node_id]["parent"]
+    for node in reversed(path):
+        if node["message"] is None:
+            continue
+        msg = _message(node)
+        if msg is None:
+            return None, (f"message {node['id']} on the selected path is "
+                          f"missing a field or reshaped")
+        role = msg["author"]["role"]
+        if role == "system":
+            continue
+        if role != "user":
+            return None, (f"message {msg['id']} ({role}) comes before the "
+                          f"first prompt")
+        if msg["status"] != FINISHED:
+            return None, (f"prompt {msg['id']} is {msg['status']}, not "
+                          f"{FINISHED}")
+        text = _text(msg)
+        if text is None:
+            return None, f"prompt {msg['id']} is not plain text"
+        return text, None
+    return None, "the selected branch holds no prompt yet"
+
+
+def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
+    """Check that `conv` stores this send's prompt and record its id.
+    None, or (exit, refusal).
+
+    d-ah-20261016-114849: a send's id is issued at registration, once the
+    first prompt the conversation stores (stored_prompt) is exactly the
+    prompt this send typed, whether or not the reply has settled; the
+    session then waits for the reply by fetching, not the owner. The exit
+    is 9 only for a refusal made after the stored prompt was read (a stored
+    mismatch, or a conversation that is not this send's own), and 5 while
+    the stored prompt could not be read: the outcome is unknown, and the
+    send asks again within its deadline (d-ah-20261015-133924).
 
     The proof is the conversation's own graph, not the rendered page, which
-    holds only a few turns (finding 3:2): read as one finished snapshot
-    (conversation_snapshot's brackets), the first user message on its
-    selected branch, the send's own turn (send_turn), must be exactly the
-    prompt this send typed, with a finished final answer, and the id must
-    be one this script never issued. Turns after it are the owner's: the
-    owner's own app shows the conversation live and was measured adding a
-    turn to it before the check's snapshot passed (2026-10-13), so they are
-    neither counted nor validated here; one still being written delays the
-    check (settled_snapshot). A send into an existing conversation would put
-    the typed prompt after another one, not first, and the issued record and
-    the new-chat check refuse that too. No normalisation is applied (finding
+    holds only a few turns (finding 3:2), and the id must be one this script
+    never issued. A send into an existing conversation would put the typed
+    prompt after another one, not first, and the issued record and the
+    new-chat check refuse that too. No normalisation is applied (finding
     4:3): _send_input trims the input's ends as the app does before typing;
     any difference from that typed text, whitespace included, refuses.
-    The record's lock is held across the issued check and the write, so two
+    `window` False skips the check that the window still shows `conv`, for
+    a conversation read by its id in a window that does not show it. The
+    record's lock is held across the issued check and the write, so two
     sends cannot both issue one id.
     """
     if not conv:
         return 5, ("the conversation has no saved id, so its stored prompt "
                    "could not be read")
-    turn, prompts, err = settled_snapshot(ws, conv)
+    text, err = stored_prompt(ws, conv)
     if err:
-        return 5, (f"conversation {conv} could not be read as one finished "
-                   f"snapshot ({err})")
-    if turn["user"] != prompt:
-        return 9, (f"conversation {conv} holds {prompts} prompts on its "
-                   f"selected branch, and its first is not the prompt this "
-                   f"send typed")
+        return 5, (f"the first prompt of conversation {conv} could not be "
+                   f"read ({err})")
+    if text != prompt:
+        return 9, (f"of the prompts conversation {conv} stores on its "
+                   f"selected branch, its first is not the prompt this send "
+                   f"typed")
     with issued_lock():
         if conv in issued_ids():
             return 9, (f"conversation {conv} was issued before, so this send "
                        f"landed in an existing conversation")
-        if conversation_id(ws) != conv:
+        if window and conversation_id(ws) != conv:
             return 9, "the window changed conversation during the check"
         # From the append's open through its write, close and lock release,
         # expiry cannot prove that no record was written. Both timeout
@@ -3090,42 +3157,117 @@ def issue(ws, conv, prompt, port, target_id, clock=None):
                 "conversation_id": conv,
                 "issued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "port": port, "target_id": target_id}) + "\n")
+    if clock is not None:
+        clock.left = _run_prompt.left = "checked"
     return None
+
+
+# How often a send asks for its conversation's stored first prompt between
+# the registration and the issuance.
+ISSUE_EVERY_S = 3
+
+
+def await_issue(ws, prompt, port, target_id, clock):
+    """issue(), asked until it decides or the send's deadline passes.
+    (conv, None) once issued, or (conv or None, (exit, refusal)).
+
+    The window's conversation id appears once the server saved the first
+    turn (conversation_id); until then, and while the stored prompt cannot
+    be read, the send asks again every ISSUE_EVERY_S. A page that shows the
+    app's attestation challenge ends it: (conv, (1, ATTESTATION_TEXT)).
+    """
+    conv, refused = None, (5, "the conversation has no saved id, so its "
+                              "stored prompt could not be read")
+    while not late() and not getattr(ws, "timed_out", False):
+        conv = clock.conversation_id = conversation_id(ws) or conv
+        refused = issue(ws, conv, prompt, port, target_id, clock=clock)
+        if refused is None or refused[0] != 5:
+            return conv, refused
+        if attested(ws):
+            return conv, (1, ATTESTATION_TEXT)
+        pause(ISSUE_EVERY_S)
+    return conv, refused
+
+
+def attested(ws):
+    """True when this send's reply is the app's attestation challenge page."""
+    try:
+        return (new_reply(read_state(ws), 0)
+                and ATTESTATION_TEXT in last_assistant_text(ws))
+    except OSError:
+        return False
+
+
+# A fetch's pace: one bracketed snapshot (five reads) every FETCH_EVERY_S
+# while the reply is still being written, inside its --timeout.
+FETCH_EVERY_S = 30
 
 
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                        max_instances=DEFAULT_MAX_INSTANCES,
                        timeout=DEFAULT_TIMEOUT):
-    """An issued conversation as one finished snapshot. (result, error, port, target_id).
+    """An issued conversation as one finished snapshot.
+    (result, error, port, target_id, unsettled).
 
     The conversation is read by its id through the app's request service
-    (conversation_snapshot) in a worker window, never the viewer, and the
-    window is not navigated: what it shows is not the source. Every turn on
-    the selected branch is returned, the owner's later ones included
+    (_snapshot) in a worker window, never the viewer, and the window is not
+    navigated: what it shows is not the source. Every turn on the selected
+    branch is returned, the owner's later ones included
     (d-ah-20261010-160723); a conversation that cannot be proven complete,
     unchanged across the read and finished is an error, never a part.
+
+    d-ah-20261016-114849: an id is issued before its reply settles, so the
+    fetch asks again every FETCH_EVERY_S while the reply is still being
+    written or the conversation moved during the read, until `timeout`
+    seconds of reading have passed. Reads keep app_get's backoff and
+    Retry-After. Then `unsettled` is True with the last reason: the reply
+    is not proven settled, which is neither a refusal nor a reply. A graph
+    that is not one whole tree, or a request service that failed in a way
+    app_get does not retry, ends the fetch at once (`unsettled` False).
     """
     ws, target, lock = claim(port, None, wait, max_instances, pinned)
     if not ws:
-        return None, target, port, None
+        return None, target, port, None, False
     scan = target.get("port", port)
     try:
         wait_signed_in(ws, port=scan)
+        err = why = None
+        attempt = 0
         try:
             with cdp.bounded(time.monotonic() + timeout):
-                turns, err = conversation_snapshot(ws, conv)
+                while True:
+                    if attempt:
+                        print(f"chatgpt-app: fetch poll {attempt}: {why}",
+                              file=sys.stderr)
+                        pause(FETCH_EVERY_S)
+                    attempt += 1
+                    graph, err, why = _snapshot(ws, conv)
+                    if graph is not None and err is None:
+                        turns, err = selected_turns(graph)
+                        if err is None:
+                            return {"conversation_id": conv, "turns": turns,
+                                    "settled": True}, None, scan, \
+                                target.get("id"), False
+                        why = ("a turn not finished" if pending_turn(err)
+                               else None)
+                    if why is None or why == "a read failed":
+                        return None, (f"conversation {conv} was not returned: "
+                                      f"{err}"), scan, target.get("id"), False
         except TimeoutError:
-            return None, (f"conversation {conv} was not returned: timeout in "
-                          "the fetch's conversation-read stage"), \
-                scan, target.get("id")
-        if err:
-            return None, (f"conversation {conv} was not returned: {err}"), \
-                scan, target.get("id")
-        return {"conversation_id": conv, "turns": turns,
-                "settled": True}, None, scan, target.get("id")
+            reason = f" (last: {err})" if err else ""
+            return None, (f"conversation {conv} was not returned: its reply "
+                          f"had not settled when the fetch's {timeout} s of "
+                          f"conversation reading passed{reason}"), \
+                scan, target.get("id"), True
     finally:
         lock.release()
         mark_used(scan)
+
+
+def pending_turn(err):
+    """True when selected_turns() refused a branch whose reply is still
+    being written: a message not finished, or a prompt with no answer yet."""
+    return f"not {FINISHED}" in err or err.endswith("has no final answer")
 
 
 def read_conversation(conv, reader=None):
@@ -3134,7 +3276,7 @@ def read_conversation(conv, reader=None):
     Plain `read` is what is on screen: the conversation is opened in the
     viewer and the last rendered answer is taken, then the viewer is put
     back. It is not a snapshot; `read --all` and `fetch` are
-    (conversation_snapshot).
+    (_snapshot, selected_turns).
     """
     scan = VIEWER_PORT
     if not port_alive(scan):
@@ -3228,15 +3370,15 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     rendering and not another turn's; a rendering that carries none is
     refused rather than compared.
     """
-    first, err, done_port, _tid = fetch_conversation(
-        conv, port, pinned, wait, max_instances)
+    first, err, done_port, _tid, _unsettled = fetch_conversation(
+        conv, port, pinned, wait, max_instances, timeout=READ_FALLBACK_S)
     if err:
         return None, err, done_port
     rendered, _state, err = read_conversation(conv, reader=rendered_answer)
     if err:
         return None, err, done_port
-    second, err, done_port, _tid = fetch_conversation(
-        conv, port, pinned, wait, max_instances)
+    second, err, done_port, _tid, _unsettled = fetch_conversation(
+        conv, port, pinned, wait, max_instances, timeout=READ_FALLBACK_S)
     if err:
         return None, err, done_port
     last = first["turns"][-1]
@@ -3720,11 +3862,17 @@ def main(argv=None):
             print(f"ERROR: {refusal}", file=sys.stderr)
             return 10
     if args and (args[0] == "fetch" or (args[0] == "read" and whole)):
-        # fetch and read --all are one snapshot (conversation_snapshot); a
-        # conversation that cannot be proven finished and unchanged across
-        # the read prints nothing and exits 1 (d-ah-20261010-212954).
-        out, err, done_port, target_id = fetch_conversation(
+        # fetch and read --all are one snapshot, asked for until the reply
+        # settles or --timeout passes (fetch_conversation); a reply still
+        # being written by then prints nothing and exits 11, any other
+        # conversation not proven finished exits 1 (d-ah-20261010-212954,
+        # d-ah-20261016-114849).
+        out, err, done_port, target_id, unsettled = fetch_conversation(
             args[1], port, pinned, wait, max_instances, timeout=timeout)
+        if err and unsettled:
+            print(f"chatgpt-app: reply unsettled: {err}", file=sys.stderr)
+            main.next_move = FETCH_LATER_NEXT.format(conv=args[1])
+            return 11
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)
@@ -3954,8 +4102,6 @@ def main(argv=None):
     # Count from main's entry, including prompt loading and window discovery.
     clock = SendClock(timeout, started)
     main.clock = clock
-    clock.defer_id = True
-    clock.printed_id = None
     clock.stage = "input" if prompt_file is not None else "claim"
     with send_output(clock):
         try:
@@ -3964,6 +4110,11 @@ def main(argv=None):
                                    show_after, wait, max_instances, timeout,
                                    meta_path, effort)
         except (cdp.SendDeadline, TimeoutError, CDPError) as exc:
+            if clock.printed_id and clock.left == "issued":
+                # Printed at issuance; the reply had not settled.
+                if clock.reported_timeout:
+                    return 11
+                return timed_out(clock, "issued", clock.port)
             if clock.printed_id:
                 # Even bounded()'s final _left() is after the result: expiry
                 # here cannot turn an issued, printed id into a failed send.
@@ -4022,12 +4173,13 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
                        prompt, timeout, meta_path, effort)
     if target is None:
         return rc
+    # The id went to stdout at issuance (run_prompt), before the reply.
     conv = target.get("conversation_id")
-    if rc == 0 and conv:
-        print(conv, flush=True)
-        clock.printed_id = conv
+    if show_after and rc == 11 and conv:
+        main.next_move += f"; then `ask.py show {conv}` once the fetch returns it"
     if show_after and rc == 0 and conv:
-        # Only the issued id is shown; a window is never rediscovered. The id
+        # Only an issued id whose reply settled is shown; a window is never
+        # rediscovered. The id
         # is the result, so no failure of showing may cost it: wait_signed_in
         # ends with sys.exit on a viewer without a composer
         # (d-ah-20261014-183707).
@@ -4055,65 +4207,56 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
 
 def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
           meta_path, effort):
-    """main's claim and run_prompt, once more on a fresh instance after an
-    attestation challenge, inside the send's deadline. (rc, target), target
-    None when nothing more is to be done."""
-    for attempt in (1, 2):
-        clock.enter("claim")
+    """main's claim and run_prompt, inside the send's deadline. (rc, target),
+    target None when nothing more is to be done.
+
+    One send, never repeated (test-reset-design.md 4.4): a reply that is the
+    app's attestation challenge retires that managed instance when the
+    caller named no place, so the next send starts on a fresh one, but this
+    prompt is not sent again (d-ah-20261016-114849)."""
+    clock.enter("claim")
+    try:
+        ws, target, lock = claim(port, window, wait, max_instances, pinned)
+    except (TimeoutError, CDPError):
+        if not late():
+            raise
+        return timed_out(clock, "nothing", port), None
+    if not ws:
+        if late():
+            return timed_out(clock, "nothing", port), None
+        clock.done()
+        print(f"ERROR: {target}", file=sys.stderr)
+        signed_out = getattr(claim, "signed_out", None)
+        if signed_out:
+            main.next_move = signin_next(signed_out)
+            return 3, None
+        wrong_mode = getattr(claim, "wrong_mode", None)
+        if wrong_mode:
+            main.next_move = mode_next(*wrong_mode)
+            return 1, None
+        return (6 if "busy" in str(target) else 1), None
+    clock.port = target.get("port", port)
+    try:
+        rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
+                        meta_path=meta_path, effort=effort, clock=clock)
+    finally:
+        lock.release()
+        if not late():
+            mark_used(target.get("port", port))
+            if target.get("port", port) in MANAGED_PORTS:
+                start_reaper()
+    stuck = target.get("port", port)
+    if clock.attested and stuck in MANAGED_PORTS and not (pinned or window) \
+            and not late():
+        print(f"chatgpt-app: port {stuck} hit the attestation challenge; "
+              f"retiring that instance so the next send starts on a fresh "
+              f"one", file=sys.stderr)
         try:
-            ws, target, lock = claim(port, window, wait, max_instances,
-                                     pinned)
+            retire(stuck)
         except (TimeoutError, CDPError):
             if not late():
                 raise
-            return timed_out(clock, "nothing", port), None
-        if not ws:
-            if late():
-                return timed_out(clock, "nothing", port), None
-            clock.done()
-            print(f"ERROR: {target}", file=sys.stderr)
-            signed_out = getattr(claim, "signed_out", None)
-            if signed_out:
-                main.next_move = signin_next(signed_out)
-                return 3, None
-            wrong_mode = getattr(claim, "wrong_mode", None)
-            if wrong_mode:
-                main.next_move = mode_next(*wrong_mode)
-                return 1, None
-            return (6 if "busy" in str(target) else 1), None
-        clock.port = target.get("port", port)
-        try:
-            rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
-                            meta_path=meta_path, effort=effort, clock=clock)
-        finally:
-            lock.release()
-            if not late():
-                mark_used(target.get("port", port))
-                if target.get("port", port) in MANAGED_PORTS:
-                    start_reaper()
-        if rc != RETRY_FRESH:
-            return rc, target
-        stuck = target.get("port", port)
-        # Only a managed instance the caller did not name is replaced: the
-        # owner's app is never quit, and a named place stays the caller's.
-        if attempt == 1 and stuck in MANAGED_PORTS and not (pinned or window):
-            print(f"chatgpt-app: port {stuck} hit the attestation challenge "
-                  f"(the prompt never reached a model); replacing that "
-                  f"instance and sending once more", file=sys.stderr)
-            clock.enter("claim")
-            clock.left = "nothing"  # the attestation prompt reached no model
-            try:
-                retire(stuck)
-            except (TimeoutError, CDPError):
-                if not late():
-                    raise
-                return timed_out(clock, "nothing", stuck), None
-            continue
-        print(f"ERROR: port {stuck} hit the app's attestation challenge and "
-              f"the prompt never reached a model"
-              + ("; a fresh instance hit it too" if attempt == 2 else ""),
-              file=sys.stderr)
-        return 1, None
+    return rc, target
 
 
 def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
@@ -4121,11 +4264,12 @@ def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
     """Send one prompt in an already claimed window; print its issued id.
 
     The page is checked to be an empty new chat right before every insertion
-    of the prompt, and once the reply settles the conversation is checked and
-    its id issued (issue()). Only the id goes to stdout; `fetch ID` returns
-    the conversation. The send waits for the reply so that the check sees the
-    whole exchange; a send whose reply has not settled by --timeout issues
-    nothing and prints nothing on stdout.
+    of the prompt. Once the click registers, the conversation's stored first
+    prompt is checked and its id issued and printed (await_issue, issue()),
+    before the reply settles (d-ah-20261016-114849). Only the id goes to
+    stdout; `fetch ID` returns the conversation. The send then waits for the
+    reply inside the same deadline: exit 0 when it settled, 11 when it had
+    not (the id is on stdout either way; fetch it later).
 
     `clock` is the send's SendClock, started before the claim; every stage
     here ends by its deadline, and one that meets it exits 5 (timed_out),
@@ -4233,34 +4377,22 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         return 1
 
     clock.left = _run_prompt.left = "sent"
-    clock.enter("reply")
-    # The reads that report a reply still arriving come after the wait, so
-    # the wait ends a little before the deadline to leave them room.
-    text, settled = poll_reply(ws, 0, timeout, deadline=clock.deadline - min(
-        REPORT_RESERVE_S, max(clock.deadline - time.monotonic(), 0) / 2))
-    if ATTESTATION_TEXT in text:
-        clock.done()
-        return RETRY_FRESH
-    if not settled:
-        clock.done()
-        # Issued only once the reply settled and the check passed: a reply
-        # still arriving could still turn into something the check refuses.
-        try:
-            conv = clock.conversation_id = conversation_id(ws)
-        except OSError:
-            conv = None
-        where_conv = (f"conversation {conv} exists on the account" if conv
-                      else "the conversation may exist on the account")
-        print(f"TIMEOUT after {timeout}s; the reply had not settled, so "
-              f"{where_conv} unissued: no id was printed and it cannot be "
-              f"fetched.", file=sys.stderr)
-        return 5
-    after = read_state(ws)
     clock.enter("check")
-    conv = clock.conversation_id = saved_conversation_id(ws)
-    refused = issue(ws, conv, prompt, where, target.get("id"), clock=clock)
+    # d-ah-20261016-114849: issued at registration, once the stored first
+    # prompt is the one typed; the reply is waited for afterwards.
+    conv, refused = await_issue(ws, prompt, where, target.get("id"), clock)
+    if refused and refused[1] == ATTESTATION_TEXT:
+        clock.done()
+        clock.attested = True
+        print("ERROR: the reply is the app's attestation challenge page, so "
+              "the prompt reached no model"
+              + (f"; conversation {conv} is known" if conv else "")
+              + "; it was not sent again and no id was issued.",
+              file=sys.stderr)
+        main.next_move = CHECK_BEFORE_RESEND_NEXT
+        return 1
     if refused and late_now():
-        return timed_out(clock, "sent", where)
+        return timed_out(clock, _run_prompt.left, where)
     if refused:
         rc, refusal = refused
         clock.done()
@@ -4271,14 +4403,22 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
             main.next_move = CHECK_BEFORE_RESEND_NEXT
         return rc
     target["conversation_id"] = conv
-    clock.left = _run_prompt.left = "checked"
-    if meta_path:
+    print(conv, flush=True)
+    clock.printed_id = conv
+    clock.left = _run_prompt.left = "issued"
+    clock.enter("reply")
+    print(f"chatgpt-app: issued {conv}; waiting for its reply",
+          file=sys.stderr)
+
+    def write_meta(settled):
+        if not meta_path:
+            return
         with open(meta_path, "w", encoding="utf-8") as handle:
             json.dump({
                 # The picker's checked radio, read before the send. "最新"
                 # (latest) is the app's own auto choice, not a pinned model.
                 "model": model,
-                "effort": after.get("effort") or before.get("effort"),
+                "effort": before.get("effort"),
                 "settled": settled,
                 # Which instance answered, not which one was asked for:
                 # a claim may land on a managed instance nobody named.
@@ -4286,8 +4426,40 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
                 "target_id": target.get("id"),
                 "conversation_id": conv,
             }, handle, ensure_ascii=False)
-    if not clock.defer_id:
-        print(conv)
+
+    write_meta(False)
+    # The reads that report a reply still arriving come after the wait, so
+    # the wait ends a little before the deadline to leave them room.
+    text, settled = poll_reply(ws, 0, timeout, deadline=clock.deadline - min(
+        REPORT_RESERVE_S, max(clock.deadline - time.monotonic(), 0) / 2))
+    if ATTESTATION_TEXT in text:
+        clock.done()
+        clock.attested = True
+        print(f"ERROR: conversation {conv} is issued, but its reply is the "
+              f"app's attestation challenge page: the prompt reached no "
+              f"model, and it was not sent again.", file=sys.stderr)
+        main.next_move = CHECK_BEFORE_RESEND_NEXT
+        return 1
+    why = "the page still showed it being written"
+    if settled:
+        clock.enter("settle")
+        # The page can settle before the server reports the stream COMPLETE
+        # and the answer finished; the same snapshot a fetch reads decides.
+        turn, _prompts, err = settled_snapshot(ws, conv)
+        if turn is None:
+            settled, why = False, f"its snapshot did not pass ({err})"
+    clock.done()
+    if not settled:
+        if late_now():
+            return timed_out(clock, "issued", where)
+        print(f"chatgpt-app: reply unsettled: conversation {conv} is issued, "
+              f"and its reply was not proven settled: {why}.",
+              file=sys.stderr)
+        main.next_move = FETCH_LATER_NEXT.format(conv=conv)
+        return 11
+    clock.left = _run_prompt.left = "settled"
+    write_meta(True)
+    print("chatgpt-app: reply settled", file=sys.stderr)
     return 0
 
 
@@ -4332,6 +4504,8 @@ NEXT_MOVE = {
        "so no id was issued and there is nothing to fetch; report the ERROR "
        "line to the owner before sending it again",
     10: "use only an id a send of this script printed on stdout",
+    11: "the conversation is issued and its reply had not settled: fetch its "
+        "id again later; never resend the prompt",
 }
 
 
@@ -4342,10 +4516,13 @@ def run():
     except cdp.SendDeadline:
         clock = main.clock
         with send_output(clock):
+            rc = TIMED_OUT_EXIT.get(clock.left, 5)
             if not clock.reported_timeout:
-                timed_out(clock, clock.left, clock.port)
-            print(f"NEXT: {main.next_move or NEXT_MOVE[5]}", file=sys.stderr)
-        return 5
+                rc = timed_out(clock, clock.left, clock.port)
+            if main.next_move or rc in NEXT_MOVE:
+                print(f"NEXT: {main.next_move or NEXT_MOVE[rc]}",
+                      file=sys.stderr)
+        return rc
 
 
 def _run():

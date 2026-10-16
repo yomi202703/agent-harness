@@ -6,7 +6,10 @@ ask.py sends over CDP by what each evaluation asks for, and a server that
 answers the conversation reads of the app's request service. No app, no
 process, no network. What the guards hold is in _dev/plan/test-reset-design.md
 section 4: isolation (4.1) and an unknown outcome never reported as a stored
-mismatch (4.3); and section 5: argv and file input load the same prompt.
+mismatch (4.3); and section 5: argv and file input load the same prompt. Two
+more hold d-ah-20261016-114849 (_dev/plan/chatgpt-app-wait-design.md): an id
+issued at registration, before its reply settles, and a fetch that polls and
+reports an unsettled reply as its own outcome.
 The last guards (t-ah-20261013-181921) reach the windows through the real
 cdp.WS on a Socket: a 1.2 MB prompt is pasted within --timeout, and a page
 that stops answering ends the send by it.
@@ -42,6 +45,8 @@ class Account:
         self.made = 0
         self.read_failure = None     # an envelope every read answers instead
         self.stream = ask.STREAM_COMPLETE
+        self.writing = 0             # graph reads the reply is still written for
+        self.reads = 0               # graph reads answered
 
     def create(self, prompt):
         self.made += 1
@@ -54,7 +59,12 @@ class Account:
         if self.read_failure:
             return self.read_failure
         if route == ask.STREAM_ROUTE:
-            return {"body": {"status": self.stream}}
+            return {"body": {"status": "IS_STREAMING" if self.writing
+                             else self.stream}}
+        self.reads += 1
+        writing = bool(self.writing)
+        if self.writing:
+            self.writing -= 1
 
         def message(mid, role, text, **more):
             return {"id": mid, "author": {"role": role}, "status": ask.FINISHED,
@@ -71,7 +81,8 @@ class Account:
                   "message": message("u", "user", self.conversations[conv])},
             "a": {"id": "a", "parent": "u", "children": [],
                   "message": message("a", "assistant", "2", end_turn=True,
-                                     channel="final")},
+                                     channel="final", status="in_progress"
+                                     if writing else ask.FINISHED)},
         }
         return {"body": {"conversation_id": conv, "title": "t",
                          "create_time": 999.0, "update_time": 1000.0,
@@ -150,7 +161,8 @@ class Window:
                 "last_answered": bool(turns), "composer": True, "login": False,
                 "temporary": False, "picker": "極高", "effort": "max",
                 "user_turns": turns, "assistant_turns": turns,
-                "generating": False, "streaming": 0, "policy": False}
+                "generating": bool(turns and self.account.writing),
+                "streaming": 0, "policy": False}
 
     def cmd(self, method, params=None):
         # Page.navigate to MAIN_URL: the claim's reset of a used window.
@@ -397,6 +409,10 @@ def test_an_unproven_snapshot_is_unknown_not_a_mismatch(
     # d-ah-20261015-133924 (b): the check's tries ran out, well inside the
     # deadline, on a stream never reported complete, and the send reported a
     # stored mismatch (exit 9) without a stored prompt found different.
+    # Since d-ah-20261016-114849 the id is issued at registration, so a
+    # stored prompt that was read and matched leaves a reply not proven
+    # settled: exit 11 with the id printed; reads that never answer leave
+    # the outcome unknown (5, nothing issued). Never 9 either way.
     if pending == "429":
         world.account.read_failure = {
             "error": "the app request failed: Error (HTTP 429)", "status": 429,
@@ -408,19 +424,24 @@ def test_an_unproven_snapshot_is_unknown_not_a_mismatch(
     monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", str(timeout), PROMPT])
     rc = ask.run()
     captured = capsys.readouterr()
-    assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
     assert "c-0001" in captured.err, captured.err
-    if timeout == 600:
-        assert "unknown" in captured.err
+    if timeout in (600, 300):
         assert "TIMEOUT" not in captured.err, "the deadline was not met"
     else:
         assert "TIMEOUT" in captured.err
     next_line = captured.err.splitlines()[-1]
     assert next_line.startswith("NEXT: ")
-    assert "must not be resent before the owner has checked" in next_line
     assert "rerun" not in next_line and "longer --timeout" not in next_line
-    assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
+    if pending == "429":
+        assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
+        assert "must not be resent before the owner has checked" in next_line
+        assert captured.out == "" and world.issued() == []
+        return
+    assert rc == 11, f"exit {rc}, not the unsettled outcome's 11: {captured.err}"
+    assert "unsettled" in captured.err or "had not settled" in captured.err
+    assert "ask.py fetch c-0001" in next_line and "never resend" in next_line
+    assert captured.out == "c-0001\n" and world.issued() == ["c-0001"]
 
 
 def test_a_stored_prompt_that_differs_is_a_mismatch(world, capsys, monkeypatch):
@@ -433,6 +454,70 @@ def test_a_stored_prompt_that_differs_is_a_mismatch(world, capsys, monkeypatch):
     assert "its first is not the prompt this send typed" in captured.err
     assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT]
+
+
+# --- d-ah-20261016-114849: issued at registration; a fetch polls -----------
+
+def test_a_send_issues_its_id_at_registration_before_the_reply_settles(
+        world, capsys, monkeypatch):
+    # The 2026-10-16 send: the reply was still being written when the
+    # deadline passed, so the conversation was left unissued (exit 5) and no
+    # fetch could read it. Now the id is recorded and on stdout once the
+    # stored first prompt equals the typed one, before the reply is waited
+    # for; a reply still written at the deadline is unsettled (11), never a
+    # mismatch, and the prompt is never sent again.
+    world.account.writing = 10 ** 9          # the reply never finishes
+    at_reply = []
+    real_poll = ask.poll_reply
+
+    def poll_reply(*args, **kwargs):
+        at_reply.append((world.issued(), capsys.readouterr().out))
+        return real_poll(*args, **kwargs)
+
+    monkeypatch.setattr(ask, "poll_reply", poll_reply)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "120", PROMPT])
+    rc = ask.run()
+    captured = capsys.readouterr()
+    assert at_reply == [(["c-0001"], "c-0001\n")], \
+        "issued and printed before the reply was waited for"
+    assert rc == 11, f"exit {rc}, not the unsettled outcome's 11: {captured.err}"
+    assert captured.out == "", "the id is printed once, the reply never"
+    assert world.issued() == ["c-0001"]
+    assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
+    next_line = captured.err.splitlines()[-1]
+    assert "ask.py fetch c-0001" in next_line and "never resend" in next_line
+
+
+@pytest.mark.parametrize("writing,rc", [(3, 0), (10 ** 9, 11)],
+                         ids=["settles while polled", "still written"])
+def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
+        world, capsys, monkeypatch, writing, rc):
+    # An issued conversation whose reply is still being written: the fetch
+    # asks again, paced, until two reads agree and the reply is finished
+    # (exit 0, the conversation) or its --timeout passes (exit 11, nothing
+    # on stdout, a NEXT line to fetch again later).
+    monkeypatch.setattr(ask, "quit_if_free", lambda port: None)
+    conv = world.account.create(PROMPT)
+    os.makedirs(os.path.dirname(ask.ISSUED_PATH), exist_ok=True)
+    with open(ask.ISSUED_PATH, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"conversation_id": conv}) + "\n")
+    world.account.writing = writing
+    start = world.now[0]
+    monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "300", "fetch", conv])
+    got = ask.run()
+    captured = capsys.readouterr()
+    assert got == rc, f"exit {got}, not {rc}: {captured.err}"
+    assert world.account.reads > 3, "the fetch asked more than once"
+    assert world.now[0] - start <= 300 + ask.FETCH_EVERY_S
+    if rc == 0:
+        out = json.loads(captured.out)
+        assert out["settled"] is True and out["turns"][0]["assistant"] == "2"
+        return
+    assert captured.out == "", "an unsettled reply is never printed"
+    assert "unsettled" in captured.err and "ERROR" not in captured.err
+    next_line = captured.err.splitlines()[-1]
+    assert next_line.startswith("NEXT: ") and f"ask.py fetch {conv}" in next_line
+    assert world.now[0] - start >= 300 - ask.FETCH_EVERY_S, "polled to its timeout"
 
 
 def test_show_failure_after_issue_keeps_the_id_and_exit_zero(
@@ -625,7 +710,7 @@ def test_a_large_prompt_is_pasted_whole_within_the_timeout(page, capsys, tmp_pat
     ("insert", "insert", "the composer may hold the prompt", 0),
     ("click", "click", "the click may have sent the prompt", 1),
     ("register", "register", "the click may have sent the prompt", 1),
-    ("reply", "reply", "the prompt was sent", 1),
+    ("reply", "reply", "the prompt was sent and its id issued", 1),
     ("check", "check", "the prompt was sent", 1),
 ])
 def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
@@ -634,13 +719,15 @@ def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
     # CDP call had no deadline, so one evaluation could block a send for
     # ever. At --timeout the send exits 5 naming the stage, with a NEXT
     # line; the connection is dropped and nothing more is asked of the
-    # page, and a click whose answer was cut off is never repeated.
+    # page, and a click whose answer was cut off is never repeated. Past
+    # the issuance (d-ah-20261016-114849) the id is already printed, and the
+    # deadline leaves the reply unsettled (exit 11).
     window = page.windows[WORKER]
     window.hang = hang
     start = page.now[0]
     rc = ask.main(["--timeout", "60", PROMPT])
     captured = capsys.readouterr()
-    assert rc == 5, f"exit {rc}: {captured.err}"
+    assert rc == (11 if hang == "reply" else 5), f"exit {rc}: {captured.err}"
     assert f"TIMEOUT after 60s, in the send's {stage} stage" in captured.err, \
         captured.err
     assert what in captured.err, captured.err
@@ -651,4 +738,6 @@ def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
     assert window.asked.count("click") == clicks, "a cut-off click is never repeated"
     assert all(s.closed for s in page.sockets if s.window is window
                and s.ready == float("inf")), "the connection is dropped"
-    assert captured.out == "" and page.issued() == []
+    issued = ["c-0001"] if hang == "reply" else []
+    assert captured.out == "".join(c + "\n" for c in issued)
+    assert page.issued() == issued
