@@ -109,7 +109,7 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 #
 # The move for each error code, carried as `next` in the envelope. Each entry
 # stays under 200 characters so output_line never shortens it. A code not
-# listed gets NEXT_DEFAULT, so every code a script emits has its own entry here.
+# listed gets NEXT_DEFAULT; nothing checks that every emitted code has an entry.
 
 NEXT = {
     "round_busy": "Keep the running round; inspect its record.",
