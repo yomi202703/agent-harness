@@ -36,6 +36,23 @@ closed defect and its earlier repeated/moved occurrences from later briefs and
 registries; a fresh confirmation that it remains takes precedence over a
 closure (d-ah-20261016-190818).
 
+After a first left_behind (exit 14), `--approach-brief FILE` accepts only a
+non-empty JSON array, with exactly these fields per entry:
+
+```json
+[
+  {"item_id": "2:1", "quote": {"file": "docs/decisions/units/UNIT.md", "text": "verbatim passage"}}
+]
+```
+
+`item_id` must identify an open item handed to this round's reviewer. `file`
+must be `docs/TODO.jsonl` or the handed row's own decision unit, with `text`
+appearing verbatim there (only the handed row is searched in the queue).
+`round.py` refuses free text, unknown ids, other files, added fields and
+paraphrases before allocating or dispatching the next round. The saved entries
+are checked again when composing a brief. If no quotation answers the item,
+ask the owner (d-ah-20261017-022706).
+
 ## Manual cases: parallel workers and recovery
 
 For independent parallel assignments, spawn writers with `--write` and their own
@@ -60,6 +77,10 @@ are checked against that state, independently of the exit code:
 Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
 the surfaced question; the script never answers it. Use `pending.py` and the
 recorded ledger to locate the question. Before any send,
+`deliver.py --resolve-key` requires a quotation found verbatim in that worker's
+row or its named decision unit, using the ledger's `cwd` and `task_id`.
+If neither answers the question, ask the owner and pass their exact words with
+`--owner-answer`; the durable text marks those words as the owner's.
 `deliver.py --resolve-key` commits the question revision, a stable answer id and
 exact answer text to `answer-<id>.json`, with a monotonic per-question sequence.
 The highest sequence is latest; repeating its text reuses its id. This answers the question independently

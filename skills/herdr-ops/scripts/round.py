@@ -33,9 +33,10 @@ A failing acceptance test that was handed to this round is labelled
 left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. The
 first left_behind on a root goes to the orchestrator (exit 14): the next round
-is refused until the session passes --approach-brief FILE, its new reviewer
-brief (a split or a proposed decision change happens outside this script and
-starts no writer). A left_behind on a root that already went to the
+is refused until the session passes --approach-brief FILE, a JSON array of
+handed item ids and verbatim quotations from the row or its unit
+(d-ah-20261017-022706; a split or a proposed decision change happens outside
+this script and starts no writer). A left_behind on a root that already went to the
 orchestrator goes to the owner (exit 13): the next round is refused until the
 owner's word is passed as --owner-continue. An introduced or moved repeat is an
 ordinary open item.
@@ -267,6 +268,30 @@ def handed_items(previous, record):
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
+def approach_entries(args, entries, previous, record):
+    """d-ah-20261017-022706: a handed id and one sourced quotation per entry."""
+    try:
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("the approach brief must be a non-empty JSON array")
+        handed = {item["id"] for item in handed_items(previous, record)}
+        sources = C.quotation_sources(args.worktree, args.row)
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {"item_id", "quote"}:
+                raise ValueError("each approach entry needs only item_id and quote")
+            if not isinstance(entry["item_id"], str) or entry["item_id"] not in handed:
+                raise ValueError("item_id must name an item handed to this reviewer")
+            quote = entry["quote"]
+            if (not isinstance(quote, dict) or set(quote) != {"file", "text"}
+                    or not isinstance(quote["file"], str)):
+                raise ValueError("quote needs only file and text")
+            C.require_quotation(quote["text"], sources, quote["file"])
+        return entries
+    except (OSError, ValueError, TypeError) as exc:
+        refuse("round_approach_brief", str(exc),
+               "Use a JSON array of {item_id, quote: {file, text}} from the handed row or its unit; "
+               "if no quotation answers the item, ask the owner.")
+
+
 def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
     findings = prior_findings(previous)
@@ -282,12 +307,20 @@ def task_text(args, previous, record):
                  + json.dumps(handed, ensure_ascii=False) + "\n")
     change = record.get("approach_change")
     if change:
+        entries = approach_entries(args, change.get("entries"), previous, record)
         text += (f"\nThe orchestrator changed the approach after loop round {change['after_round']}'s "
-                 "left_behind. Its new reviewer brief:\n" + change["text"] + "\n")
+                 "left_behind. Quotations for the handed items:\n"
+                 + json.dumps(entries, ensure_ascii=False) + "\n")
     # Durable answers are the only caller-authored addition to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
+    for answer in record["answers"]:
+        if not answer["answer"].startswith(C.OWNER_WORDS):
+            try:
+                C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row})
+            except (OSError, ValueError, TypeError) as exc:
+                refuse("answer_not_quoted", str(exc), C.NEXT["answer_not_quoted"])
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
     return text
@@ -642,7 +675,7 @@ def run(args, previous, record, save, resume=False):
                           "--owner-continue only on their word.")
     elif escalation == "orchestrator":
         record["next"] = ("A first left_behind goes to the orchestrator (R5): change the approach within the "
-                          "row's requirements and acceptance, by a new reviewer brief passed as "
+                          "row's requirements and acceptance, by a structured quotation brief passed as "
                           "--approach-brief FILE, a split of the row, or a proposed decision change for the "
                           "owner. Never start a writer again.")
     save()
@@ -966,7 +999,7 @@ def drive(args, directory):
         if pending == "orchestrator" and not args.approach_brief:
             refuse("round_left_behind_orchestrator",
                    f"round {previous[-1]['round']} found a first left_behind; the orchestrator changes the approach",
-                   "Pass the new reviewer brief as --approach-brief FILE, or split the row or propose a "
+                   "Pass a structured quotation brief as --approach-brief FILE, or split the row or propose a "
                    "decision change to the owner; never start a writer again.")
         if args.approach_brief and pending != "orchestrator":
             refuse("round_approach_brief", "there is no first left_behind awaiting the orchestrator",
@@ -1028,11 +1061,16 @@ def drive(args, directory):
             path = directory / f"round-{number}.json"
             change = None
             if args.approach_brief:
-                text = Path(args.approach_brief).read_text(encoding="utf-8")
-                if not text.strip():
-                    refuse("round_approach_brief", "the approach brief is empty", "Write the new reviewer brief.")
+                try:
+                    entries = json.loads(Path(args.approach_brief).read_text(encoding="utf-8"))
+                except (OSError, ValueError) as exc:
+                    refuse("round_approach_brief", str(exc),
+                           "Pass a JSON array of {item_id, quote: {file, text}}; free text is refused.")
+                entries = approach_entries(args, entries, previous,
+                                           {"round": number, "loop_round": args.round_offset + number})
                 change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
-                          "roots": previous[-1]["escalation"]["roots"], "path": str(args.approach_brief), "text": text}
+                          "roots": previous[-1]["escalation"]["roots"], "path": str(args.approach_brief),
+                          "entries": entries}
             number_in_loop = args.round_offset + number
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       # d-ah-20261013-124703: a writer works loop round 1 only.
@@ -1080,7 +1118,7 @@ def main(argv=None):
     recovery.add_argument("--owner-continue", action="store_true",
                           help="start the round after a left_behind round, on the owner's decision")
     recovery.add_argument("--approach-brief", metavar="FILE",
-                          help="the orchestrator's new reviewer brief after a first left_behind (exit 14)")
+                          help="JSON array of {item_id, quote: {file, text}} after a first left_behind (exit 14)")
     parser.add_argument("--round-offset", type=int, default=0,
                         help="loop rounds before this directory's first (grill-run's controller); 0 by default")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")

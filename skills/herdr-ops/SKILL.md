@@ -48,6 +48,10 @@ a caller that moves rounds across directories passes `--round-offset` (rounds
 already spent) so the loop round stays counted.
 The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
 queue and its decision-unit directory. There is no caller-written task file.
+`deliver.py --resolve-key` accepts only a verbatim quotation from the worker's
+TODO row or its named decision unit (located by ledger `cwd` and `task_id`).
+If those records do not answer the question, ask the owner and pass their exact
+words with `--owner-answer`; the durable answer marks them as the owner's.
 Before any keyed answer is sent, `deliver.py --resolve-key` durably saves its
 question revision, monotonic per-question sequence, stable answer id and exact
 text in `answer-<id>.json`. The highest sequence is the latest accepted answer;
@@ -120,8 +124,13 @@ id and label beside exact path/line `prior` links and counts marked findings in
 `repeats`. Use left_behind only after confirming the defect is still there.
 Only left_behind is a recurrence (d-ah-20261010-130955). The first
 on an item exits 14: the next round is refused until the orchestrator passes a
-new reviewer brief as `--approach-brief FILE` (a split or a decision change is
-the orchestrator's, outside `round.py`). A second left_behind on that item exits
+new reviewer brief as `--approach-brief FILE`: a non-empty JSON array of
+`{"item_id":"R:I","quote":{"file":"docs/decisions/units/UNIT.md","text":"verbatim passage"}}`.
+Each id must be handed to this reviewer, and each quotation must occur in the
+named file, either `docs/TODO.jsonl` (that row only) or its decision unit.
+Free text and additional fields are refused by `round.py`
+(d-ah-20261017-022706). A split or a decision change is
+the orchestrator's, outside `round.py`. A second left_behind on that item exits
 13 and the next round is refused until the owner's word is passed as
 `--owner-continue`. An introduced or moved repeat is the caller's next round.
 Questions return to the caller without an answer or tab cleanup; inspect the

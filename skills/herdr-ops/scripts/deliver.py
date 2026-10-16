@@ -241,6 +241,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
     parser.add_argument("--resolve-key")
+    parser.add_argument("--owner-answer", action="store_true",
+                        help="with --resolve-key: send the owner's exact words, marked as the owner's")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
@@ -265,6 +267,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--resolve-key and --answer-id require --created-file")
     if args.resolve_key and args.answer_id:
         parser.error("--resolve-key and --answer-id are mutually exclusive")
+    if args.resolve_key and args.task_file:
+        parser.error("--resolve-key takes --text or --text-file, not --task-file")
+    if args.owner_answer and not args.resolve_key:
+        parser.error("--owner-answer requires --resolve-key")
     # Older callers pass only --report. Recover spawn identity from either
     # the run directory or its per-attempt child, without requiring a new flag.
     if args.task_file and args.report and not args.created_file:
@@ -345,6 +351,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if args.resolve_key or args.answer_id:
         directory = R.run_dir(args.created_file)
+        if args.resolve_key:
+            try:
+                text = C.bounded_answer(text, selected, args.owner_answer)
+            except (OSError, ValueError, TypeError) as exc:
+                error("answer_not_quoted", str(exc), exit_code=2)
         try:
             with R.lock(directory / "state.lock"):
                 state, _ = R.load(directory, ledger["run_id"])
@@ -394,6 +405,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     completed_replay()
     if selected and P.complete(selected):
         C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
+    if args.answer_id and not value["answer"].startswith(C.OWNER_WORDS):
+        # Old records may predate quotation enforcement. A replay must not
+        # provide a route for sending unbounded caller prose.
+        try:
+            C.bounded_answer(value["answer"], selected)
+        except (OSError, ValueError, TypeError) as exc:
+            error("answer_not_quoted", str(exc), exit_code=2)
     # A deferred entry is launched here; a submitted one was, by an earlier
     # run, and is only observed again, never submitted twice (d-ah-20261009-190153).
     lifecycle = selected.get("spawn_state") if selected else None

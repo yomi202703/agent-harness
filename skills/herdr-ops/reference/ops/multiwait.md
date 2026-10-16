@@ -84,8 +84,28 @@ question; different questions need different keys.
 
 ```bash
 python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
-  --text-file "$RUN/owner-answer.txt" --resolve-key <question_key>
+  --text-file "$RUN/quotation.txt" --resolve-key <question_key>
 ```
+
+`--text` or `--text-file` must contain one quotation found verbatim in the
+worker's TODO row or its named decision unit. `deliver.py` finds these using
+the selected ledger entry's `cwd` and `task_id` (the TODO row id); text from a
+different row or unit is refused. JSON string values in the row are decoded
+before matching, so a newline or quote in the row's prose can be quoted exactly.
+If neither record answers the question, take it to the owner, then send their
+exact words with explicit attribution:
+
+```bash
+python3 "$S/deliver.py" --target <pane id> --created-file "$RUN/ledger.json" \
+  --text-file "$RUN/owner-answer.txt" --resolve-key <question_key> --owner-answer
+```
+
+The script stores `Owner's own words:` before that text in the durable answer;
+every replay and subsequent brief retains the attribution. `--owner-answer`
+asserts that the supplied words came from the owner; it does not authenticate
+their authorship. It requires `--resolve-key`, which refuses `--task-file`.
+`answer_not_quoted` sends nothing and records no answer. Ask the owner when a
+source quotation cannot answer the question (d-ah-20261017-022706).
 
 Delivery validates the key and durably writes `answer-<id>.json` before any
 pane send. The record holds the exact question revision, stable answer id and

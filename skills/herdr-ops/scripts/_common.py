@@ -19,6 +19,7 @@ import time
 import datetime as _dt
 import json
 import os
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -26,6 +27,68 @@ import uuid
 from typing import NoReturn
 
 HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
+
+
+def quotation_sources(worktree, row_id):
+    """Only the handed TODO row and its named unit may supply quotations.
+
+    Include decoded string values so JSON escaping does not prevent quoting
+    the row's prose verbatim (including quotations containing newlines).
+    """
+    if not worktree or not row_id:
+        raise ValueError("the ledger needs cwd and a TODO row task_id for a quotation")
+    root = Path(worktree)
+    queue = root / "docs/TODO.jsonl"
+    matches = []
+    for line in queue.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            if isinstance(row, dict) and row.get("id") == row_id:
+                matches.append((row, line))
+    if len(matches) != 1:
+        raise ValueError("task_id must identify exactly one TODO row")
+    row, line = matches[0]
+    unit = row.get("decision")
+    if not isinstance(unit, str) or not unit or Path(unit).name != unit:
+        raise ValueError("the TODO row must name its decision unit")
+
+    def strings(value):
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, dict):
+            return [s for v in value.values() for s in strings(v)]
+        if isinstance(value, list):
+            return [s for v in value for s in strings(v)]
+        return []
+
+    unit_file = f"docs/decisions/units/{unit}.md"
+    return {"docs/TODO.jsonl": [line, *strings(row)],
+            unit_file: [(root / unit_file).read_text(encoding="utf-8")]}
+
+
+def require_quotation(text, sources, file=None):
+    """No normalization, paraphrase, ellipsis substitution or caller prose."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("a quotation must be a non-empty string")
+    candidates = sources.items() if file is None else [(file, sources.get(file, []))]
+    for name, passages in candidates:
+        if any(text in passage for passage in passages):
+            return name
+    raise ValueError("the quotation does not appear verbatim in the TODO row or its decision unit")
+
+
+# Store the attribution in the exact durable answer text, so replay and the
+# next generated brief preserve it without relying on delivery receipts.
+OWNER_WORDS = "Owner's own words:\n"
+
+
+def bounded_answer(text, entry, owner=False):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("an answer must be non-empty")
+    if owner:
+        return OWNER_WORDS + text
+    require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id")))
+    return text
 
 
 def now_iso() -> str:
@@ -139,6 +202,7 @@ NEXT = {
     "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
     "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
+    "answer_not_quoted": "Quote the handed row or its decision unit verbatim. If they do not answer the question, ask the owner; pass their exact words with --owner-answer.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
                     "then move the pin in one commit.",
