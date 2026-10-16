@@ -2654,6 +2654,16 @@ def history_extends(path, before):
     return prefix == before
 
 
+def replied(conv):
+    """True once a reply registered here (more than one saved user turn),
+    False before, None when the saved proof cannot be read."""
+    try:
+        before = issued_record(conv).get("history") or []
+    except (OSError, ValueError):
+        return None
+    return sum(1 for node in before if _role(node) == "user") > 1
+
+
 def remember_history(conv, graph, registration=False):
     """Save a proven extension, never replace earlier messages.
 
@@ -3376,7 +3386,8 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     is not proven settled, which is neither a refusal nor a reply. A graph
     that is not one whole tree, or a request service that failed in a way
     app_get does not retry, ends the fetch at once (`unsettled` False).
-    So does a settled conversation that contradicts its saved history, with
+    So does a settled conversation continued by a reply (more than one saved
+    user turn) that contradicts its saved history, with
     `fetch_conversation.refused` set (d-ah-20261013-210432).
     """
     fetch_conversation.refused = False
@@ -3401,11 +3412,14 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         turns, err = selected_turns(graph)
                         if err is None:
                             err = remember_history(conv, graph)
-                            if err:
-                                # A settled conversation that contradicts its
-                                # saved proof: asking again cannot help.
+                            if err and replied(conv) is not False:
+                                # A continued conversation that contradicts
+                                # its saved proof: asking again cannot help.
                                 fetch_conversation.refused = True
                                 return None, err, scan, target.get("id"), False
+                            # A conversation never replied to returns as it
+                            # stands, the owner's own edits included; its
+                            # unchanged proof still refuses a later reply.
                             return {"conversation_id": conv, "turns": turns,
                                     "settled": True}, None, scan, \
                                 target.get("id"), False

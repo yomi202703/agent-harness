@@ -1017,6 +1017,8 @@ def test_an_older_issued_conversation_gets_its_history_from_fetch(world, capsys)
 def test_a_fetch_refuses_changed_earlier_turns_without_a_retry(
         world, capsys, monkeypatch, route):
     conv = start_conversation(world, capsys)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    capsys.readouterr()
     request = world.account.request
 
     def changed(route_name, requested):
@@ -1033,6 +1035,24 @@ def test_a_fetch_refuses_changed_earlier_turns_without_a_retry(
     assert "earlier turns changed" in captured.err
     assert ask.main.next_move.startswith("report the changed conversation")
     assert "retry" not in ask.main.next_move
+
+
+@pytest.mark.parametrize("route", ["fetch", "read"])
+def test_a_fetch_of_a_conversation_never_replied_to_returns_owner_edits(
+        world, capsys, monkeypatch, route):
+    # Before any reply, an owner's edit in a shown conversation is returned
+    # as before (reference/owner-view.md); its saved proof is kept, so a
+    # later reply still refuses it.
+    conv = start_conversation(world, capsys)
+    saved = ask.issued_record(conv)["history"]
+    world.account.conversations[conv] = "edited by the owner"
+    args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
+    assert ask.main(args + ["--port", str(WORKER)]) == 0
+    assert "edited by the owner" in capsys.readouterr().out
+    assert ask.issued_record(conv)["history"] == saved
+    assert ask.main(["reply", conv, "More context."]) == 9
+    assert "earlier turns changed" in capsys.readouterr().err
+    assert world.windows[WORKER].typed == [PROMPT]
 
 
 @pytest.mark.parametrize("change", ["earlier-before-click", "earlier-after-click",
