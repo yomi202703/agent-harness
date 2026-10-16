@@ -94,14 +94,16 @@ read after a click that may have sent, or the stored first prompt could not
 be read (no id is issued; never resend before checking), or a plain
 read found the reply still being written (it prints what had arrived), or
 a reply's click may have gone and its stored turn was not read |
-6 every window was busy within --wait | 7 the reasoning effort could not be
+6 every window was busy within --wait, or for a reply another reply to the
+same conversation was running (nothing was sent) | 7 the reasoning effort could not be
 set (nothing was sent) | 8 the page was not an empty new chat, or for a
 reply not the requested conversation ready to take the text, or its
 history not read as one finished snapshot (nothing was sent) | 9 the sent conversation's stored prompt was read and refused: not
 the prompt typed, or not this send's own conversation (no id issued); for a
 reply, fetch, read --all or render-check, the conversation contradicts its
 saved history (the id stays issued; a reply refused after registration has
-printed it) | 10 the id
+printed it), or for a reply its saved proof was unreadable or not yet
+settled (nothing was sent; its NEXT names the fetch that settles it) | 10 the id
 was not issued by this script | 11 unsettled: a send's id was issued and
 printed but its reply had not settled by --timeout, or a fetch's reply was
 still being written when its --timeout passed (nothing printed); fetch again
@@ -439,18 +441,22 @@ class SendClock:
             signal.signal(signal.SIGALRM, expired)
             # Repeat only during unwinding: even a file object's close/flush
             # must not turn an interruption into another unbounded wait.
-            signal.setitimer(signal.ITIMER_REAL,
-                             max(self.deadline - armed, 0.000001), 0.02)
+            ours = max(self.deadline - armed, 0.000001)
+            signal.setitimer(signal.ITIMER_REAL, ours, 0.02)
             try:
                 yield
                 cdp._left()
             finally:
-                signal.setitimer(signal.ITIMER_REAL, 0)
+                left, _ = signal.setitimer(signal.ITIMER_REAL, 0)
                 signal.signal(signal.SIGALRM, previous)
                 if timer[0]:
+                    # The OS timer measured the time spent, in real time:
+                    # time.monotonic can be a clock the caller moves (the
+                    # stand-in tests do), and a caller's own timer restored
+                    # from it fired at once and killed the process.
+                    spent = ours - left if left else ours
                     signal.setitimer(signal.ITIMER_REAL,
-                                     max(timer[0] - (time.monotonic() - armed),
-                                         0.000001), timer[1])
+                                     max(timer[0] - spent, 0.000001), timer[1])
 
 
 # Every unknown outcome after a possible send requires the owner's check
@@ -4602,8 +4608,9 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             # A conversation can be open in several windows or instances.
             conv_lock = WindowLock("reply", prompt_digest(reply_id))
             if not conv_lock.acquire():
-                print("ERROR: this conversation is busy with another reply",
-                      file=sys.stderr)
+                print("ERROR: this conversation is busy with another reply; "
+                      "nothing sent", file=sys.stderr)
+                main.next_move = REPLY_BUSY_NEXT.format(conv=reply_id)
                 return 6, None
             try:
                 rc = run_reply(ws, target, reply_id, prompt, timeout,
@@ -4631,6 +4638,12 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             if not late():
                 raise
     return rc, target
+
+
+# Another reply holds the conversation's lock: it is not a busy window, and
+# rerunning while it runs would refuse again (finding 19:5).
+REPLY_BUSY_NEXT = ("another reply to {conv} is still running; wait for it to "
+                   "exit and follow its NEXT line before replying again")
 
 
 # Later turns (the owner's own) after an unchanged saved proof: a fetch saves

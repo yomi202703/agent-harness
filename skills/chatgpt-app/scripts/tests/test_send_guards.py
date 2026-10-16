@@ -419,6 +419,29 @@ def test_reads_failing_until_the_deadline_are_unknown_not_a_mismatch(world, caps
     assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
 
 
+def test_a_send_restores_a_callers_timer_in_real_time(world, capsys):
+    # The acceptance runs pytest under `perl -e 'alarm ...'`. The deadline
+    # restored that outer timer less the time spent on time.monotonic, which
+    # the stand-in clock moves by the send's pauses, so it fired at once and
+    # SIGALRM killed the run (exit 142) in the middle of the suite.
+    import signal
+    fired = []
+    previous = signal.signal(signal.SIGALRM, lambda *_: fired.append(1))
+    signal.setitimer(signal.ITIMER_REAL, 300)
+    try:
+        world.account.read_failure = {
+            "error": "the app request failed: Error (HTTP 429)", "status": 429,
+            "retry_after": 0}
+        assert ask.main(["--timeout", "120", PROMPT]) == 5
+        capsys.readouterr()
+        left, _ = signal.getitimer(signal.ITIMER_REAL)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    assert not fired, "the caller's timer fired at once"
+    assert 290 < left <= 300, f"the caller's timer was left at {left}"
+
+
 @pytest.mark.parametrize("lose,rc,typed,clicks", [
     # A turn appears: the send continues as a registered one.
     (["clicked"], 0, 1, 1),
@@ -805,6 +828,40 @@ def start_conversation(world, capsys):
     assert ask.main([PROMPT]) == 0
     assert capsys.readouterr().out == "c-0001\n"
     return "c-0001"
+
+
+def test_a_reply_while_another_reply_runs_names_that_reply(world, capsys):
+    # Finding 19:5: the conversation's reply lock held exited 6 with the
+    # generic NEXT for busy windows, which says nothing of the other reply.
+    import client
+    conv = start_conversation(world, capsys)
+    held = ask.WindowLock("reply", ask.prompt_digest(conv))
+    assert held.acquire()
+    try:
+        assert ask.main(["reply", conv, "More context."]) == 6
+    finally:
+        held.release()
+    captured = capsys.readouterr()
+    assert captured.out == "" and "nothing sent" in captured.err
+    assert f"another reply to {conv} is still running" in ask.main.next_move
+    assert world.windows[WORKER].typed == [PROMPT]
+    assert "another reply" in client.EXIT_MEANING[6]
+
+
+def test_a_reply_without_a_settled_proof_says_exit_9_means_fetch_first(
+        world, capsys):
+    # Finding 19:2: exit 9 for a reply with no settled proof was documented
+    # only as a contradiction that is never retried.
+    import client
+    conv = start_conversation(world, capsys)
+    os.remove(ask.history_file(conv))
+    assert ask.main(["reply", conv, "More context."]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "no settled saved history" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert world.windows[WORKER].typed == [PROMPT]
+    assert "not yet settled" in client.EXIT_MEANING[9]
+    assert "not yet settled" in " ".join(ask.__doc__.split())
 
 
 def test_a_reply_continues_the_issued_conversation_exactly(
