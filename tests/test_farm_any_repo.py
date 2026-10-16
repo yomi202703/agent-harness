@@ -51,6 +51,8 @@ class AnyRepositoryTest(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env["GIT_CONFIG_GLOBAL"] = str(config)
         self.env["GIT_CONFIG_SYSTEM"] = str(self.root / "absent")
+        # Lane cleanup must only inspect this test's temporary Claude config.
+        self.env["CLAUDE_CONFIG_DIR"] = str(self.root / "claude-config")
         self.repo = self.root / "repo"
         self.worktree = self.root / f"lane-{LANE}"
 
