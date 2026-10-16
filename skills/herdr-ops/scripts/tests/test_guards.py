@@ -436,6 +436,28 @@ def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_pro
     state, events = A.scan({'run_id': silent['run_id'], 'created': [silent]}, R.initial_state(silent['run_id']), 0)
     assert [e['kind'] for e in events] == ['died'], 'an exited launch with no published report has died'
 
+
+def test_an_exited_launch_seals_its_report_however_herdr_shows_the_exit_and_a_corrupt_seal_is_rewritten(monkeypatch, tmp_path):
+    """G5/G7: a published report's finality does not depend on how herdr shows its launch's exit."""
+    entry = dict(worker(tmp_path, 'exited'), launch_line='launch-line', start_pid=777,
+                 launch_state='launched')
+
+    def boundary(argv, timeout):
+        assert argv[:2] == ['pane', 'process-info'], argv
+        return {'exit': 0, 'json': {'result': {'process_info': {
+            'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 4242,
+            'foreground_processes': []}}}}
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    publish(entry)
+    final = Path(entry['report'] + '.final.json')
+    final.write_text('{not json')
+    gone = {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+    assert P.complete(entry, gone), 'an unreadable seal is rewritten from the observation'
+    final.unlink()
+    assert P.complete(entry, agent(entry, 'exited')), 'an exited launch shown by agent get seals its report too'
+    assert 'TERMINAL_REFUSAL' in C.NEXT['close_failed'] and 'no rerun' in C.NEXT['close_failed'], \
+        'a refused ownership check under close_failed is not rerun'
+
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
     """G3: the ledger binds the report file, whichever path names it."""
     real = tmp_path / 'real'
