@@ -14,6 +14,10 @@ empty. Two cases, one pause between them to pace the app's reads:
    escaped, and edge whitespace stored trimmed, both exit 9);
 2. a prompt of 5000 characters or more, which the app takes another way.
 
+The rally case (`reply ID`) is test_e2e_reply.py, which takes these helpers:
+its three sends and pauses would put this file past the 600-second alarm its
+acceptance runs it under (finding 36:3).
+
 Every send writes `e2e: <case> ...` past pytest's capture: the conversation
 id, or the exit of a send that issued none, which is what a receipt names.
 
@@ -39,6 +43,9 @@ FETCH_TIMEOUT = 60
 FETCH_TRIES = 3
 FETCH_EVERY_S = 10
 SEND_PAUSE_S = 60
+# The refusal arm_reply_guard gives when the page's last rendered user turn
+# does not carry the saved last prompt's message id (ask.py).
+GUARD_REFUSED = "the page's last rendered user turn is not the issued"
 
 EVERY_SHAPE = (
     "## Context\n\n"
@@ -69,14 +76,17 @@ def _ask(argv, timeout):
                           text=True, timeout=timeout + 60)
 
 
-def _send(capsys, name, prompt, tmp_path):
-    """The id one send printed. Any other outcome stops the run: exit 3
+def _send(capsys, name, prompt, tmp_path, reply_to=None):
+    """The id one send printed; with `reply_to`, a reply to that issued id,
+    which must print that same id. Any other outcome stops the run: exit 3
     needs the owner's sign-in and every other exit its NEXT line, never
     another send."""
     path = tmp_path / f"{name}.txt"
     path.write_bytes(prompt.encode("utf-8"))
     argv = ["--effort", "none", "--timeout", str(SEND_TIMEOUT),
             "--prompt-file", str(path)]
+    if reply_to:
+        argv = ["reply", reply_to] + argv
     started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     try:
         done = _ask(argv, SEND_TIMEOUT)
@@ -90,13 +100,22 @@ def _send(capsys, name, prompt, tmp_path):
     ids = done.stdout.split()
     _note(capsys, f"{name}: exit {done.returncode}, ids {ids} (sent {started}, "
           f"{len(prompt)} characters)")
-    if done.returncode == 0 and len(ids) == 1:
+    if done.returncode == 0 and len(ids) == 1 and ids[0] == (reply_to or ids[0]):
         return ids[0]
     error = " | ".join(line for line in done.stderr.splitlines()
                        if line.startswith(("ERROR", "NEXT", "TIMEOUT")))
+    if reply_to and done.returncode == 8 and GUARD_REFUSED in done.stderr:
+        # Nothing was sent: the page's last user turn did not carry the saved
+        # last prompt's id, so the reply guard did not arm. This case's failure.
+        pytest.fail(f"{name}: the reply guard did not arm (exit 8); {error}")
     if done.returncode == 9:
-        # The app stored a different prompt: this case's own failure.
-        pytest.fail(f"{name}: stored a different prompt (exit 9); {error}")
+        # The app stored a different prompt, or a reply was refused: this
+        # case's own failure.
+        pytest.fail(f"{name}: stored a different prompt or refused (exit 9); "
+                    f"{error}")
+    if done.returncode == 0:
+        pytest.exit(f"{name}: printed {ids}, not the one id {reply_to or ''}; "
+                    f"stopping sends", returncode=1)
     pytest.exit(f"{name}: send exit {done.returncode}; stopping sends; {error}",
                 returncode=1)
 
