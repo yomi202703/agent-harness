@@ -23,7 +23,7 @@ ask.py show CONVERSATION_ID       # a conversation a send issued
 
 ## Follow-ups
 
-An ordinary send opens a new conversation; only `ask.py reply ID` adds a turn to one, after proving its earlier turns unchanged (`SKILL.md`). When the owner wants to carry on a shown conversation, they type into it themselves. A later `fetch` or `read --all` of that id returns the conversation as one finished snapshot taken during that read, their turns included, and once a reply has continued it, as long as the turns it saved before are unchanged; an edited or regenerated earlier turn of a continued conversation exits 9. Plain `read` returns the latest reply the viewer shows.
+An ordinary send opens a new conversation; only `ask.py reply ID` adds a turn to one, after proving its earlier turns unchanged (`SKILL.md`). When the owner wants to carry on a shown conversation, they type into it themselves. A later `fetch` or `read --all` of that id returns the conversation as one finished snapshot taken during that read, their turns included. Until a reply has continued it, their edits are returned too; once one has, it is returned only while the turns saved before are unchanged, and an edited or regenerated earlier turn exits 9. Plain `read` returns the latest reply the viewer shows.
 
 ## Reading what the owner sees
 
