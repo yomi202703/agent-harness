@@ -452,6 +452,7 @@ class Manager:
         dry_run: bool = False,
         group_id: str | None = None,
         context=None,
+        collision_advice: str = "rerun with --replace",
     ) -> tuple[str | None, list[str]]:
         skills = self.selected(names)
         context = context or self.identity_context()
@@ -535,7 +536,7 @@ class Manager:
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
                     if lexists(dest) and not replace and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
-                        raise SkillError(f"collision: {dest}; rerun with --replace")
+                        raise SkillError(f"collision: {dest}; {collision_advice}")
                     messages.append(
                         f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
                     )

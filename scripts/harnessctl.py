@@ -714,11 +714,16 @@ class HarnessManager:
         group = prepared_group or self._prepare_group(dry_run=dry_run)
         group_id = group['id']
         path = self.state_root / "groups" / f"{group_id}.json"
+        registry_edit = 'registry_edit' in group
         try:
             skill_tx, skill_messages = self.skills.install(
                 # Registry edits may update owned links, but cannot claim a
                 # foreign discovery entry created while a skill was OFF.
-                replace=replace and 'registry_edit' not in group,
+                replace=replace and not registry_edit,
+                collision_advice=(
+                    "it is not this harness's link; move or remove it, then rerun the skill command"
+                    if registry_edit else "rerun with --replace"
+                ),
                 retire_legacy=retire_legacy,
                 dry_run=dry_run,
                 group_id=None if dry_run else group_id,
@@ -1104,9 +1109,7 @@ class HarnessManager:
             return None, [f"REGISTER {name} on every target, then validate and install"]
         return self._apply_registry(original, proposed)
 
-    def probe(
-        self, *, check_binaries: bool = False, surface: str = "installed"
-    ) -> list[str]:
+    def probe(self, *, check_binaries: bool = False) -> list[str]:
         failures: list[str] = []
         for path in (
             self.home / ".claude" / "CLAUDE.md",
@@ -1322,9 +1325,6 @@ def parser() -> argparse.ArgumentParser:
     doctor.add_argument("--source-only", action="store_true")
     probe = sub.add_parser("probe")
     probe.add_argument("--check-binaries", action="store_true")
-    probe.add_argument(
-        "--surface", choices=("installed", "all"), default="installed"
-    )
     sync = sub.add_parser("sync")
     sync.add_argument("action", choices=("status", "pull", "push"))
     sync.add_argument("--dry-run", action="store_true")
@@ -1439,10 +1439,7 @@ def main(argv: list[str] | None = None) -> int:
             if any(row["status"] not in GOOD_STATUSES for row in rows) or not hooks_ok:
                 return 1
         elif args.command == "probe":
-            failures = manager.probe(
-                check_binaries=args.check_binaries,
-                surface=args.surface,
-            )
+            failures = manager.probe(check_binaries=args.check_binaries)
             if failures:
                 print(
                     "\n".join(f"FAIL {failure}" for failure in failures),

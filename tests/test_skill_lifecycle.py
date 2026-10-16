@@ -95,8 +95,11 @@ class SkillLifecycleTests(unittest.TestCase):
                 foreign.mkdir(parents=True)
                 notes = foreign / 'owner-notes.txt'
                 notes.write_bytes(b'foreign owner content')
-                with self.assertRaisesRegex(SkillError, 'collision'):
+                with self.assertRaisesRegex(SkillError, 'collision') as raised:
                     self.manager.set_skill_enabled('demo', True)
+                # The skill command has no --replace, so the advice must not offer it.
+                self.assertIn('move or remove it', str(raised.exception))
+                self.assertNotIn('--replace', str(raised.exception))
                 self.assertFalse(foreign.is_symlink())
                 self.assertEqual(notes.read_bytes(), b'foreign owner content')
                 self.assertEqual(registry.read_bytes(), before)
