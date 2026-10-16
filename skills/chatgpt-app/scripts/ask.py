@@ -2700,15 +2700,19 @@ def remember_history(conv, graph, registration=False):
             _turns, err = selected_turns(graph)
             if err:
                 return err
-        if path != before:
-            path_name = history_file(conv)
-            os.makedirs(os.path.dirname(path_name), mode=0o700, exist_ok=True)
-            with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
-                json.dump(path, handle)
-            os.replace(path_name + ".tmp", path_name)
-        if registration:
-            with open(replied_file(conv), "w", encoding="utf-8"):
-                pass
+        try:
+            if path != before:
+                path_name = history_file(conv)
+                os.makedirs(os.path.dirname(path_name), mode=0o700,
+                            exist_ok=True)
+                with open(path_name + ".tmp", "w", encoding="utf-8") as handle:
+                    json.dump(path, handle)
+                os.replace(path_name + ".tmp", path_name)
+            if registration:
+                with open(replied_file(conv), "w", encoding="utf-8"):
+                    pass
+        except OSError as exc:
+            return f"the conversation proof could not be saved: {exc}"
     return None
 
 
@@ -3191,8 +3195,11 @@ def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
         if graph is not None:
             turn, prompts, turn_err = send_turn(graph)
             if err is None and turn_err is None:
-                remember_history(conv, graph)
+                err = remember_history(conv, graph)
                 _snapshot_note(attempt, started, whys, True)
+                if err:
+                    # Not transient: the proof a later reply needs is unsaved.
+                    return None, None, f"its history proof was not saved: {err}"
                 return turn, prompts, None
             if err is None:
                 err = turn_err
@@ -4104,6 +4111,11 @@ def main(argv=None):
                                               max_instances)
         if done_port in MANAGED_PORTS and not pinned:
             quit_if_free(done_port)
+        if err and getattr(fetch_conversation, "refused", False):
+            print(f"ERROR: the conversation was refused: {err}", file=sys.stderr)
+            main.next_move = ("report the changed conversation to the owner; "
+                              "never resend or fetch again to replace it")
+            return 9
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             signed_out = getattr(claim, "signed_out", None)
@@ -4473,6 +4485,17 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
     return rc, target
 
 
+# Later turns (the owner's own) after an unchanged saved proof: a fetch saves
+# them, and the reply may then go ahead.
+REPLY_GAINED = "the conversation gained turns after its saved proof"
+
+
+def reply_refused_next(conv, refusal):
+    if refusal == REPLY_GAINED:
+        return f"run `ask.py fetch {conv}` to save its later turns, then reply again"
+    return "report the changed conversation; do not retry the reply"
+
+
 def reply_before(ws, conv, before):
     graph, err, _why = _snapshot(ws, conv)
     if err:
@@ -4481,7 +4504,11 @@ def reply_before(ws, conv, before):
     path, path_err = history_path(graph)
     if err or path_err:
         return err or path_err
-    if not turns or path != before:
+    if not turns:
+        return "earlier turns changed from the saved conversation"
+    if path != before:
+        if len(path) > len(before) and path[:len(before)] == before:
+            return REPLY_GAINED
         return "earlier turns changed from the saved conversation"
     if conversation_id(ws) != conv:
         return "the window changed conversation"
@@ -4552,7 +4579,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     refusal = reply_before(ws, conv, before)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
-        main.next_move = "report the changed conversation; do not retry the reply"
+        main.next_move = reply_refused_next(conv, refusal)
         return 9
     if effort != "keep" and not (ensure_effort(ws, effort)
                                  or ensure_effort(ws, effort)):
@@ -4574,7 +4601,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if refusal:
         _abandon(ws, token, prompt)
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
-        main.next_move = "report the changed conversation; do not retry the reply"
+        main.next_move = reply_refused_next(conv, refusal)
         return 9
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"

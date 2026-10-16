@@ -1167,3 +1167,51 @@ def test_a_fetch_refuses_an_unreadable_saved_history(
     assert captured.out == ""
     assert "saved conversation proof could not be read" in captured.err
     assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
+
+
+def test_a_reply_after_owner_turns_asks_for_a_fetch_then_goes_ahead(
+        world, capsys):
+    # The owner typed a turn after the saved proof: its earlier turns are
+    # unchanged, so the refusal names a fetch, and the reply then continues.
+    conv = start_conversation(world, capsys)
+    world.account.conversations[conv] = [PROMPT, "the owner's follow-up"]
+    assert ask.main(["reply", conv, "More context."]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "gained turns" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert "do not retry" not in ask.main.next_move
+    assert world.windows[WORKER].typed == [PROMPT]
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert world.account.conversations[conv] == [
+        PROMPT, "the owner's follow-up", "More context."]
+
+
+def test_a_render_check_of_a_refused_conversation_exits_9(
+        world, capsys, monkeypatch):
+    conv = start_conversation(world, capsys)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    capsys.readouterr()
+    world.account.conversations[conv][0] = "edited"
+    monkeypatch.setattr(sys, "argv", ["ask.py", "render-check", conv,
+                                      "--port", str(WORKER)])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    assert captured.out == "" and "earlier turns changed" in captured.err
+    assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
+
+
+def test_a_send_whose_history_proof_is_not_saved_is_not_settled(
+        world, capsys, monkeypatch):
+    # The send's id is issued, but without its saved proof a later reply
+    # would refuse; the send says so now instead of exiting 0.
+    os.makedirs(os.path.dirname(ask.ISSUED_PATH), exist_ok=True)
+    with open(ask.ISSUED_PATH + ".history", "w", encoding="utf-8"):
+        pass
+    monkeypatch.setattr(sys, "argv", ["ask.py", PROMPT])
+    assert ask.run() == 11
+    captured = capsys.readouterr()
+    assert captured.out == "c-0001\n"
+    assert "history proof was not saved" in captured.err
+    assert "NEXT:" in captured.err
