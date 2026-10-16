@@ -295,7 +295,7 @@ FIXING_REVIEWER = (
     "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + " "
     "Do not touch herdr.\n"
     "Read `git diff {base}..{branch}` and the commit messages in that range. "
-    "Judge correctness against the task below and run the checks it names. "
+    "Judge correctness against the task below and run only the checks the task names. "
     "Fix every finding you can within the row's requirements and acceptance, and every handed item that "
     "still holds, committing each fix by path. "
     "Verify every handed item on the current branch; it is not an assumed fact. Close each as fixed, "
@@ -316,7 +316,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "The only permitted writes are the report, its .tmp, the .ready.json that the publish command "
         "above writes, the status files and your scratch.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
-        "Judge correctness against the task below and run the checks it names.\n"
+        "Judge correctness against the task below and run only the checks the task names.\n"
     ) + REVIEW_RULE + (
         ("Write the report in this shape, at most 1500 bytes; after each label, " if fixing else
          "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, ") +
