@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Recover active attempts, questions, unacked events and waiter ownership from disk.
 
-No herdr or git subprocesses; tab_alive remains unknown. Saved writer identity
+No git subprocesses; tab_alive remains unknown. The one herdr call is an
+`agent get` on a pre-G7 worker whose published report is not yet sealed, so a
+worker that has gone since can seal it (G7). Saved writer identity
 is copied from the ledger. Cleaned runs stay visible while durable work is open.
 """
 from __future__ import annotations
@@ -21,7 +23,15 @@ VERB = "pending"
 
 def sealed(entry):
     """Only a sealed, identity-bound report finishes a worker (G7), never a file."""
-    return bool(entry.get("report")) and P.complete(entry)
+    if not entry.get("report"):
+        return False
+    if P.complete(entry):
+        return True
+    if not P.legacy(entry) or not P.prepared(entry):
+        return False
+    # No waiter seals a pre-G7 entry left unfinished; observe its worker once.
+    call = C.run_herdr(["agent", "get", entry.get("pane_id") or entry["name"]], A.GET_TIMEOUT_S)
+    return P.complete(entry, call)
 
 
 def worker_row(entry, state, cleaned=False):

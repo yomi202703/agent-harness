@@ -1,6 +1,7 @@
 # Asking mid-task and surviving a restart
 
-Run `pending.py` first after restart or compaction. It reads disk only: saved
+Run `pending.py` first after restart or compaction. It reads disk, plus one
+`agent get` on a pre-G7 worker whose published report is unsealed: saved
 attempt identity, active workers, all open questions, unacked events and actual
 waiter lock ownership. Runs under `HERDR_OPS_RUNS_ROOT` (default
 `~/.local/state/herdr-ops/runs/`) are discoverable; other ledgers need
