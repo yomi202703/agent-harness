@@ -17,7 +17,10 @@ nowhere is not here; a rule that held everywhere is here because a break would
 then be a real break rather than the normal state of every tree.
 The docs shape rule was added by owner choice on 2026-10-07, with no exemption
 for existing paths (d-ah-20261007-005440). It names `docs/specs/` for JSON
-specs, the one location d-ah-20261009-165958 chose for them.
+specs, the one location d-ah-20261009-165958 chose for them, and for the
+Markdown specs of TODO v3 (docs/specs/todo-v3.md section 2.1), which also
+adds `docs/archive/TODO.v2.jsonl` and `docs/human-input.jsonl` to the named
+docs files.
 
 Every entry the shape tree draws is required on disk, empty if there is
 nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
