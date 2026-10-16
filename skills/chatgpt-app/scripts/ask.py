@@ -3123,7 +3123,7 @@ def _js_abandon(token, prompt):
 
 
 def _abandon(ws, token, prompt):
-    """Best effort, on every path where a step's answer was lost or raised:
+    """Best effort before a click, when an insertion answer was lost or raised:
     _js_abandon, then the bare removal, then the record's own timer. On a
     connection dropped at the send's deadline neither is started: the
     record's timer removes it."""
@@ -3142,8 +3142,8 @@ def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
     Fail closed: an answer that is missing, unreadable or not this step's,
     or an evaluation that raised (a TimeoutError among them), is a refusal
     like any other, never taken as done (findings 6:2, 7:4); `lost` says so,
-    since the step may then have done its work. The record is then removed
-    and the prompt taken back out, each only where proven (_abandon).
+    since the step may then have done its work. Only a lost insertion may
+    attempt guarded cleanup (_abandon); a lost click is observed without cleanup.
     """
     try:
         raw = ws.evaluate(_js_send_step(token, marker, prompt, body))
