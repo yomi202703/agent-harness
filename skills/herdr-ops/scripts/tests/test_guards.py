@@ -939,3 +939,28 @@ def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledge
     code, value = invoke(spawn.main, args)
     assert (code, value['error']['code']) == (2, 'report_in_use'), value
     assert 'start a new run ledger' in value['error']['message']
+
+
+def test_an_unanswered_process_info_is_no_died_verdict_and_recipes_name_the_launch_line(monkeypatch, tmp_path):
+    """G5/G7: a launch line nobody could read is not a launch that has ended."""
+    entry = dict(worker(tmp_path, 'unanswered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
+                 launch_state='launched_unregistered')
+    ledger = tmp_path / 'ledger-unanswered.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['agent', 'get']:
+            return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+        raise C.HerdrCallError('herdr pane process-info failed: transient')
+    clock = [1000.0]
+    monkeypatch.setattr(A_REPORT.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(C, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    state, events = A.scan(json.loads(ledger.read_text()), R.initial_state(entry['run_id']), 0)
+    assert 'died' not in [e['kind'] for e in events], 'wait_any records no died for an unanswered process-info'
+    code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', entry['report'],
+                                         '--created-file', ledger, '--timeout-ms', '5000'])
+    assert (code, value['error']['code']) == (1, 'timeout'), value
+    text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'recipes.md').read_text()
+    row = next(line for line in text.splitlines() if line.startswith('| wait_report | `died`'))
+    assert 'launch line' in row, 'recipes.md died names the launch line it waits on'
