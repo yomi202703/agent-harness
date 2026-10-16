@@ -39,9 +39,10 @@ is the id written to the issued record (ISSUED_PATH) and printed, alone, on
 stdout, before the reply settles (d-ah-20261016-114849); the reply is not
 printed. The send then waits for the reply within the same deadline and says
 on stderr whether it settled. `fetch`, `read` and `show` take an id from that record and
-refuse every other one, and nothing types into an existing conversation: the
-old `--continue` and `--temporary` (a temporary chat has no id to issue) are
-gone. A fetch returns the conversation under that id, turns the owner typed
+refuse every other one. Only `reply` types into an existing conversation:
+one this script issued, after proving its saved earlier turns unchanged
+(d-ah-20261013-210432). The old `--continue` and `--temporary` (a temporary
+chat has no id to issue) are gone. A fetch returns the conversation under that id, turns the owner typed
 into it afterwards included (d-ah-20261010-160723), as one finished snapshot
 (d-ah-20261010-212954, d-ah-20261011-022923): the conversation's full graph is
 read through the app's own request service between two brackets of
@@ -92,9 +93,13 @@ read after a click that may have sent, or the stored first prompt could not
 be read (no id is issued; never resend before checking), or a plain
 read found the reply still being written (it prints what had arrived) |
 6 every window was busy within --wait | 7 the reasoning effort could not be
-set (nothing was sent) | 8 the page was not an empty new chat (nothing was
+set (nothing was sent) | 8 the page was not an empty new chat, or for a
+reply not the requested conversation ready to take the text (nothing was
 sent) | 9 the sent conversation's stored prompt was read and refused: not
-the prompt typed, or not this send's own conversation (no id issued) | 10 the id
+the prompt typed, or not this send's own conversation (no id issued); for a
+reply, fetch, read --all or render-check, the conversation contradicts its
+saved history (the id stays issued; a reply refused after registration has
+printed it) | 10 the id
 was not issued by this script | 11 unsettled: a send's id was issued and
 printed but its reply had not settled by --timeout, or a fetch's reply was
 still being written when its --timeout passed (nothing printed); fetch again
