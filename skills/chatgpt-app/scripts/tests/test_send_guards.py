@@ -1370,3 +1370,50 @@ def test_a_send_keeps_its_exit_0_when_the_owner_adds_a_later_turn(
     assert capsys.readouterr().out == "c-0001\n"
     assert [n["id"] for n in ask.issued_record("c-0001")["history"]] == [
         "root", "u", "a"]
+
+
+@pytest.mark.parametrize("change", ["gained", "moved"])
+def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
+        world, capsys, monkeypatch, change):
+    # The guard armed before the recheck can expire during it; the take-back
+    # after the recheck refuses arms again, so the typed reply is not left in
+    # the composer, and where that cannot be proven stderr and NEXT say so.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    evaluate, step = win.evaluate, win.step
+    seen = {"token": None, "inserted": False, "expired": set()}
+    def timed(js):
+        if "reply_guard: true" in js:
+            seen["token"] = re.search(r'const TOKEN = "(\w+)"', js).group(1)
+        elif "Request.safeGet" in js and seen["inserted"]:
+            if seen["token"] not in seen["expired"]:
+                seen["expired"].add(seen["token"])
+                if change == "gained":
+                    world.account.conversations[conv] = [
+                        PROMPT, "the owner's follow-up"]
+                else:
+                    win.conv = world.account.create("Unrelated conversation.")
+        return evaluate(js)
+    def guarded(name, js):
+        if name == "insert":
+            seen["inserted"] = True
+        token = re.search(r'g\.token !== "(\w+)"', js).group(1)
+        if token in seen["expired"]:
+            return {f"send_guard_{name}": True, "ok": False, "why": "gone"}
+        return step(name, js)
+    monkeypatch.setattr(win, "evaluate", timed)
+    monkeypatch.setattr(win, "step", guarded)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 9
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert win.typed == [PROMPT]
+    if change == "gained":
+        assert win.composer == ""
+        assert "may be left" not in captured.err
+        assert f"ask.py fetch {conv}" in ask.main.next_move
+        assert "composer" not in ask.main.next_move
+    else:
+        assert win.composer == "More context."
+        assert "may be left in that conversation's composer" in captured.err
+        assert ask.main.next_move.startswith("empty that conversation's composer")

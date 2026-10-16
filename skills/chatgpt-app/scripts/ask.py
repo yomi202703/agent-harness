@@ -4584,6 +4584,38 @@ def await_reply_issue(ws, conv, prompt, before, clock):
     return 5, "the new stored user turn could not be proven before the deadline"
 
 
+def _take_back_reply(ws, conv, token, prompt):
+    """After a refusal between insertion and click: arm again on `conv` and
+    empty the composer only if it holds exactly `prompt` (_js_abandon). The
+    token armed before the refusal can have expired during the recheck, so
+    it is never relied on. True only when the composer is proven not to
+    hold the reply; False when the page did not prove `conv` ready, or the
+    answer did not prove it emptied."""
+    disarm_guard(ws, token)
+    if late() or getattr(ws, "timed_out", False):
+        return False
+    token, refusal = arm_reply_guard(ws, conv)
+    if refusal:
+        return False
+    try:
+        raw = ws.evaluate(_js_abandon(token, prompt))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
+    disarm_guard(ws, token)
+    return (isinstance(got, dict) and got.get("send_guard_abandon") is True
+            and got.get("ok") is True
+            and (got.get("cleared") is True or got.get("why") == "empty"))
+
+
+# Said after a refusal between insertion and click whose take-back was not
+# proven: the composer may still hold the reply, which a later reply refuses.
+REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
+              "conversation's composer")
+REPLY_LEFT_NEXT = ("empty that conversation's composer, which may hold the "
+                   "reply text a later reply refuses")
+
+
 def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     """Continue only a saved, unchanged issued branch, with one possible click."""
     where = target.get("port", PORT)
@@ -4633,18 +4665,24 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # DOM. Recheck it immediately before the guarded click as well.
     refusal = reply_before(ws, conv, before)
     if refusal:
-        _abandon(ws, token, prompt)
-        print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
+        taken = _take_back_reply(ws, conv, token, prompt)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
         main.next_move = reply_refused_next(conv, refusal)
+        if not taken:
+            main.next_move = f"{REPLY_LEFT_NEXT}; then {main.next_move}"
         return 9
     # The armed record removes itself after a minute, and the recheck can
     # take longer: arm again on the same proof just before the click.
+    old_token = token
     token, refusal = arm_reply_guard(ws, conv)
     if refusal:
-        print(f"ERROR: {refusal}; nothing sent, and the typed reply may be "
-              f"left in that conversation's composer", file=sys.stderr)
-        main.next_move = ("report the conversation; its composer may hold "
-                          "the reply text, which a later reply refuses")
+        taken = _take_back_reply(ws, conv, old_token, prompt)
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
+        if not taken:
+            main.next_move = (f"{REPLY_LEFT_NEXT}; then report the "
+                              f"conversation")
         return 8
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
