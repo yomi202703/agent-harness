@@ -223,7 +223,14 @@ composer, focus and selection proofs. A live pre-send probe after
 user and assistant turn, a composer, and nothing generating, but no highlighted
 sidebar row. `conversation_id` already accepts that route when the row is
 absent. The reply guard accepts an absent row on that exact route too; a row
-naming another conversation refuses. The guard's JavaScript is evaluated under
+naming another conversation refuses. The route can be stale after in-app
+navigation, so the guard also ties the page to the issued graph: the last
+rendered `[data-user-message-bubble]`, whitespace removed, must hold the saved
+proof's last prompt, whitespace removed, or nothing is typed (finding 24:2;
+a take-back after gained turns accepts any rendered bubble). That a rendered
+bubble holds its stored prompt is read from the bundle's selector, not yet
+seen on a live page; if every reply refuses with "the page's last rendered
+prompt is not the issued conversation's last saved prompt", record it here. The guard's JavaScript is evaluated under
 node with supplied page snapshots in
 `test_the_reply_document_guard_checks_its_actual_javascript`; multi-turn graph
 and send behavior use the stand-in app in `test_send_guards.py`.

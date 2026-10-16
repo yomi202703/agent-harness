@@ -3289,27 +3289,61 @@ def arm_new_chat_guard(ws):
     return token, None
 
 
-def arm_reply_guard(ws, conv):
-    """Arm the same document/selection guard on this issued conversation."""
+def last_saved_prompt(before):
+    """The text of the last user message in a saved history proof, or None."""
+    for node in reversed(before or []):
+        if _role(node) == "user":
+            msg = node.get("message")
+            if isinstance(msg, dict) and isinstance(msg.get("content"), dict):
+                return _text(msg)
+            return None
+    return None
+
+
+def arm_reply_guard(ws, conv, last_prompt, anywhere=False):
+    """Arm the same document/selection guard on this issued conversation.
+
+    The route alone can be stale once the owner clicks elsewhere in the
+    window (conversation_id), and the app may highlight no sidebar row
+    after a navigation (2026-10-16 probe), so the page must also render
+    the issued graph: its last rendered user bubble, whitespace removed,
+    holds the saved proof's last prompt, whitespace removed (finding 24:2).
+    Holds, not equals: a bubble may carry a screen-reader label besides
+    the prompt. That a rendered bubble holds its stored prompt was not yet
+    seen on a live page, so a mismatch fails closed with nothing sent.
+    `anywhere` lets any rendered bubble hold it, for a take-back after
+    the conversation gained turns: it only empties a composer holding
+    exactly the typed reply (_take_back_reply).
+    """
+    want = re.sub(r"\s+", "", last_prompt) if isinstance(
+        last_prompt, str) else ""
+    if not want:
+        return None, "the saved proof holds no last prompt to find on the page"
     token = os.urandom(8).hex()
     js = r"""(() => {
-      const TOKEN = %s, CONV = %s;
+      const TOKEN = %s, CONV = %s, WANT = %s, ANYWHERE = %s;
       const seen = JSON.parse((%s)()), s = seen.state;
       const old = %s;
       if (old) { clearTimeout(old.timer); delete %s; }
+      const bubbles = [...document.querySelectorAll(%s)].map(
+        b => (b.textContent || '').replace(/\s+/g, ''));
+      const same = ANYWHERE ? bubbles.some(t => t.includes(WANT))
+        : bubbles.length > 0 && bubbles[bubbles.length - 1].includes(WANT);
       const armed = seen.href === %s + CONV
         && (seen.row === null || seen.row === %s + CONV)
         && s && s.composer === true && s.generating === false
-        && s.temporary === false && typeof s.last_turn === 'string';
+        && s.temporary === false && typeof s.last_turn === 'string' && same;
       if (armed) {
         const g = {token: TOKEN, armed: JSON.stringify(seen)};
         g.timer = setTimeout(() => { if (%s === g) delete %s; }, 60000);
         %s = g;
       }
       return JSON.stringify(Object.assign({reply_guard: true, token: TOKEN,
-                                          armed: !!armed}, seen));
-    })()""" % (json.dumps(token), json.dumps(conv), _js_snapshot(), GUARD,
-               GUARD, json.dumps(CONVERSATION_URL),
+                                          armed: !!armed, same}, seen));
+    })()""" % (json.dumps(token), json.dumps(conv), json.dumps(want),
+               json.dumps(bool(anywhere)),
+               _js_snapshot(), GUARD, GUARD, json.dumps(USER_TURN),
+               json.dumps(CONVERSATION_URL),
                json.dumps(CONVERSATION_PREFIX), GUARD, GUARD, GUARD)
     try:
         raw = ws.evaluate(js)
@@ -3319,6 +3353,9 @@ def arm_reply_guard(ws, conv):
     if (not isinstance(seen, dict) or seen.get("reply_guard") is not True
             or seen.get("token") != token or seen.get("armed") is not True):
         disarm_guard(ws, token)
+        if isinstance(seen, dict) and seen.get("same") is False:
+            return None, ("the page's last rendered prompt is not the issued "
+                          "conversation's last saved prompt")
         return None, "the page did not prove the requested conversation ready"
     return token, None
 
@@ -4780,7 +4817,7 @@ def await_reply_issue(ws, conv, prompt, before, clock):
     return 5, "the new stored user turn could not be proven before the deadline"
 
 
-def _take_back_reply(ws, conv, token, prompt):
+def _take_back_reply(ws, conv, token, prompt, last_prompt):
     """After a refusal between insertion and click: arm again on `conv` and
     empty the composer only if it holds exactly `prompt` (_js_abandon). The
     token armed before the refusal can have expired during the recheck, so
@@ -4790,7 +4827,7 @@ def _take_back_reply(ws, conv, token, prompt):
     disarm_guard(ws, token)
     if late() or getattr(ws, "timed_out", False):
         return False
-    token, refusal = arm_reply_guard(ws, conv)
+    token, refusal = arm_reply_guard(ws, conv, last_prompt, anywhere=True)
     if refusal:
         return False
     try:
@@ -4846,6 +4883,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # This reply's prompt number on the branch (0 first), from the proof it
     # continues: a fetch may save past it before it settles (finding 14:6).
     clock.reply_own = sum(1 for node in before if _role(node) == "user")
+    last_prompt = last_saved_prompt(before)
     # The navigation boots the page again, and a workspace account's policy
     # modal can come up over it as over a new window (finding 17:8).
     opened = open_conversation(ws, conv)
@@ -4868,7 +4906,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     model = read_model(ws) if meta_path else None
     state = read_state(ws)
     clock.enter("insert")
-    token, refusal = arm_reply_guard(ws, conv)
+    token, refusal = arm_reply_guard(ws, conv, last_prompt)
     if refusal:
         print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
         return 8
@@ -4886,7 +4924,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     if refusal:
         # A refused insertion can leave part of the text in this existing
         # conversation's composer, which every later reply would refuse.
-        taken = _take_back_reply(ws, conv, token, prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
@@ -4896,7 +4934,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # DOM. Recheck it immediately before the guarded click as well.
     refusal, rc = reply_before(ws, conv, before)
     if refusal:
-        taken = _take_back_reply(ws, conv, token, prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         main.next_move = (reply_refused_next(conv, refusal)
@@ -4908,9 +4946,9 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # The armed record removes itself after a minute, and the recheck can
     # take longer: arm again on the same proof just before the click.
     old_token = token
-    token, refusal = arm_reply_guard(ws, conv)
+    token, refusal = arm_reply_guard(ws, conv, last_prompt)
     if refusal:
-        taken = _take_back_reply(ws, conv, old_token, prompt)
+        taken = _take_back_reply(ws, conv, old_token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
@@ -4919,7 +4957,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 8
     refusal, prior_mark = mark_replied(conv, prompt, len(before))
     if refusal:
-        taken = _take_back_reply(ws, conv, token, prompt)
+        taken = _take_back_reply(ws, conv, token, prompt, last_prompt)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:

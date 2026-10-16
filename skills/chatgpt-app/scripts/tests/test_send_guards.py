@@ -220,9 +220,18 @@ class Window:
         if "reply_guard: true" in js:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             conv = re.search(r'CONV = "([^"]+)"', js).group(1)
-            self.reply_armed = self.conv == conv
+            want = json.loads(re.search(r'WANT = ("(?:[^"\\]|\\.)*")',
+                                        js).group(1))
+            anywhere = "ANYWHERE = true" in js
+            prompts = self.account.conversations.get(self.shown())
+            prompts = prompts if isinstance(prompts, list) else [prompts]
+            shown = [re.sub(r"\s+", "", p) for p in prompts if isinstance(p, str)]
+            same = (any(want in p for p in shown) if anywhere
+                    else bool(shown) and want in shown[-1])
+            self.reply_armed = self.conv == conv and same
             return json.dumps(dict(self.snapshot(), reply_guard=True,
-                                   token=token, armed=self.reply_armed))
+                                   token=token, armed=self.reply_armed,
+                                   same=same))
         if "send_guard: true" in js:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             return json.dumps(dict(self.snapshot(), send_guard=True,
@@ -1217,17 +1226,36 @@ def test_a_reply_checks_history_and_exact_storage_at_the_send(
 
 @pytest.mark.parametrize("case,ready", [("selected-row", True), ("no-row", True),
     ("foreign-row", False), ("foreign-route", False), ("generating", False),
-    ("missing-composer", False)])
+    ("missing-composer", False), ("no-row-foreign-prompt", False),
+    ("selected-row-foreign-prompt", False), ("no-bubble", False),
+    ("labelled-bubble", True), ("take-back-gained", True),
+    ("take-back-foreign", False)])
 def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case, ready):
     # Evaluate the arming JavaScript itself with a supplied page snapshot.
     # The app may render a conversation without a highlighted sidebar row
-    # after Page.navigate (live continuation probe, 2026-10-16).
+    # after Page.navigate (live continuation probe, 2026-10-16), and the
+    # route can be stale after in-app navigation, so the last rendered
+    # prompt must be the saved proof's last prompt (finding 24:2).
     conv = "issued-conversation"
+    saved = "The issued\n\nlast  prompt."
+    bubbles = ["an earlier prompt", "The issued\nlast prompt."]
+    if case == "no-row-foreign-prompt":
+        bubbles[-1] = "another conversation's prompt"
+    elif case == "selected-row-foreign-prompt":
+        bubbles[-1] = "another conversation's prompt"
+    elif case == "no-bubble":
+        bubbles = []
+    elif case == "labelled-bubble":
+        bubbles[-1] = "You said:The issued last prompt."
+    elif case == "take-back-gained":
+        bubbles.append("the owner's follow-up")
+    elif case == "take-back-foreign":
+        bubbles = ["another conversation's prompt"]
     seen = {"href": ask.CONVERSATION_URL + conv,
             "row": ask.CONVERSATION_PREFIX + conv,
             "state": {"composer": True, "generating": False,
                       "temporary": False, "last_turn": "earlier-turn"}}
-    if case == "no-row":
+    if case in ("no-row", "no-row-foreign-prompt"):
         seen["row"] = None
     elif case == "foreign-row":
         seen["row"] = ask.CONVERSATION_PREFIX + "foreign"
@@ -1241,16 +1269,22 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
                         json.dumps(seen) + "))")
     class ScriptPage:
         def evaluate(self, js):
-            program = ("global.window = global; const result = eval(" + json.dumps(js)
+            program = ("global.window = global; global.document = "
+                "{querySelectorAll: s => s === " + json.dumps(ask.USER_TURN)
+                + " ? " + json.dumps(bubbles) + ".map(t => ({textContent: t}))"
+                " : []}; const result = eval(" + json.dumps(js)
                 + "); console.log(JSON.stringify(result)); "
                 "if (window.__chatgptAppSendGuard) "
                 "clearTimeout(window.__chatgptAppSendGuard.timer);")
             done = subprocess.run(["node", "-e", program], check=True,
                                   capture_output=True, text=True)
             return json.loads(done.stdout)
-    token, why = ask.arm_reply_guard(ScriptPage(), conv)
+    token, why = ask.arm_reply_guard(ScriptPage(), conv, saved,
+                                     anywhere=case.startswith("take-back"))
     assert bool(token) is ready
     assert (why is None) is ready
+    if case.endswith("foreign-prompt") or case in ("no-bubble", "take-back-foreign"):
+        assert why.startswith("the page's last rendered prompt is not")
 
 
 def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
