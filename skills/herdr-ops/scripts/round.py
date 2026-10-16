@@ -194,7 +194,7 @@ def prior_findings(previous, include_closed=False):
 
 
 def annotate(findings, previous):
-    rows = [row for row in prior_findings(previous) if located(row["finding"])]
+    rows = [row for row in prior_findings(previous, include_closed=True) if located(row["finding"])]
     return [{**finding, "prior": [row["id"] for row in rows
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
 
