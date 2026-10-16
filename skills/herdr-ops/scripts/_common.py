@@ -209,8 +209,8 @@ NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of cod
 
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
-    "Write your report to {report} by writing {report}.tmp in the same directory then renaming it; "
-    "that file is your only completion signal; do not run `herdr server stop`, `herdr update`, "
+    "Write your report to {report} by writing {report}.tmp in the same directory and using the publication command below; "
+    "the report is completed only after the controller observes your final response; do not run `herdr server stop`, `herdr update`, "
     "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
     "close nothing you did not create. If you need a decision from me, append one line "
     "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
@@ -241,8 +241,37 @@ def protocol(report: str) -> str:
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
+SCOPE_RULE = (
+    "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
+    "report it as a question and do not do it. "
+    "Use disposable exploration for investigation; do not add permanent tests unless explicitly "
+    "delegated to implement a guard for an owner-approved guarantee. "
+)
+REVIEW_RULE = (
+    "Identify concrete defects only: give a reachable trigger and execution path, expected behavior "
+    "with its authoritative source, actual behavior, and evidence connecting the code to the defect. "
+    "Missing tests, coverage, untested combinations, hypothetical states and requests for regression "
+    "tests are not findings. Do not require new tests or new acceptance as a fix condition, including "
+    "under the wording insufficient evidence. An existing approved guard or acceptance "
+    "violation may be reported with its contract. Group manifestations of one root cause; zero findings "
+    "is a valid outcome. Separate undecided specifications as questions. Check every change against "
+    "the row's quotation and report unasked changes or citations too vague to establish their basis. "
+    "After the code is green, review duplication, needless branches and abstraction in code and guards; "
+    "refactor only within scope when needed and verify the final code.\n"
+)
+
+
+def publication(report, attempt_id):
+    import shlex
+    command = [sys.executable, os.path.join(os.path.dirname(__file__), "publish_report.py"),
+               "--report", report, "--attempt-id", protocol_attempt(report, attempt_id)]
+    return ("After writing the report .tmp, publish it with: "
+            + " ".join(shlex.quote(word) for word in command)
+            + ". This records identity outside the freeform body. Then end your response.\n")
+
+
 def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
@@ -265,14 +294,14 @@ FIXING_REVIEWER = (
 
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
                            prior_findings=None, fixing: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n\n" + (
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
         "The report and status files and your scratch are the only permitted writes.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run the checks it names.\n"
-    ) + (
+    ) + REVIEW_RULE + (
         "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, "
         "text outside <...> is literal:\n"
         "line 1: verdict: <ok, changes-needed or blocking>\n"
@@ -280,10 +309,10 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "a name has no space or =; counts and reasons go in a finding>\n"
         "line 2 when the task names no check: checks: none named\n"
         "line 3: diffstat: <files> files, +<added> -<deleted>\n"
-        "then at most 5 finding lines: - [<blocking or minor>] <path>:<line> <one sentence>\n"
+        "then at most 5 finding lines: - [<blocking or minor>] <path>:<line> <summary> | DEFECT | trigger=<reachable path> | expected=<behavior and source> | actual=<behavior> | evidence=<trace or result>\n"
         "a finding on a commit message: - [<blocking or minor>] <sha>:1 <one sentence>\n"
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
-        "- [minor] src/a.py:12 Handle empty input.\n"
+        "- [minor] src/a.py:12 Empty input crashes. | DEFECT | trigger=empty input reaches parse | expected=accept empty, contract section 2 | actual=IndexError | evidence=parse indexes input[0]\n"
         "No diff hunks, no test output, no code blocks.\n\n"
     ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) +
@@ -293,7 +322,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "left_behind: the earlier finding's defect is still there;\n"
         "introduced: a new defect the fix created;\n"
         "moved: the earlier defect now at another site.\n"
-        "Example: - [minor] src/b.py:4 Empty input still crashes. same_theme_as: 1:1 left_behind\n"
+        "Append the theme suffix after all evidence fields.\n"
         "A mark without a label is refused. Otherwise omit the mark.\n"
         if prior_findings is not None else "")
 

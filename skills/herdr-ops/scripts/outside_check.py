@@ -68,9 +68,10 @@ OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Read", "Edit", "Write", "MultiEdit"
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings"],
           "properties": {"complete": {"type": "boolean"}, "findings": {"type": "array", "items": {
               "type": "object", "additionalProperties": False,
-              "required": ["severity", "path", "line", "finding"],
+              "required": ["severity", "path", "line", "finding", "trigger", "expected", "actual", "evidence"],
               "properties": {"severity": {"enum": ["blocking", "minor"]}, "path": {"type": "string"},
-                             "line": {"type": "integer", "minimum": 1}, "finding": {"type": "string"}}}}}}
+                             "line": {"type": "integer", "minimum": 1}, "finding": {"type": "string"},
+                             **{key: {"type": "string", "minLength": 1} for key in ("trigger", "expected", "actual", "evidence")}}}}}}
 
 
 class Incomplete(Exception):
@@ -241,9 +242,11 @@ def prompt(text):
             "read; you cannot change anything. Review the change below against its row and decision: "
             "correctness, the row's requirements and acceptance, and any unchanged caller or callee "
             "the change breaks. Web search and the arXiv API are available; no repository access.\n"
-            "Answer with exactly one JSON object and nothing else: "
+            + C.REVIEW_RULE + "Answer with exactly one JSON object and nothing else: "
             '{"complete": true, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
-            '"line": <line >= 1>, "finding": "<one sentence>"}]}. '
+            '"line": <line >= 1>, "finding": "<one sentence>", "trigger": "<reachable path>", '
+            '"expected": "<behavior and authoritative source>", "actual": "<incorrect behavior>", '
+            '"evidence": "<concrete trace or result>"}]}. '
             "Set complete to true only when you read all the material; no finding is an empty array.\n\n"
             + text)
 
@@ -347,7 +350,12 @@ def findings_of(answer):
                 or not isinstance(item.get("finding"), str) or not item["finding"].strip()):
             raise Unreadable("a finding lacks severity, path, line or text")
         sentence = " ".join(item["finding"].split())
-        rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence}")
+        fields = []
+        for key in ("trigger", "expected", "actual", "evidence"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise Unreadable(f"a finding lacks concrete {key}")
+            fields.append(key + "=" + " ".join(item[key].split()))
+        rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence} | DEFECT | " + " | ".join(fields))
     if not answer["complete"]:
         raise Incomplete("the outside check answered that it did not complete")
     return rows

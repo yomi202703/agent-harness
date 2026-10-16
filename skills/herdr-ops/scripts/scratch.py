@@ -82,7 +82,7 @@ def records(ledger: dict) -> set[str]:
     for entry in ledger.get("created", []):
         report = entry.get("report")
         if report:
-            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch",
+            for path in (report, entry.get("status_file") or C.status_path(report), report + ".scratch", report + ".identity.json", report + ".ready.json", report + ".final.json",
                          str(Path(report).parent / "trace.jsonl")):
                 kept.add(os.path.realpath(path))
     return kept
@@ -203,6 +203,10 @@ def close_tabs(ledger: dict, tabs: Tabs) -> tuple[list[str], str | None]:
         status = listed[tab_id].get("agent_status")
         if status not in ("idle", "done"):
             return [], f"worker tab {tab_id} is {status or 'unknown'}"
+    from cleanup import owned_tab
+    for entry in ledger.get("created", []):
+        if entry.get("tab_id") in open_tabs and not owned_tab(entry, listed[entry["tab_id"]]):
+            return [], f"worker tab {entry['tab_id']} ownership unconfirmed"
     if os.environ.get("HERDR_TAB_ID") in open_tabs:
         return [], f"tab {os.environ['HERDR_TAB_ID']} is the caller's own"
     closed = []

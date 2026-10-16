@@ -17,6 +17,7 @@ import _common as C
 import _run_state as R
 from _run_state import status_lines
 import _worker_failure as F
+import _reports as P
 
 VERB = "wait_any"
 DEFAULT_GRACE_MS = 10000  # design defaults, not measured herdr latency
@@ -69,8 +70,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                         **payload, "worker": entry["name"], "attempt_id": aid,
                         "event_id": event["event_id"], "seq": event["seq"], "kind": event["kind"]}
 
-        def result_ready():
-            if os.path.isfile(report):
+        def result_ready(observed=None):
+            if P.complete(entry, observed):
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
                 worker.update(terminal="result", paused=False)
                 ingest()  # report takes precedence, but never erases concurrent questions
@@ -104,7 +105,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         call = C.run_herdr(["agent", "get", target], get_timeout_s)
         # Reconcile disk again after a slow pane call before interpreting its verdict.
         lines = status_lines(status_file, worker)
-        if result_ready():
+        if result_ready(call):
             continue
         if lines:
             ingest()

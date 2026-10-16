@@ -1,0 +1,125 @@
+"""Report identity, atomic publication and orchestrator-observed finality (G7).
+
+The body remains freeform. A worker publishes it through publish_report.py;
+only the orchestrator seals it, after the bound agent has ended its response.
+A durable seal permits recovery even after the pane has gone away.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import time
+from pathlib import Path
+
+import _run_state as R
+
+FINAL_SETTLE_S = 3.0
+
+
+def identity(entry):
+    if not isinstance(entry, dict):
+        raise ValueError("report identity is not an object")
+    keys = ("run_id", "task_id", "worker_id", "attempt_id", "dispatch_id")
+    value = {key: entry.get(key) for key in keys}
+    if not all(isinstance(v, str) and v for v in value.values()):
+        raise ValueError("report identity is incomplete")
+    return value
+
+
+def snapshot(report):
+    path = Path(report)
+    if path.is_symlink() or Path(str(path) + ".tmp").exists():
+        return None
+    try:
+        with path.open("rb") as fh:
+            before = os.fstat(fh.fileno())
+            body = fh.read()
+            after = os.fstat(fh.fileno())
+        current = path.stat()
+        stamp = lambda s: (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)
+        if not body.strip() or stamp(before) != stamp(after) or stamp(after) != stamp(current):
+            return None
+        body.decode("utf-8")
+    except (OSError, UnicodeError):
+        return None
+    return hashlib.sha256(body).hexdigest()
+
+
+def prepared(entry):
+    try:
+        expected = identity(entry)
+        request = R.read_json(entry["report"] + ".identity.json")
+        ready = R.read_json(entry["report"] + ".ready.json")
+        digest = snapshot(entry["report"])
+        return bool(digest and request == expected and ready == {**expected, "sha256": digest})
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def matches_agent(entry, agent):
+    if (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
+            or agent.get("tab_id") != entry.get("tab_id") or agent.get("agent") != entry.get("kind")):
+        return False
+    if entry.get("launch_line"):
+        # A fast first response can precede registration/rename. The exact
+        # bootstrap argv still identifies its dispatch, even under a generic name.
+        import _start
+        proc, _ = _start.launched_process(entry["pane_id"], entry["kind"], entry["launch_line"])
+        return bool(proc and (not entry.get("start_pid") or proc["pid"] == entry["start_pid"]))
+    return agent.get("name") == entry.get("name")
+
+
+def complete(entry, observed=None):
+    """Never infer finality from a file, worker prose, or an unbound pane."""
+    if not prepared(entry):
+        return False
+    expected = {**identity(entry), "sha256": snapshot(entry["report"]), "final": True}
+    path = entry["report"] + ".final.json"
+    try:
+        if R.read_json(path) == expected:
+            return True
+    except (OSError, ValueError):
+        return False
+    if not observed or observed.get("exit") != 0:
+        return False
+    result = observed.get("json", {}).get("result")
+    agent = result.get("agent") if isinstance(result, dict) else None
+    if not isinstance(agent, dict):
+        return False
+    pending = entry["report"] + ".settled.json"
+    status = agent.get("agent_status")
+    if status not in ("done", "idle") or not matches_agent(entry, agent):
+        Path(pending).unlink(missing_ok=True)
+        return False
+    if status == "idle":
+        # herdr 0.9.0 represents a finished Claude turn with an idle prompt.
+        # Observe that state holding on the exact launch, rather than promote
+        # an instantaneous idle classification to finality.
+        candidate = R.read_json(pending)
+        if not isinstance(candidate, dict) or candidate.get("report") != expected:
+            R.atomic_json(pending, {"report": expected, "since": time.time()})
+            return False
+        since = candidate.get("since")
+        if not isinstance(since, (int, float)) or time.time() - since < FINAL_SETTLE_S:
+            return False
+    R.atomic_json(path, expected)
+    return prepared(entry) and R.read_json(path) == expected
+
+
+def publish(report, attempt_id, source):
+    """Publish body then its identity/hash receipt, each with an atomic rename."""
+    report = str(Path(report).absolute())
+    request = R.read_json(report + ".identity.json")
+    if identity(request or {}) != request or request["attempt_id"] != attempt_id:
+        raise ValueError("report does not belong to this attempt")
+    source = Path(source).absolute()
+    if source != Path(report + ".tmp") or source.is_symlink():
+        raise ValueError("publish only the report's own .tmp file")
+    body = source.read_bytes()
+    body.decode("utf-8")
+    if not body.strip():
+        raise ValueError("report is empty")
+    with source.open("rb") as fh:
+        os.fsync(fh.fileno())
+    os.replace(source, report)
+    R.atomic_json(report + ".ready.json", {**request, "sha256": hashlib.sha256(body).hexdigest()})

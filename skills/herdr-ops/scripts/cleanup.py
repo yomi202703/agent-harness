@@ -33,6 +33,7 @@ import _common as C  # noqa: E402
 import _worktree as W  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import _run_state as R  # noqa: E402
+import _reports as P
 import scratch  # noqa: E402
 
 VERB = "cleanup"
@@ -40,15 +41,36 @@ LIST_TIMEOUT_S = 15
 CLOSE_TIMEOUT_S = 30
 
 
-def list_tabs(workspace: str | None) -> tuple[set[str], dict | None]:
+def list_tabs(workspace: str | None) -> tuple[dict[str, dict], dict | None]:
     argv = ["tab", "list"]
     if workspace:
         argv += ["--workspace", workspace]
     call = C.run_herdr(argv, LIST_TIMEOUT_S)
     if call["exit"] != 0:
-        return set(), call
+        return {}, call
     tabs = (call["json"].get("result") or {}).get("tabs") or []
-    return {str(t.get("tab_id")) for t in tabs}, None
+    return {str(t.get("tab_id")): t for t in tabs}, None
+
+
+def owned_tab(entry, tab):
+    """G6: an id alone is insufficient after another agent reuses the pane."""
+    if not isinstance(tab, dict) or tab.get("pane_count") != 1:
+        return False
+    pane = entry.get("pane_id")
+    if not pane:
+        return False
+    observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
+    agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
+    if observed.get("exit") == 0 and agent:
+        return P.matches_agent(entry, agent)
+    # No agent: an unstarted or died worker. Only its own shell, idle, is ours.
+    if entry.get("shell_pid") is None:
+        return False
+    observed = C.run_herdr(["pane", "process-info", "--pane", pane], LIST_TIMEOUT_S)
+    info = (observed.get("json", {}).get("result") or {}).get("process_info") or {}
+    return (observed.get("exit") == 0 and info.get("pane_id") == pane
+            and info.get("shell_pid") == entry["shell_pid"]
+            and info.get("foreground_process_group_id") == entry["shell_pid"])
 
 
 def close_tab(tab_id: str) -> dict:
@@ -132,6 +154,10 @@ def main(argv: list[str] | None = None) -> None:
             continue
         if tab_id not in live:
             already_gone.append(tab_id)
+            continue
+        if not owned_tab(entry, live[tab_id]):
+            close_errors.append(f"{tab_id}: ownership unconfirmed")
+            failures.append(F.TERMINAL_REFUSAL)
             continue
         if args.dry_run:
             closed.append(tab_id)

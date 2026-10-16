@@ -14,6 +14,7 @@ import _run_state as R  # noqa: E402
 import _worker_failure as F  # noqa: E402
 import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
+import _reports as P
 import _start as S  # noqa: E402
 
 VERB = "deliver"
@@ -56,7 +57,19 @@ def report_stamp(report: str | None) -> list[int] | None:
     return [info.st_size, info.st_mtime_ns]
 
 
-def launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict, delivered) -> None:
+def launch(args, selected, text, delivery, measure, delivered):
+    # Serialize the attempt's first delivery without holding ledger.lock across
+    # record_start. Concurrent calls cannot overwrite a submitted brief.
+    directory = R.run_dir(args.created_file)
+    with R.lock(directory / f"launch-{args.attempt_id}.lock"):
+        ledger = C.load_ledger(args.created_file)
+        current = next(e for e in ledger["created"] if R.attempt(e) == args.attempt_id)
+        if current.get("spawn_state") == "running":
+            return delivered("existing_dispatch", 0)
+        return _launch(args, current, text, delivery, measure, delivered)
+
+
+def _launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict, delivered) -> None:
     """Launch a deferred worker by a script run in its pane's shell, or observe
     one already submitted (d-ah-20261009-190153, `_start.py`). Always emits."""
     error = delivery.error
@@ -119,7 +132,7 @@ def launch(args, selected: dict, text: str, delivery: "Delivery", measure: dict,
     def report_written():
         # Only the report itself, written since the launch was submitted.
         stamp = report_stamp(own_report)
-        return stamp is not None and stamp[0] > 0 and stamp != selected.get("report_at_submit")
+        return P.prepared(selected) and stamp != selected.get("report_at_submit")
 
     with C.stage("launch_observe"):
         seen = S.observe(pane, kind, selected["name"], line, report_written)
@@ -368,10 +381,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     if selected:
         args.target = selected.get("pane_id") or args.target
     def completed_replay(prompts=0):
-        if replaying and selected.get("report") and os.path.isfile(selected["report"]):
+        if replaying and selected and P.complete(selected):
             C.emit_result(VERB, {"prompts": prompts, "confirmed_by": "worker_report", **delivery.resolution})
 
     completed_replay()
+    if selected and P.complete(selected):
+        C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
     # A deferred entry is launched here; a submitted one was, by an earlier
     # run, and is only observed again, never submitted twice (d-ah-20261009-190153).
     lifecycle = selected.get("spawn_state") if selected else None

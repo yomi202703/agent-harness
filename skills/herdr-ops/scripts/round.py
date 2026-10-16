@@ -68,6 +68,7 @@ import uuid
 
 import _common as C
 import _run_state as R
+import _reports as P
 import _worker_failure as F
 import _worktree as W
 import wait_any as A
@@ -216,6 +217,8 @@ def assignment(args):
         refuse("round_row", "row status must be open", "Work an open v2 row.")
     if row.get("decision") != args.unit:
         refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
+    if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
+        refuse("round_unit", "row decision unit does not exist", "Restore the admitted unit before dispatch.")
     return (f"Work TODO row {args.row}. Read it in {queue}.\n"
             f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
             "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
@@ -344,6 +347,12 @@ def cleanup_retry(record, ledger):
         R.commit(R.run_dir(ledger), state, [])
 
 
+def completed_report(ledger, entry):
+    saved = C.load_ledger(str(ledger)) or {}
+    matches = [e for e in saved.get("created", []) if e.get("attempt_id") == entry.get("attempt_id")]
+    return len(matches) == 1 and P.complete(matches[0])
+
+
 def worker_evidence(ledger, entry):
     """Reconcile the worker's report/status before any recovery pane action."""
     saved = C.load_ledger(str(ledger))
@@ -352,7 +361,7 @@ def worker_evidence(ledger, entry):
         state, _ = R.load(directory, saved["run_id"])
         worker = state["workers"].get(entry.get("attempt_id"), {})
         # A report published after a death observation still completes the work.
-        if entry.get("report") and Path(entry["report"]).is_file() and worker.get("terminal") != "result":
+        if completed_report(ledger, entry) and worker.get("terminal") != "result":
             worker.pop("terminal", None)
         state, events = A.scan(saved, state, 0, observe_panes=False)
         R.commit(directory, state, events)
@@ -403,7 +412,7 @@ def prepare_retry(args, record, save):
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
-        if entry.get("report") and Path(entry["report"]).is_file():
+        if completed_report(ledger, entry):
             record["stage"] = "wait_" + role
         else:
             # If only the controller died, a still-working attempt can finish
@@ -414,7 +423,7 @@ def prepare_retry(args, record, save):
             worker_evidence(ledger, entry)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
-            if entry.get("report") and Path(entry["report"]).is_file():
+            if completed_report(ledger, entry):
                 record["stage"] = "wait_" + role
             elif failure == F.TERMINAL_REFUSAL:
                 raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
@@ -484,18 +493,22 @@ def run(args, previous, record, save, resume=False):
             save()
             kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name = f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}"
+            name_key = f"dispatch_name_{record.get('retry_count', 0)}"
+            name = record[role].setdefault(name_key,
+                f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
+            save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
             entry = call("spawn.py", "--name", name, "--kind", kind, "--cwd", args.worktree,
-                         "--created-file", ledger, "--write", "--worktree", args.worktree)
+                         "--created-file", ledger, "--write", "--worktree", args.worktree,
+                         "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
             record[role].update({key: entry.get(key) for key in
-                                 ("model", "attempt_id", "report", "status_file", "pane_id")})
+                                 ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
             record[role]["deadline"] = time.time() + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
             state = worker_evidence(ledger, record[role])
-            if Path(record[role]["report"]).is_file() or state["open_questions"]:
+            if completed_report(ledger, record[role]) or state["open_questions"]:
                 record["stage"] = "wait_" + role
             elif record["stage"] == "wait_" + role:
                 saved = C.load_ledger(str(ledger))
@@ -503,7 +516,7 @@ def run(args, previous, record, save, resume=False):
                           if a["attempt_id"] == record[role]["attempt_id"]}
                 for answer in latest.values():
                     state = worker_evidence(ledger, record[role])
-                    if Path(record[role]["report"]).is_file() or state["open_questions"]:
+                    if completed_report(ledger, record[role]) or state["open_questions"]:
                         break
                     call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])

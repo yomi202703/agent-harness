@@ -1,0 +1,470 @@
+"""Small guards for the approved reset guarantees, not legacy case preservation.
+
+Oracles: test-reset-design.md §4 and evidence-driven-review-spec.md Part 2 Q2.
+External process responses below are constructed boundary inputs, not captures.
+"""
+import contextlib
+import io
+import importlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+import _common as C
+import _run_state as R
+import _reports as P
+import _worker_failure as F
+import _start as S
+import spawn
+import deliver
+import wait_any as A
+import cleanup
+import wait_report as A_REPORT
+import review_summary as V
+import outside_check as O
+import _worktree as W
+import smoke_live
+import scratch
+ROUND = importlib.import_module('round')
+
+
+@pytest.fixture(autouse=True)
+def isolated(monkeypatch, tmp_path):
+    monkeypatch.setenv('HERDR_ENV', '1')
+    monkeypatch.setenv('HERDR_WORKSPACE_ID', 'guard-workspace')
+    monkeypatch.setenv('HERDR_OPS_TRACE', str(tmp_path / 'trace.jsonl'))
+    monkeypatch.setenv('HERDR_OPS_RUNS_ROOT', str(tmp_path / 'runs'))
+
+
+def invoke(main, args):
+    stream = io.StringIO()
+    with contextlib.redirect_stdout(stream), pytest.raises(SystemExit) as stopped:
+        main([str(a) for a in args])
+    value = json.loads(stream.getvalue())
+    if value.get('detail_path'):
+        value = json.loads(Path(value['detail_path']).read_text())
+    return stopped.value.code, value
+
+
+def worker(tmp_path, name='writer'):
+    report = str(tmp_path / name / 'report.md')
+    entry = dict(name=name, worker_id=name, run_id='guard-run', task_id='guard-task',
+                 attempt_id=name + '-attempt', dispatch_id=name + '-dispatch', report=report,
+                 pane_id=name + '-pane', tab_id=name + '-tab', kind='claude', spawn_state='running')
+    R.atomic_json(report + '.identity.json', P.identity(entry))
+    return entry
+
+
+def agent(entry, status='done', **changes):
+    return dict(exit=0, json={'result': {'agent': dict(
+        {'name': entry['name'], 'pane_id': entry['pane_id'], 'tab_id': entry['tab_id'],
+         'agent': entry['kind'], 'agent_status': status}, **changes)}})
+
+
+def publish(entry, text='The work is complete.\n'):
+    Path(entry['report'] + '.tmp').write_text(text)
+    P.publish(entry['report'], entry['attempt_id'], entry['report'] + '.tmp')
+
+
+def test_dispatch_intent_and_delivery_survive_interruption(monkeypatch, tmp_path):
+    """G2/G5: allocation and launch are separate write-ahead boundaries."""
+    path = tmp_path / 'run' / 'ledger.json'
+    events = []
+
+    class Interrupted(BaseException):
+        pass
+
+    def boundary(argv, timeout):
+        events.append(argv)
+        if argv[:2] == ['tab', 'create']:
+            assert C.load_ledger(str(path))['dispatches'], 'dispatch intent must precede external creation'
+            raise Interrupted()
+        raise AssertionError(argv)
+
+    monkeypatch.setattr(C, '_herdr_process', boundary)
+    args = ['--name', 'guard-worker', '--kind', 'claude', '--cwd', str(tmp_path), '--created-file', str(path), '--']
+    with pytest.raises(Interrupted):
+        spawn.main(args)
+    code, value = invoke(spawn.main, args)
+    assert code == 2 and value['error']['code'] == 'dispatch_unknown'
+    assert len(events) == 1, 'uncertain allocation must not be issued again'
+
+    # A different, counted attempt is a new dispatch; the first identity remains.
+    def create(argv, timeout):
+        events.append(argv)
+        if argv[:2] == ['tab', 'create']:
+            result = {'root_pane': {'pane_id': 'guard-pane'}, 'tab': {'tab_id': 'guard-tab'}}
+        elif argv[:2] == ['pane', 'process-info']:
+            result = {'process_info': {'pane_id': 'guard-pane', 'shell_pid': 71}}
+        else:
+            raise AssertionError(argv)
+        return subprocess.CompletedProcess(argv, 0, json.dumps({'result': result}), '')
+
+    monkeypatch.setattr(C, '_herdr_process', create)
+    retry = args[:-1] + ['--attempt-number', '2', '--']
+    code, value = invoke(spawn.main, retry)
+    assert code == 0
+    saved = C.load_ledger(str(path))
+    entry = saved['created'][0]
+    assert entry['attempt_number'] == 2 and len(saved['dispatches']) == 2
+    calls = len(events)
+    code, value = invoke(spawn.main, retry)
+    assert code == 0 and value['result']['attempt_id'] == entry['attempt_id']
+    assert len(events) == calls, 'recovery of an allocated dispatch must reuse it'
+
+    # Interrupt after sending the launch, before confirmation. Resume observes only.
+    selected = C.load_ledger(str(path))['created'][0]
+    launches = []
+    monkeypatch.setattr(S, 'shell_idle', lambda *a: (True, {}))
+    monkeypatch.setattr(S, 'submit', lambda *a: launches.append(a) or {'exit': 0, 'json': {}})
+    monkeypatch.setattr(S, 'observe', lambda *a: (_ for _ in ()).throw(Interrupted()))
+    opts = SimpleNamespace(target=selected['pane_id'], created_file=str(path),
+                           attempt_id=selected['attempt_id'], report=selected['report'])
+    with pytest.raises(Interrupted):
+        deliver.launch(opts, selected, 'guard task', deliver.Delivery(), {}, lambda *a: None)
+    resumed = C.load_ledger(str(path))['created'][0]
+    assert resumed['spawn_state'] == 'submitted'
+    monkeypatch.setattr(S, 'observe', lambda *a: {'state': 'confirmed', 'confirmed_by': 'process_argv', 'start_pid': 72})
+    code, _ = invoke(lambda _: deliver.launch(opts, resumed, 'guard task', deliver.Delivery(), {},
+        lambda *a: C.emit_result('guard', {'confirmed': True})), [])
+    assert code == 0
+    assert len(launches) == 1, 'same dispatch cannot launch twice after interruption'
+
+
+def test_owner_answers_and_events_survive_resume_without_cross_worker_leaks(tmp_path):
+    """G1/G4: save before acknowledgement; recovery is ledger/attempt specific."""
+    one, two = worker(tmp_path), worker(tmp_path, 'reviewer')
+    ledger = {'run_id': one['run_id'], 'created': [one, two]}
+    Path(one['report'] + '.status').write_text('needs-decision: [key=choice] choose a mode\n')
+    state, events = A.scan(ledger, R.initial_state(one['run_id']), 0, observe_panes=False)
+    R.commit(tmp_path, state, events)
+    question = next(iter(state['open_questions'].values()))
+    answer = R.record_answer(tmp_path, one['run_id'], question, 'Use the approved mode.')
+    # A crash here precedes any send/receipt; the saved answer is already authoritative.
+    recovered, history = R.load(tmp_path, one['run_id'])
+    assert recovered['open_questions'] == {}
+    assert R.answers(tmp_path, one['run_id']) == [answer]
+    assert answer['attempt_id'] == one['attempt_id']
+    assert two['attempt_id'] not in json.dumps(answer)
+    assert [e['event_id'] for e in history] == [e['event_id'] for e in events]
+    assert A.scan(ledger, recovered, 0, observe_panes=False)[1] == []
+    with Path(one['report'] + '.status').open('a') as f:
+        f.write('needs-decision: [key=later] a new question after the snapshot\n')
+    assert scratch.open_question(tmp_path, ledger), 'a stale saved snapshot cannot hide a newer question'
+    with pytest.raises(R.RunIdentityMismatch):
+        R.snapshot(tmp_path, 'other-run')
+
+
+def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished(monkeypatch, tmp_path):
+    """G3/G7: identity and observed finality, never file existence or prose."""
+    entry = worker(tmp_path)
+    other = worker(tmp_path, 'other')
+    ledger = {'run_id': entry['run_id'], 'created': [entry, other]}
+    Path(entry['report']).write_text('DONE\n')
+    assert not P.complete(entry, agent(entry)), 'a stale same-name body is not a report'
+    publish(entry)
+    ready_path = Path(entry['report'] + '.ready.json')
+    receipt = json.loads(ready_path.read_text())
+    R.atomic_json(ready_path, {**receipt, 'run_id': 'other-run'})
+    assert not P.complete(entry, agent(entry)), 'a foreign run is not completion'
+    R.atomic_json(ready_path, receipt)
+    assert not P.complete(entry), 'body plus receipt does not prove response finality'
+    assert not P.complete(entry, agent(entry, 'working'))
+    assert not P.complete(entry, agent(entry, 'done', name='foreign-worker'))
+    Path(entry['report'] + '.tmp').write_text('still writing')
+    assert not P.complete(entry, agent(entry)), 'an in-progress publication cannot complete'
+    Path(entry['report'] + '.tmp').unlink()
+    clock = [100.0]
+    monkeypatch.setattr(P.time, 'time', lambda: clock[0])
+    assert not P.complete(entry, agent(entry, 'idle')), 'one idle observation is not finality'
+    clock[0] += 4
+    assert P.complete(entry, agent(entry, 'idle')), 'a held idle on the bound process is a finished response'
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry) if argv[-1] == entry['pane_id'] else agent(other, 'working'))
+    state, events = A.scan(ledger, R.initial_state(entry['run_id']), 0)
+    assert [e['attempt_id'] for e in events if e['kind'] == 'result'] == [entry['attempt_id']]
+    assert state['workers'][entry['attempt_id']]['terminal'] == 'result'
+    R.commit(tmp_path, state, events)
+    recovered, _ = R.load(tmp_path, entry['run_id'])
+    monkeypatch.setattr(C, 'run_herdr', lambda *a: (_ for _ in ()).throw(AssertionError('terminal worker observed again')))
+    assert A.scan({'run_id': entry['run_id'], 'created': [entry]}, recovered, 0)[1] == []
+    assert P.complete(entry), 'sealed completion survives a gone pane'
+    trace = Path(entry['report']).parent / 'trace.jsonl'
+    trace.write_text('durable failure evidence\n')
+    scratch.remove_scratch(str(tmp_path / 'ledger.json'), ledger)
+    assert trace.read_text() == 'durable failure evidence\n'
+    assert P.complete(entry), 'scratch cleanup must preserve completion metadata'
+    Path(entry['report']).write_text('changed since judgement')
+    assert not P.complete(entry), 'seal must bind the exact report bytes'
+
+
+def test_cleanup_refuses_a_foreign_tab_even_if_its_id_is_in_the_ledger(monkeypatch, tmp_path):
+    """G6: a bound identity, not a remembered tab number, authorizes closure."""
+    entry = worker(tmp_path)
+    path = tmp_path / 'ledger.json'
+    R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+    closes = []
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({entry['tab_id']: {'pane_count': 1}} if not closes else {}, None))
+    monkeypatch.setattr(cleanup, 'close_tab', lambda tab: closes.append(tab) or {'exit': 0, 'json': {'result': {'type': 'ok'}}})
+    monkeypatch.setattr(C, 'run_herdr', lambda *a: agent(entry, 'done', name='another-worker'))
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 1 and not closes
+    assert 'ownership unconfirmed' in value['error']['message']
+    assert 'cleaned_at' not in R.read_json(path)
+    tabs = SimpleNamespace(of=lambda *a, **kw: {entry['tab_id']: {'agent_status': 'done', 'pane_count': 1}})
+    closed, reason = scratch.close_tabs(R.read_json(path), tabs)
+    assert not closed and 'ownership unconfirmed' in reason
+
+
+def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(monkeypatch, tmp_path):
+    """G5/G6: a died worker's own idle shell is closable; a reused pane is not."""
+    for foreground, closable in ((4242, True), (5151, False)):
+        entry = dict(worker(tmp_path), shell_pid=4242)
+        path = tmp_path / ('ledger-%d.json' % foreground)
+        R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+        closes = []
+        monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({} if closes else {entry['tab_id']: {'pane_count': 1}}, None))
+        monkeypatch.setattr(cleanup, 'close_tab', lambda tab: closes.append(tab) or {'exit': 0, 'json': {'result': {'type': 'ok'}}})
+        def boundary(argv, timeout, fg=foreground):
+            if argv[:2] == ['agent', 'get']:
+                return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+            assert argv[:2] == ['pane', 'process-info'], argv
+            return {'exit': 0, 'json': {'result': {'process_info': {
+                'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': fg}}}}
+        monkeypatch.setattr(C, 'run_herdr', boundary)
+        code, value = invoke(cleanup.main, ['--created-file', path])
+        if closable:
+            assert code == 0 and closes == [entry['tab_id']], 'the died retry path must close its own tab'
+        else:
+            assert code == 1 and not closes, 'a pane running another process is not ours to close'
+
+
+def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
+    """G3: the ledger binds the report file, whichever path names it."""
+    real = tmp_path / 'real'
+    entry = worker(real)
+    entry['report'] = os.path.realpath(entry['report'])
+    ledger = real / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    publish(entry)
+    (tmp_path / 'link').symlink_to(real, target_is_directory=True)
+    named = str(tmp_path / 'link' / 'writer' / 'report.md')
+    monkeypatch.setattr(C, 'run_herdr', lambda *a: agent(entry, 'done'))
+    code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', named, '--created-file', ledger,
+                                         '--timeout-ms', '1000'])
+    assert code == 0, value
+
+
+def test_briefs_and_hooks_hold_the_scope_and_execution_boundaries(tmp_path):
+    """G8 plus the independent hook contract in Part 2 Q2(a)."""
+    report = str(tmp_path / 'report.md')
+    briefs = [C.compose_brief(report, 'approved task', True, 'aid'),
+              C.compose_reviewer_brief(report, 'approved task', 'base', 'branch', 'aid', [], True)]
+    for brief in briefs:
+        assert C.SCOPE_RULE in brief
+        for forbidden in ('herdr server stop', 'herdr update', 'herdr machine', 'herdr --machine'):
+            assert forbidden in brief
+        assert 'publish_report.py' in brief
+    assert C.REVIEW_RULE in briefs[1]
+    import deny_herdr_commands as hook
+    assert hook.decide('herdr server stop') is not None
+    assert hook.decide('herdr agent get owned-pane --json') is None
+    for tool in ('Agent', 'Task', 'Workflow'):
+        proc = subprocess.run([sys.executable, str(SCRIPTS / 'deny_delegation.py')],
+            input=json.dumps({'tool_name': tool}), capture_output=True, text=True, check=True)
+        assert json.loads(proc.stdout)['hookSpecificOutput']['permissionDecision'] == 'deny'
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv('HERDR_ENV', raising=False)
+        code, result = invoke(spawn.main, ['--name', 'guard-worker', '--created-file', tmp_path / 'unused.json'])
+        assert code != 0 and result['error']['code'] == 'not_in_herdr'
+        assert not (tmp_path / 'unused.json').exists()
+
+
+def test_start_boundary_quotes_data_and_refuses_credentials(monkeypatch, tmp_path):
+    """Part 2 Q2(a): launch arguments remain data and secrets cannot be exported."""
+    marker = tmp_path / 'must-not-exist'
+    payload = '$(touch ' + str(marker) + ')`touch ' + str(marker) + '`;\n日本語'
+    target = tmp_path / 'argv.json'
+    script = tmp_path / 'launch.sh'
+    S.write_script(str(script), [sys.executable, '-c',
+        'import json,sys;open(sys.argv[1],"w").write(json.dumps(sys.argv[2:]))', str(target), payload])
+    subprocess.run(['/bin/sh', str(script)], check=True)
+    assert json.loads(target.read_text()) == [payload] and not marker.exists()
+    for key in ('OPENAI_API_KEY', 'SERVICE_TOKEN', 'SERVICE_SECRET'):
+        code, _ = invoke(spawn.parse_environment, [key + '=private-placeholder'])
+        assert code == 2
+    assert spawn.parse_environment(['MODE=safe']) == {'MODE': 'safe'}
+
+
+def test_unreadable_reviews_never_approve_and_only_grounded_defects_are_findings():
+    """Part 2 Q2(a) review authority and v1 R-001/R-002/R-005/R-006."""
+    headers = 'verdict: ok\nchecks: unit=pass\ndiffstat: 1 files, +1 -1\n'
+    assert V.parse_report(headers.encode())['findings'] == []
+    with pytest.raises(V.Malformed):
+        V.parse_report(b'')
+    with pytest.raises(V.Malformed):
+        V.parse_report(headers.replace('unit=pass', 'unit=fail').encode())
+    prefix = headers.replace('verdict: ok', 'verdict: changes-needed')
+    with pytest.raises(V.Malformed):
+        V.parse_report((prefix + '- [minor] src/a.py:1 Missing tests.\n').encode())
+    finding = ('- [blocking] src/a.py:1 Empty input crashes. | DEFECT | trigger=empty input reaches parse '
+               '| expected=empty input accepted, contract section 2 | actual=IndexError '
+               '| evidence=src/a.py:1 indexes input[0]')
+    result = V.parse_report((prefix + finding + '\n').encode())
+    assert result['findings'][0]['trigger'] == 'empty input reaches parse'
+    first = V.parse_report((prefix + finding + ' same_theme_as: 1:1 left_behind\n').encode(), {'1:1'})
+    assert first['left_behind'] is True
+    assert ROUND.escalation_of({'escalation': {'to': 'owner'}}) == 'owner'
+    with pytest.raises(O.Unreadable):
+        O.findings_of({'complete': True, 'findings': [{}]})
+    with pytest.raises(O.Incomplete):
+        O.findings_of({'complete': False, 'findings': []})
+
+
+def test_counted_retry_and_done_bind_a_single_judged_commit(tmp_path):
+    """G5 and Part 2 Q2(a): unknown/failed work cannot become done."""
+    record = {'retry_count': 0}
+    F.persist_stop(record, {'code': 'controller_died'}, F.TRANSIENT_FAILURE)
+    assert record['stop_state'] == 'died'
+    record.update(stage='allocated', paths={}, writer={}, reviewer={})
+    ROUND.prepare_retry(None, record, lambda: R.atomic_json(tmp_path / 'record.json', record))
+    record = R.read_json(tmp_path / 'record.json')
+    assert record['retry_count'] == 1, 'retry count must survive restart'
+    F.persist_stop(record, {'code': 'controller_died'}, F.TRANSIENT_FAILURE)
+    assert record['stop_state'] == 'exhausted' and record['exit_code'] == 2
+    with pytest.raises(ROUND.Refusal):
+        ROUND.prepare_retry(None, record, lambda: None)
+    args = SimpleNamespace()
+    good = dict(round=1, findings=[], review_verdict='ok', judged_commit='same', clean=True,
+                outside={'complete': True, 'findings': [], 'commit': 'same'},
+                acceptance={'passed': True, 'commit': 'same', 'failed': []})
+    ROUND.judge(args, [], good)
+    assert good['done'] is True
+    for part, field, value in [('outside', 'complete', False), ('acceptance', 'passed', False),
+                                ('acceptance', 'commit', 'different')]:
+        damaged = json.loads(json.dumps(good))
+        damaged[part][field] = value
+        ROUND.judge(args, [], damaged)
+        assert damaged['done'] is False
+
+
+def test_destructive_worktree_cleanup_preserves_external_inputs(monkeypatch, tmp_path):
+    """Part 2 Q2(a): destructive work is limited to an identified owned tree."""
+    root = tmp_path / 'repo'
+    root.mkdir()
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, check=True).stdout.strip()
+    git('init', '-b', 'main')
+    git('config', 'user.email', 'guard@example.invalid')
+    git('config', 'user.name', 'Guard')
+    (root / '.gitignore').write_text('data/\n')
+    git('add', '.gitignore')
+    git('commit', '-m', 'Guard fixture')
+    (root / 'data').mkdir()
+    (root / 'data' / 'input').write_text('immutable external input')
+    monkeypatch.setenv('HERDR_OPS_WORKTREE_ROOT', str(tmp_path / 'owned'))
+    writer = W.prepare_writer(str(root), 'guard-worker', None)
+    own = Path(writer['worktree'])
+    assert (own / 'data' / 'input').is_symlink()
+    import worktrees
+    code, value = invoke(worktrees.main, ['close', '--repo', root, '--branch', 'main', '--discard'])
+    assert code == 2 and own.exists()
+    code, value = invoke(worktrees.main, ['close', '--repo', root, '--branch', writer['branch']])
+    assert code == 0 and not own.exists()
+    assert (root / 'data' / 'input').exists(), 'external input must survive owned worktree removal'
+    assert (root / 'data' / 'input').read_text() == 'immutable external input'
+
+
+def test_bounded_output_retains_complete_failure_evidence_and_smoke_root_is_safe(monkeypatch, tmp_path):
+    """Part 2 Q2(a): bounded display never discards evidence; smoke validates its target."""
+    C.set_trace_path(str(tmp_path / 'ledger.json'))
+    payload = {'failure': 'guard failure evidence ' * 1000}
+    text = C.output_line({'id': 'herdr-ops:guard', 'result': payload}, 'guard')
+    assert len(text.encode()) <= C.STDOUT_CAP
+    pointer = json.loads(text)['detail_path']
+    assert json.loads(Path(pointer).read_text()).get('result') == payload
+    unsafe = tmp_path / 'not-a-smoke-repository'
+    unsafe.mkdir()
+    (unsafe / 'owner-file').write_text('keep')
+    code, result = invoke(lambda _: smoke_live.make_repo(str(unsafe)), [])
+    assert code == 2 and result['error']['code'] == 'smoke_repo_refused'
+    assert (unsafe / 'owner-file').read_text() == 'keep'
+
+
+def test_row_admission_and_independent_sequential_review(monkeypatch, tmp_path):
+    """Part 2 Q2(a): admit only the named open row/unit; one writer at a time."""
+    docs = tmp_path / 'docs'
+    units = docs / 'decisions/units'
+    units.mkdir(parents=True)
+    row = dict(id='guard-row', decision='guard-unit', status='open', body='approved work')
+    queue = docs / 'TODO.jsonl'
+    queue.write_text(json.dumps(row) + '\n')
+    args = SimpleNamespace(worktree=str(tmp_path), unit='guard-unit', row='guard-row')
+    with pytest.raises(ROUND.Refusal):
+        ROUND.assignment(args)
+    (units / 'guard-unit.md').write_text('Approved unit')
+    assert 'guard-row' in ROUND.assignment(args)
+    queue.write_text(json.dumps(dict(row, status='done')) + '\n')
+    with pytest.raises(ROUND.Refusal):
+        ROUND.assignment(args)
+    queue.write_text(json.dumps(dict(row, decision='another-unit')) + '\n')
+    with pytest.raises(ROUND.Refusal):
+        ROUND.assignment(args)
+    queue.write_text(json.dumps(row) + '\n')
+
+    # Drive the real role transitions, replacing only external worker steps.
+    args.lane, args.branch, args.base = 'guard-lane', 'lane/guard', 'base'
+    args.round_dir, args.timeout_ms = str(tmp_path / 'rounds'), 10000
+    Path(args.round_dir).mkdir()
+    args.writer_kind, args.resume, args.retry = 'codex', False, False
+    captured = []
+    class Allocated(BaseException):
+        pass
+    original_run = ROUND.run
+    def allocation(args, previous, record, save, **kwargs):
+        captured.append(record)
+        raise Allocated()
+    monkeypatch.setattr(ROUND, 'run', allocation)
+    with pytest.raises(Allocated):
+        ROUND.drive(args, Path(args.round_dir))
+    record = captured[0]
+    assert record['reviewer']['kind'] == 'claude' and record['writer']['kind'] == 'codex'
+    monkeypatch.setattr(ROUND, 'run', original_run)
+    calls = []
+    live = []
+    def child(script, *opts):
+        calls.append((script, opts))
+        if script == 'pin_check.py':
+            return {}
+        if script == 'spawn.py':
+            assert not live, 'fixing reviewer cannot overlap its writer'
+            kind = opts[opts.index('--kind') + 1]
+            live.append(kind)
+            return dict(model='pinned', attempt_id=kind, report=str(tmp_path / (kind + '.md')),
+                        status_file=str(tmp_path / (kind + '.status')), pane_id=kind + '-pane')
+        if script == 'deliver.py':
+            return {}
+        if script == 'cleanup.py':
+            live.clear()
+            return {}
+        if script == 'review_summary.py':
+            return dict(verdict='ok', checks='unit=pass', diffstat='1 files, +1 -1', findings=[])
+        raise AssertionError(script)
+    monkeypatch.setattr(ROUND, 'call', child)
+    monkeypatch.setattr(ROUND, 'wait', lambda *a: 1)
+    monkeypatch.setattr(ROUND, 'outside_check', lambda *a: None)
+    # Stop after worker handoff; acceptance is independently guarded above.
+    class AtAcceptance(BaseException):
+        pass
+    monkeypatch.setattr(ROUND, 'acceptance', lambda *a: (_ for _ in ()).throw(AtAcceptance()))
+    with pytest.raises(AtAcceptance):
+        ROUND.run(args, [], record, lambda: None)
+    kinds = [opts[opts.index('--kind') + 1] for script, opts in calls if script == 'spawn.py']
+    assert kinds == ['codex', 'claude'], 'fixing reviewer must be from the other family'
+    assert [script for script, opts in calls].index('cleanup.py') < [i for i,(script,opts) in enumerate(calls) if script == 'spawn.py'][1]
