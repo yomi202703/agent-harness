@@ -1,0 +1,14 @@
+# TODO row t-ah-20261016-123944 (d-ah-20261016-123933): execute docs/specs/todo-v3.md in full. skills/**/scripts/** is left out while lane test-sunset-1 owns skills/*/scripts/tests/**; the spec lets the controller add it after that lane closes.
+lane = "todo-v3-1"
+owned_paths = ["docs/TODO.jsonl", "docs/TODO.policy.json", "docs/specs/**", "docs/archive/TODO.v2.jsonl", "docs/decisions/units/**", "scripts/**"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "todo-v3-validate"
+red_at_base = "scripts/todo_v3.py does not exist at base; this lane writes it"
+command = ["python3", "scripts/todo_v3.py", "validate"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
