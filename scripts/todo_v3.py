@@ -27,6 +27,7 @@ import tomllib
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
 QUEUE = "docs/TODO.jsonl"
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
+CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
@@ -387,14 +388,30 @@ def input_records(root: Path) -> list[dict]:
     return rows_from(read_utf8(path)) if path.exists() else []
 
 
-def lane_records(root: Path) -> list[dict]:
+def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     # Opening a lane commits its registration on main after the lane branch
     # was cut. A worker checkout therefore need not contain its own entry.
     main = git(root, "show", "refs/heads/main:contracts/lanes.jsonl", check=False)
     if main.returncode == 0:
-        return rows_from(main.stdout.decode())
-    path = root / "contracts/lanes.jsonl"
-    return rows_from(read_utf8(path)) if path.exists() else []
+        text = main.stdout.decode("utf-8", "replace")
+    else:
+        path = root / "contracts/lanes.jsonl"
+        text = read_utf8(path) if path.exists() else ""
+    # One stale or malformed registration must not hide every other lane.
+    records = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = rows_from(line)[0]
+            if not isinstance(record.get("lane"), str):
+                raise V3Error("no lane name")
+        except V3Error as error:
+            if issues is not None:
+                issues.append(f"contracts/lanes.jsonl line {number}: {error}")
+            continue
+        records.append(record)
+    return records
 
 
 def owner_wait(root: Path, identity: str) -> str:
@@ -408,7 +425,12 @@ def owner_wait(root: Path, identity: str) -> str:
     return ""
 
 
-def project_migration(root: Path, text: str) -> tuple[list[dict], dict[str, str]]:
+def project_migration(root: Path, text: str, *, claim=False,
+                      consolidated: str | None = None) -> tuple[list[dict], dict[str, str]]:
+    """The v3 rows and generated specs for a v2 queue. The consolidated SPEC
+    v0.2 row takes `consolidated` when given (re-projecting a staged
+    migration); `claim` takes it through new_todo's cross-worktree claim, as
+    `add` does; otherwise the id is the deterministic preview."""
     old = rows_from(text)
     if is_v3(text):
         return old, {}
@@ -458,8 +480,20 @@ def project_migration(root: Path, text: str) -> tuple[list[dict], dict[str, str]
         done = root / "docs/TODO.done.jsonl"
         import new_todo
         swept = [{"id": i} for i in new_todo.queue_ids(read_utf8(done))] if done.exists() else []
-        identity = allocate_id([*old, *rows, *swept], last + timedelta(seconds=1))
-        path = "docs/specs/todo-reconciliation-v02.md"
+        taken = [*old, *rows, *swept]
+        if consolidated is not None:
+            if consolidated in {r["id"] for r in taken}:
+                raise V3Error(f"consolidated row {consolidated} reuses an existing id")
+            identity = consolidated
+        elif claim:
+            try:
+                identity = new_todo.claim(new_todo.claim_dir(root), {r["id"] for r in taken},
+                                          last + timedelta(seconds=1))
+            except SystemExit as error:
+                raise V3Error(str(error)) from error
+        else:
+            identity = allocate_id(taken, last + timedelta(seconds=1))
+        path = CONSOLIDATED_SPEC
         source = "\n\n".join(r["body"] for r in group)
         # The full original reply is not in this tree. Preserve row bytes and
         # the adopted v3 reconciliation rules, never reconstruct from Design.
@@ -564,7 +598,7 @@ def migrate(root: Path, queue: Path | None = None):
         if v3_queue(queue):
             load(root, queue)
             return False
-        rows, texts = project_migration(root, before)
+        rows, texts = project_migration(root, before, claim=True)
         archive = root / ARCHIVE
         if archive.exists() and archive.read_bytes() != before_bytes:
             raise V3Error(f"{ARCHIVE} already exists with different bytes; never overwrite history")
@@ -597,9 +631,13 @@ def update(queue: Path, identity: str, changes: dict):
 
 
 def active_contracts(root: Path) -> list[dict]:
+    """Unclosed lanes with their ownership. A lane whose contract cannot be
+    read carries `error` and no ownership; it is reported on stderr and only
+    validation of that lane fails on it."""
     refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/lane/", check=False)
     names = {r.removeprefix("lane/") for r in refs.stdout.decode().splitlines()}
-    records = {r["lane"]: r for r in lane_records(root)}
+    issues = []
+    records = {r["lane"]: r for r in lane_records(root, issues)}
     contracts = []
     for name in sorted(names):
         entry = records.get(name, {})
@@ -607,27 +645,35 @@ def active_contracts(root: Path) -> list[dict]:
             continue
         path = entry.get("contract", f"contracts/{name}.toml")
         try:
+            if not isinstance(path, str):
+                raise V3Error("contract path is not a string")
             normal_path(path)
             main = git(root, "show", f"refs/heads/main:{path}", check=False)
             text = main.stdout.decode() if main.returncode == 0 else file_text(root, path)
             data = tomllib.loads(text)
+            paths = data.get("owned_paths")
+            if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+                raise V3Error("invalid owned_paths")
         except (OSError, ValueError) as error:
-            raise V3Error(f"active lane {name}: cannot read its contract: {error}") from error
-        paths = data.get("owned_paths")
-        if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-            raise V3Error(f"active lane {name}: invalid owned_paths")
+            message = f"active lane {name}: cannot read its contract: {error}"
+            issues.append(message)
+            contracts.append(dict(lane=name, row_id=None, owned_paths=[], base_commit=entry.get("base_commit"),
+                                  contract={}, error=message))
+            continue
         identity = data.get("row_id", data.get("row"))
         if identity is None:
             mentioned = re.findall(r"\bt-ah-\d{8}-\d{6}\b", text)
             identity = mentioned[0] if len(set(mentioned)) == 1 else None
         contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, **{
             "base_commit": entry.get("base_commit"), "contract": data}))
+    for issue in issues:
+        print(f"WARNING: {issue}", file=sys.stderr)
     return contracts
 
 
 def conflicts(paths, contracts, *, except_lane=None):
     collision = farm_modules()[1]
-    return [c["lane"] for c in contracts if c["lane"] != except_lane
+    return [c["lane"] for c in contracts if c["lane"] != except_lane and not c.get("error")
             and collision._colliding(paths, c["owned_paths"])]
 
 
@@ -635,7 +681,7 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = {c["row_id"] for c in lanes}
+    busy = {c["row_id"] for c in lanes if c["row_id"] is not None}
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
@@ -698,6 +744,8 @@ def validate_lane(root: Path, lane: str, rows, specs):
     current = next((c for c in active if c["lane"] == lane), None)
     if current is None:
         raise V3Error(f"lane {lane} is not active")
+    if current.get("error"):
+        raise V3Error(current["error"])
     row = next((r for r in rows if r["id"] == current["row_id"]), None)
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
@@ -997,7 +1045,13 @@ def staged_issues(queue: Path, view) -> list[str]:
         if old and not is_v3(view.head_queue):
             if archive.returncode or archive.stdout != view.head_queue.encode():
                 raise V3Error("v3 migration requires the complete HEAD v2 queue in its staged archive")
-            projected, _ = project_migration(root, view.head_queue)
+            merged = [r["id"] for r in rows if r.get("spec") == CONSOLIDATED_SPEC]
+            projected, projected_texts = project_migration(
+                root, view.head_queue, consolidated=merged[0] if len(merged) == 1 else None)
+            # Section 10.3: generated specs are carried, never rewritten.
+            for path, text in projected_texts.items():
+                if texts.get(path) != text:
+                    raise V3Error(f"{path}: staged spec differs from its mechanical migration")
             # An owner wait is live state read off the input queue and lanes,
             # which may change between migrate and commit; open and
             # waiting_owner are one projection, so only a wait needs a reason.
