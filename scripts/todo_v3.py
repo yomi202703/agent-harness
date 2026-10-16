@@ -110,8 +110,9 @@ def normal_path(name: str, *, spec=False) -> str:
     pure = PurePosixPath(name)
     if not pure.parts or pure.is_absolute() or pure.as_posix() != name or ".." in pure.parts:
         raise V3Error(f"path must be normalized and repository relative: {name!r}")
-    if spec and (not name.startswith("docs/specs/") or pure.suffix != ".md"):
-        raise V3Error(f"spec must be a Markdown file under docs/specs/: {name!r}")
+    # Directly under docs/specs/, the only place check_repo_shape admits one.
+    if spec and (pure.parent.as_posix() != "docs/specs" or pure.suffix != ".md"):
+        raise V3Error(f"spec must be a Markdown file directly under docs/specs/: {name!r}")
     return name
 
 
@@ -951,7 +952,11 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
                 f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
                 f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
-        unit = new_decision.allocate(directory, "d-ah-", body, "unit", datetime.now())
+        # The ledger's own namespace, as new_decision reads it, never a fixed one.
+        prefix = new_decision.infer_prefix(directory, "d")
+        if prefix is None:
+            raise V3Error("empty decision ledger: record its first unit with new_decision.py --prefix")
+        unit = new_decision.allocate(directory, prefix, body, "unit", datetime.now())
         raw = (root / path).read_bytes()
         try:
             if prepared != original:
@@ -993,7 +998,17 @@ def staged_issues(queue: Path, view) -> list[str]:
             if archive.returncode or archive.stdout != view.head_queue.encode():
                 raise V3Error("v3 migration requires the complete HEAD v2 queue in its staged archive")
             projected, _ = project_migration(root, view.head_queue)
-            if sorted(rows, key=lambda r: r["id"]) != sorted(projected, key=lambda r: r["id"]):
+            # An owner wait is live state read off the input queue and lanes,
+            # which may change between migrate and commit; open and
+            # waiting_owner are one projection, so only a wait needs a reason.
+            def mechanical(row):
+                if row.get("status") in {"open", "waiting_owner"}:
+                    if row["status"] == "waiting_owner" and not str(row.get("reason", "")).strip():
+                        return dict(row, status=None)
+                    return dict(row, status="open", reason="")
+                return row
+            if (sorted(map(mechanical, rows), key=lambda r: r["id"])
+                    != sorted(map(mechanical, projected), key=lambda r: r["id"])):
                 raise V3Error("v3 migration must be the mechanical projection of HEAD")
         elif old:
             by_id = {r["id"]: r for r in rows}
