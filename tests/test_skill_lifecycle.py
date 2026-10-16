@@ -156,6 +156,30 @@ class SkillLifecycleTests(unittest.TestCase):
         self.install()
         self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
+    def test_install_replace_keeps_foreign_directory_without_disable_record(self):
+        self.install()
+        registry = self.repo / 'registry.toml'
+        on = registry.read_text()
+        self.manager.set_skill_enabled('demo', False)
+        # No committed manifest records the disable: history pruned, or written
+        # before actions carried a kind, or the skill was registered OFF.
+        shutil.rmtree(self.state / 'skills' / 'transactions', ignore_errors=True)
+        shutil.rmtree(self.manager.skills.state_root / 'transactions', ignore_errors=True)
+        foreign = self.manager.skills.targets['claude'] / 'demo'
+        foreign.mkdir()
+        notes = foreign / 'owner-notes.txt'
+        notes.write_bytes(b'foreign owner content')
+        registry.write_text(on)
+        self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
+        with self.assertRaisesRegex(SkillError, 'collision') as raised:
+            self.install()
+        self.assertIn('owner-notes.txt', str(raised.exception))
+        self.assertFalse(foreign.is_symlink())
+        self.assertEqual(notes.read_bytes(), b'foreign owner content')
+        shutil.rmtree(foreign)
+        self.install()
+        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
+
     def test_foreign_entry_of_another_skill_does_not_block_a_switch(self):
         self.install()
         self.create('new-skill')

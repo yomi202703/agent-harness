@@ -79,6 +79,24 @@ def tree_hash(root: Path) -> str:
     return digest.hexdigest()
 
 
+def runtime_only_files(dest: Path, source: Path) -> list[str]:
+    """Files at dest that source lacks, which replacing dest would take away."""
+    if dest.is_symlink():
+        return []
+    if not dest.is_dir():
+        return [dest.name]
+    missing: list[str] = []
+    for path in sorted(dest.rglob("*"), key=lambda item: item.as_posix()):
+        relative = path.relative_to(dest)
+        if any(part in IGNORED_NAMES for part in relative.parts):
+            continue
+        if path.is_dir() and not path.is_symlink():
+            continue
+        if not lexists(source / relative):
+            missing.append(relative.as_posix())
+    return missing
+
+
 ALLOWED_FRONTMATTER_KEYS = (
     "name",
     "description",
@@ -569,6 +587,14 @@ class Manager:
                             )
                         if not replace:
                             raise SkillError(f"collision: {dest}; rerun with --replace")
+                        # Whatever history says, --replace claims only an entry
+                        # whose files the canonical source also holds.
+                        runtime_only = runtime_only_files(dest, skill.source)
+                        if runtime_only:
+                            raise SkillError(
+                                f"collision: {dest}; it holds files the canonical source lacks "
+                                f"({', '.join(runtime_only)}); move or remove them, then rerun {rerun}"
+                            )
                     messages.append(
                         f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
                     )
