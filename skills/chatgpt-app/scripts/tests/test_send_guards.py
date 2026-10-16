@@ -1363,6 +1363,11 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
     # turn must carry the saved proof's last user message id (finding 24:2).
     # The rendered bubble's text is not compared: live, it drops markdown's
     # backquotes and fences and collapses a long prompt (findings 28:2-28:4).
+    # node runs the arming JavaScript; without it the guard cannot run, and
+    # the skip names that dependency (finding 39:4).
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed; it runs the arming JavaScript")
     conv = "issued-conversation"
     saved = "d9be5fb5-1ac6-46b0-b066-cbf651bc17c2"
     # (data-turn-key, holds a user bubble, the bubble's text)
@@ -1410,7 +1415,7 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
                 + "); console.log(JSON.stringify(result)); "
                 "if (window.__chatgptAppSendGuard) "
                 "clearTimeout(window.__chatgptAppSendGuard.timer);")
-            done = subprocess.run(["node", "-e", program], check=True,
+            done = subprocess.run([node, "-e", program], check=True,
                                   capture_output=True, text=True)
             return json.loads(done.stdout)
     token, why = ask.arm_reply_guard(ScriptPage(), conv, saved,
