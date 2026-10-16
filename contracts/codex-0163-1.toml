@@ -1,4 +1,4 @@
-# TODO row  (d-ah-20260930-041326): admit codex-cli 0.163.0 in codex-ops.
+# TODO row t-ah-20261016-122725 (d-ah-20260930-041326): admit codex-cli 0.163.0 in codex-ops.
 lane = "codex-0163-1"
 owned_paths = ["skills/codex-ops/**"]
 forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
@@ -6,6 +6,7 @@ on_deviation = "stop_and_report"
 
 [[acceptance]]
 name = "codex-remeasure"
+red_at_base = "remeasure.py fails one check on codex-cli 0.163.0 (gpt-6.1-sol context window 500000 x 95%, expected 272000); this lane makes it pass"
 command = ["python3", "skills/codex-ops/scripts/remeasure.py"]
 
 [[acceptance]]
