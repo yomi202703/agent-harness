@@ -1113,6 +1113,25 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertIn("another cwd owns", self.mod.close_claude_project(self.worktree))
         self.assertTrue(record.is_file())
 
+    def test_a_nested_record_from_inside_the_worktree_is_owned(self) -> None:
+        # A worker that cd's into its own worktree's subdirectory and starts a
+        # subagent writes a record whose cwd is that subdirectory.
+        mine = self.mine()
+        self.nested(mine, "s-2", self.worktree / "sub")
+        self.assertEqual(self.mod.close_claude_project(self.worktree), "")
+        self.assertFalse(mine.exists())
+
+    def test_a_malformed_record_keeps_the_project_without_a_retry(self) -> None:
+        # The record on disk never changes, so a retry could never remove it.
+        mine = self.mine()
+        (mine / "s-3.jsonl").write_text(
+            "{not json\n" + json.dumps({"cwd": str(self.worktree)}) + "\n",
+            encoding="utf-8")
+        problem = self.mod.close_claude_project(self.worktree, "retry-command")
+        self.assertIn("cannot establish project ownership", problem)
+        self.assertNotIn("retry-command", problem)
+        self.assertTrue((mine / "s-3.jsonl").is_file())
+
     def test_a_nested_record_of_a_live_session_keeps_the_project(self) -> None:
         mine = self.mine()
         record = self.nested(mine, "s-2", self.worktree)

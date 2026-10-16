@@ -436,6 +436,16 @@ def claude_project_name(worktree: Path) -> str:
     return slug[:200] + "-" + (suffix or "0")
 
 
+def claude_cwd_inside(cwd, worktree: Path) -> bool:
+    """Whether a record's cwd is worktree or a directory inside it.
+
+    A worker that cd's into its own worktree and starts a subagent writes a
+    nested record whose cwd is that subdirectory; it is still the lane's.
+    """
+    return isinstance(cwd, str) and (cwd == str(worktree)
+                                     or cwd.startswith(str(worktree).rstrip("/") + "/"))
+
+
 def claude_project_owned(project: Path, worktree: Path) -> bool:
     """Whether a record in this directory names worktree as its original cwd."""
     index = project / "sessions-index.json"
@@ -450,7 +460,7 @@ def claude_project_owned(project: Path, worktree: Path) -> bool:
                 for line in stream:
                     data = json.loads(line) if line.strip() else None
                     if isinstance(data, dict) and "cwd" in data:
-                        if data["cwd"] == str(worktree):
+                        if claude_cwd_inside(data["cwd"], worktree):
                             return True
                         break
         except (OSError, ValueError):
@@ -571,10 +581,15 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     # goes with a directory another record ties to this worktree, but alone
     # it may be another cwd's. Remove only when a record establishes this
     # worktree as the owner; a directory with no such record is kept.
+    # A record that does not parse never changes on disk, so it settles the
+    # keep as unestablished ownership rather than an error a retry could clear.
     owned = False
     index = project / "sessions-index.json"
     if index.exists():
-        data = json.loads(index.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(index.read_text(encoding="utf-8"))
+        except ValueError:
+            return f"cannot establish project ownership: {index} is not JSON"
         if not isinstance(data, dict):
             return f"cannot establish project ownership: {index}"
         original = data.get("originalPath")
@@ -585,13 +600,16 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     for transcript in transcripts:
         if transcript.is_symlink():
             return f"transcript is a symlink: {transcript}"
-        with transcript.open(encoding="utf-8") as stream:
+        with transcript.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
                 if not line.strip():
                     continue
-                data = json.loads(line)
+                try:
+                    data = json.loads(line)
+                except ValueError:
+                    return f"cannot establish project ownership: {transcript} is not JSON lines"
                 if isinstance(data, dict) and "cwd" in data:
-                    if data["cwd"] != str(worktree):
+                    if not claude_cwd_inside(data["cwd"], worktree):
                         return f"another cwd owns {transcript}: {data['cwd']}"
                     owned = True
                     break
