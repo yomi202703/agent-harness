@@ -1303,6 +1303,9 @@ Spec rows, use the generated briefs/contracts and acceptance adapter, and remove
 v2 quotation/unit/admission and general technical-question gates. The excluded
 farm open/integrate/registry code still needs row/Spec binding and automatic
 post-landing reconciliation, including refusing successful integration until
-outcomes are recorded. The controller runs the actual queue migration on main
-after landing; this lane leaves `docs/TODO.jsonl` unchanged. These connections
+outcomes are recorded. This lane leaves `docs/TODO.jsonl` unchanged. Following
+section 12, the actual queue migration (step 7) runs on main only after the
+dispatch, gate-removal, integrate/reconciliation and Human Input Queue hookups
+(steps 3-6) have landed, not as soon as this lane lands; migrating earlier would
+strand the v2 round loop that still has to finish this row. These connections
 remain necessary before claiming all completion conditions in section 13.
