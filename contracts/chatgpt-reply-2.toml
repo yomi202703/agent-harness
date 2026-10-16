@@ -1,0 +1,13 @@
+# Reopens chatgpt-reply-1 (abandoned 2026-10-17 on the owner's word: its registry base predated a fast-forward to main) with its commits merged unchanged. TODO row t-ah-20261013-210903 (d-ah-20261013-210432): chatgpt-app continues a conversation it issued (ask.py reply), verified as strictly as a new send, so an outside check can rally in one conversation.
+lane = "chatgpt-reply-2"
+owned_paths = ["skills/chatgpt-app/**"]
+forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "chatgpt-app-guards"
+command = ["python3", "-m", "pytest", "-q", "skills/chatgpt-app/scripts/tests/test_send_guards.py"]
+
+[[acceptance]]
+name = "skills-validate"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
