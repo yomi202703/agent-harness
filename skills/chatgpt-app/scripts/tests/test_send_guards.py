@@ -1154,6 +1154,52 @@ def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
     assert world.windows[WORKER].clicks == 2
 
 
+def test_a_reply_whose_settled_proof_is_not_saved_is_unsettled_not_refused(
+        world, capsys, monkeypatch):
+    # The settled conversation matches what was sent; only saving its proof
+    # failed. Like a send, that is unsettled (11) and a fetch saves it.
+    conv = start_conversation(world, capsys)
+    poll, replace = ask.poll_reply, os.replace
+    def unwritable(*args, **kwargs):
+        def boom(*_args):
+            raise OSError("disk full")
+        monkeypatch.setattr(ask.os, "replace", boom)
+        return poll(*args, **kwargs)
+    monkeypatch.setattr(ask, "poll_reply", unwritable)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "mismatch" not in captured.err and "could not be saved" in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    monkeypatch.setattr(ask.os, "replace", replace)
+    monkeypatch.setattr(ask, "poll_reply", poll)
+    assert ask.main(["fetch", conv, "--port", str(WORKER)]) == 0
+    capsys.readouterr()
+    assert ask.issued_record(conv)["history"][-1]["message"]["author"]["role"] \
+        == "assistant"
+
+
+def test_a_fetch_of_a_replied_conversation_whose_proof_is_not_saved_returns_it(
+        world, capsys, monkeypatch):
+    # Unchanged earlier turns plus the owner's follow-up: nothing contradicts
+    # the proof, so a failed save is not a refusal (9).
+    conv = start_conversation(world, capsys)
+    assert ask.main(["reply", conv, "More context."]) == 0
+    capsys.readouterr()
+    world.account.conversations[conv].append("the owner's follow-up")
+    def boom(*_args):
+        raise OSError("disk full")
+    monkeypatch.setattr(ask.os, "replace", boom)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "fetch", conv,
+                                      "--port", str(WORKER)])
+    assert ask.run() == 0
+    captured = capsys.readouterr()
+    assert [t["user"] for t in json.loads(captured.out)["turns"]][-1] \
+        == "the owner's follow-up"
+    assert "could not be saved" in captured.err
+
+
 @pytest.mark.parametrize("route", ["fetch", "read"])
 def test_a_fetch_refuses_an_unreadable_saved_history(
         world, capsys, monkeypatch, route):

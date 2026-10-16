@@ -2674,6 +2674,11 @@ def replied(conv):
     return os.path.exists(replied_file(conv))
 
 
+# remember_history's error when the proof was proven but not written: the
+# conversation is not contradicted, so it is unsettled, never refused.
+PROOF_UNSAVED = "the conversation proof could not be saved"
+
+
 def remember_history(conv, graph, registration=False):
     """Save a proven extension, never replace earlier messages.
 
@@ -2717,7 +2722,7 @@ def remember_history(conv, graph, registration=False):
                 with open(replied_file(conv), "w", encoding="utf-8"):
                     pass
         except OSError as exc:
-            return f"the conversation proof could not be saved: {exc}"
+            return f"{PROOF_UNSAVED}: {exc}"
     return None
 
 
@@ -3432,11 +3437,15 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         turns, err = selected_turns(graph)
                         if err is None:
                             err = remember_history(conv, graph)
-                            if err and replied(conv) is not False:
+                            if (err and not err.startswith(PROOF_UNSAVED)
+                                    and replied(conv) is not False):
                                 # A continued conversation that contradicts
                                 # its saved proof: asking again cannot help.
                                 fetch_conversation.refused = True
                                 return None, err, scan, target.get("id"), False
+                            if err:
+                                print(f"chatgpt-app: {err}; fetch again "
+                                      f"before a reply", file=sys.stderr)
                             # A conversation never replied to returns as it
                             # stands, the owner's own edits included; its
                             # unchanged proof still refuses a later reply.
@@ -4638,7 +4647,8 @@ def settled_reply_snapshot(ws, conv):
             turns, err = selected_turns(graph)
             if err is None:
                 err = remember_history(conv, graph)
-                return turns[-1] if err is None else None, err, err is not None
+                return (turns[-1] if err is None else None, err,
+                        err is not None and not err.startswith(PROOF_UNSAVED))
             if not pending_turn(err):
                 return None, err, True
         elif why == "a read failed":
