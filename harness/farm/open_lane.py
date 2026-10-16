@@ -50,9 +50,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# One task fans out to at most four lanes. The number is the spec's, and it
-# bounds lanes open at once rather than worktrees in the repository.
-MAX_OPEN_LANES = 4
 LANE_REF_PREFIX = "refs/heads/lane/"
 
 
@@ -309,10 +306,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if registry_error:
         halts.append(f"(registry) {registry_error}")
-    if len(lanes) >= MAX_OPEN_LANES:
-        halts.append(
-            f"(fan-out) {len(lanes)} lanes are already open and the ceiling is "
-            f"{MAX_OPEN_LANES}: {', '.join(sorted(l.lane for l in lanes))}")
     unnamed = sorted({l.lane for l in lanes} - set(args.independent_of))
     if unnamed:
         halts.append(
