@@ -7,12 +7,16 @@ case sends through ask.py as a caller does (client.py's --prompt-file, no
 the send exits 0 with one id and the fetch returns a settled conversation
 whose first prompt is exactly the prompt as JavaScript's trim leaves it (the
 app stores prompt.trim(); reference/ui-contract.md) and whose reply is not
-empty. Two cases, one pause between them to pace the app's reads:
+empty. Three cases, a pause before each later send to pace the app's reads:
 
 1. a small prompt holding every content shape at once, with whitespace, a BOM
    and U+3000 around it: the 2026-10-13 defects (a link or backquotes stored
    escaped, and edge whitespace stored trimmed, both exit 9);
-2. a prompt of 5000 characters or more, which the app takes another way.
+2. a prompt of 5000 characters or more, which the app takes another way;
+3. a reply (`reply ID --prompt-file`, d-ah-20261013-210432;
+   t-ah-20261013-210903) to a conversation the case first sends: the reply
+   exits 0 printing the same id, and the fetch returns exactly two turns, the
+   first prompt and the reply as trim leaves it, each with a reply.
 
 Every send writes `e2e: <case> ...` past pytest's capture: the conversation
 id, or the exit of a send that issued none, which is what a receipt names.
@@ -69,14 +73,17 @@ def _ask(argv, timeout):
                           text=True, timeout=timeout + 60)
 
 
-def _send(capsys, name, prompt, tmp_path):
-    """The id one send printed. Any other outcome stops the run: exit 3
+def _send(capsys, name, prompt, tmp_path, reply_to=None):
+    """The id one send printed; with `reply_to`, a reply to that issued id,
+    which must print that same id. Any other outcome stops the run: exit 3
     needs the owner's sign-in and every other exit its NEXT line, never
     another send."""
     path = tmp_path / f"{name}.txt"
     path.write_bytes(prompt.encode("utf-8"))
     argv = ["--effort", "none", "--timeout", str(SEND_TIMEOUT),
             "--prompt-file", str(path)]
+    if reply_to:
+        argv = ["reply", reply_to] + argv
     started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     try:
         done = _ask(argv, SEND_TIMEOUT)
@@ -90,13 +97,18 @@ def _send(capsys, name, prompt, tmp_path):
     ids = done.stdout.split()
     _note(capsys, f"{name}: exit {done.returncode}, ids {ids} (sent {started}, "
           f"{len(prompt)} characters)")
-    if done.returncode == 0 and len(ids) == 1:
+    if done.returncode == 0 and len(ids) == 1 and ids[0] == (reply_to or ids[0]):
         return ids[0]
     error = " | ".join(line for line in done.stderr.splitlines()
                        if line.startswith(("ERROR", "NEXT", "TIMEOUT")))
     if done.returncode == 9:
-        # The app stored a different prompt: this case's own failure.
-        pytest.fail(f"{name}: stored a different prompt (exit 9); {error}")
+        # The app stored a different prompt, or a reply was refused: this
+        # case's own failure.
+        pytest.fail(f"{name}: stored a different prompt or refused (exit 9); "
+                    f"{error}")
+    if done.returncode == 0:
+        pytest.exit(f"{name}: printed {ids}, not the one id {reply_to or ''}; "
+                    f"stopping sends", returncode=1)
     pytest.exit(f"{name}: send exit {done.returncode}; stopping sends; {error}",
                 returncode=1)
 
@@ -134,3 +146,24 @@ def test_a_prompt_of_5000_characters_is_stored_as_sent(tmp_path, capsys):
     assert len(LONG) >= 5000
     time.sleep(SEND_PAUSE_S)
     _stored_as_sent(capsys, "long", LONG, LONG, tmp_path)
+
+
+REPLY_FIRST = "Remember the word APPLE. " + ONE_WORD
+REPLY = ("## More material\n\n`a_b` and ``a `nested` one`` at "
+         "[the docs](https://example.com/a_b).\n\n"
+         "全角スペース　と半角 スペース。\n\n" + ONE_WORD)
+REPLY_SENT = " \n\ufeff\u3000" + REPLY + "\u3000 \n"
+
+
+def test_a_reply_continues_the_issued_conversation_as_sent(tmp_path, capsys):
+    time.sleep(SEND_PAUSE_S)
+    conv = _send(capsys, "reply_first", REPLY_FIRST, tmp_path)
+    time.sleep(SEND_PAUSE_S)
+    assert _send(capsys, "reply", REPLY_SENT, tmp_path, reply_to=conv) == conv
+    got = _fetch(conv)
+    assert got["conversation_id"] == conv and got["settled"] is True
+    assert [t["user"] for t in got["turns"]] == [REPLY_FIRST, REPLY], (
+        f"reply: conversation {conv} stored different turns")
+    assert all(isinstance(t["assistant"], str) and t["assistant"].strip()
+               for t in got["turns"])
+    _note(capsys, f"reply: fetched {conv}, both prompts equal")
