@@ -144,8 +144,8 @@ NEXT = {
                     "then move the pin in one commit.",
     "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
     "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
-    "occupied": "The pane already runs an agent and is in the ledger: run cleanup.py --created-file --attempt-id <its "
-                "attempt_id>, which leaves the ledger open, then spawn once more under another --name.",
+    "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
+                "goes to the owner with the tab id. Then spawn once more under another --name.",
     "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then spawn with the next "
                "--attempt-number. wait_report: herdr agent explain <target>; only a sealed report completes it.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
