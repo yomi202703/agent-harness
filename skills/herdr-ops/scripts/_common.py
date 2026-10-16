@@ -270,6 +270,10 @@ REVIEW_RULE = (
 
 def publication(report, attempt_id):
     import shlex
+    if not os.path.lexists(report + ".identity.json"):
+        # A pre-G7 entry (_reports.legacy) has no identity request for publish_report.py to bind,
+        # and a .tmp left in place blocks _reports.snapshot; its report file is the published body.
+        return f"After writing the report .tmp, rename it onto {report}. Then end your response.\n"
     command = [sys.executable, os.path.join(os.path.dirname(__file__), "publish_report.py"),
                "--report", report, "--attempt-id", protocol_attempt(report, attempt_id)]
     return ("After writing the report .tmp, publish it with: "
