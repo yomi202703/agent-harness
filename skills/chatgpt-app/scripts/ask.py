@@ -4311,7 +4311,17 @@ def main(argv=None):
     args = rest
     replying = bool(args and args[0] == "reply")
     if replying:
-        if len(args) < 2 or window or pinned or whole:
+        # The issued id alone selects the conversation (finding 36:2): the
+        # refusal names the selector flags given, not the word reply.
+        selectors = [flag for flag, given in (("--window", window),
+                     ("--port", pinned), ("--all", whole)) if given]
+        if len(args) >= 2 and selectors:
+            print(f"a reply's issued id alone selects its conversation, so "
+                  f"{', '.join(selectors)} cannot also be given",
+                  file=sys.stderr)
+            main.next_move = REPLY_SELECTOR_NEXT
+            return 2
+        if len(args) < 2:
             print("usage: ask.py reply ID [--prompt-file PATH|- | PROMPT]",
                   file=sys.stderr)
             main.next_move = REPLY_WORD_NEXT
@@ -5437,6 +5447,10 @@ REMOVED_FLAGS = {
 REPLY_WORD_NEXT = ("continue an issued id as `ask.py reply ID --prompt-file "
                    "PATH|-`; a new send whose first argument would be the "
                    "word 'reply' gives its prompt by --prompt-file PATH|-")
+# The NEXT line for `reply ID` given --window, --port or --all (36:2).
+REPLY_SELECTOR_NEXT = ("drop --window, --port and --all: `ask.py reply ID "
+                       "--prompt-file PATH|-` finds the issued conversation "
+                       "by its id alone")
 # The NEXT line for `reply ID` with an id no send issued.
 REPLY_UNISSUED_NEXT = ("reply only to an id a send of this script printed on "
                        "stdout; a new send whose first argument would be the "
