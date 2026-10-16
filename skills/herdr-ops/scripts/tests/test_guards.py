@@ -477,6 +477,33 @@ def test_a_gone_worker_without_a_launch_line_seals_and_pending_finishes_a_gone_p
     assert not pending.worker_row(old, R.initial_state(old['run_id']), cleaned=True)['active']
     assert len(calls) == 1, 'a sealed or cleaned worker is not observed again'
 
+def test_a_launched_worker_whose_pane_is_gone_seals_and_pending_writes_no_run_file(monkeypatch, tmp_path):
+    """G5/G7: a gone pane holds no launch, so its published report is kept; pending only reads."""
+    entry = dict(worker(tmp_path, 'delivered'), launch_line='launch-line', start_pid=777,
+                 launch_state='launched')
+    publish(entry)
+    gone = {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+    pane_gone = {'exit': 1, 'json': {'error': {'code': 'pane_not_found'}}}
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout:
+                        pane_gone if argv[:2] == ['pane', 'process-info'] else gone)
+    ledger = tmp_path / 'run' / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: pytest.fail('a published report was respawned'))
+    record = {'retry_count': 0, 'stage': 'deliver_writer', 'reviewer': {},
+              'paths': {'ledger': str(ledger)},
+              'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
+    ROUND.prepare_retry(None, record, lambda: None)
+    assert record['stage'] == 'wait_writer' and P.complete(entry), \
+        'a launched worker whose pane is gone seals its published report'
+    old = {k: v for k, v in worker(tmp_path, 'pre-g7').items() if k not in ('task_id', 'dispatch_id')}
+    Path(old['report'] + '.identity.json').unlink()
+    Path(old['report']).write_text('The work is complete.\n')
+    before = sorted(p.name for p in Path(old['report']).parent.iterdir())
+    assert not pending.worker_row(old, R.initial_state(old['run_id']))['active']
+    assert sorted(p.name for p in Path(old['report']).parent.iterdir()) == before, \
+        'pending reads disk plus one agent get and writes no run file'
+
+
 def test_wait_report_binds_its_entry_through_a_symlinked_report_path(monkeypatch, tmp_path):
     """G3: the ledger binds the report file, whichever path names it."""
     real = tmp_path / 'real'
