@@ -54,9 +54,6 @@ class AdapterContractTests(unittest.TestCase):
         self.assertEqual({s.name for s in policy.CLIENTS}, {'claude', 'codex', 'pi'})
         covered = set()
         for spec in policy.CLIENTS:
-            if spec.merge is None:
-                self.assertIsNone(spec.relative)  # Discovery-only clients have no separate switch.
-                continue
             covered.add(spec.name)
             for state in ('on', 'off', 'retired', 'moved'):
                 context = self.context(state)

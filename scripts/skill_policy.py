@@ -1,7 +1,7 @@
 """Project one common skill switch into native settings without taking foreign keys.
 
 The registry owns enabled state. Disabled skills have no discovery link on any
-target, including clients without native switches. Claude presentation modes
+target, and every client also carries a native switch. Claude presentation modes
 such as name-only are retained while enabled. Native UI changes are drift,
 reported by audit and reconciled by the next harness install.
 """
@@ -181,15 +181,13 @@ def owned_pi(settings: dict, context: SkillContext) -> dict:
 class NativeClient:
     name: str
     target: str
-    relative: str | None
-    codec: str | None
-    merge: Callable | None
-    owned: Callable | None
+    relative: str
+    codec: str
+    merge: Callable
+    owned: Callable
     local_merge: Callable | None = None
 
     def path(self, home: Path) -> Path:
-        if self.relative is None:
-            raise ValueError(f'{self.name} has no native settings surface')
         return home / self.relative
 
     def parse(self, document):
@@ -269,8 +267,6 @@ def native_plans(context: SkillContext, modes=None, *, documents=None, originals
     documents, originals = documents or {}, originals or {}
     plans = []
     for spec in active_clients(context):
-        if spec.merge is None:
-            continue
         original = originals[spec.name] if spec.name in originals else spec.read(spec.path(context.home))
         document = documents.get(spec.name, original)
         plans.append(spec.prepare(document, context, modes, original=original))
@@ -283,8 +279,6 @@ def native_plans(context: SkillContext, modes=None, *, documents=None, originals
 def audit_native(context: SkillContext) -> list[dict[str, str]]:
     rows = []
     for spec in active_clients(context):
-        if spec.merge is None:
-            continue
         paths = [(spec.path(context.home), False)]
         if spec.local_merge is not None:
             paths.extend((path, True) for path in project_override_paths(spec, context))

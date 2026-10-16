@@ -59,7 +59,7 @@ def boundary_findings(repo: Path) -> list[str]:
     identity = trees['scripts/skill_identity.py']
     for node in ast.walk(identity):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and (
-            node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
+            node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.pi/'))
             or node.value in {'skillOverrides', 'skills.config', 'disabledSkills'}):
             errors.append(f'skill_identity.py:{node.lineno}: client paths and native policy belong to registry/CLIENTS')
     lifecycle = trees['scripts/check_skill_lifecycle.py']
@@ -121,24 +121,20 @@ def findings(repo: Path) -> list[str]:
         if target not in targets:
             errors.append(f'{name}: unknown discovery target {target}')
         callbacks = entry.args[4:]
-        if path is None:
-            if codec is not None or any(not isinstance(a, ast.Constant) or a.value is not None for a in callbacks):
-                errors.append(f'{name}: discovery-only client must have no native callbacks/codec')
-        else:
-            if not isinstance(path, str) or Path(path).is_absolute() or '..' in Path(path).parts or path in paths:
-                errors.append(f'{name}: native path must be unique and relative to home')
-            paths.add(path)
-            if codec not in ('json', 'toml'):
-                errors.append(f'{name}: unsupported codec {codec}')
-            if any(not isinstance(a, ast.Name) or a.id not in functions for a in callbacks):
-                errors.append(f'{name}: every native lifecycle callback must exist')
+        if not isinstance(path, str) or Path(path).is_absolute() or '..' in Path(path).parts or path in paths:
+            errors.append(f'{name}: native path must be unique and relative to home')
+        paths.add(path)
+        if codec not in ('json', 'toml'):
+            errors.append(f'{name}: unsupported codec {codec}')
+        if any(not isinstance(a, ast.Name) or a.id not in functions for a in callbacks):
+            errors.append(f'{name}: every native lifecycle callback must exist')
     for node in ast.walk(policy):
         if isinstance(node, ast.Attribute) and node.attr in ('source', 'previous_sources', 'previous_discovery'):
             errors.append(f'skill_policy.py:{node.lineno}: adapters must use SkillContext ownership, not reconstruct source/history')
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('path_owner', 'name_owner'):
             if not isinstance(node.func.value, ast.Name) or node.func.value.id != 'context':
                 errors.append(f'skill_policy.py:{node.lineno}: ownership must use the supplied context')
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(('.agents/', '~/.agents/', '.claude/', '.codex/', '.gemini/', '.pi/')) and id(node) not in catalog_nodes:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(('.agents/', '~/.agents/', '.claude/', '.codex/', '.pi/')) and id(node) not in catalog_nodes:
             errors.append(f'skill_policy.py:{node.lineno}: native/discovery paths belong in CLIENTS or registry targets')
     for name, function in functions.items():
         if name == 'local_override_paths':
