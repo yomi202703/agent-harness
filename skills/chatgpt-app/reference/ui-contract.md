@@ -205,7 +205,8 @@ EOF
 ## Issued-conversation replies (2026-10-16)
 
 `ask.py reply ID` implements the continuation in t-ah-20261013-210903
-(d-ah-20261013-210432, choice: the next message stays in the same conversation).
+(d-ah-20261013-210432, choice: "sends it as the next message of the same
+conversation").
 `run_reply`, `reply_before`, `await_reply_issue` and `remember_history` in
 `scripts/ask.py` enforce the row's checks: the issued id, every earlier
 message and parent link unchanged, the appended user message exactly equal
