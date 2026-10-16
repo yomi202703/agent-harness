@@ -341,8 +341,19 @@ def test_review_reports_preserve_main_tolerance_and_outside_findings_require_evi
         O.findings_of({'complete': True, 'findings': [{**outside, 'evidence': ''}]})
 
 
-def test_counted_retry_and_done_bind_a_single_judged_commit(tmp_path):
+def test_counted_retry_and_done_bind_a_single_judged_commit(monkeypatch, tmp_path):
     """G5 and Part 2 Q2(a): unknown/failed work cannot become done."""
+    entry = worker(tmp_path)
+    publish(entry)
+    ledger = tmp_path / 'run' / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry, 'idle'))
+    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: pytest.fail('a published report was respawned'))
+    record = {'retry_count': 0, 'stage': 'deliver_writer', 'reviewer': {},
+              'paths': {'ledger': str(ledger), 'directory': str(ledger.parent)},
+              'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
+    ROUND.prepare_retry(None, record, lambda: None)
+    assert record['stage'] == 'wait_writer' and record['writer']['attempt_id'] == entry['attempt_id']
     record = {'retry_count': 0}
     F.persist_stop(record, {'code': 'controller_died'}, F.TRANSIENT_FAILURE)
     assert record['stop_state'] == 'died'

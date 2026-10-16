@@ -347,10 +347,25 @@ def cleanup_retry(record, ledger):
         R.commit(R.run_dir(ledger), state, [])
 
 
-def completed_report(ledger, entry):
+def ledger_entry(ledger, entry):
     saved = C.load_ledger(str(ledger)) or {}
     matches = [e for e in saved.get("created", []) if e.get("attempt_id") == entry.get("attempt_id")]
-    return len(matches) == 1 and P.complete(matches[0])
+    return matches[0] if len(matches) == 1 else None
+
+
+def completed_report(ledger, entry, observed=None):
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and P.complete(bound, observed)
+
+
+def published_report(ledger, entry, observed=None):
+    """A retry keeps an attempt whose identity-bound report is published.
+
+    Sealing needs the controller's observation of a finished response, which a
+    dead controller never made; the wait stage seals it instead of respawning.
+    """
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and (P.complete(bound, observed) or P.prepared(bound))
 
 
 def worker_evidence(ledger, entry):
@@ -361,7 +376,7 @@ def worker_evidence(ledger, entry):
         state, _ = R.load(directory, saved["run_id"])
         worker = state["workers"].get(entry.get("attempt_id"), {})
         # A report published after a death observation still completes the work.
-        if completed_report(ledger, entry) and worker.get("terminal") != "result":
+        if published_report(ledger, entry) and worker.get("terminal") != "result":
             worker.pop("terminal", None)
         state, events = A.scan(saved, state, 0, observe_panes=False)
         R.commit(directory, state, events)
@@ -412,7 +427,7 @@ def prepare_retry(args, record, save):
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
-        if completed_report(ledger, entry):
+        if published_report(ledger, entry):
             record["stage"] = "wait_" + role
         else:
             # If only the controller died, a still-working attempt can finish
@@ -423,7 +438,7 @@ def prepare_retry(args, record, save):
             worker_evidence(ledger, entry)
             answered = any(a["attempt_id"] == entry["attempt_id"]
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
-            if completed_report(ledger, entry):
+            if published_report(ledger, entry, observed):
                 record["stage"] = "wait_" + role
             elif failure == F.TERMINAL_REFUSAL:
                 raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
