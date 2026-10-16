@@ -616,7 +616,8 @@ def run(args, previous, record, save, resume=False):
         save()
         summary = call("review_summary.py", "--report", record["reviewer"]["report"], "--prior-findings", registry)
         record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
-                      findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []))
+                      findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
+                      rejected_closures=summary.get("rejected_closures", []))
         record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
         record["stage"] = "outside_check"
         save()

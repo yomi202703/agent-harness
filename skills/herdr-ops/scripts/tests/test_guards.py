@@ -898,7 +898,10 @@ def test_closed_handed_items_do_not_reach_the_next_round(monkeypatch, tmp_path, 
     assert summary['closed_items'] == [closure] and not summary['left_behind']
     for invalid in ['closed: 9:1 fixed: Unknown id.', 'closed: 2:1 fixed:',
                     'closed: 2:1 unsupported: No such disposition.']:
-        assert not V.parse_report(('verdict: ok\n' + invalid).encode(), {'2:1'})['closed_items']
+        rejected = V.parse_report(('verdict: ok\n' + invalid).encode(), {'2:1'})
+        assert not rejected['closed_items'] and rejected['rejected_closures'] == [2], 'a lost closure is visible'
+    dashed = V.parse_report(('verdict: ok\n- closed: 2:1 ' + disposition + ': Verified on the current branch.\n').encode(), {'2:1'})
+    assert dashed['closed_items'] == [closure] and not dashed['rejected_closures']
     conflict = V.parse_report(report + (closed_text + ' same_theme_as: 2:1 left_behind\n').encode(), {'2:1'})
     assert not conflict['closed_items'] and conflict['left_behind'], 'an unfixed finding stays open'
 

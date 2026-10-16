@@ -30,7 +30,8 @@ Verify handed items on the current branch. Close each as fixed, already resolved
 wrong or out of scope with `closed: R:I <disposition>: <one-line reason>`.
 Use left_behind only when the defect is confirmed still present.
 `review_summary.py` returns `closed_items` separately from findings, within the
-same 1500-byte report bound. `round.py` persists those closures and omits the
+same 1500-byte report bound, and the line numbers of `closed:` lines it could
+not admit (bad shape or unknown id) in `rejected_closures`; those items stay open. `round.py` persists those closures and omits the
 closed defect and its earlier repeated/moved occurrences from later briefs and
 registries; a fresh confirmation that it remains takes precedence over a
 closure (d-ah-20261016-190818).
