@@ -309,6 +309,50 @@ def test_only_matching_final_reports_complete_and_terminal_workers_stay_finished
     assert not P.prepared({**old, 'dispatch_id': 'new'}), 'a G7 dispatch never falls back to the file'
 
 
+def test_a_published_unregistered_launch_is_closed_and_sealed_and_recovery_advice_holds(monkeypatch, tmp_path):
+    """G5/G6/G7: a retry ends an idle unregistered launch rather than respawn its report; advice matches the checks."""
+    entry = dict(worker(tmp_path, 'idle'), shell_pid=4242, launch_line='launch-line', start_pid=777,
+                 launch_state='launched_unregistered')
+    publish(entry)
+    alive = [True]
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['agent', 'get']:
+            return {'exit': 1, 'json': {'error': {'code': 'agent_not_found'}}}
+        if not alive[0]:
+            return {'exit': 1, 'json': {'error': {'code': 'pane_not_found'}}}
+        return {'exit': 0, 'json': {'result': {'process_info': {
+            'pane_id': entry['pane_id'], 'shell_pid': 4242, 'foreground_process_group_id': 777,
+            'foreground_processes': [{'pid': 777, 'name': 'claude', 'argv0': 'claude',
+                                      'argv': ['claude', 'launch-line']}]}}}}
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    ledger = tmp_path / 'run' / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    closes = []
+
+    def child(script, *args):
+        assert script == 'cleanup.py' and '--attempt-id' in args, (script, args)
+        closes.append(args)
+        alive[0] = False
+        return {'closed': [entry['tab_id']]}
+    monkeypatch.setattr(ROUND, 'call', child)
+    monkeypatch.setattr(ROUND, 'cleanup_retry', lambda *a: pytest.fail('a published report was respawned'))
+    record = {'retry_count': 0, 'stage': 'wait_writer', 'reviewer': {},
+              'paths': {'ledger': str(ledger)},
+              'writer': {k: entry[k] for k in ('kind', 'attempt_id', 'pane_id', 'report')}}
+    ROUND.prepare_retry(None, record, lambda: None)
+    assert closes and record['stage'] == 'wait_writer' and P.complete(entry), \
+        'a retry closes an idle unregistered launch and seals its published report'
+    assert 'TERMINAL_REFUSAL' in C.NEXT['occupied'], 'occupied advice names the refusal cleanup gives it'
+    assert 'process-info' in pending.__doc__, 'pending names every herdr call it makes'
+    own = worker(tmp_path, 'own')
+    monkeypatch.setenv('HERDR_TAB_ID', own['tab_id'])
+    monkeypatch.setattr(C, 'run_herdr', lambda *a: agent(own, 'done', name='another-worker'))
+    tabs = SimpleNamespace(of=lambda *a, **kw: {own['tab_id']: {'agent_status': 'done', 'pane_count': 1}})
+    closed, reason = scratch.close_tabs({'created': [own]}, tabs)
+    assert not closed and "caller's own" in reason, 'the caller\'s own tab is named as such'
+
+
 def test_cleanup_refuses_a_foreign_tab_even_if_its_id_is_in_the_ledger(monkeypatch, tmp_path):
     """G6: a bound identity, not a remembered tab number, authorizes closure."""
     entry = worker(tmp_path)
