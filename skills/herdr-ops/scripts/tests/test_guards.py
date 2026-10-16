@@ -870,3 +870,16 @@ def test_row_admission_and_independent_sequential_review(monkeypatch, tmp_path):
     kinds = [opts[opts.index('--kind') + 1] for script, opts in calls if script == 'spawn.py']
     assert kinds == ['codex', 'claude'], 'fixing reviewer must be from the other family'
     assert [script for script, opts in calls].index('cleanup.py') < [i for i,(script,opts) in enumerate(calls) if script == 'spawn.py'][1]
+
+
+def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwait_names_the_seal(tmp_path):
+    """G7: a brief never carries an attempt id publish_report.py refuses; completion is the sealed report."""
+    entry = worker(tmp_path / 'apart')
+    task = tmp_path / 'task.txt'
+    task.write_text('task')
+    code, value = invoke(deliver.main, ['--target', entry['pane_id'], '--task-file', task,
+                                        '--report', entry['report']])
+    assert (code, value['error']['code']) == (2, 'report_identity_missing'), value
+    assert not (Path(entry['report']).parent / 'brief.txt').exists(), 'no unpublishable brief is written'
+    text = (Path(deliver.__file__).parent.parent / 'reference' / 'ops' / 'multiwait.md').read_text()
+    assert 'publication alone' not in text and 'a final report' not in text, 'completion is the sealed report'
