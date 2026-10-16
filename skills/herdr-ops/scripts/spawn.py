@@ -401,7 +401,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             if busy_attempt > 0:
                 if pane_occupied(pane_id, args.kind):
                     C.emit_error(VERB, "occupied", f"pane {pane_id} already runs an agent process after {attempts} attempt(s)",
-                                 extra=F.fields(F.TRANSIENT_FAILURE))
+                                 extra={"attempt_id": attempt_id, **F.fields(F.TRANSIENT_FAILURE)})
                 C.sleep(BUSY_INTERVAL_S)
             attempts += 1
             with C.stage("agent_start", attempt=attempts):
@@ -443,13 +443,13 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                 continue
             if code == "timeout":
                 C.emit_error(VERB, "timeout", f"agent start timed out after {attempts} attempt(s): {start['json']}",
-                             extra=F.fields(F.observation(start)))
+                             extra={"attempt_id": attempt_id, **F.fields(F.observation(start))})
             F.require_call(start, context="agent start failed")
             C.emit_error(VERB, "error", f"agent start returned no result: {start['json']}",
                          extra=F.fields(F.TRANSIENT_FAILURE))
         else:
             C.emit_error(VERB, "timeout", f"agent_pane_busy on all {BUSY_ATTEMPTS} attempts for pane {pane_id}",
-                         extra=F.fields(F.TRANSIENT_FAILURE))
+                         extra={"attempt_id": attempt_id, **F.fields(F.TRANSIENT_FAILURE)})
 
 
 def definite_refusal(call):
