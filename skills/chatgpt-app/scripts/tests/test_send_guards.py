@@ -1211,18 +1211,29 @@ def test_a_fetch_of_a_replied_conversation_whose_proof_is_not_saved_returns_it(
 
 
 @pytest.mark.parametrize("route", ["fetch", "read"])
+@pytest.mark.parametrize("continued", [True, False])
 def test_a_fetch_refuses_an_unreadable_saved_history(
-        world, capsys, monkeypatch, route):
+        world, capsys, monkeypatch, route, continued):
+    # Only a conversation a reply may have continued is refused: before any
+    # reply, a fetch returns it as it stands (finding 16:8).
     conv = start_conversation(world, capsys)
+    if continued:
+        assert ask.mark_replied(conv)[0] is None
     with open(ask.history_file(conv), "w", encoding="utf-8") as handle:
         handle.write("{not json")
     args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]
     monkeypatch.setattr(sys, "argv", ["ask.py"] + args + ["--port", str(WORKER)])
-    assert ask.run() == 9
+    assert ask.run() == (9 if continued else 0)
     captured = capsys.readouterr()
-    assert captured.out == ""
     assert "saved conversation proof could not be read" in captured.err
-    assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
+    if continued:
+        assert captured.out == ""
+        assert "NEXT:" in captured.err and "retry" not in ask.main.next_move
+    elif route == "fetch":
+        assert [t["user"] for t in json.loads(captured.out)["turns"]] \
+            == [PROMPT]
+    else:
+        assert PROMPT.splitlines()[0] in captured.out
 
 
 def test_a_reply_after_owner_turns_asks_for_a_fetch_then_goes_ahead(
@@ -1321,6 +1332,30 @@ def test_a_reply_whose_registration_proof_is_not_saved_is_unsettled(
     assert ask.main(["reply", conv, "One more definition."]) == 0
     assert world.account.conversations[conv] == [
         PROMPT, "More context.", "One more definition."]
+
+
+def test_a_reply_whose_deadline_meets_its_registration_proof_is_unsettled(
+        world, capsys, monkeypatch):
+    # Finding 16:6: the new user turn was proven stored exactly before its
+    # proof is written, so a deadline met in that write is unsettled (11)
+    # with the id printed, never the unknown exit 5.
+    conv = start_conversation(world, capsys)
+    remember = ask.remember_history
+    def expires(conv_, graph, registration=False, **kwargs):
+        if registration:
+            # The OS timer fires inside the write, at the deadline.
+            world.now[0] += ask.DEFAULT_TIMEOUT + 1
+            raise ask.cdp.SendDeadline()
+        return remember(conv_, graph, registration=registration, **kwargs)
+    monkeypatch.setattr(ask, "remember_history", expires)
+    assert ask.main(["reply", conv, "More context."]) == 11
+    captured = capsys.readouterr()
+    assert captured.out == conv + "\n"
+    assert "register stage" in captured.err
+    assert "proven stored" in captured.err
+    assert "not proven" not in captured.err
+    assert f"ask.py fetch {conv}" in ask.main.next_move
+    assert world.windows[WORKER].clicks == 2
 
 
 def test_a_reply_click_never_meets_a_guard_that_expired_in_the_recheck(
@@ -1580,7 +1615,29 @@ def test_exit_5_meaning_covers_a_reply_whose_id_was_already_issued():
     # original send, so the meaning cannot say only that no id was printed.
     import client
     meaning = client.EXIT_MEANING[5]
-    assert "reply" in meaning and "fetch" in meaning
+    assert "reply" in meaning and "issued by its send" in meaning
+
+
+def test_exit_5_meaning_gives_a_reply_the_next_move_its_next_line_gives(
+        page, capsys, monkeypatch):
+    # Finding 16:7: a reply's exit 5 says NEXT that the owner checks first,
+    # so the caller's meaning of exit 5 gives that move, not a fetch first.
+    import client
+    conv = start_conversation(page, capsys)
+    win = page.windows[WORKER]
+    step = win.step
+    def lost(name, js):
+        got = step(name, js)
+        if name == "send":
+            win.hang = "check"
+        return got
+    monkeypatch.setattr(win, "step", lost)
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
+    capsys.readouterr()
+    assert ask.main.next_move == ask.CHECK_BEFORE_RESEND_NEXT
+    meaning = client.EXIT_MEANING[5]
+    assert "owner has checked" in meaning
+    assert "fetch it before" not in meaning
 
 
 def test_a_reply_keeps_its_exit_0_when_the_owner_adds_a_later_turn(

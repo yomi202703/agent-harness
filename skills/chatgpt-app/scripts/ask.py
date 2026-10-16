@@ -485,6 +485,11 @@ TIMED_OUT = {
     "recording": ("the prompt was sent and its id may already be recorded, "
                   "but no id was printed",
                   CHECK_BEFORE_RESEND_NEXT),
+    # A reply whose new user turn was proven stored exactly, met while its
+    # registration proof was being written: unsettled, as a send after
+    # issuance, and its id is printed again (finding 16:6).
+    "stored": ("the reply was proven stored in the issued conversation, but "
+               "its history proof may not be saved", FETCH_LATER_NEXT),
     "checked": ("the prompt was sent and its id recorded, but no id was printed",
                 "the prompt must not be resent; `ask.py fetch` takes the "
                 "conversation named above later"),
@@ -495,7 +500,7 @@ TIMED_OUT = {
 }
 # timed_out's exit by what the send had done: the id is the result once
 # printed, so a later expiry is unsettled (11) or, after settling, success.
-TIMED_OUT_EXIT = {"issued": 11, "settled": 0}
+TIMED_OUT_EXIT = {"issued": 11, "stored": 11, "settled": 0}
 
 
 def timed_out(clock, left, port=PORT):
@@ -508,12 +513,15 @@ def timed_out(clock, left, port=PORT):
     """
     stage = clock.stage or "claim"
     what, next_move = TIMED_OUT[left]
-    if clock.reply and left not in ("issued", "settled"):
+    if clock.reply and left not in ("issued", "stored", "settled"):
         # A reply's conversation was issued by the send that opened it.
         what = (what.replace("no id was issued", "this reply was not proven")
                 .replace("no id was printed", "the id was not printed again"))
     if clock.conversation_id:
         what += f"; conversation {clock.conversation_id} is known"
+    if left == "stored" and clock.conversation_id and not clock.printed_id:
+        print(clock.conversation_id, flush=True)
+        clock.printed_id = clock.conversation_id
     if left == "typed" and port not in MANAGED_PORTS:
         # The owner's app is never quit for a send.
         next_move = TIMED_OUT["nothing"][1]
@@ -2667,13 +2675,16 @@ def replied_file(conv):
 
 
 def replied(conv):
-    """True once a reply registered here, False before, None when the saved
-    proof cannot be read."""
+    """True once a reply may have continued `conv` (its mark is there), False
+    when no mark is, None when that cannot be told. Only the mark decides:
+    an unreadable history proof says nothing about a reply (finding 16:8)."""
     try:
-        issued_record(conv)
-    except (OSError, ValueError):
+        os.stat(replied_file(conv))
+    except FileNotFoundError:
+        return False
+    except OSError:
         return None
-    return os.path.exists(replied_file(conv))
+    return True
 
 
 def mark_replied(conv, prompt=None, after=None):
@@ -4706,7 +4717,7 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     # Save only the proven user message: an answer may still
                     # be streaming and will be checked as a finished snapshot.
                     registered = dict(graph, current_node=node["id"])
-                    clock.left = _run_prompt.left = "recording"
+                    clock.left = _run_prompt.left = "stored"
                     err = remember_history(conv, registered, registration=True)
                     if err and err.startswith(PROOF_UNSAVED):
                         # Proven sent, only its proof unwritten: unsettled.
