@@ -679,13 +679,9 @@ class HarnessManager:
             raise SkillError('registry changed while preparing the skill operation')
         # Durable recovery record precedes the first source mutation, including
         # constructor/render/validation failures and process death in those stages.
-        # The rerun advice carries the global options, so it renders the same profile.
-        command = ' '.join(shlex.quote(str(part)) for part in (
-            '--repo', self.repo, '--home', self.home, '--state-root', self.state_root,
-            '--machine', self.machine,
-        )) + f' {command}'
         group = self._prepare_group(registry_edit={
-            'path': str(path), 'before': original, 'after': proposed, 'skill': skill, 'command': command,
+            'path': str(path), 'before': original, 'after': proposed, 'skill': skill,
+            'command': self._rerun(command),
         })
         try:
             atomic_write_text(path, proposed, mode=path.stat().st_mode & 0o777)
@@ -694,6 +690,15 @@ class HarnessManager:
         except Exception:
             self.recover_incomplete_groups()
             raise
+
+    def _rerun(self, command: str) -> str:
+        # The rerun advice is a pasteable command carrying the global options,
+        # so it renders the same profile.
+        return ' '.join(shlex.quote(str(part)) for part in (
+            'python3', self.repo / 'scripts' / 'harnessctl.py',
+            '--repo', self.repo, '--home', self.home, '--state-root', self.state_root,
+            '--machine', self.machine,
+        )) + f' {command}'
 
     def install(
         self, *, replace: bool, retire_legacy: bool, dry_run: bool, prepared_group: dict | None = None
@@ -728,10 +733,9 @@ class HarnessManager:
                 # The edited skill cannot claim a foreign discovery entry, such
                 # as one created while it was OFF; other skills keep replace.
                 keep_foreign=frozenset({edit['skill']} if 'skill' in edit else ()),
-                collision_advice=(
-                    "it is not this harness's link; move or remove it, then rerun "
-                    f"harnessctl {edit.get('command', 'install')}"
-                ),
+                rerun=edit.get('command') or self._rerun(' '.join(
+                    ['install', *(['--replace'] if replace else []), *(['--retire-legacy'] if retire_legacy else [])]
+                )),
                 retire_legacy=retire_legacy,
                 dry_run=dry_run,
                 group_id=None if dry_run else group_id,

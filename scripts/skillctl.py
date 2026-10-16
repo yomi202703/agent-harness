@@ -404,6 +404,23 @@ class Manager:
         manifest = {"id": transaction_id, "operation": operation, "actions": []}
         return transaction_id, txdir, manifest
 
+    def _last_discovery_action(self, dest: Path) -> str | None:
+        """Kind of the last committed, unrestored link or disable action on dest."""
+        last: tuple[tuple[int, str], str] | None = None
+        for manifest_path in (self.state_root / "transactions").glob("*/manifest.json"):
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                stamp = (manifest_path.stat().st_mtime_ns, manifest_path.parent.name)
+            except (OSError, json.JSONDecodeError):
+                continue
+            if manifest.get("status") != "committed" or manifest.get("rolled_back"):
+                continue
+            for action in manifest.get("actions", []):
+                if action.get("dest") == str(dest) and action.get("kind") and not action.get("restored"):
+                    if last is None or stamp >= last[0]:
+                        last = (stamp, action["kind"])
+        return last[1] if last else None
+
     @staticmethod
     def _postimage_conflicts(actions: list[dict[str, Any]]) -> list[str]:
         return [
@@ -453,7 +470,7 @@ class Manager:
         group_id: str | None = None,
         context=None,
         keep_foreign: frozenset[str] = frozenset(),
-        collision_advice: str = "",
+        rerun: str = "install",
     ) -> tuple[str | None, list[str]]:
         skills = self.selected(names)
         context = context or self.identity_context()
@@ -522,7 +539,7 @@ class Manager:
                         if not dry_run:
                             backup = txdir / "backups" / target_name / skill.name
                             backup.parent.mkdir(parents=True, exist_ok=True)
-                            action = {"dest": str(dest), "backup": str(backup), "preimage": fingerprint(dest)}
+                            action = {"dest": str(dest), "backup": str(backup), "preimage": fingerprint(dest), "kind": "disable"}
                             manifest["actions"].append(action)
                             atomic_write_json(txdir / "manifest.json", manifest)
                             shutil.move(str(dest), str(backup))
@@ -536,10 +553,22 @@ class Manager:
                     ):
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
-                    kept = skill.name in keep_foreign
-                    if lexists(dest) and (kept or not replace) and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
-                        advice = collision_advice if kept else "rerun with --replace"
-                        raise SkillError(f"collision: {dest}; {advice}")
+                    if lexists(dest) and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
+                        # A foreign entry where this harness last removed its
+                        # own link was made while the skill was OFF; --replace
+                        # does not claim it.
+                        if self._last_discovery_action(dest) == "disable":
+                            raise SkillError(
+                                f"collision: {dest}; it was created after this harness turned "
+                                f"{skill.name} off; move or remove it, then rerun {rerun}"
+                            )
+                        if skill.name in keep_foreign:
+                            raise SkillError(
+                                f"collision: {dest}; it is not this harness's link; "
+                                f"move or remove it, then rerun {rerun}"
+                            )
+                        if not replace:
+                            raise SkillError(f"collision: {dest}; rerun with --replace")
                     messages.append(
                         f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
                     )
@@ -555,6 +584,7 @@ class Manager:
                         "dest": str(dest),
                         "backup": str(backup) if backup else None,
                         "preimage": preimage,
+                        "kind": "link",
                     }
                     manifest["actions"].append(action)
                     atomic_write_json(txdir / "manifest.json", manifest)

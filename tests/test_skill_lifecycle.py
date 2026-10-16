@@ -98,7 +98,7 @@ class SkillLifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(SkillError, 'collision') as raised:
                     self.manager.set_skill_enabled('demo', True)
                 # The skill command has no --replace, so the advice must not offer it.
-                self.assertIn('move or remove it, then rerun harnessctl --repo', str(raised.exception))
+                self.assertIn('move or remove it, then rerun python3 ', str(raised.exception))
                 self.assertTrue(str(raised.exception).endswith(' skill demo on'))
                 self.assertNotIn('--replace', str(raised.exception))
                 self.assertFalse(foreign.is_symlink())
@@ -117,7 +117,7 @@ class SkillLifecycleTests(unittest.TestCase):
         (foreign / 'owner-notes.txt').write_bytes(b'foreign owner content')
         with self.assertRaisesRegex(SkillError, 'collision') as raised:
             self.manager.register_skill('new-skill', ['demo'])
-        self.assertIn('then rerun harnessctl --repo', str(raised.exception))
+        self.assertIn('/scripts/harnessctl.py --repo', str(raised.exception))
         self.assertTrue(str(raised.exception).endswith(' register new-skill --requires demo'))
         self.assertNotIn('skill command', str(raised.exception))
         self.assertEqual((foreign / 'owner-notes.txt').read_bytes(), b'foreign owner content')
@@ -130,10 +130,31 @@ class SkillLifecycleTests(unittest.TestCase):
             self.manager.set_skill_enabled('demo', True)
         rerun = str(raised.exception).split('then rerun ', 1)[1]
         self.assertEqual(shlex.split(rerun), [
-            'harnessctl', '--repo', str(self.manager.repo), '--home', str(self.manager.home),
+            'python3', str(self.manager.repo / 'scripts/harnessctl.py'), '--repo', str(self.manager.repo), '--home', str(self.manager.home),
             '--state-root', str(self.manager.state_root), '--machine', self.manager.machine,
             'skill', 'demo', 'on',
         ])
+
+    def test_install_replace_keeps_foreign_directory_created_while_off(self):
+        self.install()
+        registry = self.repo / 'registry.toml'
+        on = registry.read_text()
+        self.manager.set_skill_enabled('demo', False)
+        foreign = self.manager.skills.targets['claude'] / 'demo'
+        foreign.mkdir()
+        notes = foreign / 'owner-notes.txt'
+        notes.write_bytes(b'foreign owner content')
+        # ON by a registry edit outside the skill command, then the documented install.
+        registry.write_text(on)
+        self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
+        with self.assertRaisesRegex(SkillError, 'collision') as raised:
+            self.install()
+        self.assertIn('created after this harness turned demo off', str(raised.exception))
+        self.assertFalse(foreign.is_symlink())
+        self.assertEqual(notes.read_bytes(), b'foreign owner content')
+        shutil.rmtree(foreign)
+        self.install()
+        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
 
     def test_foreign_entry_of_another_skill_does_not_block_a_switch(self):
         self.install()
