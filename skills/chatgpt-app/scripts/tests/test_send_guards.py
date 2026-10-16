@@ -1515,6 +1515,70 @@ def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
     assert ask.main.next_move.startswith("empty that conversation's composer")
 
 
+def test_a_reply_into_a_composer_holding_a_draft_does_not_claim_the_draft(
+        world, capsys, monkeypatch):
+    # Finding 17:7: a composer that held text before the reply was typed
+    # ('not empty') was reported as 'the typed reply may be left', and NEXT
+    # told the caller to empty it. Nothing was typed: the draft is left as it
+    # is, never taken back, and stderr and NEXT say it was there before.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    step = win.step
+    def drafted(name, js):
+        if name == "insert":
+            win.composer = "owner draft"
+            return {"send_guard_insert": True, "ok": False, "why": "not empty"}
+        return step(name, js)
+    monkeypatch.setattr(win, "step", drafted)
+    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    assert ask.run() == 8
+    captured = capsys.readouterr()
+    assert captured.out == "" and win.clicks == 1
+    assert win.composer == "owner draft"
+    assert "already held text before the reply was typed" in captured.err
+    assert "may be left" not in captured.err
+    assert ask.main.next_move == ask.REPLY_DRAFT_NEXT
+    assert f"NEXT: {ask.REPLY_DRAFT_NEXT}" in captured.err
+
+
+@pytest.mark.parametrize("when", ["claimed", "opened"])
+def test_a_reply_dismisses_the_workspace_policy_modal(
+        world, capsys, monkeypatch, when):
+    # Finding 17:8: run_prompt dismisses the workspace-policy modal before
+    # typing and run_reply did not, so a reply window behind it failed with
+    # exit 8. The modal is up when the reply starts, or comes up over the
+    # conversation's navigation; either way it is dismissed and the reply goes.
+    conv = start_conversation(world, capsys)
+    win = world.windows[WORKER]
+    win.policy = when == "claimed"
+    state, cmd = win.state, win.cmd
+    monkeypatch.setattr(win, "state", lambda: dict(
+        state(), policy=getattr(win, "policy", False),
+        composer=not getattr(win, "policy", False)))
+    def navigate(method, params=None):
+        got = cmd(method, params)
+        if (when == "opened" and not dismissed
+                and params["url"].startswith(cdp.CONVERSATION_URL)):
+            win.policy = True
+        return got
+    monkeypatch.setattr(win, "cmd", navigate)
+    evaluate = win.evaluate
+    monkeypatch.setattr(win, "evaluate", lambda js: False if js.startswith(
+        "new RegExp(") else evaluate(js))     # open_conversation's failed page
+    dismissed = []
+    def dismiss(ws, tries=3):
+        dismissed.append(win.conv)
+        win.policy = False
+        return True
+    monkeypatch.setattr(ask, "dismiss_policy", dismiss)
+    monkeypatch.setattr(ask, "window_live",
+                        lambda st: not st.get("policy"))
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert dismissed, "the modal was dismissed"
+    assert world.account.conversations[conv] == [PROMPT, "More context."]
+
+
 @pytest.mark.parametrize("pending", ["status", "exchange"])
 def test_a_reply_whose_user_turn_registers_slowly_is_not_refused(
         world, capsys, monkeypatch, pending):

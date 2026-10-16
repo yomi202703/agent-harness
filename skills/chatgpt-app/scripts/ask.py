@@ -4759,6 +4759,11 @@ REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
               "conversation's composer")
 REPLY_LEFT_NEXT = ("empty that conversation's composer, which may hold the "
                    "reply text a later reply refuses")
+# Said when the composer held text before the reply was typed: not this
+# reply's, so the owner decides what it is; every reply refuses it meanwhile.
+REPLY_DRAFT_NEXT = ("report that the conversation's composer held text before "
+                    "the reply was typed (a draft not from this reply), which "
+                    "every reply refuses until the owner empties it")
 
 
 def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
@@ -4769,6 +4774,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     clock.reply = True
     clock.reply_own = None
     clock.enter("prepare")
+    if read_state(ws).get("policy"):
+        dismiss_policy(ws)
     wait_signed_in(ws, port=where)
     try:
         before = issued_record(conv).get("history")
@@ -4787,7 +4794,12 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     # This reply's prompt number on the branch (0 first), from the proof it
     # continues: a fetch may save past it before it settles (finding 14:6).
     clock.reply_own = sum(1 for node in before if _role(node) == "user")
-    if not open_conversation(ws, conv):
+    # The navigation boots the page again, and a workspace account's policy
+    # modal can come up over it as over a new window (finding 17:8).
+    opened = open_conversation(ws, conv)
+    if not opened and read_state(ws).get("policy") and dismiss_policy(ws):
+        opened = open_conversation(ws, conv, refresh=True)
+    if not opened:
         print("ERROR: the requested conversation did not open; nothing sent",
               file=sys.stderr)
         return 8
@@ -4810,6 +4822,15 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         return 8
     clock.left = _run_prompt.left = "typed"
     _typed, refusal = insert_prompt(ws, prompt, token)
+    if refusal and refusal.startswith(SEND_STEP_REFUSALS["not empty"]):
+        # Refused before any text went in: the composer held text that is
+        # not this reply, which no take-back may touch (finding 17:7).
+        disarm_guard(ws, token)
+        print(f"ERROR: that conversation's composer already held text before "
+              f"the reply was typed, which is left as it is; nothing typed or "
+              f"sent", file=sys.stderr)
+        main.next_move = REPLY_DRAFT_NEXT
+        return 8
     if refusal:
         # A refused insertion can leave part of the text in this existing
         # conversation's composer, which every later reply would refuse.
