@@ -1,0 +1,9 @@
+# TODO row t-ah-20261016-183906 (d-ah-20261015-144840): isolate CLAUDE_CONFIG_DIR in the farm integrate tests.
+lane = "farm-test-iso-1"
+owned_paths = ["tests/test_farm_integrate.py", "tests/test_farm_any_repo.py"]
+forbidden_paths = ["contracts/**", "docs/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "farm-integrate-tests"
+command = ["python3", "-m", "pytest", "-q", "tests/test_farm_integrate.py", "tests/test_farm_any_repo.py"]
