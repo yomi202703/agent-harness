@@ -288,6 +288,12 @@ def main(argv: list[str] | None = None) -> int:
               f"not {args.lane!r}", file=sys.stderr)
         return 1
 
+    try:
+        _load("spec").check_open(repo, contract)
+    except (ValueError, OSError) as exc:
+        print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+        return 1
+
     base = _git(repo, "rev-parse", "HEAD")
     if base.returncode != 0:
         print(f"open-lane: {base.stderr.strip()}", file=sys.stderr)
@@ -337,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         lane=args.lane,
         worktree=registry_mod.store_path(Path(args.worktree).resolve()),
         contract=contract_rel, contract_sha256=digest, base_commit=base_commit,
+        row_id=contract.row_id, spec=contract.spec,
         opened_at=args.now or datetime.now(timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"))
     worktree = registry_mod.worktree_path(entry)

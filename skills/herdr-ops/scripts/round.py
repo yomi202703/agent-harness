@@ -16,7 +16,10 @@ with no findings, acceptance passed and no item is open. An outside check
 that did not complete or cannot be read stops the round with stop_state died
 and spends no round: --retry resumes at the outside check on the same record.
 
-Required: --lane --worktree --branch --base --unit --row --round-dir.
+Required: --lane --worktree --branch --base --row --round-dir.
+V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
+lane, and queues a LANDING request on main after a clean completed review.
+--unit and the quotation/admission gates apply only to legacy/v2 rows.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
@@ -62,6 +65,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -72,6 +76,7 @@ import _run_state as R
 import _reports as P
 import _worker_failure as F
 import _worktree as W
+import _spec as S
 import wait_any as A
 
 VERB = "round"
@@ -229,7 +234,11 @@ def assignment(args):
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
     if row.get("status") != "open":
-        refuse("round_row", "row status must be open", "Work an open v2 row.")
+        refuse("round_row", "row status must be open", "Work an open row.")
+    if "spec" in row:
+        S.row(args.worktree, args.row)
+        S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
+        return S.V3.worker_brief(Path(args.worktree), args.row)
     if row.get("decision") != args.unit:
         refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
     if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
@@ -251,6 +260,10 @@ def quotation(args):
     for line in queue.read_text(encoding="utf-8").splitlines():
         row = json.loads(line) if line.strip() else None
         if isinstance(row, dict) and row.get("id") == args.row:
+            if "spec" in row:
+                return ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
+                        "edits to the Spec itself even when Owned paths includes docs/specs/**. "
+                        "Workers may update Execution notes, not adopt new requirements.\n")
             quote = row.get("quote")
             if not isinstance(quote, dict):
                 return ""
@@ -316,7 +329,7 @@ def task_text(args, previous, record):
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     for answer in record["answers"]:
-        if not answer["answer"].startswith(C.OWNER_WORDS):
+        if not answer["answer"].startswith(C.OWNER_WORDS) and not S.row(args.worktree, args.row):
             try:
                 C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row})
             except (OSError, ValueError, TypeError) as exc:
@@ -664,6 +677,10 @@ def run(args, previous, record, save, resume=False):
         record["stage"] = "cleanup"
         save()
     record["verdict"] = round_verdict(record)
+    if S.row(args.worktree, args.row) and record["verdict"] == "ok":
+        record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
+            record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]])
+        save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
     escalation = (record.get("escalation") or {}).get("to")
     record.update(stage="complete", stop_state=None, exit_code=(
@@ -698,7 +715,7 @@ def outside_check(args, record, save):
     record.setdefault("outside_attempts", []).append(str(out_dir))
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base", args.base,
-                      "--commit", commit, "--row", args.row, "--unit", args.unit,
+                      "--commit", commit, "--row", args.row, "--unit", args.unit or "",
                       "--round", loop_round(record), "--out-dir", out_dir,
                       "--timeout-ms", args.outside_timeout_ms)
     except Refusal as exc:
@@ -766,7 +783,9 @@ def failure_output(test, output):
 
 
 def acceptance(args, record, save):
-    command = row_of(args).get("acceptance")
+    row = row_of(args)
+    command = (shlex.join([sys.executable, "scripts/todo_v3.py", "acceptance", "--row", args.row])
+               if "spec" in row else row.get("acceptance"))
     commit = record["judged_commit"]
     try:
         code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
@@ -817,7 +836,7 @@ def judge(args, previous, record):
                                     "root": root_of(item["same_theme_as"], rows)} for item in behind]
     orchestrated = {root for old in previous for root in (old.get("escalation") or {}).get("roots", [])}
     roots = sorted({item["root"] for item in record["left_behind_items"]})
-    if roots:
+    if roots and not S.row(args.worktree, args.row):
         record["escalation"] = {"to": "owner" if orchestrated & set(roots) else "orchestrator", "roots": roots}
     record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
                       and record["acceptance"]["passed"] and record.get("clean", False)
@@ -1109,8 +1128,9 @@ def drive(args, directory):
 
 def main(argv=None):
     parser = RoundParser(description=__doc__)
-    for flag in ("lane", "worktree", "branch", "base", "unit", "row", "round-dir"):
+    for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
+    parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
