@@ -25,8 +25,15 @@ def main():
         )
         if not changed.strip():
             return 0
+        # Installed links point at the main checkout, so a linked worktree gets
+        # the portable source check only, as the commit gate does since 1079df71.
+        dirs = subprocess.check_output(
+            ['git', '-C', str(root), 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'],
+            text=True).split()
+        linked = Path(dirs[0]).resolve() != Path(dirs[1]).resolve()
         result = subprocess.run([sys.executable, str(root / 'scripts/check_skill_lifecycle.py'),
-                                 '--repo', str(root), '--live'], cwd=cwd, capture_output=True, text=True)
+                                 '--repo', str(root)] + ([] if linked else ['--live']),
+                                cwd=cwd, capture_output=True, text=True)
         if result.returncode:
             reason = result.stdout + result.stderr
             print(json.dumps({'decision': 'block', 'reason': reason}))
