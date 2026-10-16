@@ -563,8 +563,10 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
 
     # Slugs are lossy: e.g. lane.a and lane-a share one directory. Never
     # remove a directory whose transcript identifies another original cwd.
-    # A transcript with no cwd line (only summaries, say) names no owner, so
-    # it neither keeps the directory nor counts as this worktree's.
+    # A transcript with no cwd line (only summaries, say) names no owner: it
+    # goes with a directory another record ties to this worktree, but alone
+    # it may be another cwd's, so it keeps the directory.
+    owned = False
     index = project / "sessions-index.json"
     if index.exists():
         data = json.loads(index.read_text(encoding="utf-8"))
@@ -573,6 +575,8 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
         original = data.get("originalPath")
         if original is not None and original != str(worktree):
             return f"another cwd owns {index}: {original}"
+        owned = original == str(worktree)
+    unowned = []
     for transcript in transcripts:
         if transcript.is_symlink():
             return f"transcript is a symlink: {transcript}"
@@ -584,7 +588,12 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
                 if isinstance(data, dict) and "cwd" in data:
                     if data["cwd"] != str(worktree):
                         return f"another cwd owns {transcript}: {data['cwd']}"
+                    owned = True
                     break
+            else:
+                unowned.append(transcript)
+    if unowned and not owned:
+        return f"cannot establish project ownership: {unowned[0]} names no cwd"
     return ""
 
 
@@ -687,7 +696,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"close-lane: lane {args.lane!r} is not closed; "
                   "--claude-project-only requires a closed row", file=sys.stderr)
             return 2
-        problem = close_claude_project(registry_mod.worktree_path(entry), claude_retry)
+        # The close kept the project with a kept herdr run, whose worker may
+        # still be writing; recheck those runs and keep it while any remain.
+        worktree = registry_mod.worktree_path(entry)
+        try:
+            runs_problem = close_herdr_runs(repo, args.lane, herdr_cleanup_script(worktree))
+        except OSError as exc:
+            runs_problem = f"herdr runs tied to the lane were not checked: {exc}"
+        problem = close_claude_project(
+            worktree, claude_retry,
+            "herdr runs tied to the lane were kept" if runs_problem else "")
+        if runs_problem:
+            print(f"close-lane: {runs_problem}", file=sys.stderr)
         if problem:
             print(f"close-lane: {problem}", file=sys.stderr)
             return 1

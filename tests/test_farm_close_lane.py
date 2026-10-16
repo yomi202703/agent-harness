@@ -1080,6 +1080,34 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertEqual(self.mod.close_claude_project(self.worktree), "")
         self.assertFalse(mine.exists())
 
+    def test_a_project_whose_transcripts_name_no_cwd_is_kept(self) -> None:
+        # lane.demo and lane-demo share one directory; a summary-only
+        # transcript there may be the other cwd's, and nothing ties it here.
+        mine = self.project(self.mod.claude_project_name(self.worktree))
+        (mine / "s-2.jsonl").write_text(json.dumps({"type": "summary"}) + "\n",
+                                        encoding="utf-8")
+        self.assertIn("cannot establish project ownership",
+                      self.mod.close_claude_project(self.worktree))
+        self.assertTrue((mine / "s-2.jsonl").is_file())
+
+    def test_the_retry_keeps_the_project_while_herdr_runs_are_kept(self) -> None:
+        # The close kept the project with a run whose worker was working; the
+        # retry rechecks those runs instead of trusting the sessions record.
+        mine = self.mine()
+        kept = "herdr runs tied to the lane were kept: working"
+        retry = ["demo", "--repo", str(self.repo), "--registry", str(self.registry),
+                 "--claude-project-only"]
+        errors = io.StringIO()
+        with patch.object(self.mod, "close_herdr_runs", return_value=kept), \
+                redirect_stderr(errors):
+            self.assertEqual(self.run_close(), 1)
+            self.assertEqual(self.mod.main(retry), 1)
+        self.assertTrue((mine / "s-1.jsonl").is_file())
+        self.assertEqual(errors.getvalue().count(
+            f"Claude project kept: {mine} (herdr runs tied to the lane were kept)"), 2)
+        self.assertEqual(self.mod.main(retry), 0)
+        self.assertFalse(mine.exists())
+
     def long_worktree(self) -> Path:
         long = self.base / ("long-segment-" * 16) / "lane-demo"
         long.mkdir(parents=True)
