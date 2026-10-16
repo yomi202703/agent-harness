@@ -18,7 +18,7 @@ ask.py show CONVERSATION_ID       # a conversation a send issued
 ```
 
 - A conversation is shown by its id in the viewer: one visible instance on port 9340, started by the first `show`. The viewer is raised and the owner is moved to it, AeroSpace room included, and nothing is put back.
-- `--show` acts once the reply has settled and its id is issued, so tell the owner it appears when the answer is done. A failed show does not change the run's exit code: the id is already printed, and the `NEXT:` line says how to show it again.
+- `--show` acts once the reply has settled, so tell the owner it appears when the answer is done. The id is issued and printed earlier, at registration; a send whose reply had not settled by its deadline (exit 11) shows nothing, and its `NEXT:` line names `ask.py show <id>` for after the fetch returns it. A failed show does not change the run's exit code: the id is already printed, and the `NEXT:` line says how to show it again.
 - `show` takes only an id a send printed. Any other id exits 10 before the app is touched.
 
 ## Follow-ups
