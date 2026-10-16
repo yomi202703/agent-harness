@@ -633,7 +633,16 @@ def migrate(root: Path, queue: Path | None = None):
         if v3_queue(queue):
             load(root, queue)
             return False
-        rows, texts = project_migration(root, before, claim=True)
+        # A run interrupted after publishing its specs left the consolidated
+        # id in that spec; a retry reuses it rather than claiming a new one,
+        # so it reproduces the same text and finishes (section 10.8).
+        previous = root / CONSOLIDATED_SPEC
+        found = (re.match(r"# Migrated work (t-ah-\d{8}-\d{6})\n", file_text(root, CONSOLIDATED_SPEC))
+                 if previous.is_file() else None)
+        if found:
+            rows, texts = project_migration(root, before, consolidated=found.group(1))
+        else:
+            rows, texts = project_migration(root, before, claim=True)
         archive = root / ARCHIVE
         if archive.exists() and archive.read_bytes() != before_bytes:
             raise V3Error(f"{ARCHIVE} already exists with different bytes; never overwrite history")
