@@ -52,8 +52,8 @@ IDLE_SECONDS = 1800
 ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
 # Each managed port's own CODEX_HOME. The app keeps its prompt drafts there
 # (.codex-global-state.json), and every process sharing one home shares one
-# new-chat draft, last writer wins (reference/ui-contract.md, the shared
-# draft); a managed instance therefore never runs on the owner's ~/.codex.
+# new-chat draft, last writer wins (reference/ui-contract.md, Drafts, mode
+# and reasoning picker); a managed instance therefore never runs on the owner's ~/.codex.
 # The sign-in lives there too, so the owner signs in once per home
 # (`ask.py signin --port N`). Not under CACHE_DIR: macOS may purge a cache,
 # and that would sign the home out.
@@ -134,7 +134,7 @@ CONVERSATION_FAILED = r"会話を読み込めませんでした|couldn.t load"
 NEW_WINDOW_ITEM = "新しいウィンドウ"
 NEW_WINDOW_ITEM_EN = "New Window"
 # The app has two product modes, ChatGPT and Codex (measured on 26.1007.30912,
-# 2026-10-13; reference/ui-contract.md, the app's mode). A sidebar button,
+# 2026-10-13; reference/ui-contract.md, Drafts, mode and reasoning picker). A sidebar button,
 # labelled モード切り替え、現在のモード: <mode> (Switch mode, current mode:
 # <mode>) and showing the mode's name, opens a menu of the two; a page in
 # Codex mode has a composer but no ChatGPT model picker, so no send can run
@@ -379,6 +379,14 @@ TIMED_OUT_EXIT = {"issued": 11, "stored": 11, "settled": 0}
 FINISH_S = 2
 
 
+def print_stored_id(clock):
+    """Print a registered reply's previously issued id without an attempt
+    write: after the deadline, main's finalize_attempt records it."""
+    clock.printed_id = clock.conversation_id
+    clock.left = _run_prompt.left = "issued"
+    print(clock.printed_id, flush=True)
+
+
 def timed_out(clock, left, port=PORT):
     """Report a send that met its deadline in `clock.stage`; exit 5.
 
@@ -398,7 +406,7 @@ def timed_out(clock, left, port=PORT):
     if clock.conversation_id:
         what += f"; conversation {clock.conversation_id} is known"
     if left == "stored" and clock.conversation_id and not clock.printed_id:
-        publish_id(clock, clock.conversation_id)
+        print_stored_id(clock)
     set_outcome(phase=stage)
     clock.reported_timeout = True
     clock.done()
@@ -2794,7 +2802,8 @@ def pending_reply_error(conv, path):
 
 # pending_reply_error's refusal. The turn may be a reply stored otherwise or
 # the owner's own after a click that sent nothing; only the owner can tell
-# them apart, so the NEXT names the mark that releases it (finding 15:7).
+# them apart, so the NEXT names the mark that releases it (finding 15:7;
+# inspection_failure).
 PENDING_REPLY_DIFFERS = ("the stored user turn after the saved history is "
                          "not the reply typed")
 
@@ -3031,8 +3040,8 @@ def _js_send_step(token, marker, prompt, body):
     execCommand itself, and the send button's click, cannot be proved
     against from the same evaluation. Between paste pieces the step proves
     the page and selection again before another edit; after the final edit
-    it only reads and refuses (ui-contract.md, the open point on the edit's
-    own events).
+    it only reads and refuses (ui-contract.md, Composer and guarded
+    interaction).
     """
     return r"""(() => {
       const g = %s;
@@ -4340,6 +4349,9 @@ def inspection_failure(conv, error, phase):
                 port=getattr(claim, "signed_out", None))
     if reason == "proof_unread":
         set_outcome(path=proof_error_file(conv, error))
+    elif reason == "contradicted" and str(error).startswith(PENDING_REPLY_DIFFERS):
+        # Only the owner can release it, by emptying this mark (finding 15:7).
+        set_outcome(path=replied_file(conv))
     print(f"ERROR: {error}", file=sys.stderr)
     return code
 
@@ -4986,6 +4998,8 @@ def await_reply_issue(ws, conv, prompt, before, clock):
                     # be streaming and will be checked as a finished snapshot.
                     registered = dict(graph, current_node=node["id"])
                     clock.left = _run_prompt.left = "stored"
+                    # The stored reply is the typed one: the composer gave it up.
+                    clock.composer = "clean"
                     err = remember_history(conv, registered, registration=True)
                     if proof_unwritten(err):
                         # Proven sent, only its proof unwritten or unread:
@@ -5256,8 +5270,9 @@ def settled_reply_snapshot(ws, conv, own=None, tries=30):
     proof's last prompt, which a fetch may have saved past (finding 14:6).
 
     Only a contradicted proof is refused. A branch that fails the turn
-    checks (an answer carrying another turn_exchange_id, the open handoff
-    case of reference/ui-contract.md) contradicts nothing sent or saved: it
+    checks (an answer carrying another turn_exchange_id, the measured
+    local.handoff of reference/ui-contract.md, Request service and graph
+    proof) contradicts nothing sent or saved: it
     is asked again as a send's settled_snapshot asks, `tries` times, and is
     then unsettled, never refused (finding 22:3)."""
     if own is None:
@@ -5553,8 +5568,7 @@ def run():
             # Registration already proved the reply in its durable, previously
             # issued conversation; do not start disk writes after unwinding.
             with send_output(clock):
-                clock.printed_id = clock.conversation_id
-                print(clock.printed_id, flush=True)
+                print_stored_id(clock)
     clock = getattr(main, "clock", None)
     try:
         with send_output(clock):
