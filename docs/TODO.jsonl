@@ -16,4 +16,5 @@
 {"id": "t-ah-20261018-000115", "spec": "docs/specs/herdr-ops-whole-tree-quotes.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 3aed0a02a9d52fff18a524fa811ab1b27c2a987e t-ah-20261018-000115 DONE: Whole-tree quotes landed; 8:2 to a new row."}
 {"id": "t-ah-20261018-010002", "spec": "docs/specs/herdr-ops-quotation-base.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-014504", "spec": "docs/specs/chatgpt-app-reply-contradicted.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261018-020732", "spec": "docs/specs/spec-writing.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "open", "p": 3, "depends_on": [], "reason": ""}
