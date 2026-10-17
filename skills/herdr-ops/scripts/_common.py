@@ -35,6 +35,8 @@ def quotation_sources(worktree, row_id=None, base=None):
     row_id remains accepted for callers carrying the task identity; quotations
     are no longer restricted to that row. Batch blob reads avoid a process per
     tracked path, and preserve newlines and JSON escaping exactly as committed.
+    The queue also supplies its rows' decoded strings, so JSON escaping does not
+    prevent quoting a row's prose verbatim. One read per worktree and commit.
     """
     if not worktree or not isinstance(base, str) or not base:
         raise ValueError("quotations require the worktree and its pinned base commit")
@@ -46,6 +48,16 @@ def quotation_sources(worktree, row_id=None, base=None):
         return proc.stdout
 
     commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode("ascii")
+    key = (str(Path(worktree).resolve()), commit)
+    if key not in _quotation_cache:
+        _quotation_cache[key] = _read_tree(git, commit)
+    return _quotation_cache[key]
+
+
+_quotation_cache = {}
+
+
+def _read_tree(git, commit):
     paths = []
     for record in git("ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
         if record:
@@ -64,7 +76,27 @@ def quotation_sources(worktree, row_id=None, base=None):
         offset = end + 1
         passages[oid] = [blobs[offset:offset + int(size)].decode("utf-8", errors="surrogateescape")]
         offset += int(size) + 1
-    return {path: passages[oid] for path, oid in paths}
+    sources = {path: passages[oid] for path, oid in paths}
+
+    def strings(value):
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, dict):
+            return [s for v in value.values() for s in strings(v)]
+        if isinstance(value, list):
+            return [s for v in value for s in strings(v)]
+        return []
+
+    queue = sources.get("docs/TODO.jsonl")
+    if queue:
+        decoded = []
+        for line in queue[0].splitlines():
+            try:
+                decoded += strings(json.loads(line))
+            except ValueError:
+                pass
+        sources["docs/TODO.jsonl"] = queue + decoded
+    return sources
 
 
 def require_quotation(text, sources, file=None):
