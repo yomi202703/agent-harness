@@ -19,7 +19,7 @@ and spends no round: --retry resumes at the outside check on the same record.
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and queues a LANDING request on main after a clean completed review.
---unit, the answer quotation gate and the row admission gate apply only to legacy/v2 rows.
+--unit and the row admission gate apply only to legacy/v2 rows.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
@@ -320,7 +320,7 @@ def task_text(args, previous, record):
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     for answer in record["answers"]:
-        if not answer["answer"].startswith(C.OWNER_WORDS) and not S.row(args.worktree, args.row):
+        if not answer["answer"].startswith(C.OWNER_WORDS):
             try:
                 C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row,
                                                      "quotation_base": args.base})
