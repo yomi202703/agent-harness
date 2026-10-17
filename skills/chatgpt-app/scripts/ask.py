@@ -2561,10 +2561,15 @@ def click_once(ws, token, prompt, clock, refusals=None):
     update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
     clock.click = "maybe"
     clock.click_called = True
-    clicked, refusal = click_send(ws, token, prompt, refusals=refusals or SEND_STEP_REFUSALS)
+    refusals = refusals or SEND_STEP_REFUSALS
+    clicked, refusal = click_send(ws, token, prompt, refusals=refusals)
     if clicked is False:
         clock.click = "no"
-        update_attempt(clock, click="no", outcome="reserved")
+        # Only the last try's 'no button' answer read the composer empty.
+        if refusal == refusals["no button"] + " before the prompt was sent":
+            clock.composer = "clean"
+        update_attempt(clock, click="no", outcome="reserved",
+                       composer=getattr(clock, "composer", "uncertain"))
     elif clicked is True:
         clock.click = "yes"
         update_attempt(clock, click="yes")
@@ -5282,13 +5287,11 @@ def settled_reply_snapshot(ws, conv, own=None, tries=30):
     return None, err, False
 
 
-def run_prompt(ws, target, prompt, port=PORT, timeout=DEFAULT_TIMEOUT,
-               meta_path=None, effort=DEFAULT_EFFORT, clock=None):
+def run_prompt(ws, target, prompt, clock, port=PORT, timeout=DEFAULT_TIMEOUT,
+               meta_path=None, effort=DEFAULT_EFFORT):
     """Run one reserved send in a claimed window, with one possible click.
     Print the id at exact stored-prompt issuance and then prove completion.
-    The original SendClock bounds every stage and all output."""
-    if clock is None:
-        clock = SendClock(timeout)
+    The original SendClock, its attempt reserved, bounds every stage and all output."""
     try:
         return _run_prompt(ws, target, prompt, port, timeout, meta_path,
                            effort, clock)
