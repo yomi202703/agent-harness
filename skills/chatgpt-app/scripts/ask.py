@@ -375,6 +375,8 @@ class SendClock:
 # timed_out's exit by what the send had done: the id is the result once
 # printed, so a later expiry is unsettled (11) or, after settling, success.
 TIMED_OUT_EXIT = {"issued": 11, "stored": 11, "settled": 0}
+# Seconds of a send's deadline kept for its attempt record's final write.
+FINISH_S = 2
 
 
 def timed_out(clock, left, port=PORT):
@@ -2527,6 +2529,21 @@ def finish_attempt(clock, rc):
                    phase=clock.stage or clock.last_stage,
                    proof="contradicted" if rc == 9 else "settled" if state == "settled" else "incomplete",
                    owner_action_required=state not in ("settled", "safe_before_click"))
+
+
+def finalize_attempt(clock, end):
+    """finish_attempt in what the send left of its original deadline `end`."""
+    if not getattr(clock, "attempt_id", None):
+        return
+    final = SendClock(clock.timeout, clock.started)
+    final.deadline = end
+    try:
+        with final.bounded():
+            finish_attempt(clock, getattr(clock, "rc", 5))
+    except (cdp.SendDeadline, TimeoutError, OSError, ValueError) as exc:
+        with send_output(clock):
+            print(f"ERROR: attempt {clock.attempt_id} keeps its last durable state: "
+                  f"{exc or 'the deadline passed'}", file=sys.stderr)
 
 
 def port_held(port):
@@ -4683,6 +4700,21 @@ def main(argv=None):
         clock.deadline = min(clock.deadline, inherited)
     main.clock = clock
     clock.stage = "input" if prompt_file is not None else "claim"
+    # The attempt record's final write takes the end of the original
+    # deadline, after the send's own alarm is off: inside it, every lock
+    # wait and write after expiry is interrupted.
+    end = clock.deadline
+    clock.deadline -= min(FINISH_S, timeout / 10)
+    try:
+        return _send_bounded(clock, args, prompt_file, port, window, pinned,
+                             show_after, wait, max_instances, timeout,
+                             meta_path, effort)
+    finally:
+        finalize_attempt(clock, end)
+
+
+def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
+                  wait, max_instances, timeout, meta_path, effort):
     with send_output(clock):
         try:
             with clock.bounded():
@@ -4774,7 +4806,7 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
         rc = exception_exit(clock, exc)
         raise
     finally:
-        finish_attempt(clock, rc)
+        clock.rc = rc  # main's finalize_attempt records it
     if target is None:
         return rc
     # The id went to stdout at issuance (run_prompt), before the reply.
