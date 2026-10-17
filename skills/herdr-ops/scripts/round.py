@@ -236,7 +236,6 @@ def assignment(args):
     if row.get("status") != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
-        S.row(args.worktree, args.row)
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
         return S.V3.worker_brief(Path(args.worktree), args.row)
     if row.get("decision") != args.unit:
