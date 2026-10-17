@@ -28,3 +28,8 @@ No change to docs/specs/todo-v3.md or any other adopted spec until the owner ado
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide the content and report choices.
+
+## Execution notes
+
+Reconciliation eea54b378540b16777e79ef95e6098549bebb365 t-ah-20261018-020732 CONSOLIDATE: Carried into t-ah-20261018-042227 per d-ah-20261018-042132 Target: t-ah-20261018-042227.
+
