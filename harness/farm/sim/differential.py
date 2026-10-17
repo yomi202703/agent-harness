@@ -115,7 +115,9 @@ from . import invariants, model
 # The farm modules the replay repository needs. Named, not globbed: `sim/` is a
 # sibling here and a directory copy would drag it in.
 FARM_MODULES = ("attest", "contract", "fixgate", "hookcheck", "integrate",
-                "receipts", "registry", "scope")
+                "receipts", "registry", "scope", "spec")
+# spec.py imports the TODO v3 implementation from the install root's scripts/.
+TODO_V3 = ("scripts", "todo_v3.py")
 HOOK = ("scripts", "git-hooks", "reference-transaction")
 # The contract's acceptance command, as model.acceptance_exit defines it.
 RUN_STUB = """#!/bin/sh
@@ -250,6 +252,8 @@ def _build(root: Path, source: Path) -> _Replay:
     hook_source = source.joinpath(*HOOK)
     if not hook_source.is_file():
         raise CannotReplay(f"{source} carries no {'/'.join(HOOK)}")
+    if not source.joinpath(*TODO_V3).is_file():
+        raise CannotReplay(f"{source} carries no {'/'.join(TODO_V3)}")
 
     repo = root / "repo"
     repo.mkdir(parents=True)
@@ -272,6 +276,8 @@ def _build(root: Path, source: Path) -> _Replay:
     for name in FARM_MODULES:
         shutil.copyfile(source / "harness" / "farm" / f"{name}.py",
                         farm / f"{name}.py")
+    root.joinpath("install", TODO_V3[0]).mkdir()
+    shutil.copyfile(source.joinpath(*TODO_V3), root.joinpath("install", *TODO_V3))
     (repo / "contracts").mkdir()
     (repo / "contracts" / "lanes.jsonl").write_text("", encoding="utf-8")
 

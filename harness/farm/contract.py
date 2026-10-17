@@ -40,6 +40,8 @@ class Contract:
     acceptance: list[Acceptance]
     on_deviation: str
     test_paths: list[str] = field(default_factory=lambda: list(DEFAULT_TEST_PATHS))
+    row_id: str = ""
+    spec: str = ""
 
 
 def _parse(path: Path) -> dict:
@@ -103,4 +105,6 @@ def load(path: Path) -> Contract:
         acceptance=acceptance,
         on_deviation=str(data["on_deviation"]),
         test_paths=list(data.get("test_paths", DEFAULT_TEST_PATHS)),
+        row_id=str(data.get("row_id", "")),
+        spec=str(data.get("spec", "")),
     )

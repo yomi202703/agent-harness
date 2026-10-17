@@ -56,6 +56,9 @@ Exit codes:
      checkout cannot be shown removed; main is unchanged
   6  landed, but closing the lane (close_lane.py, which a landing runs
      itself) did not finish
+  7  landed, but the controller's reconciliation was not recorded; rerun with
+     the same owner input before closing the lane, with another outcome if
+     the recorded one cannot hold
 """
 from __future__ import annotations
 
@@ -65,6 +68,7 @@ import datetime
 import fcntl
 import hashlib
 import importlib.util
+import json
 import os
 import shlex
 import shutil
@@ -189,6 +193,10 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
                               f"{entry.base_commit}..{head}").split("\n") if p]
     issues.extend(f"(c) {line}" for line in scope_mod.check_scope(
         changed, contract.owned_paths, contract.forbidden_paths))
+    try:
+        _load("spec").check_lane(repo, lane, contract, entry)
+    except (ValueError, OSError) as exc:
+        issues.append(f"(c) Spec binding/scope: {exc}")
 
     # (d) receipts, bound to this tree
     tree = git(repo, "rev-parse", f"{head}^{{tree}}").strip()
@@ -682,7 +690,29 @@ def already_landed(lane: str, head: str, main: str) -> int:
     return EXIT_READY
 
 
-def land(repo: Path, lane: str) -> int:
+def finish_landing(repo, lane, head, args, commit=None):
+    registry = _load("registry")
+    entry = registry.find(registry.registry_path(repo), lane)
+    contract = _load("contract").load(repo / entry.contract)
+    spec = _load("spec")
+    if spec.enabled(repo):
+        try:
+            spec.preflight(repo, contract, entry, head, args)
+            if commit is None:
+                receipt = json.loads(candidate_receipt_path(repo, lane).read_text())
+                if receipt["lane_head"] != head:
+                    raise ValueError("candidate receipt is for a different lane head")
+                commit = receipt["commit"]
+            spec.finish(repo, contract, entry, commit, args)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"integrate: {lane} landed, but reconciliation is incomplete: {exc}; "
+                  "rerun integration with the same owner input; change --outcome and --note "
+                  "if the failure is the outcome's own (for example DONE's acceptance on main)", file=sys.stderr)
+            return 7
+    return close_landed(repo, lane)
+
+
+def land(repo: Path, lane: str, args=None) -> int:
     with integration_lock(repo) as holder:
         if holder is not None:
             print(f"integrate: another landing holds the integration lock "
@@ -692,8 +722,17 @@ def land(repo: Path, lane: str) -> int:
         if issues:
             return refuse(lane, issues)
         assert head is not None
+        registry_mod = _load("registry")
+        entry = registry_mod.find(registry_mod.registry_path(repo), lane)
+        contract = _load("contract").load(repo / entry.contract)
+        try:
+            _load("spec").preflight(repo, contract, entry, head, args)
+        except (ValueError, OSError) as exc:
+            return refuse(lane, [f"(h) {exc}"])
         main = main_head(repo)
         if is_landed(repo, main, head):
+            if _load("spec").enabled(repo):
+                return finish_landing(repo, lane, head, args)
             return already_landed(lane, head, main)
         stale = is_stale(repo, main, head)
         print(f"integrate: {lane} passes every check at {head[:12]}"
@@ -758,8 +797,9 @@ def land(repo: Path, lane: str) -> int:
             return EXIT_REFUSED
         new_main = main_head(repo)
         print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
-        report_stale(repo, lane, new_main)
-        return close_landed(repo, lane)
+        finished = finish_landing(repo, lane, head, args, new_main)
+        report_stale(repo, lane, main_head(repo))
+        return finished
 
 
 def close_landed(repo: Path, lane: str) -> int:
@@ -782,11 +822,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".")
     parser.add_argument("--check-only", action="store_true",
                         help="report and stop; do not mint or merge")
+    parser.add_argument("--owner-approved", action="store_true",
+                        help="controller attests that the owner approved this landing")
+    parser.add_argument("--owner-input", help="answered LANDING item in the Human Input Queue")
+    parser.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"))
+    parser.add_argument("--note", help="controller's post-landing reconciliation evidence")
+    parser.add_argument("--target", help="surviving row for CONSOLIDATE")
+    parser.add_argument("--remainder-spec", help="derived Spec for REMAINDER or CONSOLIDATE")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
 
     if not args.check_only:
-        return land(repo, args.lane)
+        return land(repo, args.lane, args)
 
     issues, head = gather_issues(repo, args.lane)
     if issues:
