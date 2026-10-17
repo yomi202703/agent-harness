@@ -188,9 +188,18 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     if len(head) != 40:
         return issues + [f"(e) head {head!r} is not a commit object id"], None
 
+    # Main merged into the lane is main's change, not the lane's: judge (c)
+    # and (f) from where the lane last joined main, when that is at or after
+    # the anchored base.
+    base = entry.base_commit
+    joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, "refs/heads/main"),
+                            capture_output=True, text=True)
+    if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
+        base = joined.stdout.strip()
+
     # (c) the diff sits inside the contract
     changed = [p for p in git(repo, "diff", "--name-only",
-                              f"{entry.base_commit}..{head}").split("\n") if p]
+                              f"{base}..{head}").split("\n") if p]
     issues.extend(f"(c) {line}" for line in scope_mod.check_scope(
         changed, contract.owned_paths, contract.forbidden_paths))
     try:
@@ -207,7 +216,7 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
 
     # (f) every fix commit carries a test change
     issues.extend(f"(f) {line}" for line in fixgate_mod.check_fix_commits(
-        commits_with_paths(repo, entry.base_commit, head), contract.test_paths))
+        commits_with_paths(repo, base, head), contract.test_paths))
 
     return issues, head
 
