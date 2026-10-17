@@ -57,7 +57,8 @@ Exit codes:
   6  landed, but closing the lane (close_lane.py, which a landing runs
      itself) did not finish
   7  landed, but the controller's reconciliation was not recorded; rerun with
-     the same owner input, outcome and note before closing the lane
+     the same owner input before closing the lane, with another outcome if
+     the recorded one cannot hold
 """
 from __future__ import annotations
 
@@ -705,7 +706,8 @@ def finish_landing(repo, lane, head, args, commit=None):
             spec.finish(repo, contract, entry, commit, args)
         except (ValueError, OSError, KeyError) as exc:
             print(f"integrate: {lane} landed, but reconciliation is incomplete: {exc}; "
-                  "rerun integration with the same owner input, outcome and note", file=sys.stderr)
+                  "rerun integration with the same owner input; change --outcome and --note "
+                  "if the failure is the outcome's own (for example DONE's acceptance on main)", file=sys.stderr)
             return 7
     return close_landed(repo, lane)
 

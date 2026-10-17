@@ -81,6 +81,12 @@ def preflight(repo, contract, entry, head, args):
         raise ValueError("owner input must be an answered LANDING request for this row and lane head")
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile after landing")
+    if args.outcome == "DONE":
+        # Known before the merge, so refuse rather than land an unrecordable DONE.
+        rows, _ = V3.load(Path(repo))
+        unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
+        if unmet:
+            raise ValueError(f"DONE needs finished dependencies: {unmet}")
     if args.outcome == "REMAINDER" and not args.remainder_spec:
         raise ValueError("REMAINDER needs --remainder-spec")
     if args.outcome == "CONSOLIDATE" and not (args.target or args.remainder_spec):
