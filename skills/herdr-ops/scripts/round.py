@@ -677,8 +677,15 @@ def run(args, previous, record, save, resume=False):
         save()
     record["verdict"] = round_verdict(record)
     if S.row(args.worktree, args.row) and record["verdict"] == "ok":
-        record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
-            record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]])
+        try:
+            record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
+                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]])
+        except (OSError, ValueError) as exc:
+            # The review is already judged; registering the request is
+            # idempotent, so a --retry resumes here rather than ending the row.
+            refuse("landing_input", str(exc),
+                   "Fix the cause, then --retry this round once; it resumes at the LANDING request.",
+                   F.TRANSIENT_FAILURE)
         save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
     escalation = (record.get("escalation") or {}).get("to")
