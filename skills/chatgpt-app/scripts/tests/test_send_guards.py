@@ -1207,9 +1207,9 @@ def expiring_reply_guard(win, monkeypatch, on_expiry=None):
 
 def test_a_reply_click_never_meets_a_guard_that_expired_in_the_recheck(
         world, capsys, monkeypatch):
-    # The armed record removes itself after a minute, and the recheck between
-    # insertion and click can take longer; the click must run on a record
-    # armed after that recheck, not refuse 'gone' with the text left typed.
+    # The armed record removes itself after a minute, and insertion can take
+    # longer; the click must run on a record armed again just before it, not
+    # refuse 'gone' with the text left typed.
     conv = start_conversation(world, capsys)
     win = world.windows[WORKER]
     expiring_reply_guard(win, monkeypatch)
@@ -1394,9 +1394,9 @@ def _reply_mark(conv):
 @pytest.mark.parametrize("earlier", ["never", "replied"])
 def test_a_reply_whose_click_sent_nothing_leaves_the_reply_mark_as_it_was(
         world, capsys, monkeypatch, earlier):
-    # Finding 14:5: the reply mark is left before the click; a click proven
-    # not to have sent (exit 8) puts it back as it was, so an owner's later
-    # turn is never refused as "not the reply typed".
+    # The reply mark is left only once a reply's user message is saved, so a
+    # click proven not to have sent (exit 8) leaves it as it was, and an
+    # owner's later turn is still fetched.
     conv = start_conversation(world, capsys)
     if earlier == "replied":
         assert ask.main(["reply", conv, "More context."]) == 0
@@ -1420,10 +1420,10 @@ def test_a_reply_whose_click_sent_nothing_leaves_the_reply_mark_as_it_was(
 @pytest.mark.parametrize("owner", [False])
 def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
         world, capsys, monkeypatch, owner):
-    # Finding 14:6: a fetch on another window between the reply's click and
-    # its registration can save the proof through the reply's answer (and an
-    # owner's later turn); the reply's own proofs are then already covered,
-    # not "earlier turns changed", and its answer is its own turn's.
+    # A fetch on another window between the reply's click and its
+    # registration can save the snapshot through the reply's answer; the
+    # reply still registers and settles on its own turn, and its own save
+    # leaves the snapshot through that turn and the reply mark.
     conv = start_conversation(world, capsys)
     win = world.windows[WORKER]
     step = win.step
