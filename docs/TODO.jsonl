@@ -2,7 +2,7 @@
 {"id": "t-ah-20261013-210908", "spec": "docs/specs/t-ah-20261013-210908.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261014-163314", "spec": "docs/specs/t-ah-20261014-163314.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261015-132553", "spec": "docs/specs/t-ah-20261015-132553.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261016-182655", "spec": "docs/specs/t-ah-20261016-182655.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261016-182655", "spec": "docs/specs/t-ah-20261016-182655.md", "status": "done", "p": 1, "depends_on": [], "reason": "Reconciliation 3493c8bf6e8a1f4d8f5d1c725521566c159e84f3 t-ah-20261016-182655 DONE: todo-v3-4 landed as 3493c8bf; queue migrated on main in 69ecf55c (validate passes). Section 13 I: row t-ah-20261018-000115 went from admission (cef840ef) to landing (3aed0a02) with no Design, phase split or required owner question. Two hookup defects found on that run were fixed on main: 16ad84cb, 62874315, 8bad8786."}
 {"id": "t-ah-20261017-022732", "spec": "docs/specs/t-ah-20261017-022732.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261009-162134", "spec": "docs/specs/t-ah-20261009-162134.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261014-133428", "spec": "docs/specs/t-ah-20261014-133428.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
@@ -14,4 +14,5 @@
 {"id": "t-ah-20261018-000113", "spec": "docs/specs/chatgpt-app-after-redesign.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-000114", "spec": "docs/specs/todo-v3-after-landing.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-000115", "spec": "docs/specs/herdr-ops-whole-tree-quotes.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 3aed0a02a9d52fff18a524fa811ab1b27c2a987e t-ah-20261018-000115 DONE: Whole-tree quotes landed; 8:2 to a new row."}
+{"id": "t-ah-20261018-010002", "spec": "docs/specs/herdr-ops-quotation-base.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "open", "p": 3, "depends_on": [], "reason": ""}
