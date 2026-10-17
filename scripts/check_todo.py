@@ -1105,10 +1105,17 @@ def _git_show(directory: Path, spec: str) -> str | None:
     reading as absent: absence skips the staged rules, so one invalid byte
     would otherwise carry a rewrite past them.
     """
+    # A hook in a linked worktree inherits GIT_DIR with no GIT_WORK_TREE, and
+    # git then takes the -C directory as the top level, so `:./TODO.jsonl`
+    # names no blob and a staged queue reads as deleted. Dropping both lets
+    # git find the worktree from the directory itself; GIT_INDEX_FILE stays,
+    # since a partial commit stages into a temporary index.
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("GIT_DIR", "GIT_WORK_TREE")}
     try:
         done = subprocess.run(
             ("git", "-C", str(directory), "show", spec),
-            capture_output=True, check=False)
+            capture_output=True, check=False, env=env)
     except OSError:
         return None
     if done.returncode != 0:
