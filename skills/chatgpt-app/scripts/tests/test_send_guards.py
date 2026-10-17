@@ -1134,7 +1134,7 @@ def test_a_fetch_refuses_an_unreadable_saved_history(
     # conversation (finding 34:2).
     conv = start_conversation(world, capsys)
     if continued:
-        assert ask.mark_replied(conv)[0] is None
+        open(ask.replied_file(conv), "a").close()
     with open(ask.history_file(conv), "w", encoding="utf-8") as handle:
         handle.write("{not json")
     args = ["fetch", conv] if route == "fetch" else ["read", "--all", conv]

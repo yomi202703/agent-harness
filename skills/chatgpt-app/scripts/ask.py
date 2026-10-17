@@ -2727,92 +2727,17 @@ def replied(conv):
     return True
 
 
-def mark_replied(conv, prompt=None, after=None):
-    """Leave the reply mark before a click that may continue `conv`, so a
-    reply whose registration proof is never saved (exit 5 or 11) still makes
-    a later fetch refuse changed earlier turns (finding 12:7). With `prompt`,
-    the mark also holds the typed reply's digest and the saved history's
-    length `after`: until a registration empties it, the next user message
-    after that history must be that reply (pending_reply_error, finding
-    13:6). (error, prior): the error, or None once the mark is there, and
-    the mark's text before it (None when there was none)."""
-    prior = None
-    try:
-        with issued_lock():
-            os.makedirs(os.path.dirname(replied_file(conv)), mode=0o700,
-                        exist_ok=True)
-            try:
-                with open(replied_file(conv), encoding="utf-8") as handle:
-                    prior = handle.read()
-            except FileNotFoundError:
-                pass
-            with open(replied_file(conv), "w" if prompt is not None else "a",
-                      encoding="utf-8") as handle:
-                if prompt is not None:
-                    json.dump({"prompt_sha256": prompt_digest(prompt),
-                               "after": after}, handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            sync_directory(os.path.dirname(replied_file(conv)))
-    except OSError as exc:
-        return f"the reply mark could not be saved: {exc}", prior
-    return None, prior
-
-
-def pending_reply_error(conv, path):
-    """(error, settled) for a reply clicked but never registered (exit 5).
-
-    The mark holds that reply's digest: the first message after the saved
-    history it was typed on must be a user message with exactly that text,
-    or the error is returned. `settled` is True once the path holds that
-    message, so a saved proof through it can empty the mark."""
-    try:
-        with open(replied_file(conv), encoding="utf-8") as handle:
-            raw = handle.read()
-    except FileNotFoundError:
-        return None, False
-    except OSError as exc:
-        return f"{MARK_UNREAD}: {exc}", False
-    if not raw.strip():
-        return None, False
-    try:
-        pending = json.loads(raw)
-        digest, after = pending["prompt_sha256"], pending["after"]
-    except (ValueError, TypeError, KeyError) as exc:
-        return f"{MARK_UNREAD}: {exc}", False
-    if not isinstance(after, int) or not isinstance(digest, str):
-        return f"{MARK_UNREAD}: reshaped", False
-    if len(path) <= after:
-        return None, False
-    msg = _message(path[after]) if _role(path[after]) == "user" else None
-    text = _text(msg) if msg is not None else None
-    if not exact_prompt(text, digest=digest):
-        return PENDING_REPLY_DIFFERS, False
-    return None, True
-
-
-# pending_reply_error's refusal. The turn may be a reply stored otherwise or
-# the owner's own after a click that sent nothing; only the owner can tell
-# them apart, so the NEXT names the mark that releases it (finding 15:7;
-# inspection_failure).
-PENDING_REPLY_DIFFERS = ("the stored user turn after the saved history is "
-                         "not the reply typed")
-
-
 # remember_history's error when the proof was proven but not written: the
 # conversation is not contradicted, so it is unsettled, never refused.
 PROOF_UNSAVED = "the conversation proof could not be saved"
 # Its error when the saved proof could not be read: that contradicts
 # nothing either, so after a send or a registered reply it is unsettled.
 PROOF_UNREAD = "the saved conversation proof could not be read"
-# pending_reply_error's error when the reply mark could not be read: a local
-# file fault like an unread proof, never a refusal (finding 38:3).
-MARK_UNREAD = "the reply mark could not be read"
 
 
 def proof_unread(err):
     """Whether remember_history's error is a local file that was not read."""
-    return bool(err) and err.startswith((PROOF_UNREAD, MARK_UNREAD))
+    return bool(err) and err.startswith(PROOF_UNREAD)
 
 
 def proof_unwritten(err):
@@ -2841,7 +2766,7 @@ def remember_history(conv, graph, own_turn=False):
         except (OSError, ValueError) as exc:
             return f"{PROOF_UNREAD}: {exc}"
         before = record.get("history")
-        settled_pending = covered = False
+        covered = False
         if before:
             if not history_extends(path, before):
                 # A send's own proof stops at its turn; a fetch between its
@@ -2850,9 +2775,6 @@ def remember_history(conv, graph, own_turn=False):
                 covered = own_turn and history_extends(before, path)
                 if not covered:
                     return "earlier turns changed from the saved conversation"
-            err, settled_pending = pending_reply_error(conv, path)
-            if err:
-                return err
         elif record.get("prompt_sha256"):
             users = [n for n in path if _role(n) == "user"]
             text = _text(users[0]["message"]) if users else None
@@ -2870,9 +2792,6 @@ def remember_history(conv, graph, own_turn=False):
                 os.makedirs(os.path.dirname(path_name), mode=0o700,
                             exist_ok=True)
                 durable_json(path_name, saved)
-            if settled_pending:
-                with open(replied_file(conv), "w", encoding="utf-8"):
-                    pass
         except OSError as exc:
             return f"{PROOF_UNSAVED}: {exc}"
     return None
@@ -4266,10 +4185,7 @@ def inspection_failure(conv, error, phase):
     set_outcome(reason=reason, issued_id=conv,
                 port=getattr(claim, "signed_out", None))
     if reason == "proof_unread":
-        set_outcome(path=proof_error_file(conv, error))
-    elif reason == "contradicted" and str(error).startswith(PENDING_REPLY_DIFFERS):
-        # Only the owner can release it, by emptying this mark (finding 15:7).
-        set_outcome(path=replied_file(conv))
+        set_outcome(path=history_file(conv))
     print(f"ERROR: {error}", file=sys.stderr)
     return code
 
@@ -5322,10 +5238,6 @@ def set_outcome(**context):
     if not hasattr(main, "outcome"):
         main.outcome = {}
     main.outcome.update(context)
-
-
-def proof_error_file(conv, err):
-    return replied_file(conv) if err.startswith(MARK_UNREAD) else history_file(conv)
 
 
 def outcome_context(rc):
