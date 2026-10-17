@@ -806,6 +806,13 @@ def validate_lane(root: Path, lane: str, rows, specs):
     base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"
     if not isinstance(base, str) or not base:
         raise V3Error(f"lane {lane} records no base_commit")
+    # Main merged into the lane is main's change, not the lane's: judge from
+    # where the lane last joined main, when that is at or after its base.
+    joined = git(root, "merge-base", head, "refs/heads/main", check=False)
+    if not joined.returncode:
+        joined = joined.stdout.decode().strip()
+        if not git(root, "merge-base", "--is-ancestor", base, joined, check=False).returncode:
+            base = joined
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
