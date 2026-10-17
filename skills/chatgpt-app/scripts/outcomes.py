@@ -7,13 +7,13 @@ OUTCOMES = {
     2: ("usage error", "correct the command as the diagnostic says"),
     3: ("not signed in", "ask the owner to sign in to the managed instance named above"),
     5: ("send or reply outcome unknown before proof; a reply's id stays issued",
-        "the prompt must not be resent before the owner has checked the attempt"),
+        "inspect the attempt and conversation before deciding whether to submit again"),
     6: ("every window busy, or another reply to the conversation running; nothing sent", "wait for the active operation to finish"),
     7: ("requested reasoning effort not established; nothing sent",
         "report the effort failure; do not send until the requested effort can be verified"),
-    8: ("pre-click refusal or saved proof not yet settled; composer state is recorded", "report the pre-click refusal"),
-    9: ("stored prompt or history proof contradicted; any printed id remains issued",
-        "report the contradiction to the owner; never resend"),
+    8: ("pre-click refusal; composer state is recorded", "report the pre-click refusal"),
+    9: ("stored prompt or conversation snapshot contradicted; any printed id remains issued",
+        "inspect the attempt and conversation; any new submission is a separate operation"),
     10: ("conversation id not issued by this tool", "use only an id this tool issued"),
     11: ("issued response not proven settled", "fetch the issued id later; never resend"),
 }
@@ -24,28 +24,19 @@ REASONS = {
     "reply_word": "use reply ID --prompt-file PATH|-; a new prompt equal to 'reply' goes by file",
     "prompt_size": "send less material in one prompt; no instance was touched",
     "proof_unread": "report the unreadable proof file to the owner; fetch only after it is repaired",
-    "history_needed": "fetch the issued conversation to save its settled history before replying",
     "mode": "report the managed instance's mode failure for repair",
     "render": "inspect the reported rendering differences against reference/ui-contract.md",
-    "show": "the owner can retry the direct show command after the viewer is free",
+    "show": "retry show after the viewer is free",
     "owner_only": "ask the owner to perform this specific action through the direct CLI",
     "not_started": "nothing was sent: the deadline passed before ask.py started; launch it again",
-    "attempt_hold": "ask the owner to inspect and resolve the recorded attempt; never resend automatically",
 }
 
 
 def format_outcome(code, *, phase=None, click="no", issued_id=None,
                    known_conversation_id=None, proof=None, owner_action_required=False,
                    composer="clean", reason=None, port=None, path=None,
-                   outcome=None, owner_resolution=None, **_):
+                   **_):
     """One actionable recovery line, based on proof and actual issuance state."""
-    if outcome == "owner_resolved" and isinstance(owner_resolution, dict):
-        used_by = owner_resolution.get("used_by")
-        if used_by:
-            return (f"owner resolution was consumed by attempt {used_by}; inspect it with "
-                    f"`ask.py attempt {used_by}`; do not repeat the resolved submission")
-        return ("the owner resolved this attempt and permitted one specific next operation; "
-                "continue only that recorded operation with its exact prompt and target")
     action = OUTCOMES.get(code, OUTCOMES[1])[1]
     if code == 9:
         action = OUTCOMES[9][1]
@@ -70,18 +61,14 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
             action += f"; known conversation {known_conversation_id} has no established issuance state"
     elif reason in REASONS:
         action = REASONS[reason]
-        if reason == "history_needed" and issued_id:
-            action = f"run `ask.py fetch {issued_id}` before replying"
     if code == 3 and port:
         action += f" (`ask.py signin --port {port}`)"
     if path:
         action += f"; file {path}"
-    if code == 8 and composer == "clean" and reason not in ("history_needed", "proof_unread"):
+    if code == 8 and composer == "clean" and reason != "proof_unread":
         action = "nothing was sent; " + action
     if composer != "clean":
-        action += "; composer may hold text: owner inspection required; that instance is held"
-    elif owner_action_required and code not in (5, 9):
-        action += "; owner resolution required before another submission"
+        action += "; composer may hold text; inspect it before editing that composer"
     return action
 
 

@@ -37,11 +37,7 @@ def inspect(identity):
                                 if row.get("issued_id") in issued),
                                candidate if candidate in issued else None)
     result["attempts"] = rows
-    result["owner_action_required"] = (
-        any(ask.attempt_held(row) and (row.get("owner_action_required", False)
-                                      or result.get("state") == "finished") for row in rows)
-        if rows else result.get("exit_code") in (5, 9, 11)
-        and result.get("reason") != "not_started")
+    result["owner_action_required"] = False
     if result.get("exit_code"):
         context = rows[-1] if rows else {"reason": result.get("reason")}
         result["next"] = format_outcome(result["exit_code"], **context)
@@ -151,7 +147,7 @@ def main(argv):
     if argv[:1] == ["_worker"] and len(argv) == 2:
         return worker(argv[1])
     if not argv:
-        raise ValueError("use send, reply, fetch, invocation, attempt, status or instances")
+        raise ValueError("use send, reply, fetch, show, invocation, attempt, status or instances")
     command = argv[0]
     if command == "invocation" and len(argv) == 2:
         with ask.SendClock(300).bounded():
@@ -159,7 +155,7 @@ def main(argv):
         return 0
     # Plain read and render-check open the conversation in the visible viewer;
     # read --all does not.
-    if command in ("signin", "show", "resolve-attempt", "render-check") or "--show" in argv \
+    if command in ("signin", "render-check") or "--show" in argv \
             or command == "read" and "--all" not in argv:
         print("ERROR: this action belongs to the direct owner CLI", file=sys.stderr)
         print("NEXT: " + format_outcome(2, reason="owner_only"), file=sys.stderr)
@@ -186,7 +182,7 @@ def main(argv):
     if command in ("send", "reply"):
         print(json.dumps(launch(argv[1:] if command == "send" else argv, command == "reply")))
         return 0
-    if command not in ("fetch", "read", "status", "windows", "instances", "attempt"):
+    if command not in ("fetch", "read", "status", "windows", "instances", "attempt", "show"):
         raise ValueError("unsupported agent command")
     rc = None
     try:

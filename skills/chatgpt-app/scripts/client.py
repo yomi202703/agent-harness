@@ -3,6 +3,7 @@
 
 Callers own process execution. For detached agent orchestration use agent.py.
 """
+import importlib.util
 import json
 import os
 import re
@@ -13,10 +14,13 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 ASK = os.path.join(HERE, "ask.py")
 
-# Resolve alongside the real file, including imports through skill symlinks.
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-from outcomes import EXIT_MEANING
+# A client is also imported through symlinks in other skills. Keep its
+# outcome registry private and leave the caller's module search path intact.
+_outcomes_spec = importlib.util.spec_from_file_location(
+    "_chatgpt_app_client_outcomes", os.path.join(HERE, "outcomes.py"))
+_outcomes = importlib.util.module_from_spec(_outcomes_spec)
+_outcomes_spec.loader.exec_module(_outcomes)
+EXIT_MEANING = _outcomes.EXIT_MEANING
 
 
 def prompt_path_for(meta_path):
@@ -72,8 +76,8 @@ def reply_command(conversation_id, prompt, meta_path, timeout, effort=None,
                   ask=None, python=None):
     """Continue an issued conversation; identical file, deadline and outputs.
 
-    The id is the only selector. ask.py checks its saved earlier turns,
-    proves the new stored user turn exactly, then waits for the reply.
+    The id is the only selector. ask.py proves the new last stored user
+    message exactly, then waits for the reply.
     """
     cmd = send_command(prompt, meta_path, timeout, effort, ask, python)
     cmd[2:2] = ["reply", str(conversation_id)]

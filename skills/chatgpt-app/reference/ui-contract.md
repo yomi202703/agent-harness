@@ -16,7 +16,7 @@ Registration may appear as a current row before a user turn renders. `send_regis
 
 ## Drafts, mode and reasoning picker
 
-The app stores its new-chat draft in CODEX_HOME's `.codex-global-state.json`, shared across processes regardless of Chromium profile. Build 26.1007.30912 restored the same draft in separately started instances. Each managed home is isolated and its draft state is removed before a fresh start; unresolved attempts prevent automatic restart or deletion of their evidence.
+The app stores its new-chat draft in CODEX_HOME's `.codex-global-state.json`, shared across processes regardless of Chromium profile. Build 26.1007.30912 restored the same draft in separately started instances. Each managed home is isolated and its draft state is removed before a fresh start.
 
 The app has ChatGPT and Codex modes. A Codex page can have a composer but no ChatGPT model picker. `[desktop] conversationDetailMode = "STEPS_PROSE"` selects ChatGPT mode at startup. A visible sidebar mode trigger matching `モード切り替え|Switch mode` opens the menu through `pointerdown`; the ChatGPT menu item switches it. Hidden copies of another mode's trigger are ignored. These interactions were measured on 2026-10-13, build 26.1007.30912.
 
@@ -36,11 +36,11 @@ Focus and selection may run handlers that navigate the page or move the selectio
 
 The send button matches `^(送信|Send)$` and appears only after text is inserted on build 26.1007.30912. The script may observe an absent/disabled button repeatedly; a positively executed or uncertain click ends that phase. There is no Enter fallback. A lost click result triggers observation only, without composer cleanup or guard rollback.
 
-The document guard binds a random token to one serialized route/sidebar/state snapshot and expires after a minute. Arming, parsing and disarming share one protocol. A new-chat guard requires a clean conversation state with explicit fields, no id, turns, temporary chat or generation. Missing/unreadable fields never mean empty. A reply guard additionally binds the issued route and saved last user message id. It is freshly armed after the immediate history recheck.
+The document guard binds a random token to one serialized route/sidebar/state snapshot and expires after a minute. Arming, parsing and disarming share one protocol. A new-chat guard requires a clean conversation state with explicit fields, no id, turns, temporary chat or generation. Missing/unreadable fields never mean empty. A reply guard additionally binds the issued route and current last user message id from the app. It is freshly armed immediately before clicking.
 
 ## Rendered turns and completion
 
-Each exchange is `[data-turn-key]`, containing `[data-user-message-bubble]` and assistant blocks `[data-markdown-text-style="assistant-message"]`. The user turn key is its graph user-message id (seen live 2026-10-16). Markdown syntax and long-message collapse make rendered user text unsuitable for exact prompt proof. The reply guard matches message identity instead; cleanup may locate the saved turn anywhere after a verified prefix gained later turns.
+Each exchange is `[data-turn-key]`, containing `[data-user-message-bubble]` and assistant blocks `[data-markdown-text-style="assistant-message"]`. The user turn key is its graph user-message id (seen live 2026-10-16). Markdown syntax and long-message collapse make rendered user text unsuitable for exact prompt proof. The reply guard matches message identity instead; cleanup may locate that current turn anywhere if later turns appeared during insertion.
 
 While generating, a turn contains commentary and reasoning/tool labels. `data-markdown-text-tone="tertiary"` blocks are progress labels, excluded from the returned answer. A streaming block has `data-markdown-animated`; Stop matches `停止|Stop`. UI stability requires no stop button or streaming marker and three identical text reads, followed by graph completion proof. Long conversations virtualize turns (last four in one measurement), so neither DOM counts nor the last block alone establish the full reply.
 
@@ -54,13 +54,11 @@ Every selected message must have the expected identity, author, status, content,
 
 A send proves the first stored user message equals the already trimmed prompt exactly. No stored normalization or fuzzy comparison is permitted. Its own turn ends before the next user message: later owner turns cannot invalidate a completed original response. A fetch validates the whole selected branch and returns the source Markdown with user/assistant ids, exchange id and server update time.
 
-## History proof
+## Reply confirmation
 
-The issued JSONL representation remains compatible. History files beside it store the selected ancestry as node/message ids, parent links, role, status and content digest, without prompt or answer text. Server-owned metadata/update_time can change; saved identity/content/status and branch position cannot. Earlier full-message proofs remain readable through the same digest comparison.
+A reply reads the current last user message id to bind the document guard, without comparing earlier content, the preceding assistant turn or the branch against a saved conversation. After the single possible click, its new last user message must differ in identity from the prior last user message and store exactly the typed prompt. An unreadable graph remains unknown; a different stored last prompt is a contradiction. If a later owner prompt arrives before confirmation, the typed reply is no longer last and confirmation fails.
 
-A reply initially validates the unchanged saved prefix and preceding settled assistant turn, and validates them again immediately before guard-arming/clicking. Its registration proves that the first next user node is exactly the new prompt. Its settled proof stops before any subsequent owner prompt. A longer proof already saved by a concurrent fetch is retained when it covers the same prefix. A graph read failure or malformed snapshot contradicts nothing; a positive prefix/content mismatch does.
-
-The reply reservation is durable before a possible click. Until exact registration, it binds the new prompt's digest and the saved prefix length. A fetch must prove the first next user node matches it before extending the proof. Registration may finish that message-level reservation; it cannot release an attempt's uncertainty/owner hold. Automatic rollback is restricted to a positively proven pre-click refusal. Operational outcomes, owner resolution and retry restrictions are defined only in the skill and runtime registry.
+Once registered, completion checks only that sent exchange in a stable graph/stream snapshot. Private conversation snapshots retain the existing fetch representation. Attempt records describe the click and composer state; earlier records are not consulted when starting a new operation. Guarded cleanup is restricted to a positively proven pre-click refusal.
 
 ## Rendering comparison and native menus
 
