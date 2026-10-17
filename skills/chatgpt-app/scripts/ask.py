@@ -2694,7 +2694,7 @@ def history_extends(path, before):
 
 
 def replied_file(conv):
-    """Left before a reply's click (mark_replied) and at its registration:
+    """Left when a reply's user message is saved (save_reply_snapshot):
     saved user turns may be the owner's own."""
     return history_file(conv)[:-len(".json")] + ".replied"
 
@@ -2720,8 +2720,7 @@ def mark_replied(conv, prompt=None, after=None):
     length `after`: until a registration empties it, the next user message
     after that history must be that reply (pending_reply_error, finding
     13:6). (error, prior): the error, or None once the mark is there, and
-    the mark's text before it (None when there was none), which
-    unmark_replied puts back after a click that sent nothing."""
+    the mark's text before it (None when there was none)."""
     prior = None
     try:
         with issued_lock():
@@ -2743,24 +2742,6 @@ def mark_replied(conv, prompt=None, after=None):
     except OSError as exc:
         return f"the reply mark could not be saved: {exc}", prior
     return None, prior
-
-
-def unmark_replied(conv, prior):
-    """Put the reply mark back as mark_replied found it, after a click proven
-    to have sent nothing: a mark left behind would refuse the owner's later
-    turn as "not the reply typed" (finding 14:5). The error, or None."""
-    try:
-        with issued_lock():
-            if prior is None:
-                os.remove(replied_file(conv))
-            else:
-                with open(replied_file(conv), "w", encoding="utf-8") as handle:
-                    handle.write(prior)
-    except FileNotFoundError:
-        pass
-    except OSError as exc:
-        return f"the reply mark could not be put back: {exc}"
-    return None
 
 
 def pending_reply_error(conv, path):
@@ -2824,28 +2805,21 @@ def proof_unwritten(err):
     return bool(err) and (err.startswith(PROOF_UNSAVED) or proof_unread(err))
 
 
-def remember_history(conv, graph, registration=False, own_turn=False,
-                     own_prompt=None):
+def remember_history(conv, graph, own_turn=False):
     """Save a proven extension, never replace earlier messages.
 
-    New sends pin their prompt digest at issuance. A reply pins the new
-    user message at registration; only a finished snapshot extends that
-    proof to the answer. A fetch supplies the first history proof for older
-    issued records.
+    New sends pin their prompt digest at issuance. A fetch supplies the
+    first history proof for older issued records. A reply refreshes the
+    snapshot itself (save_reply_snapshot), without this comparison.
 
     `own_turn` is a send's check: the proof stops before the branch's second
-    prompt, since turns after the send's own are the owner's (send_turn) and
-    a later reply sees them as gained turns, saved by a fetch. `own_prompt`
-    is a reply's: the proof stops before the prompt after the branch's
-    prompt number `own_prompt` (0 first), the reply's own (finding 13:5).
+    prompt, since turns after the send's own are the owner's (send_turn).
     """
     path, err = history_path(graph)
     if err:
         return err
     if own_turn:
-        own_prompt = 0
-    if own_prompt is not None:
-        path = path_through_prompt(path, own_prompt)
+        path = path_through_prompt(path, 0)
     with issued_lock():
         try:
             record = issued_record(conv)
@@ -2855,11 +2829,10 @@ def remember_history(conv, graph, registration=False, own_turn=False,
         settled_pending = covered = False
         if before:
             if not history_extends(path, before):
-                # A reply's own proofs stop at its turn; a fetch between its
-                # click and these checks can have saved past it already
+                # A send's own proof stops at its turn; a fetch between its
+                # click and this check can have saved past it already
                 # (finding 14:6). That proof covers this one: keep it.
-                covered = ((registration or own_prompt is not None)
-                           and history_extends(before, path))
+                covered = own_turn and history_extends(before, path)
                 if not covered:
                     return "earlier turns changed from the saved conversation"
             err, settled_pending = pending_reply_error(conv, path)
@@ -2872,11 +2845,9 @@ def remember_history(conv, graph, registration=False, own_turn=False,
                 return "the issued first prompt changed"
         elif record.get("conversation_id") != conv:
             return "this conversation was not issued by this script"
-        if not registration:
-            _turns, err = (_path_turns(path) if own_prompt is not None
-                           else selected_turns(graph))
-            if err:
-                return err
+        _turns, err = _path_turns(path) if own_turn else selected_turns(graph)
+        if err:
+            return err
         try:
             saved = history_saved(path)
             if saved != before and not covered:
@@ -2884,7 +2855,7 @@ def remember_history(conv, graph, registration=False, own_turn=False,
                 os.makedirs(os.path.dirname(path_name), mode=0o700,
                             exist_ok=True)
                 durable_json(path_name, saved)
-            if registration or settled_pending:
+            if settled_pending:
                 with open(replied_file(conv), "w", encoding="utf-8"):
                     pass
         except OSError as exc:
@@ -3698,8 +3669,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             print(f"chatgpt-app: {err}; fetch again "
                                   f"to refresh the snapshot", file=sys.stderr)
                         elif proof_unread(err):
-                            # A local file fault, no refusal: a reply
-                            # exits 8 until it is repaired (35:2).
+                            # A local file fault, no refusal (35:2).
                             print(f"chatgpt-app: {err}; report it to the "
                                   f"owner",
                                   file=sys.stderr)
@@ -3707,8 +3677,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             # Another fetch never replaces that proof.
                             print(f"chatgpt-app: {err}", file=sys.stderr)
                         # A conversation never replied to returns as it
-                        # stands, the owner's own edits included; its
-                        # unchanged proof still refuses a later reply.
+                        # stands, the owner's own edits included.
                         return {"conversation_id": conv, "turns": turns,
                                 "settled": True}, None, scan, \
                             target.get("id"), False
