@@ -27,3 +27,8 @@ No new permanent tests. No change to the exit codes of round.py.
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices.
+
+## Execution notes
+
+Reconciliation 3aed0a02a9d52fff18a524fa811ab1b27c2a987e t-ah-20261018-000115 DONE: Whole-tree quotes landed; 8:2 to a new row.
+

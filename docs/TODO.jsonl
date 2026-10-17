@@ -13,5 +13,5 @@
 {"id": "t-ah-20261017-032330", "spec": "docs/specs/t-ah-20261017-032330.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation e8eefdeca3f07c48f0951f347586d90e5c459467 t-ah-20261017-032330 DONE: Lane chatgpt-redesign-2 landed as e8eefdec; guards 69 passed, real-app e2e passed at 287ec431 (two_cases 6ad344dd/6ad34531, reply 6ad343f7). Open minors move to new rows."}
 {"id": "t-ah-20261018-000113", "spec": "docs/specs/chatgpt-app-after-redesign.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-000114", "spec": "docs/specs/todo-v3-after-landing.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261018-000115", "spec": "docs/specs/herdr-ops-whole-tree-quotes.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane quotes-whole-tree at f6742caa90f4c6bac15eac59f30febb9cbbf7114 on main."}
+{"id": "t-ah-20261018-000115", "spec": "docs/specs/herdr-ops-whole-tree-quotes.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 3aed0a02a9d52fff18a524fa811ab1b27c2a987e t-ah-20261018-000115 DONE: Whole-tree quotes landed; 8:2 to a new row."}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "open", "p": 3, "depends_on": [], "reason": ""}
