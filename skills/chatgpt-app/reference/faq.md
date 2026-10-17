@@ -18,7 +18,7 @@ The rendered reply can stop changing before the server's stream is complete. A f
 The renderer removes Markdown syntax, collapses long user messages and adds link/citation elements. `render-check` compares structured rendering features and verifies the answer's message identity before comparison. Its reader still has limitations; a reported difference requires deciding whether the source, app rendering or reader caused it. See [UI assumptions](ui-contract.md).
 
 **What is an attestation challenge?**
-Some measured failures contained `attestation_challenge` HTML instead of a model response. That observed response does not prove a safe resend or justify destroying unresolved state. The recorded attempt remains available for the owner's inspection.
+Some measured failures contained `attestation_challenge` HTML instead of a model response. The tool reports it without repeating the send. The recorded attempt remains available for inspection, and a later submission is a separate operation.
 
 **Why can opening a window leave a blank page?**
 A workspace-policy acknowledgment can fail at boot. The UI may show a retry modal over an empty page. A native window can also close while its DevTools page target continues answering. The selectors and readiness rules for these conditions are in the UI contract.

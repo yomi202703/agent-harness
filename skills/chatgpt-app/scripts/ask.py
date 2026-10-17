@@ -1022,15 +1022,20 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
         if len(managed_ports()) >= max_instances:
             return None, f"already at --max-instances {max_instances}"
         for port in MANAGED_PORTS:
-            if (port_alive(port) or signing_in(port)
-                    or profile_in_use(port)):
-                continue
-            ok, msg = start_managed(port, wait_s=wait_s)
-            if ok:
-                mark_used(port)
-                start_reaper()
-                return port, f"started a headless instance on port {port}"
-            return None, msg
+            lifecycle = WindowLock(port, "lifecycle")
+            lifecycle.acquire(block=True)
+            try:
+                if (port_alive(port) or signing_in(port)
+                        or profile_in_use(port)):
+                    continue
+                ok, msg = start_managed(port, wait_s=wait_s)
+                if ok:
+                    mark_used(port)
+                    start_reaper()
+                    return port, f"started a headless instance on port {port}"
+                return None, msg
+            finally:
+                lifecycle.release()
         return None, "no free managed port"
     finally:
         alloc.release()
@@ -1046,6 +1051,8 @@ def up_managed(port):
     """
     alloc = WindowLock(0, "allocate")
     alloc.acquire(block=True)
+    lifecycle = WindowLock(port, "lifecycle")
+    lifecycle.acquire(block=True)
     try:
         if port_alive(port):
             if on_home(port):
@@ -1065,6 +1072,7 @@ def up_managed(port):
             start_reaper()
         return ok, msg
     finally:
+        lifecycle.release()
         alloc.release()
 
 
@@ -1365,28 +1373,35 @@ def reap_once(idle_s=IDLE_SECONDS):
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
-            and idle_seconds(port) >= idle_s and quit_if_free(port)]
+            and idle_seconds(port) >= idle_s and quit_if_free(port, idle_s=idle_s)]
 
 
-def quit_if_free(port):
+def quit_if_free(port, idle_s=None, wipe=False):
     """Quit a managed instance unless one of its windows is in use.
 
     Every window of the instance is locked before it is quit, so a caller
     that claims one in between keeps it and the instance is skipped; the
     check and the kill cannot interleave with a claim.
     """
-    if port_held(port):
-        return False
-    locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
-    held = [lock for lock in locks if lock.acquire()]
+    lifecycle = WindowLock(port, "lifecycle")
+    lifecycle.acquire(block=True)
     try:
-        if len(held) != len(locks):
+        if not port_alive(port) or signing_in(port):
             return False
-        stop_instance(port)
-        return True
+        if idle_s is not None and idle_seconds(port) < idle_s:
+            return False
+        locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
+        held = [lock for lock in locks if lock.acquire()]
+        try:
+            if len(held) != len(locks):
+                return False
+            stop_instance(port, wipe=wipe)
+            return True
+        finally:
+            for lock in held:
+                lock.release()
     finally:
-        for lock in held:
-            lock.release()
+        lifecycle.release()
 
 
 def reap(idle_s=IDLE_SECONDS, every_s=60):
@@ -1412,14 +1427,14 @@ def retire(port):
     alloc = WindowLock(0, "allocate")
     alloc.acquire(block=True)
     try:
-        stop_instance(port, wipe=True)
+        quit_if_free(port, wipe=True)
     finally:
         alloc.release()
 
 
 def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
           max_instances=DEFAULT_MAX_INSTANCES, pinned=False, inspection=False):
-    """Take and lock a managed worker window. Inspection may read a held
+    """Take and lock a managed worker window. Inspection may read a used
     window without resetting it. Sending callers enforce managed selectors.
     Allocation scans ready running instances before growth, within the original
     send deadline and the existing wait budget."""
@@ -1435,36 +1450,41 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         ports = [port] if pinned or window else worker_ports()
         signed_out = None
         for scan in ports:
-            if not _takeable(scan):
-                if port_alive(scan) and scan in MANAGED_PORTS \
-                        and not signing_in(scan):
-                    reason = (f"the instance on port {scan} was not started "
-                              f"on its own home by this script, or not with "
-                              f"its plain-text composer, so it is never used; "
-                              f"quit it with `ask.py down --port {scan}`")
-                    if pinned or window:
-                        # Named, and waiting will not move it to its home.
-                        return None, reason, None
-                continue
+            lifecycle = WindowLock(scan, "lifecycle")
+            lifecycle.acquire(block=True)
             try:
-                windows = chat_targets(scan)
-            except OSError as exc:
-                reason = f"could not list chat windows on port {scan}: {exc}"
-                continue
-            if window:
-                windows = matching_windows(windows, window)
-                if not windows:
-                    return None, (f"no chat window whose id starts with "
-                                  f"{window!r}"), None
-            claimed = _claim_from(scan, windows, window, inspection=inspection)
-            if claimed:
-                mark_used(scan)
-                return claimed
-            if _claim_from.refused:
-                return None, _claim_from.refused, None
-            if _claim_from.signed_out:
-                signed_out = signed_out or scan
-            reason = _claim_from.reason or reason
+                if not _takeable(scan):
+                    if port_alive(scan) and scan in MANAGED_PORTS \
+                            and not signing_in(scan):
+                        reason = (f"the instance on port {scan} was not started "
+                                  f"on its own home by this script, or not with "
+                                  f"its plain-text composer, so it is never used; "
+                                  f"quit it with `ask.py down --port {scan}`")
+                        if pinned or window:
+                            # Named, and waiting will not move it to its home.
+                            return None, reason, None
+                    continue
+                try:
+                    windows = chat_targets(scan)
+                except OSError as exc:
+                    reason = f"could not list chat windows on port {scan}: {exc}"
+                    continue
+                if window:
+                    windows = matching_windows(windows, window)
+                    if not windows:
+                        return None, (f"no chat window whose id starts with "
+                                      f"{window!r}"), None
+                claimed = _claim_from(scan, windows, window, inspection=inspection)
+                if claimed:
+                    mark_used(scan)
+                    return claimed
+                if _claim_from.refused:
+                    return None, _claim_from.refused, None
+                if _claim_from.signed_out:
+                    signed_out = signed_out or scan
+                reason = _claim_from.reason or reason
+            finally:
+                lifecycle.release()
         if signed_out:
             # No window was free, and waiting does not sign a home in, while
             # growth would only start the next one: refuse now, naming the
@@ -1490,7 +1510,14 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 opened = True
                 _target = None
                 for scan in live:
-                    _target, msg = open_window(scan)
+                    lifecycle = WindowLock(scan, "lifecycle")
+                    lifecycle.acquire(block=True)
+                    try:
+                        if not _takeable(scan):
+                            continue
+                        _target, msg = open_window(scan)
+                    finally:
+                        lifecycle.release()
                     if _target:
                         break
                     reason = (f"{reason}; could not open a new chat window on "
@@ -1539,9 +1566,6 @@ def _claim_from(port, windows, window, inspection=False):
     _claim_from.refused = None
     _claim_from.signed_out = False
     for target in windows:
-        if not inspection and port_held(port):
-            _claim_from.reason = "instance has an unresolved attempt requiring owner inspection"
-            continue
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
@@ -2465,47 +2489,26 @@ def attempts():
                     or row.get("click") not in ("no", "maybe", "yes")
                     or row.get("outcome") not in ("reserved", "safe_before_click", "click_unknown",
                         "issued", "issued_unsettled", "contradicted", "settled", "composer_hold",
-                        "owner_resolved", "owner_hold")):
+                        "owner_resolved", "owner_hold", "composer_dirty")):
                 raise ValueError("unreadable attempt record")
             rows.append(row)
     return rows
 
 
-def attempt_held(row):
-    return row.get("outcome") not in ("safe_before_click", "settled", "owner_resolved")
-
-
 def begin_attempt(clock, prompt, conv=None):
-    """Reserve across all instances before allocation or any possible click."""
+    """Record this operation before allocation, independently of older attempts."""
     digest, length = prompt_digest(prompt), len(prompt)
     with issued_lock():
-        clearance = []
-        for row in attempts():
-            same = (row.get("prompt_sha256") == digest and row.get("prompt_length") == length)
-            resolution = row.get("owner_resolution") or {}
-            if (row.get("outcome") == "owner_resolved" and not resolution.get("used_by")
-                    and (same or (conv and row.get("target_conversation_id") == conv))):
-                if not same or row["operation"] != ("reply" if conv else "send") or row.get("target_conversation_id") != conv:
-                    raise ValueError("owner resolution permits a different specific operation")
-                clearance.append(row)
-            if attempt_held(row) and (
-                    (row.get("prompt_sha256") == digest and row.get("prompt_length") == length)
-                    or (conv and row.get("target_conversation_id") == conv)):
-                raise ValueError(f"attempt {row['attempt_id']} requires owner resolution; "
-                                 f"issued id {row.get('issued_id')}")
         identity = os.urandom(16).hex()
         row = {"attempt_id": identity, "operation": "reply" if conv else "send",
                "prompt_sha256": digest, "prompt_length": length,
-               "target_conversation_id": conv, "history_identity": None,
+               "target_conversation_id": conv,
                "port": None, "target_id": None, "click": "no",
-               "issued_id": conv, "outcome": "reserved", "owner_resolution": None,
+               "issued_id": conv, "outcome": "reserved",
                "composer": "clean", "pid": os.getpid(),
                "invocation_id": os.environ.get("CHATGPT_APP_INVOCATION_ID")}
         durable_json(attempt_file(identity), row)
         clock.attempt_id = identity
-        for previous in clearance:
-            previous["owner_resolution"]["used_by"] = identity
-            durable_json(attempt_file(previous["attempt_id"]), previous)
 
 
 def update_attempt(clock, **changes):
@@ -2529,14 +2532,14 @@ def finish_attempt(clock, rc):
     state = ("contradicted" if rc == 9 else "issued_unsettled" if rc == 11
              else "settled" if rc == 0 and clock.left == "settled"
              else "click_unknown" if click != "no"
-             else "composer_hold" if composer != "clean"
+             else "composer_dirty" if composer != "clean"
              else "safe_before_click")
     update_attempt(clock, outcome=state, exit_code=rc, click=click,
                    issued_id=clock.printed_id or (clock.conversation_id if clock.reply else None),
                    known_conversation_id=clock.conversation_id, composer=composer,
                    phase=clock.stage or clock.last_stage,
                    proof="contradicted" if rc == 9 else "settled" if state == "settled" else "incomplete",
-                   owner_action_required=state not in ("settled", "safe_before_click"))
+                   owner_action_required=False)
 
 
 def finalize_attempt(clock, end):
@@ -2552,14 +2555,6 @@ def finalize_attempt(clock, end):
         with send_output(clock):
             print(f"ERROR: attempt {clock.attempt_id} keeps its last durable state: "
                   f"{exc or 'the deadline passed'}", file=sys.stderr)
-
-
-def port_held(port):
-    """Do not erase UI evidence or reuse a possibly dirty composer."""
-    # An issued attempt with a clean composer is reconciled by fetching its id.
-    with issued_lock():
-        return any(attempt_held(row) and row.get("port") == port
-                   and row.get("composer") != "clean" for row in attempts())
 
 
 def click_once(ws, token, prompt, clock, refusals=None):
@@ -3163,10 +3158,14 @@ def _abandon(ws, token, prompt):
     if late() or getattr(ws, "timed_out", False):
         return
     try:
-        ws.evaluate(_js_abandon(token, prompt))
-    except OSError:
-        pass
+        raw = ws.evaluate(_js_abandon(token, prompt))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
     disarm_guard(ws, token)
+    return (isinstance(got, dict) and got.get("send_guard_abandon") is True
+            and got.get("ok") is True
+            and (got.get("cleared") is True or got.get("why") == "empty"))
 
 
 def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
@@ -3327,41 +3326,21 @@ def arm_new_chat_guard(ws):
 
 
 # The reply guard's refusal when the page's last rendered user turn is not
-# the saved proof's last user message.
+# the current graph's last user message.
 REPLY_TURN_NOT_ISSUED = ("the page's last rendered user turn is not the "
-                         "issued conversation's last saved prompt (by message "
+                         "conversation's current last prompt (by message "
                          "id)")
 
 
-def last_saved_user_id(before):
-    """The message id of the last user message in a saved history proof,
-    or None."""
-    for node in reversed(before or []):
-        if _role(node) == "user":
-            msg = node.get("message")
-            mid = msg.get("id") if isinstance(msg, dict) else None
-            return mid if isinstance(mid, str) and mid else None
-    return None
-
-
 def arm_reply_guard(ws, conv, last_user_id, anywhere=False):
-    """Arm the same document/selection guard on this issued conversation.
+    """Bind this document to the current last user message read from the app.
 
-    The route alone can be stale once the owner clicks elsewhere in the
-    window (conversation_id), and the app may highlight no sidebar row
-    after a navigation (2026-10-16 probe), so the page must also render
-    the issued graph (finding 24:2): its last rendered user turn, a TURN
-    element holding a USER_TURN bubble, carries a data-turn-key equal to
-    the saved proof's last user message id. The id, not the text: the
-    rendered bubble drops markdown's backquotes and fences and collapses a
-    long prompt behind an expand label, while each user turn's key is the
-    graph's user message id (seen live on 2026-10-16, ui-contract.md;
-    findings 28:2-28:4). `anywhere` lets any rendered user turn carry it,
-    for a take-back after the conversation gained turns: it only empties a
-    composer holding exactly the typed reply (_take_back_reply).
+    Rendered Markdown can differ from stored text, so use the message id.
+    `anywhere` allows guarded take-back if later turns appeared meanwhile.
+    No saved branch or preceding assistant message is compared.
     """
     if not isinstance(last_user_id, str) or not last_user_id:
-        return None, "the saved proof holds no last prompt id to find on the page"
+        return None, "the current conversation holds no last prompt id to find on the page"
     token = os.urandom(8).hex()
     js = r"""(() => {
       const TOKEN = %s, CONV = %s, KEY = %s, ANYWHERE = %s;
@@ -3425,14 +3404,6 @@ def checked_snapshot(ws, conv, policy, **proof_options):
             else:
                 why = "turn policy failed"
     return turn, prompts, err, why, proof_failed
-
-
-def reply_history_turn(graph, own):
-    path, err = conversation_path(graph, leaf=True)
-    if err:
-        return None, None, err
-    turns, err = _path_turns(path_through_prompt(path, own))
-    return (turns[-1] if turns and err is None else None), None, err
 
 
 def settled_snapshot(ws, conv, tries=30, every_s=SNAPSHOT_EVERY_S,
@@ -3725,18 +3696,16 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                             return None, err, scan, target.get("id"), False
                         if err and err.startswith(PROOF_UNSAVED):
                             print(f"chatgpt-app: {err}; fetch again "
-                                  f"before a reply", file=sys.stderr)
+                                  f"to refresh the snapshot", file=sys.stderr)
                         elif proof_unread(err):
                             # A local file fault, no refusal: a reply
                             # exits 8 until it is repaired (35:2).
                             print(f"chatgpt-app: {err}; report it to the "
-                                  f"owner; a reply to it sends nothing "
-                                  f"until that file is repaired",
+                                  f"owner",
                                   file=sys.stderr)
                         elif err:
                             # Another fetch never replaces that proof.
-                            print(f"chatgpt-app: {err}; a reply to it is "
-                                  f"refused", file=sys.stderr)
+                            print(f"chatgpt-app: {err}", file=sys.stderr)
                         # A conversation never replied to returns as it
                         # stands, the owner's own edits included; its
                         # unchanged proof still refuses a later reply.
@@ -4281,41 +4250,6 @@ def inspect_attempt(identity):
             return json.load(handle)
 
 
-def resolve_attempt(identity, action):
-    """Direct owner boundary, not identity authentication under a shared uid."""
-    if action not in ("permit-send", "keep-hold"):
-        raise ValueError("resolution action must be permit-send or keep-hold")
-    displayed = inspect_attempt(identity)
-    print(json.dumps(displayed, ensure_ascii=False), file=sys.stderr)
-    print(f"After inspecting the app and composer, type '{identity} {action}' "
-          "to record this specific owner decision:", file=sys.stderr, flush=True)
-    if input() != f"{identity} {action}":
-        raise ValueError("resolution was not confirmed")
-    with issued_lock():
-        path = attempt_file(identity)
-        with open(path, encoding="utf-8") as handle:
-            row = json.load(handle)
-        if row != displayed:
-            raise ValueError("attempt changed during inspection; inspect it again")
-        if not attempt_held(row):
-            raise ValueError("attempt does not require resolution")
-        row["owner_resolution"] = {"action": action, "at": time.time(),
-                                   "operation": row["operation"],
-                                   "target_conversation_id": row.get("target_conversation_id")}
-        row["outcome"] = "owner_resolved" if action == "permit-send" else "owner_hold"
-        row["owner_action_required"] = action != "permit-send"
-        if action == "permit-send" and row["operation"] == "reply":
-            # Owner inspected and explicitly authorized this reply to be sent anew.
-            mark = replied_file(row["target_conversation_id"])
-            try:
-                os.unlink(mark)
-                sync_directory(os.path.dirname(mark))
-            except FileNotFoundError:
-                pass
-        durable_json(path, row)
-    return 0
-
-
 def classify_ui_failure(state, phase):
     """Map observed UI/proof conditions; phase never implies a click."""
     if state.get("unread"):
@@ -4364,8 +4298,6 @@ def main(argv=None):
     if len(args) == 2 and args[0] == "attempt":
         print(json.dumps(inspect_attempt(args[1]), ensure_ascii=False))
         return 0
-    if len(args) == 3 and args[0] == "resolve-attempt":
-        return resolve_attempt(args[1], args[2])
     if args == ["--help"]:
         print(__doc__ + "\n" + help_text())
         return 0
@@ -4813,8 +4745,8 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     try:
         begin_attempt(clock, prompt, reply_id)
     except (OSError, ValueError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 5
+        print(f"ERROR: attempt could not be recorded; nothing sent: {exc}", file=sys.stderr)
+        return 1
     rc = 5
     try:
         rc, target = _send(clock, port, window, wait, max_instances, pinned,
@@ -4828,8 +4760,6 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
         return rc
     # The id went to stdout at issuance (run_prompt), before the reply.
     conv = target.get("conversation_id")
-    if show_after and rc == 11 and conv:
-        set_outcome(reason="history_needed")
     if show_after and rc == 0 and conv:
         # Only an issued id whose reply settled is shown; a window is never
         # rediscovered. The id
@@ -4903,7 +4833,7 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             if target.get("port", port) in MANAGED_PORTS:
                 start_reaper()
     stuck = target.get("port", port)
-    if clock.attested and not port_held(stuck) and stuck in MANAGED_PORTS and not (pinned or window) \
+    if clock.attested and stuck in MANAGED_PORTS and not (pinned or window) \
             and not late():
         print(f"chatgpt-app: port {stuck} hit the attestation challenge; "
               f"retiring that instance so the next send starts on a fresh "
@@ -4916,118 +4846,71 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
     return rc, target
 
 
-# Later turns (the owner's own) after an unchanged saved proof: a fetch saves
-# them, and the reply may then go ahead.
-REPLY_GAINED = "the conversation gained turns after its saved proof"
+def save_reply_snapshot(conv, path):
+    """Refresh fetch's compatible snapshot without comparing earlier messages."""
+    try:
+        with issued_lock():
+            durable_json(history_file(conv), history_saved(path))
+            with open(replied_file(conv), "w", encoding="utf-8") as handle:
+                handle.flush()
+                os.fsync(handle.fileno())
+            sync_directory(os.path.dirname(replied_file(conv)))
+    except OSError as exc:
+        return f"{PROOF_UNSAVED}: {exc}"
 
 
-def reply_before(ws, conv, before):
-    """(refusal, rc), (None, None) when the window shows `conv` and its read
-    branch is the saved one. rc 9 only for a branch read as one snapshot
-    and found to contradict the proof. A branch that only gained turns
-    after it contradicts nothing: rc 8, its NEXT names the fetch that saves
-    them (finding 23:5). A read
-    that proved no snapshot (failed, the stream open, the conversation
-    moving during it) leaves the history unknown, and a window showing
-    another conversation is not ready: nothing sent, rc 8, never 9. So is
-    a later turn still being written after an unchanged saved branch (a
-    message not finished, a prompt with no answer yet): it contradicts
-    nothing saved (finding 15:5). So is a graph that is not one whole tree,
-    or a branch that fails the turn checks after the saved proof was found
-    unchanged: it is not the conversation as one finished snapshot, and a
-    fetch reports it as exit 1, not 9 (finding 22:2)."""
-    graph, err, _why = _snapshot(ws, conv)
+def reply_current_path(ws, conv):
+    """Read the current last user node, without consulting saved conversation state."""
+    graph, err = app_get(ws, GRAPH_ROUTE, conv)
     if err:
-        return (f"the conversation could not be read as one finished "
-                f"snapshot ({err})"), 8
-    path, err = history_path(graph)
+        return None, err
+    head = _head(graph, conv)
+    if isinstance(head, str):
+        return None, head
+    path, err = conversation_path(graph)
     if err:
-        return (f"the conversation was not read as one whole graph "
-                f"({err})"), 8
-    if not history_extends(path, before):
-        return "earlier turns changed from the saved conversation", 9
-    turns, err = selected_turns(graph)
-    if err and pending_turn(err):
-        return (f"a later turn is still being written ({err})"), 8
-    if err:
-        return (f"the conversation's turns did not pass their check "
-                f"({err})"), 8
-    if not turns:
-        return "earlier turns changed from the saved conversation", 9
-    if len(path) > len(before):
-        return REPLY_GAINED, 8
-    if conversation_id(ws) != conv:
-        return "the window changed conversation", 8
-    return None, None
+        return None, err
+    return path, None
 
 
-def await_reply_issue(ws, conv, prompt, before, clock):
-    """Prove the saved prefix plus this new user message, without re-clicking."""
+def reply_last_user(ws, conv):
+    path, err = reply_current_path(ws, conv)
+    if err:
+        return None, err
+    users = [node for node in path if _role(node) == "user"]
+    if not users:
+        return None, "the conversation holds no user message"
+    return users[-1], None
+
+
+def await_reply_issue(ws, conv, prompt, previous_id, clock):
+    """Prove the newly stored last user message exactly, without re-clicking."""
     while not late():
         try:
-            shown = conversation_id(ws)
-            graph, err = app_get(ws, GRAPH_ROUTE, conv)
+            if conversation_id(ws) != conv:
+                return 5, "the window changed conversation after the reply click"
+            path, err = reply_current_path(ws, conv)
+            users = [n for n in path if _role(n) == "user"] if not err else []
+            node = users[-1] if users else None
         except OSError:
             return 5, "the page stopped answering after the reply click"
-        if shown != conv:
-            # The graph was not read: where the reply went is unknown.
-            return 5, ("the window changed conversation after the reply "
-                       "click, before the stored reply was proven")
-        if not err and isinstance(_head(graph, conv), str):
-            err = "the graph did not name the requested conversation"
-        if not err:
-            path, err = history_path(graph)
-            if not err:
-                if not history_extends(path, before):
-                    return 9, "earlier turns changed while the reply was sent"
-                after = path[len(before):]
-                if after:
-                    node = after[0]
-                    msg = _message(node)
-                    if msg is not None and (_role(node) != "user" or (
-                            msg["status"] == FINISHED
-                            and not exact_prompt(_text(msg), prompt=prompt))):
-                        return 9, stored_other_turn(after, prompt)
-                    if (msg is None or msg["status"] != FINISHED
-                            or _exchange(msg) is None):
-                        # Not yet registered whole, as stored_prompt reads
-                        # an unfinished prompt for a send: ask again.
-                        pause(ISSUE_EVERY_S)
-                        continue
-                    # Save only the proven user message: an answer may still
-                    # be streaming and will be checked as a finished snapshot.
-                    registered = dict(graph, current_node=node["id"])
+        if not err and node and node["id"] != previous_id:
+            msg = _message(node)
+            if msg is not None and msg["status"] == FINISHED:
+                if not exact_prompt(_text(msg), prompt=prompt):
+                    return 9, "the last stored user message is not the reply typed"
+                if _exchange(msg) is not None:
                     clock.left = _run_prompt.left = "stored"
-                    # The stored reply is the typed one: the composer gave it up.
                     clock.composer = "clean"
-                    err = remember_history(conv, registered, registration=True)
-                    if proof_unwritten(err):
-                        # Proven sent, only its proof unwritten or unread:
-                        # unsettled.
-                        return 11, err
-                    return (9, err) if err else None
+                    clock.reply_user_id = msg["id"]
+                    # Save through the exact user node just proven, not a later turn.
+                    end = next((i for i, n in enumerate(path) if n["id"] == msg["id"]), None)
+                    if end is None:
+                        return 11, "the sent user message moved before snapshot saving"
+                    err = save_reply_snapshot(conv, path[:end + 1])
+                    return (11, err) if err else None
         pause(ISSUE_EVERY_S)
-    return 5, "the new stored user turn could not be proven before the deadline"
-
-
-# The first user turn stored after the saved branch is not the reply: another
-# turn (the owner's) came between the recheck and the click, or the reply was
-# stored otherwise; only the owner can tell (finding 39:3).
-REPLY_OTHER_TURN = ("the first user turn stored after the saved branch is "
-                    "not the reply typed (it may be the owner's own turn)")
-REPLY_AFTER_OTHER_TURN = ("another user turn was stored after the saved "
-                          "branch before the reply typed, so the reply does "
-                          "not continue the branch that was checked")
-
-
-def stored_other_turn(after, prompt):
-    """Why `after`, the stored turns past the saved branch, does not start
-    with the reply typed: whether the reply is stored behind another turn."""
-    later = (_message(node) for node in after[1:] if _role(node) == "user")
-    if any(msg is not None and msg["status"] == FINISHED
-           and exact_prompt(_text(msg), prompt=prompt) for msg in later):
-        return REPLY_AFTER_OTHER_TURN
-    return REPLY_OTHER_TURN
+    return 5, "the new last user message could not be proven before the deadline"
 
 
 def _take_back_reply(ws, conv, token, prompt, last_user_id):
@@ -5069,7 +4952,7 @@ def cleanup_reply(ws, conv, token, prompt, last_user_id, clock):
 
 
 def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
-    """Continue only a saved, unchanged issued branch, with one possible click.
+    """Continue the issued conversation as it is now, with one possible click.
 
     As run_prompt's, a stage that meets the deadline exits 5 (timed_out)
     naming that stage and what had been sent, and nothing more is asked of
@@ -5079,30 +4962,10 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
 
     clock.conversation_id = conv
     clock.reply = True
-    clock.reply_own = None
     clock.enter("prepare")
     if read_state(ws).get("policy"):
         dismiss_policy(ws)
     wait_signed_in(ws, port=where)
-    try:
-        before = issued_record(conv).get("history")
-    except (OSError, ValueError) as exc:
-        print(f"ERROR: the saved conversation proof could not be read: {exc}; "
-              "nothing sent", file=sys.stderr)
-        set_outcome(reason="proof_unread")
-        return 8
-    # A registered reply saves its user message before the answer; until a
-    # fetch extends the proof through that answer, the branch is unsettled.
-    if not before or _role(before[-1]) != "assistant":
-        print("ERROR: the issued conversation has no settled saved history; "
-              "fetch it before replying", file=sys.stderr)
-        set_outcome(reason="history_needed")
-        return 8
-    # This reply's prompt number on the branch (0 first), from the proof it
-    # continues: a fetch may save past it before it settles (finding 14:6).
-    update_attempt(clock, history_identity=prompt_digest(json.dumps(history_saved(before), sort_keys=True)))
-    clock.reply_own = sum(1 for node in before if _role(node) == "user")
-    last_user_id = last_saved_user_id(before)
     # The navigation boots the page again, and a workspace account's policy
     # modal can come up over it as over a new window (finding 17:8).
     opened = open_conversation(ws, conv)
@@ -5112,14 +4975,14 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print("ERROR: the requested conversation did not open; nothing sent",
               file=sys.stderr)
         return 8
-    refusal, rc = reply_before(ws, conv, before)
+    node, refusal = reply_last_user(ws, conv)
     if refusal and ui_late(ws):
         return timed_out(clock, "nothing", where)
     if refusal:
-        print(f"ERROR: {refusal}; nothing sent", file=sys.stderr)
-        if rc == 9 or refusal == REPLY_GAINED:
-            set_outcome(reason="history_needed" if refusal == REPLY_GAINED else "contradicted", issued_id=conv)
-        return rc
+        print(f"ERROR: could not read the last user message: {refusal}; nothing sent",
+              file=sys.stderr)
+        return 8
+    last_user_id = node["id"]
     if not establish_effort(ws, effort):
         if ui_late(ws):
             return timed_out(clock, "nothing", where)
@@ -5149,7 +5012,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print(f"ERROR: that conversation's composer already held text before "
               f"the reply was typed, which is left as it is; nothing typed or "
               f"sent", file=sys.stderr)
-        set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
+        set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
         return 8
     if refusal:
         # A refused insertion can leave part of the text in this existing
@@ -5158,23 +5021,9 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
+            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
         return 8
-    # The request-service proof includes text invisible in the virtualized
-    # DOM. Recheck it immediately before the guarded click as well.
-    refusal, rc = reply_before(ws, conv, before)
-    if refusal and ui_late(ws):
-        return timed_out(clock, "typed", where)
-    if refusal:
-        taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
-        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
-              file=sys.stderr)
-        set_outcome(reason="history_needed" if refusal == REPLY_GAINED else "contradicted", issued_id=conv)
-        if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
-        return rc
-    # The armed record removes itself after a minute, and the recheck can
-    # take longer: arm again on the same proof just before the click.
+    # Refresh the document guard immediately before the single possible click.
     old_token = token
     token, refusal = arm_reply_guard(ws, conv, last_user_id)
     if refusal and ui_late(ws):
@@ -5184,29 +5033,18 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
+            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
         return 8
     if not verify_effort(ws, effort):
         cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         return 7
-    refusal, prior_mark = mark_replied(conv, prompt, len(before))
-    if refusal:
-        taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
-        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
-              file=sys.stderr)
-        if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
-        return 8
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
     clicked, refusal = click_once(ws, token, prompt, clock,
                                   refusals=REPLY_STEP_REFUSALS)
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
-        unmarked = unmark_replied(conv, prior_mark)
         if ui_late(ws):
-            if unmarked:
-                print(f"chatgpt-app: {unmarked}", file=sys.stderr)
             return timed_out(clock, "typed", where)
         # A step refused before its click ('changed', 'gone', 'no composer',
         # 'not the prompt') leaves the typed reply in this existing
@@ -5214,87 +5052,57 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         # a draft not its own: take it back as after any refusal past the
         # insertion (finding 29:2). The emptied 'no button' case reads empty.
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
-        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}"
-              + (f"; {unmarked}" if unmarked else ""), file=sys.stderr)
-        if unmarked:
-            set_outcome(reason="diagnostic")
+        print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
+              file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=True)
+            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
         return 8
     if ui_late(ws):
         # Never clicked again: an answer the deadline cut off may have been
-        # a click, and the reply mark stays for the fetch to check.
+        # a click, so observation is the only remaining action.
         return timed_out(clock, "maybe", where)
     # True and unknown clicks both go to the graph. Existing rendered turns
     # cannot be evidence that this reply registered. Never reinsert or click
     # again, even if the page answers without the new turn.
     clock.enter("register")
-    refused = await_reply_issue(ws, conv, prompt, before, clock)
+    refused = await_reply_issue(ws, conv, prompt, last_user_id, clock)
     if refused and refused[0] == 11:
-        clock.done()
         target["conversation_id"] = conv
         publish_id(clock, conv)
         clock.left = _run_prompt.left = "issued"
-        print(f"chatgpt-app: reply unsettled: conversation {conv} stores this "
-              f"reply, but {refused[1]}", file=sys.stderr)
-        set_outcome(reason="unsettled")
+        print(f"chatgpt-app: reply stores this prompt but {refused[1]}", file=sys.stderr)
         return 11
     if refused and refused[0] == 5 and ui_late(ws):
         return timed_out(clock, "maybe", where)
-    if refused and refused[0] == 9 and clock.left == "stored":
-        # Proven stored, then refused by its proof: registered, so the id is
-        # printed as after any registration and stays issued (finding 39:2).
-        clock.done()
-        target["conversation_id"] = conv
-        publish_id(clock, conv)
-        print(f"ERROR: the continued conversation was refused: {refused[1]}; "
-              f"reply was not sent again", file=sys.stderr)
-        set_outcome(reason="contradicted")
-        return 9
     if refused:
         rc, why = refused
         print(f"ERROR: {why}; reply was not sent again", file=sys.stderr)
-        set_outcome(reason="attempt_hold")
+        set_outcome(reason="diagnostic")
         return rc
     return finish_prompt(ws, target, conv, timeout, meta_path, model, state,
                          clock, reply=True)
 
 
-def settled_reply_snapshot(ws, conv, own=None, tries=30):
-    """(turn, error, refused): distinguish unfinished from proven invalid.
-
-    Only the branch through the reply's own turn is checked and saved: the
-    registration proof ends at the reply's prompt, and turns after it are
-    the owner's, which a later reply sees as gained turns (finding 13:5).
-    `own` is the reply's prompt number (0 first); without it, the saved
-    proof's last prompt, which a fetch may have saved past (finding 14:6).
-
-    Only a contradicted proof is refused. A branch that fails the turn
-    checks (an answer carrying another turn_exchange_id, the measured
-    local.handoff of reference/ui-contract.md, Request service and graph
-    proof) contradicts nothing sent or saved: it
-    is asked again as a send's settled_snapshot asks, `tries` times, and is
-    then unsettled, never refused (finding 22:3)."""
-    if own is None:
-        try:
-            saved = issued_record(conv).get("history") or []
-        except (OSError, ValueError) as exc:
-            return (None, f"the saved conversation proof could not be read: "
-                    f"{exc}", False)
-        own = sum(1 for node in saved if _role(node) == "user") - 1
-    if own < 0:
-        return None, "the saved reply registration holds no prompt", False
+def settled_reply_snapshot(ws, conv, user_id, tries=30):
+    """Check the sent exchange in a finished graph, independently of its prefix."""
     err = "the reply did not settle"
     while not late():
-        turn, _count, err, why, proof_failed = checked_snapshot(
-            ws, conv, lambda graph: reply_history_turn(graph, own), own_prompt=own)
+        graph, err, why = _snapshot(ws, conv)
         if err is None:
-            return turn, None, False
-        if proof_failed:
-            return None, err, not proof_unwritten(err)
+            path, err = conversation_path(graph, leaf=True)
+            if err is None:
+                users = [i for i, node in enumerate(path) if _role(node) == "user"]
+                start = next((i for i in users if path[i]["id"] == user_id), None)
+                if start is None:
+                    return None, "the sent user message is no longer selected", True
+                end = next((i for i in users if i > start), len(path))
+                turns, err = _path_turns(path[start:end])
+                if err is None and turns:
+                    err = save_reply_snapshot(conv, path[:end])
+                    return (None, err, False) if err else (turns[-1], None, False)
         if why == "a read failed":
             return None, err, False
-        if not pending_turn(err):
+        if not err or not pending_turn(err):
             tries -= 1
             if tries <= 0:
                 return None, err, False
@@ -5358,6 +5166,9 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
         print(f"ERROR: {refusal}; nothing was sent; composer may hold text", file=sys.stderr)
         return 8
     if not verify_effort(ws, effort):
+        taken = _abandon(ws, token, prompt)
+        clock.composer = "clean" if taken else "uncertain"
+        update_attempt(clock, composer=clock.composer)
         return 7
     clock.enter("click")
     clock.left = _run_prompt.left = "maybe"
@@ -5387,7 +5198,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
               + (f"; conversation {conv} is known" if conv else "")
               + "; it was not sent again and no id was issued.",
               file=sys.stderr)
-        set_outcome(reason="attempt_hold")
+        set_outcome(reason="diagnostic")
         return 1
     if refused and ui_late(ws):
         return timed_out(clock, _run_prompt.left, where)
@@ -5398,7 +5209,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
               + (", and its outcome is unknown." if rc == 5 else "."),
               file=sys.stderr)
         if rc == 5:
-            set_outcome(reason="attempt_hold")
+            set_outcome(reason="diagnostic")
         return rc
     return finish_prompt(ws, target, conv, timeout, meta_path, model, before,
                          clock)
@@ -5447,7 +5258,7 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
         print(f"ERROR: conversation {conv} is issued, but its reply is the "
               f"app's attestation challenge page: the prompt reached no "
               f"model, and it was not sent again.", file=sys.stderr)
-        set_outcome(reason="attempt_hold")
+        set_outcome(reason="diagnostic")
         return 1
     why = "the page still showed it being written"
     if settled:
@@ -5456,7 +5267,7 @@ def finish_prompt(ws, target, conv, timeout, meta_path, model, before, clock,
         # and the answer finished; the same snapshot a fetch reads decides.
         if reply:
             turn, err, refused = settled_reply_snapshot(
-                ws, conv, getattr(clock, "reply_own", None))
+                ws, conv, user_id=getattr(clock, "reply_user_id", None))
             if refused:
                 clock.done()
                 print(f"ERROR: the continued conversation was refused: {err}",

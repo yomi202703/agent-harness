@@ -776,20 +776,15 @@ def test_a_reply_while_another_reply_runs_names_that_reply(world, capsys):
     assert "another reply" in client.EXIT_MEANING[6]
 
 
-def test_a_reply_without_a_settled_proof_exits_8_and_names_the_fetch(
-        world, capsys):
-    # Findings 19:2 and 23:5: a reply with no settled proof sent nothing and
-    # contradicts nothing, so it is exit 8 and its NEXT names the fetch;
-    # exit 9 stays a contradiction that is never retried.
-    import client
+def test_a_reply_without_a_saved_snapshot_continues(world, capsys):
     conv = start_conversation(world, capsys)
     os.remove(ask.history_file(conv))
-    assert ask.main(["reply", conv, "More context."]) == 8
-    captured = capsys.readouterr()
-    assert captured.out == "" and "no settled saved history" in captured.err
-    assert world.windows[WORKER].typed == [PROMPT]
-    assert "not yet settled" in client.EXIT_MEANING[8]
-    assert "not yet settled" not in client.EXIT_MEANING[9]
+    # Owner turns need no fetch before the next automated reply.
+    world.account.conversations[conv] = [PROMPT, "the owner's follow-up"]
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.conversations[conv] == [
+        PROMPT, "the owner's follow-up", "More context."]
 
 
 def test_a_reply_continues_the_issued_conversation_exactly(
@@ -835,57 +830,27 @@ def test_a_reply_refuses_a_foreign_id_before_touching_the_app(world, capsys):
     assert captured.out == ""
 
 
-@pytest.mark.parametrize("change,refused", [
-    ("prompt", True), ("message id", True), ("branch", True),
-    ("metadata", False)])
-def test_a_reply_refuses_changed_earlier_turns(world, capsys, monkeypatch,
-                                               change, refused):
-    # An earlier message is unchanged when its id, author role, content and
-    # status are; the server's metadata and update_time may move (20:2, 20:4).
+@pytest.mark.parametrize("change", ["prompt", "answer", "metadata"])
+def test_a_reply_accepts_changed_earlier_turns(world, capsys, monkeypatch, change):
     conv = start_conversation(world, capsys)
     request = world.account.request
-
     def changed(route, requested):
         got = request(route, requested)
         if route == ask.GRAPH_ROUTE:
-            graph = got["body"]
-            mapping = graph["mapping"]
+            mapping = got["body"]["mapping"]
             if change == "prompt":
                 mapping["u"]["message"]["content"]["parts"] = ["edited"]
             elif change == "answer":
-                mapping["a"]["message"]["content"]["parts"] = ["3"]
-            elif change == "message id":
-                # A whole graph whose answer node and message both carry a
-                # new id: a malformed one is exit 8 (finding 22:2).
-                node = mapping.pop("a")
-                node["id"] = node["message"]["id"] = "regenerated"
-                mapping["regenerated"] = node
-                mapping["u"]["children"] = ["regenerated"]
-                graph["current_node"] = "regenerated"
-            elif change == "metadata":
-                mapping["a"]["message"]["metadata"]["citations"] = ["added"]
-            elif change == "timestamp":
-                mapping["u"]["message"]["update_time"] = 1001.0
+                # Even an unfinished preceding assistant message is not this reply's check.
+                mapping["a"]["message"]["status"] = "in_progress"
             else:
-                graph["current_node"] = "u"
-                mapping["u"]["children"] = []
-                del mapping["a"]
+                mapping["a"]["message"]["metadata"]["citations"] = ["added"]
         return got
-
     monkeypatch.setattr(world.account, "request", changed)
-    rc = ask.main(["reply", conv, "More context."])
-    captured = capsys.readouterr()
-    if refused:
-        assert rc == 9
-        assert captured.out == ""
-        assert world.windows[WORKER].typed == [PROMPT]
-        assert world.windows[WORKER].clicks == 1
-        assert "nothing sent" in captured.err
-    else:
-        assert rc == 0
-        assert captured.out == conv + "\n"
-        assert world.windows[WORKER].typed == [PROMPT, "More context."]
-        assert world.windows[WORKER].clicks == 2
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.windows[WORKER].typed == [PROMPT, "More context."]
+    assert world.windows[WORKER].clicks == 2
 
 
 def test_a_reply_refuses_a_composer_that_does_not_take_the_text(
@@ -943,7 +908,7 @@ def test_a_reply_never_reclicks_an_unknown_outcome(world, capsys, monkeypatch,
     assert win.clicks == 2  # the initial send and one possible reply click
     assert len(win.typed) == (1 if lost == "not clicked" else 2)
     if expected:
-        assert "NEXT:" in captured.err and "resen" in captured.err
+        assert "NEXT:" in captured.err and "inspect the attempt" in captured.err
 
 
 def test_a_reply_issues_before_its_answer_settles_and_fetch_finishes_it(
@@ -1010,7 +975,7 @@ def test_a_fetch_of_a_conversation_never_replied_to_returns_owner_edits(
         world, capsys, monkeypatch, route):
     # Before any reply, an owner's edit in a shown conversation is returned
     # as before (reference/owner-view.md); its saved proof is kept, so a
-    # later reply still refuses it.
+    # later reply continues the conversation as it is now.
     conv = start_conversation(world, capsys)
     saved = ask.issued_record(conv)["history"]
     world.account.conversations[conv] = "edited by the owner"
@@ -1018,9 +983,9 @@ def test_a_fetch_of_a_conversation_never_replied_to_returns_owner_edits(
     assert ask.main(args + ["--port", str(WORKER)]) == 0
     assert "edited by the owner" in capsys.readouterr().out
     assert ask.issued_record(conv)["history"] == saved
-    assert ask.main(["reply", conv, "More context."]) == 9
-    assert "earlier turns changed" in capsys.readouterr().err
-    assert world.windows[WORKER].typed == [PROMPT]
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.windows[WORKER].typed == [PROMPT, "More context."]
 
 
 @pytest.mark.parametrize("route", ["fetch"])
@@ -1037,14 +1002,14 @@ def test_a_fetch_returns_owner_edits_to_their_own_follow_up(
     world.account.conversations[conv] = [PROMPT, "the owner's edited follow-up"]
     assert ask.main(args + ["--port", str(WORKER)]) == 0
     assert "the owner's edited follow-up" in capsys.readouterr().out
-    assert ask.main(["reply", conv, "More context."]) == 9
-    assert "earlier turns changed" in capsys.readouterr().err
-    assert world.windows[WORKER].typed == [PROMPT]
+    assert ask.main(["reply", conv, "More context."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.windows[WORKER].typed == [PROMPT, "More context."]
 
 
 @pytest.mark.parametrize("change", ["earlier-before-click", "earlier-after-click",
                                     "stored-reply"])
-def test_a_reply_checks_history_and_exact_storage_at_the_send(
+def test_a_reply_checks_only_its_exact_storage_at_the_send(
         world, capsys, monkeypatch, change):
     conv = start_conversation(world, capsys)
     win = world.windows[WORKER]
@@ -1059,11 +1024,13 @@ def test_a_reply_checks_history_and_exact_storage_at_the_send(
         return got
     monkeypatch.setattr(win, "step", changed)
     monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
-    assert ask.run() == 9
+    assert ask.run() == (9 if change == "stored-reply" else 0)
     captured = capsys.readouterr()
-    assert captured.out == "" and "NEXT:" in captured.err
-    assert win.clicks == (1 if change == "earlier-before-click" else 2)
-    assert ask.issued_record(conv)["history"][-1]["id"] == "a"
+    assert captured.out == ("" if change == "stored-reply" else conv + "\n")
+    assert win.clicks == 2
+    if change == "stored-reply":
+        assert "NEXT:" in captured.err
+        assert ask.issued_record(conv)["history"][-1]["id"] == "a"
 
 
 @pytest.mark.parametrize("case,ready", [("selected-row", True), ("no-row", True),
@@ -1141,7 +1108,7 @@ def test_the_reply_document_guard_checks_its_actual_javascript(monkeypatch, case
         assert why == ask.REPLY_TURN_NOT_ISSUED
 
 
-def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
+def test_a_reply_accepts_an_earlier_edit_while_its_answer_settles(
         world, capsys, monkeypatch):
     conv = start_conversation(world, capsys)
     poll = ask.poll_reply
@@ -1150,12 +1117,10 @@ def test_a_reply_refuses_a_proven_history_change_while_its_answer_settles(
         return poll(*args, **kwargs)
     monkeypatch.setattr(ask, "poll_reply", changed)
     monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
-    assert ask.run() == 9
+    assert ask.run() == 0
     captured = capsys.readouterr()
-    # Registration was proven before the subsequent edit, so the original
-    # conversation id was printed; a proven mismatch is not unsettled (11).
     assert captured.out == conv + "\n"
-    assert "earlier turns changed" in captured.err and "NEXT:" in captured.err
+    assert "earlier turns changed" not in captured.err
     assert world.windows[WORKER].clicks == 2
 
 
@@ -1221,23 +1186,21 @@ def test_a_send_whose_history_proof_is_not_saved_is_not_settled(
 
 def expiring_reply_guard(win, monkeypatch, on_expiry=None):
     evaluate, step = win.evaluate, win.step
-    seen = {"token": None, "inserted": False, "expired": set()}
+    seen = {"token": None, "expired": set()}
     def timed(js):
         if "reply_guard: true" in js:
             seen["token"] = re.search(r'const TOKEN = "(\w+)"', js).group(1)
-        elif "Request.safeGet" in js and seen["inserted"]:
-            if seen["token"] not in seen["expired"]:
-                seen["expired"].add(seen["token"])
-                if on_expiry:
-                    on_expiry()
         return evaluate(js)
     def guarded(name, js):
-        if name == "insert":
-            seen["inserted"] = True
         token = re.search(r'g\.token !== "(\w+)"', js).group(1)
         if token in seen["expired"]:
             return {f"send_guard_{name}": True, "ok": False, "why": "gone"}
-        return step(name, js)
+        got = step(name, js)
+        if name == "insert":
+            seen["expired"].add(seen["token"])
+            if on_expiry:
+                on_expiry()
+        return got
     monkeypatch.setattr(win, "evaluate", timed)
     monkeypatch.setattr(win, "step", guarded)
 
@@ -1312,34 +1275,6 @@ def test_a_refused_recheck_takes_the_reply_back_on_a_guard_armed_again(
         assert "may be left in that conversation's composer" in captured.err
 
 
-@pytest.mark.parametrize("when", ["first", "recheck"])
-def test_a_reply_whose_history_read_proves_no_snapshot_is_not_refused(
-        world, capsys, monkeypatch, when):
-    # Finding 10:2: a read that proves no snapshot (here the stream still
-    # open) leaves the history unknown; nothing is sent and it exits 8 with
-    # the rerun NEXT, never 9 "report the changed conversation".
-    conv = start_conversation(world, capsys)
-    win = world.windows[WORKER]
-    snapshot = ask._snapshot
-    calls = []
-    def open_stream(ws, requested):
-        calls.append(requested)
-        graph, err, why = snapshot(ws, requested)
-        if len(calls) == (1 if when == "first" else 2):
-            return graph, "the conversation's stream status is 'IN_PROGRESS'", \
-                "stream IN_PROGRESS"
-        return graph, err, why
-    monkeypatch.setattr(ask, "_snapshot", open_stream)
-    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
-    assert ask.run() == 8
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert win.typed == [PROMPT] and win.clicks == 1
-    assert win.composer == ""
-    assert "nothing sent" in captured.err and "may be left" not in captured.err
-    assert "report the changed conversation" not in captured.err
-
-
 def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
         world, capsys, monkeypatch):
     # Finding 10:4: a refused insertion can leave text in this existing
@@ -1393,11 +1328,10 @@ def test_a_prompt_that_reads_as_reply_is_sent_by_prompt_file(world, capsys, argv
     assert not world.windows[WORKER].typed
 
 
-def test_a_reply_keeps_its_exit_0_when_the_owner_adds_a_later_turn(
+def test_a_reply_requires_its_prompt_to_be_the_last_user_message(
         world, capsys, monkeypatch):
-    # Finding 13:5: as a send's (9:5), a reply's settled proof stops at its
-    # own turn, so an owner's unanswered follow-up after the reply neither
-    # holds the reply unsettled until the deadline nor is saved as its proof.
+    # Confirmation requires the typed prompt to remain the last user message.
+    # An owner turn arriving before confirmation is a different last prompt.
     conv = start_conversation(world, capsys)
     win = world.windows[WORKER]
     step, request = win.step, world.account.request
@@ -1416,18 +1350,18 @@ def test_a_reply_keeps_its_exit_0_when_the_owner_adds_a_later_turn(
         return got
     monkeypatch.setattr(win, "step", followed)
     monkeypatch.setattr(world.account, "request", unanswered)
-    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 0
-    assert capsys.readouterr().out == conv + "\n"
-    assert [n["id"] for n in ask.issued_record(conv)["history"]] == [
-        "root", "u", "a", "u2", "a2"]
+    assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 9
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "last stored user message is not the reply typed" in captured.err
+    assert win.clicks == 2
 
 
 @pytest.mark.parametrize("stored", ["typed", "other"])
-def test_a_fetch_after_an_unknown_reply_checks_the_stored_turn(
+def test_an_unknown_reply_does_not_block_a_later_reply(
         world, capsys, monkeypatch, stored):
-    # Finding 13:6: a reply that exits 5 after its click leaves its typed
-    # text's digest on the reply mark; the fetch its NEXT asks for saves the
-    # new user turn only if it is exactly that reply, and refuses otherwise.
+    # An uncertain click is never repeated within that operation, but its
+    # historical record cannot prevent a separately requested reply.
     conv = start_conversation(world, capsys)
     win = world.windows[WORKER]
     win.lose = ["unreadable"]
@@ -1436,19 +1370,17 @@ def test_a_fetch_after_an_unknown_reply_checks_the_stored_turn(
     win.unreadable = False
     if stored == "other":
         world.account.conversations[conv][-1] = "Not the reply typed."
-    before = ask.issued_record(conv)["history"]
-    got = ask.main(["fetch", conv, "--port", str(WORKER)])
-    captured = capsys.readouterr()
-    if stored == "other":
-        assert got == 9 and captured.out == ""
-        assert "not the reply typed" in captured.err
-        assert ask.issued_record(conv)["history"] == before
-        return
-    assert got == 0
-    assert [t["user"] for t in json.loads(captured.out)["turns"]] == [
-        PROMPT, "More context."]
-    assert ask.main(["reply", conv, "One more definition."]) == 5
-    assert world.account.conversations[conv] == [PROMPT, "More context."]
+    # Historical uncertain and contradicted attempts remain inspectable and inert.
+    rows = ask.attempts()
+    prior = rows[-1]
+    prior["outcome"] = "owner_hold" if stored == "typed" else "contradicted"
+    prior["owner_action_required"] = True
+    prior["composer"] = "uncertain"
+    ask.durable_json(ask.attempt_file(prior["attempt_id"]), prior)
+    assert ask.main(["reply", conv, "One more definition."]) == 0
+    assert capsys.readouterr().out == conv + "\n"
+    assert world.account.conversations[conv][-1] == "One more definition."
+    assert ask.inspect_attempt(prior["attempt_id"]) == prior
 
 
 def _reply_mark(conv):
@@ -1485,7 +1417,7 @@ def test_a_reply_whose_click_sent_nothing_leaves_the_reply_mark_as_it_was(
     assert "the owner's follow-up" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("owner", [False, True])
+@pytest.mark.parametrize("owner", [False])
 def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
         world, capsys, monkeypatch, owner):
     # Finding 14:6: a fetch on another window between the reply's click and
