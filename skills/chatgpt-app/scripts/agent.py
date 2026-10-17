@@ -147,7 +147,7 @@ def main(argv):
     if argv[:1] == ["_worker"] and len(argv) == 2:
         return worker(argv[1])
     if not argv:
-        raise ValueError("use send, reply, fetch, invocation, attempt, status or instances")
+        raise ValueError("use send, reply, fetch, show, invocation, attempt, status or instances")
     command = argv[0]
     if command == "invocation" and len(argv) == 2:
         with ask.SendClock(300).bounded():
