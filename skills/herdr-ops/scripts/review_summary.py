@@ -16,7 +16,9 @@ marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
 envelope's `left_behind` is true when any finding is labelled left_behind.
 `closed: R:I <disposition>: <reason>` retires a verified handed item; the
 disposition is fixed, already resolved, wrong or out of scope
-(d-ah-20261016-190818). The 1500-byte bound and verdict semantics do not change.
+(d-ah-20261016-190818). A closure and a left_behind finding on the same root
+in one report are refused (d-ah-20261017-183604).
+The 1500-byte bound and verdict semantics do not change.
 """
 from __future__ import annotations
 
@@ -96,7 +98,7 @@ def load_prior(path):
     return rows
 
 
-def parse_report(body: bytes, prior_ids=()) -> dict:
+def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     """Read the verdict and the finding lines; ignore every other line.
 
     The owner does not read reports, so their shape is not enforced
@@ -118,13 +120,16 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
         raise Malformed("no line reads `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`")
     checks = next((m[1] for m in (re.fullmatch(r"checks: (.+)", l.strip()) for l in lines) if m), "none named")
     diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
+    prior_ids = set(prior_ids) | {row["id"] for row in prior_findings}
     findings, closed, rejected, ignored = [], {}, [], 0
+    closure_lines = {}
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if re.match(r"(?:- )?closed:", line):
             closure = CLOSURE.fullmatch(line)
             if closure and closure[1] in prior_ids:
                 closed[closure[1]] = {"id": closure[1], "disposition": closure[2], "reason": closure[3]}
+                closure_lines[closure[1]] = number
             else:
                 rejected.append(number)
             continue
@@ -144,7 +149,13 @@ def parse_report(body: bytes, prior_ids=()) -> dict:
         if theme:
             finding["same_theme_as"], finding["label"] = theme, label
         findings.append(finding)
-    # A simultaneous report that the defect remains cannot close that item.
+    behind_roots = {C.finding_root(f["same_theme_as"], prior_findings)
+                    for f in findings if f.get("label") == "left_behind"}
+    for item_id in closed:
+        if C.finding_root(item_id, prior_findings) in behind_roots:
+            raise Malformed("a report cannot close an item and mark the same root left_behind",
+                            closure_lines[item_id])
+    # Preserve the existing handling of moved findings, which are not recurrences.
     unfixed = {f["same_theme_as"] for f in findings if f.get("label") in ("left_behind", "moved")}
     return {"verdict": verdict[1], "checks": checks, "diffstat": diffstat, "findings": findings,
             "closed_items": [item for key, item in closed.items() if key not in unfixed],
@@ -162,7 +173,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         prior = load_prior(args.prior_findings)
         with Path(args.report).open("rb") as fh:
-            result = parse_report(fh.read(MAX_BYTES + 1), {row["id"] for row in prior})
+            result = parse_report(fh.read(MAX_BYTES + 1), prior_findings=prior)
     except OSError:
         C.emit_error(VERB, "review_malformed", "report cannot be read")
     except Malformed as exc:

@@ -902,8 +902,8 @@ def test_closed_handed_items_do_not_reach_the_next_round(monkeypatch, tmp_path, 
         assert not rejected['closed_items'] and rejected['rejected_closures'] == [2], 'a lost closure is visible'
     dashed = V.parse_report(('verdict: ok\n- closed: 2:1 ' + disposition + ': Verified on the current branch.\n').encode(), {'2:1'})
     assert dashed['closed_items'] == [closure] and not dashed['rejected_closures']
-    conflict = V.parse_report(report + (closed_text + ' same_theme_as: 2:1 left_behind\n').encode(), {'2:1'})
-    assert not conflict['closed_items'] and conflict['left_behind'], 'an unfixed finding stays open'
+    with pytest.raises(V.Malformed, match='same root left_behind'):
+        V.parse_report(report + (closed_text + ' same_theme_as: 2:1 left_behind\n').encode(), {'2:1'})
 
     docs = tmp_path / 'docs'
     docs.mkdir()
