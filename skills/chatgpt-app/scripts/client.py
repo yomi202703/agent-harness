@@ -1,33 +1,7 @@
 #!/usr/bin/env python3
-"""The one place a caller in another skill learns how to use ask.py.
+"""Compatible send/reply/fetch argv, metadata and structured reply parsing.
 
-grill-run's external.py runs ask.py as a subprocess and reads its reply as
-JSON. The seats `outside` seat and exsource (retired 2026-10-03) each used to
-carry their own copy of the argv, the --meta reading and the reply repair, and
-the copies drifted: the raw-newline bug was fixed twice, separately, and an app update
-left both repeating facts about ask.py that were no longer true
-(d-ah-20260930-015443). They now reach this file through a relative symlink,
-`<skill>/scripts/chatgpt_client.py -> ../../chatgpt-app/scripts/client.py`,
-and declare `requires = ["chatgpt-app"]` in registry.toml, which
-`skillctl validate` checks (d-ah-20260930-020741).
-
-A caller sends, then fetches (d-ah-20261010-155932). A rally uses
-reply_command with that issued id (d-ah-20261013-210432). The send opens a new
-conversation and prints only that conversation's id, as soon as the stored
-prompt is proven to be the one typed (d-ah-20261016-114849), then waits for
-the reply within its --timeout: exit 0 when it settled, 11 when it had not
-(the id is on stdout either way). The fetch takes the id and prints the
-conversation as JSON, turns the owner added later included
-(d-ah-20261010-160723), as one finished snapshot read from the app's own
-conversation graph (d-ah-20261011-022923); it asks again while the reply is
-still being written and exits 11 with nothing on stdout if its --timeout
-passes first. The reply a caller parses is the conversation's latest one
-(latest_reply).
-
-Running the process stays with the caller, so a test can inject a runner.
-What lives here is what ask.py decides: how it is invoked, what --meta and
-the fetch hold, what its exit codes mean, and what the app does to a JSON
-reply on the way out.
+Callers own process execution. For detached agent orchestration use agent.py.
 """
 import json
 import os
@@ -39,38 +13,10 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 ASK = os.path.join(HERE, "ask.py")
 
-# What each non-zero exit of ask.py means, for a caller's hole string. Exit 1
-# is not "the owner's app is open without a debug port": ask.py grows a
-# headless instance for that itself, so never tell anyone to quit the app.
-EXIT_MEANING = {
-    1: "no ChatGPT instance could be reached or started, a fetch found the "
-       "conversation not one whole graph or a continued conversation's "
-       "saved proof unreadable (nothing printed; follow NEXT), or the reply "
-       "was the app's attestation page (not resent)",
-    2: "usage error",
-    3: "not signed in",
-    5: "the send or reply did not reach its proof within --timeout, or its "
-       "outcome is unknown (a send printed no id; a reply's id was issued by "
-       "its send; either way nothing is resent, and no further reply is sent, "
-       "before the owner has checked the conversation)",
-    6: "every window was busy, or another reply to the same conversation "
-       "was running (nothing was sent)",
-    7: "the reasoning effort could not be set (nothing was sent)",
-    8: "the page did not prove the requested send ready, or a reply found "
-       "its saved proof unreadable or not yet settled, or the conversation "
-       "gained turns after it (nothing was sent; follow NEXT, which names "
-       "the fetch that settles it)",
-    9: "the stored conversation was read and refused: a send's or reply's "
-       "stored prompt is not the one typed, or a send, reply, fetch, read "
-       "--all or render-check found earlier turns contradicting the saved "
-       "history proof (a send refused before its id was printed issues none; "
-       "a send refused after, or a reply's or fetch's id, stays issued; "
-       "earlier turns changed are not retried and the prompt is never "
-       "resent)",
-    10: "the conversation id was not issued by ask.py",
-    11: "the reply had not settled (a send still printed its id): fetch the "
-        "id again later; never resend",
-}
+# Resolve alongside the real file, including imports through skill symlinks.
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from outcomes import EXIT_MEANING
 
 
 def prompt_path_for(meta_path):
