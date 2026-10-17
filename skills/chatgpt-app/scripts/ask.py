@@ -2531,8 +2531,10 @@ def finish_attempt(clock, rc):
 
 def port_held(port):
     """Do not erase UI evidence or reuse a possibly dirty composer."""
+    # An issued attempt with a clean composer is reconciled by fetching its id.
     with issued_lock():
-        return any(attempt_held(row) and row.get("port") == port for row in attempts())
+        return any(attempt_held(row) and row.get("port") == port
+                   and row.get("composer") != "clean" for row in attempts())
 
 
 def click_once(ws, token, prompt, clock, refusals=None):
