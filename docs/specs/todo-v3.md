@@ -68,6 +68,12 @@ Owner が留保した権限を除き、実装上の判断は Agent と Controlle
 
 Spec に書かれていない実装詳細は、Agent が合理的な選択を行う。
 
+Across this harness, an agent adds no behaviour that the Spec or an existing
+contract does not lead to. This includes unrequested exception handling,
+retries, fallbacks, automatic recovery and input limits. A failure is not hidden.
+This rule applies whether or not a Spec contains Non-goals or Agent discretion
+(d-ah-20261018-042132).
+
 原則として以下を優先する。
 
 1. Spec の明示的な要求。
@@ -205,17 +211,21 @@ ChatGPT が作成した Markdown Spec は、そのまま Spec として採用で
 
 #### 2.3 最低限必要な項目
 
-実行可能な Spec には、次の5見出しを設ける。
+An executable Spec requires these three nonempty headings. The existing
+`scripts/todo_v3.py validate` checks them.
 
-| 見出し | 必要な内容 |
+| Heading | Required content |
 |---|---|
-| `## Scope` | 何を実現するか。成功時の観測可能な状態も含む |
-| `## Owned paths` | 変更可能なファイル・ディレクトリの glob |
-| `## Acceptance` | 完了確認に使う1つのコマンド |
-| `## Non-goals` | 今回実現しないこと |
-| `## Agent discretion` | Agent が自律的に決める範囲 |
+| `## Scope` | Behaviour to add, change or remove, concrete enough to check |
+| `## Owned paths` | Globs for files and directories that may change |
+| `## Acceptance` | One command that checks completion |
 
-見出し以外の構成は自由とする。
+`## Non-goals` is optional, for exclusions that need stating. New Specs omit
+`## Agent discretion`; existing Specs containing either section remain valid,
+and validation requires neither. Specs state the behaviour of the finished
+work. Steps and their order belong to the agent unless the order itself is a
+contract. Do not add Phase, Forbidden changes, Verification or Authority sections.
+See `docs/specs/spec-writing.md` for writing and requesting a Spec.
 
 詳細仕様、データ構造、アルゴリズム、UI、エラー処理、移行方法などは必要に応じて本文に記述する。
 
@@ -251,11 +261,11 @@ Spec が全実装詳細を定義している必要はない。
 
 - 技術選択が未指定：Agent が選ぶ。
 - ファイル構造が未指定：既存コードを調査して決める。
-- エラー処理が未指定：既存規約と最小の安全な挙動を採用する。
+- Error handling is unspecified: follow behaviour required by the Spec or an existing contract; add no unrequested handling and do not hide failure.
 - 複数の実装案が成立：推奨案を1つ選ぶ。
 - 対象パスが不足：Controller に所有パスの追加を要求し、その後実装する。
 - Acceptance が重すぎる：Controller が実質的に同等の軽量な確認方法を選ぶ。
-- 外部リソースが利用不能：代替方法を試し、不可能な場合だけ具体的な理由で `blocked` とする。
+- An external resource is unavailable: report the failure; use an alternative only when the Spec or an existing contract leads to it. If execution cannot proceed, report the concrete reason as `blocked`.
 
 いずれも Design ファイルや Owner 質問を作成する理由にはならない。
 
@@ -285,7 +295,8 @@ Agent は `## Execution notes` を追加・更新できる。
 
 `Scope`、`Non-goals`、Owner が採用した本文の意味を変更する場合は、新しい Owner 決定を必要とする。
 
-原則として新しい Spec を採用し、旧 Spec との `supersedes` 関係を Decision Ledger に記録する。
+When an Owner decision changes, update the current Spec to reflect it so agents
+do not have to reconcile old and new decisions (d-ah-20261018-042132).
 
 #### 2.7 Execution notes
 
@@ -861,7 +872,7 @@ v3 固有の構造検査は次の1つのプログラムに集約する。
 2. `id` が一意である。
 3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。
 4. 同じ Spec を複数の row が指していない。
-5. Spec に5つの必須見出しが存在する。
+5. The Spec contains Scope, Owned paths and Acceptance. Non-goals and Agent discretion are optional.
 6. 必須セクションが空でない。
 7. `Acceptance` が1つのコマンドとして記述されている。
 8. `Owned paths` が解析可能な glob を含む。
@@ -972,13 +983,16 @@ Migration は専用コマンド1つで完了する。
 | `acceptance` | `Acceptance` に転記 |
 | `body` に記された成功条件 | `Scope` が参照する要求としてそのまま保持 |
 | 明示されていない非目標 | 要求外への拡張を禁止する標準 `Non-goals` |
-| 未指定の実装判断 | 標準 `Agent discretion` |
 
 `Scope` には、Source text の要求と完了条件を実現することを明記する。
 
 `Non-goals` には、Source text にない新規目的の追加と Design 成果物の作成を禁止することを記載する。
 
-`Agent discretion` には、本仕様の自律判断規則を適用することを記載する。
+Generated Specs do not add an `Agent discretion` section. Admission adds only
+missing required execution metadata and preserves the original reply under
+`Source text`; a Spec with the three required headings already present needs
+no added header. Contract and brief generation require no Agent discretion
+section.
 
 本文の要約や LLM による書き直しは実施しない。
 

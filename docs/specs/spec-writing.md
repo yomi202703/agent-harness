@@ -2,16 +2,36 @@
 
 ## Scope
 
-Decide how a spec under docs/specs/ is written, and how the controller asks for one, and record it as a spec the owner can adopt. The owner wrote 「やっぱspecの書き方自体を変える必要がある。specの書き方を考えるtodoを残して」.
+A spec under `docs/specs/` states the behaviour the finished work must have:
+what is added, changed or removed, and the observable result that shows it is
+complete. Scope is concrete enough to check. For a changed behaviour, it names
+the relevant condition and the resulting behaviour so implementation and review
+can judge the same outcome.
 
-Observed on 2026-10-18, as material for the decision:
+Steps and their order are the agent's plan unless an order is itself a contract
+of the finished work. A spec has no Phase, Forbidden changes, Verification or
+Authority section.
 
-- The chatgpt-app redesign spec (`_dev/plan/chatgpt-app-redesign-spec.md`, adopted 2026-10-17) told the implementation to keep the reply history proof (lines 30, 132) and listed "Replacing the current history-proof model with a less strict one" as a non-goal (line 1401). That proof had come in on 2026-10-10 (6be527ae, c9c7a377) with no decision unit found for it. The controller's request to ChatGPT had listed it among existing guards by risk, without asking whether it was needed. The owner later wrote 「私がchatgptでmessageを編集することなど、ない.」, which leaves the proof nothing to guard.
-- The same spec added an owner hold and an owner resolution action for uncertain sends (lines 414-426, 538-554). The owner later wrote 「送信がそもそもとまることを想定すること自体がおかしい」 and 「chatgptapp自体に承認なんてどうでもいい。あとから画面はいくらでも開けるから」.
-- The implementation added a typed confirmation to the resolution action that no spec line asks for (ask.py `resolve_attempt`, commit 7e66752d), and no reviewer or outside check flagged it.
-- In lane quotes-whole-tree the spec's "free text stays refused" was read two opposite ways by the outside check and by a fixing reviewer.
+A spec has three required headings: Scope, Owned paths and Acceptance. Owned
+paths lists the files or directory globs that may change. Acceptance supplies
+one executable command that checks the outcome. Non-goals is included only
+when a particular exclusion needs stating. New specs omit Agent discretion;
+existing specs containing either optional section remain valid.
 
-Done when docs/specs/spec-writing.md states the rules for writing a spec and for requesting one, ready for the owner to adopt.
+The harness-wide behaviour rule in `docs/specs/todo-v3.md` applies to every
+spec. Implementation choices stay within the behaviour led to by the spec or
+an existing contract.
+
+A request for a spec describes the desired behaviour and supplies the relevant
+existing contracts and context. It asks for the finished outcome, concrete
+Scope, Owned paths and Acceptance. Existing implementation details are context;
+they become requirements only when the adopted spec or an existing contract
+leads to them. The request leaves implementation steps to the agent unless
+their order is itself a required behaviour.
+
+When an owner decision changes, the current spec reflects that decision so
+agents do not have to reconcile old and new decisions. These writing rules
+carry out d-ah-20261018-042132.
 
 ## Owned paths
 
@@ -20,14 +40,6 @@ Done when docs/specs/spec-writing.md states the rules for writing a spec and for
 ## Acceptance
 
 `python3 scripts/todo_v3.py validate --spec docs/specs/spec-writing.md`
-
-## Non-goals
-
-No change to docs/specs/todo-v3.md or any other adopted spec until the owner adopts the result. No new validator or gate.
-
-## Agent discretion
-
-Apply docs/specs/todo-v3.md: decide the content and report choices.
 
 ## Execution notes
 
