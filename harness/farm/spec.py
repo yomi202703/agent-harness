@@ -23,17 +23,20 @@ def binding(repo, contract, entry=None):
     identity, path = contract.row_id, contract.spec
     historical = not identity and not path and entry is not None
     if historical:
-        # Lanes already open at migration retain their anchored contracts.
-        # Bind only an unambiguous annotated archived row, as ready_rows does;
-        # never silently assign an unrelated legacy lane to new work.
+        # Lanes already open at migration retain their anchored contracts and
+        # their landing authority (section 10.8). Bind only an unambiguous
+        # annotated archived row carried into v3, as ready_rows does; any other
+        # legacy lane lands as before, never assigned to unrelated new work.
         text = (Path(repo) / entry.contract).read_text()
         mentioned = set(re.findall(r"\bt-ah-\d{8}-\d{6}\b", text))
         archive = V3.rows_from(V3.read_utf8(Path(repo) / V3.ARCHIVE))
         archived = [r for r in archive if r.get("id") in mentioned]
         if len(mentioned) != 1 or len(archived) != 1:
-            raise ValueError("pre-migration lane needs one unambiguous archived row annotation")
+            return None
         identity = archived[0]["id"]
         path = next((r["spec"] for r in rows if r["id"] == identity), None)
+        if path is None:
+            return None
     row = next((r for r in rows if r["id"] == identity), None)
     if row is None or row["spec"] != path:
         raise ValueError("lane contract does not bind an existing row to its Spec")
