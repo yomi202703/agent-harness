@@ -842,8 +842,10 @@ def judge(args, previous, record):
                                     "root": root_of(item["same_theme_as"], rows)} for item in behind]
     orchestrated = {root for old in previous for root in (old.get("escalation") or {}).get("roots", [])}
     roots = sorted({item["root"] for item in record["left_behind_items"]})
-    if roots and not S.row(args.worktree, args.row):
-        record["escalation"] = {"to": "owner" if orchestrated & set(roots) else "orchestrator", "roots": roots}
+    if roots:
+        # A repeat before landing is not a RECURRENCE (Spec 7.5): Spec rows stay with the controller.
+        owner = orchestrated & set(roots) and not S.row(args.worktree, args.row)
+        record["escalation"] = {"to": "owner" if owner else "orchestrator", "roots": roots}
     record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
