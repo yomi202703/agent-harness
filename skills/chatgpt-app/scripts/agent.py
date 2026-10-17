@@ -73,7 +73,7 @@ def worker(identity):
     return rc
 
 
-def launch(argv):
+def launch(argv, reply=False):
     """Snapshot a private prompt file before returning its durable invocation ref."""
     timeout = ask.DEFAULT_TIMEOUT
     if "--timeout" in argv:
@@ -114,7 +114,9 @@ def launch(argv):
                 positionals.append(arg)
                 at += 1
         prefix = []
-        if positionals and positionals[0] == "reply":
+        if not reply and positionals[:1] == ["reply"]:
+            raise ValueError("the word reply is reserved; send that prompt by --prompt-file")
+        if reply:
             if len(positionals) < 2:
                 raise ValueError("reply needs an issued id")
             prefix, positionals = positionals[:2], positionals[2:]
@@ -154,8 +156,9 @@ def main(argv):
         with ask.SendClock(300).bounded():
             print(json.dumps(inspect(argv[1]), ensure_ascii=False))
         return 0
-    # Plain read opens the conversation in the visible viewer; read --all does not.
-    if command in ("signin", "show", "resolve-attempt") or "--show" in argv \
+    # Plain read and render-check open the conversation in the visible viewer;
+    # read --all does not.
+    if command in ("signin", "show", "resolve-attempt", "render-check") or "--show" in argv \
             or command == "read" and "--all" not in argv:
         print("ERROR: this action belongs to the direct owner CLI", file=sys.stderr)
         print("NEXT: " + format_outcome(2, reason="owner_only"), file=sys.stderr)
@@ -180,14 +183,27 @@ def main(argv):
     elif any(arg in argv for arg in ("--port", "--window", "--profile", "--headless")):
         raise ValueError("agent operations let the allocator select a managed instance")
     if command in ("send", "reply"):
-        print(json.dumps(launch(argv[1:] if command == "send" else argv)))
+        print(json.dumps(launch(argv[1:] if command == "send" else argv, command == "reply")))
         return 0
-    if command not in ("fetch", "read", "render-check", "status", "windows", "instances", "attempt"):
+    if command not in ("fetch", "read", "status", "windows", "instances", "attempt"):
         raise ValueError("unsupported agent command")
-    # Covers claim, file I/O and output too, not just fetch's polling loop.
-    with ask.SendClock(300).bounded():
-        sys.argv = [str(HERE / "ask.py"), *argv]
-        return ask.run()
+    rc = None
+    try:
+        # Covers claim, file I/O and output too, not just fetch's polling loop.
+        with ask.SendClock(300).bounded():
+            sys.argv = [str(HERE / "ask.py"), *argv]
+            rc = ask.run()
+    except (ask.cdp.SendDeadline, TimeoutError):
+        if rc is not None:
+            return rc
+        outcome = getattr(ask.main, "outcome", {})
+        if outcome.get("phase") != "fetch":
+            raise
+        # A fetch (or read --all) that meets the bound has not proven the
+        # reply settled: fetch the same id later (SKILL.md step 4).
+        print("NEXT: " + format_outcome(11, issued_id=outcome.get("issued_id")), file=sys.stderr)
+        return 11
+    return rc
 
 
 if __name__ == "__main__":
