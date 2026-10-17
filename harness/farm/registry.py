@@ -41,7 +41,7 @@ REGISTRY = Path("contracts") / "lanes.jsonl"
 FIELDS = ("lane", "worktree", "contract", "contract_sha256", "base_commit", "opened_at")
 # Absent on every row written before 2026-10-01, and absent on an open lane, so
 # it cannot join FIELDS: `read` refuses a row missing any of those.
-OPTIONAL_FIELDS = ("closed_at",)
+OPTIONAL_FIELDS = ("closed_at", "row_id", "spec")
 
 
 def store_path(path) -> str:
@@ -96,6 +96,8 @@ class LaneEntry:
     base_commit: str
     opened_at: str
     closed_at: str = ""
+    row_id: str = ""
+    spec: str = ""
 
     @property
     def is_open(self) -> bool:

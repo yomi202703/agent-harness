@@ -16,6 +16,7 @@ import wait_any as A  # noqa: E402
 import review_summary as V  # noqa: E402
 import _reports as P
 import _start as S  # noqa: E402
+import _spec
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -336,9 +337,12 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         "Read these reports before choosing an approach; they record what earlier "
                         "attempts tried and reverted.\n" +
                         "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
+            spec_task = bool(selected and selected.get("cwd") and selected.get("task_id")
+                             and _spec.row(selected["cwd"], selected["task_id"]))
             text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings,
-                                             args.fixing)
-                    if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id))
+                                             args.fixing, spec_task=spec_task)
+                    if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id,
+                                                         spec_task=spec_task))
         directory = os.path.dirname(args.report)
         os.makedirs(directory, exist_ok=True)
         with open(os.path.join(directory, "brief.txt"), "w", encoding="utf-8") as fh:

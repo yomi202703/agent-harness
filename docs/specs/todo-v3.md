@@ -1309,3 +1309,50 @@ dispatch, gate-removal, integrate/reconciliation and Human Input Queue hookups
 (steps 3-6) have landed, not as soon as this lane lands; migrating earlier would
 strand the v2 round loop that still has to finish this row. These connections
 remain necessary before claiming all completion conditions in section 13.
+
+Lane `todo-v3-3`, row `t-ah-20261016-182655` (section 12 steps 3-9):
+herdr rounds now consume the generated Spec brief, validate the bound lane,
+run the Spec acceptance adapter, and provide the committed Spec to the outside
+checker. V3 dispatch and controller answers do not require decision-unit or
+verbatim-quotation admission. Reviewer instructions judge Scope and Non-goals;
+own-Spec changes remain limited to Execution notes even with a broad
+`docs/specs/**` ownership glob. Validation checks the stored queue directly.
+
+New farm lanes require the generated contract's row/Spec binding, paths and
+acceptance, and record the binding in the registry. Existing pre-migration
+contracts may bind through one unambiguous archived-row annotation. Clean
+completed v3 rounds create batched Owner LANDING inputs on main with commit and
+check evidence. Technical answers stay with the controller; in-flight repeated
+findings do not become Owner recurrence requests. The existing input command
+continues to admit only LANDING, IRREVERSIBLE and RECURRENCE.
+
+For v3 landing, integrate requires `--owner-approved`, an answered
+`--owner-input` LANDING item naming the lane head, and the controller's
+`--outcome` and `--note`. It runs on main, reconciles after the merge, commits
+the queue/Spec outcome before closing, and returns exit 7 if reconciliation
+cannot be recorded. Reinvoking with the same inputs retries the recorded
+candidate rather than merging again. `--target` selects an existing
+CONSOLIDATE survivor; `--remainder-spec` supplies a derived Spec for REMAINDER
+or CONSOLIDATE. The farm adds the now-known integration provenance to its
+Execution notes, without rewriting its requirements.
+
+Disposable copied-repository checks migrated this lane's actual 90-row v2
+queue to 14 v3 rows, preserving the archive byte for byte. The migrated
+`t-ah-20261016-182655` row generated a contract, opened a lane, produced its
+Spec brief, began a code change without Design, passed lane/acceptance checks,
+required Owner input, and recorded CONTINUE before lane closure. Separate
+checks exercised admission without Design, all four reconciliation outcomes,
+all three Owner input types, rejection of technical input types, broad-glob
+Spec boundaries, derived-Spec provenance, and idempotent recovery after a
+forced reconciliation commit failure. The existing herdr/farm checks passed
+(60 tests), as did skill source and lifecycle validation. No kept tests or
+Design files were added.
+
+The worker brief forbids editing the tracked queue and requires migration on
+main after the hookups land. Accordingly, this lane does not migrate
+`docs/TODO.jsonl`: strict `python3 scripts/todo_v3.py validate` intentionally
+refuses its stored v2 rows. After Owner landing, the controller must run
+`python3 scripts/todo_v3.py migrate` on main, validate the stored result, and
+confirm section 13's execution condition there. This row is not complete
+until that main-only work is recorded; copied-repository evidence is a
+rehearsal, not a claim of migration on main.

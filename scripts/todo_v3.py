@@ -2,9 +2,8 @@
 """Spec-driven TODO operations (docs/specs/todo-v3.md).
 
 The controller uses admit, contract, ready, input and reconcile; workers only
-read the spec and run acceptance. Migration publishes the queue last. Until
-the controller migrates the tracked queue, validate checks its projected v3
-form without writing anything. --root makes copied-queue rehearsals explicit.
+read the spec and run acceptance. Migration publishes the queue last.
+Validation checks the stored queue. --root makes copied-queue rehearsals explicit.
 """
 from __future__ import annotations
 
@@ -557,15 +556,10 @@ def project_migration(root: Path, text: str, *, claim=False,
     return rows, texts
 
 
-def load(root: Path, queue: Path | None = None, *, project=False):
+def load(root: Path, queue: Path | None = None):
     queue = queue or root / QUEUE
-    text = read_utf8(queue)
-    if project and not v3_queue(queue):
-        rows, texts = project_migration(root, text)
-    else:
-        rows, texts = rows_from(text), {}
-    specs = validate_rows(root, rows, texts)
-    return rows, specs
+    rows = rows_from(read_utf8(queue))
+    return rows, validate_rows(root, rows, {})
 
 
 def atomic_write(path: Path, text: str | bytes):
@@ -812,13 +806,11 @@ def validate_lane(root: Path, lane: str, rows, specs):
     base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"
     if not isinstance(base, str) or not base:
         raise V3Error(f"lane {lane} records no base_commit")
-    baseline = git(root, "show", f"{base}:{spec.path}", check=False)
-    baseline_spec = read_spec(root, spec.path, {spec.path: baseline.stdout.decode()}) if baseline.returncode == 0 else spec
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
     for name in [p.decode() for p in paths.split(b"\0") if p]:
-        if name == spec.path and not scope.matches(name, baseline_spec.owned_paths):
+        if name == spec.path:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
@@ -843,17 +835,16 @@ def acceptance_command(root: Path, row: dict) -> str:
 def notes_only_issue(root: Path, spec: Spec) -> str | None:
     """A lane edit of its own Spec outside Execution notes (sections 2.6, 5.4).
 
-    The contract lists the Spec path so the farm admits notes; this check,
-    run by the contract's acceptance, refuses every other edit of it.
+    The Spec's owned glob does not delegate changes to its own requirements.
+    This check also applies when the glob includes docs/specs/**. Reviewers
+    judge the meaning of Scope and Non-goals; the structural gate only grants
+    workers Execution notes (sections 2.6 and 5.4).
     """
     base = git(root, "merge-base", "HEAD", "refs/heads/main", check=False)
     if base.returncode:
         return None
     old = git(root, "show", f"{base.stdout.decode().strip()}:{spec.path}", check=False)
     if old.returncode:
-        return None
-    baseline = read_spec(root, spec.path, {spec.path: old.stdout.decode()})
-    if farm_modules()[0].matches(spec.path, baseline.owned_paths):
         return None
     if without_notes(old.stdout.decode()) != without_notes(spec.text):
         return f"{spec.path}: only Execution notes are implicitly owned"
@@ -1211,11 +1202,10 @@ def main(argv=None):
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
-                rows, specs = load(root, queue, project=True)
+                rows, specs = load(root, queue)
                 if args.lane:
                     validate_lane(root, args.lane, rows, specs)
-                label = "projected v2 migration" if not v3_queue(queue) else "v3"
-                print(f"TODO-V3-OK {len(rows)} rows ({label})")
+                print(f"TODO-V3-OK {len(rows)} rows (v3)")
         elif args.mode == "migrate":
             changed = migrate(root, args.queue.resolve() if args.queue else None)
             print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")

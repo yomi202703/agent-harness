@@ -87,6 +87,10 @@ def bounded_answer(text, entry, owner=False):
         raise ValueError("an answer must be non-empty")
     if owner:
         return OWNER_WORDS + text
+    import _spec
+    if entry.get("cwd") and entry.get("task_id") and _spec.row(entry["cwd"], entry["task_id"]):
+        # The controller resolves technical choices; v3 has no quotation gate.
+        return text
     require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id")))
     return text
 
@@ -331,6 +335,17 @@ REVIEW_RULE = (
     "the row's quotation and report unasked changes or citations too vague to establish their basis. "
     "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
 )
+SPEC_SCOPE_RULE = (
+    "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
+    "Report missing ownership to the controller and continue independent work. Choose unspecified "
+    "technical details yourself. Use disposable exploration; do not add permanent tests unless "
+    "explicitly delegated to implement a guard for an owner-approved guarantee. "
+)
+SPEC_REVIEW_RULE = REVIEW_RULE.replace("the row's owned paths", "the Spec's Owned paths").replace(
+    "Separate undecided specifications as questions. Check every change against "
+    "the row's quotation and report unasked changes or citations too vague to establish their basis. ",
+    "Judge each change against the Spec's Scope and Non-goals, including edits to the Spec itself "
+    "even when it owns docs/specs/**. Decide unspecified technical details without Owner questions. ")
 
 
 def publication(report, attempt_id):
@@ -346,8 +361,9 @@ def publication(report, attempt_id):
             + ". This records identity outside the freeform body. Then end your response.\n")
 
 
-def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
+def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None,
+                  spec_task: bool = False) -> str:
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
@@ -373,8 +389,8 @@ FIXING_REVIEWER = (
 
 
 def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
-                           prior_findings=None, fixing: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + SCOPE_RULE + "\n\n" + (
+                           prior_findings=None, fixing: bool = False, spec_task: bool = False) -> str:
+    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
@@ -382,7 +398,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "above writes, the status files and your scratch.\n"
         f"Read `git diff {base}..{branch}` and the commit messages in that range. "
         "Judge correctness against the task below and run only the checks the task names.\n"
-    ) + REVIEW_RULE + (
+    ) + (SPEC_REVIEW_RULE if spec_task else REVIEW_RULE) + (
         ("Write the report in this shape, at most 1500 bytes; after each label, " if fixing else
          "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, ") +
         "text outside <...> is literal:\n"

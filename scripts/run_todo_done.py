@@ -33,6 +33,7 @@ import os
 import signal
 import subprocess
 import sys
+import shlex
 import time
 from pathlib import Path
 
@@ -253,7 +254,11 @@ def complete(path: Path, row_id: str) -> int:
                 raise todo_v3.V3Error(f"{row_id} has unfinished dependencies")
             # Through evaluate, so a caller that observes it (grill-run's
             # adapter) classifies a failed or unrun acceptance as v2 does.
-            state, detail = evaluate(todo_v3.acceptance_command(root, row), cwd=root,
+            # Use the same adapter as dispatch/farm so Spec notes checks and
+            # bounded acceptance cannot be bypassed by reviewer completion.
+            command = shlex.join([sys.executable, str(Path(todo_v3.__file__)),
+                                  "acceptance", "--root", str(root), "--row", row_id])
+            state, detail = evaluate(command, cwd=root,
                                      timeout=ACCEPTANCE_TIMEOUT_S)
             if state != "satisfied":
                 print(f"{path}: {row_id} acceptance {state}: {detail}", file=sys.stderr)

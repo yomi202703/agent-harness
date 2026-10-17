@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a round's read-only outside check on one commit (d-ah-20261010-161500 R2).
 
-Required: --worktree --base --commit --row --unit --round --out-dir.
+Required: --worktree --base --commit --row --round --out-dir.
+V3 rows supply their Spec; --unit is needed only for legacy/v2 rows.
 The client is fixed by the loop round: odd rounds a bare Opus, even rounds
 ChatGPT (round 1 Opus, round 2 ChatGPT, then alternating). Neither has
 earlier context. Both get the same collected material: the row, the decision
@@ -209,15 +210,17 @@ def material(worktree, base, commit, row, unit):
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
     matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
-    decision = show(worktree, commit, f"docs/decisions/units/{unit}.md")
+    authority_path = (matches[0]["spec"] if len(matches) == 1 and "spec" in matches[0]
+                      else f"docs/decisions/units/{unit}.md")
+    decision = show(worktree, commit, authority_path)
     if len(matches) != 1 or decision is None:
-        raise Incomplete("the row or its decision unit is not readable at the judged commit")
+        raise Incomplete("the row or its implementation authority is not readable at the judged commit")
     diff = git(worktree, "diff", "--irreversible-delete", f"{base}..{commit}")
     changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
     related, texts = related_files(worktree, commit, changed, base, deleted)
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
-             f"DECISION ({unit}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
+             f"AUTHORITY ({authority_path}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
     if deleted:
         parts.append("DELETED FILES (names only; the state after the change is what is judged):\n"
                      + "\n".join(sorted(deleted)))
@@ -238,7 +241,8 @@ def material(worktree, base, commit, row, unit):
 
 def prompt(text):
     return ("You are an outside check of one commit on a lane. You have no earlier context and you only "
-            "read; you cannot change anything. Review the change below against its row and decision: "
+            "read; you cannot change anything. Review the change below against its row and authority "
+            "(the Spec for v3, including Scope and Non-goals even for edits under docs/specs/**): "
             "correctness, the row's requirements and acceptance, and any unchanged caller or callee "
             "the change breaks. Web search and the arXiv API are available; no repository access.\n"
             "Answer with exactly one JSON object and nothing else: "
@@ -355,8 +359,9 @@ def findings_of(answer):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("worktree", "base", "commit", "row", "unit", "out-dir"):
+    for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
+    parser.add_argument("--unit", default="", help="legacy/v2 only")
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     args = parser.parse_args(argv)
