@@ -29,12 +29,11 @@ from typing import NoReturn
 HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 
 
-def quotation_sources(worktree, row_id=None, base=None):
+def quotation_sources(worktree, base):
     """Read tracked blobs at the pinned base, never the working tree or a symlink target.
 
-    row_id remains accepted for callers carrying the task identity; quotations
-    are no longer restricted to that row. Batch blob reads avoid a process per
-    tracked path, and preserve newlines and JSON escaping exactly as committed.
+    Quotations are not restricted to the handed row. Batch blob reads avoid a
+    process per tracked path, and preserve newlines and JSON escaping exactly as committed.
     The queue also supplies its rows' decoded strings, so JSON escaping does not
     prevent quoting a row's prose verbatim. One read per worktree and commit.
     """
@@ -121,7 +120,7 @@ def bounded_answer(text, entry, owner=False):
     if owner:
         return OWNER_WORDS + text
     base = entry.get("quotation_base") or (entry.get("writer") or {}).get("base_commit")
-    require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id"), base))
+    require_quotation(text, quotation_sources(entry.get("cwd"), base))
     return text
 
 

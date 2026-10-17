@@ -278,7 +278,7 @@ def approach_entries(args, entries, previous, record):
         if not isinstance(entries, list) or not entries:
             raise ValueError("the approach brief must be a non-empty JSON array")
         handed = {item["id"] for item in handed_items(previous, record)}
-        sources = C.quotation_sources(args.worktree, args.row, args.base)
+        sources = C.quotation_sources(args.worktree, args.base)
         for entry in entries:
             if not isinstance(entry, dict) or set(entry) != {"item_id", "quote"}:
                 raise ValueError("each approach entry needs only item_id and quote")
