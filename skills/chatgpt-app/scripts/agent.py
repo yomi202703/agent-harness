@@ -40,9 +40,10 @@ def inspect(identity):
     result["owner_action_required"] = (
         any(ask.attempt_held(row) and (row.get("owner_action_required", False)
                                       or result.get("state") == "finished") for row in rows)
-        if rows else result.get("exit_code") in (5, 9, 11))
+        if rows else result.get("exit_code") in (5, 9, 11)
+        and result.get("reason") != "not_started")
     if result.get("exit_code"):
-        context = rows[-1] if rows else {}
+        context = rows[-1] if rows else {"reason": result.get("reason")}
         result["next"] = format_outcome(result["exit_code"], **context)
     return result
 
@@ -55,7 +56,7 @@ def worker(identity):
     argv = record["argv"]
     remaining = int(ask.remaining(record["deadline"]))
     if remaining <= 0:
-        record.update(state="finished", exit_code=5)
+        record.update(state="finished", exit_code=5, reason="not_started")
         ask.durable_json(str(directory / "invocation.json"), record)
         return 5
     argv += ["--timeout", str(remaining)]

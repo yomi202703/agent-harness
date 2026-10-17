@@ -29,6 +29,7 @@ REASONS = {
     "render": "inspect the reported rendering differences against reference/ui-contract.md",
     "show": "the owner can retry the direct show command after the viewer is free",
     "owner_only": "ask the owner to perform this specific action through the direct CLI",
+    "not_started": "nothing was sent: the deadline passed before ask.py started; launch it again",
     "attempt_hold": "ask the owner to inspect and resolve the recorded attempt; never resend automatically",
 }
 
@@ -57,6 +58,8 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
     elif code == 11:
         action = (f"run `ask.py fetch {issued_id}` again later; never resend the prompt"
                   if issued_id else "report the missing issued id to the owner; never resend")
+    elif code == 5 and reason == "not_started":
+        action = REASONS[reason]
     elif code == 5 and reason == "read_pending":
         action = f"read conversation {issued_id} again once its reply settles; never resend"
     elif code == 5:
