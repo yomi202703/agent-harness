@@ -48,3 +48,6 @@ The installed global commit dispatcher used main's older validator and rejected
 the removed Non-goals section. Commit checks use this worktree's identical
 dispatcher with a command-local `core.hooksPath` so they exercise the updated
 validator; no hook is disabled and no persistent configuration is changed.
+
+Reconciliation 16f51c133d8d49ea123426e00005eebc6fcafd56 t-ah-20261018-042227 DONE: Owner: 本体に入れる.
+
