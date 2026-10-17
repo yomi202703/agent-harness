@@ -27,3 +27,8 @@ No new permanent tests. No change to the send, reply or fetch interface beyond w
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices. A change to how a prompt is loaded, inserted, sent or checked is done only when `test_e2e_two_cases.py` passes with `CHATGPT_APP_E2E=1` (SKILL.md); the controller runs it.
+
+## Execution notes
+
+Reconciliation c1a972dd171ab69c92c50758b9bd2b754edd3121 t-ah-20261018-000113 CONSOLIDATE: Carried into t-ah-20261018-021244 per d-ah-20261018-020957 Target: t-ah-20261018-021244.
+
