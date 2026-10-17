@@ -553,10 +553,11 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
         if late():
             break
         pause(1)
-        target = port_alive(port) and main_target(port)
-        if not target:
-            continue
         try:
+            # The port can stop answering between the two reads.
+            target = port_alive(port) and main_target(port)
+            if not target:
+                continue
             state = read_state(connect(target))
         except OSError:
             continue
@@ -571,7 +572,11 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
         codex = codex + 1 if state.get("app_mode") == "codex" else 0
         if codex >= 3:
             return True, f"up on CDP port {port}, in the app's Codex mode"
-    if port_alive(port) and main_target(port):
+    try:
+        windowed = port_alive(port) and main_target(port)
+    except OSError:
+        windowed = None
+    if windowed:
         return True, (f"up on CDP port {port}, but its window was not ready "
                       f"within {wait_s}s")
     return False, f"launched but no chat window appeared within {wait_s}s"
@@ -1336,6 +1341,13 @@ def stop_instance(port, wipe=False, wait_s=15):
     """
     if port not in MANAGED_PORTS:
         return
+    # Off its home first: an instance still answering after the wait is
+    # quitting, and no claim may take it (the 9336 /json/list refusal of
+    # 2026-10-17 met a fetch's quit that outlived the wait).
+    try:
+        os.unlink(_home_record(port))
+    except FileNotFoundError:
+        pass
     _quit_with_helpers(port, wipe=wipe, wait_s=wait_s)
 
 
@@ -1515,7 +1527,10 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     try:
                         if not _takeable(scan):
                             continue
-                        _target, msg = open_window(scan)
+                        try:
+                            _target, msg = open_window(scan)
+                        except OSError as exc:
+                            _target, msg = None, str(exc)
                     finally:
                         lifecycle.release()
                     if _target:
@@ -4809,6 +4824,19 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
               f"one", file=sys.stderr)
         try:
             retire(stuck)
+        except (TimeoutError, CDPError):
+            if not late():
+                raise
+    elif not reply_id and getattr(clock, "composer", "clean") != "clean" \
+            and getattr(clock, "click", "no") == "no" \
+            and stuck in MANAGED_PORTS and not (pinned or window) and not late():
+        # A new-chat draft that may hold text would refuse every later send
+        # there ('not empty'); the next start empties it (prepare_home).
+        print(f"chatgpt-app: port {stuck}'s composer may hold text; quitting "
+              f"that instance so the next send starts on an empty one",
+              file=sys.stderr)
+        try:
+            quit_if_free(stuck)
         except (TimeoutError, CDPError):
             if not late():
                 raise
