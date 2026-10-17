@@ -161,7 +161,8 @@ def main(argv):
     if command == "repair":
         # Explicit read-only repair surface; never sends or bypasses managed isolation.
         repair = argv[1:]
-        if not repair or repair[0] not in ("status", "windows") or "--port" not in repair:
+        # ask.py keeps the last --port, so exactly one keeps the check below binding.
+        if not repair or repair[0] not in ("status", "windows") or repair.count("--port") != 1:
             raise ValueError("repair supports status/windows --port MANAGED [--window ID]")
         port = int(repair[repair.index("--port") + 1])
         if port not in ask.MANAGED_PORTS:
