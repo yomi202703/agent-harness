@@ -32,3 +32,8 @@ No new permanent tests. No change to send, fetch or the issued-id ledger beyond 
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices. Guard tests that assert the removed behaviour are deleted or changed. A change to how a reply is checked or sent is done only when `test_e2e_reply.py` and `test_e2e_two_cases.py` pass with `CHATGPT_APP_E2E=1` (SKILL.md); the controller runs them.
+
+## Execution notes
+
+Reconciliation 3bf654210979b8f3a2ada500ff57e12a2e4f3b5b t-ah-20261018-021244 DONE: reply-last
+
