@@ -20,7 +20,7 @@
 {"id": "t-ah-20261018-021244", "spec": "docs/specs/chatgpt-app-reply-last-message.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 3bf654210979b8f3a2ada500ff57e12a2e4f3b5b t-ah-20261018-021244 DONE: reply-last"}
 {"id": "t-ah-20261018-042227", "spec": "docs/specs/spec-format-behaviour.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 16f51c133d8d49ea123426e00005eebc6fcafd56 t-ah-20261018-042227 DONE: Owner: 本体に入れる."}
 {"id": "t-ah-20261018-042228", "spec": "docs/specs/herdr-ops-review-roles.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261018-042229", "spec": "docs/specs/chatgpt-app-after-reply-last.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane chatgpt-after-1 at bc62c0c353bb9bf09e8341fb07dc48214f462235"}
+{"id": "t-ah-20261018-042229", "spec": "docs/specs/chatgpt-app-after-reply-last.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 49167e0dc42b34c543b7954b39251141e3071ccb t-ah-20261018-042229 DONE: Owner: 本体に入れる."}
 {"id": "t-ah-20261018-045617", "spec": "docs/specs/git-gate-hookspath-override.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-045618", "spec": "docs/specs/todo-v3-blocked-wording.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-050712", "spec": "docs/specs/chatgpt-app-uncertain-after-click.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}

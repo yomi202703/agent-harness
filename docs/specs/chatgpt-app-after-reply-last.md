@@ -29,3 +29,8 @@ No new permanent tests. No new retry, fallback or recovery path beyond what an i
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation 49167e0dc42b34c543b7954b39251141e3071ccb t-ah-20261018-042229 DONE: Owner: 本体に入れる.
+
