@@ -4996,26 +4996,44 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
                          clock, reply=True)
 
 
-def settled_reply_snapshot(ws, conv, user_id, tries=30):
-    """Check the sent exchange in a finished graph, independently of its prefix."""
+def settled_reply_snapshot(ws, conv, user_id, tries=30,
+                           owner_tries=OWNER_TURN_TRIES):
+    """Check the sent exchange in a finished graph, independently of its prefix.
+
+    An incomplete snapshot that already holds the finished sent exchange and
+    a later owner prompt uses the separate owner-turn budget, as for a send.
+    It may determine the wait budget, but only a finished snapshot is saved.
+    """
     err = "the reply did not settle"
     while not late():
         graph, err, why = _snapshot(ws, conv)
-        if err is None:
-            path, err = conversation_path(graph, leaf=True)
+        owner_turn = False
+        if graph is not None:
+            path, path_error = conversation_path(graph, leaf=True)
             if err is None:
+                err = path_error
+            if path_error is None:
                 users = [i for i, node in enumerate(path) if _role(node) == "user"]
                 start = next((i for i in users if path[i]["id"] == user_id), None)
                 if start is None:
-                    return None, "the sent user message is no longer selected", True
-                end = next((i for i in users if i > start), len(path))
-                turns, err = _path_turns(path[start:end])
-                if err is None and turns:
-                    err = save_reply_snapshot(conv, path[:end])
-                    return (None, err, False) if err else (turns[-1], None, False)
+                    if err is None:
+                        return None, "the sent user message is no longer selected", True
+                else:
+                    end = next((i for i in users if i > start), len(path))
+                    turns, turn_error = _path_turns(path[start:end])
+                    owner_turn = turn_error is None and bool(turns) and end < len(path)
+                    if err is None:
+                        err = turn_error
+                        if err is None and turns:
+                            err = save_reply_snapshot(conv, path[:end])
+                            return (None, err, False) if err else (turns[-1], None, False)
         if why == "a read failed":
             return None, err, False
-        if not err or not pending_turn(err):
+        if owner_turn:
+            owner_tries -= 1
+            if owner_tries <= 0:
+                return None, err, False
+        elif not err or not pending_turn(err):
             tries -= 1
             if tries <= 0:
                 return None, err, False
