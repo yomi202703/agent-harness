@@ -1,0 +1,11 @@
+lane = "chatgpt-reply-last"
+row_id = "t-ah-20261018-021244"
+spec = "docs/specs/chatgpt-app-reply-last-message.md"
+owned_paths = ["skills/chatgpt-app/**", "docs/specs/chatgpt-app-reply-last-message.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261018-021244"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
