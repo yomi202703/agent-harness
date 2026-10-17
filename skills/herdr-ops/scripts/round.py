@@ -300,7 +300,7 @@ def approach_entries(args, entries, previous, record):
         return entries
     except (OSError, ValueError, TypeError) as exc:
         refuse("round_approach_brief", str(exc),
-               "Use a JSON array of {item_id, quote: {file, text}} from the handed row or its unit; "
+               "Use a JSON array of {item_id, quote: {file, text}} from the handed row or its unit or Spec; "
                "if no quotation answers the item, ask the owner.")
 
 

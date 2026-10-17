@@ -30,7 +30,7 @@ HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 
 
 def quotation_sources(worktree, row_id):
-    """Only the handed TODO row and its named unit may supply quotations.
+    """Only the handed TODO row and its named unit (a Spec row: its Spec) may supply quotations.
 
     Match decoded string values only: JSON escaping does not prevent quoting
     the row's prose verbatim, and no fragment can span keys or punctuation.
@@ -48,9 +48,14 @@ def quotation_sources(worktree, row_id):
     if len(matches) != 1:
         raise ValueError("task_id must identify exactly one TODO row")
     row = matches[0]
-    unit = row.get("decision")
-    if not isinstance(unit, str) or not unit or Path(unit).name != unit:
-        raise ValueError("the TODO row must name its decision unit")
+    authority = row.get("spec")
+    if authority is None:
+        unit = row.get("decision")
+        if not isinstance(unit, str) or not unit or Path(unit).name != unit:
+            raise ValueError("the TODO row must name its decision unit")
+        authority = f"docs/decisions/units/{unit}.md"
+    elif not isinstance(authority, str) or not authority.startswith("docs/specs/") or ".." in Path(authority).parts:
+        raise ValueError("the Spec row must name a Spec under docs/specs/")
 
     def strings(value):
         if isinstance(value, str):
@@ -61,9 +66,8 @@ def quotation_sources(worktree, row_id):
             return [s for v in value for s in strings(v)]
         return []
 
-    unit_file = f"docs/decisions/units/{unit}.md"
     return {"docs/TODO.jsonl": strings(row),
-            unit_file: [(root / unit_file).read_text(encoding="utf-8")]}
+            authority: [(root / authority).read_text(encoding="utf-8")]}
 
 
 def require_quotation(text, sources, file=None):
@@ -74,7 +78,7 @@ def require_quotation(text, sources, file=None):
     for name, passages in candidates:
         if any(text in passage for passage in passages):
             return name
-    raise ValueError("the quotation does not appear verbatim in the TODO row or its decision unit")
+    raise ValueError("the quotation does not appear verbatim in the TODO row or its decision unit or Spec")
 
 
 # Store the attribution in the exact durable answer text, so replay and the
