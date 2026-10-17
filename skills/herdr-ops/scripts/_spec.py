@@ -29,8 +29,14 @@ def controller_root(worktree):
     raise ValueError("main must have a worktree for the controller's Human Input Queue")
 
 
+def shared_path(path):
+    """Spell a home path under `~`: the queue is committed and leak-check refuses home paths."""
+    text, home = str(path), str(Path.home())
+    return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
+
+
 def landing_input(worktree, identity, lane, commit, evidence):
     root = controller_root(worktree)
     return V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
                              "Approve landing after reviewing the acceptance and scope evidence.",
-                             [commit, *evidence])
+                             [commit, *map(shared_path, evidence)])
