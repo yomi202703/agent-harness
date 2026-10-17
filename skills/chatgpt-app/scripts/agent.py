@@ -154,7 +154,9 @@ def main(argv):
         with ask.SendClock(300).bounded():
             print(json.dumps(inspect(argv[1]), ensure_ascii=False))
         return 0
-    if command in ("signin", "show", "resolve-attempt") or "--show" in argv:
+    # Plain read opens the conversation in the visible viewer; read --all does not.
+    if command in ("signin", "show", "resolve-attempt") or "--show" in argv \
+            or command == "read" and "--all" not in argv:
         print("ERROR: this action belongs to the direct owner CLI", file=sys.stderr)
         print("NEXT: " + format_outcome(2, reason="owner_only"), file=sys.stderr)
         return 2
