@@ -249,6 +249,8 @@ NEXT = {
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
     "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
     "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
+    "quotation_base_unpinned": "No brief was sent. Pass --quotation-base naming the lane base commit, an ancestor of the "
+                               "ledger-bound worktree HEAD and the same base on every delivery of this attempt.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
                     "then move the pin in one commit.",

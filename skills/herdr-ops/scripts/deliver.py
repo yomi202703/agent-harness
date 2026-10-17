@@ -331,7 +331,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if args.quotation_base:
         if not selected or not selected.get("cwd"):
-            error("answer_not_quoted", "pinning quotation sources requires a ledger-bound worktree", exit_code=2)
+            error("quotation_base_unpinned", "pinning quotation sources requires a ledger-bound worktree", exit_code=2)
         try:
             base = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
                          args.quotation_base + "^{commit}").stdout.strip()
@@ -346,7 +346,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 C.write_ledger(args.created_file, saved)
             selected["quotation_base"] = base
         except (W.WorktreeError, OSError, ValueError) as exc:
-            error("answer_not_quoted", str(exc), exit_code=2)
+            error("quotation_base_unpinned", str(exc), exit_code=2)
 
     if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
         error("report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
