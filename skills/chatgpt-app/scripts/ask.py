@@ -3728,8 +3728,8 @@ def check_rendering(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                     max_instances=DEFAULT_MAX_INSTANCES):
     """The last turn's markdown against the viewer's rendering. (result, error).
 
-    Types and sends nothing, but its fetches save or extend the history proof
-    and can empty the reply mark, as a fetch does. The markdown comes from a
+    Types and sends nothing, but its fetches save or extend the history
+    proof, as a fetch does. The markdown comes from a
     fetch's snapshot, the rendering from the viewer as plain `read` opens it,
     and a second snapshot after the rendering must end in the same last turn,
     field for field (ids, text, update_time) and with as many turns, so the
