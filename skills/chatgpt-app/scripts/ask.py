@@ -4270,6 +4270,7 @@ def resolve_attempt(identity, action):
                                    "operation": row["operation"],
                                    "target_conversation_id": row.get("target_conversation_id")}
         row["outcome"] = "owner_resolved" if action == "permit-send" else "owner_hold"
+        row["owner_action_required"] = action != "permit-send"
         if action == "permit-send" and row["operation"] == "reply":
             # Owner inspected and explicitly authorized this reply to be sent anew.
             mark = replied_file(row["target_conversation_id"])

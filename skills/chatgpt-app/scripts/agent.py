@@ -38,9 +38,9 @@ def inspect(identity):
                                candidate if candidate in issued else None)
     result["attempts"] = rows
     result["owner_action_required"] = (
-        result.get("exit_code") in (5, 9, 11)
-        or any(row.get("owner_action_required", False) for row in rows)
-        or (result.get("state") == "finished" and any(ask.attempt_held(row) for row in rows)))
+        any(ask.attempt_held(row) and (row.get("owner_action_required", False)
+                                      or result.get("state") == "finished") for row in rows)
+        if rows else result.get("exit_code") in (5, 9, 11))
     if result.get("exit_code"):
         context = rows[-1] if rows else {}
         result["next"] = format_outcome(result["exit_code"], **context)

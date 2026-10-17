@@ -35,8 +35,16 @@ REASONS = {
 
 def format_outcome(code, *, phase=None, click="no", issued_id=None,
                    known_conversation_id=None, proof=None, owner_action_required=False,
-                   composer="clean", reason=None, port=None, path=None, **_):
+                   composer="clean", reason=None, port=None, path=None,
+                   outcome=None, owner_resolution=None, **_):
     """One actionable recovery line, based on proof and actual issuance state."""
+    if outcome == "owner_resolved" and isinstance(owner_resolution, dict):
+        used_by = owner_resolution.get("used_by")
+        if used_by:
+            return (f"owner resolution was consumed by attempt {used_by}; inspect it with "
+                    f"`ask.py attempt {used_by}`; do not repeat the resolved submission")
+        return ("the owner resolved this attempt and permitted one specific next operation; "
+                "continue only that recorded operation with its exact prompt and target")
     action = OUTCOMES.get(code, OUTCOMES[1])[1]
     if code == 9:
         action = OUTCOMES[9][1]
