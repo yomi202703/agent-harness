@@ -32,7 +32,7 @@ FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
-HEADINGS = ("Scope", "Owned paths", "Acceptance", "Non-goals", "Agent discretion")
+HEADINGS = ("Scope", "Owned paths", "Acceptance")
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 
 
@@ -378,8 +378,6 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
             "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
             "\n## Acceptance\n\n`" + command + "`\n\n"
             "## Non-goals\n\nDo not add objectives absent from Source text or create Design / Plan deliverables.\n\n"
-            "## Agent discretion\n\nApply docs/specs/todo-v3.md: decide implementation details, follow existing code, "
-            "and report choices. Only landing, irreversible acts and recurrence require the owner.\n\n"
             "## Execution notes\n\nMechanically migrated from TODO v2. "
             f"Original metadata is preserved in {ARCHIVE}.\n" +
             ("The v2 row had no acceptance command. The acceptance-missing command fails until the "
@@ -975,9 +973,6 @@ def execution_header(text: str, *, paths=None, acceptance=None) -> str:
         "Scope": parts.get("Scope") or "Implement the requirements and observable completion conditions in Source text.",
         "Owned paths": paths_text,
         "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
-        "Non-goals": parts.get("Non-goals") or "Do not introduce new objectives or Design / Plan deliverables.",
-        "Agent discretion": parts.get("Agent discretion") or "Decide unspecified technical details and report the choices. "
-        "Only landing, irreversible acts and recurrence require the owner.",
     }
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
