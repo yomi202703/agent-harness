@@ -17,6 +17,7 @@ import review_summary as V  # noqa: E402
 import _reports as P
 import _start as S  # noqa: E402
 import _spec
+import _worktree as W
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -253,6 +254,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--fixing", action="store_true",
                         help="with --reviewer: the reviewer is a writer that fixes what it finds (round.py)")
     parser.add_argument("--base")
+    parser.add_argument("--quotation-base", help="pin this attempt's quotation sources to the lane base commit")
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
                         help="bound on `agent wait --until working` after each prompt")
@@ -272,6 +274,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--resolve-key takes --text or --text-file, not --task-file")
     if args.owner_answer and not args.resolve_key:
         parser.error("--owner-answer requires --resolve-key")
+    if args.quotation_base and not args.task_file:
+        parser.error("--quotation-base requires --task-file")
     # Older callers pass only --report. Recover spawn identity from either
     # the run directory or its per-attempt child, without requiring a new flag.
     if args.task_file and args.report and not args.created_file:
@@ -324,6 +328,25 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     C.begin()
     if os.environ.get("HERDR_ENV") != "1":
         error("not_in_herdr", "HERDR_ENV is not 1")
+
+    if args.quotation_base:
+        if not selected or not selected.get("cwd"):
+            error("answer_not_quoted", "pinning quotation sources requires a ledger-bound worktree", exit_code=2)
+        try:
+            base = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
+                         args.quotation_base + "^{commit}").stdout.strip()
+            if W.git(selected["cwd"], "merge-base", "--is-ancestor", base, "HEAD", check=False).returncode:
+                raise ValueError("quotation base must be an ancestor of the worktree HEAD")
+            with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
+                saved = C.load_ledger(args.created_file)
+                current = next(e for e in saved["created"] if R.attempt(e) == args.attempt_id)
+                if current.get("quotation_base", base) != base:
+                    raise ValueError("the attempt's pinned quotation base cannot be changed")
+                current["quotation_base"] = base
+                C.write_ledger(args.created_file, saved)
+            selected["quotation_base"] = base
+        except (W.WorktreeError, OSError, ValueError) as exc:
+            error("answer_not_quoted", str(exc), exit_code=2)
 
     if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
         error("report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)

@@ -19,7 +19,7 @@ and spends no round: --retry resumes at the outside check on the same record.
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and queues a LANDING request on main after a clean completed review.
---unit and the quotation/admission gates apply only to legacy/v2 rows.
+--unit and the row admission gate apply only to legacy/v2 rows.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
@@ -37,7 +37,7 @@ left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. The
 first left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
-handed item ids and verbatim quotations from the row or its unit
+handed item ids and verbatim quotations from any file tracked at the lane's base
 (d-ah-20261017-022706; a split or a proposed decision change happens outside
 this script and starts no writer). A left_behind on a root that already went to the
 orchestrator goes to the owner (exit 13): the next round is refused until the
@@ -207,15 +207,7 @@ def annotate(findings, previous):
 
 def root_of(item_id, rows):
     """Follow left_behind and moved marks back to the item they repeat."""
-    by_id = {row["id"]: row for row in rows}
-    seen = set()
-    while item_id in by_id and item_id not in seen:
-        seen.add(item_id)
-        row = by_id[item_id]
-        if row.get("label") not in ("left_behind", "moved") or not row.get("same_theme_as"):
-            break
-        item_id = row["same_theme_as"]
-    return item_id
+    return C.finding_root(item_id, rows)
 
 
 def row_of(args):
@@ -286,7 +278,7 @@ def approach_entries(args, entries, previous, record):
         if not isinstance(entries, list) or not entries:
             raise ValueError("the approach brief must be a non-empty JSON array")
         handed = {item["id"] for item in handed_items(previous, record)}
-        sources = C.quotation_sources(args.worktree, args.row)
+        sources = C.quotation_sources(args.worktree, args.row, args.base)
         for entry in entries:
             if not isinstance(entry, dict) or set(entry) != {"item_id", "quote"}:
                 raise ValueError("each approach entry needs only item_id and quote")
@@ -300,7 +292,7 @@ def approach_entries(args, entries, previous, record):
         return entries
     except (OSError, ValueError, TypeError) as exc:
         refuse("round_approach_brief", str(exc),
-               "Use a JSON array of {item_id, quote: {file, text}} from the handed row or its unit or Spec; "
+               "Use a JSON array of {item_id, quote: {file, text}} from files tracked at the lane's base commit; "
                "if no quotation answers the item, ask the owner.")
 
 
@@ -328,9 +320,10 @@ def task_text(args, previous, record):
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     for answer in record["answers"]:
-        if not answer["answer"].startswith(C.OWNER_WORDS) and not S.row(args.worktree, args.row):
+        if not answer["answer"].startswith(C.OWNER_WORDS):
             try:
-                C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row})
+                C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row,
+                                                     "quotation_base": args.base})
             except (OSError, ValueError, TypeError) as exc:
                 refuse("answer_not_quoted", str(exc), C.NEXT["answer_not_quoted"])
     if record["answers"]:
@@ -637,7 +630,8 @@ def run(args, previous, record, save, resume=False):
                 options += ["--prior-findings", registry]
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
-                     "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
+                     "--attempt-id", entry["attempt_id"], "--task-file", task,
+                     "--quotation-base", args.base, *options)
             except Refusal as exc:
                 # Acceptance is independent of confirmation. A counted retry
                 # can wait on this attempt without delivering its brief again.

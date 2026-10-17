@@ -29,45 +29,42 @@ from typing import NoReturn
 HERDR_BIN = os.environ.get("HERDR_BIN_PATH") or "herdr"
 
 
-def quotation_sources(worktree, row_id):
-    """Only the handed TODO row and its named unit (a Spec row: its Spec) may supply quotations.
+def quotation_sources(worktree, row_id=None, base=None):
+    """Read tracked blobs at the pinned base, never the working tree or a symlink target.
 
-    Match decoded string values only: JSON escaping does not prevent quoting
-    the row's prose verbatim, and no fragment can span keys or punctuation.
+    row_id remains accepted for callers carrying the task identity; quotations
+    are no longer restricted to that row. Batch blob reads avoid a process per
+    tracked path, and preserve newlines and JSON escaping exactly as committed.
     """
-    if not worktree or not row_id:
-        raise ValueError("the ledger needs cwd and a TODO row task_id for a quotation")
-    root = Path(worktree)
-    queue = root / "docs/TODO.jsonl"
-    matches = []
-    for line in queue.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = json.loads(line)
-            if isinstance(row, dict) and row.get("id") == row_id:
-                matches.append(row)
-    if len(matches) != 1:
-        raise ValueError("task_id must identify exactly one TODO row")
-    row = matches[0]
-    authority = row.get("spec")
-    if authority is None:
-        unit = row.get("decision")
-        if not isinstance(unit, str) or not unit or Path(unit).name != unit:
-            raise ValueError("the TODO row must name its decision unit")
-        authority = f"docs/decisions/units/{unit}.md"
-    elif not isinstance(authority, str) or not authority.startswith("docs/specs/") or ".." in Path(authority).parts:
-        raise ValueError("the Spec row must name a Spec under docs/specs/")
+    if not worktree or not isinstance(base, str) or not base:
+        raise ValueError("quotations require the worktree and its pinned base commit")
 
-    def strings(value):
-        if isinstance(value, str):
-            return [value]
-        if isinstance(value, dict):
-            return [s for v in value.values() for s in strings(v)]
-        if isinstance(value, list):
-            return [s for v in value for s in strings(v)]
-        return []
+    def git(*args, data=None):
+        proc = subprocess.run(["git", "-C", str(worktree), *args], input=data, capture_output=True)
+        if proc.returncode:
+            raise ValueError("cannot read quotation sources at the pinned base commit")
+        return proc.stdout
 
-    return {"docs/TODO.jsonl": strings(row),
-            authority: [(root / authority).read_text(encoding="utf-8")]}
+    commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode("ascii")
+    paths = []
+    for record in git("ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if record:
+            metadata, path = record.split(b"\t", 1)
+            _, kind, oid = metadata.split()
+            if kind == b"blob":
+                paths.append((path.decode("utf-8", errors="surrogateescape"), oid))
+    oids = list(dict.fromkeys(oid for _, oid in paths))
+    blobs = git("cat-file", "--batch", data=b"".join(oid + b"\n" for oid in oids))
+    passages, offset = {}, 0
+    for oid in oids:
+        end = blobs.index(b"\n", offset)
+        actual, kind, size = blobs[offset:end].split()
+        if actual != oid or kind != b"blob":
+            raise ValueError("cannot read a tracked quotation blob")
+        offset = end + 1
+        passages[oid] = [blobs[offset:offset + int(size)].decode("utf-8", errors="surrogateescape")]
+        offset += int(size) + 1
+    return {path: passages[oid] for path, oid in paths}
 
 
 def require_quotation(text, sources, file=None):
@@ -78,7 +75,7 @@ def require_quotation(text, sources, file=None):
     for name, passages in candidates:
         if any(text in passage for passage in passages):
             return name
-    raise ValueError("the quotation does not appear verbatim in the TODO row or its decision unit or Spec")
+    raise ValueError("the quotation does not appear verbatim in a file tracked at the lane's base commit")
 
 
 # Store the attribution in the exact durable answer text, so replay and the
@@ -91,12 +88,22 @@ def bounded_answer(text, entry, owner=False):
         raise ValueError("an answer must be non-empty")
     if owner:
         return OWNER_WORDS + text
-    import _spec
-    if entry.get("cwd") and entry.get("task_id") and _spec.row(entry["cwd"], entry["task_id"]):
-        # The controller resolves technical choices; v3 has no quotation gate.
-        return text
-    require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id")))
+    base = entry.get("quotation_base") or (entry.get("writer") or {}).get("base_commit")
+    require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id"), base))
     return text
+
+
+def finding_root(item_id, rows):
+    """Follow only left_behind/moved ancestry, matching round recurrence accounting."""
+    by_id = {row["id"]: row for row in rows}
+    seen = set()
+    while item_id in by_id and item_id not in seen:
+        seen.add(item_id)
+        row = by_id[item_id]
+        if row.get("label") not in ("left_behind", "moved") or not row.get("same_theme_as"):
+            break
+        item_id = row["same_theme_as"]
+    return item_id
 
 
 def now_iso() -> str:
@@ -210,7 +217,7 @@ NEXT = {
     "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
     "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
-    "answer_not_quoted": "Quote the handed row or its decision unit verbatim. If they do not answer the question, ask the owner; pass their exact words with --owner-answer.",
+    "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
                     "then move the pin in one commit.",
@@ -419,7 +426,9 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
     ) + (
         "For each handed item you close, add `closed: <id> <disposition>: <one-line reason>`, "
         "using its earlier id and exactly one disposition: fixed, already resolved, wrong or out of scope. "
-        "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
+        "Closure lines are separate from findings and count toward the 1500-byte bound. "
+        "Do not close an item and mark a finding left_behind on that item or another item with the same root; "
+        "that contradictory report is refused.\n"
         if fixing else ""
     ) + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) +
