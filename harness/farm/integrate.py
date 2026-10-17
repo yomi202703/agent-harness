@@ -798,8 +798,7 @@ def land(repo: Path, lane: str, args=None) -> int:
         new_main = main_head(repo)
         print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
         finished = finish_landing(repo, lane, head, args, new_main)
-        if finished == EXIT_READY:
-            report_stale(repo, lane, main_head(repo))
+        report_stale(repo, lane, main_head(repo))
         return finished
 
 
