@@ -4767,8 +4767,8 @@ def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
     try:
         rc, target = _send(clock, port, window, wait, max_instances, pinned,
                            prompt, timeout, meta_path, effort, reply_id=reply_id)
-    except BaseException:
-        rc = 0 if clock.left == "settled" else 11 if clock.printed_id or clock.left == "stored" else 5
+    except BaseException as exc:
+        rc = exception_exit(clock, exc)
         raise
     finally:
         finish_attempt(clock, rc)
@@ -5480,6 +5480,22 @@ def outcome_context(rc):
     return context
 
 
+def exception_exit(clock, exc):
+    """One classification for durable finalization and the CLI exception boundary."""
+    if clock:
+        if clock.left == "settled":
+            return 0
+        if clock.printed_id or clock.left == "stored":
+            return 11
+        if getattr(clock, "click", "no") != "no":
+            return 5
+        if isinstance(exc, cdp.SendDeadline) or time.monotonic() >= clock.deadline:
+            return 5
+    if isinstance(exc, SystemExit):
+        return exc.code if isinstance(exc.code, int) else 1
+    return 2 if isinstance(exc, (ValueError, IndexError)) else 1
+
+
 def run():
     """Keep terminal diagnostics nonblocking; attempt writes stay inside main's deadline."""
     rc, diagnostic = 1, None
@@ -5490,28 +5506,17 @@ def run():
         with send_output(clock):
             rc = (timed_out(clock, clock.left, clock.port) if clock else
                   11 if getattr(main, "outcome", {}).get("phase") == "fetch" else 1)
-    except (ValueError, IndexError) as exc:
-        diagnostic = str(exc)
+    except (ValueError, IndexError, SystemExit, OSError, RuntimeError) as exc:
         clock = getattr(main, "clock", None)
-        rc = (11 if clock and clock.printed_id else 5
-              if clock and getattr(clock, "click", "no") != "no" else 2)
-    except SystemExit as stop:
-        rc = stop.code if isinstance(stop.code, int) else 1
-    except (OSError, CDPError, RuntimeError) as exc:
-        diagnostic = str(exc)
-        clock = getattr(main, "clock", None)
-        if clock and (clock.printed_id or clock.left == "stored"):
-            # If a registered reply's proof write failed, its original issued
-            # id is already durable. No new file operation starts after expiry.
-            if not clock.printed_id:
-                with send_output(clock):
-                    clock.printed_id = clock.conversation_id
-                    print(clock.printed_id, flush=True)
-            rc = 0 if clock.left == "settled" else 11
-        elif clock and (getattr(clock, "click", "no") != "no" or late()):
-            rc = 5
-        else:
-            rc = 1
+        rc = exception_exit(clock, exc)
+        if not isinstance(exc, SystemExit):
+            diagnostic = str(exc)
+        if rc == 11 and clock and not clock.printed_id and clock.left == "stored":
+            # Registration already proved the reply in its durable, previously
+            # issued conversation; do not start disk writes after unwinding.
+            with send_output(clock):
+                clock.printed_id = clock.conversation_id
+                print(clock.printed_id, flush=True)
     clock = getattr(main, "clock", None)
     try:
         with send_output(clock):
