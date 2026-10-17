@@ -120,6 +120,10 @@ def bounded_answer(text, entry, owner=False):
         raise ValueError("an answer must be non-empty")
     if owner:
         return OWNER_WORDS + text
+    import _spec
+    if entry.get("cwd") and entry.get("task_id") and _spec.row(entry["cwd"], entry["task_id"]):
+        # The controller resolves technical choices; v3 has no quotation gate.
+        return text
     base = entry.get("quotation_base") or (entry.get("writer") or {}).get("base_commit")
     require_quotation(text, quotation_sources(entry.get("cwd"), entry.get("task_id"), base))
     return text
