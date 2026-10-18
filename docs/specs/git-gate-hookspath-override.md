@@ -21,3 +21,8 @@ No new permanent tests (d-ah-20261018-042132).
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation 9eb30cce5f3e17e7154d0495ee290cf046584bfd t-ah-20261018-045617 DONE: git-gate refuses commits and pushes that override core.hooksPath; landed on the owner's word
+
