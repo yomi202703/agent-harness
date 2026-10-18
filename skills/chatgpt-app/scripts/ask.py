@@ -2056,11 +2056,13 @@ def _app_get_once(ws, route, conv):
     `Request`, whose `safeGet(route, {parameters: {path}})` is the call the
     app itself makes; the app supplies its own credentials and nothing here
     sees them. The module is found by name among the page's loaded
-    resources, and exactly one must match. An error names only its kind and
-    HTTP status. The response-header hook reads only Retry-After and returns
-    a numeric delay, never headers, credentials or an error response body.
+    resources, falling back to CDP's parsed scripts for dynamic imports
+    (26.1013.40934, build 20770), and exactly one must match. An error
+    names only its kind and HTTP status. The response-header hook reads only
+    Retry-After and returns a numeric delay, never headers, credentials or
+    an error response body.
     """
-    raw = ws.evaluate(r"""(async () => {
+    expression = r"""(async () => {
       const ARGS = %s;
       let retryAfter = 0;
       const responseHeaders = headers => {
@@ -2076,10 +2078,12 @@ def _app_get_once(ws, route, conv):
                                .map(e => e.name));
         for (const el of document.querySelectorAll('script[src], link[href]'))
           seen.add(el.src || el.href);
+        for (const url of ARGS.script_urls) seen.add(url);
         const found = [...seen].filter(u => new RegExp(ARGS.module).test(u));
         if (found.length !== 1)
           return JSON.stringify({error: 'the app request module was found '
-                                 + found.length + ' times, not once'});
+                                 + found.length + ' times, not once',
+                                 request_module_missing: found.length === 0});
         const Request = (await import(found[0])).Request;
         if (!Request || typeof Request.safeGet !== 'function')
           return JSON.stringify({error: 'the app request module has no Request.safeGet'});
@@ -2098,12 +2102,21 @@ def _app_get_once(ws, route, conv):
           status: status, network: !!e && e.errorKind === 'network',
           retry_after: retryAfter});
       }
-    })()""" % json.dumps({"route": route, "conversation_id": conv,
-                          "module": REQUEST_MODULE}))
-    try:
-        got = json.loads(raw) if isinstance(raw, str) else None
-    except ValueError:
-        got = None
+    })()"""
+    args = {"route": route, "conversation_id": conv,
+            "module": REQUEST_MODULE, "script_urls": []}
+    for discovery in range(2):
+        raw = ws.evaluate(expression % json.dumps(args))
+        try:
+            got = json.loads(raw) if isinstance(raw, str) else None
+        except ValueError:
+            got = None
+        if (discovery == 0 and isinstance(got, dict)
+                and got.get("request_module_missing") is True):
+            args["script_urls"] = [url for url in ws.script_urls()
+                                   if re.search(REQUEST_MODULE, url)]
+            continue
+        break
     if not isinstance(got, dict) or not ("body" in got or "error" in got):
         return None, f"the app's request service gave no answer for {route}", None, 0
     if "error" in got:
