@@ -22,8 +22,8 @@
 {"id": "t-ah-20261018-042228", "spec": "docs/specs/herdr-ops-review-roles.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-042229", "spec": "docs/specs/chatgpt-app-after-reply-last.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 49167e0dc42b34c543b7954b39251141e3071ccb t-ah-20261018-042229 DONE: Owner: 本体に入れる."}
 {"id": "t-ah-20261018-045617", "spec": "docs/specs/git-gate-hookspath-override.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261018-045618", "spec": "docs/specs/todo-v3-blocked-wording.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane todo-blocked-1 at c53377b37d6d"}
+{"id": "t-ah-20261018-045618", "spec": "docs/specs/todo-v3-blocked-wording.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane todo-blocked-1 at c53377b37d6db3ea3fe586bc6afdf3683ddf6a96"}
 {"id": "t-ah-20261018-050712", "spec": "docs/specs/chatgpt-app-uncertain-after-click.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261018-050714", "spec": "docs/specs/outside-check-material-size.md", "status": "dropped", "p": 2, "depends_on": [], "reason": "Reconciliation bb4dcb2c0482d54514797832da50464f74f6a123 t-ah-20261018-050714 CONSOLIDATE: Consolidated into t-ah-20261018-050948; The owner chose splitting over trimming: 「大きすぎるなら分割して別セッションにおくる」"}
-{"id": "t-ah-20261018-050948", "spec": "docs/specs/outside-check-split-material.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane outside-split-1 at 2e3b4b9516fa"}
+{"id": "t-ah-20261018-050948", "spec": "docs/specs/outside-check-split-material.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane outside-split-1 at 2e3b4b9516fa88b347e3cc33fa3990dc19a7c04b"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "open", "p": 3, "depends_on": [], "reason": ""}
