@@ -904,8 +904,8 @@ def _home_record(port):
 
 
 def _click_records(port):
-    """The click records on `port`: one per new-chat send whose click may
-    have run and whose composer was not proven clean afterwards."""
+    """The click records on `port`: one per new-chat send that reached its
+    click and whose composer was not proven clean afterwards."""
     prefix = os.path.basename(_home_record(port)) + ".click-"
     try:
         names = os.listdir(LOCK_DIR)
@@ -939,11 +939,10 @@ def _mark_click(clock):
 
 
 def _clear_click(clock):
-    """Put the instance back on its home unless the click may have run and
-    the composer stayed uncertain; a record left in place awaits restart."""
+    """Put the instance back on its home once its composer is proven clean;
+    a record left in place awaits restart."""
     record = getattr(clock, "click_record", None)
-    if not record or (getattr(clock, "click", "no") != "no"
-                      and getattr(clock, "composer", "clean") == "uncertain"):
+    if not record or getattr(clock, "composer", "clean") != "clean":
         return
     try:
         os.unlink(record)
@@ -2638,6 +2637,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
     _mark_click(clock)
     update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
     clock.click = "maybe"
+    clock.composer = "uncertain"
     clock.click_called = True
     refusals = refusals or SEND_STEP_REFUSALS
     clicked, refusal = click_send(ws, token, prompt, refusals=refusals)
@@ -4795,6 +4795,9 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
                 start_reaper()
+        elif getattr(clock, "click_record", None):
+            # Past the deadline too: only the reaper restarts this instance.
+            start_reaper()
     stuck = target.get("port", port)
     if clock.attested and stuck in MANAGED_PORTS and not (pinned or window) \
             and not late():
