@@ -33,7 +33,7 @@ Three rules, all about the gate rather than about content:
   verify-bypassed commit/push carrying --no-verify, which turns the installed
                   hooks off for that call.
   hooks-replaced  commit/push setting core.hooksPath for that call (`-c`,
-                  `--config-env`, or a GIT_CONFIG_* prefix), which replaces
+                  `--config-env`, or a GIT_CONFIG_* assignment), which replaces
                   the configured hooks for that call.
 
 `--no-verify` is documented in the leak-check hooks as the emergency escape.
@@ -103,23 +103,29 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
 
 # A per-call setting of core.hooksPath swaps the configured hooks out exactly as
 # --no-verify turns them off: `-c core.hooksPath=dir`, `--config-env
-# core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned in
-# front of the same git call.
+# core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned
+# anywhere before the git call on the same line (a prefix or an earlier
+# `export`). A GIT_CONFIG_PARAMETERS value is read as one shell word, so an
+# earlier entry whose value holds a space does not hide a later key.
 HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.])", re.I)
-HOOKS_PATH_ENV_RE = re.compile(
-    r"\bGIT_CONFIG_(?:KEY_\d+=|PARAMETERS=\S*?)core\.hookspath(?![\w.])", re.I
-)
+HOOKS_PATH_KEY_RE = re.compile(r"\bGIT_CONFIG_KEY_\d+=core\.hookspath(?![\w.])", re.I)
+HOOKS_PATH_PARAMS_RE = re.compile(rf"\bGIT_CONFIG_PARAMETERS=(?P<value>{_GIT_WORD})")
+HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.])core\.hookspath(?![\w.])", re.I)
+
+
+def _strip_quotes(text: str) -> str:
+    return re.sub(r"[\"'\\]", "", text)
 
 
 def hooks_replaced(command: str, match: re.Match[str]) -> bool:
     """Whether this git call sets core.hooksPath for itself."""
-    options = re.sub(r"[\"'\\]", "", match.group("options"))
-    if HOOKS_PATH_RE.search(options):
+    if HOOKS_PATH_RE.search(_strip_quotes(match.group("options"))):
         return True
     head = command[: match.start()]
-    separators = list(SEPARATOR_RE.finditer(head))
-    prefix = head[separators[-1].end():] if separators else head
-    return bool(HOOKS_PATH_ENV_RE.search(re.sub(r"[\"'\\]", "", prefix)))
+    if HOOKS_PATH_KEY_RE.search(_strip_quotes(head)):
+        return True
+    return any(HOOKS_PATH_NAME_RE.search(_strip_quotes(found.group("value")))
+               for found in HOOKS_PATH_PARAMS_RE.finditer(head))
 
 
 # Where the command says to run, when it says. Only a `cd` at the very front is
