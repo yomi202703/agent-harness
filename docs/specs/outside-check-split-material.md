@@ -13,3 +13,8 @@ Finished behaviour: when the ChatGPT outside-check material is larger than one s
 ## Acceptance
 
 `python3 -m pytest -q skills/herdr-ops/scripts/tests`
+
+## Execution notes
+
+Reconciliation 6684a5580bc690f239b1dfc274a76f09f19533fb t-ah-20261018-050948 DONE: Oversized ChatGPT outside-check material is split into parts sent to separate conversations, and findings are combined.
+
