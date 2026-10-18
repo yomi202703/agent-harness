@@ -50,12 +50,12 @@ def run_checks(root, no_staged_only=False):
     # Never walk out of this repository looking for a parent's ledger.
     decisions = next((root / name for name in LEDGER_DIRS if (root / name).exists()), None)
     specs = [
-        ('decision-records', decisions, ['--root', str(decisions or root / 'docs/decisions')] +
+        ('decision-records', decisions, 'check_decision_records.py',
+         ['--root', str(decisions or root / 'docs/decisions')] +
          (['--no-staged-only'] if no_staged_only else [])),
     ]
-    scripts = ('check_decision_records.py',)
     checks = []
-    for (name, target, arguments), script in zip(specs, scripts):
+    for name, target, script, arguments in specs:
         argv = [sys.executable, str(INSTALL_ROOT / 'scripts' / script), *arguments]
         if target is None or not target.exists():
             checks.append(dict(name=name, argv=argv, exit=0, lines=[], state='skipped'))
