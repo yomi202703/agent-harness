@@ -1,0 +1,11 @@
+lane = "gitgate-hookspath-1"
+row_id = "t-ah-20261018-045617"
+spec = "docs/specs/git-gate-hookspath-override.md"
+owned_paths = ["harness/hooks/git_gate.py", "docs/specs/git-gate-hookspath-override.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261018-045617"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

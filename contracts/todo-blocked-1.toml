@@ -1,0 +1,11 @@
+lane = "todo-blocked-1"
+row_id = "t-ah-20261018-045618"
+spec = "docs/specs/todo-v3-blocked-wording.md"
+owned_paths = ["docs/specs/todo-v3.md", "docs/specs/todo-v3-blocked-wording.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261018-045618"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
