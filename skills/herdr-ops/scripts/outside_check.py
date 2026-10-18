@@ -14,7 +14,8 @@ file, a deleted file is listed by name, and a deleted file seeds only the
 files that still call it (d-ah-20261016-164935). Every collected related file is
 included in full; no size cap drops material.
 ChatGPT material is packed at file boundaries into separate conversations,
-each repeating the row, authority and diff under a note naming the part. All
+each repeating the row, authority and diff under a note naming the part and
+closed by an end line so the app's trim cannot reach a file. All
 parts must answer completely; their findings are combined, identical ones once. The packing target never cuts a file or header.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
@@ -282,14 +283,23 @@ def part_note(index, count):
                "Part 1 judges the diff on its own; report a defect only when a file in this part shows it."))
 
 
+def part_end(index, count):
+    """Close a split part so the app's trim never reaches a file's own text."""
+    return f"END OF PART {index} OF {count}."
+
+
 def chatgpt_parts(header, files):
     """Pack whole files in collection order, repeating the shared header.
 
-    A small material round-trips byte for byte. Oversized indivisible sections
-    still go whole, alone; the client's failure remains an incomplete check.
+    A material whose whole prompt fits is sent unchanged, byte for byte.
+    Oversized indivisible sections still go whole, alone; the client's failure
+    remains an incomplete check.
     """
-    note_bytes = 2 + len(part_note(2, 999).encode("utf-8"))
-    header_bytes = len(prompt(header).encode("utf-8")) + note_bytes
+    whole = "\n\n".join([header, *files])
+    if len(prompt(whole).encode("utf-8")) <= CHATGPT_PROMPT_TARGET_BYTES:
+        return [whole]
+    frame_bytes = 4 + len(part_note(2, 999).encode("utf-8")) + len(part_end(999, 999).encode("utf-8"))
+    header_bytes = len(prompt(header).encode("utf-8")) + frame_bytes
     groups, current = [], []
     size = header_bytes
     for section in files:
@@ -300,9 +310,8 @@ def chatgpt_parts(header, files):
         current.append(section)
         size += section_bytes
     groups.append(current)
-    if len(groups) == 1:
-        return ["\n\n".join([header, *current])]
-    return ["\n\n".join([part_note(index, len(groups)), header, *group])
+    count = len(groups)
+    return ["\n\n".join([part_note(index, count), header, *group, part_end(index, count)])
             for index, group in enumerate(groups, 1)]
 
 
