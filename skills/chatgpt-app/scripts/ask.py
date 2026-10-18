@@ -1510,6 +1510,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     send deadline and the existing wait budget."""
     claim.signed_out = None
     claim.wrong_mode = None
+    claim.restart_pending = None
     deadline = time.monotonic() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
@@ -1526,7 +1527,8 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if not _takeable(scan):
                     if port_alive(scan) and scan in MANAGED_PORTS \
                             and not signing_in(scan):
-                        reason = _restart_pending(scan) or (
+                        claim.restart_pending = _restart_pending(scan)
+                        reason = claim.restart_pending or (
                             f"the instance on port {scan} was not started "
                             f"on its own home by this script, or not with "
                             f"its plain-text composer, so it is never used; "
@@ -1607,6 +1609,13 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             reason = f"{reason}; {msg}"
         reachable = (port_alive(port) if pinned or window
                      else bool(worker_ports()))
+        if not reachable and not (pinned or window):
+            # Up but off its home until the reaper restarts it: not an
+            # instance to start by hand.
+            for scan in managed_ports():
+                claim.restart_pending = _restart_pending(scan)
+                if claim.restart_pending:
+                    return None, claim.restart_pending, None
         if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
@@ -1718,6 +1727,7 @@ _claim_from.refused = None
 _claim_from.signed_out = False
 claim.signed_out = None
 claim.wrong_mode = None
+claim.restart_pending = None
 
 
 def instance_pid(port=PORT):
@@ -4232,7 +4242,8 @@ def classify_ui_failure(state, phase):
 def claim_failure(phase, error):
     state = {"signed_out": getattr(claim, "signed_out", None),
              "wrong_mode": getattr(claim, "wrong_mode", None),
-             "busy": "busy" in str(error)}
+             "busy": "busy" in str(error)
+             or getattr(claim, "restart_pending", None) == error}
     code, reason = classify_ui_failure(state, phase)
     set_outcome(reason=reason, port=state["signed_out"])
     return code
