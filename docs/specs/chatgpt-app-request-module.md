@@ -19,3 +19,8 @@ Finished behaviour: on the installed app build, `agent.py fetch` returns a settl
 ## Non-goals
 
 No send, reply, sign-in, show or attempt resolution as part of the work or its checks.
+
+## Execution notes
+
+Reconciliation 3219800f40b0dab121d540ce7e3176c67d805aa8 t-ah-20261019-012406 DONE: chatgpt-app finds the request module on app build 20770; four minor outside findings remain for a follow-up
+
