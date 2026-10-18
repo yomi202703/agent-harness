@@ -907,6 +907,33 @@ def _restart_record(port):
     return _home_record(port) + ".restart"
 
 
+def _restart_pending(port):
+    """Why `port` is off its home while it waits for the reaper's restart
+    (a send there may have left composer text), or None."""
+    if os.path.exists(_restart_record(port)):
+        return (f"port {port} is waiting for the reaper to restart it, since "
+                f"a send there may have left text in its composer; rerun "
+                f"shortly")
+    return None
+
+
+def _take_off_home(clock, reply_id):
+    """After a possible click with an uncertain new-chat composer, move a
+    managed instance's home record to its restart record. Only start_managed
+    can register it again, after prepare_home clears its draft; the idle
+    reaper finishes shutdown without extending the send's deadline."""
+    if reply_id or getattr(clock, "click", "no") == "no" \
+            or getattr(clock, "composer", "clean") != "uncertain" \
+            or clock.port not in MANAGED_PORTS \
+            or getattr(clock, "off_home", False):
+        return
+    try:
+        os.replace(_home_record(clock.port), _restart_record(clock.port))
+    except FileNotFoundError:
+        pass
+    clock.off_home = True
+
+
 def desktop_settings(home):
     """The DESKTOP_SETTINGS keys as `home`'s config.toml holds them now:
     {key: value or None}, every value None when the file cannot be read."""
@@ -1067,6 +1094,8 @@ def up_managed(port):
         if port_alive(port):
             if on_home(port):
                 return True, f"already up on CDP port {port}, on its own home"
+            if _restart_pending(port):
+                return False, _restart_pending(port)
             return False, (f"port {port} is up but was not started on its own "
                            f"home by this script, or not with its plain-text "
                            f"composer, so no claim takes it; quit it with "
@@ -1475,10 +1504,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if not _takeable(scan):
                     if port_alive(scan) and scan in MANAGED_PORTS \
                             and not signing_in(scan):
-                        reason = (f"the instance on port {scan} was not started "
-                                  f"on its own home by this script, or not with "
-                                  f"its plain-text composer, so it is never used; "
-                                  f"quit it with `ask.py down --port {scan}`")
+                        reason = _restart_pending(scan) or (
+                            f"the instance on port {scan} was not started "
+                            f"on its own home by this script, or not with "
+                            f"its plain-text composer, so it is never used; "
+                            f"quit it with `ask.py down --port {scan}`")
                         if pinned or window:
                             # Named, and waiting will not move it to its home.
                             return None, reason, None
@@ -4602,6 +4632,7 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
                 return 5
             return timed_out(clock, clock.left, clock.port)
         finally:
+            _take_off_home(clock, args[1] if args and args[0] == "reply" else None)
             clock.done()
 
 
@@ -4739,20 +4770,16 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
     finally:
+        # Exclude this instance before its window is free. bounded()'s alarm
+        # repeats past the deadline, so it is held off until both are done;
+        # a pending one raises after. _send_bounded repeats the move once the
+        # alarm is off, in case one landed before the mask.
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
         try:
-            if not reply_id and getattr(clock, "click", "no") != "no" \
-                    and getattr(clock, "composer", "clean") == "uncertain" \
-                    and clock.port in MANAGED_PORTS:
-                # Even at the deadline, exclude this instance before its
-                # window is free. Only start_managed can register it again,
-                # after prepare_home clears its draft. The idle reaper can
-                # finish shutdown without extending this send's deadline.
-                try:
-                    os.replace(_home_record(clock.port), _restart_record(clock.port))
-                except FileNotFoundError:
-                    pass
-        finally:
+            _take_off_home(clock, reply_id)
             lock.release()
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         if not late():
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
