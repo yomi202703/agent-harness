@@ -41,3 +41,8 @@ Finished behaviour:
 ## Non-goals
 
 No change to exec-guard, git-gate, or the decision-record checks themselves. No change to `docs/decisions/**`, `contracts/**` or another repository.
+
+## Execution notes
+
+Reconciliation 4611d0f266672f4016a0c42f794941f822591de5 t-ah-20261019-011011 DONE: Removed guards per d-ah-20261019-010950; round 4 reviewer ok
+
