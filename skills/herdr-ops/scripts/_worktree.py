@@ -89,8 +89,9 @@ def farm_lane(path: str | Path) -> dict | None:
     """The open farm lane whose worktree holds `path`, or None.
 
     A lane is a row of the main tree's registry whose worktree is the top of
-    the work tree `path` lies in; spawn.py records it so closing the lane can
-    find the run (d-ah-20261013-205244).
+    the work tree `path` lies in. Include its registered base for quotation
+    pinning; spawn.py records it so closing the lane can find the run
+    (d-ah-20261013-205244).
     """
     top = repo_root(path) if Path(path).is_dir() else None
     if top is None:
@@ -102,7 +103,7 @@ def farm_lane(path: str | Path) -> dict | None:
         row = json.loads(line) if line.strip() else {}
         if row.get("lane") and not row.get("closed_at") and \
                 Path(os.path.expanduser(str(row.get("worktree")))).resolve() == top:
-            return {"name": row["lane"], "repo": str(root)}
+            return {"name": row["lane"], "repo": str(root), "base_commit": row["base_commit"]}
     return None
 
 

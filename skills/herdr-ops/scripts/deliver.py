@@ -335,6 +335,19 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         try:
             base = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
                          args.quotation_base + "^{commit}").stdout.strip()
+            lane = W.farm_lane(selected["cwd"])
+            if lane:
+                expected = lane["base_commit"]
+            elif W.is_farm(W.main_root(selected["cwd"])):
+                raise ValueError("quotation sources require an open registered lane")
+            else:
+                expected = (selected.get("writer") or {}).get("base_commit")
+            if not expected:
+                raise ValueError("the worktree's base commit is not recorded")
+            expected = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
+                             expected + "^{commit}").stdout.strip()
+            if base != expected:
+                raise ValueError("quotation base must equal the worktree's recorded base commit")
             if W.git(selected["cwd"], "merge-base", "--is-ancestor", base, "HEAD", check=False).returncode:
                 raise ValueError("quotation base must be an ancestor of the worktree HEAD")
             with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
