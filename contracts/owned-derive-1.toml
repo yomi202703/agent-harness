@@ -1,0 +1,11 @@
+lane = "owned-derive-1"
+row_id = "t-ah-20261019-030433"
+spec = "docs/specs/owned-paths-derived.md"
+owned_paths = ["scripts/todo_v3.py", "docs/specs/todo-v3.md", "docs/specs/spec-writing.md", "docs/specs/owned-paths-derived.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261019-030433"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
